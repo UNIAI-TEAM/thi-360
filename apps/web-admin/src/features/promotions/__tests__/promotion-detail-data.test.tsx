@@ -6,12 +6,12 @@ import { fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { PromotionDetailView } from "../components/promotion-detail-view";
 import { PromotionHistoryCard } from "../components/promotion-history-card";
 import {
+  BUNDLES_PATH,
   EXAM_ID_1,
   EXAMS_PATH,
   KIND_ID_1,
   PROMO_DETAIL_PATH,
   PROMO_ID_1,
-  PROMO_PREVIEW_PATH,
   promotionDetailFixture,
   renderWithPermissions,
 } from "./promotion-fixtures";
@@ -37,6 +37,10 @@ describe("PromotionDetail BS §10 metrics & change history (AC-19)", () => {
   it("hiển thị totalDiscountPaid, confirmedCount, reservedCount và lịch sử thay đổi mới nhất trước", async () => {
     fakeApi.get(
       EXAMS_PATH,
+      ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+    );
+    fakeApi.get(
+      BUNDLES_PATH,
       ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     );
     fakeApi.get(
@@ -217,19 +221,9 @@ describe("PromotionDetail BS §10 metrics & change history (AC-19)", () => {
       EXAMS_PATH,
       ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     );
-    fakeApi.post(
-      PROMO_PREVIEW_PATH,
-      ok({
-        attemptsGranted: 1,
-        changed: true,
-        discountApplied: "PROMOTION_ONLY",
-        listPrice: 100000,
-        finalPrice: 50000,
-        productCode: "E1",
-        productName: "Exam 1",
-        versionNo: 1,
-        voucherNotBetter: false,
-      }),
+    fakeApi.get(
+      BUNDLES_PATH,
+      ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     );
     fakeApi.get(
       PROMO_DETAIL_PATH,
@@ -300,6 +294,7 @@ describe("PromotionDetail BS §10 metrics & change history (AC-19)", () => {
 
   it("R1-33: PromotionDetailView hiển thị thẻ cảnh báo chạm giá sàn khi capWarnings khác rỗng", async () => {
     fakeApi.get(EXAMS_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    fakeApi.get(BUNDLES_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
     fakeApi.get(
       PROMO_DETAIL_PATH,
       ok(
@@ -394,6 +389,7 @@ describe("PromotionDetail BS §10 metrics & change history (AC-19)", () => {
 
   it("R1-7/R1-29/R1-56: hiển thị phạm vi BUNDLE bằng nhãn đã bản địa hóa trên trang chi tiết", async () => {
     fakeApi.get(EXAMS_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    fakeApi.get(BUNDLES_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
     fakeApi.get(
       PROMO_DETAIL_PATH,
       ok(

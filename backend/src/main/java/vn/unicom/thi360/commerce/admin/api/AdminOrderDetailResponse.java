@@ -63,7 +63,8 @@ public record AdminOrderDetailResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PaymentDetailView> payments,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<GrantView> grants,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<HistoryView> orderHistory,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AuditEventItem> auditEvents
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AuditEventItem> auditEvents,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AdminOrderLineView> lines
 ) {
     public AdminOrderDetailResponse {
         optionCodes = optionCodes == null ? List.of() : List.copyOf(optionCodes);
@@ -74,6 +75,7 @@ public record AdminOrderDetailResponse(
         grants = grants == null ? List.of() : List.copyOf(grants);
         orderHistory = orderHistory == null ? List.of() : List.copyOf(orderHistory);
         auditEvents = auditEvents == null ? List.of() : List.copyOf(auditEvents);
+        lines = lines == null ? List.of() : List.copyOf(lines);
     }
 
     public record BuyerInfo(

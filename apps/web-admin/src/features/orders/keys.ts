@@ -13,4 +13,8 @@ export const orderKeys = {
     [...orderKeys.buyersAll(), examId, params] as const,
   examFilterAdmin: () => [...orderKeys.all, "exam-filter-admin"] as const,
   examFilterOrders: () => [...orderKeys.all, "exam-filter-orders"] as const,
+  bundleFilterAdmin: () => [...orderKeys.all, "bundle-filter-admin"] as const,
+  lineReturnQuotes: (code: string) => [...orderKeys.detail(code), "line-return-quote"] as const,
+  lineReturnQuote: (code: string, lineId: string, units?: number) =>
+    [...orderKeys.lineReturnQuotes(code), lineId, units ?? "default"] as const,
 };

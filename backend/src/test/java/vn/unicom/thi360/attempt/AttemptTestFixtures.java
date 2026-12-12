@@ -114,7 +114,9 @@ public final class AttemptTestFixtures {
             throw new IllegalStateException("AttemptTestFixtures.bindJdbc(JdbcTemplate) must be called before grantExam");
         }
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         GrantLine line = new GrantLine(
+                orderLineId,
                 examId,
                 examVersionNo,
                 attempts,

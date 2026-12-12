@@ -13,7 +13,7 @@ public final class ReportDictionary {
     public static final String VERSION = "v5";
     public static String versionFor(MetricGroup group) {
         return switch (group) {
-            case COMMERCE -> "v8";
+            case COMMERCE -> "v9";
             case AI -> "v6";
             default -> VERSION;
         };
@@ -26,7 +26,13 @@ public final class ReportDictionary {
     private static final List<String> LEARNING = List.of("fromDate","toDate","examId","productVersionId","form","subjectId","status");
     public static List<Definition> forGroups(Set<MetricGroup> groups) {
         var out = new ArrayList<Definition>();
-        for (var key : List.of("people","paidOrders","freeOrders","pendingOrders")) {
+        for (var key : List.of("people","paidOrders","quantity","freeOrders","pendingOrders")) {
+            if (key.equals("quantity")) {
+                out.add(new Definition(key, COMMERCE,"PURCHASE","unit","orderLine",
+                        "paidAtOrFreeConfirmedAt","sum:quantity",
+                        "includeFreeExcludeUnpaidDoNotSubtractReturns",SELLING,null,versionFor(COMMERCE)));
+                continue;
+            }
             String date = switch(key) {case "freeOrders" -> "freeConfirmedAt"; case "pendingOrders" -> "createdAt"; default -> "paidAt";};
             out.add(new Definition(key, COMMERCE,"PURCHASE",key.equals("people") ? "person" : "order",
                     key.equals("people") ? "buyerId" : "orderId",date,"distinct:" + key,

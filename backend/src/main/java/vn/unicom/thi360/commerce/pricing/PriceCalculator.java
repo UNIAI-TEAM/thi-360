@@ -3,36 +3,32 @@ package vn.unicom.thi360.commerce.pricing;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
+import vn.unicom.thi360.commerce.pricing.cart.CartPricing;
+import vn.unicom.thi360.commerce.pricing.cart.UnitPrice;
+import vn.unicom.thi360.commerce.pricing.cart.VoucherOutcome;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteLine;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteVoucher.VoucherState;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.StoredProduct;
+import vn.unicom.thi360.shared.api.BusinessRuleException;
 
 /**
- * The one place that turns a list price into the price a student pays (TM 7.2).
- *
- * <p>Provides card/detail display pricing ({@link #priceOf}, {@link #priceOfAll}) as well as full checkout/quote
- * pricing with voucher validation, combination modes, minimum-amount rules, and pending-order exclusion
- * ({@link #calculateQuote}, {@link #previewPromotion}).
+ * The one place that turns list prices into the prices a student pays: display pricing ({@link #priceOf},
+ * {@link #priceOfAll}) and multi-line cart pricing with voucher validation, per-user auto budgets, and preview
+ * context ({@link #quoteCart}).
  */
 public interface PriceCalculator {
 
-    /** The display price of one product, as of now. */
     PriceResult priceOf(PricedProduct product);
 
-    /** Batch display prices of multiple products in a single promotion load (keyed by {@code examId}). */
     Map<UUID, PriceResult> priceOfAll(List<PricedProduct> products);
 
-    /** Full price quote for a product, optional voucher, user, and optional pending order exclusion (TM 7.2). */
-    QuoteCalculation calculateQuote(QuoteRequest request);
+    CartPricingResult quoteCart(CartQuoteCommand command);
 
-    /** Admin preview of how one promotion applies to a product (TM 7.3). */
-    QuoteCalculation previewPromotion(PricedProduct product, UUID promotionId);
-
-    /**
-     * @param examId the exam behind the product (null for bundles), for promotions scoped to an exam
-     * @param bundleId the bundle behind the product (null for single exams), for promotions scoped to a bundle
-     * @param examKindItemId the catalog item of the exam kind, for promotions scoped to a kind
-     * @param listPriceVnd the list price of the serving version
-     */
     record PricedProduct(UUID examId, UUID bundleId, UUID examKindItemId, long listPriceVnd) {
 
         public PricedProduct(UUID examId, UUID examKindItemId, long listPriceVnd) {
@@ -48,19 +44,12 @@ public interface PriceCalculator {
         }
     }
 
-    /**
-     * @param listPrice the list price, as given
-     * @param price what the student pays after the automatic promotion; never above {@code listPrice}
-     * @param promotion the automatic promotion that was applied; null when none
-     */
     record PriceResult(long listPrice, long price, AppliedPromotion promotion) {
     }
 
-    /** The automatic promotion shown on a card: its name and when it ends. */
     record AppliedPromotion(String name, Instant endsAt) {
     }
 
-    /** How discounts were applied to a quote (TM 7.2, E6). */
     enum DiscountApplied {
         NONE,
         PROMOTION_ONLY,
@@ -68,20 +57,107 @@ public interface PriceCalculator {
         COMBINED
     }
 
-    record QuoteRequest(
-            PricedProduct product,
+    record PreviewTarget(UUID promotionId) {
+        public PreviewTarget {
+            Objects.requireNonNull(promotionId, "promotionId must not be null");
+        }
+    }
+
+    record CartQuoteCommand(
             UUID userId,
+            List<CartLineRequest> lines,
             String voucherCode,
             UUID excludedPendingOrderId,
+            PreviewTarget preview,
             Instant now
     ) {
-        public QuoteRequest(PricedProduct product, UUID userId, String voucherCode) {
-            this(product, userId, voucherCode, null, null);
+        public CartQuoteCommand {
+            lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+    }
+
+    record LineMeta(
+            int position,
+            String code,
+            CartQuoteLine.Status status,
+            ProductType productType,
+            UUID examId,
+            UUID bundleId,
+            UUID examKindItemId,
+            String productName,
+            Integer versionNo,
+            int quantity,
+            Integer attemptsPerUnit,
+            long listPriceVnd,
+            StoredProduct product
+    ) {
+        public static LineMeta available(int position, StoredProduct stored, int quantity) {
+            return new LineMeta(
+                    position,
+                    stored.code(),
+                    CartQuoteLine.Status.AVAILABLE,
+                    stored.productType(),
+                    stored.examId(),
+                    stored.bundleId(),
+                    stored.examKindItemId(),
+                    stored.name(),
+                    stored.versionNo(),
+                    quantity,
+                    stored.attemptsGranted(),
+                    stored.listPriceVnd(),
+                    stored);
         }
 
-        public QuoteRequest(PricedProduct product, UUID userId, String voucherCode, UUID excludedPendingOrderId) {
-            this(product, userId, voucherCode, excludedPendingOrderId, null);
+        public static LineMeta unavailable(int position, String requestedCode, StoredProduct stored, int quantity) {
+            if (stored != null) {
+                return new LineMeta(
+                        position,
+                        stored.code(),
+                        CartQuoteLine.Status.UNAVAILABLE,
+                        stored.productType(),
+                        stored.examId(),
+                        stored.bundleId(),
+                        stored.examKindItemId(),
+                        stored.name(),
+                        stored.versionNo(),
+                        quantity,
+                        stored.attemptsGranted(),
+                        0L,
+                        stored);
+            }
+            return new LineMeta(
+                    position,
+                    requestedCode,
+                    CartQuoteLine.Status.UNAVAILABLE,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    quantity,
+                    null,
+                    0L,
+                    null);
         }
+
+        public boolean isAvailable() {
+            return status == CartQuoteLine.Status.AVAILABLE;
+        }
+
+        public PricedProduct toPricedProduct() {
+            return new PricedProduct(examId, bundleId, examKindItemId, listPriceVnd);
+        }
+    }
+
+    record AutoPromotionMeta(
+            UUID id,
+            String name,
+            DiscountType discountType,
+            long discountValue,
+            Long maxDiscountVnd,
+            Instant endsAt
+    ) {
     }
 
     record AppliedAutoPromotion(
@@ -107,26 +183,77 @@ public interface PriceCalculator {
     ) {
     }
 
-    /**
-     * Full breakdown of a quote calculation. Invariant:
-     * {@code listPrice - promotionDiscount - voucherDiscount == finalPrice} and {@code finalPrice >= 0}.
-     */
-    record QuoteCalculation(
-            long listPrice,
-            long finalPrice,
-            AppliedAutoPromotion promotion,
-            long promotionDiscount,
-            AppliedVoucher voucher,
-            long voucherDiscount,
-            DiscountApplied discountApplied,
-            boolean voucherNotBetter,
-            boolean promotionFloored
+    record CartPricingResult(
+            CartPricing pricing,
+            List<LineMeta> lines,
+            List<String> unavailableCodes,
+            VoucherState voucherState,
+            String voucherCode,
+            Map<UUID, AutoPromotionMeta> autoPromotions,
+            AppliedVoucher appliedVoucher
     ) {
-        public PriceResult toPriceResult() {
-            AppliedPromotion badge = promotion == null
-                    ? null
-                    : new AppliedPromotion(promotion.name(), promotion.endsAt());
-            return new PriceResult(listPrice, listPrice - promotionDiscount, badge);
+        public CartPricingResult {
+            Objects.requireNonNull(pricing, "pricing must not be null");
+            lines = lines == null ? List.of() : List.copyOf(lines);
+            unavailableCodes = unavailableCodes == null ? List.of() : List.copyOf(unavailableCodes);
+            autoPromotions = autoPromotions == null ? Map.of() : Map.copyOf(autoPromotions);
+        }
+
+        public Long shortfallVnd() {
+            return pricing.voucher() instanceof VoucherOutcome.MinSubtotal minSubtotal
+                    ? minSubtotal.shortfallVnd()
+                    : null;
+        }
+
+        public boolean hasVoucherError() {
+            return voucherState != null
+                    && voucherState != VoucherState.APPLIED
+                    && voucherState != VoucherState.NOT_BETTER;
+        }
+
+        public void throwIfVoucherError() {
+            if (hasVoucherError()) {
+                throw new BusinessRuleException("VOUCHER_" + voucherState.name());
+            }
+        }
+
+        public DiscountApplied discountApplied() {
+            boolean hasPromo = pricing.promotionVnd() > 0L;
+            boolean hasVoucher = pricing.voucherVnd() > 0L;
+            if (hasPromo && hasVoucher) {
+                return DiscountApplied.COMBINED;
+            }
+            if (hasPromo) {
+                return DiscountApplied.PROMOTION_ONLY;
+            }
+            if (hasVoucher) {
+                return DiscountApplied.VOUCHER_ONLY;
+            }
+            return DiscountApplied.NONE;
+        }
+
+        public AppliedAutoPromotion singleAppliedAuto() {
+            for (UnitPrice unit : pricing.units()) {
+                if (unit.promotionId() != null) {
+                    AutoPromotionMeta meta = autoPromotions.get(unit.promotionId());
+                    if (meta == null) {
+                        return null;
+                    }
+                    return new AppliedAutoPromotion(
+                            meta.id(),
+                            meta.name(),
+                            meta.discountType(),
+                            meta.discountValue(),
+                            meta.maxDiscountVnd(),
+                            meta.endsAt(),
+                            pricing.promotionVnd());
+                }
+            }
+            return null;
+        }
+
+        public boolean voucherNotBetter() {
+            return voucherState == VoucherState.NOT_BETTER;
         }
     }
 }

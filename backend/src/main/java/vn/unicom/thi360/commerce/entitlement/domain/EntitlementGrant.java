@@ -40,6 +40,9 @@ public class EntitlementGrant {
     @Column(name = "order_id", updatable = false)
     private UUID orderId;
 
+    @Column(name = "order_line_id", updatable = false)
+    private UUID orderLineId;
+
     @Column(name = "order_code", updatable = false)
     private String orderCode;
 
@@ -109,12 +112,16 @@ public class EntitlementGrant {
         this.grantedBy = grantedBy;
     }
 
-    public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, String orderCode, UUID examId,
-            List<String> optionCodes, int attempts, Map<String, Object> benefits,
+    public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, UUID orderLineId,
+            String orderCode, UUID examId, List<String> optionCodes, int attempts, Map<String, Object> benefits,
             int examVersionNo, Instant grantedAt, String grantedBy) {
+        if (orderLineId == null) {
+            throw new IllegalArgumentException("orderLineId must not be null for PURCHASE grant");
+        }
         EntitlementGrant grant = new EntitlementGrant(id, entitlementId, GrantSource.PURCHASE, examId, optionCodes,
                 attempts, benefits, examVersionNo, grantedAt, grantedBy);
         grant.orderId = orderId;
+        grant.orderLineId = orderLineId;
         grant.orderCode = orderCode;
         return grant;
     }
@@ -170,6 +177,10 @@ public class EntitlementGrant {
         return orderId;
     }
 
+    public UUID getOrderLineId() {
+        return orderLineId;
+    }
+
     public UUID getExamId() {
         return examId;
     }
@@ -180,6 +191,10 @@ public class EntitlementGrant {
 
     public int getAttempts() {
         return attempts;
+    }
+
+    public int getAttemptsRevoked() {
+        return attemptsRevoked;
     }
 
     public Map<String, Object> getBenefits() {
@@ -229,5 +244,27 @@ public class EntitlementGrant {
             revokedAt = now;
         }
         return unused;
+    }
+
+    public void revoke(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be positive");
+        }
+        if (isRefunded() || attemptsLeft() < count) {
+            throw new IllegalStateException(
+                    "Grant " + id + " has " + attemptsLeft() + " unused attempts, cannot revoke " + count);
+        }
+        attemptsRevoked += count;
+    }
+
+    public void restore(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be positive");
+        }
+        if (isRefunded() || count > attemptsRevoked) {
+            throw new IllegalStateException(
+                    "Grant " + id + " has " + attemptsRevoked + " revoked attempts, cannot restore " + count);
+        }
+        attemptsRevoked -= count;
     }
 }

@@ -122,4 +122,13 @@ public class Entitlement {
         attemptsRevoked += attempts;
         updatedAt = now;
     }
+
+    public void restore(int attempts, Instant now) {
+        if (attempts <= 0 || attempts > attemptsRevoked) {
+            throw new IllegalArgumentException(
+                    "Cannot restore " + attempts + " attempts when attemptsRevoked=" + attemptsRevoked);
+        }
+        attemptsRevoked -= attempts;
+        updatedAt = now;
+    }
 }

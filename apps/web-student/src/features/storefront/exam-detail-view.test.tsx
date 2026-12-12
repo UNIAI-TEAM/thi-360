@@ -317,10 +317,10 @@ describe("ExamDetailView", () => {
       renderWithProviders(<ExamDetailView product={FULL_DETAIL} />);
 
       const buy = await screen.findByRole("link", { name: "Mua bài thi" });
-      expect(buy).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent("/checkout/HSA-FULL-01?v=3&p=199000")}`);
+      expect(buy).toHaveAttribute("href", `/login?callbackUrl=${encodeURIComponent("/checkout/HSA-FULL-01")}`);
       expect(screen.getByRole("link", { name: "Đăng ký" })).toHaveAttribute(
         "href",
-        `/register?callbackUrl=${encodeURIComponent("/checkout/HSA-FULL-01?v=3&p=199000")}`,
+        `/register?callbackUrl=${encodeURIComponent("/checkout/HSA-FULL-01")}`,
       );
       expect(mocks.access).not.toHaveBeenCalled();
     });
@@ -340,14 +340,14 @@ describe("ExamDetailView", () => {
       expect(mocks.access).toHaveBeenCalledWith(["HSA-FULL-01"]);
     });
 
-    it("học viên chưa có quyền: Mua bài thi tới /checkout/<code>?v=&p=", async () => {
+    it("học viên chưa có quyền: Mua bài thi tới /checkout/<code> không còn v, p", async () => {
       mocks.session.current = STUDENT_SESSION;
       mocks.access.mockResolvedValue({ kind: "rows", rows: [] });
       renderWithProviders(<ExamDetailView product={FULL_DETAIL} />);
 
       expect(await screen.findByRole("link", { name: "Mua bài thi" })).toHaveAttribute(
         "href",
-        "/checkout/HSA-FULL-01?v=3&p=199000",
+        "/checkout/HSA-FULL-01",
       );
     });
 

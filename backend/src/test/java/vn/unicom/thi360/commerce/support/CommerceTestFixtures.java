@@ -3,15 +3,27 @@ package vn.unicom.thi360.commerce.support;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantLine;
@@ -19,6 +31,8 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
 import vn.unicom.thi360.commerce.promotion.domain.Promotion;
@@ -53,6 +67,7 @@ public class CommerceTestFixtures {
     private final CatalogLookup catalogLookup;
     private final PromotionRepository promotionRepository;
     private final TestSecuritySupport securitySupport;
+    private final PlatformTransactionManager transactionManager;
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<UUID> examIds = new ArrayList<>();
@@ -67,11 +82,22 @@ public class CommerceTestFixtures {
             CatalogLookup catalogLookup,
             PromotionRepository promotionRepository,
             TestSecuritySupport securitySupport) {
+        this(jdbc, mapper, catalogLookup, promotionRepository, securitySupport, null);
+    }
+
+    public CommerceTestFixtures(
+            JdbcTemplate jdbc,
+            ObjectMapper mapper,
+            CatalogLookup catalogLookup,
+            PromotionRepository promotionRepository,
+            TestSecuritySupport securitySupport,
+            PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.catalogLookup = catalogLookup;
         this.promotionRepository = promotionRepository;
         this.securitySupport = securitySupport;
+        this.transactionManager = transactionManager;
     }
 
     public LearnerAccount createLearner() {
@@ -267,7 +293,7 @@ public class CommerceTestFixtures {
         String code = prefix + shortToken();
         promotionIds.add(id);
         return promotionRepository.saveAndFlush(Promotion.voucher(
-                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd,
+                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd, null,
                 startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience,
                 PromotionStatus.ACTIVE, Instant.now(), null, null));
     }
@@ -279,7 +305,181 @@ public class CommerceTestFixtures {
         promotionIds.add(id);
         return promotionRepository.saveAndFlush(Promotion.auto(
                 id, name, null, discountType, discountValue, maxDiscountVnd,
-                startsAt, endsAt, totalLimit, scope, PromotionStatus.ACTIVE, Instant.now(), null, null));
+                startsAt, endsAt, totalLimit, null, scope, PromotionStatus.ACTIVE, Instant.now(), null, null));
+    }
+
+    public StubOrder insertOrder(LearnerAccount buyer, OrderSnapshot snapshot) {
+        Objects.requireNonNull(buyer, "buyer must not be null");
+        Objects.requireNonNull(snapshot, "snapshot must not be null");
+        if (snapshot.lines() == null || snapshot.lines().isEmpty() || snapshot.lines().size() > 20) {
+            throw new IllegalArgumentException("snapshot must contain 1..20 lines");
+        }
+        UUID orderId = Ids.newId();
+        String orderCode = "DH261121" + shortToken().substring(0, 6);
+        Instant createdAt = snapshot.createdAt() != null ? snapshot.createdAt() : Instant.now();
+        Timestamp createdTs = Timestamp.from(createdAt);
+        Timestamp expiresTs = snapshot.expiresAt() == null ? null : Timestamp.from(snapshot.expiresAt());
+        Timestamp paidTs = snapshot.paidAt() == null ? null : Timestamp.from(snapshot.paidAt());
+        Timestamp fulfilledTs = snapshot.fulfilledAt() == null ? null : Timestamp.from(snapshot.fulfilledAt());
+
+        long totalPromo = 0L;
+        long totalVoucher = 0L;
+        long totalDue = 0L;
+        for (OrderLineSnapshot line : snapshot.lines()) {
+            if (line.quantity() < 1 || line.quantity() > 10) {
+                throw new IllegalArgumentException("line quantity must be 1..10");
+            }
+            if (line.units() == null || line.units().size() != line.quantity()) {
+                throw new IllegalArgumentException("line units size must match quantity");
+            }
+            for (OrderUnitSnapshot unit : line.units()) {
+                long due = unit.amountDueVnd();
+                if (unit.listPriceVnd() < 0 || unit.promotionDiscountVnd() < 0
+                        || unit.voucherDiscountVnd() < 0 || due < 0) {
+                    throw new IllegalArgumentException("unit amounts must be non-negative");
+                }
+                if (unit.promotionDiscountVnd() > 0 && unit.promotionId() == null) {
+                    throw new IllegalArgumentException("promotionId is required when promotionDiscountVnd > 0");
+                }
+                totalPromo += unit.promotionDiscountVnd();
+                totalVoucher += unit.voucherDiscountVnd();
+                totalDue += due;
+            }
+        }
+        VoucherSnapshot voucher = snapshot.voucher();
+        long expectedVoucher = voucher == null ? 0L : voucher.discountVnd();
+        if (totalVoucher != expectedVoucher) {
+            throw new IllegalArgumentException(
+                    "sum of unit voucher discounts (" + totalVoucher + ") must match voucher.discountVnd ("
+                            + expectedVoucher + ")");
+        }
+        if (totalVoucher > 0 && (voucher == null || voucher.id() == null)) {
+            throw new IllegalArgumentException("voucher.id is required when voucherDiscountVnd > 0");
+        }
+        DiscountApplied discountApplied;
+        if (totalPromo > 0 && totalVoucher > 0) {
+            discountApplied = DiscountApplied.COMBINED;
+        } else if (totalPromo > 0) {
+            discountApplied = DiscountApplied.PROMOTION_ONLY;
+        } else if (totalVoucher > 0) {
+            discountApplied = DiscountApplied.VOUCHER_ONLY;
+        } else {
+            discountApplied = DiscountApplied.NONE;
+        }
+
+        long resolvedTotalVoucher = totalVoucher;
+        long resolvedTotalDue = totalDue;
+        UUID voucherId = voucher == null ? null : voucher.id();
+        String voucherCode = voucher == null ? null : voucher.code();
+
+        runInTx(jdbc, transactionManager, () -> {
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         voucher_id, voucher_code, voucher_discount_vnd,
+                         discount_applied, amount_due_vnd, payment_method, state,
+                         expires_at, paid_at, fulfilled_at, created_at, updated_at, version)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?, 0)
+                    """,
+                    orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
+                    voucherId, voucherCode, resolvedTotalVoucher,
+                    discountApplied.name(), resolvedTotalDue,
+                    snapshot.paymentMethod().name(), snapshot.state().name(),
+                    expiresTs, paidTs, fulfilledTs, createdTs, createdTs);
+
+            int itemPos = 1;
+            for (int i = 0; i < snapshot.lines().size(); i++) {
+                OrderLineSnapshot line = snapshot.lines().get(i);
+                UUID lineId = Ids.newId();
+                jdbc.update("""
+                        INSERT INTO commerce.purchase_order_line
+                            (id, order_id, position, product_type, exam_id, exam_version_no,
+                             bundle_id, bundle_version_no, product_code, product_name,
+                             option_codes, benefits, quantity, attempts_per_unit, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
+                        """,
+                        lineId, orderId, i + 1, line.productType().name(),
+                        line.examId(), line.examVersionNo(),
+                        line.bundleId(), line.bundleVersionNo(),
+                        line.productCode(), line.productName(),
+                        line.optionCodes().toArray(String[]::new),
+                        toJson(line.benefits()), line.quantity(), line.attemptsPerUnit(), createdTs);
+
+                for (int u = 0; u < line.units().size(); u++) {
+                    OrderUnitSnapshot unit = line.units().get(u);
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_unit
+                                (id, line_id, order_id, ordinal, list_price_vnd, promotion_id,
+                                 promotion_discount_vnd, voucher_discount_vnd, amount_due_vnd)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            Ids.newId(), lineId, orderId, u + 1, unit.listPriceVnd(), unit.promotionId(),
+                            unit.promotionDiscountVnd(), unit.voucherDiscountVnd(), unit.amountDueVnd());
+                }
+
+                if (line.productType() == ProductType.EXAM) {
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_item
+                                (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name,
+                                 option_codes, attempts_granted, benefits, position)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+                            """,
+                            Ids.newId(), orderId, lineId, line.examId(), line.examVersionNo(),
+                            line.productCode(), line.productName(),
+                            line.optionCodes().toArray(String[]::new),
+                            line.attemptsPerUnit(), toJson(line.benefits()), itemPos++);
+                } else {
+                    for (BundleExamSnapshot exam : line.bundleExams()) {
+                        jdbc.update("""
+                                INSERT INTO commerce.purchase_order_item
+                                    (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name,
+                                     option_codes, attempts_granted, benefits, position)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+                                """,
+                                Ids.newId(), orderId, lineId, exam.examId(), exam.examVersionNo(),
+                                exam.examCode(), exam.examName(),
+                                exam.optionCodes().toArray(String[]::new),
+                                exam.attemptsGranted(), toJson(line.benefits()), itemPos++);
+                    }
+                }
+            }
+        });
+        orderIds.add(orderId);
+        return new StubOrder(orderId, orderCode);
+    }
+
+    public StubOrder insertCartOrder(
+            LearnerAccount buyer,
+            OrderState state,
+            PaymentMethod paymentMethod,
+            Instant paidAt,
+            List<OrderLineSnapshot> lines,
+            VoucherSnapshot voucher) {
+        Instant now = Instant.now();
+        Instant expiresAt = state == OrderState.PENDING_PAYMENT ? now.plusSeconds(900) : null;
+        Instant fulfilledAt = state == OrderState.FULFILLED ? (paidAt != null ? paidAt : now) : null;
+        return insertOrder(buyer, new OrderSnapshot(
+                state, paymentMethod, lines, voucher, expiresAt, paidAt, fulfilledAt, now));
+    }
+
+    public StubOrder insertCartOrder(
+            LearnerAccount buyer,
+            OrderState state,
+            PaymentMethod paymentMethod,
+            Instant paidAt,
+            List<OrderLineSnapshot> lines) {
+        return insertCartOrder(buyer, state, paymentMethod, paidAt, lines, null);
+    }
+
+    public List<UUID> lineIdsOf(UUID orderId) {
+        return lineIdsOf(jdbc, orderId);
+    }
+
+    public static List<UUID> lineIdsOf(JdbcTemplate jdbc, UUID orderId) {
+        return jdbc.queryForList(
+                "SELECT id FROM commerce.purchase_order_line WHERE order_id = ? ORDER BY position ASC",
+                UUID.class, orderId);
     }
 
     public StubOrder insertStubOrder(
@@ -290,34 +490,20 @@ public class CommerceTestFixtures {
             long amountDueVnd,
             Instant expiresAt,
             Instant paidAt) {
-        UUID orderId = Ids.newId();
-        String orderCode = "DH261121" + shortToken().substring(0, 6);
-        Timestamp now = Timestamp.from(Instant.now());
-        Timestamp expiresTs = expiresAt == null ? null : Timestamp.from(expiresAt);
-        Timestamp paidTs = paidAt == null ? null : Timestamp.from(paidAt);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order
-                    (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                     option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, payment_method, state, expires_at, paid_at,
-                     created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 'EXAM', ?, ?, ARRAY['OPT-A']::text[], ?, ?, ?, 'NONE', ?, ?,
-                        '{"aiExplanation":true}'::jsonb, ?, ?, ?, ?, ?, ?, 0)
-                """,
-                orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
-                product.examId(), product.versionNo(), product.code(), product.name(),
-                product.listPriceVnd(), amountDueVnd, product.attemptsGranted(),
-                paymentMethod.name(), state.name(), expiresTs, paidTs, now, now);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order_item
-                    (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
-                     attempts_granted, benefits, position)
-                VALUES (?, ?, ?, ?, ?, ?, ARRAY['OPT-A']::text[], ?, '{"aiExplanation":true}'::jsonb, 1)
-                """,
-                Ids.newId(), orderId, product.examId(), product.versionNo(), product.code(), product.name(),
-                product.attemptsGranted());
-        orderIds.add(orderId);
-        return new StubOrder(orderId, orderCode);
+        if (amountDueVnd != product.listPriceVnd()) {
+            throw new IllegalArgumentException(
+                    "insertStubOrder requires amountDueVnd (" + amountDueVnd + ") == product.listPriceVnd ("
+                            + product.listPriceVnd() + "); use insertOrder(buyer, OrderSnapshot) instead");
+        }
+        return insertOrder(buyer, new OrderSnapshot(
+                state,
+                paymentMethod,
+                List.of(OrderLineSnapshot.exam(product)),
+                null,
+                expiresAt,
+                paidAt,
+                null,
+                Instant.now()));
     }
 
     public StubOrder insertPaidOrder(LearnerAccount buyer, StoredTestProduct product, long amountVnd, Instant paidAt) {
@@ -341,9 +527,11 @@ public class CommerceTestFixtures {
 
     public GrantOrderResult.Line grantOrder(EntitlementGrantService grantService, UUID orderId, String orderCode,
             UUID userId, UUID examId, int attempts) {
+        List<UUID> lines = lineIdsOf(orderId);
+        UUID orderLineId = lines.isEmpty() ? null : lines.getFirst();
         return grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId,
-                List.of(new GrantLine(examId, 1, attempts, List.of(), Map.of("aiExplanation", true)))))
+                List.of(new GrantLine(orderLineId, examId, 1, attempts, List.of(), Map.of("aiExplanation", true)))))
                 .lines().getFirst();
     }
 
@@ -355,57 +543,11 @@ public class CommerceTestFixtures {
 
     public void cleanup() {
         for (UUID userId : userIds) {
-            deleteRefundChainForUser(jdbc, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.payment_event
-                    WHERE payment_id IN (
-                        SELECT p.id FROM commerce.payment p
-                        JOIN commerce.purchase_order o ON o.id = p.order_id
-                        WHERE o.user_id = ?
-                    )
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.payment
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.order_history
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.purchase_order_item
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ?", userId);
-            jdbc.update("""
-                    DELETE FROM commerce.entitlement_usage
-                    WHERE grant_id IN (
-                        SELECT g.id FROM commerce.entitlement_grant g
-                        JOIN commerce.entitlement e ON e.id = g.entitlement_id
-                        WHERE e.user_id = ?
-                    )
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.entitlement_grant
-                    WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("DELETE FROM commerce.entitlement WHERE user_id = ?", userId);
-            jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE user_id = ?", userId);
+            deleteStubOrdersForUser(jdbc, userId);
             jdbc.update("DELETE FROM classroom.class_member WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM shared.email_message WHERE user_id = ?", userId);
         }
-        for (UUID orderId : orderIds) {
-            deleteRefundChainForOrder(jdbc, orderId);
-            jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)", orderId);
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ?", orderId);
-            jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ? OR replaced_by_order_id = ?", orderId, orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
-        }
+        deleteStubOrders(jdbc, orderIds);
         for (String email : mailRecipients) {
             jdbc.update("DELETE FROM shared.email_message WHERE lower(to_email) = lower(?)", email);
         }
@@ -459,61 +601,260 @@ public class CommerceTestFixtures {
         Timestamp paidTs = (state == OrderState.PAID || state == OrderState.FULFILLED || state == OrderState.REFUNDED)
                 ? now
                 : null;
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order
-                    (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                     option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, payment_method, state, paid_at,
-                     created_at, updated_at, version)
-                VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer', 'EXAM', ?, 1,
-                        '{}'::text[], ?, 'Stub Exam', 100000, 'NONE', 100000,
-                        1, '{}'::jsonb, 'VNPAY', ?, ?, ?, ?, 0)
-                ON CONFLICT (id) DO NOTHING
-                """,
-                orderId,
-                effectiveCode,
-                effectiveUserId,
-                effectiveExamId,
-                productCode,
-                state.name(),
-                paidTs,
-                now,
-                now);
+        runInTx(jdbc, () -> {
+            int inserted = jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'NONE', 100000, 'VNPAY', ?, ?, ?, ?, 0)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    orderId,
+                    effectiveCode,
+                    effectiveUserId,
+                    state.name(),
+                    paidTs,
+                    now,
+                    now);
+            if (inserted > 0) {
+                UUID lineId = Ids.newId();
+                jdbc.update("""
+                        INSERT INTO commerce.purchase_order_line
+                            (id, order_id, position, product_type, exam_id, exam_version_no,
+                             product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at)
+                        VALUES (?, ?, 1, 'EXAM', ?, 1, ?, 'Stub Exam', '{}'::text[], '{}'::jsonb, 1, 1, ?)
+                        """, lineId, orderId, effectiveExamId, productCode, now);
+                jdbc.update("""
+                        INSERT INTO commerce.purchase_order_unit
+                            (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                             voucher_discount_vnd, amount_due_vnd)
+                        VALUES (?, ?, ?, 1, 100000, 0, 0, 100000)
+                        """, Ids.newId(), lineId, orderId);
+            }
+        });
+    }
+
+    public static void insertMinimalFreeStubOrder(
+            JdbcTemplate jdbc, UUID orderId, UUID userId, UUID examId, String orderCode, UUID promotionId) {
+        Objects.requireNonNull(promotionId, "promotionId is required for a FREE stub order");
+        String effectiveCode = (orderCode != null && !orderCode.isBlank())
+                ? orderCode
+                : "FREE-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase();
+        UUID effectiveExamId = examId != null ? examId : UUID.randomUUID();
+        UUID effectiveUserId = userId != null ? userId : UUID.randomUUID();
+        String productCode = "STUB-" + effectiveExamId.toString().replace("-", "").substring(0, 10).toUpperCase();
+        Timestamp now = Timestamp.from(Instant.now());
+        runInTx(jdbc, () -> {
+            int inserted = jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'PROMOTION_ONLY', 0, 'FREE', 'PAID', ?, ?, ?, 0)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    orderId, effectiveCode, effectiveUserId, now, now, now);
+            if (inserted > 0) {
+                UUID lineId = Ids.newId();
+                jdbc.update("""
+                        INSERT INTO commerce.purchase_order_line
+                            (id, order_id, position, product_type, exam_id, exam_version_no,
+                             product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at)
+                        VALUES (?, ?, 1, 'EXAM', ?, 1, ?, 'Stub Exam', '{}'::text[], '{}'::jsonb, 1, 1, ?)
+                        """, lineId, orderId, effectiveExamId, productCode, now);
+                jdbc.update("""
+                        INSERT INTO commerce.purchase_order_unit
+                            (id, line_id, order_id, ordinal, list_price_vnd, promotion_id, promotion_discount_vnd,
+                             voucher_discount_vnd, amount_due_vnd)
+                        VALUES (?, ?, ?, 1, 100000, ?, 100000, 0, 0)
+                        """, Ids.newId(), lineId, orderId, promotionId);
+            }
+        });
+    }
+
+    public static UUID insertMinimalBundleStubOrder(
+            JdbcTemplate jdbc, UUID orderId, UUID userId, UUID bundleId, String orderCode,
+            List<BundleExamSnapshot> exams) {
+        String effectiveCode = (orderCode != null && !orderCode.isBlank())
+                ? orderCode
+                : "STUB-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase();
+        int attemptsPerUnit = (exams != null && !exams.isEmpty()) ? exams.getFirst().attemptsGranted() : 1;
+        Timestamp now = Timestamp.from(Instant.now());
+        UUID lineId = Ids.newId();
+        runInTx(jdbc, () -> {
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'NONE', 100000, 'VNPAY', 'PAID', ?, ?, ?, 0)
+                    """, orderId, effectiveCode, userId, now, now, now);
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_line
+                        (id, order_id, position, product_type, bundle_id, product_code, product_name,
+                         option_codes, benefits, quantity, attempts_per_unit, created_at)
+                    VALUES (?, ?, 1, 'BUNDLE', ?, ?, 'Stub Bundle', '{}'::text[], '{}'::jsonb, 1, ?, ?)
+                    """, lineId, orderId, bundleId, effectiveCode, attemptsPerUnit, now);
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_unit
+                        (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                         voucher_discount_vnd, amount_due_vnd)
+                    VALUES (?, ?, ?, 1, 100000, 0, 0, 100000)
+                    """, Ids.newId(), lineId, orderId);
+            if (exams != null) {
+                for (int i = 0; i < exams.size(); i++) {
+                    BundleExamSnapshot exam = exams.get(i);
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_item
+                                (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name,
+                                 option_codes, attempts_granted, benefits, position)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}'::jsonb, ?)
+                            """,
+                            Ids.newId(), orderId, lineId, exam.examId(), exam.examVersionNo(),
+                            exam.examCode(), exam.examName(), exam.optionCodes().toArray(String[]::new),
+                            exam.attemptsGranted(), i + 1);
+                }
+            }
+        });
+        return lineId;
+    }
+
+    private static void runInTx(JdbcTemplate jdbc, Runnable action) {
+        runInTx(jdbc, null, action);
+    }
+
+    private static void runInTx(JdbcTemplate jdbc, PlatformTransactionManager transactionManager, Runnable action) {
+        if (transactionManager != null) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> action.run());
+            return;
+        }
+        DataSource dataSource = Objects.requireNonNull(jdbc.getDataSource(), "JdbcTemplate has no DataSource");
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            executeInsideActiveTransaction(dataSource, action);
+            return;
+        }
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource))
+                .executeWithoutResult(status -> action.run());
+    }
+
+    private static void executeInsideActiveTransaction(DataSource dataSource, Runnable action) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            Savepoint savepoint = connection.getAutoCommit() ? null : connection.setSavepoint();
+            try {
+                action.run();
+                if (savepoint != null) {
+                    releaseSavepointQuietly(connection, savepoint);
+                }
+            } catch (Throwable ex) {
+                if (savepoint != null) {
+                    try {
+                        connection.rollback(savepoint);
+                    } catch (SQLException rollbackEx) {
+                        ex.addSuppressed(rollbackEx);
+                    }
+                }
+                throw ex;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot participate in active transaction", ex);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private static void releaseSavepointQuietly(Connection connection, Savepoint savepoint) throws SQLException {
+        try {
+            connection.releaseSavepoint(savepoint);
+        } catch (SQLFeatureNotSupportedException ignored) {
+        }
     }
 
     public static void deleteStubOrder(JdbcTemplate jdbc, UUID orderId) {
         if (orderId == null) {
             return;
         }
-        deleteRefundChainForOrder(jdbc, orderId);
-        jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)", orderId);
-        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.entitlement_usage WHERE grant_id IN (SELECT id FROM commerce.entitlement_grant WHERE order_id = ?)", orderId);
-        jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ?", orderId);
-        jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ? OR replaced_by_order_id = ?", orderId, orderId);
-        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
+        deleteStubOrders(jdbc, List.of(orderId));
+    }
+
+    public static void deleteStubOrders(JdbcTemplate jdbc, Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        UUID[] ids = orderIds.stream().filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+        if (ids.length == 0) {
+            return;
+        }
+        deleteRefundChainForOrders(jdbc, ids);
+        deleteMoneyArtifactsForOrderArray(jdbc, ids);
+        jdbc.update(
+                "DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))",
+                (Object) ids);
+        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update(
+                "DELETE FROM commerce.entitlement_usage WHERE grant_id IN (SELECT id FROM commerce.entitlement_grant WHERE order_id = ANY(?))",
+                (Object) ids);
+        jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update(
+                "UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ANY(?) OR replaced_by_order_id = ANY(?)",
+                (Object) ids, (Object) ids);
+        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) ids);
+    }
+
+    public static void deleteMoneyArtifactsForOrders(JdbcTemplate jdbc, Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        UUID[] ids = orderIds.stream().filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+        if (ids.length == 0) {
+            return;
+        }
+        deleteMoneyArtifactsForOrderArray(jdbc, ids);
+    }
+
+    public static void deleteRefundMoneyArtifactsForPayment(JdbcTemplate jdbc, UUID paymentId) {
+        if (paymentId == null) {
+            return;
+        }
+        // money_transition and refund_lookup_code have BEFORE DELETE immutability triggers;
+        // replica role is transaction-local and restored before returning.
+        runInTx(jdbc, () -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                    DELETE FROM commerce.pending_refund_audit_correction
+                    WHERE reversal_id IN (
+                        SELECT id FROM commerce.money_transition
+                        WHERE payment_id = ? AND kind = 'REVERSAL'
+                    )
+                    """, paymentId);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE payment_id = ? AND kind = 'REVERSAL'
+                    """, paymentId);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE payment_id = ? AND kind = 'REFUND'
+                    """, paymentId);
+            jdbc.update("DELETE FROM commerce.refund_lookup_code WHERE payment_id = ?", paymentId);
+            jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+        });
     }
 
     public static void deleteStubOrdersForUser(JdbcTemplate jdbc, UUID userId) {
         if (userId == null) {
             return;
         }
-        deleteRefundChainForUser(jdbc, userId);
-        jdbc.update("""
-                DELETE FROM commerce.payment_event
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.order_history WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ? OR order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId, userId);
+        List<UUID> userOrderIds = jdbc.queryForList(
+                "SELECT id FROM commerce.purchase_order WHERE user_id = ?", UUID.class, userId);
+        deleteStubOrders(jdbc, userOrderIds);
+        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ?", userId);
         jdbc.update("""
                 DELETE FROM commerce.entitlement_usage
                 WHERE grant_id IN (
@@ -521,106 +862,67 @@ public class CommerceTestFixtures {
                     JOIN commerce.entitlement e ON e.id = g.entitlement_id
                     WHERE e.user_id = ?
                 )
-                OR grant_id IN (
-                    SELECT g.id FROM commerce.entitlement_grant g
-                    JOIN commerce.purchase_order o ON o.id = g.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId, userId);
+                """, userId);
         jdbc.update("""
                 DELETE FROM commerce.entitlement_grant
                 WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
-                   OR order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId, userId);
+                """, userId);
         jdbc.update("DELETE FROM commerce.entitlement WHERE user_id = ?", userId);
-        jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE user_id = ?", userId);
-        jdbc.update("DELETE FROM commerce.purchase_order WHERE user_id = ?", userId);
     }
 
-    private static void deleteRefundChainForOrder(JdbcTemplate jdbc, UUID orderId) {
-        jdbc.update("DELETE FROM commerce.refund_credit_verification WHERE order_id = ?", orderId);
+    private static void deleteMoneyArtifactsForOrderArray(JdbcTemplate jdbc, UUID[] ids) {
+        // money_transition and refund_lookup_code have BEFORE DELETE immutability triggers;
+        // replica role is transaction-local and restored before returning.
+        runInTx(jdbc, () -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                    DELETE FROM commerce.pending_refund_audit_correction
+                    WHERE reversal_id IN (
+                        SELECT id FROM commerce.money_transition WHERE order_id = ANY(?)
+                    )
+                    """, (Object) ids);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE order_id = ANY(?) AND corrects_id IS NOT NULL
+                    """, (Object) ids);
+            jdbc.update("DELETE FROM commerce.money_transition WHERE order_id = ANY(?)", (Object) ids);
+            jdbc.update("DELETE FROM commerce.refund_lookup_code WHERE order_id = ANY(?)", (Object) ids);
+            jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+        });
+    }
+
+    private static void deleteRefundChainForOrders(JdbcTemplate jdbc, UUID[] orderIds) {
+        jdbc.update("DELETE FROM commerce.refund_credit_verification WHERE order_id = ANY(?)", (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.verified_manual_settlement
                 WHERE decision_id IN (
                     SELECT d.id FROM commerce.refund_decision d
                     JOIN commerce.payment p ON p.id = d.payment_id
-                    WHERE p.order_id = ?
+                    WHERE p.order_id = ANY(?)
                 )
-                """, orderId);
-        jdbc.update("DELETE FROM commerce.refund WHERE order_id = ?", orderId);
+                """, (Object) orderIds);
+        jdbc.update("DELETE FROM commerce.refund WHERE order_id = ANY(?)", (Object) orderIds);
+        jdbc.update("DELETE FROM commerce.order_line_return WHERE order_id = ANY(?)", (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_decision_ticket
                 WHERE decision_id IN (
                     SELECT d.id FROM commerce.refund_decision d
                     JOIN commerce.payment p ON p.id = d.payment_id
-                    WHERE p.order_id = ?
+                    WHERE p.order_id = ANY(?)
                 )
-                """, orderId);
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_decision
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.verified_refund_claim
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_source_finding
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
-    }
-
-    private static void deleteRefundChainForUser(JdbcTemplate jdbc, UUID userId) {
-        jdbc.update("""
-                DELETE FROM commerce.refund_credit_verification
-                WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.verified_manual_settlement
-                WHERE decision_id IN (
-                    SELECT d.id FROM commerce.refund_decision d
-                    JOIN commerce.payment p ON p.id = d.payment_id
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund
-                WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_decision_ticket
-                WHERE decision_id IN (
-                    SELECT d.id FROM commerce.refund_decision d
-                    JOIN commerce.payment p ON p.id = d.payment_id
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_decision
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.verified_refund_claim
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_source_finding
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
     }
 
     public static String shortToken() {
@@ -644,5 +946,159 @@ public class CommerceTestFixtures {
     }
 
     public record StubPayment(UUID id, String txnRef) {
+    }
+
+    public record BundleExamSnapshot(
+            UUID examId,
+            int examVersionNo,
+            String examCode,
+            String examName,
+            List<String> optionCodes,
+            int attemptsGranted) {
+
+        public BundleExamSnapshot {
+            optionCodes = optionCodes == null ? List.of() : List.copyOf(optionCodes);
+        }
+
+        public static BundleExamSnapshot from(StoredTestProduct product) {
+            return new BundleExamSnapshot(
+                    product.examId(), product.versionNo(), product.code(), product.name(),
+                    List.of("OPT-A"), product.attemptsGranted());
+        }
+    }
+
+    public record OrderUnitSnapshot(
+            long listPriceVnd,
+            UUID promotionId,
+            long promotionDiscountVnd,
+            long voucherDiscountVnd) {
+
+        public long amountDueVnd() {
+            return listPriceVnd - promotionDiscountVnd - voucherDiscountVnd;
+        }
+
+        public static OrderUnitSnapshot fullPrice(long listPriceVnd) {
+            return new OrderUnitSnapshot(listPriceVnd, null, 0L, 0L);
+        }
+    }
+
+    public record OrderLineSnapshot(
+            ProductType productType,
+            UUID examId,
+            Integer examVersionNo,
+            UUID bundleId,
+            Integer bundleVersionNo,
+            String productCode,
+            String productName,
+            List<String> optionCodes,
+            Map<String, Object> benefits,
+            int quantity,
+            int attemptsPerUnit,
+            List<OrderUnitSnapshot> units,
+            List<BundleExamSnapshot> bundleExams) {
+
+        public OrderLineSnapshot {
+            optionCodes = optionCodes == null ? List.of() : List.copyOf(optionCodes);
+            benefits = benefits == null ? Map.of() : Map.copyOf(benefits);
+            units = units == null ? List.of() : List.copyOf(units);
+            bundleExams = bundleExams == null ? List.of() : List.copyOf(bundleExams);
+        }
+
+        public static OrderLineSnapshot exam(StoredTestProduct product) {
+            return exam(product, 1, product.attemptsGranted(), null, 0L, 0L,
+                    List.of("OPT-A"), Map.of("aiExplanation", true));
+        }
+
+        public static OrderLineSnapshot exam(
+                StoredTestProduct product,
+                int quantity,
+                int attemptsPerUnit,
+                UUID promotionId,
+                long promoDiscountPerUnit,
+                long voucherDiscountPerUnit,
+                List<String> optionCodes,
+                Map<String, Object> benefits) {
+            List<OrderUnitSnapshot> unitList = new ArrayList<>(quantity);
+            for (int i = 0; i < quantity; i++) {
+                unitList.add(new OrderUnitSnapshot(
+                        product.listPriceVnd(), promotionId, promoDiscountPerUnit, voucherDiscountPerUnit));
+            }
+            return new OrderLineSnapshot(
+                    ProductType.EXAM, product.examId(), product.versionNo(), null, null,
+                    product.code(), product.name(), optionCodes, benefits,
+                    quantity, attemptsPerUnit, unitList, List.of());
+        }
+
+        public static OrderLineSnapshot examUnits(
+                StoredTestProduct product,
+                int attemptsPerUnit,
+                List<OrderUnitSnapshot> units,
+                List<String> optionCodes,
+                Map<String, Object> benefits) {
+            return new OrderLineSnapshot(
+                    ProductType.EXAM, product.examId(), product.versionNo(), null, null,
+                    product.code(), product.name(), optionCodes, benefits,
+                    units.size(), attemptsPerUnit, units, List.of());
+        }
+
+        public static OrderLineSnapshot bundle(
+                UUID bundleId,
+                Integer bundleVersionNo,
+                String code,
+                String name,
+                int quantity,
+                int attemptsPerUnit,
+                List<OrderUnitSnapshot> units,
+                List<BundleExamSnapshot> bundleExams,
+                Map<String, Object> benefits) {
+            return new OrderLineSnapshot(
+                    ProductType.BUNDLE, null, null, bundleId, bundleVersionNo,
+                    code, name, List.of(), benefits,
+                    quantity, attemptsPerUnit, units, bundleExams);
+        }
+    }
+
+    public record VoucherSnapshot(UUID id, String code, long discountVnd) {
+    }
+
+    public record OrderSnapshot(
+            OrderState state,
+            PaymentMethod paymentMethod,
+            List<OrderLineSnapshot> lines,
+            VoucherSnapshot voucher,
+            Instant expiresAt,
+            Instant paidAt,
+            Instant fulfilledAt,
+            Instant createdAt) {
+
+        public static OrderSnapshot freeByVoucher(
+                StoredTestProduct product, Promotion voucher, OrderState state, Instant paidAt) {
+            return new OrderSnapshot(
+                    state,
+                    PaymentMethod.FREE,
+                    List.of(OrderLineSnapshot.exam(
+                            product, 1, product.attemptsGranted(), null, 0L, product.listPriceVnd(),
+                            List.of("OPT-A"), Map.of("aiExplanation", true))),
+                    new VoucherSnapshot(voucher.getId(), voucher.getCode(), product.listPriceVnd()),
+                    null,
+                    paidAt,
+                    state == OrderState.FULFILLED ? paidAt : null,
+                    Instant.now());
+        }
+
+        public static OrderSnapshot freeByPromotion(
+                StoredTestProduct product, Promotion promotion, OrderState state, Instant paidAt) {
+            return new OrderSnapshot(
+                    state,
+                    PaymentMethod.FREE,
+                    List.of(OrderLineSnapshot.exam(
+                            product, 1, product.attemptsGranted(), promotion.getId(), product.listPriceVnd(), 0L,
+                            List.of("OPT-A"), Map.of("aiExplanation", true))),
+                    null,
+                    null,
+                    paidAt,
+                    state == OrderState.FULFILLED ? paidAt : null,
+                    Instant.now());
+        }
     }
 }

@@ -20,9 +20,13 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
@@ -90,8 +94,11 @@ class BuyersIT extends AbstractIntegrationTest {
         entitlementPort.confirmUse(attemptId);
 
         // Bob mua 1 đơn FULFILLED cho bài thi này (paidAt cũ hơn Alice).
-        var bobOrder = fixtures.insertStubOrder(
-                bob, exam, OrderState.PAID, PaymentMethod.FREE, 0L, null, t0.minusSeconds(600));
+        var bobVoucher = fixtures.createVoucher(
+                "BOBF", DiscountType.PERCENT, 100L, null, 10, 2, false,
+                PromotionScope.ALL, PromotionAudienceType.ALL);
+        var bobOrder = fixtures.insertOrder(
+                bob, OrderSnapshot.freeByVoucher(exam, bobVoucher, OrderState.PAID, t0.minusSeconds(600)));
         assertThat(fulfillmentService.fulfill(bobOrder.id())).isTrue();
 
         // Các đơn KHÔNG đủ điều kiện không được tính vào người mua:

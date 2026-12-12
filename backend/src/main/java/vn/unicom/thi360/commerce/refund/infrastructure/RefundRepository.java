@@ -109,4 +109,12 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
               AND r.state = vn.unicom.thi360.commerce.refund.domain.RefundState.SUCCEEDED
             """)
     long sumSucceededRefundsOnCountedPaymentsByOrderId(@Param("orderId") UUID orderId);
+
+    @Query(value = """
+            SELECT id FROM commerce.refund
+            WHERE decision_id = :decisionId
+            ORDER BY (state = 'SUCCEEDED') DESC, requested_at DESC, id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<UUID> findLatestIdByDecisionId(@Param("decisionId") UUID decisionId);
 }

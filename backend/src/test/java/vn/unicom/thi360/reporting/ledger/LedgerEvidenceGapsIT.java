@@ -95,7 +95,9 @@ class LedgerEvidenceGapsIT extends LedgerPostgresFixture {
         assertTrue(result.pendingOrderIds().isEmpty());
         assertEquals(result, ledger.read(before, new Window(DAY, DAY.plusDays(2), Channel.UNKNOWN, null, null)));
         var product = new Product(ProductType.EXAM,
-                db.queryForObject("SELECT exam_id FROM commerce.purchase_order WHERE id=?", UUID.class, order));
+                db.queryForObject(
+                        "SELECT exam_id FROM commerce.purchase_order_line WHERE order_id=? ORDER BY position ASC LIMIT 1",
+                        UUID.class, order));
         assertTrue(ledger.read(before, new Window(DAY, DAY.plusDays(2), null, product, null)).rows().isEmpty());
         assertTrue(ledger.read(before, new Window(DAY, DAY.plusDays(2), Channel.WEB, null, null)).rows().isEmpty());
         assertTrue(ledger.read(before, new Window(DAY, DAY.plusDays(2), null, null, UUID.randomUUID())).rows().isEmpty());

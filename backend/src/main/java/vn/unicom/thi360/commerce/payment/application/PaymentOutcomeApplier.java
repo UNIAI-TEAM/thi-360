@@ -322,9 +322,7 @@ public class PaymentOutcomeApplier {
 
         // Ca D1: CANCELLED hoặc EXPIRED -> thu hồi khuyến mãi (kể cả vượt giới hạn, ghi over_limit_count) và cấp quyền.
         if (order.getState() == OrderState.CANCELLED || order.getState() == OrderState.EXPIRED) {
-            if (order.getPromotionId() != null || order.getVoucherId() != null) {
-                promotionRedemptionService.reclaimByOrder(order.getId());
-            }
+            promotionRedemptionService.reclaimByOrder(order.getId());
             List<PurchaseOrder> paidPredecessors = findPaidOrdersByIds(predecessorIds, orderId, lockedOrders);
             return acceptCountedPaymentAndMarkPaid(
                     order, orderPayments, payment, paidPredecessors, false,
@@ -336,9 +334,7 @@ public class PaymentOutcomeApplier {
         // khuyến mãi (tăng over_limit_count nếu vượt trần) và trả fulfillOrderId để cấp quyền "coi như mua thêm".
         // Chỉ gắn needs_review = true (DOUBLE_CHARGE_REPLACED_ORDER) khi chuỗi thay thế đã có đơn trả tiền.
         if (order.getState() == OrderState.REPLACED) {
-            if (order.getPromotionId() != null || order.getVoucherId() != null) {
-                promotionRedemptionService.reclaimByOrder(order.getId());
-            }
+            promotionRedemptionService.reclaimByOrder(order.getId());
             List<PurchaseOrder> paidPredecessors = findPaidOrdersByIds(predecessorIds, orderId, lockedOrders);
             boolean hasPaidReplacement = hasPaidReplacement(order, replacementChainIds, lockedOrders);
             String reason = hasPaidReplacement

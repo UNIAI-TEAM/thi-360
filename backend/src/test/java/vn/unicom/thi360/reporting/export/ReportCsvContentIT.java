@@ -7,14 +7,20 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import org.apache.commons.csv.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.*;
 import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
 
 class ReportCsvContentIT extends ExportHttpFixture {
@@ -23,9 +29,22 @@ class ReportCsvContentIT extends ExportHttpFixture {
     @Autowired PaymentOutcomeApplier payments;
     @Autowired CashLedgerImporter importer;
 
+    private CommerceTestFixtures commerce;
+
+    @BeforeEach
+    void initCommerce() {
+        commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+    }
+
+    @AfterEach
+    void cleanupCommerce() {
+        if (commerce != null) {
+            commerce.cleanup();
+        }
+    }
+
     @Test void authorizedAggregateIsOneParsedRecordAtOriginalCutAfterRefundReversal() throws Exception {
         var actor=owner();
-        var commerce=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
         var buyer=commerce.createLearner(); var product=commerce.insertOnSaleProduct("HSA",120000,2);
         var order=commerce.insertStubOrder(buyer,product,OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,
                 120000,Instant.now().plusSeconds(3600),null);
@@ -53,7 +72,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
         var filter=Map.<String,Object>of("group","COMMERCE","fromDate",day.minusDays(1).toString(),"toDate",day.plusDays(1).toString(),
                 "product",Map.of("type","EXAM","id",product.examId()));
         var m1=snapshot(actor,filter); var id=UUID.fromString(m1.required("snapshotId").asText());
-        assertEquals("v8",m1.required("definitionVersion").asText());
+        assertEquals("v9",m1.required("definitionVersion").asText());
         assertEquals(70000,m1.at("/totals/net/value").longValue());
         assertFalse(m1.required("totals").has("reversed"));
         assertFalse(m1.required("totals").has("netRefund"));
@@ -74,7 +93,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
         var csv=req("GET",path(job)+"/download",actor,null,null);
         assertEquals(200,csv.statusCode()); var raw=new String(csv.body(),StandardCharsets.UTF_8);
         try (var parser=CSVFormat.RFC4180.builder().setHeader().setSkipHeaderRecord(true).get().parse(new StringReader(raw))) {
-            assertEquals(List.of("people","paidOrders","primary","excess","gross","voucherDiscount","refund","net"),parser.getHeaderNames());
+            assertEquals(List.of("people","paidOrders","quantity","primary","excess","gross","voucherDiscount","refund","net"),parser.getHeaderNames());
             var rows=parser.getRecords(); assertEquals(1,rows.size()); assertEquals("70000",rows.getFirst().get("net"));
             assertEquals("50000",rows.getFirst().get("refund"));
         }
@@ -107,7 +126,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
     @Test void noMatchingCashHasHeadersAndNoInventedZeros() throws Exception {
         var a=owner(); var id=queue(a,snapshot(a),UUID.randomUUID()); jobs.runOne();
         var csv=req("GET",path(id)+"/download",a,null,null); assertEquals(200,csv.statusCode());
-        assertEquals("people,paidOrders,primary,excess,gross,voucherDiscount,refund,net\r\n",new String(csv.body(),StandardCharsets.UTF_8));
+        assertEquals("people,paidOrders,quantity,primary,excess,gross,voucherDiscount,refund,net\r\n",new String(csv.body(),StandardCharsets.UTF_8));
         var r=req("GET",path(id)+"/download?format=description",a,null,null); assertEquals(200,r.statusCode());
         var meta=json.readTree(r.body()); assertEquals(0,meta.required("rowCount").intValue());
         assertEquals("NO_MATCH",meta.at("/measures/net/availability").asText());
@@ -124,7 +143,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
     }
     @Test void dailyWindowsAndLateClassificationsUseOriginalVietnameseDates() throws Exception {
         var a=owner();
-        var fixture=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
+        var fixture=commerce;
         var product=fixture.insertOnSaleProduct("HSA",120000,2);
         var buyer=fixture.createLearner();
         var start=Instant.parse("2020-03-01T16:59:00Z");
@@ -146,13 +165,20 @@ class ReportCsvContentIT extends ExportHttpFixture {
         assertNet(a,product.examId(),"2020-03-01","2020-03-03",120000);
         // The four late-payment examples use distinct orders: only one counted primary may exist per order.
         var late=fixture.insertOnSaleProduct("HSA",70000,2);
+        var latePromo=fixture.createAutoPromotion("Late Discount",DiscountType.AMOUNT,10_000L,null,
+                Instant.now().minusSeconds(600),Instant.now().plusSeconds(3600),null,PromotionScope.ALL);
         var day2=start.plusSeconds(86400);
         for (String decision:List.of("ACCEPTED","REJECTED","AUTO_EXCESS","IMMEDIATE_EXCESS")) {
             boolean hasEarlierPayment=decision.equals("AUTO_EXCESS") || decision.equals("IMMEDIATE_EXCESS");
             boolean paid=!decision.equals("REJECTED");
             long amount=switch(decision) { case "ACCEPTED"->40000; case "REJECTED"->20000; case "AUTO_EXCESS"->60000; default->70000; };
-            var lateOrder=fixture.insertStubOrder(fixture.createLearner(),late,paid?OrderState.PAID:OrderState.PENDING_PAYMENT,
-                    PaymentMethod.VNPAY,amount,null,paid?day2:null);
+            long promoDiscount=70000-amount;
+            UUID promoId=promoDiscount>0?latePromo.getId():null;
+            var lateOrder=fixture.insertOrder(fixture.createLearner(),new OrderSnapshot(
+                    paid?OrderState.PAID:OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(late,1,late.attemptsGranted(),promoId,promoDiscount,0L,
+                            List.of("OPT-A"),Map.of("aiExplanation",true))),
+                    null,null,paid?day2:null,null,start));
             db.update("INSERT INTO commerce.order_history(id,order_id,to_state,actor,reason,at) VALUES (?,?,'PENDING_PAYMENT','fixture','ORDER_CREATED',?)",
                     UUID.randomUUID(),lateOrder.id(),Timestamp.from(start));
             if (paid) db.update("INSERT INTO commerce.order_history(id,order_id,from_state,to_state,actor,reason,at) VALUES (?,?,'PENDING_PAYMENT','PAID','fixture','PAYMENT_SUCCEEDED',?)",

@@ -41,6 +41,7 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 
 /**
@@ -406,11 +407,8 @@ class PaymentCountingRulesIT extends AbstractIntegrationTest {
 
     private OrderHandle createOrderViaApi(
             CommerceTestFixtures.LearnerAccount buyer, CommerceTestFixtures.StoredTestProduct product) throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", product.versionNo(),
-                "expectedAmountDue", product.listPriceVnd()));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                product.code(), product.versionNo(), product.listPriceVnd(), buyer.id()));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "k-" + UUID.randomUUID())

@@ -1,5 +1,7 @@
 package vn.unicom.thi360.commerce.admin.infrastructure;
 
+import java.sql.Array;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderDetailResponse.GrantView;
 import vn.unicom.thi360.commerce.admin.api.AdminOrderSummaryItem;
+import vn.unicom.thi360.commerce.admin.api.AdminOrderUnitView;
 import vn.unicom.thi360.commerce.admin.api.ExamBuyerOrderRef;
 import vn.unicom.thi360.commerce.admin.api.OrderAttentionSummary;
 import vn.unicom.thi360.commerce.admin.api.OrderReceiptDay;
@@ -31,6 +34,7 @@ import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.payment.domain.LateSuccessReview;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.refund.api.LineReturnView;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
 import vn.unicom.thi360.shared.api.PageQuery;
 import vn.unicom.thi360.shared.api.ReportWindow;
@@ -133,15 +137,46 @@ public class AdminOrderQueryRepository {
 
     public List<OrderReceiptDay> receipts(ReportWindow window) {
         return jdbc.query("""
-                SELECT to_char(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
-                       coalesce(bundle_id, exam_id) AS product, max(product_name) AS name, product_type,
-                       count(*) AS orders, sum(amount_due_vnd) AS amount
-                FROM commerce.purchase_order
-                WHERE paid_at >= :start AND paid_at < :until AND amount_due_vnd > 0
-                GROUP BY day, product, product_type ORDER BY day, product
+                WITH qualified_orders AS (
+                    SELECT o.id,
+                           to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day
+                    FROM commerce.purchase_order o
+                    WHERE o.paid_at >= :start AND o.paid_at < :until AND o.amount_due_vnd > 0
+                ),
+                line_totals AS (
+                    SELECT l.id AS line_id,
+                           l.order_id,
+                           l.product_type,
+                           COALESCE(l.bundle_id, l.exam_id) AS product_id,
+                           l.product_name,
+                           COALESCE(SUM(u.amount_due_vnd), 0) AS line_amount_vnd
+                    FROM commerce.purchase_order_line l
+                    JOIN commerce.purchase_order_unit u ON u.line_id = l.id
+                    JOIN qualified_orders qo ON qo.id = l.order_id
+                    GROUP BY l.id, l.order_id, l.product_type, l.bundle_id, l.exam_id, l.product_name
+                ),
+                day_totals AS (
+                    SELECT day, COUNT(DISTINCT id) AS day_orders
+                    FROM qualified_orders
+                    GROUP BY day
+                )
+                SELECT qo.day,
+                       lt.product_id AS product,
+                       MAX(lt.product_name) AS name,
+                       lt.product_type,
+                       COUNT(DISTINCT qo.id) AS orders,
+                       SUM(lt.line_amount_vnd) AS amount,
+                       dt.day_orders
+                FROM qualified_orders qo
+                JOIN line_totals lt ON lt.order_id = qo.id
+                JOIN day_totals dt ON dt.day = qo.day
+                WHERE lt.line_amount_vnd > 0
+                GROUP BY qo.day, lt.product_id, lt.product_type, dt.day_orders
+                ORDER BY qo.day, lt.product_id
                 """, Map.of("start", Timestamp.from(window.from()), "until", Timestamp.from(window.until())),
                 (rs, n) -> new OrderReceiptDay(rs.getString("day"), rs.getObject("product", UUID.class),
-                        rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"), rs.getLong("amount")));
+                        rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"),
+                        rs.getLong("amount"), rs.getLong("day_orders")));
     }
 
     public Optional<UUID> findOrderIdByCode(String code) {
@@ -235,8 +270,7 @@ public class AdminOrderQueryRepository {
         params.addValue("offset", (long) pageQuery.page() * pageQuery.size());
 
         String sql = """
-                SELECT o.id, o.code, o.user_id, o.buyer_username, o.buyer_full_name, o.product_type,
-                       o.exam_id, o.bundle_id, o.product_code, o.product_name, o.list_price_vnd, o.amount_due_vnd,
+                SELECT o.id, o.code, o.user_id, o.buyer_username, o.buyer_full_name, o.amount_due_vnd,
                        o.payment_method, o.state, o.needs_review, o.created_at, o.paid_at, o.fulfilled_at
                 FROM commerce.purchase_order o%s
                 ORDER BY %s
@@ -249,12 +283,6 @@ public class AdminOrderQueryRepository {
                 rs.getObject("user_id", UUID.class),
                 rs.getString("buyer_username"),
                 rs.getString("buyer_full_name"),
-                ProductType.valueOf(rs.getString("product_type")),
-                rs.getObject("exam_id", UUID.class),
-                rs.getObject("bundle_id", UUID.class),
-                rs.getString("product_code"),
-                rs.getString("product_name"),
-                rs.getLong("list_price_vnd"),
                 rs.getLong("amount_due_vnd"),
                 PaymentMethod.valueOf(rs.getString("payment_method")),
                 OrderState.valueOf(rs.getString("state")),
@@ -263,6 +291,151 @@ public class AdminOrderQueryRepository {
                 toInstant(rs.getTimestamp("paid_at")),
                 toInstant(rs.getTimestamp("fulfilled_at"))));
         return new PagedOrderRows(rows, total);
+    }
+
+    public Map<UUID, OrderLineSummaryRow> findOrderLineSummariesByOrderIds(Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        String sql = """
+                WITH line_agg AS (
+                    SELECT l.order_id,
+                           COUNT(*)::int AS line_count,
+                           (ARRAY_AGG(l.product_type ORDER BY l.position ASC))[1] AS first_product_type,
+                           (ARRAY_AGG(l.exam_id ORDER BY l.position ASC))[1] AS first_exam_id,
+                           (ARRAY_AGG(l.bundle_id ORDER BY l.position ASC))[1] AS first_bundle_id,
+                           (ARRAY_AGG(l.product_code ORDER BY l.position ASC))[1] AS first_product_code,
+                           (ARRAY_AGG(l.product_name ORDER BY l.position ASC))[1] AS first_product_name
+                    FROM commerce.purchase_order_line l
+                    WHERE l.order_id IN (:orderIds)
+                    GROUP BY l.order_id
+                ),
+                unit_agg AS (
+                    SELECT u.order_id, COALESCE(SUM(u.list_price_vnd), 0) AS total_list_price_vnd
+                    FROM commerce.purchase_order_unit u
+                    WHERE u.order_id IN (:orderIds)
+                    GROUP BY u.order_id
+                )
+                SELECT la.order_id,
+                       la.line_count,
+                       la.first_product_type,
+                       la.first_exam_id,
+                       la.first_bundle_id,
+                       la.first_product_code,
+                       la.first_product_name,
+                       COALESCE(ua.total_list_price_vnd, 0) AS total_list_price_vnd
+                FROM line_agg la
+                LEFT JOIN unit_agg ua ON ua.order_id = la.order_id
+                """;
+        Map<UUID, OrderLineSummaryRow> result = new HashMap<>();
+        jdbc.query(sql, new MapSqlParameterSource("orderIds", orderIds), rs -> {
+            UUID orderId = rs.getObject("order_id", UUID.class);
+            result.put(orderId, new OrderLineSummaryRow(
+                    rs.getInt("line_count"),
+                    ProductType.valueOf(rs.getString("first_product_type")),
+                    rs.getObject("first_exam_id", UUID.class),
+                    rs.getObject("first_bundle_id", UUID.class),
+                    rs.getString("first_product_code"),
+                    rs.getString("first_product_name"),
+                    rs.getLong("total_list_price_vnd")));
+        });
+        return result;
+    }
+
+    public Map<UUID, List<AdminOrderUnitView>> findUnitDetailsByOrderId(UUID orderId) {
+        String sql = """
+                WITH unit_alloc AS (
+                    SELECT a.unit_id, COALESCE(SUM(a.amount_vnd), 0) AS allocated_vnd
+                    FROM commerce.unit_refund_allocation a
+                    JOIN commerce.purchase_order_unit pu ON pu.id = a.unit_id
+                    WHERE pu.order_id = :orderId
+                    GROUP BY a.unit_id
+                )
+                SELECT u.line_id,
+                       u.ordinal,
+                       u.list_price_vnd,
+                       u.promotion_id,
+                       pr.name AS promotion_name,
+                       u.promotion_discount_vnd,
+                       u.voucher_discount_vnd,
+                       u.amount_due_vnd,
+                       GREATEST(0, u.amount_due_vnd - COALESCE(ua.allocated_vnd, 0)) AS balance_vnd,
+                       olr.state AS return_state
+                FROM commerce.purchase_order_unit u
+                JOIN commerce.purchase_order_line l ON l.id = u.line_id
+                LEFT JOIN commerce.promotion pr ON pr.id = u.promotion_id
+                LEFT JOIN unit_alloc ua ON ua.unit_id = u.id
+                LEFT JOIN commerce.order_line_return_unit olru
+                    ON olru.line_id = u.line_id AND olru.ordinal = u.ordinal AND olru.holds = true
+                LEFT JOIN commerce.order_line_return olr ON olr.id = olru.return_id
+                WHERE u.order_id = :orderId
+                ORDER BY l.position ASC, u.ordinal ASC
+                """;
+        Map<UUID, List<AdminOrderUnitView>> result = new LinkedHashMap<>();
+        jdbc.query(sql, new MapSqlParameterSource("orderId", orderId), rs -> {
+            UUID lineId = rs.getObject("line_id", UUID.class);
+            String rawReturnState = rs.getString("return_state");
+            LineReturnView.State returnState =
+                    rawReturnState == null ? null : LineReturnView.State.valueOf(rawReturnState);
+            AdminOrderUnitView unit = new AdminOrderUnitView(
+                    rs.getInt("ordinal"),
+                    rs.getLong("list_price_vnd"),
+                    rs.getObject("promotion_id", UUID.class),
+                    rs.getString("promotion_name"),
+                    rs.getLong("promotion_discount_vnd"),
+                    rs.getLong("voucher_discount_vnd"),
+                    rs.getLong("amount_due_vnd"),
+                    rs.getLong("balance_vnd"),
+                    returnState);
+            result.computeIfAbsent(lineId, ignored -> new ArrayList<>()).add(unit);
+        });
+        return result;
+    }
+
+    public Map<UUID, List<LineReturnView>> findLineReturnsByOrderId(UUID orderId) {
+        String sql = """
+                SELECT olr.id,
+                       olr.line_id,
+                       olr.amount_vnd,
+                       olr.state,
+                       olr.decision_id,
+                       (
+                           SELECT r.id
+                           FROM commerce.refund r
+                           WHERE r.decision_id = olr.decision_id
+                           ORDER BY r.requested_at DESC, r.id DESC
+                           LIMIT 1
+                       ) AS refund_id,
+                       olr.created_at,
+                       olr.attempts_restored_at,
+                       COALESCE(
+                           (
+                               SELECT ARRAY_AGG(olru.ordinal ORDER BY olru.ordinal ASC)
+                               FROM commerce.order_line_return_unit olru
+                               WHERE olru.return_id = olr.id
+                           ),
+                           ARRAY[]::smallint[]
+                       ) AS ordinals
+                FROM commerce.order_line_return olr
+                WHERE olr.order_id = :orderId
+                ORDER BY olr.created_at DESC, olr.id DESC
+                """;
+        Map<UUID, List<LineReturnView>> result = new LinkedHashMap<>();
+        jdbc.query(sql, new MapSqlParameterSource("orderId", orderId), rs -> {
+            UUID lineId = rs.getObject("line_id", UUID.class);
+            LineReturnView view = new LineReturnView(
+                    rs.getObject("id", UUID.class),
+                    lineId,
+                    toIntList(rs.getArray("ordinals")),
+                    rs.getLong("amount_vnd"),
+                    LineReturnView.State.valueOf(rs.getString("state")),
+                    rs.getObject("decision_id", UUID.class),
+                    rs.getObject("refund_id", UUID.class),
+                    toInstant(rs.getTimestamp("created_at")),
+                    toInstant(rs.getTimestamp("attempts_restored_at")));
+            result.computeIfAbsent(lineId, ignored -> new ArrayList<>()).add(view);
+        });
+        return result;
     }
 
     public Map<UUID, List<AdminOrderSummaryItem>> findOrderSummaryItemsByOrderIds(Collection<UUID> orderIds) {
@@ -498,7 +671,13 @@ public class AdminOrderQueryRepository {
             predicates.add("o.paid_at IS NOT NULL AND o.amount_due_vnd > 0");
         }
         if (filter.productId() != null) {
-            predicates.add("coalesce(o.bundle_id, o.exam_id) = :productId");
+            predicates.add("""
+                    EXISTS (
+                        SELECT 1 FROM commerce.purchase_order_line pol
+                        WHERE pol.order_id = o.id
+                          AND COALESCE(pol.bundle_id, pol.exam_id) = :productId
+                    )
+                    """);
             params.addValue("productId", filter.productId());
         }
         if (filter.from() != null) {
@@ -590,6 +769,23 @@ public class AdminOrderQueryRepository {
         return ts == null ? null : ts.toInstant();
     }
 
+    private static List<Integer> toIntList(Array sqlArray) throws SQLException {
+        if (sqlArray == null) {
+            return List.of();
+        }
+        Object raw = sqlArray.getArray();
+        if (!(raw instanceof Object[] items)) {
+            return List.of();
+        }
+        List<Integer> out = new ArrayList<>(items.length);
+        for (Object item : items) {
+            if (item instanceof Number n) {
+                out.add(n.intValue());
+            }
+        }
+        return List.copyOf(out);
+    }
+
     public record OrderFilter(
             String q,
             UUID examId,
@@ -610,12 +806,6 @@ public class AdminOrderQueryRepository {
             UUID buyerUserId,
             String buyerUsername,
             String buyerFullName,
-            ProductType productType,
-            UUID examId,
-            UUID bundleId,
-            String productCode,
-            String productName,
-            long listPriceVnd,
             long amountDueVnd,
             PaymentMethod paymentMethod,
             OrderState orderState,
@@ -624,28 +814,17 @@ public class AdminOrderQueryRepository {
             Instant paidAt,
             Instant fulfilledAt
     ) {
-        public OrderRow(
-                UUID orderId,
-                String code,
-                UUID buyerUserId,
-                String buyerUsername,
-                String buyerFullName,
-                ProductType productType,
-                UUID examId,
-                String productCode,
-                String productName,
-                long listPriceVnd,
-                long amountDueVnd,
-                PaymentMethod paymentMethod,
-                OrderState orderState,
-                boolean needsReview,
-                Instant createdAt,
-                Instant paidAt,
-                Instant fulfilledAt) {
-            this(orderId, code, buyerUserId, buyerUsername, buyerFullName, productType, examId, null,
-                    productCode, productName, listPriceVnd, amountDueVnd, paymentMethod, orderState,
-                    needsReview, createdAt, paidAt, fulfilledAt);
-        }
+    }
+
+    public record OrderLineSummaryRow(
+            int lineCount,
+            ProductType firstProductType,
+            UUID firstExamId,
+            UUID firstBundleId,
+            String firstProductCode,
+            String firstProductName,
+            long totalListPriceVnd
+    ) {
     }
 
     public record PagedOrderRows(List<OrderRow> rows, long totalItems) {

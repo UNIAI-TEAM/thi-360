@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.entitlement;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,16 +55,38 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
         return UUID.randomUUID();
     }
 
-    protected static GrantLine line(UUID examId, int attempts) {
-        return new GrantLine(examId, 1, attempts, List.of("OPT-A"), Map.of("aiExplanation", true));
+    protected record LineSpec(
+            UUID examId,
+            int examVersionNo,
+            int attempts,
+            List<String> optionCodes,
+            Map<String, Object> benefits) {
     }
 
-    protected GrantOrderCommand order(UUID orderId, UUID userId, GrantLine... lines) {
+    protected static LineSpec line(UUID examId, int attempts) {
+        return new LineSpec(examId, 1, attempts, List.of("OPT-A"), Map.of("aiExplanation", true));
+    }
+
+    protected static LineSpec line(
+            UUID examId,
+            int examVersionNo,
+            int attempts,
+            List<String> optionCodes,
+            Map<String, Object> benefits) {
+        return new LineSpec(examId, examVersionNo, attempts, optionCodes, benefits);
+    }
+
+    protected GrantOrderCommand order(UUID orderId, UUID userId, LineSpec... lines) {
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase();
         UUID examId = (lines != null && lines.length > 0) ? lines[0].examId() : newId();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
         createdStubOrderIds.add(orderId);
-        return new GrantOrderCommand(orderId, orderCode, userId, List.of(lines));
+        UUID lineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
+        List<GrantLine> resolved = Arrays.stream(lines)
+                .map(l -> new GrantLine(
+                        lineId, l.examId(), l.examVersionNo(), l.attempts(), l.optionCodes(), l.benefits()))
+                .toList();
+        return new GrantOrderCommand(orderId, orderCode, userId, resolved);
     }
 
     /** Grants {@code attempts} attempts of one exam through a fresh order. */
@@ -76,7 +99,7 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
             UUID userId, UUID examId, int attempts, List<String> optionCodes, Map<String, Object> benefits,
             int examVersionNo) {
         return grantService.grantForOrder(order(newId(), userId,
-                new GrantLine(examId, examVersionNo, attempts, optionCodes, benefits))).lines().get(0);
+                line(examId, examVersionNo, attempts, optionCodes, benefits))).lines().get(0);
     }
 
     protected Map<String, Object> entitlementRow(UUID entitlementId) {

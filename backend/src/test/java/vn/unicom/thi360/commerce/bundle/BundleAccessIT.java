@@ -37,6 +37,7 @@ import vn.unicom.thi360.commerce.spi.AttemptStatusProvider.OpenAttemptState;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StoredTestProduct;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.spi.ExamEventTopics;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.SecurityProperties;
@@ -267,10 +268,7 @@ class BundleAccessIT extends AbstractBundleIT {
         jdbc.update("UPDATE commerce.purchase_order SET state = 'PAID', paid_at = now() WHERE id = ?",
                 checkingOrderId);
 
-        // 2. Tạo đơn PENDING_PAYMENT (chưa thanh toán) -> không được xuất hiện trong MyExamCard.bundles.
-        createBundleOrder(learner, pendingPayCode, 1, 150_000L);
-
-        // 3. Tạo và hoàn tiền toàn bộ đơn refundCode -> chuyển REFUNDED và không xuất hiện trong MyExamCard.bundles.
+        // 2. Tạo và hoàn tiền toàn bộ đơn refundCode -> chuyển REFUNDED và không xuất hiện trong MyExamCard.bundles.
         JsonNode refundedOrderResp = createBundleOrder(learner, refundCode, 1, 150_000L);
         UUID refundedOrderId = UUID.fromString(refundedOrderResp.path("order").path("id").asText());
         String refundedOrderCode = refundedOrderResp.path("order").path("code").asText();
@@ -293,6 +291,9 @@ class BundleAccessIT extends AbstractBundleIT {
                                         "refund-acc-admin", Permissions.ORDER_REFUND)), null))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
+
+        // 3. Tạo đơn PENDING_PAYMENT (chưa thanh toán) -> không được xuất hiện trong MyExamCard.bundles.
+        createBundleOrder(learner, pendingPayCode, 1, 150_000L);
 
         mockMvc.perform(post("/api/v1/me/exam-access/query")
                         .with(fixtures.asLearner(learner))
@@ -344,20 +345,17 @@ class BundleAccessIT extends AbstractBundleIT {
     }
 
     private void buyAndPayWithVersion(
-            LearnerAccount learner, String productCode, int expectedVersionNo, long expectedAmountDue)
+            LearnerAccount learner, String productCode, int versionNo, long expectedAmountDue)
             throws Exception {
-        JsonNode created = createBundleOrder(learner, productCode, expectedVersionNo, expectedAmountDue);
+        JsonNode created = createBundleOrder(learner, productCode, versionNo, expectedAmountDue);
         payOrderViaIpn(created.path("paymentUrl").asText(), expectedAmountDue);
     }
 
     private JsonNode createBundleOrder(
-            LearnerAccount learner, String productCode, int expectedVersionNo, long expectedAmountDue)
+            LearnerAccount learner, String productCode, int versionNo, long expectedAmountDue)
             throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", productCode,
-                "expectedAccountId", learner.id(),
-                "expectedVersionNo", expectedVersionNo,
-                "expectedAmountDue", expectedAmountDue));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                productCode, versionNo, expectedAmountDue, learner.id()));
         return mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(learner))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

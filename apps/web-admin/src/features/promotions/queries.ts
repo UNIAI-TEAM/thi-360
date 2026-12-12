@@ -8,9 +8,10 @@ import {
   fetchExamKindOptions,
   getPromotion,
   listPromotions,
-  previewPromotionPrice,
+  previewPromotionCart,
   resumePromotion,
   searchClasses,
+  searchPublishedBundles,
   searchPublishedExams,
   searchUsers,
   stopPromotion,
@@ -19,6 +20,7 @@ import {
 import { promotionKeys } from "./keys";
 import type {
   CreatePromotionRequest,
+  PromotionCartPreviewLine,
   PromotionDetailQueryParams,
   PromotionsListQueryParams,
   UpdatePromotionRequest,
@@ -71,6 +73,14 @@ export function useExamPickerQuery(q: string, enabled: boolean, size = 20) {
   });
 }
 
+export function useBundlePickerQuery(q: string, enabled: boolean, size = 20) {
+  return useQuery({
+    queryKey: promotionKeys.bundlePicker(q, size),
+    queryFn: ({ signal }) => searchPublishedBundles(q, signal, size),
+    enabled,
+  });
+}
+
 export function useClassPickerQuery(q: string, enabled: boolean, size = 20) {
   return useQuery({
     queryKey: promotionKeys.classPicker(q, size),
@@ -87,13 +97,15 @@ export function useUserPickerQuery(q: string, enabled: boolean) {
   });
 }
 
-export function usePricePreviewQuery(promotionId: string | undefined, examId: string | undefined) {
+export function useCartPreviewQuery(
+  promotionId: string | undefined,
+  lines: readonly PromotionCartPreviewLine[],
+) {
   const pid = promotionId ?? "";
-  const eid = examId ?? "";
   return useQuery({
-    queryKey: promotionKeys.pricePreview(pid, eid),
-    queryFn: ({ signal }) => previewPromotionPrice(pid, eid, signal),
-    enabled: Boolean(pid) && Boolean(eid),
+    queryKey: promotionKeys.cartPreview(pid, lines),
+    queryFn: ({ signal }) => previewPromotionCart(pid, lines, signal),
+    enabled: Boolean(pid) && lines.length > 0,
     retry: false,
   });
 }
@@ -116,7 +128,7 @@ export function useUpdatePromotionMutation(id: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: promotionKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: promotionKeys.detailBase(id) });
-      void queryClient.invalidateQueries({ queryKey: promotionKeys.pricePreviewsFor(id) });
+      void queryClient.invalidateQueries({ queryKey: promotionKeys.cartPreviewsFor(id) });
     },
   });
 }
@@ -130,7 +142,7 @@ export function useStopPromotionMutation() {
       void queryClient.invalidateQueries({ queryKey: promotionKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: promotionKeys.detailBase(variables.id) });
       void queryClient.invalidateQueries({
-        queryKey: promotionKeys.pricePreviewsFor(variables.id),
+        queryKey: promotionKeys.cartPreviewsFor(variables.id),
       });
     },
   });
@@ -145,7 +157,7 @@ export function useResumePromotionMutation() {
       void queryClient.invalidateQueries({ queryKey: promotionKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: promotionKeys.detailBase(variables.id) });
       void queryClient.invalidateQueries({
-        queryKey: promotionKeys.pricePreviewsFor(variables.id),
+        queryKey: promotionKeys.cartPreviewsFor(variables.id),
       });
     },
   });
@@ -158,7 +170,7 @@ export function useDeletePromotionMutation() {
     onSuccess: (_data, id) => {
       void queryClient.invalidateQueries({ queryKey: promotionKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: promotionKeys.detailBase(id) });
-      void queryClient.invalidateQueries({ queryKey: promotionKeys.pricePreviewsFor(id) });
+      void queryClient.invalidateQueries({ queryKey: promotionKeys.cartPreviewsFor(id) });
     },
   });
 }

@@ -15,7 +15,7 @@ class EvidenceGraphScopeIT extends TraceGraphHttpFixture {
         var target = id();
         tx.executeWithoutResult(txn -> recorder.record(AuditEvent.success(
                 "identity", "PROFILE_CHANGED", "USER", target.toString(), "profile", Map.of("marker", "legacy-private"))));
-        outbox.relayBatch(100);
+        drainOutbox();
         var query = request(PATH).param("targetType", "USER").param("targetId", target.toString());
         var before = read(query);
         assertThat(before.required("totalItems").asLong()).isOne();
@@ -56,7 +56,7 @@ class EvidenceGraphScopeIT extends TraceGraphHttpFixture {
                                     "fixture",
                                     Map.of("version", 3)));
                 });
-        outbox.relayBatch(100);
+        drainOutbox();
         var req =
                 request(PATH)
                         .param("targetType", "exam")

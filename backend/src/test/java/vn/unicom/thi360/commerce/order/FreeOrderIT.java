@@ -7,10 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +31,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScopeItem;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionScopeItemRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.ids.Ids;
 
 /**
@@ -80,16 +81,13 @@ class FreeOrderIT extends AbstractIntegrationTest {
         }).when(entitlementGrantService).grantForOrder(any());
 
         // 1. Thành công -> next = FULFILLED, 0 dòng payment.
+        String okBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), fullVoucher.getCode(), 0L));
         String okRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "free-ok-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", fullVoucher.getCode(),
-                                "expectedAccountId", buyer1.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(okBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("FULFILLED"))
                 .andExpect(jsonPath("$.paymentUrl").doesNotExist())
@@ -107,12 +105,8 @@ class FreeOrderIT extends AbstractIntegrationTest {
         // 2. Lỗi khi cấp quyền -> vẫn tạo đơn PAID, trả 201 với next = CHECKING, KHÔNG trả 500 và KHÔNG lộ trường nội bộ!
         failGrant.set(true);
         String freeCheckingKey = "free-chk-" + UUID.randomUUID();
-        String freeCheckingBody = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "voucherCode", fullVoucher.getCode(),
-                "expectedAccountId", buyer2.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 0L));
+        String freeCheckingBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), fullVoucher.getCode(), 0L));
         String checkingRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", freeCheckingKey)
@@ -174,23 +168,22 @@ class FreeOrderIT extends AbstractIntegrationTest {
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, PromotionScope.EXAM);
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), auto.getId(), product.examId()));
 
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        String quoteRaw = mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(fixtures.asLearner(buyer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", product.code()))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(product.code(), null))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.finalPrice").value(0))
-                .andExpect(jsonPath("$.discountApplied").value("PROMOTION_ONLY"));
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(0))
+                .andExpect(jsonPath("$.totals.promotionVnd").value(49_000L))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode quote = mapper.readTree(quoteRaw);
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "auto-free-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                                product.code(), null, quote.path("quoteFingerprint").asText(), 0L, buyer.id()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("FULFILLED"))
                 .andExpect(jsonPath("$.paymentUrl").doesNotExist())
@@ -202,7 +195,7 @@ class FreeOrderIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, orderId)).isZero();
         assertThat(jdbc.queryForObject(
-                "SELECT promotion_id FROM commerce.purchase_order WHERE id = ?", UUID.class, orderId))
+                "SELECT promotion_id FROM commerce.purchase_order_unit WHERE order_id = ? LIMIT 1", UUID.class, orderId))
                 .isEqualTo(auto.getId());
         assertThat(jdbc.queryForObject(
                 "SELECT attempts_total FROM commerce.entitlement WHERE user_id = ? AND exam_id = ?",

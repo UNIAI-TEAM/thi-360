@@ -314,14 +314,14 @@ test.describe("Luồng mua bài thi & kết quả VNPAY", () => {
     const { account: userA, cookies: cookiesA } = await createVerifiedAccount("co.own");
     const { cookies: cookiesB } = await createVerifiedAccount("co.other");
 
-    // AC-12: khách vào /checkout/[code]?v=1&p=1000 -> /login giữ callbackUrl -> đăng nhập quay lại đúng URL
+    // AC-12: khách vào /checkout/[code] -> /login giữ callbackUrl -> đăng nhập quay lại đúng URL
     const guestContext = await browser.newContext();
     try {
       const guestPage = await guestContext.newPage();
-      await guestPage.goto(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}?v=1&p=1000`);
-      await expectUrlWithCallback(guestPage, "/login", `${WEB_URL}/checkout/${exam.productCode}?v=1&p=1000`);
+      await guestPage.goto(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}`);
+      await expectUrlWithCallback(guestPage, "/login", `${WEB_URL}/checkout/${exam.productCode}`);
       await submitLoginForm(guestPage, userA.username, ACCOUNT_PASSWORD);
-      await expect(guestPage).toHaveURL(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}?v=1&p=1000`);
+      await expect(guestPage).toHaveURL(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}`);
     } finally {
       await guestContext.close();
     }
@@ -386,5 +386,72 @@ test.describe("Luồng mua bài thi & kết quả VNPAY", () => {
     } finally {
       await ctxB.close();
     }
+  });
+
+  test("AC-9 (T11): luồng giỏ -> /checkout?from=cart -> VNPAY giả -> kết quả -> dọn giỏ và hiện đơn nhiều dòng", async ({
+    context,
+    page,
+  }) => {
+    const discontinued = publishedExamSet().discontinuedExam;
+    const saleExams = allExams().filter((exam) => exam.code !== discontinued);
+    expect(saleExams.length).toBeGreaterThanOrEqual(2);
+    const examA = saleExams[0]!;
+    const examB = saleExams[1]!;
+
+    const { cookies } = await createVerifiedAccount("co.cart");
+    await context.addCookies(cookies);
+
+    const meRes = await context.request.get(`${WEB_URL}/api/v1/me`);
+    expect(meRes.status()).toBe(200);
+    const { id: accountId } = (await meRes.json()) as { id: string };
+    const cartKey = `thi360:cart:${accountId}`;
+
+    await page.goto(`${WEB_URL}/exams/${encodeURIComponent(examA.productCode)}`);
+    const addA = page.getByRole("complementary").getByRole("button", { name: "Thêm vào giỏ" });
+    await addA.click();
+    await addA.click();
+
+    await page.goto(`${WEB_URL}/exams/${encodeURIComponent(examB.productCode)}`);
+    await page.getByRole("complementary").getByRole("button", { name: "Thêm vào giỏ" }).click();
+
+    await page.goto(`${WEB_URL}/cart`);
+    await expect(page.getByRole("heading", { level: 1, name: "Giỏ hàng" })).toBeVisible();
+    await page.getByRole("link", { name: "Thanh toán" }).click();
+    await page.waitForURL(/\/checkout\?from=cart/);
+    await expect(page.getByRole("heading", { level: 1, name: "Xác nhận mua" })).toBeVisible();
+    await expect(page.getByText(examA.name)).toBeVisible();
+    await expect(page.getByText(examB.name)).toBeVisible();
+
+    await page.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
+    await page.waitForURL(/\/mock-vnpay/);
+    await page.locator('a[data-mock-action="success"]').click();
+
+    await page.waitForURL(/\/checkout\/result/);
+    await expect(page.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+
+    const detailHref = await page.getByRole("link", { name: "Xem chi tiết đơn" }).getAttribute("href");
+    const orderCode = decodeURIComponent((detailHref ?? "").split("/").pop() ?? "");
+    expect(orderCode).toMatch(/^DH/i);
+
+    await expect
+      .poll(async () =>
+        page.evaluate((key) => {
+          const raw = window.localStorage.getItem(key);
+          return raw ? (JSON.parse(raw) as { lines: unknown[]; settled: string[] }) : null;
+        }, cartKey),
+      )
+      .toMatchObject({
+        lines: [],
+        settled: expect.arrayContaining([orderCode]),
+      });
+
+    await page.goto(`${WEB_URL}/account/orders`);
+    await expect(page.getByText(/\+1 sản phẩm khác/)).toBeVisible();
+
+    await page.goto(`${WEB_URL}/account/orders/${encodeURIComponent(orderCode)}`);
+    const linesTable = page.getByRole("table", { name: "Bảng sản phẩm trong đơn hàng" });
+    await expect(linesTable).toBeVisible();
+    await expect(linesTable.getByText(examA.name)).toBeVisible();
+    await expect(linesTable.getByText(examB.name)).toBeVisible();
   });
 });

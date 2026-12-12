@@ -27,7 +27,7 @@ class TicketFileChainIT extends TraceGraphHttpFixture {
                 VALUES (?,?,'r','f',decode(repeat('00',32),'hex'),'image/png',1,now(),'READY',?)
                 """,file,viewer,message);
         received = event(Operation.TICKET_RECEIVED,ticket,message,Map.of("ticketId",ticket,"teamId",queue));
-        outbox.relayBatch(100);
+        drainOutbox();
     }
 
     @Override MockHttpServletRequestBuilder request(String path) {
@@ -53,7 +53,7 @@ class TicketFileChainIT extends TraceGraphHttpFixture {
         jdbc.update("INSERT INTO support.message(id,ticket_id,author_id,kind,message_key,fingerprint,body,received_at) VALUES (?,?,?,'SUPPLEMENT','other','x','other',now())",other,ticket,viewer);
         var supplement = event(Operation.TICKET_SUPPLEMENTED,ticket,other,Map.of("ticketId",ticket,"teamId",queue));
         var lifecycle = event(Operation.FILE_PROCESSED,file,id(),Map.of());
-        outbox.relayBatch(100);
+        drainOutbox();
         assertRestricted(supplement);
         jdbc.update("UPDATE support.message SET hidden=true WHERE id=?",message);
         assertRestricted(received);

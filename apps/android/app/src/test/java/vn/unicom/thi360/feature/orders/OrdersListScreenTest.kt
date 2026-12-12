@@ -293,4 +293,44 @@ class OrdersListScreenTest {
             harness.close()
         }
     }
+
+    @Test
+    fun multiLineOrderListDisplaysPlusTitleAndTotalAmount() {
+        val harness = PaymentTestFixtures.createHarness {
+            respondApiFixture("GET", "/api/v1/me/orders", 200, "orders-list-200-multi-line.json")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = OrdersViewModel(
+            gateway = PaymentTestFixtures.createGateway(harness),
+            scope = scope,
+            usernameProvider = { "student.demo" },
+        )
+        try {
+            vm.loadInitial()
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    OrdersScreen(
+                        viewModel = vm,
+                        supportContact = SupportContact(),
+                        onBack = {},
+                        onOpenOrder = {},
+                        onOpenMyExams = {},
+                        onSwitchAccount = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag(PaymentTestTags.orderRow("DH261212000001")).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("Đề A +2").assertIsDisplayed()
+            composeRule.onNodeWithText("360.000 đ").assertIsDisplayed()
+            composeRule.onNodeWithTag(PaymentTestTags.orderCancelButton("DH261212000001")).assertIsDisplayed()
+            val loaded = (vm.state.value.orders as vn.unicom.thi360.core.ui.LoadState.Loaded).value
+            assertEquals(3, loaded.single().lineCount)
+        } finally {
+            scope.cancel()
+            harness.close()
+        }
+    }
 }

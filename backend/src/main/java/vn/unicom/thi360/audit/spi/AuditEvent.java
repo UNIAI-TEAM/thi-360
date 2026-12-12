@@ -102,6 +102,10 @@ public record AuditEvent(
         return of(module, action, targetType, targetId, targetLabel, null, null, null, AuditOutcome.FAILURE, errorCode);
     }
 
+    public static final String ACTION_LINE_RETURN_CREATED = "LINE_RETURN_CREATED";
+    public static final String ACTION_LINE_RETURN_CANCELLED = "LINE_RETURN_CANCELLED";
+    public static final String ACTION_REFUND_DECISION_CLOSED = "REFUND_DECISION_CLOSED";
+
     public static Builder builder(String module, String action) {
         return new Builder(module, action);
     }

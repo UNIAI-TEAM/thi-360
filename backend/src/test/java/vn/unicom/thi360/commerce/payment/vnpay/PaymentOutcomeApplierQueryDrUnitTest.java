@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
@@ -79,11 +80,10 @@ class PaymentOutcomeApplierQueryDrUnitTest {
         }
         verifyNoInteractions(orderRepo, paymentRepo, eventRepo);
 
-        PurchaseOrder order = PurchaseOrder.createPendingExamOrder(
+        PurchaseOrder order = PurchaseOrder.createPending(
                 orderId, "DH261121SIG01", UUID.randomUUID(), "u", "User",
-                UUID.randomUUID(), 1, List.of(), "HSA01", "Exam", 200_000L,
-                null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 1, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L),
+                null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         Payment payment = new Payment(
                 paymentId, orderId, 1, "DH261121SIG0101", "20261121100000", "20261121101500", 200_000L, FIXED_NOW);
 

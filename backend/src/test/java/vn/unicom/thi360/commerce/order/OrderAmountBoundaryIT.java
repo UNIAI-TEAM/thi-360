@@ -23,10 +23,11 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
- * E26 (AC-10): mức tối thiểu VNPAY ({@code 10.000đ} theo AD-10) — đúng 10.000đ vẫn mở VNPAY; khuyến mãi
- * tự động không hạ dưới 10.000đ; voucher kéo còn dưới 10.000đ (ví dụ 9.999đ) đưa đơn về 0đ ({@code FREE}).
+ * D-10 / R-5.6 (ĐT 29): mức tối thiểu VNPAY ({@code 10.000đ}) — đúng 10.000đ vẫn mở VNPAY; khuyến mãi tự động
+ * không hạ dưới 10.000đ; voucher kéo còn 1..9.999đ nâng về mức sàn 10.000đ qua VNPAY (mã giảm phần chênh).
  */
 @TestPropertySource(properties = "thi360.commerce.vnpay-min-amount=10000")
 class OrderAmountBoundaryIT extends AbstractIntegrationTest {
@@ -60,11 +61,8 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "min-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", minPriceProduct.code(),
-                                "expectedAccountId", buyer1.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                minPriceProduct.code(), 1, 10_000L, buyer1.id()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
@@ -80,18 +78,15 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", "flr-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", promoProduct.code(),
-                                "expectedAccountId", buyer2.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), promoProduct.code(), 10_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.amountDueVnd").value(10_000L));
         jdbc.update("UPDATE commerce.promotion SET status = 'STOPPED' WHERE id = ?", autoPromo.getId());
 
-        // 3. Voucher giảm sản phẩm 15_000đ đi 5_001đ -> còn 9_999đ < 10_000đ -> ép về 0đ FREE và cấp quyền luôn.
-        var freeClampedProduct = fixtures.insertOnSaleProduct("BCA", 15_000L, 2);
+        // 3. D-10: Voucher giảm sản phẩm 15_000đ đi 5_001đ -> còn 9_999đ < 10_000đ -> nâng về sàn 10_000đ (mã giảm 5_000đ), qua VNPAY.
+        var flooredProduct1 = fixtures.insertOnSaleProduct("BCA", 15_000L, 2);
         var subMinVoucher = fixtures.createVoucher(
                 "SUBMIN", DiscountType.AMOUNT, 5_001L, null,
                 5, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
@@ -99,19 +94,17 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer3))
                         .header("Idempotency-Key", "submin-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", freeClampedProduct.code(),
-                                "voucherCode", subMinVoucher.getCode(),
-                                "expectedAccountId", buyer3.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(),
+                                flooredProduct1.code(), subMinVoucher.getCode(), 10_000L))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.next").value("FULFILLED"))
-                .andExpect(jsonPath("$.order.paymentMethod").value("FREE"))
-                .andExpect(jsonPath("$.order.amountDueVnd").value(0L))
-                .andExpect(jsonPath("$.order.state").value("FULFILLED"));
+                .andExpect(jsonPath("$.next").value("REDIRECT"))
+                .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
+                .andExpect(jsonPath("$.order.amountDueVnd").value(10_000L))
+                .andExpect(jsonPath("$.order.voucherDiscountVnd").value(5_000L))
+                .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"));
 
-        // 4. R1-25: Voucher kéo còn đúng 1 VND < 10_000đ -> ép về 0đ FREE.
+        // 4. D-10: Voucher kéo còn đúng 1 VND < 10_000đ -> nâng về sàn 10_000đ (mã giảm 5_000đ), qua VNPAY.
         var buyer4 = fixtures.createLearner();
         var oneVndAfterVoucherProduct = fixtures.insertOnSaleProduct("SPT", 15_000L, 1);
         var toOneVndVoucher = fixtures.createVoucher(
@@ -121,17 +114,15 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer4))
                         .header("Idempotency-Key", "onefree-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", oneVndAfterVoucherProduct.code(),
-                                "voucherCode", toOneVndVoucher.getCode(),
-                                "expectedAccountId", buyer4.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer4), buyer4.id(),
+                                oneVndAfterVoucherProduct.code(), toOneVndVoucher.getCode(), 10_000L))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.next").value("FULFILLED"))
-                .andExpect(jsonPath("$.order.paymentMethod").value("FREE"))
-                .andExpect(jsonPath("$.order.amountDueVnd").value(0L))
-                .andExpect(jsonPath("$.order.state").value("FULFILLED"));
+                .andExpect(jsonPath("$.next").value("REDIRECT"))
+                .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
+                .andExpect(jsonPath("$.order.amountDueVnd").value(10_000L))
+                .andExpect(jsonPath("$.order.voucherDiscountVnd").value(5_000L))
+                .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"));
     }
 
     @Nested
@@ -147,11 +138,8 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                             .with(fixtures.asLearner(buyer))
                             .header("Idempotency-Key", "min0-" + UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsString(Map.of(
-                                    "code", oneVndProduct.code(),
-                                    "expectedAccountId", buyer.id(),
-                                    "expectedVersionNo", 1,
-                                    "expectedAmountDue", 1L))))
+                            .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                    oneVndProduct.code(), 1, 1L, buyer.id()))))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.next").value("REDIRECT"))
                     .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))

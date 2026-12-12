@@ -92,6 +92,7 @@ abstract class PromotionIntegrationTest extends AbstractIntegrationTest {
                 DiscountType.AMOUNT,
                 20_000L,
                 null,
+                null,
                 now.minus(1, ChronoUnit.HOURS),
                 now.plus(1, ChronoUnit.DAYS),
                 totalLimit,

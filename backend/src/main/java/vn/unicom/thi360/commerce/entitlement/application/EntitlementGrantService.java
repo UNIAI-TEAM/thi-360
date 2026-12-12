@@ -4,9 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +18,8 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository;
+import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository.LineGrantRef;
+import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
 
@@ -27,6 +32,12 @@ import vn.unicom.thi360.shared.ids.Ids;
 public class EntitlementGrantService {
 
     static final String GRANTED_BY_SYSTEM = "SYSTEM";
+
+    /** Matches PostgreSQL {@code uuid} ASC ordering (unsigned 128-bit big-endian) for lock ordering (B3). */
+    public static final Comparator<UUID> UNSIGNED_UUID_ORDER = (a, b) -> {
+        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
+    };
 
     private final EntitlementRowLocker locker;
     private final EntitlementGrantRepository grantRepository;
@@ -43,26 +54,33 @@ public class EntitlementGrantService {
     }
 
     /**
-     * Grants every line of the order (TM 8.5 steps 2 and 3). Lines are locked in ascending {@code exam_id}
-     * whatever order they arrive in, so two orders sharing exams never wait on each other in a cycle (B2).
-     * A line whose {@code (order_id, exam_id)} already has a grant is skipped as already granted: replaying an
-     * order adds nothing. A replay naming another buyer than the one the grant went to fails and rolls back.
-     * A new line adds its attempts to the existing entitlement of (user, exam), or to a new one
-     * (C13); the grant keeps its own option codes, benefits and result view (E21, E25).
+     * Grants every line of the order (TM 8.5 steps 2 and 3). All involved entitlements are locked first in
+     * ascending unsigned {@code exam_id} order, then grants are inserted in arrival order (line position, exam_id)
+     * so FIFO {@code seq} is deterministic without lock cycles (B3). A line whose {@code (order_line_id, exam_id)}
+     * already has a grant is skipped as already granted.
      */
     @Transactional
     public GrantOrderResult grantForOrder(GrantOrderCommand command) {
-        List<GrantLine> ordered = new ArrayList<>(command.lines());
-        ordered.sort(Comparator.comparing(GrantLine::examId));
+        Set<UUID> distinctExams = new LinkedHashSet<>();
+        for (GrantLine line : command.lines()) {
+            distinctExams.add(line.examId());
+        }
+        List<UUID> sortedExamIds = distinctExams.stream()
+                .sorted(UNSIGNED_UUID_ORDER)
+                .toList();
 
-        List<GrantOrderResult.Line> results = new ArrayList<>(ordered.size());
-        for (GrantLine line : ordered) {
-            Entitlement entitlement = locker.lockOrCreatePurchase(command.userId(), line.examId());
-            Optional<EntitlementGrant> existing =
-                    grantRepository.findByOrderIdAndExamId(command.orderId(), line.examId());
+        Map<UUID, Entitlement> entitlementsByExam = new HashMap<>(sortedExamIds.size() * 2);
+        for (UUID examId : sortedExamIds) {
+            entitlementsByExam.put(examId, locker.lockOrCreatePurchase(command.userId(), examId));
+        }
+
+        List<GrantOrderResult.Line> results = new ArrayList<>(command.lines().size());
+        for (GrantLine line : command.lines()) {
+            Entitlement entitlement = entitlementsByExam.get(line.examId());
+            Optional<EntitlementGrant> existing = grantRepository.findByOrderLineIdAndExamId(
+                    line.orderLineId(), line.examId());
             if (existing.isPresent()) {
                 if (!existing.get().getEntitlementId().equals(entitlement.getId())) {
-                    // The order was granted to another buyer. Failing rolls back the entitlement row just created.
                     throw new IllegalStateException("Order " + command.orderId() + " already granted exam "
                             + line.examId() + " to another entitlement than the one of user " + command.userId());
                 }
@@ -72,8 +90,8 @@ public class EntitlementGrantService {
             }
             Instant now = clock.instant();
             EntitlementGrant grant = EntitlementGrant.purchase(
-                    Ids.newId(), entitlement.getId(), command.orderId(), command.orderCode(), line.examId(),
-                    line.optionCodes(), line.attempts(), line.benefits(),
+                    Ids.newId(), entitlement.getId(), command.orderId(), line.orderLineId(), command.orderCode(),
+                    line.examId(), line.optionCodes(), line.attempts(), line.benefits(),
                     line.examVersionNo(), now, GRANTED_BY_SYSTEM);
             grantRepository.saveAndFlush(grant);
             entitlement.addAttempts(line.attempts(), now);
@@ -110,5 +128,86 @@ public class EntitlementGrantService {
                     .build());
         }
         return revoked;
+    }
+
+    public record LineGrantChange(UUID grantId, UUID entitlementId, UUID examId, int attempts) {
+    }
+
+    /**
+     * Revokes {@code attemptsPerExam} unused attempts on every grant belonging to {@code orderLineId}
+     * using B3 lock order: entitlements by unsigned {@code exam_id} ASC, then grants by {@code (exam_id, id)}.
+     */
+    @Transactional
+    public List<LineGrantChange> revokeForLine(UUID orderLineId, int attemptsPerExam) {
+        if (orderLineId == null || attemptsPerExam <= 0) {
+            throw new IllegalArgumentException("orderLineId must be non-null and attemptsPerExam must be positive");
+        }
+        LockedLineGrants locked = lockLineGrants(orderLineId);
+        if (locked.grants().isEmpty()) {
+            throw new ConflictException("REFUND_UNITS_EXCEED_UNUSED");
+        }
+        for (EntitlementGrant grant : locked.grants()) {
+            if (grant.isRefunded() || grant.attemptsLeft() < attemptsPerExam) {
+                throw new ConflictException("REFUND_UNITS_EXCEED_UNUSED");
+            }
+        }
+        Instant now = clock.instant();
+        List<LineGrantChange> changes = new ArrayList<>(locked.grants().size());
+        for (EntitlementGrant grant : locked.grants()) {
+            grant.revoke(attemptsPerExam);
+            locked.entitlementsById().get(grant.getEntitlementId()).revoke(attemptsPerExam, now);
+            changes.add(new LineGrantChange(grant.getId(), grant.getEntitlementId(), grant.getExamId(), attemptsPerExam));
+        }
+        return List.copyOf(changes);
+    }
+
+    /**
+     * Restores {@code attemptsPerExam} previously revoked attempts on every grant of {@code orderLineId}
+     * using B3 lock order: entitlements by unsigned {@code exam_id} ASC, then grants by {@code (exam_id, id)}.
+     */
+    @Transactional
+    public List<LineGrantChange> restoreForLine(UUID orderLineId, int attemptsPerExam) {
+        if (orderLineId == null || attemptsPerExam <= 0) {
+            throw new IllegalArgumentException("orderLineId must be non-null and attemptsPerExam must be positive");
+        }
+        LockedLineGrants locked = lockLineGrants(orderLineId);
+        if (locked.grants().isEmpty()) {
+            throw new IllegalStateException("No entitlement grants found for order line " + orderLineId);
+        }
+        for (EntitlementGrant grant : locked.grants()) {
+            if (grant.isRefunded() || grant.getAttemptsRevoked() < attemptsPerExam) {
+                throw new IllegalStateException("Grant " + grant.getId() + " cannot restore " + attemptsPerExam + " attempts");
+            }
+        }
+        Instant now = clock.instant();
+        List<LineGrantChange> changes = new ArrayList<>(locked.grants().size());
+        for (EntitlementGrant grant : locked.grants()) {
+            grant.restore(attemptsPerExam);
+            locked.entitlementsById().get(grant.getEntitlementId()).restore(attemptsPerExam, now);
+            changes.add(new LineGrantChange(grant.getId(), grant.getEntitlementId(), grant.getExamId(), attemptsPerExam));
+        }
+        return List.copyOf(changes);
+    }
+
+    private LockedLineGrants lockLineGrants(UUID orderLineId) {
+        List<LineGrantRef> refs = grantRepository.findLineGrantRefs(orderLineId);
+        if (refs.isEmpty()) {
+            return new LockedLineGrants(Map.of(), List.of());
+        }
+        List<LineGrantRef> sortedRefs = refs.stream()
+                .sorted(Comparator.comparing(LineGrantRef::examId, UNSIGNED_UUID_ORDER)
+                        .thenComparing(LineGrantRef::entitlementId, UNSIGNED_UUID_ORDER))
+                .toList();
+        Map<UUID, Entitlement> entitlementsById = new HashMap<>(sortedRefs.size() * 2);
+        for (LineGrantRef ref : sortedRefs) {
+            if (!entitlementsById.containsKey(ref.entitlementId())) {
+                entitlementsById.put(ref.entitlementId(), locker.lockById(ref.entitlementId()));
+            }
+        }
+        List<EntitlementGrant> grants = grantRepository.lockByOrderLineIdOrderByExamIdAscIdAsc(orderLineId);
+        return new LockedLineGrants(entitlementsById, grants);
+    }
+
+    private record LockedLineGrants(Map<UUID, Entitlement> entitlementsById, List<EntitlementGrant> grants) {
     }
 }

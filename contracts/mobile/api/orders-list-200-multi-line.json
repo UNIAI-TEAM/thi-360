@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-7000-8000-000000000001",
+      "code": "DH261212000001",
+      "productType": "EXAM",
+      "examId": "00000000-0000-7000-8000-000000000003",
+      "bundleId": null,
+      "productCode": "EXAM-A-01",
+      "productName": "Đề A +2",
+      "listPriceVnd": 440000,
+      "promotionDiscountVnd": 40000,
+      "voucherDiscountVnd": 40000,
+      "discountApplied": "COMBINED",
+      "amountDueVnd": 360000,
+      "attemptsGranted": 11,
+      "paymentMethod": "VNPAY",
+      "state": "PENDING_PAYMENT",
+      "expiresAt": "2026-11-20T10:15:00Z",
+      "paidAt": null,
+      "fulfilledAt": null,
+      "createdAt": "2026-11-20T10:00:00Z",
+      "lineCount": 3
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalItems": 1,
+  "totalPages": 1
+}

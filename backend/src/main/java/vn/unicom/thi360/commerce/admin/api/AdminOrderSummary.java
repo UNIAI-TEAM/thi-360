@@ -34,35 +34,9 @@ public record AdminOrderSummary(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         Instant paidAt,
         Instant fulfilledAt,
-        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) List<AdminOrderSummaryItem> items
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) List<AdminOrderSummaryItem> items,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int lineCount
 ) {
-    public AdminOrderSummary(
-            UUID orderId,
-            String code,
-            UUID buyerUserId,
-            String buyerUsername,
-            String buyerFullName,
-            ProductType productType,
-            UUID examId,
-            String productCode,
-            String productName,
-            long listPriceVnd,
-            long amountDueVnd,
-            PaymentMethod paymentMethod,
-            OrderState orderState,
-            AdminPaymentStatus paymentStatus,
-            AdminRefundStatus refundStatus,
-            boolean needsReview,
-            List<OrderAttentionType> attentionTypes,
-            Instant createdAt,
-            Instant paidAt,
-            Instant fulfilledAt) {
-        this(orderId, code, buyerUserId, buyerUsername, buyerFullName, productType, examId, null,
-                productCode, productName, listPriceVnd, amountDueVnd, paymentMethod, orderState,
-                paymentStatus, refundStatus, needsReview, attentionTypes, createdAt, paidAt, fulfilledAt,
-                List.of());
-    }
-
     public AdminOrderSummary {
         attentionTypes = attentionTypes == null ? List.of() : List.copyOf(attentionTypes);
         items = items == null ? List.of() : List.copyOf(items);

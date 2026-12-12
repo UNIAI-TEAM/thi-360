@@ -16,7 +16,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 /**
  * AC-1 và AC-2: kiểm chứng migration {@code V202611210230__purchase_order_and_payment.sql}:
@@ -30,6 +33,9 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager txManager;
 
     @Test
     void createsAllFiveTablesAndEnforcesUniqueConstraints() {
@@ -51,25 +57,22 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
         UUID cancelledOrder = UUID.randomUUID();
 
         try {
-            insertOrder(jdbc, order1, "DHM1" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT");
-            // Đơn thứ hai PENDING_PAYMENT cùng (user_id, product_code) phải bị uq_purchase_order_pending_user_product từ chối.
+            UUID line1 = insertLiveOrder(order1, "DHM1" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT");
             assertThatThrownBy(() ->
-                    insertOrder(jdbc, order2, "DHM2" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT"))
+                    insertLiveOrder(order2, "DHM2" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT"))
                     .isInstanceOf(DataIntegrityViolationException.class);
-            // Đơn đã CANCELLED cùng (user_id, product_code) được phép tồn tại song song.
-            insertOrder(jdbc, cancelledOrder, "DHM3" + shortToken(), userId, examId, productCode, "CANCELLED");
+            insertLiveOrder(cancelledOrder, "DHM3" + shortToken(), userId, examId, productCode, "CANCELLED");
 
-            // uq_purchase_order_item_order_exam
             jdbc.update("""
                     INSERT INTO commerce.purchase_order_item
-                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
-                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 1)
-                    """, UUID.randomUUID(), order1, examId, productCode);
+                        (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
+                    VALUES (?, ?, ?, ?, 1, ?, 'Test Exam', 1, 1)
+                    """, UUID.randomUUID(), order1, line1, examId, productCode);
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO commerce.purchase_order_item
-                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
-                    VALUES (?, ?, ?, 1, ?, 'Test Exam', 1, 2)
-                    """, UUID.randomUUID(), order1, examId, productCode))
+                        (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position)
+                    VALUES (?, ?, ?, ?, 1, ?, 'Test Exam', 1, 2)
+                    """, UUID.randomUUID(), order1, line1, examId, productCode))
                     .isInstanceOf(DataIntegrityViolationException.class);
 
             // uq_payment_txn_ref
@@ -96,9 +99,7 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
             insertPayment(jdbc, UUID.randomUUID(), order1, 5, "TXN" + shortToken(), "FAILED", false, "");
             insertPayment(jdbc, UUID.randomUUID(), order1, 6, "TXN" + shortToken(), "FAILED", false, null);
         } finally {
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (?, ?)", order1, cancelledOrder);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (?, ?)", order1, cancelledOrder);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id IN (?, ?)", order1, cancelledOrder);
+            CommerceTestFixtures.deleteStubOrders(jdbc, List.of(order1, cancelledOrder));
         }
     }
 
@@ -209,6 +210,32 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + orphanRedemptionDb + " WITH (FORCE)");
         }
+    }
+
+    private UUID insertLiveOrder(UUID id, String code, UUID userId, UUID examId,
+            String productCode, String state) {
+        UUID lineId = UUID.randomUUID();
+        new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, created_at, updated_at, version)
+                    VALUES (?, ?, ?, 'u', 'User', 'NONE', 100000, 'VNPAY', ?, now(), now(), 0)
+                    """, id, code, userId, state);
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_line
+                        (id, order_id, position, product_type, exam_id, exam_version_no,
+                         product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at)
+                    VALUES (?, ?, 1, 'EXAM', ?, 1, ?, 'Exam', '{}'::text[], '{}'::jsonb, 1, 1, now())
+                    """, lineId, id, examId, productCode);
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_unit
+                        (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                         voucher_discount_vnd, amount_due_vnd)
+                    VALUES (?, ?, ?, 1, 100000, 0, 0, 100000)
+                    """, UUID.randomUUID(), lineId, id);
+        });
+        return lineId;
     }
 
     private static void insertOrder(JdbcTemplate target, UUID id, String code, UUID userId, UUID examId,

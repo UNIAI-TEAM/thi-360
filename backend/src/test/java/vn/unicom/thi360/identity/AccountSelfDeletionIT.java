@@ -47,6 +47,7 @@ import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.PasswordResetTestSupport.Account;
 import vn.unicom.thi360.identity.application.AccountSelfDeletionService;
 import vn.unicom.thi360.identity.application.AvatarService;
@@ -317,11 +318,8 @@ class AccountSelfDeletionIT extends AbstractAvatarMinioIT {
                         .with(asStudent(acc1))
                         .header("Idempotency-Key", "del-unblk-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", exam.code(),
-                                "expectedAccountId", acc1.id(),
-                                "expectedVersionNo", exam.versionNo(),
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.plainSingle(
+                                exam.code(), exam.versionNo(), 200_000L, acc1.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode orderNode = objectMapper.readTree(createRaw).path("order");

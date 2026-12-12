@@ -10,6 +10,7 @@ import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
  * the order took (E21, E25), normalized to active benefit keys when creating the grant.
  */
 public record GrantLine(
+        UUID orderLineId,
         UUID examId,
         int examVersionNo,
         int attempts,
@@ -17,6 +18,9 @@ public record GrantLine(
         Map<String, Object> benefits) {
 
     public GrantLine {
+        if (orderLineId == null) {
+            throw new IllegalArgumentException("orderLineId must not be null");
+        }
         if (examId == null) {
             throw new IllegalArgumentException("examId must not be null");
         }

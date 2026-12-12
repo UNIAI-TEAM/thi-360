@@ -46,7 +46,11 @@ import vn.unicom.thi360.commerce.refund.infrastructure.RefundGrantLookupReposito
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StoredTestProduct;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.VoucherSnapshot;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
@@ -218,13 +222,18 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
         var voucher = fixtures.createVoucher(
                 "E23R", DiscountType.AMOUNT, 50_000L, null, 10, 2, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL);
-        var order = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 150_000L, null, Instant.now());
-        jdbc.update("""
-                UPDATE commerce.purchase_order
-                SET promotion_id = ?, promotion_discount_vnd = 50000, discount_applied = 'PROMOTION_ONLY'
-                WHERE id = ?
-                """, voucher.getId(), order.id());
+        Instant paidAt = Instant.now();
+        var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), null, 0L, 50_000L,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(voucher.getId(), voucher.getCode(), 50_000L),
+                null,
+                paidAt,
+                null,
+                paidAt));
         var payment = insertSucceededPayment(order, 1, 150_000L, false, "90050041");
 
         promotionRedemptionService.reserveForOrder(
@@ -318,9 +327,11 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
         LearnerAccount buyer = fixtures.createLearner(true, "vi");
         StoredTestProduct p1 = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
         StoredTestProduct p2 = fixtures.insertOnSaleProduct("QDA", 200_000L, 3);
-        var order = fixtures.insertStubOrder(
-                buyer, p1, OrderState.PAID, PaymentMethod.VNPAY, 400_000L, null, Instant.now());
+        var order = fixtures.insertCartOrder(
+                buyer, OrderState.PAID, PaymentMethod.VNPAY, Instant.now(),
+                List.of(OrderLineSnapshot.exam(p1), OrderLineSnapshot.exam(p2)));
         var payment = insertSucceededPayment(order, 1, 400_000L, false, "90053001");
+        List<UUID> lineIds = fixtures.lineIdsOf(order.id());
 
         // Cấp 2 dòng grant cho 2 bài thi trên cùng 1 đơn (mô phỏng đơn bộ) và kiểm tra thứ tự examId ASC.
         entitlementGrantService.grantForOrder(new GrantOrderCommand(
@@ -328,8 +339,8 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
                 order.code(),
                 buyer.id(),
                 List.of(
-                        new GrantLine(p2.examId(), 1, 3, List.of("OPT-A"), Map.of()),
-                        new GrantLine(p1.examId(), 1, 2, List.of("OPT-A"), Map.of()))));
+                        new GrantLine(lineIds.get(1), p2.examId(), 1, 3, List.of("OPT-A"), Map.of()),
+                        new GrantLine(lineIds.get(0), p1.examId(), 1, 2, List.of("OPT-A"), Map.of()))));
         List<GrantRef> refs = refundGrantLookupRepository.findGrantRefsByOrderId(order.id());
         assertThat(refs).hasSize(2);
         assertThat(refs.get(0).examId().toString()).isLessThan(refs.get(1).examId().toString());
@@ -385,11 +396,8 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
     }
 
     private OrderHandle createOrderViaApi(LearnerAccount buyer, StoredTestProduct product) throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", product.versionNo(),
-                "expectedAmountDue", product.listPriceVnd()));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                product.code(), product.versionNo(), product.listPriceVnd(), buyer.id()));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "ord-" + UUID.randomUUID())

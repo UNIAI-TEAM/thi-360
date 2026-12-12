@@ -636,4 +636,65 @@ class ContractFixturesTest {
         assertEquals(0, java.math.BigDecimal("0.0417").compareTo(essayCriteria[0].max))
         assertEquals(0, java.math.BigDecimal("0.0833").compareTo(essayCriteria[1].max))
     }
+
+    @Test
+    fun multiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() {
+        val generatedJson = Serializer.kotlinxSerializationJson
+
+        val multiListRaw = ContractFixtureLoader.readApiFixture("orders-list-200-multi-line.json")
+        val multiList = generatedJson.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseOrderSummary.serializer(),
+            multiListRaw,
+        )
+        assertEquals(1, multiList.items.size)
+        assertEquals("Đề A +2", multiList.items.first().productName)
+        assertEquals(3, multiList.items.first().lineCount)
+
+        val singleListObj = Json.parseToJsonElement(ContractFixtureLoader.readApiFixture("orders-list-200.json")).jsonObject
+        val strippedItems = singleListObj["items"]!!.let { el ->
+            kotlinx.serialization.json.JsonArray(
+                (el as kotlinx.serialization.json.JsonArray).map { item ->
+                    JsonObject(item.jsonObject - "lineCount")
+                },
+            )
+        }
+        val legacyListNoLineCount = generatedJson.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseOrderSummary.serializer(),
+            JsonObject(singleListObj + ("items" to strippedItems)).toString(),
+        )
+        assertEquals(null, legacyListNoLineCount.items.first().lineCount)
+
+        for (fixture in listOf(
+            "orders-detail-200-multi-line.json",
+            "orders-detail-200-multi-line-mixed.json",
+            "orders-cancel-200-multi-line.json",
+        )) {
+            val detail = generatedJson.decodeFromString(
+                vn.unicom.thi360.core.network.generated.model.OrderDetail.serializer(),
+                ContractFixtureLoader.readApiFixture(fixture),
+            )
+            assertEquals("Expected 3 lines in $fixture", 3, detail.lines?.size)
+        }
+
+        for (legacyFixture in listOf(
+            "orders-detail-200-fulfilled.json",
+            "orders-detail-200-pending-payment.json",
+            "orders-detail-200-free-voucher.json",
+            "orders-detail-200-paid.json",
+        )) {
+            val raw = ContractFixtureLoader.readApiFixture(legacyFixture)
+            val withLines = generatedJson.decodeFromString(
+                vn.unicom.thi360.core.network.generated.model.OrderDetail.serializer(),
+                raw,
+            )
+            assertEquals("Expected 1 line in $legacyFixture", 1, withLines.lines?.size)
+            val withoutLinesRaw = JsonObject(Json.parseToJsonElement(raw).jsonObject - "lines").toString()
+            val withoutLines = generatedJson.decodeFromString(
+                vn.unicom.thi360.core.network.generated.model.OrderDetail.serializer(),
+                withoutLinesRaw,
+            )
+            assertEquals(null, withoutLines.lines)
+            assertEquals(withLines.code, withoutLines.code)
+        }
+    }
 }

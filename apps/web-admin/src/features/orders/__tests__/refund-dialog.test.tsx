@@ -7,6 +7,8 @@ import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { RefundDialog } from "../components/refund-dialog";
 import {
+  makeLineReturn,
+  makeMultiLineOrderDetail,
   makeOrderDetail,
   makePayment,
   makeRefund,
@@ -677,6 +679,205 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
         kind: "API",
         decisionId: decision30k.id,
       });
+    });
+  });
+
+  it("khi đang giữ 30.000, khả dụng 0 và đã có decisions: nhập mã chứng từ với số tiền 30.000 vẫn gửi POST refund-decisions (T12 R1-6)", async () => {
+    const user = userEvent.setup();
+    const decision30k = { id: "decision-30k", verifiedClaimId: "claim-30k", amountVnd: 30000 };
+    let decisionPayload: Record<string, unknown> | undefined;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: makePayment().id,
+        collectedAmountVnd: 120000,
+        refundedAmountVnd: 0,
+        heldAmountVnd: 30000,
+        availableAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [],
+        decisions: [decision30k],
+      }),
+    );
+    fakeApi.post(decisionPath, (call) => {
+      decisionPayload = call.options?.body as Record<string, unknown>;
+      return ok(decision30k);
+    });
+
+    const payment = makePayment({
+      amountVnd: 120000,
+      refundedAmountVnd: 0,
+      refundableAmountVnd: 120000,
+    });
+    renderOrdersUi(
+      <RefundDialog open onOpenChange={vi.fn()} order={makeOrderDetail({ payments: [payment] })} payment={payment} />,
+    );
+
+    const documentInput = await screen.findByLabelText("Mã chứng từ nguồn");
+    const amountInput = screen.getByLabelText(/Số tiền hoàn/);
+    await user.clear(amountInput);
+    await user.type(amountInput, "30000");
+    await user.type(documentInput, "DOC-SHARED-30K");
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Đối chiếu quyết định đang giữ qua mã chứng từ");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    await waitFor(() => {
+      expect(decisionPayload).toMatchObject({
+        sourceCaseId: "DOC-SHARED-30K",
+        amountVnd: 30000,
+        reason: "Đối chiếu quyết định đang giữ qua mã chứng từ",
+      });
+    });
+  });
+
+  it("khi không có decisions và khả dụng 0: nhập mã chứng từ vẫn báo amountExceeded và không gửi POST refund-decisions (T12 R1-6)", async () => {
+    const user = userEvent.setup();
+    let postCalls = 0;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: makePayment().id,
+        collectedAmountVnd: 120000,
+        refundedAmountVnd: 0,
+        heldAmountVnd: 0,
+        availableAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [],
+        decisions: [],
+      }),
+    );
+    fakeApi.post(decisionPath, () => {
+      postCalls += 1;
+      return ok({ id: "should-not-happen", amountVnd: 30000 });
+    });
+
+    const payment = makePayment({
+      amountVnd: 120000,
+      refundedAmountVnd: 0,
+      refundableAmountVnd: 120000,
+    });
+    renderOrdersUi(
+      <RefundDialog open onOpenChange={vi.fn()} order={makeOrderDetail({ payments: [payment] })} payment={payment} />,
+    );
+
+    const documentInput = await screen.findByLabelText("Mã chứng từ nguồn");
+    const amountInput = screen.getByLabelText(/Số tiền hoàn/);
+    await user.clear(amountInput);
+    await user.type(amountInput, "30000");
+    await user.type(documentInput, "DOC-NEW-30K");
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Thử gửi khi không còn hạn mức khả dụng");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    expect(
+      await screen.findByText("Số tiền hoàn vượt quá số tiền còn có thể hoàn trên giao dịch này."),
+    ).toBeInTheDocument();
+    expect(postCalls).toBe(0);
+  });
+
+  describe("lineReturn", () => {
+    it("chọn dòng, dùng QuantityStepper, lấy báo giá từ return-quote, bắt buộc lý do và gửi kèm Idempotency-Key (T12 AC-3)", async () => {
+      const user = userEvent.setup();
+      const order = makeMultiLineOrderDetail();
+      const lineA = order.lines[0]!;
+      const payment = order.payments[0]!;
+
+      fakeApi.get("/api/v1/admin/orders/{code}/lines/{lineId}/return-quote", (call) => {
+        const query = (call.options?.params as { query?: { units?: number } })?.query;
+        const units = query?.units ?? 1;
+        return ok({
+          maxUnits: 2,
+          ordinals: units === 2 ? [2, 1] : [2],
+          amountVnd: units === 2 ? 149565 : 74783,
+          blockedBy: null,
+        });
+      });
+
+      let postCalls = 0;
+      let lastBody: Record<string, unknown> | undefined;
+      let lastIdempotencyKey: string | undefined;
+      fakeApi.post("/api/v1/admin/orders/{code}/lines/{lineId}/returns", (call) => {
+        postCalls += 1;
+        lastBody = call.options?.body as Record<string, unknown>;
+        const headers = (call.options?.params as { header?: Record<string, string> })?.header;
+        lastIdempotencyKey = headers?.["Idempotency-Key"];
+        return ok(
+          makeLineReturn({
+            lineId: lineA.id,
+            ordinals: [2, 1],
+            amountVnd: 149565,
+            state: "COMPLETED",
+          }),
+        );
+      });
+
+      const onOpenChange = vi.fn();
+      renderOrdersUi(
+        <RefundDialog
+          open
+          onOpenChange={onOpenChange}
+          order={order}
+          payment={payment}
+          initialMode="LINE_RETURN"
+          initialLineId={lineA.id}
+        />,
+      );
+
+      expect(await screen.findByText("Có thể trả tối đa 2 đơn vị")).toBeInTheDocument();
+      expect(screen.getByText("74.783 đ")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Tăng số đơn vị" }));
+      expect(await screen.findByText("149.565 đ")).toBeInTheDocument();
+
+      // Blank reason must block POST and show validation error
+      await user.click(screen.getByRole("button", { name: "Xác nhận trả lại đơn vị" }));
+      expect(await screen.findByText("Vui lòng nhập lý do trả lại.")).toBeInTheDocument();
+      expect(postCalls).toBe(0);
+
+      await user.type(screen.getByLabelText(/Lý do trả lại/), "Học viên chưa dùng lượt, hoàn 2 đơn vị");
+      await user.click(screen.getByRole("button", { name: "Xác nhận trả lại đơn vị" }));
+
+      await waitFor(() => {
+        expect(postCalls).toBe(1);
+        expect(lastBody).toEqual({
+          units: 2,
+          reason: "Học viên chưa dùng lượt, hoàn 2 đơn vị",
+        });
+        expect(lastIdempotencyKey).toBeTruthy();
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+      });
+    });
+
+    it("ĐT 41: khi return-quote trả maxUnits = 0 thì hiện 'Có thể trả tối đa 0 đơn vị' và khóa nút xác nhận (T12 AC-3)", async () => {
+      const order = makeMultiLineOrderDetail();
+      const lineA = order.lines[0]!;
+
+      fakeApi.get("/api/v1/admin/orders/{code}/lines/{lineId}/return-quote", () =>
+        ok({
+          maxUnits: 0,
+          ordinals: [],
+          amountVnd: 0,
+          blockedBy: "REFUND_UNITS_EXCEED_UNUSED",
+        }),
+      );
+
+      renderOrdersUi(
+        <RefundDialog
+          open
+          onOpenChange={vi.fn()}
+          order={order}
+          payment={order.payments[0]}
+          initialMode="LINE_RETURN"
+          initialLineId={lineA.id}
+        />,
+      );
+
+      expect(await screen.findByText("Có thể trả tối đa 0 đơn vị")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Số đơn vị yêu cầu trả lại vượt quá số lượt thi chưa sử dụng của dòng này.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Xác nhận trả lại đơn vị" })).toBeDisabled();
     });
   });
 });

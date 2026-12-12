@@ -97,12 +97,13 @@ class ReportSources {
         c.cuts.put("commerce", new Cut(cut.asOf(), cut.commerceWatermark()));
         boolean incomplete = r.rows().stream().anyMatch(LedgerProjection.Detail::missingOrderHistory);
         var t = r.totals();
-        var counts = Map.of("people", r.buyerIds().size(), "paidOrders", r.paidOrderIds().size(),
-                "freeOrders", r.freeOrderIds().size(), "pendingOrders", r.pendingOrderIds().size());
+        var counts = Map.of("people", (long) r.buyerIds().size(), "paidOrders", (long) r.paidOrderIds().size(),
+                "quantity", r.quantity(), "freeOrders", (long) r.freeOrderIds().size(),
+                "pendingOrders", (long) r.pendingOrderIds().size());
         // A cash cut establishes observed amounts; it does not attest full source-period coverage.
         boolean observed = !r.rows().isEmpty() || counts.values().stream().anyMatch(n -> n > 0);
         counts.forEach((k, v) -> c.measures.put(k, incomplete ? new Measure(Availability.SOURCE_UNAVAILABLE, null, "MISSING_ORDER_HISTORY")
-                : observed ? new Measure(Availability.DATA, v.longValue(), "AT_LEDGER_CUT") : new Measure(Availability.NO_MATCH, null, "NO_MATCHING_ROWS")));
+                : observed ? new Measure(Availability.DATA, v, "AT_LEDGER_CUT") : new Measure(Availability.NO_MATCH, null, "NO_MATCHING_ROWS")));
         var amounts = Map.of("primary", t.primary(), "excess", t.excess(), "gross", t.gross(), "refund", t.refund(),
                 "net", t.net());
         amounts.forEach((k, v) -> c.measures.put(k, observed ? new Measure(Availability.DATA, v,
