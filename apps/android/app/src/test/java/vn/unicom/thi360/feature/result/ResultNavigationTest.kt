@@ -4,9 +4,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.navigation.compose.rememberNavController
 import org.junit.After
@@ -142,9 +144,11 @@ class ResultNavigationTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { nav.openResult(attemptId) }
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ResultTestTags.MY_EXAMS_BUTTON))
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.CONTENT_LIST))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.MY_EXAMS_BUTTON))
 
         val beforeMyExamsReload = nav.reloadCounters.value[Destination.MyExams] ?: 0L
         composeRule.onNodeWithTag(ResultTestTags.MY_EXAMS_BUTTON).performClick()
@@ -154,9 +158,11 @@ class ResultNavigationTest {
 
         composeRule.runOnIdle { nav.openResult(attemptId) }
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ResultTestTags.HISTORY_BUTTON))
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.CONTENT_LIST))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.HISTORY_BUTTON))
         val beforeHistoryReload = nav.reloadCounters.value[Destination.History] ?: 0L
         composeRule.onNodeWithTag(ResultTestTags.HISTORY_BUTTON).performClick()
         composeRule.waitForIdle()
@@ -201,9 +207,11 @@ class ResultNavigationTest {
         val nav = checkNotNull(navigator)
         composeRule.runOnIdle { nav.openResult(attemptId) }
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ResultTestTags.REVIEW_BUTTON))
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.CONTENT_LIST))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
 
         composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).performClick()
         clickClock += 50L
@@ -267,6 +275,8 @@ class ResultNavigationTest {
         composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("1/5")
         assertEquals(1, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
 
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
         composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag(ReviewTestTags.HEADER_SUBTITLE))
@@ -278,6 +288,12 @@ class ResultNavigationTest {
         composeRule.waitUntil(5_000L) {
             server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result") >= 2
         }
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.CONTENT_LIST))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(
                 androidx.compose.ui.test.hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and

@@ -52,6 +52,7 @@ object QuestionTestTags {
     const val ESSAY_REVIEW_TOGGLE = "question_essay_review_toggle"
     const val ESSAY_CRITERIA_TABLE = "question_essay_criteria_table"
     const val ESSAY_PENDING_NOTE = "question_essay_pending_note"
+    const val ESSAY_PRELIMINARY_BLOCK = "question_essay_preliminary_block"
 
     const val SET_ROOT = "question_set_root"
     const val SET_SINGLE_COLUMN = "question_set_single_column"

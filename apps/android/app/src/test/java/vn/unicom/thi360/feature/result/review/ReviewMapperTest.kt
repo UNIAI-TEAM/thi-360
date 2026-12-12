@@ -401,6 +401,73 @@ class ReviewMapperTest {
         assertTrue(electiveSetGroup.displayNo > 0)
     }
 
+    @Test
+    fun mapsEssayRubricUnitFixturePreservingFourDecimalCriterionMax() {
+        val raw = ResultTestFixtures.loadReview("essay-rubric-unit")
+        val mapped = ReviewMapper.map(raw)
+        val essayGroup = mapped.parts.first().groups.first()
+        val criteria = essayGroup.essayCriteriaBlocks.single().criteria
+        assertEquals(2, criteria.size)
+        assertEquals("c1", criteria[0].id)
+        assertEquals(0, BigDecimal("0.0417").compareTo(criteria[0].points))
+        assertEquals(0, BigDecimal("0.0417").compareTo(criteria[0].max))
+        assertEquals("c2", criteria[1].id)
+        assertEquals(0, BigDecimal("0.0833").compareTo(criteria[1].points))
+        assertEquals(0, BigDecimal("0.0833").compareTo(criteria[1].max))
+
+        val itemReviews = vn.unicom.thi360.feature.question.mapper.ItemReviewMapper.mapResponse(
+            response = raw,
+            includeEssayCriteria = true,
+        )
+        val mappedEssay = checkNotNull(itemReviews[essayGroup.id]?.essay)
+        assertEquals(2, mappedEssay.criteria.size)
+        assertEquals(0, BigDecimal("0.0417").compareTo(mappedEssay.criteria[0].earned))
+        assertEquals(0, BigDecimal("0.0417").compareTo(mappedEssay.criteria[0].max))
+        assertEquals(0, BigDecimal("0.0833").compareTo(mappedEssay.criteria[1].earned))
+        assertEquals(0, BigDecimal("0.0833").compareTo(mappedEssay.criteria[1].max))
+    }
+
+    @Test
+    fun retainsPendingEssayWithPreliminaryAndHidesSolution() {
+        val partId = UUID.randomUUID()
+        val essayId = UUID.randomUUID()
+        val response = AttemptReviewResponse(
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
+            state = AttemptReviewResponse.State.PENDING_REVIEW,
+            parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
+            items = listOf(
+                AttemptReviewItem(
+                    itemId = essayId,
+                    partId = partId,
+                    partCode = "P1",
+                    displayNo = 1,
+                    ord = 1,
+                    questionType = AttemptReviewItem.QuestionType.ESSAY,
+                    content = "<p>Tự luận sơ bộ</p>",
+                    studentAnswer = EssayAnswer(html = "<p>Bài làm</p>", wordCount = 2),
+                    pointsMax = BigDecimal("10"),
+                    outcome = AttemptReviewItem.Outcome.PENDING_REVIEW,
+                    solution = "<p>Hidden grading guide</p>",
+                    preliminary = vn.unicom.thi360.core.network.generated.model.AttemptPreliminaryItem(
+                        itemId = essayId,
+                        number = 1,
+                        points = BigDecimal("7"),
+                        max = BigDecimal("10"),
+                        summary = "Đạt yêu cầu",
+                    ),
+                ),
+            ),
+        )
+        val mapped = ReviewMapper.map(response)
+        val group = mapped.parts.single().groups.single()
+        assertEquals(essayId.toString(), group.id)
+        assertEquals(ItemOutcome.PENDING_REVIEW, group.outcome)
+        assertNull(group.mode.review.solutionHtml)
+        assertNull(group.mode.review.earned)
+        assertEquals(0, BigDecimal("7").compareTo(group.mode.review.essay?.preliminary?.points))
+        assertTrue(group.essayCriteriaBlocks.isEmpty())
+    }
+
     private fun childItem(outcome: AttemptReviewItem.Outcome): AttemptReviewItem = AttemptReviewItem(
         itemId = UUID.randomUUID(),
         displayNo = 1,

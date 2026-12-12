@@ -1,0 +1,200 @@
+package vn.unicom.thi360.feature.notifications
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
+import java.time.OffsetDateTime
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.config.Environment
+import vn.unicom.thi360.core.network.InMemoryTokenStore
+import vn.unicom.thi360.core.network.MutableConnectivityMonitor
+import vn.unicom.thi360.core.network.Thi360ApiFactory
+import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
+import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
+import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.session.AppSessionContainer
+import vn.unicom.thi360.core.storage.Tokens
+import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
+import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
+import vn.unicom.thi360.feature.result.ResultTestFixtures
+import vn.unicom.thi360.feature.result.ResultTestTags
+import vn.unicom.thi360.shell.AppRoot
+import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.routes.AppRoute
+import vn.unicom.thi360.testing.ContractFakeServer
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h915dp")
+class NotificationNavigationTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var app: Thi360Application
+    private lateinit var server: ContractFakeServer
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        server = ContractFakeServer().start()
+        ResultTestFixtures.installCatalogRoutes(server)
+        app.setTestOverrides(connectivityMonitor = MutableConnectivityMonitor(initialOnline = true))
+    }
+
+    @After
+    fun tearDown() {
+        NotificationSessionMemory.clearAllForTesting()
+        MyExamsSessionMemory.clearAllForTesting()
+        AppSessionContainer.setTestStack(app, null)
+        app.setTestOverrides()
+        server.shutdown()
+    }
+
+    @Test
+    fun myExamsHeaderBellOpensNotificationsRouteAndTappingItemOpensResultAndDecrementsBadge() {
+        val targetAttemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        val n1 = StudentNotificationView(
+            id = UUID.fromString("00000000-0000-7000-8000-000000000701"),
+            attemptId = UUID.fromString(targetAttemptId),
+            kind = StudentNotificationView.Kind.ESSAY_GRADED,
+            payload = mapOf(
+                "examName" to JsonPrimitive("BCA đầy đủ"),
+                "score" to JsonPrimitive(8.5),
+                "scaleMax" to JsonPrimitive(10),
+            ),
+            createdAt = OffsetDateTime.parse("2026-12-12T08:00:00Z"),
+            readAt = null,
+        )
+        val n2 = StudentNotificationView(
+            id = UUID.fromString("00000000-0000-7000-8000-000000000702"),
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_2),
+            kind = StudentNotificationView.Kind.APPEAL_APPROVED,
+            payload = mapOf("examName" to JsonPrimitive("Đề tự luận 2")),
+            createdAt = OffsetDateTime.parse("2026-12-12T07:30:00Z"),
+            readAt = null,
+        )
+        val n3 = StudentNotificationView(
+            id = UUID.fromString("00000000-0000-7000-8000-000000000703"),
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_3),
+            kind = StudentNotificationView.Kind.APPEAL_REJECTED,
+            payload = mapOf(
+                "examName" to JsonPrimitive("Đề tự luận 3"),
+                "rejectReason" to JsonPrimitive("Đã đúng biểu điểm"),
+            ),
+            createdAt = OffsetDateTime.parse("2026-12-12T07:00:00Z"),
+            readAt = null,
+        )
+        val pageJson = ResultTestFixtures.json.encodeToString(
+            PageResponseStudentNotificationView.serializer(),
+            PageResponseStudentNotificationView(
+                items = listOf(n1, n2, n3),
+                page = 0,
+                propertySize = 20,
+                totalItems = 3L,
+                totalPages = 1,
+            ),
+        )
+        val unreadCount = AtomicLong(3L)
+
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
+        server.respondDynamic("GET", "/api/v1/me/notifications/unread-count") {
+            ContractFakeServer.jsonResponse(200, """{"count":${unreadCount.get()}}""")
+        }
+        server.respondJson("GET", "/api/v1/me/notifications", 200, pageJson)
+        server.respondDynamic("POST", "/api/v1/me/notifications/${n1.id}/read") {
+            unreadCount.set(2L)
+            okhttp3.mockwebserver.MockResponse().setResponseCode(204)
+        }
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/$targetAttemptId/result",
+            200,
+            ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"),
+        )
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access", "refresh", 300, 604800, false, "hv01", "acc-bell-1"),
+            ),
+            localeProvider = { AppLocale.VI },
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        var capturedNavController: NavHostController? = null
+
+        composeRule.setContent {
+            val navController = rememberNavController()
+            capturedNavController = navController
+            AppRoot(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                onSelectLocale = {},
+                onSelectThemeMode = {},
+                navController = navController,
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+            )
+        }
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("3")
+
+        val nav = checkNotNull(capturedNavController)
+        composeRule.onNodeWithTag(NotificationTestTags.BELL_BUTTON).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.itemCard(n1.id.toString())))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            AppRoute.tabRoute(Destination.MyExams, AppRoute.NOTIFICATIONS_PATH),
+            nav.currentDestination?.route,
+        )
+
+        composeRule.onNodeWithTag(NotificationTestTags.itemCard(n1.id.toString())).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            targetAttemptId,
+            nav.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ATTEMPT_ID),
+        )
+        composeRule.onNodeWithTag(ResultTestTags.screenFor(targetAttemptId)).assertIsDisplayed()
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("POST", "/api/v1/me/notifications/${n1.id}/read") >= 1
+        }
+
+        composeRule.onNodeWithTag(ResultTestTags.BACK_BUTTON).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BACK_BUTTON))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.BACK_BUTTON).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("2")
+    }
+}

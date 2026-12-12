@@ -21,6 +21,8 @@ sealed interface AppRoute {
 
     data object MyExams : AppRoute
 
+    data object Notifications : AppRoute
+
     data class History(val resetFilters: Boolean = false) : AppRoute
 
     data class Analysis(
@@ -82,6 +84,7 @@ sealed interface AppRoute {
         const val ORDERS_PATH = "orders"
         const val ORDER_PATTERN = "order/{$ARG_ORDER_CODE}"
         const val MY_EXAMS_PATH = "my-exams"
+        const val NOTIFICATIONS_PATH = "notifications"
         const val HISTORY_PATTERN = "history?$ARG_RESET_FILTERS={$ARG_RESET_FILTERS}"
         const val ANALYSIS_PATTERN =
             "analysis?$ARG_ANALYSIS_KIND={$ARG_ANALYSIS_KIND}&$ARG_ANALYSIS_SUBJECT_ITEM_ID={$ARG_ANALYSIS_SUBJECT_ITEM_ID}&$ARG_ANALYSIS_SUBJECT_CODE={$ARG_ANALYSIS_SUBJECT_CODE}&$ARG_ANALYSIS_RANGE={$ARG_ANALYSIS_RANGE}"
@@ -122,6 +125,7 @@ sealed interface AppRoute {
             Orders -> ORDERS_PATH
             is Order -> "order/${encodeSegment(route.orderCode)}"
             MyExams -> MY_EXAMS_PATH
+            Notifications -> NOTIFICATIONS_PATH
             is History -> "history?$ARG_RESET_FILTERS=${route.resetFilters}"
             is Analysis -> buildString {
                 append("analysis?")
@@ -203,6 +207,8 @@ object AppRouteParser {
             }
 
             "my-exams" -> if (segments.size == 1 && query.isEmpty()) AppRoute.MyExams else null
+
+            "notifications" -> if (segments.size == 1 && query.isEmpty()) AppRoute.Notifications else null
 
             "history" -> {
                 if (segments.size != 1) return null

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.catalog.CatalogOptionItem
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
@@ -82,6 +83,12 @@ fun ResultScreen(
     modifier: Modifier = Modifier,
     clickGuard: ResultClickGuard = remember { ResultClickGuard() },
     onOpenAnalysis: ((kindCode: String, subjectCode: String?) -> Unit)? = null,
+    onOpenAppeal: (() -> Unit)? = null,
+    onDismissAppeal: () -> Unit = {},
+    onRetryLoadAppealItems: () -> Unit = {},
+    onToggleAppealItem: (UUID) -> Unit = {},
+    onUpdateAppealReason: (String) -> Unit = {},
+    onSubmitAppeal: () -> Unit = {},
 ) {
     val colors = Thi360Theme.colors
     val shellWidth = LocalShellWidth.current
@@ -287,6 +294,22 @@ fun ResultScreen(
                                             }
                                         }
 
+                                        val preliminaryItems = if (
+                                            result.state == AttemptResultResponse.State.PENDING_REVIEW &&
+                                            result.regrading != true
+                                        ) {
+                                            result.preliminary?.items.orEmpty()
+                                        } else {
+                                            emptyList()
+                                        }
+                                        if (preliminaryItems.isNotEmpty()) {
+                                            item(key = "preliminary_items") {
+                                                Box(modifier = thi360AnimateItem()) {
+                                                    ResultPreliminaryItemsSection(items = preliminaryItems)
+                                                }
+                                            }
+                                        }
+
                                         ResultEvaluationMapper.map(result.evaluation)?.let { evaluation ->
                                             item(key = "attempt_evaluation") {
                                                 Box(modifier = thi360AnimateItem()) {
@@ -315,6 +338,9 @@ fun ResultScreen(
                                                     },
                                                     onGoToMyExams = { clickGuard.tryRun(onGoToMyExams) },
                                                     onGoToHistory = { clickGuard.tryRun(onGoToHistory) },
+                                                    onOpenAppeal = onOpenAppeal?.let { handler ->
+                                                        { clickGuard.tryRun(handler) }
+                                                    },
                                                 )
                                             }
                                         }
@@ -395,6 +421,17 @@ fun ResultScreen(
                 }
             }
         }
+    }
+
+    if (uiState.appealSheet.visible) {
+        AppealBottomSheet(
+            sheetState = uiState.appealSheet,
+            onDismiss = onDismissAppeal,
+            onRetryLoadItems = onRetryLoadAppealItems,
+            onToggleItem = onToggleAppealItem,
+            onUpdateReason = onUpdateAppealReason,
+            onSubmit = onSubmitAppeal,
+        )
     }
 }
 
@@ -791,7 +828,13 @@ private fun ResultTotalScoreCard(
                 modifier = Modifier.semantics { heading() },
             )
 
-            if (isPendingNonRegrading || resolvedScore == null) {
+            val preliminaryTotal = if (isPendingNonRegrading) result.preliminary?.total else null
+            if (preliminaryTotal != null) {
+                ResultPreliminaryTotalBox(
+                    result = result,
+                    total = preliminaryTotal,
+                )
+            } else if (isPendingNonRegrading || resolvedScore == null) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = statusColors.warningBg,
@@ -1075,6 +1118,7 @@ private fun ResultActionsSection(
     onOpenReview: () -> Unit,
     onGoToMyExams: () -> Unit,
     onGoToHistory: () -> Unit,
+    onOpenAppeal: (() -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     val canReview = ResultFormat.canOpenReview(result)
@@ -1150,6 +1194,13 @@ private fun ResultActionsSection(
                     modifier = Modifier.testTag(ResultTestTags.UNAVAILABLE_NOTE),
                 )
             }
+        }
+
+        result.appeal?.let { appeal ->
+            ResultAppealCard(
+                appeal = appeal,
+                onOpenAppeal = onOpenAppeal,
+            )
         }
     }
 }

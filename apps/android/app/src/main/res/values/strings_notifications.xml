@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_pageTitle">Thông báo</string>
+    <string name="notifications_back">Quay lại</string>
+    <string name="notifications_bell_contentDescription">Thông báo</string>
+    <string name="notifications_bell_unreadDescription">Thông báo, %1$s chưa đọc</string>
+    <string name="notifications_markAllRead">Đánh dấu tất cả đã đọc</string>
+    <string name="notifications_loading">Đang tải thông báo</string>
+    <string name="notifications_emptyTitle">Chưa có thông báo nào</string>
+    <string name="notifications_emptyDescription">Thông báo khi có điểm tự luận, chấm lại hoặc phúc khảo sẽ hiện ở đây.</string>
+    <string name="notifications_errorTitle">Không tải được thông báo</string>
+    <string name="notifications_errorDescription">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="notifications_loadMore">Xem thêm</string>
+    <string name="notifications_defaultExamName">Bài thi</string>
+    <string name="notifications_essayGraded_title">Đã có điểm tự luận</string>
+    <string name="notifications_essayGraded_body">%1$s: %2$s/%3$s điểm</string>
+    <string name="notifications_essayGraded_bodyNoScore">%1$s đã có điểm chính thức.</string>
+    <string name="notifications_essayRegraded_title">Đã chấm lại tự luận</string>
+    <string name="notifications_essayRegraded_appealTitle">Đã có kết quả phúc khảo</string>
+    <string name="notifications_essayRegraded_bodyWithScale">%1$s: %2$s → %3$s/%4$s</string>
+    <string name="notifications_essayRegraded_body">%1$s: %2$s → %3$s</string>
+    <string name="notifications_essayRegraded_bodyNoScore">%1$s đã hoàn tất chấm lại.</string>
+    <string name="notifications_appealApproved_title">Phúc khảo được chấp nhận</string>
+    <string name="notifications_appealApproved_body">%1$s · Câu %2$s đang được chấm lại</string>
+    <string name="notifications_appealApproved_bodyNoItems">%1$s đang được chấm lại.</string>
+    <string name="notifications_appealRejected_title">Phúc khảo không được chấp nhận</string>
+    <string name="notifications_appealRejected_body">%1$s · Lý do: %2$s</string>
+    <string name="notifications_appealRejected_bodyNoReason">%1$s không được chấp nhận phúc khảo.</string>
+</resources>

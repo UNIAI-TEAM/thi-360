@@ -244,11 +244,29 @@ data class EssayCriterionReview(
 )
 
 @Immutable
+data class EssayPreliminaryCriterionReview(
+    val id: String? = null,
+    val name: String,
+    val points: BigDecimal? = null,
+    val max: BigDecimal? = null,
+    val reason: String? = null,
+)
+
+@Immutable
+data class EssayPreliminaryReview(
+    val points: BigDecimal? = null,
+    val max: BigDecimal? = null,
+    val criteria: List<EssayPreliminaryCriterionReview> = emptyList(),
+    val summary: String? = null,
+)
+
+@Immutable
 data class EssayReview(
     val state: EssayGradingState,
     val wordCount: Int? = null,
     val comment: String? = null,
     val criteria: List<EssayCriterionReview> = emptyList(),
+    val preliminary: EssayPreliminaryReview? = null,
 )
 
 @Immutable

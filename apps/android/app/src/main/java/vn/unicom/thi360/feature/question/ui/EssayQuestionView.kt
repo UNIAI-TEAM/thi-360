@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.question.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -31,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.math.BigDecimal
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
@@ -42,6 +47,7 @@ import vn.unicom.thi360.feature.question.logic.AnswerValues
 import vn.unicom.thi360.feature.question.logic.OptionOrdering
 import vn.unicom.thi360.feature.question.logic.WordCounter
 import vn.unicom.thi360.feature.question.model.EssayGradingState
+import vn.unicom.thi360.feature.question.model.EssayPreliminaryReview
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.ItemReview
 import vn.unicom.thi360.feature.question.model.QuestionItem
@@ -218,25 +224,38 @@ private fun EssayReviewBody(
         (essayReview == null && review.outcome == ItemOutcome.PENDING_REVIEW)
 
     if (isPending) {
+        val preliminary = essayReview?.preliminary
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(boxShape)
-                    .background(status.infoBg)
-                    .border(1.dp, status.info, boxShape)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag(QuestionTestTags.ESSAY_PENDING_NOTE),
-            ) {
-                Text(
-                    text = stringResource(R.string.question_pendingReviewNote),
-                    color = status.info,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
+            if (preliminary != null) {
+                EssayPreliminaryBlock(
+                    preliminary = preliminary,
+                    showDisclaimer = true,
+                    containerColor = status.infoBg,
+                    borderColor = status.info.copy(alpha = 0.5f),
+                    dividerColor = status.info.copy(alpha = 0.25f),
+                    summaryLabelColor = brand.textSecondary,
+                    modifier = Modifier.testTag(QuestionTestTags.ESSAY_PRELIMINARY_BLOCK),
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(boxShape)
+                        .background(status.infoBg)
+                        .border(1.dp, status.info, boxShape)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag(QuestionTestTags.ESSAY_PENDING_NOTE),
+                ) {
+                    Text(
+                        text = stringResource(R.string.question_pendingReviewNote),
+                        color = status.info,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                }
             }
             CollapsibleEssayText(
                 html = html,
@@ -389,6 +408,156 @@ private fun EssayReviewBody(
                     fontSize = 15.sp,
                     lineHeight = 22.sp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EssayPreliminaryBlock(
+    preliminary: EssayPreliminaryReview,
+    showDisclaimer: Boolean,
+    containerColor: Color,
+    borderColor: Color,
+    dividerColor: Color,
+    summaryLabelColor: Color,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+) {
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
+    val locale = LocalAppLocale.current
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (title != null) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.bgSurface)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.result_preliminary_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColors.info,
+                        )
+                    }
+                }
+                val scoreText = when {
+                    preliminary.points != null && preliminary.max != null -> stringResource(
+                        R.string.result_preliminary_itemScore,
+                        OptionOrdering.formatScore(preliminary.points, locale),
+                        OptionOrdering.formatScore(preliminary.max, locale),
+                    )
+                    preliminary.points != null -> OptionOrdering.formatScore(preliminary.points, locale)
+                    title != null -> "—"
+                    else -> null
+                }
+                if (scoreText != null) {
+                    Text(
+                        text = scoreText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColors.info,
+                    )
+                }
+            }
+
+            if (showDisclaimer) {
+                Text(
+                    text = stringResource(R.string.result_preliminary_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+
+            if (preliminary.criteria.isNotEmpty()) {
+                HorizontalDivider(color = dividerColor)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    preliminary.criteria.forEachIndexed { cIdx, criterion ->
+                        val cName = criterion.name.ifBlank {
+                            stringResource(R.string.review_essayCriteria_criterionFallback, cIdx + 1)
+                        }
+                        val cScore = if (criterion.points != null && criterion.max != null) {
+                            stringResource(
+                                R.string.review_essayCriteria_pointsWithMax,
+                                OptionOrdering.formatScore(criterion.points, locale),
+                                OptionOrdering.formatScore(criterion.max, locale),
+                            )
+                        } else if (criterion.points != null) {
+                            OptionOrdering.formatScore(criterion.points, locale)
+                        } else {
+                            "—"
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    text = cName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = cScore,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText,
+                                )
+                            }
+                            criterion.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                Text(
+                                    text = reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            preliminary.summary?.takeIf { it.isNotBlank() }?.let { summary ->
+                HorizontalDivider(color = dividerColor)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.result_preliminary_summaryLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = summaryLabelColor,
+                    )
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.text,
+                    )
+                }
             }
         }
     }
