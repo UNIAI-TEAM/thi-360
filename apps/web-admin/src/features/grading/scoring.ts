@@ -37,7 +37,7 @@ export function isMultipleOfUnit(value: number, unit: ScoreUnit): boolean {
   return scaled % (unit === 0.01 ? 100 : 1) === 0;
 }
 
-/** Scaled criterion max from the attempt (R-6); falls back to legacy `points` when `max` is omitted. */
+/** Scaled criterion max from the attempt (R-6); falls back to legacy `points` when `max` is absent. */
 export function criterionMaxOf(
   criterion: Pick<GradingRubricCriterionView, "max" | "points">,
   fallbackPointsMax: number,

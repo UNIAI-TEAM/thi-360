@@ -25,14 +25,14 @@ describe("createApiClient", () => {
     vi.unstubAllGlobals();
   });
 
-  it("throws a clear error when baseUrl is omitted in Node without globalThis.location", () => {
+  it("throws a clear error when baseUrl is missing in Node without globalThis.location", () => {
     expect(() => createApiClient()).toThrow(/explicit baseUrl origin/i);
     expect(() => createApiClient(undefined, { fetch: createPingMockFetch() })).toThrow(
       /explicit baseUrl origin/i,
     );
   });
 
-  it("resolves omitted baseUrl to globalThis.location.origin in browser-like environments", async () => {
+  it("resolves missing baseUrl to globalThis.location.origin in browser-like environments", async () => {
     vi.stubGlobal("location", { origin: "https://app.thi360.example" });
     const mockFetch = createPingMockFetch();
 

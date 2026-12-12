@@ -6,10 +6,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.ai.api.EssayAiDraftRunResponse;
-import vn.unicom.thi360.ai.application.explanation.ExplanationEligibilityEvaluator;
 import vn.unicom.thi360.ai.application.task.AiTaskService;
 import vn.unicom.thi360.ai.domain.AiBlockState;
-import vn.unicom.thi360.ai.domain.ConnectionRole;
 import vn.unicom.thi360.ai.domain.StoredAiConfig;
 import vn.unicom.thi360.ai.infrastructure.AiConfigRepository;
 import vn.unicom.thi360.attempt.spi.EssayDraftSink;
@@ -71,9 +69,7 @@ public class EssayDraftRunService {
         }
 
         StoredAiConfig config = configRepository.load();
-        boolean mainReady = config.enabled()
-                && ExplanationEligibilityEvaluator.isConnectionConfigured(config, ConnectionRole.MAIN);
-        if (!mainReady) {
+        if (!AiAvailabilityAdapter.isMainReady(config)) {
             throw new ConflictException(ERROR_NOT_RUNNABLE, null);
         }
 

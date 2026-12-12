@@ -19,8 +19,12 @@ public class AiAvailabilityAdapter implements AiAvailabilityPort {
 
     @Override
     public boolean isGlobalAiReady() {
-        StoredAiConfig config = configRepository.load();
-        return config.enabled()
+        return isMainReady(configRepository.load());
+    }
+
+    public static boolean isMainReady(StoredAiConfig config) {
+        return config != null
+                && config.enabled()
                 && ExplanationEligibilityEvaluator.isConnectionConfigured(config, ConnectionRole.MAIN);
     }
 }

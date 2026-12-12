@@ -272,8 +272,8 @@ class MobileContractCompatTest {
             String statusCode = respEntry.getKey();
             JsonNode currResp = currResponses.get(statusCode);
             if (currResp == null || !currResp.isObject()) {
-                // P-16 / O-35 (UNI-3223): GlobalExceptionHandler removed the dead 501 stub handler;
-                // mobile clients never relied on 501 (O-48).
+                // P-16 / O-35 (UNI-3223): đã gỡ handler 501 chết ở GlobalExceptionHandler;
+                // app chưa từng dựa vào 501 (O-48).
                 if ("501".equals(statusCode)) {
                     continue;
                 }

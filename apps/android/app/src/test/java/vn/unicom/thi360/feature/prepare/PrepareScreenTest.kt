@@ -400,7 +400,7 @@ class PrepareScreenTest {
         composeRule.onNodeWithTag(PrepareTestTags.partRow(1))
             .assertTextContains("Phần IV · Viết", substring = true)
             .assertTextContains("1 câu", substring = true)
-        composeRule.onNodeWithTag("prepare_omitted_groups_section").assertDoesNotExist()
+        composeRule.onNodeWithText("bỏ qua", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
