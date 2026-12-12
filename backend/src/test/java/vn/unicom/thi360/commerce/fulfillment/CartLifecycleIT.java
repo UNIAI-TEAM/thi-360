@@ -174,11 +174,12 @@ class CartLifecycleIT extends AbstractIntegrationTest {
             assertThat(promoStat(promoId, "used_count")).isZero();
         }
 
+        var buyer3 = fixtures.createLearner();
         var competingOrder = fixtures.insertCartOrder(
-                buyer2, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, null,
+                buyer3, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, null,
                 List.of(OrderLineSnapshot.exam(examB)));
         promotionRedemptionService.reserveForOrder(
-                buyer2.id(), competingOrder.id(), competingOrder.code(),
+                buyer3.id(), competingOrder.id(), competingOrder.code(),
                 List.of(
                         new ReserveRequest(auto1.getId(), 20_000L),
                         new ReserveRequest(auto2.getId(), 30_000L),
