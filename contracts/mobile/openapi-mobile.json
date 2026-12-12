@@ -19391,9 +19391,6 @@
     "description" : "Quyền dùng bài thi của tài khoản đang đăng nhập",
     "name" : "Exam access"
   }, {
-    "description" : "Phúc khảo câu tự luận của học viên",
-    "name" : "My Attempts Results"
-  }, {
     "description" : "Hồ sơ của tài khoản đang đăng nhập",
     "name" : "Profile"
   }, {

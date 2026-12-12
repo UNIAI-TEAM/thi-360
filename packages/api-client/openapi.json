@@ -82762,9 +82762,6 @@
     "description" : "Nhập câu hỏi từ Excel hoặc CSV",
     "name" : "Question imports"
   }, {
-    "description" : "Phúc khảo câu tự luận của học viên",
-    "name" : "My Attempts Results"
-  }, {
     "description" : "Cấu hình giao diện toàn hệ thống",
     "name" : "Appearance"
   }, {
