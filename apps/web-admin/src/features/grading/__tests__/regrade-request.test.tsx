@@ -218,4 +218,57 @@ describe("AC-1 (T11): Yêu cầu chấm lại ở chi tiết câu và bỏ nút 
     );
     expect(alert).not.toHaveTextContent("REGRADE_ALREADY_OPEN");
   });
+
+  it("hiện câu trung tính khi có openCaseId mà không suy ra được loại (không có lastRequest hoặc lastRequest đã REJECTED)", async () => {
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "DONE",
+          activeGrade: makeEssayGrade({ state: "FINAL", points: 7, version: 2 }),
+          regrade: {
+            openCaseId: "appeal-open-1",
+          },
+        }),
+      ),
+    );
+
+    const { unmount } = renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />, { locale: "vi" });
+    const neutralVi = await screen.findByTestId("regrade-status-banner");
+    expect(neutralVi).toHaveTextContent("Lượt này đang có một việc chấm lại chưa kết thúc.");
+    expect(neutralVi).not.toHaveTextContent("chờ duyệt");
+    expect(screen.queryByRole("button", { name: "Yêu cầu chấm lại" })).not.toBeInTheDocument();
+    unmount();
+
+    const enView = renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />, { locale: "en" });
+    expect(await screen.findByTestId("regrade-status-banner")).toHaveTextContent(
+      "This attempt already has an open regrade case.",
+    );
+    enView.unmount();
+
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "DONE",
+          activeGrade: makeEssayGrade({ state: "FINAL", points: 7, version: 2 }),
+          regrade: {
+            openCaseId: "appeal-open-2",
+            lastRequest: {
+              state: "REJECTED",
+              rejectReason: "Lý do từ chối trước đó",
+            },
+          },
+        }),
+      ),
+    );
+
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />, { locale: "vi" });
+    const neutralWithRejected = await screen.findByTestId("regrade-status-banner");
+    expect(neutralWithRejected).toHaveTextContent(
+      "Lượt này đang có một việc chấm lại chưa kết thúc.",
+    );
+    expect(screen.queryByTestId("regrade-rejected-banner")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yêu cầu chấm lại" })).not.toBeInTheDocument();
+  });
 });

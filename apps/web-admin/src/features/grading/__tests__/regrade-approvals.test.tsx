@@ -175,24 +175,52 @@ describe("AC-2 (T11): Tab Chờ duyệt — duyệt/từ chối yêu cầu chấ
     });
   });
 
+  it("chặn lý do từ chối vượt quá 1.000 ký tự và không gọi API", async () => {
+    const reqCase = makeRegradeCase();
+    fakeApi.get(
+      "/api/v1/admin/grading/regrade-requests",
+      ok({ items: [reqCase], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<RegradeApprovalsView />, {
+      session: makeSession({ permissions: ["GRADING.MANAGE"] }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Từ chối" }));
+    const dialog = await screen.findByRole("dialog", { name: "Từ chối yêu cầu chấm lại" });
+    const reasonField = within(dialog).getByLabelText(/Lý do từ chối/);
+    await user.click(reasonField);
+    await user.paste("a".repeat(1001));
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận từ chối" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Lý do từ chối không được vượt quá 1.000 ký tự.");
+    expect(fakeApi.calls.filter((c) => c.path.endsWith("/decision"))).toHaveLength(0);
+  });
+
   it("lỗi REOPEN_SELF_APPROVAL, REGRADE_BASIS_CHANGED, VERSION_CONFLICT hiện câu thân thiện song ngữ vi và en", async () => {
     const cases: Array<{
       code: string;
+      closesDialog: boolean;
       viText: string;
       enText: string;
     }> = [
       {
         code: "REOPEN_SELF_APPROVAL",
+        closesDialog: false,
         viText: "Bạn không thể tự duyệt yêu cầu chấm lại do chính mình gửi.",
         enText: "You cannot approve a regrade request that you submitted yourself.",
       },
       {
         code: "REGRADE_BASIS_CHANGED",
+        closesDialog: true,
         viText: "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi.",
         enText: "The baseline grade of at least one question in this request has changed.",
       },
       {
         code: "VERSION_CONFLICT",
+        closesDialog: true,
         viText: "Dữ liệu đã được cập nhật ở nơi khác.",
         enText: "This grade was updated elsewhere.",
       },
@@ -247,9 +275,23 @@ describe("AC-2 (T11): Tab Chờ duyệt — duyệt/từ chối yêu cầu chấ
           }),
         );
 
-        const alert = await within(dialog).findByRole("alert");
-        expect(alert).toHaveTextContent(locale === "vi" ? errCase.viText : errCase.enText);
-        expect(alert).not.toHaveTextContent(errCase.code);
+        if (errCase.closesDialog) {
+          await waitFor(() => {
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+          });
+          const alert = await screen.findByRole("alert");
+          expect(alert).toHaveTextContent(locale === "vi" ? errCase.viText : errCase.enText);
+          expect(alert).not.toHaveTextContent(errCase.code);
+          expect(
+            fakeApi.calls.filter(
+              (c) => c.method === "GET" && c.path === "/api/v1/admin/grading/regrade-requests",
+            ).length,
+          ).toBeGreaterThanOrEqual(2);
+        } else {
+          const alert = await within(dialog).findByRole("alert");
+          expect(alert).toHaveTextContent(locale === "vi" ? errCase.viText : errCase.enText);
+          expect(alert).not.toHaveTextContent(errCase.code);
+        }
         unmount();
       }
     }

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import en from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import {
   claimGradingItem,
@@ -249,6 +251,32 @@ describe("grading real API client", () => {
       version: 1,
     });
     expect(decided.state).toBe("REJECTED");
+  });
+
+  it("resolveGradingErrorMessage ánh xạ mã lỗi chấm lại của máy chủ sang câu song ngữ vi/en", () => {
+    const codes = [
+      { code: "REGRADE_REASON_INVALID", status: 422 },
+      { code: "REGRADE_ITEM_INVALID", status: 422 },
+      { code: "REGRADE_CASE_NOT_FOUND", status: 404 },
+      { code: "INVALID_REGRADE_STATE", status: 422 },
+    ] as const;
+
+    const viErrors = viMessages.grading.errors as Record<string, string>;
+    const enErrors = en.grading.errors as Record<string, string>;
+    const tVi = (key: string) => viErrors[key] ?? key;
+    const tEn = (key: string) => enErrors[key] ?? key;
+
+    for (const { code, status } of codes) {
+      const err = new GradingApiError(status, code, code);
+      const viText = resolveGradingErrorMessage(err, tVi);
+      const enText = resolveGradingErrorMessage(err, tEn);
+      expect(viText).toBe(viErrors[code]);
+      expect(enText).toBe(enErrors[code]);
+      expect(viText).not.toContain(code);
+      expect(enText).not.toContain(code);
+      expect(viText).not.toBe(viErrors.VALIDATION_FAILED);
+      expect(viText).not.toBe(viErrors.NOT_FOUND);
+    }
   });
 
   it("fetchExamKindOptions reads /api/v1/catalog/options?group=EXAM", async () => {

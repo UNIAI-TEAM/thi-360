@@ -16,7 +16,6 @@ import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { defaultGradingApiDeps, type GradingApiDeps } from "../api";
-import { formatAttemptCode } from "../status";
 import type {
   GraderOptionView,
   GradingAssigneeRef,
@@ -24,6 +23,7 @@ import type {
   RegradeCaseItemView,
 } from "../types";
 import { GraderPicker } from "./grader-picker";
+import { REGRADE_REASON_MAX } from "./regrade-request-dialog";
 
 export type DecisionMode = "APPROVE" | "REJECT";
 export type DecisionKind = "staff" | "appeal";
@@ -165,12 +165,14 @@ export function DecisionDialog({
   const [pickedGrader, setPickedGrader] = useState<GraderOptionView | null>(null);
   const [userTouchedGrader, setUserTouchedGrader] = useState(false);
   const [graderMissingError, setGraderMissingError] = useState(false);
+  const [rejectReasonError, setRejectReasonError] = useState<string | null>(null);
 
   if (targetKey !== prevKey) {
     setPrevKey(targetKey);
     setPickedGrader(null);
     setUserTouchedGrader(false);
     setGraderMissingError(false);
+    setRejectReasonError(null);
   }
 
   const itemIds = useMemo(
@@ -202,7 +204,7 @@ export function DecisionDialog({
     contextQuery.data?.previousGraders,
   );
 
-  const attemptCode = formatAttemptCode(target?.attemptCode);
+  const attemptCode = target?.attemptCode ?? "";
   const itemCount = target?.items.length ?? 0;
 
   if (mode === "REJECT") {
@@ -210,19 +212,29 @@ export function DecisionDialog({
       <ConfirmDialog
         open={open && Boolean(target)}
         onOpenChange={(next) => {
-          if (!next) onClearError();
+          if (!next) {
+            setRejectReasonError(null);
+            onClearError();
+          }
           onOpenChange(next);
         }}
         title={t(`${kind}.rejectTitle`)}
         description={t(`${kind}.rejectDescription`, { code: attemptCode, count: itemCount })}
-        reasonLabel={t("rejectReasonLabel")}
+        reasonLabel={t("rejectReasonLabel", { max: REGRADE_REASON_MAX })}
         requireReason
         confirmLabel={t("rejectConfirm")}
         cancelLabel={t("cancel")}
         tone="danger"
         loading={loading}
-        error={error}
-        onConfirm={(reason) => onReject(reason)}
+        error={rejectReasonError ?? error}
+        onConfirm={(reason) => {
+          if (reason.length > REGRADE_REASON_MAX) {
+            setRejectReasonError(t("rejectReasonTooLong", { max: REGRADE_REASON_MAX }));
+            return;
+          }
+          setRejectReasonError(null);
+          onReject(reason);
+        }}
       />
     );
   }

@@ -716,11 +716,11 @@ export function FinalizedGradingCard({
             data-testid="regrade-status-banner"
             className="rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-caption text-info"
           >
-            {lastRequest?.state === "SUBMITTED"
-              ? t("regradeRequest.statusOpenAppeal")
+            {lastRequest?.state === "PENDING"
+              ? t("regradeRequest.statusPending")
               : lastRequest?.state === "APPROVED"
                 ? t("regradeRequest.statusApproved")
-                : t("regradeRequest.statusPending")}
+                : t("regradeRequest.statusOpen")}
           </div>
         )}
 

@@ -36,7 +36,7 @@ import {
   useGradingAppeals,
   useRegradeRequests,
 } from "../queries";
-import { formatAttemptCode, gradingItemHref, REGRADE_CASE_STATUS_TONE } from "../status";
+import { gradingItemHref, REGRADE_CASE_STATUS_TONE } from "../status";
 import {
   APPEAL_CASE_STATES,
   REGRADE_CASE_STATES,
@@ -57,15 +57,6 @@ type CaseRow = RegradeCaseView | AppealCaseView;
 
 function isStaffCase(row: CaseRow): row is RegradeCaseView {
   return "requester" in row;
-}
-
-function compareSubmittedAtAsc(a: CaseRow, b: CaseRow): number {
-  const ta = Date.parse(a.submittedAt);
-  const tb = Date.parse(b.submittedAt);
-  if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
-  if (Number.isNaN(ta)) return 1;
-  if (Number.isNaN(tb)) return -1;
-  return ta - tb;
 }
 
 export interface RegradeCasesViewProps {
@@ -90,10 +81,12 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
 
   const actionableState = kind === "staff" ? "PENDING" : "SUBMITTED";
   const stateOptions = kind === "staff" ? REGRADE_CASE_STATES : APPEAL_CASE_STATES;
-  const [stateFilter, setStateFilter] = useState<string>(kind === "staff" ? "PENDING" : "");
+  const [stateFilter, setStateFilter] = useState<string>(actionableState);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(20);
   const [announcement, setAnnouncement] = useState("");
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
+  const [isSyncingConflict, setIsSyncingConflict] = useState(false);
   const [dialogState, setDialogState] = useState<{
     mode: DecisionMode;
     target: DecisionDialogTarget;
@@ -121,16 +114,13 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
     listQuery.fetchStatus === "paused" &&
     (listQuery.isPending || listQuery.isPlaceholderData);
 
-  const rows = useMemo<CaseRow[]>(() => {
-    if (isOffline) return [];
-    const raw = (listQuery.data?.items ?? []) as CaseRow[];
-    return [...raw].sort(compareSubmittedAtAsc);
-  }, [isOffline, listQuery.data]);
+  const rows: CaseRow[] = isOffline ? [] : ((listQuery.data?.items ?? []) as CaseRow[]);
 
   const totalItems = isOffline ? 0 : (listQuery.data?.totalItems ?? 0);
 
   function openDecision(mode: DecisionMode, row: CaseRow) {
     setDecisionError(null);
+    setConflictNotice(null);
     setDialogState({
       mode,
       target: {
@@ -163,22 +153,34 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
       const message =
         payload.decision === "APPROVE" ? t(`${kind}.approvedToast`) : t(`${kind}.rejectedToast`);
       setDialogState(null);
+      setConflictNotice(null);
       setAnnouncement(message);
       notify.success(message);
     } catch (error) {
       const code = gradingErrorCode(error);
       const status = getErrorStatus(error);
       const message = resolveGradingErrorMessage(error, tErrors);
-      setDecisionError(message);
-      setAnnouncement(message);
-      if (
+      const isStaleConflict =
         code === "VERSION_CONFLICT" ||
         code === "REGRADE_BASIS_CHANGED" ||
-        status === 409 ||
-        status === 412
-      ) {
-        void listQuery.refetch();
+        status === 412 ||
+        (status === 409 && !code);
+      if (isStaleConflict) {
+        setIsSyncingConflict(true);
+        try {
+          await listQuery.refetch();
+        } finally {
+          setIsSyncingConflict(false);
+          setDialogState(null);
+          setDecisionError(null);
+          setConflictNotice(message);
+          setAnnouncement(message);
+          notify.error(message);
+        }
+        return;
       }
+      setDecisionError(message);
+      setAnnouncement(message);
     }
   }
 
@@ -189,7 +191,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
         header: t("table.attemptCode"),
         cell: ({ row }) => (
           <span className="font-semibold whitespace-nowrap text-text tabular-nums">
-            #{formatAttemptCode(row.original.attemptCode)}
+            #{row.original.attemptCode}
           </span>
         ),
       },
@@ -346,7 +348,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
           <ListCard
             title={
               <span className="flex flex-wrap items-baseline gap-2">
-                <span className="tabular-nums">#{formatAttemptCode(item.attemptCode)}</span>
+                <span className="tabular-nums">#{item.attemptCode}</span>
                 <span data-exam-content className="text-body font-medium text-text-secondary">
                   {item.examName}
                 </span>
@@ -502,6 +504,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
           <Chip
             selected={stateFilter === ""}
             onClick={() => {
+              setConflictNotice(null);
               setStateFilter("");
               setPage(1);
             }}
@@ -513,6 +516,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
               key={state}
               selected={stateFilter === state}
               onClick={() => {
+                setConflictNotice(null);
                 setStateFilter(state);
                 setPage(1);
               }}
@@ -524,6 +528,15 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
 
         <p className="text-caption text-text-muted">{t(`${kind}.sortHint`)}</p>
       </div>
+
+      {conflictNotice && (
+        <div
+          role="alert"
+          className="rounded-lg border border-danger bg-danger-bg px-4 py-3 text-body text-danger"
+        >
+          {conflictNotice}
+        </div>
+      )}
 
       {content}
 
@@ -538,7 +551,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
         kind={kind}
         mode={dialogState?.mode ?? "APPROVE"}
         target={dialogState?.target ?? null}
-        loading={decideMutation.isPending}
+        loading={decideMutation.isPending || isSyncingConflict}
         error={decisionError}
         onClearError={() => setDecisionError(null)}
         onApprove={(regraderId) => void submitDecision({ decision: "APPROVE", regraderId })}

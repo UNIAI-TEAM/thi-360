@@ -8871,7 +8871,7 @@
         "reasonTooLong": "Lý do không được vượt quá {max, number} ký tự.",
         "reasonTooShort": "Lý do cần tối thiểu {min, number} ký tự.",
         "statusApproved": "Yêu cầu chấm lại đã được duyệt và đang chờ chấm.",
-        "statusOpenAppeal": "Đang có yêu cầu phúc khảo của học viên chờ xử lý.",
+        "statusOpen": "Lượt này đang có một việc chấm lại chưa kết thúc.",
         "statusPending": "Đang có yêu cầu chấm lại chờ duyệt.",
         "statusRejected": "Yêu cầu chấm lại trước đó đã bị từ chối.",
         "statusRejectedWithReason": "Bị từ chối: <text>{reason}</text>",
@@ -8998,7 +8998,11 @@
       "REGRADE_NOT_ALLOWED": "Không thể gửi yêu cầu chấm lại cho lượt thi này (lượt phải đã có điểm chính thức và không đang chấm lại).",
       "REGRADE_ALREADY_OPEN": "Lượt thi này đang có một yêu cầu chấm lại hoặc phúc khảo chưa kết thúc.",
       "REOPEN_SELF_APPROVAL": "Bạn không thể tự duyệt yêu cầu chấm lại do chính mình gửi.",
-      "REGRADE_BASIS_CHANGED": "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi. Vui lòng tải lại danh sách và kiểm tra lại."
+      "REGRADE_BASIS_CHANGED": "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi. Hệ thống đã tải lại danh sách mới nhất để bạn kiểm tra lại.",
+      "REGRADE_REASON_INVALID": "Lý do không hợp lệ hoặc vượt quá độ dài cho phép (tối đa 1.000 ký tự).",
+      "REGRADE_ITEM_INVALID": "Danh sách câu tự luận chọn để chấm lại không hợp lệ hoặc có câu chưa chốt điểm.",
+      "REGRADE_CASE_NOT_FOUND": "Không tìm thấy yêu cầu chấm lại hoặc phúc khảo.",
+      "INVALID_REGRADE_STATE": "Trạng thái lọc yêu cầu chấm lại không hợp lệ."
     },
     "filters": {
       "activeLabel": "Đang lọc",
@@ -9126,7 +9130,8 @@
       "regraderHint": "Mặc định chọn người được giao gần nhất nếu còn đủ điều kiện.",
       "regraderRequired": "Vui lòng chọn người chấm lại trước khi duyệt.",
       "sameGraderWarning": "Lưu ý: {name} là người đã chốt điểm cũ của câu này. Bạn vẫn có thể xác nhận nếu muốn giao lại cho cùng người chấm.",
-      "rejectReasonLabel": "Lý do từ chối",
+      "rejectReasonLabel": "Lý do từ chối (tối đa {max, number} ký tự)",
+      "rejectReasonTooLong": "Lý do từ chối không được vượt quá {max, number} ký tự.",
       "approveConfirm": "Xác nhận duyệt",
       "rejectConfirm": "Xác nhận từ chối",
       "cancel": "Hủy"

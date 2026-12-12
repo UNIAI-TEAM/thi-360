@@ -49,14 +49,7 @@ function makeAppeal(overrides: Partial<AppealCaseView> = {}): AppealCaseView {
 }
 
 describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, không có cột hạn, cảnh báo trùng người chấm cũ (A-8)", () => {
-  it("sắp cũ nhất lên đầu, không có cột hạn, không hiện cột người gửi hay UUID", async () => {
-    const newerAppeal = makeAppeal({
-      id: APPEAL_NEW_ID,
-      attemptCode: "BB998877",
-      examName: "Đề mới hơn",
-      submittedAt: "2026-12-12T09:00:00Z",
-      state: "SUBMITTED",
-    });
+  it("mặc định lọc SUBMITTED (giữ chip Tất cả), giữ đúng thứ tự cũ nhất lên đầu theo máy chủ, không có cột hạn hay người gửi/UUID", async () => {
     const olderAppeal = makeAppeal({
       id: APPEAL_OLD_ID,
       attemptCode: "AA001122",
@@ -64,12 +57,18 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
       submittedAt: "2026-12-10T02:00:00Z",
       state: "SUBMITTED",
     });
+    const newerAppeal = makeAppeal({
+      id: APPEAL_NEW_ID,
+      attemptCode: "BB998877",
+      examName: "Đề mới hơn",
+      submittedAt: "2026-12-12T09:00:00Z",
+      state: "SUBMITTED",
+    });
 
-    // Trả ngược thứ tự từ API để kiểm chứng màn hình vẫn xếp cũ nhất lên đầu.
     fakeApi.get(
       "/api/v1/admin/grading/appeals",
       ok({
-        items: [newerAppeal, olderAppeal],
+        items: [olderAppeal, newerAppeal],
         page: 0,
         size: 20,
         totalItems: 2,
@@ -77,11 +76,19 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
       }),
     );
 
+    const user = userEvent.setup();
     const { container } = renderGradingUi(<GradingAppealsView />, {
       session: makeSession({ permissions: ["GRADING.MANAGE"] }),
     });
 
     const table = await screen.findByRole("table", { name: "Danh sách yêu cầu phúc khảo ẩn danh" });
+    const firstGet = fakeApi.calls.find(
+      (c) => c.method === "GET" && c.path === "/api/v1/admin/grading/appeals",
+    );
+    expect(firstGet?.options?.params).toEqual({
+      query: { state: "SUBMITTED", page: 0, size: 20 },
+    });
+
     const headers = within(table)
       .getAllByRole("columnheader")
       .map((th) => th.textContent?.trim());
@@ -104,10 +111,19 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
     expect(rows[0]).toHaveTextContent("#AA001122");
     expect(rows[1]).toHaveTextContent("#BB998877");
 
-    // Không lộ UUID nào của vụ việc hoặc câu hỏi.
     expect(container.textContent).not.toContain(APPEAL_OLD_ID);
     expect(container.textContent).not.toContain(APPEAL_NEW_ID);
     expect(container.textContent).not.toContain(ITEM_1_ID);
+
+    await user.click(screen.getByRole("button", { name: "Tất cả" }));
+    await waitFor(() => {
+      const allCalls = fakeApi.calls.filter(
+        (c) => c.method === "GET" && c.path === "/api/v1/admin/grading/appeals",
+      );
+      expect(allCalls.at(-1)?.options?.params).toEqual({
+        query: { page: 0, size: 20 },
+      });
+    });
   });
 
   it("duyệt phúc khảo: chọn trùng người chấm cũ hiện cảnh báo A-8 trước khi xác nhận nhưng vẫn cho phép xác nhận; đổi người khác thì hết cảnh báo", async () => {
@@ -182,19 +198,23 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
     });
   });
 
-  it("từ chối phúc khảo bắt buộc lý do, gửi đúng endpoint và hiện lỗi VERSION_CONFLICT thân thiện ở locale en", async () => {
-    const appeal = makeAppeal();
-    fakeApi.get(
-      "/api/v1/admin/grading/appeals",
-      ok({ items: [appeal], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+  it("từ chối phúc khảo gặp VERSION_CONFLICT thì đóng hộp thoại, refetch nhận version mới và lần gửi sau mang version mới", async () => {
+    let currentVersion = 1;
+    fakeApi.get("/api/v1/admin/grading/appeals", () =>
+      ok({
+        items: [makeAppeal({ version: currentVersion })],
+        page: 0,
+        size: 20,
+        totalItems: 1,
+        totalPages: 1,
+      }),
     );
-    let rejectFirst = true;
     fakeApi.post("/api/v1/admin/grading/appeals/{id}/decision", () => {
-      if (rejectFirst) {
-        rejectFirst = false;
+      if (currentVersion === 1) {
+        currentVersion = 2;
         return fail(409, { code: "VERSION_CONFLICT", message: "Version mismatch" });
       }
-      return ok({ ...appeal, state: "REJECTED", version: 2 });
+      return ok(makeAppeal({ state: "REJECTED", version: 3 }));
     });
 
     const user = userEvent.setup();
@@ -215,23 +235,36 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
     await user.type(reasonField, "Score matches the official rubric");
     await user.click(confirmBtn);
 
-    const alert = await within(dialog).findByRole("alert");
-    expect(alert).toHaveTextContent("This grade was updated elsewhere.");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This grade was updated elsewhere. Latest data has been reloaded.");
     expect(alert).not.toHaveTextContent("VERSION_CONFLICT");
 
-    await user.click(confirmBtn);
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const retryDialog = await screen.findByRole("dialog", { name: "Reject appeal" });
+    const retryReason = within(retryDialog).getByLabelText(/Rejection reason/);
+    await user.type(retryReason, "Score matches the official rubric");
+    await user.click(within(retryDialog).getByRole("button", { name: "Confirm rejection" }));
+
     await waitFor(() => {
       const decisionCalls = fakeApi.calls.filter((c) => c.path.endsWith("/decision"));
       expect(decisionCalls).toHaveLength(2);
-      expect(decisionCalls[1]?.options?.body).toEqual({
+      expect(decisionCalls[0]?.options?.body).toEqual({
         decision: "REJECT",
         reason: "Score matches the official rubric",
         version: 1,
       });
+      expect(decisionCalls[1]?.options?.body).toEqual({
+        decision: "REJECT",
+        reason: "Score matches the official rubric",
+        version: 2,
+      });
     });
   });
 
-  it("hỗ trợ đủ trạng thái đang tải, rỗng và lỗi với nút thử lại", async () => {
+  it("hỗ trợ đủ trạng thái đang tải, rỗng theo lọc mặc định/tất cả và lỗi với nút thử lại", async () => {
     fakeApi.pending("/api/v1/admin/grading/appeals");
     const loadingView = renderGradingUi(<GradingAppealsView />, {
       session: makeSession({ permissions: ["GRADING.MANAGE"] }),
@@ -246,9 +279,14 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
       "/api/v1/admin/grading/appeals",
       ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
     );
+    const emptyUser = userEvent.setup();
     const emptyView = renderGradingUi(<GradingAppealsView />, {
       session: makeSession({ permissions: ["GRADING.MANAGE"] }),
     });
+    expect(
+      await screen.findByText("Không có phúc khảo khớp trạng thái đã chọn"),
+    ).toBeInTheDocument();
+    await emptyUser.click(screen.getByRole("button", { name: "Xem tất cả" }));
     expect(await screen.findByText("Chưa có yêu cầu phúc khảo")).toBeInTheDocument();
     emptyView.unmount();
 

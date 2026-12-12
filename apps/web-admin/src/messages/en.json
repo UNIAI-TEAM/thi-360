@@ -8871,7 +8871,7 @@
         "reasonTooLong": "Reason cannot exceed {max, number} characters.",
         "reasonTooShort": "Reason must be at least {min, number} characters.",
         "statusApproved": "A regrade request has been approved and is awaiting regrading.",
-        "statusOpenAppeal": "A learner appeal is currently awaiting review.",
+        "statusOpen": "This attempt already has an open regrade case.",
         "statusPending": "A regrade request is currently pending approval.",
         "statusRejected": "The previous regrade request was rejected.",
         "statusRejectedWithReason": "Rejected: <text>{reason}</text>",
@@ -8998,7 +8998,11 @@
       "REGRADE_NOT_ALLOWED": "Regrading cannot be requested for this attempt (it must be scored and not currently regrading).",
       "REGRADE_ALREADY_OPEN": "This attempt already has an open regrade request or appeal.",
       "REOPEN_SELF_APPROVAL": "You cannot approve a regrade request that you submitted yourself.",
-      "REGRADE_BASIS_CHANGED": "The baseline grade of at least one question in this request has changed. Please reload the list and review again."
+      "REGRADE_BASIS_CHANGED": "The baseline grade of at least one question in this request has changed. The latest list has been reloaded for review.",
+      "REGRADE_REASON_INVALID": "Reason is invalid or exceeds the allowed length (maximum 1,000 characters).",
+      "REGRADE_ITEM_INVALID": "Selected essay questions are invalid or include an unfinalized question.",
+      "REGRADE_CASE_NOT_FOUND": "Regrade request or appeal was not found.",
+      "INVALID_REGRADE_STATE": "Invalid regrade status filter."
     },
     "filters": {
       "activeLabel": "Active filters",
@@ -9126,7 +9130,8 @@
       "regraderHint": "Pre-selected with the most recently assigned eligible grader when available.",
       "regraderRequired": "Select a grader before approving.",
       "sameGraderWarning": "Warning: {name} finalized the previous grade for this question. You can still confirm if you want to assign the same grader.",
-      "rejectReasonLabel": "Rejection reason",
+      "rejectReasonLabel": "Rejection reason (max {max, number} characters)",
+      "rejectReasonTooLong": "Rejection reason cannot exceed {max, number} characters.",
       "approveConfirm": "Confirm approval",
       "rejectConfirm": "Confirm rejection",
       "cancel": "Cancel"
