@@ -46,15 +46,12 @@ import vn.unicom.thi360.commerce.admin.domain.OrderStatusDeriver.RefundSnapshot;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.BuyerEntitlementCounters;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.BuyerSummaryRow;
-import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.LineGrantFreeAttempts;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.OrderFilter;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.OrderLineSummaryRow;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.OrderRow;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedBuyerRows;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedOrderRows;
 import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
-import vn.unicom.thi360.commerce.order.domain.OrderState;
-import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
@@ -68,6 +65,7 @@ import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.refund.api.LineReturnView;
 import vn.unicom.thi360.commerce.refund.api.RefundResponse;
+import vn.unicom.thi360.commerce.refund.application.LineReturnCapacity;
 import vn.unicom.thi360.commerce.refund.application.LineReturnService;
 import vn.unicom.thi360.commerce.refund.domain.Refund;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
@@ -99,6 +97,7 @@ public class AdminOrderQueryService {
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
+    private final LineReturnCapacity lineReturnCapacity;
     private final CurrentUserProvider currentUser;
     private final AuditQuery auditQuery;
     private final AppMessages messages;
@@ -113,6 +112,7 @@ public class AdminOrderQueryService {
             OrderHistoryRepository orderHistoryRepository,
             PaymentRepository paymentRepository,
             RefundRepository refundRepository,
+            LineReturnCapacity lineReturnCapacity,
             CurrentUserProvider currentUser,
             AuditQuery auditQuery,
             AppMessages messages,
@@ -125,6 +125,7 @@ public class AdminOrderQueryService {
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.refundRepository = Objects.requireNonNull(refundRepository);
+        this.lineReturnCapacity = Objects.requireNonNull(lineReturnCapacity);
         this.currentUser = Objects.requireNonNull(currentUser);
         this.auditQuery = Objects.requireNonNull(auditQuery);
         this.messages = Objects.requireNonNull(messages);
@@ -239,8 +240,6 @@ public class AdminOrderQueryService {
                     queryRepository.findUnitDetailsByOrderId(order.getId());
             Map<UUID, List<LineReturnView>> returnsByLine =
                     queryRepository.findLineReturnsByOrderId(order.getId());
-            List<LineGrantFreeAttempts> grantFreeAttempts =
-                    queryRepository.findLineGrantFreeAttemptsByOrderId(order.getId());
             List<Payment> payments =
                     paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
                             .sorted(java.util.Comparator.comparingInt(Payment::getAttemptSeq))
@@ -255,7 +254,6 @@ public class AdminOrderQueryService {
             List<PaymentSnapshot> paymentSnapshots = new ArrayList<>(payments.size());
             List<PaymentDetailView> paymentViews = new ArrayList<>(payments.size());
             Map<UUID, String> lookupCodes = queryRepository.paymentLookupCodes(order.getId());
-            boolean countedPaymentRequiresReconciliation = false;
             for (Payment p : payments) {
                 List<Refund> pRefunds = refundsByPaymentId.getOrDefault(p.getId(), List.of());
                 long refundedVnd = 0L;
@@ -268,9 +266,6 @@ public class AdminOrderQueryService {
                     }
                 }
                 boolean reconciliation = refundRepository.requiresReconciliation(p.getId());
-                if (p.getState() == PaymentState.SUCCEEDED && !p.isDuplicate() && reconciliation) {
-                    countedPaymentRequiresReconciliation = true;
-                }
                 long refundableVnd = p.getState() == PaymentState.SUCCEEDED && !reconciliation
                         ? Math.max(0L, p.getAmountVnd() - refundedVnd - inProgressVnd)
                         : 0L;
@@ -362,9 +357,7 @@ public class AdminOrderQueryService {
                     orderLines,
                     unitsByLine,
                     returnsByLine,
-                    itemsByLineId,
-                    grantFreeAttempts,
-                    countedPaymentRequiresReconciliation);
+                    itemsByLineId);
 
             List<LineReturnView> allLineReturns = lineViews.stream()
                     .flatMap(l -> l.returns().stream())
@@ -506,28 +499,12 @@ public class AdminOrderQueryService {
                 .toList();
     }
 
-    private static List<AdminOrderLineView> buildLineViews(
+    private List<AdminOrderLineView> buildLineViews(
             PurchaseOrder order,
             List<PurchaseOrderLine> orderLines,
             Map<UUID, List<AdminOrderUnitView>> unitsByLine,
             Map<UUID, List<LineReturnView>> returnsByLine,
-            Map<UUID, List<OrderItemView>> itemsByLineId,
-            List<LineGrantFreeAttempts> grantFreeAttempts,
-            boolean countedPaymentRequiresReconciliation) {
-        Map<LineExamKey, Integer> freeAttemptsByLineExam = new HashMap<>(grantFreeAttempts.size() * 2);
-        Map<UUID, Integer> unlinkedFreeAttemptsByExam = new HashMap<>();
-        for (LineGrantFreeAttempts g : grantFreeAttempts) {
-            if (g.orderLineId() != null) {
-                freeAttemptsByLineExam.merge(new LineExamKey(g.orderLineId(), g.examId()), g.freeAttempts(), Integer::sum);
-            } else {
-                unlinkedFreeAttemptsByExam.merge(g.examId(), g.freeAttempts(), Integer::sum);
-            }
-        }
-
-        boolean singleLine = orderLines.size() == 1;
-        boolean orderReturnable = order.getState() == OrderState.FULFILLED
-                && (order.getPaymentMethod() == PaymentMethod.FREE || !countedPaymentRequiresReconciliation);
-
+            Map<UUID, List<OrderItemView>> itemsByLineId) {
         List<AdminOrderLineView> result = new ArrayList<>(orderLines.size());
         for (PurchaseOrderLine line : orderLines) {
             List<AdminOrderUnitView> units = unitsByLine.getOrDefault(line.getId(), List.of());
@@ -537,21 +514,7 @@ public class AdminOrderQueryService {
             List<UnitGroupView> unitGroups = buildUnitGroups(units);
             int returnedUnits = (int) units.stream().filter(u -> u.returnState() != null).count();
             long lineTotalVnd = units.stream().mapToLong(AdminOrderUnitView::amountDueVnd).sum();
-
-            int maxReturnableUnits = 0;
-            int unheldUnits = Math.max(0, line.getQuantity() - returnedUnits);
-            if (orderReturnable && unheldUnits > 0 && !lineItems.isEmpty()) {
-                int minByAttempts = unheldUnits;
-                for (OrderItemView item : lineItems) {
-                    Integer free = freeAttemptsByLineExam.get(new LineExamKey(line.getId(), item.examId()));
-                    if (free == null && singleLine) {
-                        free = unlinkedFreeAttemptsByExam.get(item.examId());
-                    }
-                    int revocable = free == null ? 0 : Math.max(0, free) / line.getAttemptsPerUnit();
-                    minByAttempts = Math.min(minByAttempts, revocable);
-                }
-                maxReturnableUnits = Math.max(0, minByAttempts);
-            }
+            int maxReturnableUnits = lineReturnCapacity.maxUnits(order, line);
 
             Integer versionNo = line.getProductType() == ProductType.BUNDLE
                     ? line.getBundleVersionNo()
@@ -701,9 +664,6 @@ public class AdminOrderQueryService {
             return firstProductName;
         }
         return firstProductName + " +" + (lineCount - 1);
-    }
-
-    private record LineExamKey(UUID lineId, UUID examId) {
     }
 
     private record UnitPriceKey(

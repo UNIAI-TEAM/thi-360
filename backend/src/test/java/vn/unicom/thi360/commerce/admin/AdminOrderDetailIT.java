@@ -405,4 +405,74 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
         }
         assertThat(foundLineReturnCreated).isTrue();
     }
+
+    @Test
+    void maxReturnableUnitsMatchesReturnQuoteEvenWhenReconciliationRequired() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var exam = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+        var line = OrderLineSnapshot.exam(exam, 2, 2, null, 0L, 0L, List.of(), Map.of());
+        var order = fixtures.insertCartOrder(buyer, OrderState.PAID, PaymentMethod.VNPAY, Instant.now(), List.of(line));
+        var payment = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.SUCCEEDED);
+        jdbc.update("""
+                UPDATE commerce.payment
+                SET vnp_transaction_no = '90088102', bank_code = 'NCB', card_type = 'ATM',
+                    pay_date = '20261121102000', response_code = '00', transaction_status = '00'
+                WHERE id = ?
+                """, payment.id());
+        assertThat(fulfillmentService.fulfill(order.id())).isTrue();
+
+        UUID lineId = fixtures.lineIdsOf(order.id()).getFirst();
+        var viewer = asUser(UUID.randomUUID(), "order-viewer", Permissions.ORDER_VIEW);
+
+        UUID refundId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO commerce.refund
+                    (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
+                     reason, requested_by, requested_by_id, requested_at, finished_at, created_at, updated_at, version)
+                VALUES (?, ?, ?, ?, ?, 10000, 'API', 'FAILED', 'Reversal reconciliation', 'ops', ?, now(), now(), now(), now(), 0)
+                """,
+                refundId, UUID.randomUUID().toString().replace("-", ""),
+                "recon-ref-" + refundId, payment.id(), order.id(), actorId);
+        UUID origTransitionId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO commerce.money_transition
+                    (id, kind, payment_class, payment_id, order_id, refund_id, amount_vnd, occurred_at)
+                VALUES (?, 'REFUND', 'PRINCIPAL', ?, ?, ?, 10000, now() - interval '1 minute')
+                """, origTransitionId, payment.id(), order.id(), refundId);
+        jdbc.update("""
+                INSERT INTO commerce.money_transition
+                    (id, kind, payment_class, payment_id, order_id, refund_id, amount_vnd, occurred_at, corrects_id)
+                VALUES (?, 'REVERSAL', 'PRINCIPAL', ?, ?, ?, 10000, now(), ?)
+                """, UUID.randomUUID(), payment.id(), order.id(), refundId, origTransitionId);
+
+        String quoteRaw = mockMvc.perform(get("/api/v1/admin/orders/{code}/lines/{lineId}/return-quote", order.code(), lineId)
+                        .with(viewer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockedBy").value("REFUND_RECONCILIATION_REQUIRED"))
+                .andExpect(jsonPath("$.maxUnits").value(2))
+                .andReturn().getResponse().getContentAsString();
+        int quoteMaxUnits = mapper.readTree(quoteRaw).path("maxUnits").asInt();
+
+        String detailRaw = mockMvc.perform(get("/api/v1/admin/orders/{code}", order.code()).with(viewer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int detailMaxReturnableUnits = mapper.readTree(detailRaw).path("lines").get(0).path("maxReturnableUnits").asInt();
+        assertThat(detailMaxReturnableUnits).isEqualTo(quoteMaxUnits).isEqualTo(2);
+
+        jdbc.update("""
+                UPDATE commerce.entitlement_grant
+                SET attempts_used = 1
+                WHERE order_line_id = ? AND exam_id = ?
+                """, lineId, exam.examId());
+        int quoteAfterUse = mapper.readTree(mockMvc.perform(
+                        get("/api/v1/admin/orders/{code}/lines/{lineId}/return-quote", order.code(), lineId).with(viewer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("maxUnits").asInt();
+        int detailAfterUse = mapper.readTree(mockMvc.perform(
+                        get("/api/v1/admin/orders/{code}", order.code()).with(viewer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("lines").get(0).path("maxReturnableUnits").asInt();
+        assertThat(detailAfterUse).isEqualTo(quoteAfterUse).isEqualTo(1);
+    }
 }

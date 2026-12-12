@@ -442,21 +442,6 @@ public class AdminOrderQueryRepository {
         return result;
     }
 
-    public List<LineGrantFreeAttempts> findLineGrantFreeAttemptsByOrderId(UUID orderId) {
-        String sql = """
-                SELECT order_line_id,
-                       exam_id,
-                       GREATEST(0, attempts - attempts_used - attempts_reserved - attempts_revoked) AS free_attempts
-                FROM commerce.entitlement_grant
-                WHERE order_id = :orderId
-                """;
-        return jdbc.query(sql, new MapSqlParameterSource("orderId", orderId), (rs, rowNum) ->
-                new LineGrantFreeAttempts(
-                        rs.getObject("order_line_id", UUID.class),
-                        rs.getObject("exam_id", UUID.class),
-                        rs.getInt("free_attempts")));
-    }
-
     public Map<UUID, List<AdminOrderSummaryItem>> findOrderSummaryItemsByOrderIds(Collection<UUID> orderIds) {
         if (orderIds == null || orderIds.isEmpty()) {
             return Map.of();
@@ -843,13 +828,6 @@ public class AdminOrderQueryRepository {
             String firstProductCode,
             String firstProductName,
             long totalListPriceVnd
-    ) {
-    }
-
-    public record LineGrantFreeAttempts(
-            UUID orderLineId,
-            UUID examId,
-            int freeAttempts
     ) {
     }
 
