@@ -61,6 +61,8 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 @Service
 public class LineReturnService {
 
+    public static final String AUDIT_TARGET_TYPE = "LINE_RETURN";
+
     private static final int MIN_UNITS = 1;
     private static final int MAX_UNITS = 10;
 
@@ -223,7 +225,7 @@ public class LineReturnService {
                 auditAfter.put("decisionId", lineReturn.getDecisionId().toString());
             }
             auditRecorder.record(AuditEvent.builder("commerce", AuditEvent.ACTION_LINE_RETURN_CANCELLED)
-                    .target("LINE_RETURN", lineReturn.getId().toString(), order.getCode())
+                    .target(AUDIT_TARGET_TYPE, lineReturn.getId().toString(), order.getCode())
                     .reason(trimmedReason)
                     .after(auditAfter)
                     .build());
@@ -445,7 +447,7 @@ public class LineReturnService {
             after.put("decisionId", lineReturn.getDecisionId().toString());
         }
         auditRecorder.record(AuditEvent.builder("commerce", AuditEvent.ACTION_LINE_RETURN_CREATED)
-                .target("LINE_RETURN", lineReturn.getId().toString(), order.getCode())
+                .target(AUDIT_TARGET_TYPE, lineReturn.getId().toString(), order.getCode())
                 .reason(lineReturn.getReason())
                 .after(after)
                 .build());

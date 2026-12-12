@@ -356,4 +356,53 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].maxReturnableUnits").value(0));
     }
+
+    @Test
+    void lineReturnCreatedAppearsInOrderDetailAuditEvents() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var exam = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+        var line = OrderLineSnapshot.exam(exam, 2, 2, null, 0L, 0L, List.of(), Map.of());
+        var order = fixtures.insertCartOrder(buyer, OrderState.PAID, PaymentMethod.VNPAY, Instant.now(), List.of(line));
+        var payment = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.SUCCEEDED);
+        jdbc.update("""
+                UPDATE commerce.payment
+                SET vnp_transaction_no = '90088101', bank_code = 'NCB', card_type = 'ATM',
+                    pay_date = '20261121101500', response_code = '00', transaction_status = '00'
+                WHERE id = ?
+                """, payment.id());
+        assertThat(fulfillmentService.fulfill(order.id())).isTrue();
+
+        UUID lineId = fixtures.lineIdsOf(order.id()).getFirst();
+        UUID adminId = UUID.randomUUID();
+        var admin = asUser(adminId, "ops-admin", Permissions.ORDER_VIEW, Permissions.ORDER_REFUND, Permissions.AUDIT_VIEW);
+
+        String createdRaw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns", order.code(), lineId)
+                        .with(admin)
+                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                        .header("Idempotency-Key", "dtl-lr-audit-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra 1 don vi kiem audit"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("COMPLETED"))
+                .andReturn().getResponse().getContentAsString();
+        String returnId = mapper.readTree(createdRaw).path("id").asText();
+
+        while (outboxRelay.relayBatch() > 0) {
+        }
+
+        String detailRaw = mockMvc.perform(get("/api/v1/admin/orders/{code}", order.code()).with(admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode auditEvents = mapper.readTree(detailRaw).path("auditEvents");
+        boolean foundLineReturnCreated = false;
+        for (JsonNode ev : auditEvents) {
+            if ("LINE_RETURN_CREATED".equals(ev.path("action").asText())
+                    && "LINE_RETURN".equals(ev.path("targetType").asText())
+                    && returnId.equals(ev.path("targetId").asText())) {
+                foundLineReturnCreated = true;
+                break;
+            }
+        }
+        assertThat(foundLineReturnCreated).isTrue();
+    }
 }

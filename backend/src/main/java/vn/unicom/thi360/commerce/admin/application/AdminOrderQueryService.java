@@ -68,6 +68,7 @@ import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.refund.api.LineReturnView;
 import vn.unicom.thi360.commerce.refund.api.RefundResponse;
+import vn.unicom.thi360.commerce.refund.application.LineReturnService;
 import vn.unicom.thi360.commerce.refund.domain.Refund;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
@@ -490,7 +491,7 @@ public class AdminOrderQueryService {
         }
         for (LineReturnView lr : lineReturns) {
             for (AuditEventView ev : auditQuery.findByTarget(
-                    "LINE_RETURN", lr.id().toString(), newestAuditPage).items()) {
+                    LineReturnService.AUDIT_TARGET_TYPE, lr.id().toString(), newestAuditPage).items()) {
                 mergedAudit.put(ev.id(), ev);
             }
         }
