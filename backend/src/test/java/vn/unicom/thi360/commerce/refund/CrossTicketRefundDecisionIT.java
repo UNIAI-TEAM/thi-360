@@ -78,11 +78,7 @@ class CrossTicketRefundDecisionIT extends SupportHttpFixture {
             assertThat(view.required("decisions").size()).isOne();
         } finally {
             claims.cleanup();
-            jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id=?", payment.id());
-            jdbc.update("DELETE FROM commerce.payment WHERE id=?", payment.id());
-            jdbc.update("DELETE FROM commerce.order_history WHERE order_id=?", order.id());
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id=?", order.id());
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id=?", order.id());
+            CommerceTestFixtures.deleteStubOrder(jdbc, order.id());
             commerce.cleanup();
         }
     }

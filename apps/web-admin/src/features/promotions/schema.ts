@@ -19,6 +19,7 @@ import type {
 
 const VOUCHER_CODE_REGEX = /^[A-Z0-9-]+$/;
 export const MAX_INT32 = 2_147_483_647;
+export const MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND = 1_000;
 export const PROMOTION_NAME_MAX_LENGTH = 200;
 export const PROMOTION_DESCRIPTION_MAX_LENGTH = 2000;
 export const PROMOTION_CODE_MAX_LENGTH = 50;
@@ -32,6 +33,7 @@ export interface PromotionFormValues {
   discountType: PromotionDiscountType;
   discountValue: string;
   maxDiscountVnd: string;
+  minEligibleSubtotalVnd: string;
   startsAt: string;
   endsAt: string;
   totalLimit: string;
@@ -65,6 +67,7 @@ export function buildPromotionFormSchema(
       discountType: z.enum(["PERCENT", "AMOUNT"]),
       discountValue: z.string(),
       maxDiscountVnd: z.string(),
+      minEligibleSubtotalVnd: z.string(),
       startsAt: z.string(),
       endsAt: z.string(),
       totalLimit: z.string(),
@@ -194,6 +197,23 @@ export function buildPromotionFormSchema(
         }
       }
 
+      if (values.perUserLimit.trim()) {
+        const perUser = /^\d+$/.test(values.perUserLimit.trim()) ? Number(values.perUserLimit.trim()) : NaN;
+        if (!Number.isSafeInteger(perUser) || perUser < 1) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["perUserLimit"],
+            message: tFieldErrors("perUserLimitMin"),
+          });
+        } else if (perUser > MAX_INT32) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["perUserLimit"],
+            message: tFieldErrors("perUserLimitMax"),
+          });
+        }
+      }
+
       if (values.kind === "VOUCHER") {
         const upperCode = values.code.trim().toUpperCase();
         if (!upperCode) {
@@ -214,19 +234,13 @@ export function buildPromotionFormSchema(
           });
         }
 
-        if (values.perUserLimit.trim()) {
-          const perUser = /^\d+$/.test(values.perUserLimit.trim()) ? Number(values.perUserLimit.trim()) : NaN;
-          if (!Number.isSafeInteger(perUser) || perUser < 1) {
+        if (values.minEligibleSubtotalVnd.trim()) {
+          const parsedMinEligible = parseDigits(values.minEligibleSubtotalVnd);
+          if (parsedMinEligible === null || parsedMinEligible < MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND) {
             ctx.addIssue({
               code: "custom",
-              path: ["perUserLimit"],
-              message: tFieldErrors("perUserLimitMin"),
-            });
-          } else if (perUser > MAX_INT32) {
-            ctx.addIssue({
-              code: "custom",
-              path: ["perUserLimit"],
-              message: tFieldErrors("perUserLimitMax"),
+              path: ["minEligibleSubtotalVnd"],
+              message: tFieldErrors("minEligibleSubtotalMin"),
             });
           }
         }
@@ -281,6 +295,7 @@ export function createInitialFormValues(initialKind: PromotionKind = "AUTO"): Pr
     discountType: "PERCENT",
     discountValue: "",
     maxDiscountVnd: "",
+    minEligibleSubtotalVnd: "",
     startsAt,
     endsAt,
     totalLimit: "",
@@ -314,6 +329,8 @@ export function detailToFormValues(detail: PromotionDetail): PromotionFormValues
     discountType: detail.discountType,
     discountValue: String(detail.discountValue),
     maxDiscountVnd: detail.maxDiscountVnd != null ? String(detail.maxDiscountVnd) : "",
+    minEligibleSubtotalVnd:
+      detail.minEligibleSubtotalVnd != null ? String(detail.minEligibleSubtotalVnd) : "",
     startsAt: isoToVietnamDateTimeLocal(detail.startsAt),
     endsAt: isoToVietnamDateTimeLocal(detail.endsAt),
     totalLimit: detail.totalLimit != null ? String(detail.totalLimit) : "",
@@ -354,6 +371,8 @@ export function buildCreatePromotionRequest(values: PromotionFormValues): Create
   if (trimmedDesc) body.description = trimmedDesc;
   if (maxDiscountVnd != null && maxDiscountVnd > 0) body.maxDiscountVnd = maxDiscountVnd;
   if (totalLimit != null && totalLimit > 0) body.totalLimit = totalLimit;
+  const perUser = values.perUserLimit.trim() ? Number(values.perUserLimit.trim()) : null;
+  if (perUser != null && perUser > 0) body.perUserLimit = perUser;
 
   if (values.scope === "EXAM_KIND") {
     body.examKindIds = values.examKindIds;
@@ -365,8 +384,10 @@ export function buildCreatePromotionRequest(values: PromotionFormValues): Create
     body.code = values.code.trim().toUpperCase();
     body.combinable = values.combinable;
     body.audience = values.audience;
-    const perUser = values.perUserLimit.trim() ? Number(values.perUserLimit.trim()) : null;
-    if (perUser != null && perUser > 0) body.perUserLimit = perUser;
+    const minEligible = parseDigits(values.minEligibleSubtotalVnd);
+    if (minEligible != null && minEligible >= MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND) {
+      body.minEligibleSubtotalVnd = minEligible;
+    }
     if (values.audience === "SELECTED") {
       if (values.audienceClassIds.length > 0) body.audienceClassIds = values.audienceClassIds;
       if (values.audienceUserIds.length > 0) body.audienceUserIds = values.audienceUserIds;
@@ -441,16 +462,23 @@ export function buildUpdatePromotionRequest(
     }
   }
 
+  const perUser = values.perUserLimit.trim() ? Number(values.perUserLimit.trim()) : null;
+  if (perUser != null) {
+    body.perUserLimit = perUser;
+  } else if (detail.perUserLimit != null) {
+    body.clearPerUserLimit = true;
+  }
+
   if (detail.kind === "VOUCHER") {
     body.code = values.code.trim().toUpperCase();
     body.combinable = values.combinable;
     body.audience = values.audience;
 
-    const perUser = values.perUserLimit.trim() ? Number(values.perUserLimit.trim()) : null;
-    if (perUser != null) {
-      body.perUserLimit = perUser;
-    } else if (detail.perUserLimit != null) {
-      body.clearPerUserLimit = true;
+    const minEligible = parseDigits(values.minEligibleSubtotalVnd);
+    if (minEligible != null && minEligible >= MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND) {
+      body.minEligibleSubtotalVnd = minEligible;
+    } else if (detail.minEligibleSubtotalVnd != null) {
+      body.clearMinEligibleSubtotalVnd = true;
     }
 
     if (values.audience === "SELECTED") {

@@ -43,6 +43,7 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjectionService;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.support.PublishedExamSetSupport;
 
@@ -266,11 +267,8 @@ class BundleFulfillmentIT extends AbstractIntegrationTest {
     }
 
     private JsonNode createOrder(LearnerAccount learner, String productCode, long expectedAmountDue) throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", productCode,
-                "expectedAccountId", learner.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", expectedAmountDue));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                productCode, 1, expectedAmountDue, learner.id()));
         String content = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(learner))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

@@ -271,7 +271,8 @@ abstract class AbstractExamAccessIT extends AbstractIntegrationTest {
         UUID orderId = UUID.randomUUID();
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
-        GrantLine line = new GrantLine(examId, examVersionNo, attempts, optionCodes, Map.of("ai", true));
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
+        GrantLine line = new GrantLine(orderLineId, examId, examVersionNo, attempts, optionCodes, Map.of("ai", true));
         return grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId, List.of(line))).lines().get(0);
     }

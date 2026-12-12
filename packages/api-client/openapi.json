@@ -733,6 +733,12 @@
             },
             "type" : "array"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminOrderLineView"
+            },
+            "type" : "array"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -826,7 +832,100 @@
             "type" : "string"
           }
         },
-        "required" : [ "amountDueVnd", "attemptsGranted", "attentionTypes", "auditEvents", "benefits", "buyer", "code", "createdAt", "discountApplied", "fulfillmentTries", "grants", "items", "listPriceVnd", "needsReview", "optionCodes", "orderHistory", "orderId", "paymentMethod", "paymentStatus", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "refundStatus", "state", "updatedAt", "voucherDiscountVnd" ],
+        "required" : [ "amountDueVnd", "attemptsGranted", "attentionTypes", "auditEvents", "benefits", "buyer", "code", "createdAt", "discountApplied", "fulfillmentTries", "grants", "items", "lines", "listPriceVnd", "needsReview", "optionCodes", "orderHistory", "orderId", "paymentMethod", "paymentStatus", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "refundStatus", "state", "updatedAt", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
+      "AdminOrderLineView" : {
+        "description" : "Chi tiết một dòng sản phẩm trong đơn hàng quản trị",
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "benefits" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "bundleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "maxReturnableUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "optionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returnedUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LineReturnView"
+            },
+            "type" : "array"
+          },
+          "unitGroups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UnitGroupView"
+            },
+            "type" : "array"
+          },
+          "units" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminOrderUnitView"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptsPerUnit", "benefits", "id", "items", "lineTotalVnd", "maxReturnableUnits", "optionCodes", "position", "productCode", "productName", "productType", "quantity", "returnedUnits", "returns", "unitGroups", "units" ],
         "type" : "object"
       },
       "AdminOrderListResponse" : {
@@ -908,6 +1007,10 @@
             },
             "type" : "array"
           },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -950,7 +1053,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amountDueVnd", "attentionTypes", "buyerFullName", "buyerUserId", "buyerUsername", "code", "createdAt", "listPriceVnd", "needsReview", "orderId", "orderState", "paymentMethod", "paymentStatus", "productCode", "productName", "productType", "refundStatus" ],
+        "required" : [ "amountDueVnd", "attentionTypes", "buyerFullName", "buyerUserId", "buyerUsername", "code", "createdAt", "lineCount", "listPriceVnd", "needsReview", "orderId", "orderState", "paymentMethod", "paymentStatus", "productCode", "productName", "productType", "refundStatus" ],
         "type" : "object"
       },
       "AdminOrderSummaryItem" : {
@@ -971,6 +1074,48 @@
           }
         },
         "required" : [ "examCode", "examId", "examName", "position" ],
+        "type" : "object"
+      },
+      "AdminOrderUnitView" : {
+        "description" : "Chi tiết một đơn vị mua thuộc dòng đơn hàng quản trị",
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balanceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ordinal" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "promotionName" : {
+            "type" : "string"
+          },
+          "returnState" : {
+            "enum" : [ "PROCESSING", "WAITING_MANUAL", "COMPLETED", "CANCELLED", "REVERSED" ],
+            "type" : "string"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "balanceVnd", "listPriceVnd", "ordinal", "promotionDiscountVnd", "voucherDiscountVnd" ],
         "type" : "object"
       },
       "AfterStartChoiceView" : {
@@ -5040,6 +5185,236 @@
         "required" : [ "discountedPrice", "examId", "examName", "floorPrice", "listPrice" ],
         "type" : "object"
       },
+      "CartLineRequest" : {
+        "description" : "Một dòng sản phẩm trong yêu cầu giỏ hàng",
+        "properties" : {
+          "code" : {
+            "description" : "Mã sản phẩm",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Số lượng (1–10)",
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "quantity" ],
+        "type" : "object"
+      },
+      "CartQuote" : {
+        "description" : "Kết quả báo giá giỏ hàng",
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartQuoteLine"
+            },
+            "type" : "array"
+          },
+          "purchasable" : {
+            "type" : "boolean"
+          },
+          "quoteFingerprint" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/CartQuoteTotals"
+          },
+          "voucher" : {
+            "$ref" : "#/components/schemas/CartQuoteVoucher"
+          }
+        },
+        "required" : [ "lines", "purchasable", "quoteFingerprint", "totals" ],
+        "type" : "object"
+      },
+      "CartQuoteGroup" : {
+        "description" : "Nhóm đơn vị có cùng mức giá sau khuyến mãi tự động",
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "priceAfterPromotionVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "listPriceVnd", "priceAfterPromotionVnd" ],
+        "type" : "object"
+      },
+      "CartQuoteLine" : {
+        "description" : "Chi tiết báo giá của một dòng sản phẩm trong giỏ hàng",
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartQuoteGroup"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "AVAILABLE", "UNAVAILABLE" ],
+            "type" : "string"
+          },
+          "units" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartQuoteUnit"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "groups", "lineTotalVnd", "position", "quantity", "status", "units" ],
+        "type" : "object"
+      },
+      "CartQuoteRequest" : {
+        "description" : "Yêu cầu báo giá giỏ hàng kèm mã giảm giá tùy chọn",
+        "properties" : {
+          "lines" : {
+            "description" : "Danh sách dòng sản phẩm (1–20 dòng)",
+            "items" : {
+              "$ref" : "#/components/schemas/CartLineRequest"
+            },
+            "maxItems" : 20,
+            "minItems" : 1,
+            "type" : "array"
+          },
+          "voucherCode" : {
+            "description" : "Mã giảm giá tùy chọn",
+            "maxLength" : 100,
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "CartQuoteTotals" : {
+        "description" : "Tổng giá niêm yết, giảm giá và số tiền phải trả của giỏ hàng",
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "listVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "listVnd", "promotionVnd", "voucherVnd" ],
+        "type" : "object"
+      },
+      "CartQuoteUnit" : {
+        "description" : "Giá và phân bổ giảm giá của từng đơn vị trong dòng giỏ hàng",
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ordinal" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "promotion" : {
+            "$ref" : "#/components/schemas/CartQuoteUnitPromotion"
+          },
+          "voucherShareVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "listPriceVnd", "ordinal", "voucherShareVnd" ],
+        "type" : "object"
+      },
+      "CartQuoteUnitPromotion" : {
+        "description" : "Khuyến mãi tự động đã áp cho đơn vị",
+        "properties" : {
+          "discountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "discountVnd", "id", "name" ],
+        "type" : "object"
+      },
+      "CartQuoteVoucher" : {
+        "description" : "Trạng thái và số giảm của mã giảm giá trong báo giá giỏ hàng",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "discountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortfallVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "APPLIED", "NOT_BETTER", "INVALID", "EXPIRED", "EXHAUSTED", "USER_LIMIT", "NOT_APPLICABLE", "NOT_ELIGIBLE", "MIN_SUBTOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "discountVnd", "state" ],
+        "type" : "object"
+      },
       "CatalogDescendantNodeResponse" : {
         "description" : "Nút con cháu hiệu lực trong cây danh mục",
         "properties" : {
@@ -7277,13 +7652,26 @@
         "required" : [ "code", "kind", "name", "scope" ],
         "type" : "object"
       },
-      "CreateOrderRequest" : {
+      "CreateLineReturnRequest" : {
+        "description" : "Yêu cầu trả lại đơn vị theo dòng đơn",
         "properties" : {
-          "code" : {
-            "maxLength" : 100,
+          "reason" : {
+            "maxLength" : 1000,
             "minLength" : 0,
             "type" : "string"
           },
+          "units" : {
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "reason", "units" ],
+        "type" : "object"
+      },
+      "CreateOrderRequest" : {
+        "properties" : {
           "expectedAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -7293,10 +7681,14 @@
             "minimum" : 0,
             "type" : "integer"
           },
-          "expectedVersionNo" : {
-            "format" : "int32",
-            "minimum" : 1,
-            "type" : "integer"
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartLineRequest"
+            },
+            "type" : "array"
+          },
+          "quoteFingerprint" : {
+            "type" : "string"
           },
           "voucherCode" : {
             "maxLength" : 100,
@@ -7304,7 +7696,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "expectedAccountId", "expectedAmountDue", "expectedVersionNo" ],
+        "required" : [ "expectedAccountId", "expectedAmountDue", "lines", "quoteFingerprint" ],
         "type" : "object"
       },
       "CreateOrderResponse" : {
@@ -7395,6 +7787,11 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
+            "description" : "Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO",
             "format" : "int64",
             "type" : "integer"
           },
@@ -13881,6 +14278,89 @@
         },
         "type" : "object"
       },
+      "LineReturnActionRequest" : {
+        "description" : "Yêu cầu kèm lý do cho thao tác hủy hoặc khôi phục lượt trên yêu cầu trả lại",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "LineReturnQuote" : {
+        "description" : "Báo giá trả lại đơn vị cho một dòng đơn",
+        "properties" : {
+          "amountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "blockedBy" : {
+            "type" : "string"
+          },
+          "maxUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ordinals" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "amountVnd", "maxUnits", "ordinals" ],
+        "type" : "object"
+      },
+      "LineReturnView" : {
+        "description" : "Thông tin yêu cầu trả lại đơn vị theo dòng đơn",
+        "properties" : {
+          "amountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "attemptsRestoredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decisionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ordinals" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "refundId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "PROCESSING", "WAITING_MANUAL", "COMPLETED", "CANCELLED", "REVERSED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amountVnd", "createdAt", "id", "lineId", "ordinals", "state" ],
+        "type" : "object"
+      },
       "Link" : {
         "properties" : {
           "action" : {
@@ -14897,6 +15377,12 @@
             },
             "type" : "array"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineView"
+            },
+            "type" : "array"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -15043,6 +15529,100 @@
         "required" : [ "attemptsGranted", "benefits", "examCode", "examId", "examName", "examVersionNo", "id", "optionCodes", "position" ],
         "type" : "object"
       },
+      "OrderLineUnitGroupView" : {
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "count", "listPriceVnd", "promotionDiscountVnd", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
+      "OrderLineView" : {
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "benefits" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "optionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returnedUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unitGroups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineUnitGroupView"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptsPerUnit", "benefits", "id", "items", "lineTotalVnd", "optionCodes", "position", "productCode", "productName", "productType", "quantity", "returnedUnits", "unitGroups", "versionNo" ],
+        "type" : "object"
+      },
       "OrderPaymentView" : {
         "properties" : {
           "amountVnd" : {
@@ -15105,7 +15685,7 @@
             "type" : "string"
           },
           "quote" : {
-            "$ref" : "#/components/schemas/PriceQuote"
+            "$ref" : "#/components/schemas/CartQuote"
           },
           "traceId" : {
             "type" : "string"
@@ -15122,6 +15702,10 @@
           },
           "day" : {
             "type" : "string"
+          },
+          "dayOrders" : {
+            "format" : "int64",
+            "type" : "integer"
           },
           "orders" : {
             "format" : "int64",
@@ -15181,6 +15765,10 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "listPriceVnd" : {
             "format" : "int64",
@@ -18142,150 +18730,6 @@
         },
         "type" : "object"
       },
-      "PriceQuote" : {
-        "description" : "Kết quả báo giá sản phẩm (TM 7.2, 10.2)",
-        "properties" : {
-          "attemptsGranted" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "changed" : {
-            "type" : "boolean"
-          },
-          "discountApplied" : {
-            "enum" : [ "NONE", "PROMOTION_ONLY", "VOUCHER_ONLY", "COMBINED" ],
-            "type" : "string"
-          },
-          "finalPrice" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "listPrice" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "productCode" : {
-            "type" : "string"
-          },
-          "productName" : {
-            "type" : "string"
-          },
-          "promotion" : {
-            "$ref" : "#/components/schemas/PriceQuotePromotion"
-          },
-          "versionNo" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "voucher" : {
-            "$ref" : "#/components/schemas/PriceQuoteVoucher"
-          },
-          "voucherNotBetter" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "attemptsGranted", "changed", "discountApplied", "finalPrice", "listPrice", "productCode", "productName", "versionNo", "voucherNotBetter" ],
-        "type" : "object"
-      },
-      "PriceQuotePromotion" : {
-        "description" : "Khuyến mãi tự động được áp dụng trong báo giá",
-        "properties" : {
-          "discountType" : {
-            "enum" : [ "PERCENT", "AMOUNT" ],
-            "type" : "string"
-          },
-          "discountValue" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "discountVnd" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "endsAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "maxDiscountVnd" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "discountType", "discountValue", "discountVnd", "endsAt", "id", "name" ],
-        "type" : "object"
-      },
-      "PriceQuoteRequest" : {
-        "description" : "Yêu cầu báo giá sản phẩm kèm voucher tùy chọn (TM 10.2)",
-        "properties" : {
-          "code" : {
-            "description" : "Mã sản phẩm",
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          },
-          "seenPrice" : {
-            "description" : "Giá cuối học viên đã thấy",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "seenVersionNo" : {
-            "description" : "Phiên bản sản phẩm học viên đã thấy",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "voucherCode" : {
-            "description" : "Mã voucher tùy chọn",
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          }
-        },
-        "required" : [ "code" ],
-        "type" : "object"
-      },
-      "PriceQuoteVoucher" : {
-        "description" : "Voucher được áp dụng trong báo giá",
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "combinable" : {
-            "type" : "boolean"
-          },
-          "discountType" : {
-            "enum" : [ "PERCENT", "AMOUNT" ],
-            "type" : "string"
-          },
-          "discountValue" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "discountVnd" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "maxDiscountVnd" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "code", "combinable", "discountType", "discountValue", "discountVnd", "id", "name" ],
-        "type" : "object"
-      },
       "PriorityItem" : {
         "properties" : {
           "evidence" : {
@@ -18685,6 +19129,46 @@
         "required" : [ "endsAt", "name" ],
         "type" : "object"
       },
+      "PromotionCartPreviewLine" : {
+        "description" : "Một dòng sản phẩm trong yêu cầu thử với giỏ",
+        "properties" : {
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "productId", "productType", "quantity" ],
+        "type" : "object"
+      },
+      "PromotionCartPreviewRequest" : {
+        "description" : "Yêu cầu thử giá khuyến mãi trên giỏ 1–5 sản phẩm",
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PromotionCartPreviewLine"
+            },
+            "maxItems" : 5,
+            "minItems" : 1,
+            "type" : "array"
+          },
+          "promotionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines", "promotionId" ],
+        "type" : "object"
+      },
       "PromotionChangeLogView" : {
         "description" : "Bản ghi lịch sử thay đổi khuyến mãi (BS §10)",
         "properties" : {
@@ -18796,6 +19280,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "minEligibleSubtotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "name" : {
             "type" : "string"
           },
@@ -18880,25 +19368,6 @@
           }
         },
         "required" : [ "field" ],
-        "type" : "object"
-      },
-      "PromotionPricePreviewRequest" : {
-        "description" : "Yêu cầu thử giá khuyến mãi trên một bài thi hoặc bộ đề (TM 7.3, 16.4)",
-        "properties" : {
-          "bundleId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "examId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "promotionId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "promotionId" ],
         "type" : "object"
       },
       "PromotionRedemptionView" : {
@@ -19027,6 +19496,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -22834,6 +23307,32 @@
           "type" : "object"
         } ]
       },
+      "UnitGroupView" : {
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "count", "listPriceVnd", "promotionDiscountVnd", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
       "UnitShape" : {
         "properties" : {
           "options" : {
@@ -23579,6 +24078,9 @@
           "clearMaxDiscountVnd" : {
             "type" : "boolean"
           },
+          "clearMinEligibleSubtotalVnd" : {
+            "type" : "boolean"
+          },
           "clearPerUserLimit" : {
             "type" : "boolean"
           },
@@ -23629,6 +24131,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -45363,6 +45869,322 @@
         "tags" : [ "Admin Import Batches" ]
       }
     },
+    "/api/v1/admin/line-returns/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelLineReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LineReturnActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineReturnView"
+                }
+              }
+            },
+            "description" : "Đã hủy yêu cầu trả lại"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền thực hiện thao tác này"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "LINE_RETURN_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "LINE_RETURN_NOT_CANCELLABLE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Hủy yêu cầu trả lại đơn vị đang chờ hoàn tay",
+        "tags" : [ "Admin Line Returns" ]
+      }
+    },
+    "/api/v1/admin/line-returns/{id}/restore-attempts" : {
+      "post" : {
+        "operationId" : "restoreLineReturnAttempts",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LineReturnActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineReturnView"
+                }
+              }
+            },
+            "description" : "Đã khôi phục lượt thi"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền thực hiện thao tác này"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "LINE_RETURN_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "LINE_RETURN_NOT_RESTORABLE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Khôi phục lượt thi cho yêu cầu trả lại đã bị đảo giao dịch",
+        "tags" : [ "Admin Line Returns" ]
+      }
+    },
     "/api/v1/admin/operations/entries" : {
       "get" : {
         "operationId" : "getOperationsEntries",
@@ -46362,6 +47184,341 @@
         "tags" : [ "Admin Orders" ]
       }
     },
+    "/api/v1/admin/orders/{code}/lines/{lineId}/return-quote" : {
+      "get" : {
+        "operationId" : "quoteOrderLineReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "units",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineReturnQuote"
+                }
+              }
+            },
+            "description" : "Báo giá trả lại đơn vị"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền thực hiện thao tác này"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Xem trước số tiền và đơn vị có thể trả lại của một dòng đơn",
+        "tags" : [ "Admin Line Returns" ]
+      }
+    },
+    "/api/v1/admin/orders/{code}/lines/{lineId}/returns" : {
+      "post" : {
+        "operationId" : "createOrderLineReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateLineReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineReturnView"
+                }
+              }
+            },
+            "description" : "Đã tạo hoặc phát lại yêu cầu trả lại đơn vị"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền thực hiện thao tác này"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tạo yêu cầu trả lại đơn vị theo dòng đơn (idempotent)",
+        "tags" : [ "Admin Line Returns" ]
+      }
+    },
     "/api/v1/admin/orders/{code}/payments/{paymentId}/late-success" : {
       "post" : {
         "operationId" : "reviewLateSuccessPayment",
@@ -46774,7 +47931,7 @@
                 }
               }
             },
-            "description" : "Conflict"
+            "description" : "REFUND_CLAIM_NOT_VERIFIED, REFUND_DECISION_MISMATCH, REFUND_RECONCILIATION_REQUIRED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_PREVIOUS_DECISION_REQUIRED hoặc REFUND_PREVIOUS_DECISION_UNSETTLED"
           },
           "412" : {
             "content" : {
@@ -46945,7 +48102,7 @@
                 }
               }
             },
-            "description" : "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED"
+            "description" : "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_DECISION_CLOSED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED"
           },
           "412" : {
             "content" : {
@@ -48417,14 +49574,14 @@
         "tags" : [ "Promotions" ]
       }
     },
-    "/api/v1/admin/promotions/price-preview" : {
+    "/api/v1/admin/promotions/cart-preview" : {
       "post" : {
-        "operationId" : "previewPromotionPrice",
+        "operationId" : "previewPromotionCart",
         "requestBody" : {
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/PromotionPricePreviewRequest"
+                "$ref" : "#/components/schemas/PromotionCartPreviewRequest"
               }
             }
           },
@@ -48435,21 +49592,21 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PriceQuote"
+                  "$ref" : "#/components/schemas/CartQuote"
                 }
               }
             },
-            "description" : "Kết quả thử giá"
+            "description" : "Kết quả thử giá trên giỏ"
           },
           "400" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
               }
             },
-            "description" : "Bad Request"
+            "description" : "VALIDATION_FAILED hoặc CART_INVALID"
           },
           "401" : {
             "content" : {
@@ -48463,23 +49620,23 @@
           },
           "403" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
               }
             },
-            "description" : "Forbidden"
+            "description" : "Không có quyền thực hiện thao tác này"
           },
           "404" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
               }
             },
-            "description" : "PRODUCT_NOT_FOUND hoặc PROMOTION_NOT_FOUND"
+            "description" : "Không tìm thấy khuyến mãi"
           },
           "409" : {
             "content" : {
@@ -48490,16 +49647,6 @@
               }
             },
             "description" : "Conflict"
-          },
-          "410" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProductGoneResponse"
-                }
-              }
-            },
-            "description" : "Bài thi đã ngừng bán"
           },
           "412" : {
             "content" : {
@@ -48572,7 +49719,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Thử giá khuyến mãi trên một bài thi",
+        "summary" : "Thử giá khuyến mãi trên giỏ 1–5 sản phẩm",
         "tags" : [ "Promotions" ]
       }
     },
@@ -73006,6 +74153,155 @@
         "tags" : [ "Avatar" ]
       }
     },
+    "/api/v1/me/cart-quote" : {
+      "post" : {
+        "operationId" : "quoteMyCart",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CartQuoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CartQuote"
+                }
+              }
+            },
+            "description" : "Báo giá giỏ hàng"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "CART_INVALID"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa xác thực hoặc phiên đăng nhập đã hết hạn"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không có quyền thực hiện thao tác này"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "RATE_LIMITED: vượt giới hạn kiểm tra mã giảm giá"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Báo giá giỏ hàng kèm mã giảm giá tùy chọn",
+        "tags" : [ "Cart quote" ]
+      }
+    },
     "/api/v1/me/email/change" : {
       "post" : {
         "operationId" : "requestChange",
@@ -74229,7 +75525,7 @@
                 }
               }
             },
-            "description" : "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
+            "description" : "CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
           },
           "401" : {
             "content" : {
@@ -75323,165 +76619,6 @@
         },
         "summary" : "Yêu cầu tạo hoặc cập nhật nhận xét AI cho phạm vi phân tích",
         "tags" : [ "Practice Analysis Commentary" ]
-      }
-    },
-    "/api/v1/me/price-quote" : {
-      "post" : {
-        "operationId" : "quoteMyPrice",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PriceQuoteRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PriceQuote"
-                }
-              }
-            },
-            "description" : "Báo giá hợp lệ"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Bad Request"
-          },
-          "401" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Unauthorized"
-          },
-          "403" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Forbidden"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Không tìm thấy bài thi"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Conflict"
-          },
-          "410" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProductGoneResponse"
-                }
-              }
-            },
-            "description" : "Bài thi đã ngừng bán"
-          },
-          "412" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Precondition Failed"
-          },
-          "413" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Payload Too Large"
-          },
-          "422" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Lỗi voucher: VOUCHER_INVALID, VOUCHER_EXPIRED, VOUCHER_EXHAUSTED, VOUCHER_USER_LIMIT, VOUCHER_NOT_APPLICABLE, VOUCHER_NOT_ELIGIBLE"
-          },
-          "429" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "RATE_LIMITED: vượt giới hạn kiểm tra mã voucher"
-          },
-          "500" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
-          "502" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Bad Gateway"
-          }
-        },
-        "summary" : "Báo giá bài thi kèm voucher tùy chọn",
-        "tags" : [ "Price quote" ]
       }
     },
     "/api/v1/me/profile" : {
@@ -79127,6 +80264,9 @@
     "description" : "Nhận xét AI cho phân tích luyện thi của học viên (R-10)",
     "name" : "Practice Analysis Commentary"
   }, {
+    "description" : "Báo giá giỏ hàng cho học viên",
+    "name" : "Cart quote"
+  }, {
     "description" : "Quản trị khuyến mãi tự động và voucher",
     "name" : "Promotions"
   }, {
@@ -79178,9 +80318,6 @@
     "description" : "Quản lý lớp học và giao bài thi theo lớp",
     "name" : "Admin Classes"
   }, {
-    "description" : "Báo giá mua bài thi cho học viên",
-    "name" : "Price quote"
-  }, {
     "description" : "Báo cáo đối soát cuối ngày",
     "name" : "Admin Reconciliation"
   }, {
@@ -79231,5 +80368,8 @@
   }, {
     "description" : "Quản lý vai trò và tập quyền của vai trò",
     "name" : "Admin Roles"
+  }, {
+    "description" : "Quản trị trả lại đơn vị theo dòng đơn",
+    "name" : "Admin Line Returns"
   } ]
 }

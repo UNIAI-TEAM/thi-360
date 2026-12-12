@@ -48,9 +48,10 @@ final class SuggestionFixtures {
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
         createdOrders.add(orderId);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         GrantOrderResult.Line line = grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId,
-                List.of(new GrantLine(examId, versionNo, attempts, optionCodes, Map.of()))))
+                List.of(new GrantLine(orderLineId, examId, versionNo, attempts, optionCodes, Map.of()))))
                 .lines().getFirst();
         createdEntitlements.add(line.entitlementId());
         return line;

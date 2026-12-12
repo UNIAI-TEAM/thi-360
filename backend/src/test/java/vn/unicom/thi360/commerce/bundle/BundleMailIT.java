@@ -24,6 +24,7 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * Slice 3 ITs cho gửi mail xác nhận đơn bộ đề khi cấp quyền (AC-27): không NPE với {@code examId == null}.
@@ -104,11 +105,8 @@ class BundleMailIT extends AbstractBundleIT {
     }
 
     private String buyAndPay(LearnerAccount learner, String productCode, long expectedAmountDue) throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", productCode,
-                "expectedAccountId", learner.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", expectedAmountDue));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                productCode, 1, expectedAmountDue, learner.id()));
         JsonNode created = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(learner))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

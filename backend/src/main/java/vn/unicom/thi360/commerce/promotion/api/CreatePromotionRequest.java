@@ -44,6 +44,9 @@ public record CreatePromotionRequest(
         @Schema(nullable = true)
         Long maxDiscountVnd,
 
+        @Schema(description = "Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO", nullable = true)
+        Long minEligibleSubtotalVnd,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "{validation.promotion.startsAt.required}")
         Instant startsAt,
@@ -86,28 +89,4 @@ public record CreatePromotionRequest(
         @Schema(description = "Mặc định ACTIVE nếu không truyền", nullable = true)
         PromotionStatus status
 ) {
-    public CreatePromotionRequest(
-            PromotionKind kind,
-            String name,
-            String description,
-            String code,
-            DiscountType discountType,
-            Long discountValue,
-            Long maxDiscountVnd,
-            Instant startsAt,
-            Instant endsAt,
-            Integer totalLimit,
-            Integer perUserLimit,
-            Boolean combinable,
-            PromotionScope scope,
-            List<UUID> examKindIds,
-            List<UUID> examIds,
-            PromotionAudienceType audience,
-            List<UUID> audienceClassIds,
-            List<UUID> audienceUserIds,
-            PromotionStatus status) {
-        this(kind, name, description, code, discountType, discountValue, maxDiscountVnd, startsAt, endsAt,
-                totalLimit, perUserLimit, combinable, scope, examKindIds, examIds, null, audience,
-                audienceClassIds, audienceUserIds, status);
-    }
 }

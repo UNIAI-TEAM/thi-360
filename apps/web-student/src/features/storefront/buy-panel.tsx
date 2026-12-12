@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { AddToCartButton } from "@/features/cart/add-to-cart-button";
 import { AccessAction, checkoutPath } from "./access-action";
 import { useExamAccess } from "./exam-access";
 import { rangeText } from "./format";
@@ -42,10 +43,13 @@ export function BuyPanel({ product }: { product: ProductDetail }) {
       </ul>
       <AccessAction
         variant="detail"
-        product={{ code: product.code, versionNo: product.versionNo, price: product.price }}
+        product={{ code: product.code }}
         view={view}
         onReload={access.reload}
       />
+      {view.kind === "ready" && view.row.state !== "CHECKING" && !view.row.hasPendingFulfillment && (
+        <AddToCartButton code={product.code} size="xl" />
+      )}
       {view.kind === "guest" && (
         <p className="text-field-label text-text-muted">
           {t("guestHint")}{" "}

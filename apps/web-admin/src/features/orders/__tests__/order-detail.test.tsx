@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import OrdersLayout from "@/app/(shell)/orders/layout";
+import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { OrderDetailView } from "../components/order-detail-view";
@@ -17,6 +18,7 @@ import {
 } from "../components/order-status-chips";
 import {
   makeGrant,
+  makeMultiLineOrderDetail,
   makeOrderDetail,
   makePayment,
   makeRefund,
@@ -813,5 +815,67 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
 
     const back = await screen.findByRole("link", { name: "Danh sách đơn hàng" });
     expect(back).toHaveAttribute("href", "/orders?q=an.nguyen&paymentStatus=SUCCEEDED");
+  });
+
+  it("luôn hiển thị bảng dòng (tên, số lượng, nhóm giá, khuyến mãi, phần mã, thành tiền, đã trả x/y), mở được danh sách đề của dòng bộ đề và không hiện UUID (T12 AC-1)", async () => {
+    const user = userEvent.setup();
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    fakeApi.get("/api/v1/admin/orders/{code}", () => ok(makeMultiLineOrderDetail()));
+
+    renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+
+    const linesTable = await screen.findByRole("table", { name: "Bảng dòng sản phẩm trong đơn" });
+    expect(linesTable.textContent).not.toMatch(uuidPattern);
+
+    expect(within(linesTable).getByText("Đề HSA Toán 01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("HSA-TOAN-01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("1 × 74.782 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("1 × 74.783 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("\u221240.000 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("\u221210.435 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("149.565 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đã trả 1/2")).toBeInTheDocument();
+
+    expect(within(linesTable).getByText("Bộ đề HSA tổng hợp")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đã trả 0/1")).toBeInTheDocument();
+    expect(within(linesTable).queryByText("Đề HSA Vật lí 01")).toBeNull();
+
+    const line1ReturnBtn = within(linesTable).getByRole("button", {
+      name: "Trả lại đơn vị Đề HSA Toán 01",
+    });
+    const line2ReturnBtn = within(linesTable).getByRole("button", {
+      name: "Trả lại đơn vị Bộ đề HSA tổng hợp",
+    });
+    expect(line1ReturnBtn).not.toHaveAttribute("aria-label");
+    expect(line1ReturnBtn).toHaveAttribute("aria-labelledby");
+    expect(line2ReturnBtn).not.toHaveAttribute("aria-label");
+    expect(line2ReturnBtn).toHaveAttribute("aria-labelledby");
+
+    const expandBtn = within(linesTable).getByRole("button", { name: "Xem danh sách đề (2)" });
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    await user.click(expandBtn);
+    expect(expandBtn).toHaveAttribute("aria-expanded", "true");
+    expect(within(linesTable).getByText("Đề HSA Vật lí 01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đề HSA Hóa học 01")).toBeInTheDocument();
+    expect(linesTable.textContent).not.toMatch(uuidPattern);
+  });
+
+  it("nút trả lại đơn vị dạng thẻ hẹp dùng aria-labelledby chứa tên sản phẩm (T12 R2-1)", async () => {
+    installContainerWidth(PHONE_CONTENT_WIDTH);
+    fakeApi.get("/api/v1/admin/orders/{code}", () => ok(makeMultiLineOrderDetail()));
+
+    renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+
+    const linesList = await screen.findByRole("list", { name: "Bảng dòng sản phẩm trong đơn" });
+    const cardReturnBtn1 = within(linesList).getByRole("button", {
+      name: "Trả lại đơn vị Đề HSA Toán 01",
+    });
+    const cardReturnBtn2 = within(linesList).getByRole("button", {
+      name: "Trả lại đơn vị Bộ đề HSA tổng hợp",
+    });
+    expect(cardReturnBtn1).not.toHaveAttribute("aria-label");
+    expect(cardReturnBtn1).toHaveAttribute("aria-labelledby");
+    expect(cardReturnBtn2).not.toHaveAttribute("aria-label");
+    expect(cardReturnBtn2).toHaveAttribute("aria-labelledby");
   });
 });

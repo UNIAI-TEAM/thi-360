@@ -292,9 +292,14 @@ export function PromotionListView() {
                   (k, v) => t(`discountLabels.${k}`, v),
                 )}
               </span>
-              {item.kind === "VOUCHER" && item.perUserLimit != null && (
+              {item.perUserLimit != null && (
                 <span className="text-caption text-text-muted">
-                  {t("discountLabels.perUserOnce", { limit: item.perUserLimit })}
+                  {t(
+                    item.kind === "AUTO"
+                      ? "discountLabels.perUserUnit"
+                      : "discountLabels.perUserOnce",
+                    { limit: item.perUserLimit },
+                  )}
                 </span>
               )}
             </div>

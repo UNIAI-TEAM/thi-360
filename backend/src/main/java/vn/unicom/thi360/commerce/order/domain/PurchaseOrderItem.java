@@ -24,6 +24,9 @@ public class PurchaseOrderItem {
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
 
+    @Column(name = "order_line_id", nullable = false, updatable = false)
+    private UUID orderLineId;
+
     @Column(name = "exam_id", nullable = false, updatable = false)
     private UUID examId;
 
@@ -56,6 +59,7 @@ public class PurchaseOrderItem {
     public PurchaseOrderItem(
             UUID id,
             UUID orderId,
+            UUID orderLineId,
             UUID examId,
             int examVersionNo,
             String examCode,
@@ -66,6 +70,7 @@ public class PurchaseOrderItem {
             int position) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.orderId = Objects.requireNonNull(orderId, "orderId must not be null");
+        this.orderLineId = Objects.requireNonNull(orderLineId, "orderLineId must not be null");
         this.examId = Objects.requireNonNull(examId, "examId must not be null");
         this.examVersionNo = examVersionNo;
         this.examCode = Objects.requireNonNull(examCode, "examCode must not be null");
@@ -78,6 +83,7 @@ public class PurchaseOrderItem {
 
     public UUID getId() { return id; }
     public UUID getOrderId() { return orderId; }
+    public UUID getOrderLineId() { return orderLineId; }
     public UUID getExamId() { return examId; }
     public int getExamVersionNo() { return examVersionNo; }
     public String getExamCode() { return examCode; }

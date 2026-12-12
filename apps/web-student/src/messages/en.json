@@ -676,11 +676,6 @@
       "title": "Exam not found"
     },
     "pageTitle": "Confirm purchase",
-    "priceChanged": {
-      "description": "Price or benefits have been updated to the latest version ({latest}). Please review before paying.",
-      "descriptionWithSeen": "Price or benefits updated to {latest} (previously shown {seen}). Please review before paying.",
-      "title": "Price or benefits changed"
-    },
     "product": {
       "attemptsGranted": "{count, plural, one {# attempt} other {# attempts}}",
       "sectionTitle": "Exam summary",
@@ -775,10 +770,41 @@
         "generic": "Unable to apply voucher code. Please try again."
       },
       "label": "Enter voucher code",
-      "notBetter": "Code {code} does not beat the active auto promotion, so the best price is kept.",
       "placeholder": "Example: SAVE20",
       "remove": "Remove",
       "sectionTitle": "Voucher code"
+    },
+    "cart": {
+      "backToCart": "Back to cart",
+      "subtitle": "Review your cart items, discounts, and receiving account before paying.",
+      "sectionTitle": "Items in order ({lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}})",
+      "emptyDescription": "Add exams or bundles to your cart before checking out.",
+      "goToCart": "Go to cart",
+      "grantNotice": "Once completed, all exams in this order will be granted to account {username}.",
+      "refundBody": "Exams in this order are granted immediately after completion and cannot be refunded once any attempt is activated.",
+      "quantity": "Quantity",
+      "quantityBadge": "×{count}",
+      "priceChanged": {
+        "title": "Prices or promotions have changed",
+        "description": "Some items in this order have updated prices. Please review each line and click Accept new price to continue."
+      },
+      "discontinued": {
+        "bannerTitle": "Product discontinued",
+        "bannerDescription": "Product {name} ({code}) has been discontinued. Please return to your cart and remove this item before checking out.",
+        "lineHint": "This product is discontinued and cannot be purchased."
+      },
+      "unavailable": {
+        "badge": "Unavailable",
+        "bannerTitle": "Some items cannot be purchased",
+        "bannerDescriptionWithProduct": "Product {name} ({code}) is currently unavailable. Please return to your cart to update your items before checking out.",
+        "bannerDescription": "One or more items in this order cannot be purchased right now. Please return to your cart to review and remove unavailable items.",
+        "lineHint": "This product is currently unavailable. Remove it from your cart to continue."
+      },
+      "voucher": {
+        "NOT_BETTER": "Code {code} is not better than active automatic promotions and was not applied.",
+        "VOUCHER_MIN_SUBTOTAL": "Order does not meet the minimum subtotal required for this voucher.",
+        "CART_INVALID": "The items in this order are invalid. Please review your cart."
+      }
     }
   },
   "common": {
@@ -1402,6 +1428,7 @@
       "PAYMENT_ATTEMPTS_EXCEEDED": "This order has exceeded the maximum payment attempts. Please create a new order.",
       "PRODUCT_DISCONTINUED": "This exam is no longer on sale. Payment cannot continue for this order.",
       "PRODUCT_NOT_FOUND": "The exam for this order could not be found.",
+      "PRODUCT_UNAVAILABLE": "One or more products in this order are currently unavailable. Payment cannot continue.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
       "generic": "Unable to complete the action. Please try again or create a new order."
     },
@@ -1451,6 +1478,23 @@
       "07": "Amount deducted, but the transaction is flagged for review.",
       "09": "Your card or account is not registered for Internet Banking.",
       "generic": "The bank or VNPAY declined the transaction."
+    },
+    "lines": {
+      "multiProductTitle": "{first} +{others, plural, one {# other product} other {# other products}}",
+      "sectionTitle": "Items in order ({count})",
+      "tableLabel": "Order line items",
+      "columns": {
+        "product": "Product",
+        "quantity": "Qty",
+        "unitGroups": "Unit price",
+        "promotion": "Promotion",
+        "voucher": "Voucher share",
+        "lineTotal": "Line total",
+        "returned": "Returned"
+      },
+      "attemptsPerUnit": "{count, plural, one {# attempt/unit} other {# attempts/unit}}",
+      "returnedValue": "Returned {returned}/{total}",
+      "bundleItemsLabel": "Includes {count, plural, one {# exam} other {# exams}}"
     }
   },
   "prepare": {
@@ -2415,6 +2459,85 @@
     "practicePlan": {
       "label": "Next practice",
       "questionCount": "{count, plural, one {# question} other {# questions}}"
+    }
+  },
+  "cart": {
+    "pageTitle": "Cart",
+    "subtitle": "{lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}}",
+    "headerLabel": "Cart",
+    "headerLabelWithCount": "{count, plural, one {Cart (# item)} other {Cart (# items)}}",
+    "loading": "Loading cart",
+    "updatingQuote": "Updating prices…",
+    "emptyTitle": "Your cart is empty",
+    "emptyDescription": "Pick exams or bundles and add them to your cart to pay in a single order.",
+    "exploreCta": "Explore exams",
+    "continueShopping": "Continue browsing exams",
+    "errorTitle": "Could not load cart quote",
+    "errorDescription": "Something went wrong while calculating your cart quote. Please try again.",
+    "retry": "Retry",
+    "adminTitle": "Cart is for students only",
+    "adminDescription": "Admin accounts cannot purchase exams on the student portal.",
+    "backToCatalog": "Back to exam catalog",
+    "addToCart": "Add to cart",
+    "addedToast": "Added to cart.",
+    "incrementedToast": "Updated cart quantity to {quantity}.",
+    "viewCart": "View cart",
+    "maxQuantity": "Maximum 10",
+    "maxLines": "Cart supports up to 20 products",
+    "lineListLabel": "Products in cart",
+    "productTypes": {
+      "EXAM": "Exam",
+      "BUNDLE": "Bundle"
+    },
+    "attemptsPerUnit": "{count, plural, one {# attempt per unit} other {# attempts per unit}}",
+    "free": "Free",
+    "unitGroup": "{count} × {price}",
+    "linePromoDiscount": "Promotion saves {amount}",
+    "lineVoucherDiscount": "Voucher -{amount}",
+    "quantityLabel": "Quantity for {name}",
+    "decreaseQuantity": "Decrease quantity for {name}",
+    "increaseQuantity": "Increase quantity for {name}",
+    "remove": "Remove",
+    "removeAria": "Remove {name}",
+    "removeDialog": {
+      "title": "Remove item from cart?",
+      "description": "Remove {name} ({code}) from your cart?",
+      "confirm": "Remove",
+      "cancel": "Cancel"
+    },
+    "unavailableBadge": "Discontinued",
+    "unavailableHint": "This product is discontinued and excluded from the total. Remove it to continue to checkout.",
+    "unavailableSummaryNotice": "Your cart contains discontinued items. Remove them before checking out.",
+    "priceChangedBadge": "Price changed",
+    "priceChangedLine": "Previous {oldPrice} → New {newPrice}",
+    "priceChangedBanner": "Prices or promotions in your cart have changed. Review and accept the new prices before checkout.",
+    "acceptNewPrice": "Accept new price",
+    "summaryTitle": "Order summary",
+    "listTotal": "List subtotal",
+    "promotionDiscount": "Automatic promotion",
+    "voucherDiscount": "Voucher discount",
+    "totalDue": "Total due",
+    "checkout": "Checkout",
+    "voucher": {
+      "title": "Voucher code",
+      "label": "Enter voucher code",
+      "placeholder": "e.g. SAVE20",
+      "apply": "Apply",
+      "remove": "Remove code",
+      "states": {
+        "APPLIED": "Applied code {code} (-{discount}).",
+        "NOT_BETTER": "Code was not applied because items already have a better promotion.",
+        "MIN_SUBTOTAL": "Minimum order not met; {shortfall} more needed.",
+        "INVALID": "Voucher code does not exist or is invalid.",
+        "EXPIRED": "This voucher code has expired.",
+        "EXHAUSTED": "This voucher code has no uses remaining.",
+        "USER_LIMIT": "You have reached the usage limit for this voucher code.",
+        "NOT_APPLICABLE": "This voucher code does not apply to items in your cart.",
+        "NOT_ELIGIBLE": "Your account is not eligible for this voucher code.",
+        "RATE_LIMITED": "You checked codes too quickly. Please try again in a few minutes.",
+        "EMPTY": "Please enter a voucher code.",
+        "GENERIC": "Could not verify voucher code. Please try again."
+      }
     }
   }
 }

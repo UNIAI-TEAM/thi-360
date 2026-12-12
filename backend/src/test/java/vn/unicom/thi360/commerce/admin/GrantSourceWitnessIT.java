@@ -16,8 +16,12 @@ import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 
 class GrantSourceWitnessIT extends AbstractIntegrationTest {
@@ -53,12 +57,15 @@ class GrantSourceWitnessIT extends AbstractIntegrationTest {
 
     @Test void freeOmitsSourceAndSynchronizingOlderGrantDoesNotInventHistoricalPayment() {
         var buyer=fixtures.createLearner(); var exam=fixtures.insertOnSaleProduct("HSA",120_000,2);
-        var free=fixtures.insertStubOrder(buyer,exam,OrderState.PAID,PaymentMethod.FREE,0,null,Instant.now());
+        var freeVoucher=fixtures.createVoucher("FREE",DiscountType.PERCENT,100L,null,10,2,false,
+                PromotionScope.ALL,PromotionAudienceType.ALL);
+        var free=fixtures.insertOrder(buyer,OrderSnapshot.freeByVoucher(exam,freeVoucher,OrderState.PAID,Instant.now()));
         assertThat(fulfillment.fulfill(free.id())).isTrue();
         var older=fixtures.insertStubOrder(buyer,exam,OrderState.PAID,PaymentMethod.VNPAY,120_000,null,Instant.now());
+        var olderLineId=fixtures.lineIdsOf(older.id()).getFirst();
         grants.grantForOrder(new vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand(
                 older.id(),older.code(),buyer.id(),java.util.List.of(new vn.unicom.thi360.commerce.entitlement.application.GrantLine(
-                        exam.examId(),1,2,java.util.List.of("OPT-A"),java.util.Map.of()))));
+                        olderLineId,exam.examId(),1,2,java.util.List.of("OPT-A"),java.util.Map.of()))));
         fixtures.insertStubPayment(older,1,120_000,PaymentState.SUCCEEDED);
         assertThat(fulfillment.fulfill(older.id())).isTrue();
         relay();

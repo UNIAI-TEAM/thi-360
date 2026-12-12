@@ -50,7 +50,7 @@ import type {
   PromotionKind,
   PromotionStatus,
 } from "../types";
-import { PromotionPricePreviewCard } from "./promotion-price-preview";
+import { PromotionCartPreviewCard } from "./promotion-cart-preview";
 import {
   AudienceTargetsPicker,
   ExamKindPicker,
@@ -70,6 +70,7 @@ const FIELD_FOCUS_ORDER: readonly (keyof PromotionFormValues)[] = [
   "endsAt",
   "discountValue",
   "maxDiscountVnd",
+  "minEligibleSubtotalVnd",
   "totalLimit",
   "perUserLimit",
   "examKindIds",
@@ -105,6 +106,7 @@ const SERVER_FIELD_SET = new Set<FieldPath<PromotionFormValues>>([
   "discountType",
   "discountValue",
   "maxDiscountVnd",
+  "minEligibleSubtotalVnd",
   "startsAt",
   "endsAt",
   "totalLimit",
@@ -135,6 +137,10 @@ function mapBackendFieldError(
       return discountType === "PERCENT" ? "field:discountPercentRange" : "field:discountAmountMin";
     case "maxDiscountVnd":
       return "field:maxDiscountMin";
+    case "minEligibleSubtotalVnd":
+      return code === "NOT_ALLOWED"
+        ? "field:minEligibleSubtotalNotAllowed"
+        : "field:minEligibleSubtotalMin";
     case "startsAt":
       return "field:startsAtRequired";
     case "endsAt":
@@ -216,6 +222,9 @@ export function PromotionForm({
   const codeErrorId = `${codeFieldId}-error`;
   const kindLabelId = useId();
   const scopePickerId = useId();
+  const scopeRuleHintId = useId();
+  const maxDiscountRuleHintId = useId();
+  const totalLimitRuleHintId = useId();
   const audiencePickerId = useId();
 
   const createMutation = useCreatePromotionMutation();
@@ -609,13 +618,19 @@ export function PromotionForm({
                       onClick={() => {
                         if (!kindDisabled) {
                           setValue("kind", option, { shouldDirty: true, shouldValidate: true });
+                          if (option === "AUTO") {
+                            clearErrors(["code", "minEligibleSubtotalVnd", "audienceClassIds", "audienceUserIds"]);
+                          }
                         }
                       }}
                       onKeyDown={(event) => {
                         if (!kindDisabled) {
-                          handleRadioGroupKeyDown(event, KIND_OPTIONS, index, (next) =>
-                            setValue("kind", next, { shouldDirty: true, shouldValidate: true }),
-                          );
+                          handleRadioGroupKeyDown(event, KIND_OPTIONS, index, (next) => {
+                            setValue("kind", next, { shouldDirty: true, shouldValidate: true });
+                            if (next === "AUTO") {
+                              clearErrors(["code", "minEligibleSubtotalVnd", "audienceClassIds", "audienceUserIds"]);
+                            }
+                          });
                         }
                       }}
                       className={cn(
@@ -893,19 +908,66 @@ export function PromotionForm({
             </div>
 
             {values.discountType === "PERCENT" && (
+              <div className="flex flex-col gap-1">
+                <FormField
+                  label={t("form.fields.maxDiscountVnd")}
+                  hint={t("form.fields.maxDiscountVndHint", {
+                    formatted: parseDigits(values.maxDiscountVnd)
+                      ? formatVnd(parseDigits(values.maxDiscountVnd), locale)
+                      : t("common.unlimited"),
+                  })}
+                  error={renderFieldError(errors.maxDiscountVnd?.message)}
+                >
+                  {(controlProps) => (
+                    <Controller
+                      control={control}
+                      name="maxDiscountVnd"
+                      render={({ field }) => (
+                        <Input
+                          {...controlProps}
+                          aria-describedby={mergeDescribedBy(
+                            controlProps["aria-describedby"],
+                            maxDiscountRuleHintId,
+                            isUsed && inUseBannerId,
+                          )}
+                          type="text"
+                          inputMode="numeric"
+                          disabled={isUsed}
+                          placeholder={t("form.fields.maxDiscountVndPlaceholder")}
+                          name={field.name}
+                          ref={field.ref}
+                          value={field.value}
+                          onBlur={field.onBlur}
+                          onChange={(event) => field.onChange(formatPositiveInteger(event.target.value))}
+                        />
+                      )}
+                    />
+                  )}
+                </FormField>
+                <p id={maxDiscountRuleHintId} className="text-caption text-text-muted">
+                  {values.kind === "VOUCHER"
+                    ? t("form.hints.maxDiscountVoucher")
+                    : t("form.hints.maxDiscountAuto")}
+                </p>
+              </div>
+            )}
+
+            {values.kind === "VOUCHER" && (
               <FormField
-                label={t("form.fields.maxDiscountVnd")}
-                hint={t("form.fields.maxDiscountVndHint", {
-                  formatted: parseDigits(values.maxDiscountVnd)
-                    ? formatVnd(parseDigits(values.maxDiscountVnd), locale)
-                    : t("common.unlimited"),
-                })}
-                error={renderFieldError(errors.maxDiscountVnd?.message)}
+                label={t("form.fields.minEligibleSubtotalVnd")}
+                hint={
+                  parseDigits(values.minEligibleSubtotalVnd)
+                    ? t("form.fields.minEligibleSubtotalVndFormatted", {
+                        formatted: formatVnd(parseDigits(values.minEligibleSubtotalVnd), locale),
+                      })
+                    : t("form.fields.minEligibleSubtotalVndHint")
+                }
+                error={renderFieldError(errors.minEligibleSubtotalVnd?.message)}
               >
                 {(controlProps) => (
                   <Controller
                     control={control}
-                    name="maxDiscountVnd"
+                    name="minEligibleSubtotalVnd"
                     render={({ field }) => (
                       <Input
                         {...controlProps}
@@ -916,7 +978,7 @@ export function PromotionForm({
                         type="text"
                         inputMode="numeric"
                         disabled={isUsed}
-                        placeholder={t("form.fields.maxDiscountVndPlaceholder")}
+                        placeholder={t("form.fields.minEligibleSubtotalVndPlaceholder")}
                         name={field.name}
                         ref={field.ref}
                         value={field.value}
@@ -930,59 +992,31 @@ export function PromotionForm({
             )}
 
             <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
-              <FormField
-                label={t("form.fields.totalLimit")}
-                hint={
-                  usedCount > 0
-                    ? t("form.fields.totalLimitHint", { used: usedCount })
-                    : t("form.fields.totalLimitHintUnlimited")
-                }
-                error={renderFieldError(errors.totalLimit?.message)}
-              >
-                {(controlProps) => (
-                  <Controller
-                    control={control}
-                    name="totalLimit"
-                    render={({ field }) => (
-                      <Input
-                        {...controlProps}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={10}
-                        placeholder={t("form.fields.totalLimitPlaceholder")}
-                        name={field.name}
-                        ref={field.ref}
-                        value={field.value}
-                        onBlur={field.onBlur}
-                        onChange={(event) => field.onChange(formatPositiveInteger(event.target.value))}
-                      />
-                    )}
-                  />
-                )}
-              </FormField>
-
-              {values.kind === "VOUCHER" && (
+              <div className="flex flex-col gap-1">
                 <FormField
-                  label={t("form.fields.perUserLimit")}
-                  hint={t("form.fields.perUserLimitHint")}
-                  error={renderFieldError(errors.perUserLimit?.message)}
+                  label={t("form.fields.totalLimit")}
+                  hint={
+                    usedCount > 0
+                      ? t("form.fields.totalLimitHint", { used: usedCount })
+                      : t("form.fields.totalLimitHintUnlimited")
+                  }
+                  error={renderFieldError(errors.totalLimit?.message)}
                 >
                   {(controlProps) => (
                     <Controller
                       control={control}
-                      name="perUserLimit"
+                      name="totalLimit"
                       render={({ field }) => (
                         <Input
                           {...controlProps}
                           aria-describedby={mergeDescribedBy(
                             controlProps["aria-describedby"],
-                            isUsed && inUseBannerId,
+                            totalLimitRuleHintId,
                           )}
                           type="text"
                           inputMode="numeric"
                           maxLength={10}
-                          disabled={isUsed}
-                          placeholder={t("common.unlimited")}
+                          placeholder={t("form.fields.totalLimitPlaceholder")}
                           name={field.name}
                           ref={field.ref}
                           value={field.value}
@@ -993,7 +1027,46 @@ export function PromotionForm({
                     />
                   )}
                 </FormField>
-              )}
+                <p id={totalLimitRuleHintId} className="text-caption text-text-muted">
+                  {t("form.hints.totalLimit")}
+                </p>
+              </div>
+
+              <FormField
+                label={t("form.fields.perUserLimit")}
+                hint={
+                  values.kind === "VOUCHER"
+                    ? t("form.hints.perUserVoucher")
+                    : t("form.hints.perUserAuto")
+                }
+                error={renderFieldError(errors.perUserLimit?.message)}
+              >
+                {(controlProps) => (
+                  <Controller
+                    control={control}
+                    name="perUserLimit"
+                    render={({ field }) => (
+                      <Input
+                        {...controlProps}
+                        aria-describedby={mergeDescribedBy(
+                          controlProps["aria-describedby"],
+                          isUsed && inUseBannerId,
+                        )}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        disabled={isUsed}
+                        placeholder={t("common.unlimited")}
+                        name={field.name}
+                        ref={field.ref}
+                        value={field.value}
+                        onBlur={field.onBlur}
+                        onChange={(event) => field.onChange(formatPositiveInteger(event.target.value))}
+                      />
+                    )}
+                  />
+                )}
+              </FormField>
             </div>
 
             {values.kind === "VOUCHER" && (
@@ -1021,7 +1094,9 @@ export function PromotionForm({
                   </Label>
                   {isUsed && <Chip variant="tag">{t("form.lockedChip")}</Chip>}
                 </div>
-                <p className="pl-7 text-caption text-text-muted">{t("form.fields.combinableHint")}</p>
+                <p className="pl-7 text-caption text-text-muted">
+                  {values.combinable ? t("form.hints.combinableYes") : t("form.hints.combinableNo")}
+                </p>
               </div>
             )}
           </Card>
@@ -1065,6 +1140,7 @@ export function PromotionForm({
               role="radiogroup"
               aria-label={t("form.fields.scope")}
               aria-describedby={mergeDescribedBy(
+                scopeRuleHintId,
                 isUsed && inUseBannerId,
                 isBundleScope && bundleNoticeId,
               )}
@@ -1114,6 +1190,10 @@ export function PromotionForm({
                 );
               })}
             </div>
+
+            <p id={scopeRuleHintId} className="text-caption text-text-muted">
+              {t("form.hints.scope")}
+            </p>
 
             {values.scope === "EXAM_KIND" && (
               <div id={scopePickerId} tabIndex={-1} className="outline-hidden">
@@ -1251,6 +1331,14 @@ export function PromotionForm({
                 <dt className="text-text-muted">{t("form.aside.summaryDiscount")}</dt>
                 <dd className="font-medium text-text tabular-nums">{formattedDiscountPreview}</dd>
               </div>
+              {values.kind === "VOUCHER" && parseDigits(values.minEligibleSubtotalVnd) != null && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-text-muted">{t("form.aside.summaryMinEligibleSubtotal")}</dt>
+                  <dd className="font-medium text-text tabular-nums">
+                    {formatVnd(parseDigits(values.minEligibleSubtotalVnd), locale)}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-2">
                 <dt className="text-text-muted">{t("form.aside.summaryScope")}</dt>
                 <dd className="font-medium text-text">{t(`list.scopeSummary.${values.scope}`)}</dd>
@@ -1333,8 +1421,9 @@ export function PromotionForm({
             )}
           </Card>
 
-          <PromotionPricePreviewCard
+          <PromotionCartPreviewCard
             promotionId={initialDetail?.id}
+            hasUnsavedChanges={isDirty}
             scopeItems={initialDetail?.scopeItems}
             capWarnings={initialDetail?.capWarnings}
           />

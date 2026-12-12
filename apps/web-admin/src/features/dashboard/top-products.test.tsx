@@ -42,3 +42,55 @@ it("does not present a zero AOV when the receipt report is pending, unavailable 
   expect(screen.getByText("Chưa có đơn đã thu tiền trong kỳ này.")).toBeVisible();
   expect(screen.queryByText("0 đ")).toBeNull();
 });
+
+it("ranks each line product from a multi-line cart order separately without exposing UUIDs or double-counting orders", () => {
+  const examId = "11111111-2222-4333-8444-555555555555";
+  const bundleId = "66666666-7777-4888-8999-aaaaaaaaaaaa";
+  const multiLineRows: ReceiptDay[] = [
+    { day: "2026-12-02", productId: examId, productName: "Đề A", productType: "EXAM", orders: 1, amountVnd: 160000, dayOrders: 1 },
+    { day: "2026-12-02", productId: bundleId, productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 300000, dayOrders: 1 },
+  ];
+  const summary = summarizeProducts(multiLineRows, "2026-12-01", "2026-12-07");
+  expect(summary.total).toBe(460000);
+  expect(summary.orders).toBe(1);
+  expect(summary.average).toBe(460000);
+  expect(summary.products).toMatchObject([
+    { id: bundleId, type: "BUNDLE", name: "Bộ đề B", orders: 1, amount: 300000 },
+    { id: examId, type: "EXAM", name: "Đề A", orders: 1, amount: 160000 },
+  ]);
+
+  renderWithProviders(<TopProducts first="2026-12-01" end="2026-12-07" receipts={multiLineRows} />);
+  const panel = screen.getByRole("region", { name: "Sản phẩm bán chạy" });
+  const items = within(panel).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("Bộ đề B");
+  expect(items[0]).toHaveTextContent("300.000 đ");
+  expect(items[1]).toHaveTextContent("Đề A");
+  expect(items[1]).toHaveTextContent("160.000 đ");
+  expect(panel).toHaveTextContent("460.000 đ");
+  expect(panel.textContent).not.toContain("230.000 đ");
+  expect(panel.textContent).not.toContain(examId);
+  expect(panel.textContent).not.toContain(bundleId);
+  expect(within(panel).getByRole("link", { name: "Đề A" }).getAttribute("href")).toContain(`productId=${examId}`);
+  expect(within(panel).getByRole("link", { name: "Bộ đề B" }).getAttribute("href")).toContain(`productId=${bundleId}`);
+});
+
+it("computes distinct period order count and AOV across overlapping multi-line orders and multiple days", () => {
+  const rows: ReceiptDay[] = [
+    { day: "2026-12-02", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 2, amountVnd: 260000, dayOrders: 2 },
+    { day: "2026-12-02", productId: "bundle-b", productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 300000, dayOrders: 2 },
+    { day: "2026-12-02", productId: "exam-c", productName: "Đề C", productType: "EXAM", orders: 1, amountVnd: 50000, dayOrders: 2 },
+    { day: "2026-12-01", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 1, amountVnd: 100000, dayOrders: 1 },
+    { day: "2026-12-01", productId: "bundle-b", productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 200000, dayOrders: 1 },
+    { day: "2026-11-29", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 1, amountVnd: 999000, dayOrders: 1 },
+  ];
+  const summary = summarizeProducts(rows, "2026-12-01", "2026-12-07");
+  expect(summary.total).toBe(910000);
+  expect(summary.orders).toBe(3);
+  expect(summary.average).toBe(Math.round(910000 / 3));
+  expect(summary.products).toMatchObject([
+    { id: "bundle-b", type: "BUNDLE", orders: 2, amount: 500000 },
+    { id: "exam-a", type: "EXAM", orders: 3, amount: 360000 },
+    { id: "exam-c", type: "EXAM", orders: 1, amount: 50000 },
+  ]);
+});

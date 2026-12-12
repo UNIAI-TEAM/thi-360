@@ -45,7 +45,7 @@ public class CommerceExamDeletionBlocker implements ExamDeletionBlocker {
 
         jdbc.query(
                 "SELECT DISTINCT exam_id FROM ("
-                        + "SELECT exam_id FROM commerce.purchase_order WHERE exam_id = ANY(?) "
+                        + "SELECT exam_id FROM commerce.purchase_order_line WHERE exam_id = ANY(?) "
                         + "UNION "
                         + "SELECT exam_id FROM commerce.purchase_order_item WHERE exam_id = ANY(?)"
                         + ") t",

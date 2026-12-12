@@ -62,11 +62,8 @@ final class ContractFixturesTests: XCTestCase {
         Operations.queryMyExamAccess.id,
         Operations.listMyExams.id,
         Operations.listMyOrders.id,
-        Operations.createMyOrder.id,
         Operations.getMyOrder.id,
         Operations.cancelMyOrder.id,
-        Operations.payMyOrder.id,
-        Operations.quoteMyPrice.id,
         Operations.getMyProfile.id,
         Operations.updateMyProfile.id,
         Operations.verifyVnpayReturn.id,
@@ -167,7 +164,7 @@ final class ContractFixturesTests: XCTestCase {
 
     func testGeneratedClientCoversEveryContractPath() throws {
         let specOperations = try Self.loadOpenApiOperations()
-        XCTAssertGreaterThanOrEqual(specOperations.count, 51, "OpenAPI mobile contract must include all 51 operations")
+        XCTAssertGreaterThanOrEqual(specOperations.count, 71, "OpenAPI mobile contract must include all 71 operations")
 
         let specPaths = Set(specOperations.map(\.path))
         let missingPhase1 = Self.requiredPhase1Paths.subtracting(specPaths).sorted()
@@ -309,7 +306,7 @@ final class ContractFixturesTests: XCTestCase {
         let profileData = try ContractFixtureLoader.loadApiFixture("me-profile-200.json")
         let myExamsData = try ContractFixtureLoader.loadApiFixture("my-exams-list-200.json")
         let start202Data = try ContractFixtureLoader.loadApiFixture("attempts-start-202-starting.json")
-        let order201Data = try ContractFixtureLoader.loadApiFixture("orders-create-201-redirect.json")
+        let ordersListData = try ContractFixtureLoader.loadApiFixture("orders-list-200.json")
 
         let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack { transport in
             transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginData)
@@ -329,9 +326,9 @@ final class ContractFixturesTests: XCTestCase {
                 XCTAssertEqual(request.header(.authorization), "Bearer fixture-access-token")
                 return ContractFakeTransport.jsonResponse(statusCode: 202, data: start202Data)
             }
-            transport.register(method: .post, path: "/api/v1/me/orders") { request in
+            transport.register(method: .get, path: "/api/v1/me/orders") { request in
                 XCTAssertEqual(request.header(.authorization), "Bearer fixture-access-token")
-                return ContractFakeTransport.jsonResponse(statusCode: 201, data: order201Data)
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: ordersListData)
             }
         }
 
@@ -356,20 +353,14 @@ final class ContractFixturesTests: XCTestCase {
         let started = try startResponse.body.json
         XCTAssertFalse(started.attemptId.isEmpty)
 
-        let orderOutput = try await sessionStore.apiClient.authenticatedClient.createMyOrder(
-            headers: .init(Idempotency_hyphen_Key: "idem-order-1"),
-            body: .json(.init(
-                code: "EXAM-DEMO-01",
-                expectedAccountId: "019320a0-0000-7000-8000-000000000001",
-                expectedAmountDue: 200_000,
-                expectedVersionNo: 1
-            ))
+        let ordersOutput = try await sessionStore.apiClient.authenticatedClient.listMyOrders(
+            query: .init(page: Int32(0), size: Int32(20))
         )
-        guard case let .created(orderResponse) = orderOutput else {
-            return XCTFail("Expected 201 for createMyOrder, got \(orderOutput)")
+        guard case let .ok(ordersResponse) = ordersOutput else {
+            return XCTFail("Expected 200 for listMyOrders, got \(ordersOutput)")
         }
-        let createdOrder = try orderResponse.body.json
-        XCTAssertFalse(createdOrder.order.code.isEmpty)
+        let ordersPage = try ordersResponse.body.json
+        XCTAssertFalse(ordersPage.items.isEmpty)
 
         XCTAssertEqual(me.username, "student.demo")
         XCTAssertEqual(profile.email, "student.demo@thi360.vn")
@@ -378,7 +369,7 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/profile"), 1)
         XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/exams"), 1)
         XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/attempts"), 1)
-        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/orders"), 1)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/orders"), 1)
     }
 
     func testAppearanceContractFixtureDecodesAndMatchesBuiltInDefaultPalette() throws {
@@ -389,6 +380,55 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(payload.presetId, "thi360-green")
         XCTAssertTrue(payload.light.equalsIgnoringHexCase(BrandPalette.defaultLight))
         XCTAssertTrue(payload.dark.equalsIgnoringHexCase(BrandPalette.defaultDark))
+    }
+
+    func testMultiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() throws {
+        let decoder = MobileAPIClient.makeJSONDecoder()
+
+        let multiListData = try ContractFixtureLoader.loadApiFixture("orders-list-200-multi-line.json")
+        let multiList = try decoder.decode(Components.Schemas.PageResponseOrderSummary.self, from: multiListData)
+        XCTAssertEqual(multiList.items.count, 1)
+        XCTAssertEqual(multiList.items[0].productName, "Đề A +2")
+        XCTAssertEqual(multiList.items[0].lineCount, 3)
+
+        let singleListNoLineCount = try PaymentFixtureHelper.mutatingFixture("orders-list-200.json") { obj in
+            if var items = obj["items"] as? [[String: Any]] {
+                for idx in items.indices {
+                    items[idx].removeValue(forKey: "lineCount")
+                }
+                obj["items"] = items
+            }
+        }
+        let decodedSingleList = try decoder.decode(Components.Schemas.PageResponseOrderSummary.self, from: singleListNoLineCount)
+        XCTAssertNil(decodedSingleList.items.first?.lineCount)
+
+        for fixture in [
+            "orders-detail-200-multi-line.json",
+            "orders-detail-200-multi-line-mixed.json",
+            "orders-cancel-200-multi-line.json"
+        ] {
+            let data = try ContractFixtureLoader.loadApiFixture(fixture)
+            let detail = try decoder.decode(Components.Schemas.OrderDetail.self, from: data)
+            XCTAssertEqual(detail.lines?.count, 3, fixture)
+        }
+
+        for legacyFixture in [
+            "orders-detail-200-fulfilled.json",
+            "orders-detail-200-pending-payment.json",
+            "orders-detail-200-free-voucher.json",
+            "orders-detail-200-paid.json"
+        ] {
+            let data = try ContractFixtureLoader.loadApiFixture(legacyFixture)
+            let withLines = try decoder.decode(Components.Schemas.OrderDetail.self, from: data)
+            XCTAssertEqual(withLines.lines?.count, 1, legacyFixture)
+
+            let stripped = try PaymentFixtureHelper.mutatingFixture(legacyFixture) { obj in
+                obj.removeValue(forKey: "lines")
+            }
+            let withoutLines = try decoder.decode(Components.Schemas.OrderDetail.self, from: stripped)
+            XCTAssertNil(withoutLines.lines, legacyFixture)
+            XCTAssertEqual(withoutLines.code, withLines.code, legacyFixture)
+        }
     }
 
     private struct OpenApiOperationInfo {
@@ -559,15 +599,9 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.MyExamsResponse.self, from: data, decoder: decoder)
             case (Operations.listMyOrders.id, 200):
                 try verifyDecodes(Components.Schemas.PageResponseOrderSummary.self, from: data, decoder: decoder)
-            case (Operations.createMyOrder.id, 201):
-                try verifyDecodes(Components.Schemas.CreateOrderResponse.self, from: data, decoder: decoder)
             case (Operations.getMyOrder.id, 200),
                  (Operations.cancelMyOrder.id, 200):
                 try verifyDecodes(Components.Schemas.OrderDetail.self, from: data, decoder: decoder)
-            case (Operations.payMyOrder.id, 200):
-                try verifyDecodes(Components.Schemas.PayOrderResponse.self, from: data, decoder: decoder)
-            case (Operations.quoteMyPrice.id, 200):
-                try verifyDecodes(Components.Schemas.PriceQuote.self, from: data, decoder: decoder)
             case (Operations.verifyVnpayReturn.id, 200):
                 try verifyDecodes(Components.Schemas.VnpayReturnResponse.self, from: data, decoder: decoder)
             case (Operations.getStorefrontFilters.id, 200):
@@ -589,18 +623,9 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.CommentaryResponse.self, from: data, decoder: decoder)
             case (Operations.deleteMyAccount.id, 409):
                 try verifyDecodes(Components.Schemas.AccountDeletionBlockedResponse.self, from: data, decoder: decoder)
-            case (Operations.createMyOrder.id, 409),
-                 (Operations.payMyOrder.id, 409),
-                 (Operations.cancelMyOrder.id, 409),
-                 (Operations.getMyOrder.id, 409),
-                 (Operations.listMyOrders.id, 409):
-                try verifyDecodes(Components.Schemas.OrderPriceChangedResponse.self, from: data, decoder: decoder)
-            case (Operations.createMyOrder.id, 410),
-                 (Operations.payMyOrder.id, 410),
-                 (Operations.cancelMyOrder.id, 410),
+            case (Operations.cancelMyOrder.id, 410),
                  (Operations.getMyOrder.id, 410),
                  (Operations.listMyOrders.id, 410),
-                 (Operations.quoteMyPrice.id, 410),
                  (Operations.getStorefrontProduct.id, 410):
                 try verifyDecodes(Components.Schemas.ProductGoneResponse.self, from: data, decoder: decoder)
             case (Operations.startRegistration.id, 429),

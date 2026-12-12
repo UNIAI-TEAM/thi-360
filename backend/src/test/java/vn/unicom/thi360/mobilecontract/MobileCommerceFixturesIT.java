@@ -1,88 +1,86 @@
 package vn.unicom.thi360.mobilecontract;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.reset;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
+import vn.unicom.thi360.commerce.bundle.api.BundleDetailResponse;
+import vn.unicom.thi360.commerce.bundle.api.BundleRevisionRequest;
+import vn.unicom.thi360.commerce.bundle.api.CreateBundleRequest;
+import vn.unicom.thi360.commerce.bundle.application.BundleAdminService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
-import vn.unicom.thi360.commerce.pricing.VoucherQuoteRateLimiter;
-import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
-import vn.unicom.thi360.commerce.promotion.domain.Promotion;
-import vn.unicom.thi360.commerce.promotion.domain.PromotionAudience;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScopeItem;
-import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionAudienceRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionScopeItemRepository;
+import vn.unicom.thi360.commerce.storefront.application.StorefrontProjectionService;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.security.Access;
+import vn.unicom.thi360.shared.security.CurrentUser;
+import vn.unicom.thi360.shared.security.CurrentUserAuthenticationToken;
+import vn.unicom.thi360.shared.security.PermissionSet;
+import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.support.PublishedExamSetSupport;
 
 public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
 
+    private static final String DS_MATH_CODE = "DS-SP2E-MATH-2026";
+    private static final String DS_VAN_CODE = "DS-SP2E-VAN-OLD";
+    private static final String MIXED_BENEFITS_NOTE =
+            "Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web";
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        PublishedExamSetSupport.useDatabase(registry, POSTGRES);
+    }
+
     public static final class Fixtures {
         public static final Set<String> SET = Set.of(
-                "api/price-quote-200.json",
-                "api/price-quote-200-voucher.json",
-                "api/price-quote-200-changed.json",
-                "api/price-quote-404-product-not-found.json",
-                "api/price-quote-410-product-discontinued.json",
-                "api/price-quote-422-voucher-invalid.json",
-                "api/price-quote-422-voucher-expired.json",
-                "api/price-quote-422-voucher-exhausted.json",
-                "api/price-quote-422-voucher-user-limit.json",
-                "api/price-quote-422-voucher-not-applicable.json",
-                "api/price-quote-422-voucher-not-eligible.json",
-                "api/price-quote-429-rate-limited.json",
-                "api/orders-create-201-redirect.json",
-                "api/orders-create-201-reused.json",
-                "api/orders-create-201-fulfilled.json",
-                "api/orders-create-201-checking.json",
-                "api/orders-create-409-price-changed.json",
-                "api/orders-create-409-account-changed.json",
-                "api/orders-create-409-product-unavailable.json",
-                "api/orders-create-409-idempotency-key-reused.json",
-                "api/orders-create-410-product-discontinued.json",
-                "api/orders-create-422-voucher-invalid.json",
-                "api/orders-create-422-payment-attempts-exceeded.json",
                 "api/orders-list-200.json",
                 "api/orders-list-200-empty.json",
+                "api/orders-list-200-multi-line.json",
                 "api/orders-detail-200-pending-payment.json",
                 "api/orders-detail-200-paid.json",
                 "api/orders-detail-200-fulfilled.json",
+                "api/orders-detail-200-multi-line.json",
+                "api/orders-detail-200-multi-line-mixed.json",
                 "api/orders-detail-200-replaced.json",
                 "api/orders-detail-200-expired.json",
                 "api/orders-detail-200-cancelled.json",
@@ -91,15 +89,8 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 "api/orders-detail-200-free-voucher.json",
                 "api/orders-detail-200-duplicate-payment.json",
                 "api/orders-detail-404-order-not-found.json",
-                "api/orders-pay-200.json",
-                "api/orders-pay-404-order-not-found.json",
-                "api/orders-pay-404-product-not-found.json",
-                "api/orders-pay-409-order-not-pending.json",
-                "api/orders-pay-409-order-expired.json",
-                "api/orders-pay-409-product-unavailable.json",
-                "api/orders-pay-410-product-discontinued.json",
-                "api/orders-pay-422-payment-attempts-exceeded.json",
                 "api/orders-cancel-200.json",
+                "api/orders-cancel-200-multi-line.json",
                 "api/orders-cancel-409-order-not-pending.json",
                 "api/vnpay-return-200-succeeded.json",
                 "api/vnpay-return-200-failed.json",
@@ -111,16 +102,6 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
     }
 
     public static final Set<String> FIXTURES = Fixtures.SET;
-
-    private static final Set<String> QUOTE_DYNAMIC = Set.of(
-            "productCode",
-            "productName",
-            "$.voucher.id",
-            "$.voucher.code",
-            "$.voucher.name",
-            "$.promotion.id",
-            "$.promotion.name",
-            "$.promotion.endsAt");
 
     private static final Set<String> ORDER_DYNAMIC = Set.of(
             "id",
@@ -135,6 +116,8 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
             "examId",
             "examCode",
             "examName",
+            "bundleId",
+            "promotionId",
             "voucherId",
             "voucherCode",
             "replacedByOrderId",
@@ -153,263 +136,76 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
             "$.history[*].reason",
             "$.order.history[*].reason");
 
+    @Autowired private ApplicationContext context;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private CatalogLookup catalogLookup;
     @Autowired private PromotionRepository promotionRepository;
-    @Autowired private PromotionScopeItemRepository scopeItemRepository;
-    @Autowired private PromotionAudienceRepository audienceRepository;
-    @Autowired private PromotionRedemptionService redemptionService;
-    @Autowired private StringRedisTemplate redisTemplate;
-
-    @MockitoSpyBean private EntitlementGrantService entitlementGrantService;
+    @Autowired private PromotionScopeItemRepository promotionScopeItemRepository;
+    @Autowired private PublishedExamPort publishedExamPort;
+    @Autowired private StorefrontProjectionService storefrontProjectionService;
+    @Autowired private BundleAdminService bundleAdminService;
+    @Autowired private UserDirectory userDirectory;
 
     private CommerceTestFixtures fixtures;
     private MobileFixtureCertifier certifier;
-    private final List<UUID> rateLimitedUserIds = new ArrayList<>();
-    private final List<UUID> extraBundleIds = new ArrayList<>();
-    private final List<UUID> extraStorefrontIds = new ArrayList<>();
+    private UUID createdBundleId;
+    private boolean projectedMathHere;
+    private UUID projectedMathExamId;
 
     @BeforeEach
     void setUp() {
-        reset(entitlementGrantService);
         fixtures = new CommerceTestFixtures(jdbc, objectMapper, catalogLookup, promotionRepository, testSecuritySupport);
         certifier = new MobileFixtureCertifier(objectMapper);
-        rateLimitedUserIds.clear();
-        extraBundleIds.clear();
-        extraStorefrontIds.clear();
+        createdBundleId = null;
+        projectedMathHere = false;
+        projectedMathExamId = null;
     }
 
     @AfterEach
     void tearDown() {
-        reset(entitlementGrantService);
-        for (UUID userId : rateLimitedUserIds) {
-            redisTemplate.delete(VoucherQuoteRateLimiter.KEY_PREFIX + userId);
-            var keys = redisTemplate.keys(VoucherQuoteRateLimiter.KEY_PREFIX + "*" + userId);
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
-            }
-        }
-        rateLimitedUserIds.clear();
         fixtures.cleanup();
-        for (UUID rowId : extraStorefrontIds) {
-            jdbc.update("DELETE FROM commerce.storefront_product WHERE id = ?", rowId);
+        if (createdBundleId != null) {
+            jdbc.update("DELETE FROM commerce.storefront_product WHERE bundle_id = ?", createdBundleId);
+            jdbc.update("DELETE FROM commerce.bundle_version WHERE bundle_id = ?", createdBundleId);
+            jdbc.update("DELETE FROM commerce.bundle_item WHERE bundle_id = ?", createdBundleId);
+            jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", createdBundleId);
         }
-        extraStorefrontIds.clear();
-        for (UUID bundleId : extraBundleIds) {
-            jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", bundleId);
+        if (projectedMathHere && projectedMathExamId != null) {
+            jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", projectedMathExamId);
         }
-        extraBundleIds.clear();
     }
 
     @Test
     void allCommerceContractFixturesMatchLiveResponses() throws Exception {
-        certifyPriceQuoteFixtures();
-        certifyOrderCreateListDetailPayCancelFixtures();
+        certifyOrderListDetailCancelFixtures();
+        certifyMultiLineOrderFixtures();
         certifyVnpayReturnFixtures();
         certifier.assertCertifiedExactly(FIXTURES);
     }
 
-    private void certifyPriceQuoteFixtures() throws Exception {
-        var buyer = fixtures.createLearner();
-        var otherBuyer = fixtures.createLearner();
-        var rlBuyer = fixtures.createLearner();
-        rateLimitedUserIds.addAll(List.of(buyer.id(), otherBuyer.id(), rlBuyer.id()));
-
-        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
-        var discontinued = fixtures.insertProduct("HSA", "DISCONTINUED", 150_000L, 2, 1, List.of());
-        UUID qdaKindId = catalogLookup.findActiveItem("EXAM", "QDA").orElseThrow().id();
-        Instant now = Instant.now();
-
-        Promotion validVoucher = fixtures.createVoucher(
-                "MCV", DiscountType.AMOUNT, 40_000L, null, 10, 5, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        Promotion expiredVoucher = fixtures.createVoucher(
-                "EXP", DiscountType.AMOUNT, 20_000L, null,
-                now.minus(2, ChronoUnit.DAYS), now.minus(1, ChronoUnit.MINUTES),
-                null, null, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        Promotion exhaustedVoucher = fixtures.createVoucher(
-                "EXH", DiscountType.AMOUNT, 20_000L, null, 1, null, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        var exhaustedOrder = fixtures.insertStubOrder(
-                otherBuyer, product, OrderState.PAID, PaymentMethod.VNPAY, 180_000L, null, now);
-        redemptionService.reserve(exhaustedVoucher.getId(), otherBuyer.id(), exhaustedOrder.id(), 20_000L);
-
-        Promotion userLimitVoucher = fixtures.createVoucher(
-                "ULM", DiscountType.AMOUNT, 20_000L, null, 10, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        var userLimitOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 180_000L, null, now);
-        redemptionService.reserve(userLimitVoucher.getId(), buyer.id(), userLimitOrder.id(), 20_000L);
-
-        Promotion wrongScopeVoucher = fixtures.createVoucher(
-                "SCP", DiscountType.AMOUNT, 20_000L, null, null, null, false,
-                PromotionScope.EXAM_KIND, PromotionAudienceType.ALL);
-        scopeItemRepository.saveAndFlush(PromotionScopeItem.forExamKind(Ids.newId(), wrongScopeVoucher.getId(), qdaKindId));
-
-        Promotion notEligibleVoucher = fixtures.createVoucher(
-                "ELG", DiscountType.AMOUNT, 20_000L, null, null, null, false,
-                PromotionScope.ALL, PromotionAudienceType.SELECTED);
-        audienceRepository.saveAndFlush(PromotionAudience.forUser(Ids.newId(), notEligibleVoucher.getId(), otherBuyer.id()));
-
-        certifier.certify("api/price-quote-200.json", 200,
-                postQuote(buyer, product.code(), null, null, null), QUOTE_DYNAMIC);
-        certifier.certify("api/price-quote-200-voucher.json", 200,
-                postQuote(buyer, product.code(), validVoucher.getCode(), null, null), QUOTE_DYNAMIC);
-        certifier.certify("api/price-quote-200-changed.json", 200,
-                postQuote(buyer, product.code(), null, 1, 180_000L), QUOTE_DYNAMIC);
-        certifier.certify("api/price-quote-404-product-not-found.json", 404,
-                postQuote(buyer, "NO-SUCH-" + CommerceTestFixtures.shortToken(), null, null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-410-product-discontinued.json", 410,
-                postQuote(buyer, discontinued.code(), null, null, null),
-                Set.of("traceId", "$.product.code", "$.product.name"));
-
-        certifier.certify("api/price-quote-422-voucher-invalid.json", 422,
-                postQuote(buyer, product.code(), "NO-SUCH-VOUCHER", null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-422-voucher-expired.json", 422,
-                postQuote(buyer, product.code(), expiredVoucher.getCode(), null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-422-voucher-exhausted.json", 422,
-                postQuote(buyer, product.code(), exhaustedVoucher.getCode(), null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-422-voucher-user-limit.json", 422,
-                postQuote(buyer, product.code(), userLimitVoucher.getCode(), null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-422-voucher-not-applicable.json", 422,
-                postQuote(buyer, product.code(), wrongScopeVoucher.getCode(), null, null), Set.of("traceId"));
-        certifier.certify("api/price-quote-422-voucher-not-eligible.json", 422,
-                postQuote(buyer, product.code(), notEligibleVoucher.getCode(), null, null), Set.of("traceId"));
-
-        for (int i = 0; i < 10; i++) {
-            postQuote(rlBuyer, product.code(), validVoucher.getCode(), null, null);
-        }
-        certifier.certify("api/price-quote-429-rate-limited.json", 429,
-                postQuote(rlBuyer, product.code(), validVoucher.getCode(), null, null), Set.of("traceId"));
-    }
-
-    private void certifyOrderCreateListDetailPayCancelFixtures() throws Exception {
+    private void certifyOrderListDetailCancelFixtures() throws Exception {
         var buyer = fixtures.createLearner();
         var emptyBuyer = fixtures.createLearner();
-        var freeBuyer1 = fixtures.createLearner();
-        var freeBuyer2 = fixtures.createLearner();
-        var exceededBuyer = fixtures.createLearner();
+        var freeBuyer = fixtures.createLearner();
 
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
-        var unavailableBundle = insertUnavailableBundle("HSA", 200_000L, 3);
-        var discontinued = fixtures.insertProduct("HSA", "DISCONTINUED", 200_000L, 3, 1, List.of());
         var freeVoucher = fixtures.createVoucher(
                 "FREE", DiscountType.PERCENT, 100L, null, 10, 2, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
-        String redirectKey = "ord-redir-" + UUID.randomUUID();
-        Map<String, Object> redirectReq = Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 200_000L);
-        MvcResult createRedirect = postOrder(buyer, redirectKey, redirectReq);
-        certifier.certify("api/orders-create-201-redirect.json", 201, createRedirect, ORDER_DYNAMIC);
+        Map<String, Object> redirectReq = OrderRequestBodies.plainSingle(
+                product.code(), 1, 200_000L, buyer.id());
+        MvcResult createRedirect = postOrder(buyer, "ord-redir-" + UUID.randomUUID(), redirectReq);
         JsonNode createdOrder = objectMapper.readTree(createRedirect.getResponse().getContentAsString()).path("order");
         String pendingOrderCode = createdOrder.path("code").asText();
 
-        MvcResult createReused = postOrder(buyer, "ord-reuse-" + UUID.randomUUID(), redirectReq);
-        certifier.certify("api/orders-create-201-reused.json", 201, createReused, ORDER_DYNAMIC);
+        postOrder(buyer, "ord-reuse-" + UUID.randomUUID(), redirectReq);
 
-        certifier.certify("api/orders-create-409-idempotency-key-reused.json", 409,
-                postOrder(buyer, redirectKey, Map.of(
-                        "code", product.code(),
-                        "expectedAccountId", buyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 199_000L)),
-                Set.of("traceId"));
-
-        certifier.certify("api/orders-create-409-price-changed.json", 409,
-                postOrder(buyer, "ord-pc-" + UUID.randomUUID(), Map.of(
-                        "code", product.code(),
-                        "expectedAccountId", buyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 150_000L)),
-                Set.of("traceId", "$.quote.productCode", "$.quote.productName"));
-
-        certifier.certify("api/orders-create-409-account-changed.json", 409,
-                postOrder(buyer, "ord-ac-" + UUID.randomUUID(), Map.of(
-                        "code", product.code(),
-                        "expectedAccountId", UUID.randomUUID(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 200_000L)),
-                Set.of("traceId"));
-
-        certifier.certify("api/orders-create-409-product-unavailable.json", 409,
-                postOrder(buyer, "ord-unav-" + UUID.randomUUID(), Map.of(
-                        "code", unavailableBundle.code(),
-                        "expectedAccountId", buyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 200_000L)),
-                Set.of("traceId"));
-
-        certifier.certify("api/orders-create-410-product-discontinued.json", 410,
-                postOrder(buyer, "ord-disc-" + UUID.randomUUID(), Map.of(
-                        "code", discontinued.code(),
-                        "expectedAccountId", buyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 200_000L)),
-                Set.of("traceId", "$.product.code", "$.product.name"));
-
-        certifier.certify("api/orders-create-422-voucher-invalid.json", 422,
-                postOrder(buyer, "ord-vinv-" + UUID.randomUUID(), Map.of(
-                        "code", product.code(),
-                        "voucherCode", "INVALID-CODE",
-                        "expectedAccountId", buyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 200_000L)),
-                Set.of("traceId"));
-
-        AtomicBoolean failGrant = new AtomicBoolean(false);
-        doAnswer(inv -> {
-            if (failGrant.get()) {
-                throw new IllegalStateException("Simulated transient grant failure");
-            }
-            return inv.callRealMethod();
-        }).when(entitlementGrantService).grantForOrder(any());
-
-        MvcResult createFulfilled = postOrder(freeBuyer1, "ord-free-ok-" + UUID.randomUUID(), Map.of(
-                "code", product.code(),
-                "voucherCode", freeVoucher.getCode(),
-                "expectedAccountId", freeBuyer1.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 0L));
-        certifier.certify("api/orders-create-201-fulfilled.json", 201, createFulfilled, ORDER_DYNAMIC);
+        Map<String, Object> freeReq = OrderRequestBodies.quotedSingle(
+                mockMvc, objectMapper, fixtures.asLearner(freeBuyer), freeBuyer.id(), product.code(), freeVoucher.getCode(), 0L);
+        MvcResult createFulfilled = postOrder(freeBuyer, "ord-free-ok-" + UUID.randomUUID(), freeReq);
         String freeFulfilledCode = objectMapper.readTree(createFulfilled.getResponse().getContentAsString())
                 .path("order").path("code").asText();
-
-        failGrant.set(true);
-        MvcResult createChecking = postOrder(freeBuyer2, "ord-free-chk-" + UUID.randomUUID(), Map.of(
-                "code", product.code(),
-                "voucherCode", freeVoucher.getCode(),
-                "expectedAccountId", freeBuyer2.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 0L));
-        failGrant.set(false);
-        certifier.certify("api/orders-create-201-checking.json", 201, createChecking, ORDER_DYNAMIC);
-
-        var exceededProduct = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
-        MvcResult exceededCreated = postOrder(exceededBuyer, "ord-ex-1-" + UUID.randomUUID(), Map.of(
-                "code", exceededProduct.code(),
-                "expectedAccountId", exceededBuyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 200_000L));
-        JsonNode exceededOrderJson = objectMapper.readTree(exceededCreated.getResponse().getContentAsString()).path("order");
-        UUID exceededOrderId = UUID.fromString(exceededOrderJson.path("id").asText());
-        String exceededOrderCode = exceededOrderJson.path("code").asText();
-        fixtures.insertStubPayment(new CommerceTestFixtures.StubOrder(exceededOrderId, exceededOrderCode),
-                99, 200_000L, PaymentState.FAILED);
-
-        certifier.certify("api/orders-create-422-payment-attempts-exceeded.json", 422,
-                postOrder(exceededBuyer, "ord-ex-2-" + UUID.randomUUID(), Map.of(
-                        "code", exceededProduct.code(),
-                        "expectedAccountId", exceededBuyer.id(),
-                        "expectedVersionNo", 1,
-                        "expectedAmountDue", 200_000L)),
-                Set.of("traceId"));
-
-        certifier.certify("api/orders-pay-422-payment-attempts-exceeded.json", 422,
-                mockMvc.perform(post("/api/v1/me/orders/" + exceededOrderCode + "/pay")
-                                .with(fixtures.asLearner(exceededBuyer)))
-                        .andReturn(),
-                Set.of("traceId"));
 
         certifier.certify("api/orders-list-200.json", 200,
                 mockMvc.perform(get("/api/v1/me/orders").with(fixtures.asLearner(buyer))).andReturn(),
@@ -423,7 +219,7 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 ORDER_DYNAMIC);
 
         certifier.certify("api/orders-detail-200-free-voucher.json", 200,
-                mockMvc.perform(get("/api/v1/me/orders/" + freeFulfilledCode).with(fixtures.asLearner(freeBuyer1))).andReturn(),
+                mockMvc.perform(get("/api/v1/me/orders/" + freeFulfilledCode).with(fixtures.asLearner(freeBuyer))).andReturn(),
                 ORDER_DYNAMIC);
 
         var detailBuyer = fixtures.createLearner();
@@ -497,52 +293,9 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 mockMvc.perform(get("/api/v1/me/orders/DH999999ZZZZZZ").with(fixtures.asLearner(buyer))).andReturn(),
                 Set.of("traceId"));
 
-        certifier.certify("api/orders-pay-200.json", 200,
-                mockMvc.perform(post("/api/v1/me/orders/" + pendingOrderCode + "/pay")
-                                .with(fixtures.asLearner(buyer)))
-                        .andReturn(),
-                ORDER_DYNAMIC);
-
-        certifier.certify("api/orders-pay-404-order-not-found.json", 404,
-                mockMvc.perform(post("/api/v1/me/orders/DH999999ZZZZZZ/pay")
-                                .with(fixtures.asLearner(buyer)))
-                        .andReturn(),
-                Set.of("traceId"));
-
-        var payErrBuyer = fixtures.createLearner();
-        var missingProd = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
-        var missingProdOrder = fixtures.insertStubOrder(
-                payErrBuyer, missingProd, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, 200_000L, now.plusSeconds(900), null);
-        jdbc.update("DELETE FROM commerce.storefront_product WHERE exam_id = ?", missingProd.examId());
-        certifier.certify("api/orders-pay-404-product-not-found.json", 404,
-                mockMvc.perform(post("/api/v1/me/orders/" + missingProdOrder.code() + "/pay")
-                                .with(fixtures.asLearner(payErrBuyer)))
-                        .andReturn(),
-                Set.of("traceId"));
-
-        var expiredPayOrder = fixtures.insertStubOrder(
-                payErrBuyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, 200_000L, now.minusSeconds(30), null);
-        certifier.certify("api/orders-pay-409-order-expired.json", 409,
-                mockMvc.perform(post("/api/v1/me/orders/" + expiredPayOrder.code() + "/pay")
-                                .with(fixtures.asLearner(payErrBuyer)))
-                        .andReturn(),
-                Set.of("traceId"));
-
-        String unavPayOrderCode = insertPendingBundleOrder(
-                payErrBuyer, unavailableBundle, 200_000L, now.plusSeconds(900));
-        certifier.certify("api/orders-pay-409-product-unavailable.json", 409,
-                mockMvc.perform(post("/api/v1/me/orders/" + unavPayOrderCode + "/pay")
-                                .with(fixtures.asLearner(payErrBuyer)))
-                        .andReturn(),
-                Set.of("traceId"));
-
-        var discPayOrder = fixtures.insertStubOrder(
-                payErrBuyer, discontinued, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, 200_000L, now.plusSeconds(900), null);
-        certifier.certify("api/orders-pay-410-product-discontinued.json", 410,
-                mockMvc.perform(post("/api/v1/me/orders/" + discPayOrder.code() + "/pay")
-                                .with(fixtures.asLearner(payErrBuyer)))
-                        .andReturn(),
-                Set.of("traceId", "$.product.code", "$.product.name"));
+        mockMvc.perform(post("/api/v1/me/orders/" + pendingOrderCode + "/pay")
+                        .with(fixtures.asLearner(buyer)))
+                .andExpect(status().isOk());
 
         certifier.certify("api/orders-cancel-200.json", 200,
                 mockMvc.perform(post("/api/v1/me/orders/" + pendingOrderCode + "/cancel")
@@ -555,12 +308,154 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                                 .with(fixtures.asLearner(buyer)))
                         .andReturn(),
                 Set.of("traceId"));
+    }
 
-        certifier.certify("api/orders-pay-409-order-not-pending.json", 409,
-                mockMvc.perform(post("/api/v1/me/orders/" + pendingOrderCode + "/pay")
-                                .with(fixtures.asLearner(buyer)))
-                        .andReturn(),
-                Set.of("traceId"));
+    private void certifyMultiLineOrderFixtures() throws Exception {
+        var multiBuyer = fixtures.createLearner();
+        var examA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2, 1, List.of("OPT-A", "OPT-B"));
+        var examB = fixtures.insertOnSaleProduct("QDA", 140_000L, 3, 1, List.of("OPT-B", "OPT-C"));
+        var examC = fixtures.insertOnSaleProduct("HSA", 100_000L, 4, 1, List.of("OPT-B"));
+        for (UUID examId : List.of(examA.examId(), examB.examId(), examC.examId())) {
+            jdbc.update("""
+                    UPDATE commerce.storefront_product
+                    SET detail = jsonb_set(detail, '{benefits}', '{"aiExplanation":true,"strengthWeakness":true}'::jsonb)
+                    WHERE exam_id = ?
+                    """, examId);
+        }
+
+        Instant now = Instant.now();
+        var autoA = fixtures.createAutoPromotion(
+                "Mobile Multi Auto A " + UUID.randomUUID(), DiscountType.PERCENT, 20L, null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, PromotionScope.EXAM);
+        promotionScopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), autoA.getId(), examA.examId()));
+
+        var stackVoucher = fixtures.createVoucher(
+                "CART40K", DiscountType.AMOUNT, 40_000L, null, 10, 2, true,
+                PromotionScope.ALL, PromotionAudienceType.ALL);
+
+        List<CartLineRequest> allAiCart = List.of(
+                new CartLineRequest(examA.code(), 2),
+                new CartLineRequest(examB.code(), 1),
+                new CartLineRequest(examC.code(), 1));
+        Map<String, Object> allAiReq = OrderRequestBodies.quotedCart(
+                mockMvc, objectMapper, fixtures.asLearner(multiBuyer), multiBuyer.id(),
+                allAiCart, stackVoucher.getCode(), 360_000L);
+        MvcResult createAllAi = postOrder(multiBuyer, "ord-multi-ai-" + UUID.randomUUID(), allAiReq);
+        String multiCode = objectMapper.readTree(createAllAi.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("order").path("code").asText();
+
+        MvcResult multiListRes = mockMvc.perform(get("/api/v1/me/orders").with(fixtures.asLearner(multiBuyer)))
+                .andReturn();
+        JsonNode multiListJson = objectMapper.readTree(multiListRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(multiListJson.path("items").get(0).path("productName").asText()).isEqualTo(examA.name() + " +2");
+        assertThat(multiListJson.path("items").get(0).path("lineCount").asInt()).isEqualTo(3);
+        certifier.certify("api/orders-list-200-multi-line.json", 200, multiListRes, ORDER_DYNAMIC);
+
+        MvcResult multiDetailRes = mockMvc.perform(get("/api/v1/me/orders/" + multiCode).with(fixtures.asLearner(multiBuyer)))
+                .andReturn();
+        JsonNode multiDetailJson = objectMapper.readTree(multiDetailRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(multiDetailJson.path("productName").asText()).isEqualTo(examA.name() + " +2");
+        assertThat(multiDetailJson.path("lines")).hasSize(3);
+        assertThat(multiDetailJson.path("benefits").path("aiExplanation").asBoolean()).isTrue();
+        certifier.certify("api/orders-detail-200-multi-line.json", 200, multiDetailRes, ORDER_DYNAMIC);
+
+        MvcResult multiCancelRes = mockMvc.perform(post("/api/v1/me/orders/" + multiCode + "/cancel")
+                        .with(fixtures.asLearner(multiBuyer)))
+                .andReturn();
+        JsonNode multiCancelJson = objectMapper.readTree(multiCancelRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(multiCancelJson.path("state").asText()).isEqualTo("CANCELLED");
+        assertThat(multiCancelJson.path("lines")).hasSize(3);
+        certifier.certify("api/orders-cancel-200-multi-line.json", 200, multiCancelRes, ORDER_DYNAMIC);
+
+        PublishedExamSetSupport.ensureBuilt(context);
+        UUID mathExamId = examIdByCode(DS_MATH_CODE);
+        UUID vanExamId = examIdByCode(DS_VAN_CODE);
+        Integer mathProjected = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.storefront_product WHERE exam_id = ?", Integer.class, mathExamId);
+        projectedMathHere = (mathProjected == null || mathProjected == 0);
+        projectedMathExamId = mathExamId;
+        if (projectedMathHere) {
+            storefrontProjectionService.project(mathExamId);
+        }
+
+        String mixedBundleCode = publishBundleWithoutAi(List.of(mathExamId, vanExamId));
+        var examD = fixtures.insertOnSaleProduct("HSA", 120_000L, 4, 1, List.of());
+        jdbc.update("""
+                UPDATE commerce.storefront_product
+                SET detail = jsonb_set(detail, '{benefits}', '{"aiExplanation":true,"strengthWeakness":false}'::jsonb)
+                WHERE exam_id = ?
+                """, examD.examId());
+
+        var mixedBuyer = fixtures.createLearner();
+        List<CartLineRequest> mixedCart = List.of(
+                new CartLineRequest(DS_MATH_CODE, 2),
+                new CartLineRequest(mixedBundleCode, 1),
+                new CartLineRequest(examD.code(), 1));
+        Map<String, Object> mixedReq = OrderRequestBodies.quotedCart(
+                mockMvc, objectMapper, fixtures.asLearner(mixedBuyer), mixedBuyer.id(),
+                mixedCart, null, 378_000L);
+        MvcResult createMixed = postOrder(mixedBuyer, "ord-multi-mix-" + UUID.randomUUID(), mixedReq);
+        String mixedCode = objectMapper.readTree(createMixed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .path("order").path("code").asText();
+
+        MvcResult mixedDetailRes = mockMvc.perform(get("/api/v1/me/orders/" + mixedCode).with(fixtures.asLearner(mixedBuyer)))
+                .andReturn();
+        JsonNode mixedDetailJson = objectMapper.readTree(mixedDetailRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(mixedDetailJson.path("productName").asText()).endsWith(" +2");
+        assertThat(mixedDetailJson.path("benefits").path("aiExplanation").asBoolean()).isFalse();
+        assertThat(mixedDetailJson.path("benefits").path("note").asText()).isEqualTo(MIXED_BENEFITS_NOTE);
+        JsonNode mixedItems = mixedDetailJson.path("items");
+        assertThat(mixedItems).hasSize(4);
+        assertThat(mixedItems.get(0).path("examId").asText()).isEqualTo(mathExamId.toString());
+        assertThat(mixedItems.get(0).path("attemptsGranted").asInt()).isEqualTo(6);
+        assertThat(mixedItems.get(0).path("benefits").path("aiExplanation").asBoolean()).isTrue();
+        assertThat(mixedItems.get(1).path("examId").asText()).isEqualTo(mathExamId.toString());
+        assertThat(mixedItems.get(1).path("attemptsGranted").asInt()).isEqualTo(2);
+        assertThat(mixedItems.get(1).path("benefits").path("aiExplanation").asBoolean()).isFalse();
+        certifier.certify("api/orders-detail-200-multi-line-mixed.json", 200, mixedDetailRes, ORDER_DYNAMIC);
+    }
+
+    private String publishBundleWithoutAi(List<UUID> examIds) {
+        UUID sp2eKindId = catalogLookup.findActiveItem("EXAM", "SP2E").orElseThrow().id();
+        UserDirectory.UserSummary actor = userDirectory.findActiveByUsername("sys.admin")
+                .orElseThrow(() -> new IllegalStateException("Missing active devdata actor: sys.admin"));
+        String bundleCode = "BDMIX" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+
+        SecurityContext previous = SecurityContextHolder.getContext();
+        try {
+            SecurityContext ctx = SecurityContextHolder.createEmptyContext();
+            ctx.setAuthentication(new CurrentUserAuthenticationToken(
+                    new CurrentUser(actor.id(), actor.username(), Realm.APP, Access.MANAGE, PermissionSet.all()),
+                    null));
+            SecurityContextHolder.setContext(ctx);
+            BundleDetailResponse created = bundleAdminService.create(new CreateBundleRequest(
+                    bundleCode,
+                    "Bộ đề B không AI",
+                    "Bộ đề thử nghiệm quyền lợi hỗn hợp",
+                    "Bộ đề gồm 2 đề SP2E không kèm giải thích AI",
+                    null,
+                    sp2eKindId,
+                    180_000L,
+                    2,
+                    false,
+                    false,
+                    null,
+                    examIds));
+            createdBundleId = created.id();
+            bundleAdminService.publish(created.id(), new BundleRevisionRequest(created.revision()));
+            return bundleCode;
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+    }
+
+    private UUID examIdByCode(String code) {
+        return publishedExamPort.listPublishedExamIds().stream()
+                .map(id -> publishedExamPort.findServing(id).orElse(null))
+                .filter(s -> s != null && s.version() != null && code.equals(s.version().code()))
+                .map(PublishedExamPort.ServingExam::examId)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing DS exam: " + code));
     }
 
     private void certifyVnpayReturnFixtures() throws Exception {
@@ -594,31 +489,6 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 Set.of("traceId"));
     }
 
-    private MvcResult postQuote(
-            CommerceTestFixtures.LearnerAccount learner,
-            String code,
-            String voucherCode,
-            Integer seenVersionNo,
-            Long seenPrice)
-            throws Exception {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("code", code);
-        if (voucherCode != null) {
-            payload.put("voucherCode", voucherCode);
-        }
-        if (seenVersionNo != null) {
-            payload.put("seenVersionNo", seenVersionNo);
-        }
-        if (seenPrice != null) {
-            payload.put("seenPrice", seenPrice);
-        }
-        return mockMvc.perform(post("/api/v1/me/price-quote")
-                        .with(fixtures.asLearner(learner))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(payload)))
-                .andReturn();
-    }
-
     private MvcResult postOrder(
             CommerceTestFixtures.LearnerAccount learner, String idempotencyKey, Map<String, Object> payload)
             throws Exception {
@@ -627,6 +497,7 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", idempotencyKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
+                .andExpect(status().isCreated())
                 .andReturn();
     }
 
@@ -669,62 +540,5 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
         params.put("vnp_TxnRef", txnRef);
         params.put("vnp_SecureHash", VnpaySigner.signPayParams(params, MockVnpayGateway.DEFAULT_MOCK_SECRET));
         return params;
-    }
-
-    private record UnavailableBundle(UUID bundleId, String code, String name) {}
-
-    private UnavailableBundle insertUnavailableBundle(String kindCode, long listPriceVnd, int attemptsPerExam) {
-        UUID bundleId = Ids.newId();
-        UUID examKindItemId = catalogLookup.findActiveItem("EXAM", kindCode).orElseThrow().id();
-        String code = "BDUNAV" + CommerceTestFixtures.shortToken();
-        String name = "Bộ đề tạm ngưng " + code;
-        java.sql.Timestamp now = java.sql.Timestamp.from(Instant.now());
-        jdbc.update("""
-                INSERT INTO commerce.bundle
-                    (id, code, code_normalized, name, exam_kind_item_id, list_price_vnd, attempts_per_exam,
-                     benefit_ai_explanation, benefit_strength_weakness, status,
-                     has_unpublished_changes, serving_version, revision, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, true, true, 'PUBLISHED',
-                        false, 1, 1, ?, ?)
-                """,
-                bundleId, code, code.toLowerCase(), name, examKindItemId, listPriceVnd, attemptsPerExam, now, now);
-        extraBundleIds.add(bundleId);
-
-        UUID sfId = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO commerce.storefront_product
-                    (id, exam_id, bundle_id, product_type, code, code_normalized, version_no, sale_state, name,
-                     search_text, exam_item_id, kind_code, scope, question_count, question_count_max,
-                     duration_minutes, duration_minutes_max, max_points, max_points_max, build_mode,
-                     list_price_vnd, attempts_granted, card, detail, projection_hash, published_at, updated_at)
-                VALUES (?, NULL, ?, 'BUNDLE', ?, ?, 1, 'UNAVAILABLE', ?, ?, ?, ?, 'BUNDLE',
-                        50, 50, 75, 75, 100.00, 100.00, 'STANDARD', ?, ?, '{}'::jsonb, '{}'::jsonb, ?, ?, ?)
-                """,
-                sfId, bundleId, code, code.toLowerCase(), name, (name + " " + code).toLowerCase(),
-                examKindItemId, kindCode, listPriceVnd, attemptsPerExam,
-                "hash-" + CommerceTestFixtures.shortToken(), now, now);
-        extraStorefrontIds.add(sfId);
-        return new UnavailableBundle(bundleId, code, name);
-    }
-
-    private String insertPendingBundleOrder(
-            CommerceTestFixtures.LearnerAccount buyer, UnavailableBundle bundle, long amountDueVnd, Instant expiresAt) {
-        UUID orderId = Ids.newId();
-        String orderCode = "DH261121" + CommerceTestFixtures.shortToken().substring(0, 6);
-        java.sql.Timestamp now = java.sql.Timestamp.from(Instant.now());
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order
-                    (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id, bundle_version_no,
-                     option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, payment_method, state, expires_at,
-                     created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 'BUNDLE', ?, 1, '{}'::text[], ?, ?, ?, 'NONE', ?, 3,
-                        '{"aiExplanation":true}'::jsonb, 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
-                """,
-                orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
-                bundle.bundleId(), bundle.code(), bundle.name(), amountDueVnd, amountDueVnd,
-                java.sql.Timestamp.from(expiresAt), now, now);
-        fixtures.trackOrderId(orderId);
-        return orderCode;
     }
 }

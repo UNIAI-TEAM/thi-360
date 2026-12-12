@@ -1,0 +1,150 @@
+import { Toaster, toast } from "@thi360/ui";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StudentHeader } from "@/components/student-header";
+import type * as SessionApi from "@/features/session/api";
+import { BundleBuyPanel } from "@/features/storefront/bundle-buy-panel";
+import { BuyPanel } from "@/features/storefront/buy-panel";
+import type { ExamAccessResult } from "@/features/storefront/exam-access";
+import { renderWithProviders } from "@/test/render";
+import { accessRow, ADMIN_SESSION, FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
+import { addLineToCart, CART_MAX_LINES, CART_MAX_QUANTITY, emptyCart, readCart, writeCart } from "../cart-store";
+
+const mocks = vi.hoisted(() => ({
+  session: { current: null as unknown },
+  access: vi.fn<(codes: readonly string[]) => Promise<ExamAccessResult>>(),
+}));
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/exams/HSA-FULL-01" }));
+vi.mock("@/features/session/api", async () => {
+  const actual = await vi.importActual<typeof SessionApi>("@/features/session/api");
+  return { ...actual, loadOptionalSession: async () => mocks.session.current };
+});
+
+async function stubbedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = input instanceof Request ? input : new Request(input, init);
+  if (new URL(request.url).pathname === "/api/v1/me/exam-access/query") {
+    const body: { codes: string[] } = await request.json();
+    const result = await mocks.access(body.codes);
+    if (result.kind === "forbidden") return new Response("{}", { status: 403 });
+    return new Response(JSON.stringify({ items: result.rows }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  return new Response("{}", { status: 404 });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  toast.dismiss();
+  mocks.session.current = STUDENT_SESSION;
+  mocks.access.mockReset();
+  mocks.access.mockResolvedValue({ kind: "rows", rows: [accessRow({ state: "NONE" })] });
+  vi.stubGlobal("fetch", vi.fn(stubbedFetch));
+});
+
+afterEach(() => {
+  toast.dismiss();
+  window.localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("Thêm vào giỏ trên BuyPanel và BundleBuyPanel (AC-1, AC-2)", () => {
+  it("AC-1 (ĐT 1): bấm Thêm vào giỏ ở đề còn bán thêm dòng số lượng 1, biểu tượng giỏ hiện 1, toast có liên kết Xem giỏ", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <StudentHeader account={{ kind: "user", session: STUDENT_SESSION }} />
+        <BuyPanel product={FULL_DETAIL} />
+        <Toaster />
+      </>,
+    );
+
+    const addButton = await screen.findByRole("button", { name: "Thêm vào giỏ" });
+    await user.click(addButton);
+
+    await waitFor(() => {
+      const stored = readCart(STUDENT_SESSION.id);
+      expect(stored.lines).toHaveLength(1);
+      expect(stored.lines[0]!.code).toBe("HSA-FULL-01");
+      expect(stored.lines[0]!.quantity).toBe(1);
+    });
+
+    const banner = screen.getByRole("banner");
+    const cartLink = within(banner).getByRole("link", { name: "Giỏ hàng (1 sản phẩm)" });
+    expect(cartLink).toHaveAttribute("href", "/cart");
+    expect(cartLink.querySelector("[data-cart-count]")).toHaveTextContent("1");
+
+    const viewCartLink = await screen.findByRole("link", { name: "Xem giỏ" });
+    expect(viewCartLink).toHaveAttribute("href", "/cart");
+  });
+
+  it("AC-2 (ĐT 2, 4): thêm lần nữa tăng số lượng; ở 10 giữ 10 và báo 'Tối đa 10'; dòng thứ 21 bị từ chối 'Giỏ tối đa 20 sản phẩm'", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <BuyPanel product={FULL_DETAIL} />
+        <Toaster />
+      </>,
+    );
+
+    const addButton = await screen.findByRole("button", { name: "Thêm vào giỏ" });
+    await user.click(addButton);
+    await user.click(addButton);
+
+    await waitFor(() => {
+      expect(readCart(STUDENT_SESSION.id).lines[0]!.quantity).toBe(2);
+    });
+
+    // Đưa lên 10 rồi bấm thêm lần nữa -> giữ 10 và báo "Tối đa 10".
+    let fullQty = emptyCart(STUDENT_SESSION.id);
+    for (let i = 0; i < CART_MAX_QUANTITY; i += 1) {
+      fullQty = addLineToCart(fullQty, FULL_DETAIL.code).state;
+    }
+    writeCart(fullQty);
+
+    await user.click(addButton);
+    expect(await screen.findByText("Tối đa 10")).toBeInTheDocument();
+    expect(readCart(STUDENT_SESSION.id).lines[0]!.quantity).toBe(CART_MAX_QUANTITY);
+
+    // Đưa lên 20 sản phẩm khác rồi bấm thêm sản phẩm thứ 21 -> giữ 20 và báo "Giỏ tối đa 20 sản phẩm".
+    let fullLines = emptyCart(STUDENT_SESSION.id);
+    for (let i = 1; i <= CART_MAX_LINES; i += 1) {
+      fullLines = addLineToCart(fullLines, `OTHER-${i}`).state;
+    }
+    writeCart(fullLines);
+
+    await user.click(addButton);
+    expect(await screen.findByText("Giỏ tối đa 20 sản phẩm")).toBeInTheDocument();
+    expect(readCart(STUDENT_SESSION.id).lines).toHaveLength(CART_MAX_LINES);
+  });
+
+  it("bộ đề còn bán có nút Thêm vào giỏ; bộ đề ngừng bán và quản trị viên không có nút Thêm vào giỏ", async () => {
+    const user = userEvent.setup();
+    const bundle = { ...FULL_DETAIL, code: "BO-HSA-01", productType: "BUNDLE" as const, format: "BUNDLE" as const };
+    const view = renderWithProviders(
+      <>
+        <BundleBuyPanel product={bundle} />
+        <Toaster />
+      </>,
+    );
+
+    const addBtn = await screen.findByRole("button", { name: "Thêm vào giỏ" });
+    await user.click(addBtn);
+    await waitFor(() => {
+      expect(readCart(STUDENT_SESSION.id).lines.map((l) => l.code)).toEqual(["BO-HSA-01"]);
+    });
+    view.unmount();
+
+    const unavailView = renderWithProviders(<BundleBuyPanel product={bundle} unavailable />);
+    expect(screen.queryByRole("button", { name: "Thêm vào giỏ" })).toBeNull();
+    unavailView.unmount();
+
+    mocks.session.current = ADMIN_SESSION;
+    renderWithProviders(<BuyPanel product={FULL_DETAIL} />);
+    await screen.findByText(/không có nút mua hay vào bài thi/);
+    expect(screen.queryByRole("button", { name: "Thêm vào giỏ" })).toBeNull();
+  });
+});

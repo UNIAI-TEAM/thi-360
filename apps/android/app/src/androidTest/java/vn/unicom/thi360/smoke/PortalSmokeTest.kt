@@ -48,14 +48,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -338,21 +339,37 @@ class PortalSmokeTest {
 
         val quoteJson = webPostJson(
             base = base,
-            path = "/api/v1/me/price-quote",
-            payload = buildJsonObject { put("code", examCode) }.toString(),
+            path = "/api/v1/me/cart-quote",
+            payload = buildJsonObject {
+                putJsonArray("lines") {
+                    addJsonObject {
+                        put("code", examCode)
+                        put("quantity", 1)
+                    }
+                }
+            }.toString(),
             session = webSession,
         )
-        val versionNo = checkNotNull(quoteJson["versionNo"]?.jsonPrimitive?.intOrNull) {
-            "Price quote missing versionNo"
+        val quoteFingerprint = checkNotNull(
+            quoteJson["quoteFingerprint"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
+        ) {
+            "Cart quote missing quoteFingerprint"
         }
-        val expectedAmountDue = checkNotNull(quoteJson["finalPrice"]?.jsonPrimitive?.longOrNull) {
-            "Price quote missing finalPrice"
+        val expectedAmountDue = checkNotNull(
+            quoteJson["totals"]?.jsonObject?.get("amountDueVnd")?.jsonPrimitive?.longOrNull,
+        ) {
+            "Cart quote missing totals.amountDueVnd"
         }
 
         val createOrderPayload = buildJsonObject {
-            put("code", examCode)
+            putJsonArray("lines") {
+                addJsonObject {
+                    put("code", examCode)
+                    put("quantity", 1)
+                }
+            }
+            put("quoteFingerprint", quoteFingerprint)
             put("expectedAccountId", accountId)
-            put("expectedVersionNo", versionNo)
             put("expectedAmountDue", expectedAmountDue)
         }.toString()
         val createOrderJson = webPostJson(

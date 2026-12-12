@@ -1,160 +1,136 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CartQuote } from "@/features/cart/use-cart-quote";
+import type { OrderDetail } from "@/features/orders/api";
+import type { ProductDetail } from "@/features/storefront/types";
+import enMessages from "@/messages/en.json";
+import { renderWithProviders } from "@/test/render";
+import { FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
 import {
   type CreateOrderResponse,
   loadProductForCheckout,
-  OrderConflictError,
-  type PriceQuote,
   ProductUnavailableError,
-} from "@/features/checkout/api";
-import type * as SessionApi from "@/features/session/api";
-import type { ProductDetail } from "@/features/storefront/types";
-import { ApiStatusError } from "@/lib/api/client";
-import enMessages from "@/messages/en.json";
-import { renderWithProviders } from "@/test/render";
-import { STUDENT_SESSION } from "@/test/storefront-fixtures";
+} from "./api";
 import { CheckoutView } from "./checkout-view";
 
-const mocks = vi.hoisted(() => ({
-  replace: vi.fn(),
-  refreshSession: vi.fn(),
-  clearSessionBestEffort: vi.fn(),
-}));
-
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mocks.replace }),
   usePathname: () => "/checkout/BO-SP2E-001",
-  useSearchParams: () => new URLSearchParams("v=2&p=299000"),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
-
-vi.mock("@/features/session/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof SessionApi>();
-  return {
-    ...actual,
-    refreshSession: mocks.refreshSession,
-    clearSessionBestEffort: mocks.clearSessionBestEffort,
-  };
-});
 
 const BUNDLE_PRODUCT: ProductDetail = {
-  code: "BO-SP2E-001",
-  name: "Bộ đề SP2E khối A00",
+  ...FULL_DETAIL,
   productType: "BUNDLE",
+  code: "BO-SP2E-001",
+  name: "Bộ đề SP2E Toán + Văn",
+  examKind: { code: "SP2E", nameVi: "Đánh giá năng lực SP2E", nameEn: "SP2E" },
   format: "BUNDLE",
-  examKind: { code: "SP2E", nameVi: "ĐHSP Hà Nội 2", nameEn: "HNUE2" },
+  scopeLabel: { nameVi: "Bộ đề", nameEn: "Bundle" },
   buildMode: "STANDARD",
-  attemptsGranted: 2,
-  listPrice: 349000,
-  price: 299000,
   versionNo: 2,
-  questionCount: { min: 96, max: 96 },
-  durationMinutes: { min: 210, max: 210 },
-  benefits: { aiExplanation: true, strengthWeakness: true, note: "Ưu tiên AI cho cả 3 môn" },
-  choices: [],
-  omittedEssayGroups: [],
-  parts: [],
-  scoring: {},
+  listPrice: 500_000,
+  price: 420_000,
+  attemptsGranted: 3,
+  benefits: { aiExplanation: true, strengthWeakness: true },
   items: [
     {
-      examId: "ex-math",
+      examId: "exam-a",
       code: "SP2E-TOAN-01",
-      name: "SP2E Toán – Đề luyện số 1",
+      name: "Đề SP2E Toán 01",
       scope: "SUBJECT",
       subjectName: { nameVi: "Toán học", nameEn: "Mathematics" },
-      buildMode: "STANDARD",
       questionCount: { min: 40, max: 40 },
       durationMinutes: { min: 90, max: 90 },
       maxPoints: { min: 10, max: 10 },
-      attemptsGranted: 2,
+      attemptsGranted: 3,
+      buildMode: "STANDARD",
       benefits: { aiExplanation: true, strengthWeakness: true },
-      versionNo: 1,
     },
     {
-      examId: "ex-phys",
-      code: "SP2E-LY-01",
-      name: "SP2E Vật lí – Ôn tập",
+      examId: "exam-b",
+      code: "SP2E-VAN-01",
+      name: "Đề SP2E Văn 01",
       scope: "SUBJECT",
       subjectName: { nameVi: "Vật lí", nameEn: "" },
-      buildMode: "REVIEW",
       questionCount: { min: 28, max: 28 },
       durationMinutes: { min: 60, max: 60 },
       maxPoints: { min: 10, max: 10 },
-      attemptsGranted: 2,
+      attemptsGranted: 3,
+      buildMode: "REVIEW",
       benefits: { aiExplanation: true, strengthWeakness: true },
-      versionNo: 1,
     },
   ],
 };
 
-function makeBundleQuote(overrides: Partial<PriceQuote> = {}): PriceQuote {
+function makeBundleQuote(
+  quantity = 1,
+  overrides: Partial<CartQuote> & { attemptsPerUnit?: number; code?: string } = {},
+): CartQuote {
+  const { attemptsPerUnit = 3, code = "BO-SP2E-001", ...quoteOverrides } = overrides;
   return {
-    productCode: "BO-SP2E-001",
-    productName: "Bộ đề SP2E khối A00",
-    listPrice: 349000,
-    finalPrice: 299000,
-    attemptsGranted: 2,
-    discountApplied: "PROMOTION_ONLY",
-    versionNo: 2,
-    changed: false,
-    voucherNotBetter: false,
-    promotion: {
-      id: "promo-1",
-      name: "Ưu đãi bộ đề",
-      discountType: "AMOUNT",
-      discountValue: 50000,
-      discountVnd: 50000,
-      endsAt: "2026-12-01T00:00:00Z",
+    lines: [
+      {
+        position: 1,
+        code,
+        productType: "BUNDLE",
+        productName: "Bộ đề SP2E Toán + Văn",
+        versionNo: 2,
+        quantity,
+        attemptsPerUnit,
+        status: "AVAILABLE",
+        units: Array.from({ length: quantity }, (_, idx) => ({
+          ordinal: idx + 1,
+          listPriceVnd: 500_000,
+          promotion: { id: "promo-b", name: "Ưu đãi bộ đề", discountVnd: 80_000 },
+          voucherShareVnd: 0,
+          amountDueVnd: 420_000,
+        })),
+        groups: [
+          {
+            count: quantity,
+            listPriceVnd: 500_000,
+            promotionId: "promo-b",
+            priceAfterPromotionVnd: 420_000,
+          },
+        ],
+        lineTotalVnd: 420_000 * quantity,
+      },
+    ],
+    totals: {
+      listVnd: 500_000 * quantity,
+      promotionVnd: 80_000 * quantity,
+      voucherVnd: 0,
+      amountDueVnd: 420_000 * quantity,
     },
-    ...overrides,
+    purchasable: true,
+    quoteFingerprint: `fp-bundle-${quantity}`,
+    ...quoteOverrides,
   };
 }
 
-describe("Bundle CheckoutView (AC-13)", () => {
+describe("Bundle CheckoutView (Mua ngay bộ đề · AC-13)", () => {
   beforeEach(() => {
-    mocks.replace.mockReset();
-    mocks.refreshSession.mockReset();
-    mocks.clearSessionBestEffort.mockReset();
+    window.localStorage.clear();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("AC-13: hiện danh sách bài trong bộ, thông báo lượt đã có từ accessRow.items, tính giá và tạo đơn bằng mã bộ", async () => {
+  it("hiện danh sách bài trong bộ, lượt đã có từ accessRow.items, đổi số lượng và tạo đơn theo thân mới", async () => {
     const user = userEvent.setup();
-    const requestQuote = vi.fn().mockResolvedValue(makeBundleQuote());
-    const submitOrder = vi.fn().mockResolvedValue({
-      next: "REDIRECT",
-      order: {
-        id: "ord-b1",
-        code: "DH261121BND",
-        userId: STUDENT_SESSION.id,
-        buyerUsername: STUDENT_SESSION.username,
-        buyerFullName: STUDENT_SESSION.fullName,
-        productType: "BUNDLE",
-        bundleId: "bundle-1",
-        bundleVersionNo: 2,
-        optionCodes: [],
-        productCode: "BO-SP2E-001",
-        productName: "Bộ đề SP2E khối A00",
-        listPriceVnd: 349000,
-        promotionDiscountVnd: 50000,
-        voucherDiscountVnd: 0,
-        discountApplied: "PROMOTION_ONLY",
-        amountDueVnd: 299000,
-        attemptsGranted: 2,
-        benefits: {},
-        paymentMethod: "VNPAY",
-        state: "PENDING_PAYMENT",
-        createdAt: "2026-11-21T03:00:00Z",
-        updatedAt: "2026-11-21T03:00:00Z",
-        items: [],
-        payments: [],
-        history: [],
-      },
-      paymentUrl: "http://localhost:8080/mock-vnpay?vnp_TxnRef=DH261121BND",
-    } satisfies CreateOrderResponse);
+    const requestQuote = vi.fn(async (req: { lines: Array<{ code: string; quantity: number }> }) =>
+      makeBundleQuote(req.lines[0]!.quantity),
+    );
+    const submitOrder = vi.fn(
+      async (): Promise<CreateOrderResponse> => ({
+        next: "REDIRECT",
+        order: { code: "DH-BUNDLE-01" } as OrderDetail,
+        paymentUrl: "https://mock.vnpay/bundle",
+      }),
+    );
     const navigate = vi.fn();
 
     renderWithProviders(
@@ -169,21 +145,15 @@ describe("Bundle CheckoutView (AC-13)", () => {
               code: "BO-SP2E-001",
               state: "NONE",
               attemptsLeft: 0,
-              entitlementId: null,
-              activeAttemptId: null,
               hasPendingFulfillment: false,
-              pendingOrderCode: null,
               items: [
                 {
-                  examId: "ex-math",
+                  examId: "exam-a",
                   code: "SP2E-TOAN-01",
-                  name: "SP2E Toán – Đề luyện số 1",
+                  name: "Đề SP2E Toán 01",
                   state: "CAN_START",
-                  attemptsLeft: 1,
-                  entitlementId: "ent-1",
-                  activeAttemptId: null,
+                  attemptsLeft: 2,
                   hasPendingFulfillment: false,
-                  pendingOrderCode: null,
                 },
               ],
             },
@@ -195,53 +165,63 @@ describe("Bundle CheckoutView (AC-13)", () => {
       />,
     );
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Xác nhận mua" })).toBeInTheDocument();
-    expect(screen.getByText("Bộ đề SP2E khối A00")).toHaveAttribute("data-exam-content");
-    expect(screen.getByRole("link", { name: "Quay lại chi tiết bộ đề" })).toHaveAttribute("href", "/exams/BO-SP2E-001");
+    expect(await screen.findByText("Bộ đề SP2E Toán + Văn")).toHaveAttribute("data-exam-content");
+    expect(
+      screen.getByText(/Sau khi hoàn tất, toàn bộ 2 bài thi trong bộ sẽ được cấp cho tài khoản/),
+    ).toHaveTextContent(STUDENT_SESSION.username);
+    expect(screen.getByRole("link", { name: "Quay lại chi tiết bộ đề" })).toHaveAttribute(
+      "href",
+      "/exams/BO-SP2E-001",
+    );
 
-    const itemsList = screen.getByRole("list", { name: "Các bài trong bộ và quyền nhận được" });
+    const list = screen.getByRole("list", { name: "Các bài trong bộ và quyền nhận được" });
     expect(screen.queryByRole("table", { name: "Các bài trong bộ và quyền nhận được" })).toBeNull();
-    expect(within(itemsList).getByText("SP2E Toán – Đề luyện số 1")).toHaveAttribute("data-exam-content");
-    expect(within(itemsList).getByText("SP2E Vật lí – Ôn tập")).toHaveAttribute("data-exam-content");
-    expect(within(itemsList).getByText("Bài ôn")).toBeInTheDocument();
-    expect(within(itemsList).getByText("Toán học")).toBeInTheDocument();
-    expect(within(itemsList).getByText("40 câu")).toBeInTheDocument();
-    expect(within(itemsList).getByText("90 phút")).toBeInTheDocument();
-    expect(within(itemsList).getAllByText("10 điểm")).toHaveLength(2);
-    expect(within(itemsList).getAllByText("2 lượt")).toHaveLength(2);
-    expect(within(itemsList).queryByText(/Điểm và đáp án|Mức xem kết quả|Ôn luyện bổ sung/)).toBeNull();
-    expect(await within(itemsList).findByText("Còn 1 lượt")).toBeInTheDocument();
-
-    // Thông báo đã có lượt bài trong bộ
-    expect(await screen.findByText(/Bạn đã có 1 lượt bài/)).toHaveTextContent(
-      "Bạn đã có 1 lượt bài SP2E Toán – Đề luyện số 1; mua bộ sẽ cộng thêm lượt",
+    expect(within(list).getByText("Đề SP2E Toán 01")).toHaveAttribute("data-exam-content");
+    expect(within(list).getByText("Đề SP2E Văn 01")).toHaveAttribute("data-exam-content");
+    expect(within(list).getByText("Bài ôn")).toBeInTheDocument();
+    expect(within(list).getByText("Toán học")).toBeInTheDocument();
+    expect(within(list).getByText("40 câu")).toBeInTheDocument();
+    expect(within(list).getByText("90 phút")).toBeInTheDocument();
+    expect(within(list).getAllByText("10 điểm")).toHaveLength(2);
+    expect(within(list).getAllByText("3 lượt")).toHaveLength(2);
+    expect(within(list).queryByText(/Giải thích bằng AI|Đánh giá điểm mạnh|Thời điểm xem kết quả/)).toBeNull();
+    expect(await within(list).findByText("Còn 2 lượt")).toBeInTheDocument();
+    expect(await screen.findByText(/Bạn đã có 2 lượt bài/)).toHaveTextContent(
+      "Bạn đã có 2 lượt bài Đề SP2E Toán 01; mua bộ sẽ cộng thêm lượt",
     );
 
-    // accessRow.state === "NONE" vẫn cho phép bấm thanh toán qua mã bộ
-    const payButton = await screen.findByRole("button", { name: "Thanh toán qua VNPAY" });
-    expect(payButton).toBeEnabled();
-    await user.click(payButton);
-
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng Bộ đề SP2E Toán + Văn" }));
     await waitFor(() =>
-      expect(submitOrder).toHaveBeenCalledWith(
-        {
-          code: "BO-SP2E-001",
-          expectedAccountId: STUDENT_SESSION.id,
-          expectedAmountDue: 299000,
-          expectedVersionNo: 2,
-        },
-        expect.any(String),
-      ),
+      expect(requestQuote).toHaveBeenCalledWith({
+        lines: [{ code: "BO-SP2E-001", quantity: 2 }],
+      }),
     );
-    expect(navigate).toHaveBeenCalledWith("http://localhost:8080/mock-vnpay?vnp_TxnRef=DH261121BND");
+    expect(within(list).getAllByText("6 lượt")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+    expect(submitOrder).toHaveBeenCalledWith(
+      {
+        lines: [{ code: "BO-SP2E-001", quantity: 2 }],
+        quoteFingerprint: "fp-bundle-2",
+        expectedAmountDue: 840_000,
+        expectedAccountId: STUDENT_SESSION.id,
+      },
+      expect.any(String),
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://mock.vnpay/bundle"));
   });
 
-  it("xử lý lỗi voucher không áp cho bộ đề với thông báo riêng của bộ (README line 102)", async () => {
+  it("hiện thông báo lỗi voucher riêng của bộ đề ở cả vi và en", async () => {
     const user = userEvent.setup();
-    const requestQuote = vi
+    const requestQuoteVi = vi
       .fn()
-      .mockResolvedValueOnce(makeBundleQuote())
-      .mockRejectedValueOnce(new ApiStatusError(422, "Not applicable", { code: "VOUCHER_NOT_APPLICABLE" }));
+      .mockResolvedValueOnce(makeBundleQuote(1))
+      .mockResolvedValueOnce(
+        makeBundleQuote(1, {
+          voucher: { code: "ONLYEXAM", state: "NOT_APPLICABLE", discountVnd: 0 },
+        }),
+      );
 
     const viView = renderWithProviders(
       <CheckoutView
@@ -249,22 +229,26 @@ describe("Bundle CheckoutView (AC-13)", () => {
         initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={requestQuote}
+        requestQuote={requestQuoteVi}
+        navigate={vi.fn()}
       />,
     );
 
     await user.type(await screen.findByLabelText("Nhập mã giảm giá"), "ONLYEXAM");
     await user.click(screen.getByRole("button", { name: "Áp dụng" }));
-
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Mã này chỉ áp cho một số bài thi, không áp cho bộ đề.",
     );
     viView.unmount();
 
-    const enQuote = vi
+    const requestQuoteEn = vi
       .fn()
-      .mockResolvedValueOnce(makeBundleQuote())
-      .mockRejectedValueOnce(new ApiStatusError(422, "Not applicable", { code: "VOUCHER_NOT_APPLICABLE" }));
+      .mockResolvedValueOnce(makeBundleQuote(1))
+      .mockResolvedValueOnce(
+        makeBundleQuote(1, {
+          voucher: { code: "ONLYEXAM", state: "NOT_APPLICABLE", discountVnd: 0 },
+        }),
+      );
 
     renderWithProviders(
       <CheckoutView
@@ -272,7 +256,8 @@ describe("Bundle CheckoutView (AC-13)", () => {
         initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={enQuote}
+        requestQuote={requestQuoteEn}
+        navigate={vi.fn()}
       />,
       { locale: "en", messages: enMessages },
     );
@@ -284,45 +269,58 @@ describe("Bundle CheckoutView (AC-13)", () => {
     );
   });
 
-  it("xử lý 409 PRODUCT_UNAVAILABLE từ initialProduct, fetchPriceQuote và createOrder: hiện cảnh báo và khóa nút thanh toán", async () => {
+  it("xử lý PRODUCT_UNAVAILABLE từ createOrder, CartQuote, initialProduct không kèm detail và 409 stub (R1-4, R1-6, R1-45)", async () => {
     const user = userEvent.setup();
 
     // 1. Khi createOrder trả 409 PRODUCT_UNAVAILABLE
     const submitUnavailable = vi
       .fn()
-      .mockRejectedValueOnce(new OrderConflictError("PRODUCT_UNAVAILABLE", "Bundle unavailable"));
+      .mockRejectedValueOnce(new ProductUnavailableError("Unavailable", "BO-SP2E-001"));
     const onSubmitView = renderWithProviders(
       <CheckoutView
         code="BO-SP2E-001"
         initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={async () => makeBundleQuote()}
+        requestQuote={async () => makeBundleQuote(1)}
         submitOrder={submitUnavailable}
       />,
     );
-
-    await user.click(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" }));
+    const payBtn = await screen.findByRole("button", { name: "Thanh toán qua VNPAY" });
+    await user.click(payBtn);
     expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
-    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
+    expect(screen.getByText(/BO-SP2E-001/)).toBeInTheDocument();
+    expect(payBtn).toBeDisabled();
     onSubmitView.unmount();
 
-    // 2. Khi fetchPriceQuote trả 409 PRODUCT_UNAVAILABLE
+    // 2. Khi CartQuote trả dòng UNAVAILABLE
+    const unavailableQuote = makeBundleQuote(1, {
+      lines: [
+        {
+          ...makeBundleQuote(1).lines[0]!,
+          status: "UNAVAILABLE",
+          units: [],
+          groups: [],
+          lineTotalVnd: 0,
+        },
+      ],
+      purchasable: false,
+    });
     const quoteUnavailableView = renderWithProviders(
       <CheckoutView
         code="BO-SP2E-001"
         initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={vi.fn().mockRejectedValueOnce(new ProductUnavailableError("Bundle unavailable"))}
+        requestQuote={async () => unavailableQuote}
       />,
     );
-
     expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
+    expect(screen.getByLabelText("Nhập mã giảm giá")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
     quoteUnavailableView.unmount();
 
-    // 3. Khi initialProduct ở trạng thái unavailable không kèm detail (R1-45: link quay lại thống nhất nhãn bộ đề)
+    // 3. Khi initialProduct ở trạng thái unavailable không kèm detail (R1-45)
     const unavailNoProductView = renderWithProviders(
       <CheckoutView
         code="BO-SP2E-001"
@@ -330,21 +328,29 @@ describe("Bundle CheckoutView (AC-13)", () => {
         loadCurrentSession={async () => STUDENT_SESSION}
       />,
     );
-
     expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
-    expect(screen.getByRole("link", { name: "Quay lại chi tiết bộ đề" })).toHaveAttribute("href", "/exams/BO-SP2E-001");
+    expect(screen.getByRole("link", { name: "Quay lại chi tiết bộ đề" })).toHaveAttribute(
+      "href",
+      "/exams/BO-SP2E-001",
+    );
     expect(screen.queryByRole("link", { name: "Quay lại bài thi" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Thanh toán qua VNPAY" })).toBeNull();
     unavailNoProductView.unmount();
 
-    // 4. R1-4 / R1-6: loadProductForCheckout nhận 409 PRODUCT_UNAVAILABLE kèm stub { code, name } -> dựng fallback an toàn, không TypeError
+    // 4. loadProductForCheckout nhận 409 PRODUCT_UNAVAILABLE kèm stub { code, name } -> dựng fallback an toàn
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: "PRODUCT_UNAVAILABLE", product: { code: "BO-SP2E-001", name: "Bộ đề" } }), {
-          status: 409,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            code: "PRODUCT_UNAVAILABLE",
+            product: { code: "BO-SP2E-001", name: "Bộ đề" },
+          }),
+          {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          },
+        ),
       ),
     );
     renderWithProviders(
@@ -355,7 +361,10 @@ describe("Bundle CheckoutView (AC-13)", () => {
       />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
-    expect(screen.getByRole("link", { name: "Về chi tiết bộ đề" })).toHaveAttribute("href", "/exams/BO-SP2E-001");
+    expect(screen.getByRole("link", { name: "Về chi tiết bộ đề" })).toHaveAttribute(
+      "href",
+      "/exams/BO-SP2E-001",
+    );
   });
 
   it("R1-25 & R1-42..44: không hiện '0 lượt' cho bài IN_PROGRESS lượt cuối và vẫn hiện banner CHECKING của bộ khi có accessRow.items", async () => {
@@ -371,27 +380,23 @@ describe("Bundle CheckoutView (AC-13)", () => {
               code: "BO-SP2E-001",
               state: "CHECKING",
               attemptsLeft: 0,
-              entitlementId: null,
-              activeAttemptId: null,
               hasPendingFulfillment: true,
               pendingOrderCode: "DH_BUNDLE_CHK",
               items: [
                 {
-                  examId: "ex-math",
+                  examId: "exam-a",
                   code: "SP2E-TOAN-01",
-                  name: "SP2E Toán – Đề luyện số 1",
+                  name: "Đề SP2E Toán 01",
                   state: "IN_PROGRESS",
                   attemptsLeft: 0,
-                  entitlementId: "ent-1",
                   activeAttemptId: "att-1",
                   hasPendingFulfillment: false,
-                  pendingOrderCode: null,
                 },
               ],
             },
           ],
         })}
-        requestQuote={async () => makeBundleQuote()}
+        requestQuote={async () => makeBundleQuote(1)}
       />,
     );
 
@@ -404,78 +409,20 @@ describe("Bundle CheckoutView (AC-13)", () => {
     expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
   });
 
-  it("R1-38: VoucherBox nhận ProductUnavailableError khi áp dụng và khi gỡ mã khóa checkout ngay", async () => {
-    const user = userEvent.setup();
-
-    // 1. Apply trả ProductUnavailableError
-    const applyQuote = vi
-      .fn()
-      .mockResolvedValueOnce(makeBundleQuote())
-      .mockRejectedValueOnce(new ProductUnavailableError("Unavailable on apply"));
-    const applyView = renderWithProviders(
-      <CheckoutView
-        code="BO-SP2E-001"
-        initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={applyQuote}
-      />,
-    );
-
-    await user.type(await screen.findByLabelText("Nhập mã giảm giá"), "TEST10");
-    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
-    expect(screen.getByLabelText("Nhập mã giảm giá")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Áp dụng" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
-    applyView.unmount();
-
-    // 2. Remove trả ProductUnavailableError
-    const quoteWithVoucher = makeBundleQuote({
-      finalPrice: 249000,
-      discountApplied: "VOUCHER_ONLY",
-      voucher: {
-        id: "v-1",
-        code: "GIAM50K",
-        name: "50k",
-        discountType: "AMOUNT",
-        discountValue: 50000,
-        discountVnd: 50000,
-        combinable: false,
-      },
-    });
-    const removeQuote = vi
-      .fn()
-      .mockResolvedValueOnce(quoteWithVoucher)
-      .mockRejectedValueOnce(new ProductUnavailableError("Unavailable on remove"));
-    renderWithProviders(
-      <CheckoutView
-        code="BO-SP2E-001"
-        initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={removeQuote}
-      />,
-    );
-
-    await user.click(await screen.findByRole("button", { name: "Gỡ mã" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Bộ đề tạm thời chưa bán được.");
-    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
-  });
-
-  it("R1-50: các dòng bài trong bộ ưu tiên activeQuote.attemptsGranted và bài lẻ định dạng số theo locale", async () => {
+  it("R1-50: các dòng bài trong bộ ưu tiên attemptsPerUnit từ CartQuote và bài lẻ định dạng số theo locale", async () => {
     const bundleView = renderWithProviders(
       <CheckoutView
         code="BO-SP2E-001"
         initialProduct={{ status: "ok", product: BUNDLE_PRODUCT }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={async () => makeBundleQuote({ attemptsGranted: 5 })}
+        requestQuote={async () => makeBundleQuote(1, { attemptsPerUnit: 5 })}
       />,
     );
 
-    const itemsList = await screen.findByRole("list", { name: "Các bài trong bộ và quyền nhận được" });
+    const itemsList = await screen.findByRole("list", {
+      name: "Các bài trong bộ và quyền nhận được",
+    });
     await waitFor(() => expect(within(itemsList).getAllByText("5 lượt")).toHaveLength(2));
     bundleView.unmount();
 
@@ -496,7 +443,7 @@ describe("Bundle CheckoutView (AC-13)", () => {
         initialProduct={{ status: "ok", product: standaloneDecimal }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={async () => makeBundleQuote({ productCode: "HSA-FULL-99" })}
+        requestQuote={async () => makeBundleQuote(1, { code: "HSA-FULL-99" })}
       />,
     );
     expect(await screen.findByText("1.200 câu")).toBeInTheDocument();
@@ -509,7 +456,7 @@ describe("Bundle CheckoutView (AC-13)", () => {
         initialProduct={{ status: "ok", product: standaloneDecimal }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
-        requestQuote={async () => makeBundleQuote({ productCode: "HSA-FULL-99" })}
+        requestQuote={async () => makeBundleQuote(1, { code: "HSA-FULL-99" })}
       />,
       { locale: "en", messages: enMessages },
     );

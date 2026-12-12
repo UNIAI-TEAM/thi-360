@@ -193,11 +193,11 @@ test.describe("FB · Bộ đề trên web", () => {
 
       const buyCta = studentPage.getByRole("complementary").getByRole("link", { name: "Mua bộ đề" });
       await expect(buyCta).toBeVisible();
-      await expect(buyCta).toHaveAttribute("href", `/checkout/${encodeURIComponent(bundleCode)}?v=1&p=99000`);
+      await expect(buyCta).toHaveAttribute("href", `/checkout/${encodeURIComponent(bundleCode)}`);
 
       // 3. Học viên xác nhận mua và thanh toán qua Mock VNPAY (AC-1, AC-13)
       await buyCta.click();
-      await expect(studentPage).toHaveURL(`${WEB_URL}/checkout/${encodeURIComponent(bundleCode)}?v=1&p=99000`);
+      await expect(studentPage).toHaveURL(`${WEB_URL}/checkout/${encodeURIComponent(bundleCode)}`);
       await expect(studentPage.getByRole("heading", { level: 1, name: "Xác nhận mua" })).toBeVisible();
 
       const breakdownList = studentPage.getByRole("list", { name: "Các bài trong bộ và quyền nhận được" });

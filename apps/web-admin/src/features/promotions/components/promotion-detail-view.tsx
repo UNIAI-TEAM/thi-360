@@ -45,7 +45,7 @@ import {
 import type { PromotionDetail, RedemptionStateFilter } from "../types";
 import { PromotionCapWarningCard } from "./promotion-cap-warning-card";
 import { PromotionHistoryCard } from "./promotion-history-card";
-import { PromotionPricePreviewCard } from "./promotion-price-preview";
+import { PromotionCartPreviewCard } from "./promotion-cart-preview";
 import { PromotionRedemptionsCard } from "./promotion-redemptions-card";
 import { PromotionStatusChip } from "./promotion-status-chip";
 
@@ -502,23 +502,39 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
               </div>
 
               {detail.kind === "VOUCHER" && (
-                <>
-                  <div className="flex flex-col gap-1">
-                    <dt className="text-caption text-text-muted">{t("detail.info.perUserLimit")}</dt>
-                    <dd className="text-text tabular-nums">
-                      {detail.perUserLimit != null
-                        ? t("discountLabels.perUserOnce", { limit: detail.perUserLimit })
-                        : t("common.unlimited")}
-                    </dd>
-                  </div>
+                <div className="flex flex-col gap-1">
+                  <dt className="text-caption text-text-muted">
+                    {t("detail.info.minEligibleSubtotalVnd")}
+                  </dt>
+                  <dd className="text-text tabular-nums">
+                    {detail.minEligibleSubtotalVnd != null
+                      ? formatVnd(detail.minEligibleSubtotalVnd, locale)
+                      : t("detail.info.minEligibleSubtotalNone")}
+                  </dd>
+                </div>
+              )}
 
-                  <div className="flex flex-col gap-1">
-                    <dt className="text-caption text-text-muted">{t("detail.info.combinable")}</dt>
-                    <dd className="text-text">
-                      {detail.combinable ? t("detail.info.combinableYes") : t("detail.info.combinableNo")}
-                    </dd>
-                  </div>
-                </>
+              <div className="flex flex-col gap-1">
+                <dt className="text-caption text-text-muted">{t("detail.info.perUserLimit")}</dt>
+                <dd className="text-text tabular-nums">
+                  {detail.perUserLimit != null
+                    ? t(
+                        detail.kind === "AUTO"
+                          ? "discountLabels.perUserUnit"
+                          : "discountLabels.perUserOnce",
+                        { limit: detail.perUserLimit },
+                      )
+                    : t("common.unlimited")}
+                </dd>
+              </div>
+
+              {detail.kind === "VOUCHER" && (
+                <div className="flex flex-col gap-1">
+                  <dt className="text-caption text-text-muted">{t("detail.info.combinable")}</dt>
+                  <dd className="text-text">
+                    {detail.combinable ? t("detail.info.combinableYes") : t("detail.info.combinableNo")}
+                  </dd>
+                </div>
               )}
 
               {detail.kind === "AUTO" && (
@@ -665,7 +681,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
         </div>
 
         <aside className="flex flex-col gap-4 @4xl:sticky @4xl:top-4">
-          <PromotionPricePreviewCard
+          <PromotionCartPreviewCard
             promotionId={detail.id}
             scopeItems={detail.scopeItems}
             capWarnings={detail.capWarnings}

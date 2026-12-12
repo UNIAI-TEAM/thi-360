@@ -14,13 +14,13 @@ import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { PromotionDetailView } from "../components/promotion-detail-view";
 import { rememberListUrl } from "@/lib/list-return";
 import {
+  BUNDLES_PATH,
   CLASS_ID_1,
   CLASSES_PATH,
   EXAMS_PATH,
   OPS_PROMO_PERMISSIONS,
   PROMO_DETAIL_PATH,
   PROMO_ID_1,
-  PROMO_PREVIEW_PATH,
   PROMO_RESUME_PATH,
   PROMO_STOP_PATH,
   VIEW_ONLY_PROMO_PERMISSIONS,
@@ -49,19 +49,9 @@ beforeEach(() => {
     EXAMS_PATH,
     ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
   );
-  fakeApi.post(
-    PROMO_PREVIEW_PATH,
-    ok({
-      attemptsGranted: 1,
-      changed: false,
-      discountApplied: "NONE",
-      finalPrice: 100000,
-      listPrice: 100000,
-      productCode: "E1",
-      productName: "Exam 1",
-      versionNo: 1,
-      voucherNotBetter: false,
-    }),
+  fakeApi.get(
+    BUNDLES_PATH,
+    ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
   );
 });
 

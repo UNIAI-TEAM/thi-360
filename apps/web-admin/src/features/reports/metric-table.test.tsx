@@ -439,6 +439,7 @@ it("omits reversed and netRefund from commerce totals export and net description
   expect(columns("COMMERCE", "totals")).toEqual([
     "people",
     "paidOrders",
+    "quantity",
     "primary",
     "excess",
     "gross",
@@ -600,5 +601,78 @@ it("still shows the expired alert when cash source mode returns 410", async () =
     expect(await screen.findByRole("alert")).toHaveTextContent("expired");
   } finally {
     session.permissions = prevPerms;
+  }
+});
+
+it.each([
+  ["vi", "Số lượng", "light"],
+  ["vi", "Số lượng", "dark"],
+  ["en", "Quantity", "light"],
+  ["en", "Quantity", "dark"],
+] as const)("renders quantity metric right after paidOrders in %s (%s theme)", (locale, label, theme) => {
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  try {
+    render(
+      <MetricTable
+        locale={locale}
+        t={language(locale)}
+        summary={{
+          dictionary: [
+            { key: "people", group: "COMMERCE", family: "PURCHASE", unit: "person" },
+            { key: "paidOrders", group: "COMMERCE", family: "PURCHASE", unit: "order" },
+            { key: "quantity", group: "COMMERCE", family: "PURCHASE", unit: "unit" },
+            { key: "freeOrders", group: "COMMERCE", family: "PURCHASE", unit: "order" },
+          ],
+          totals: {
+            people: { availability: "DATA", value: 2 },
+            paidOrders: { availability: "DATA", value: 1 },
+            quantity: { availability: "DATA", value: 4 },
+            freeOrders: { availability: "DATA", value: 1 },
+          },
+        }}
+      />,
+    );
+    const rows = within(screen.getByRole("rowgroup", { name: language(locale)("PURCHASE") })).getAllByRole("row");
+    expect(rows[2]).toHaveTextContent(language(locale)("paidOrders"));
+    expect(rows[3]).toHaveTextContent(label);
+    expect(within(rows[3]!).getByText("4")).toBeVisible();
+    expect(rows[3]).not.toHaveTextContent("₫");
+    expect(rows[3]).not.toHaveTextContent("VND");
+    expect(columns("COMMERCE", "totals")).toContain("quantity");
+  } finally {
+    document.documentElement.classList.remove("dark");
+  }
+});
+
+it("quantityNote", () => {
+  expect(viMessages.reports).toHaveProperty(
+    "help_quantity",
+    "Gồm cả đơn miễn phí; chưa trừ đơn vị đã trả lại hoặc đã hoàn tiền.",
+  );
+  expect(enMessages.reports).toHaveProperty(
+    "help_quantity",
+    "Includes free orders; returned or refunded units are not subtracted.",
+  );
+
+  for (const [locale, expectedLabel, expectedNote] of [
+    ["vi", "Số lượng", "Gồm cả đơn miễn phí; chưa trừ đơn vị đã trả lại hoặc đã hoàn tiền."],
+    ["en", "Quantity", "Includes free orders; returned or refunded units are not subtracted."],
+  ] as const) {
+    const { unmount } = render(
+      <MetricTable
+        locale={locale}
+        t={language(locale)}
+        summary={{
+          dictionary: [{ key: "quantity", group: "COMMERCE", family: "PURCHASE", unit: "unit" }],
+          totals: { quantity: { availability: "DATA", value: 4 } },
+        }}
+      />,
+    );
+    const header = document.getElementById("metric-quantity");
+    expect(header).not.toBeNull();
+    expect(header).toHaveTextContent(expectedLabel);
+    const row = header!.closest("tr")!;
+    expect(within(row).getByText(expectedNote)).toBeVisible();
+    unmount();
   }
 });

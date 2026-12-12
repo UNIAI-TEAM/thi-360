@@ -32,6 +32,9 @@ public class PromotionRedemption {
     @Column(name = "discount_vnd", nullable = false, updatable = false)
     private long discountVnd;
 
+    @Column(name = "units", nullable = false, updatable = false)
+    private int units = 1;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false)
     private RedemptionState state;
@@ -67,6 +70,10 @@ public class PromotionRedemption {
 
     public long getDiscountVnd() {
         return discountVnd;
+    }
+
+    public int getUnits() {
+        return units;
     }
 
     public RedemptionState getState() {

@@ -283,28 +283,33 @@ final class PortalSmokeUITests: XCTestCase {
             "Web GET /api/v1/me missing id"
         )
 
+        let cartLines: [[String: Any]] = [["code": examCode, "quantity": 1]]
         let quoteJSON = try webPostJSON(
             base: base,
-            path: "/api/v1/me/price-quote",
-            payload: ["code": examCode],
+            path: "/api/v1/me/cart-quote",
+            payload: ["lines": cartLines],
             session: session
         )
-        let versionNo = try XCTUnwrap(
-            (quoteJSON["versionNo"] as? NSNumber)?.intValue,
-            "Price quote missing versionNo"
+        let quoteFingerprint = try XCTUnwrap(
+            (quoteJSON["quoteFingerprint"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            "Cart quote missing quoteFingerprint"
+        )
+        let totalsObj = try XCTUnwrap(
+            quoteJSON["totals"] as? [String: Any],
+            "Cart quote missing totals"
         )
         let expectedAmountDue = try XCTUnwrap(
-            (quoteJSON["finalPrice"] as? NSNumber)?.int64Value,
-            "Price quote missing finalPrice"
+            (totalsObj["amountDueVnd"] as? NSNumber)?.int64Value,
+            "Cart quote missing totals.amountDueVnd"
         )
 
         let createOrderJSON = try webPostJSON(
             base: base,
             path: "/api/v1/me/orders",
             payload: [
-                "code": examCode,
+                "lines": cartLines,
+                "quoteFingerprint": quoteFingerprint,
                 "expectedAccountId": accountId,
-                "expectedVersionNo": versionNo,
                 "expectedAmountDue": expectedAmountDue
             ],
             session: session,

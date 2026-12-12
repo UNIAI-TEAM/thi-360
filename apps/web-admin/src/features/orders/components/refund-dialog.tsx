@@ -15,7 +15,12 @@ import {
   DialogTitle,
   FormField,
   Input,
+  QuantityStepper,
   Select,
+  Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Textarea,
   cn,
   focusRing,
@@ -31,12 +36,15 @@ import { orderErrorCode, orderFieldErrors, resolveOrderErrorMessage } from "../e
 import { formatVnd, parseDigits } from "../format";
 import { orderKeys } from "../keys";
 import {
+  useCreateLineReturnMutation,
   useCreateRefundMutation,
+  useLineReturnQuoteQuery,
   useMarkRefundFailedMutation,
   useQueryRefundMutation,
 } from "../queries";
 import type {
   AdminOrderDetailResponse,
+  AdminOrderLineView,
   PaymentDetailView,
   RefundKind,
 } from "../types";
@@ -58,21 +66,30 @@ const PREVIOUS_ERROR_CODES = new Set([
   "REFUND_PREVIOUS_DECISION_UNSETTLED",
 ]);
 
+export type RefundDialogMode = "AMOUNT" | "LINE_RETURN";
+
 export interface RefundDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   order: AdminOrderDetailResponse;
-  payment: PaymentDetailView;
+  payment?: PaymentDetailView;
+  initialMode?: RefundDialogMode;
+  initialLineId?: string;
+  initialDecisionId?: string;
 }
 
 function RefundDialogBody({
   order,
   payment,
+  initialDecisionId,
+  modeSwitcher,
   onClose,
   onBusyChange,
 }: {
   order: AdminOrderDetailResponse;
   payment: PaymentDetailView;
+  initialDecisionId?: string;
+  modeSwitcher?: React.ReactNode;
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -164,8 +181,33 @@ function RefundDialogBody({
   const pendingFocusFieldRef = useRef<Step1FieldName | null>(null);
   const prevStepRef = useRef<1 | 2>(1);
   const prevShowMarkFailedRef = useRef(false);
+  const [appliedInitialDecisionId, setAppliedInitialDecisionId] = useState<string | null>(null);
   const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const submittingRef = useRef(false);
+
+  if (initialDecisionId && summary && appliedInitialDecisionId !== initialDecisionId) {
+    setAppliedInitialDecisionId(initialDecisionId);
+    const matchedDecision = decisions.find((d) => d.id === initialDecisionId);
+    if (matchedDecision?.verifiedClaimId) {
+      setClaimId(matchedDecision.verifiedClaimId);
+      setDocumentId("");
+      setSourceInvalid(false);
+      if (matchedDecision.amountVnd != null) {
+        setAmountInput(String(matchedDecision.amountVnd));
+      }
+      const matchedFailedApi = payment.refunds.some(
+        (r) =>
+          r.kind === "API" &&
+          r.state === "FAILED" &&
+          r.decisionId === matchedDecision.id &&
+          r.verifiedGatewayDecline === true &&
+          !r.requiresReconciliation,
+      );
+      if (matchedFailedApi && !activeRefund) {
+        setSelectedKind("MANUAL");
+      }
+    }
+  }
 
   const createMutation = useCreateRefundMutation(order.code);
   const queryMutation = useQueryRefundMutation(order.code);
@@ -350,13 +392,16 @@ function RefundDialogBody({
       amountRef.current?.focus();
       return null;
     }
-    const maxAllowed = existing
-      ? Math.min(payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)
-      : Math.min(
-          payment.refundableAmountVnd,
-          summary?.availableAmountVnd ?? payment.refundableAmountVnd,
-          chosenClaim?.ceilingVnd ?? Infinity,
-        );
+    const mayMatchRecordedDocument =
+      !claimId && Boolean(documentId.trim()) && decisions.length > 0;
+    const maxAllowed =
+      existing || mayMatchRecordedDocument
+        ? Math.min(payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)
+        : Math.min(
+            payment.refundableAmountVnd,
+            summary?.availableAmountVnd ?? payment.refundableAmountVnd,
+            chosenClaim?.ceilingVnd ?? Infinity,
+          );
     if (parsedAmount > maxAllowed) {
       setAmountErrorKey("amountExceeded");
       amountRef.current?.focus();
@@ -550,6 +595,8 @@ function RefundDialogBody({
               : t("description")}
         </DialogDescription>
       </DialogHeader>
+
+      {modeSwitcher}
 
       <div className="flex flex-col gap-4">
         <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-subtle p-3 text-xs sm:grid-cols-4">
@@ -1009,20 +1056,365 @@ function RefundDialogBody({
   );
 }
 
-export function RefundDialog({ open, onOpenChange, order, payment }: RefundDialogProps) {
+function LineReturnDialogBody({
+  order,
+  lines,
+  initialLineId,
+  modeSwitcher,
+  onClose,
+  onBusyChange,
+}: {
+  order: AdminOrderDetailResponse;
+  lines: readonly AdminOrderLineView[];
+  initialLineId?: string;
+  modeSwitcher?: React.ReactNode;
+  onClose: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const t = useTranslations("orders.dialogs.lineReturn");
+  const tLines = useTranslations("orders.lines");
+  const tDialogs = useTranslations("orders.dialogs");
+  const tErrors = useTranslations("orders.errors");
+  const locale = useLocale();
+  const queryClient = useQueryClient();
+
+  const defaultLineId =
+    (initialLineId && lines.some((l) => l.id === initialLineId) ? initialLineId : lines[0]?.id) ??
+    "";
+  const [selectedLineId, setSelectedLineId] = useState(defaultLineId);
+  const [units, setUnits] = useState(1);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | undefined>(undefined);
+  const [submitError, setSubmitError] = useState<unknown>(null);
+
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const submittingRef = useRef(false);
+
+  const quoteQuery = useLineReturnQuoteQuery(
+    order.code,
+    selectedLineId,
+    units,
+    Boolean(selectedLineId),
+  );
+  const createLineReturnMutation = useCreateLineReturnMutation(order.code);
+
+  const quote = quoteQuery.data;
+  const maxUnits = quote?.maxUnits ?? 0;
+  const effectiveUnits = maxUnits > 0 ? Math.min(units, maxUnits) : 0;
+
+  const lineOptions = lines.map((line) => ({
+    value: line.id,
+    label: `${line.productName} (${line.productCode}) · ${tLines("returnedProgress", {
+      returned: line.returnedUnits,
+      total: line.quantity,
+    })}`,
+  }));
+
+  const isSubmitDisabled =
+    !selectedLineId ||
+    quoteQuery.isPending ||
+    quoteQuery.isError ||
+    !quote ||
+    quote.maxUnits === 0 ||
+    Boolean(quote.blockedBy) ||
+    createLineReturnMutation.isPending;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (submittingRef.current || isSubmitDisabled) return;
+
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      setReasonError(t("reasonRequired"));
+      reasonRef.current?.focus();
+      return;
+    }
+
+    setReasonError(undefined);
+    setSubmitError(null);
+
+    const fingerprint = `${order.code}|${selectedLineId}|${effectiveUnits}|${trimmedReason}`;
+    if (idempotencyRef.current?.fingerprint !== fingerprint) {
+      idempotencyRef.current = { fingerprint, key: crypto.randomUUID() };
+    }
+
+    submittingRef.current = true;
+    onBusyChange(true);
+    try {
+      await createLineReturnMutation.mutateAsync({
+        lineId: selectedLineId,
+        body: {
+          units: effectiveUnits,
+          reason: trimmedReason,
+        },
+        idempotencyKey: idempotencyRef.current.key,
+      });
+      notify.success(t("successToast", { code: order.code }));
+      onClose();
+    } catch (error) {
+      setSubmitError(error);
+      if (error instanceof ApiStatusError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: orderKeys.detail(order.code) });
+        void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
+        void quoteQuery.refetch();
+      }
+    } finally {
+      submittingRef.current = false;
+      onBusyChange(false);
+    }
+  };
+
+  const blockedMessage = quote?.blockedBy
+    ? resolveOrderErrorMessage({ code: quote.blockedBy }, tErrors)
+    : undefined;
+  const submitErrorMessage = submitError
+    ? resolveOrderErrorMessage(submitError, tErrors)
+    : undefined;
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("title")}</DialogTitle>
+        <DialogDescription>{t("description")}</DialogDescription>
+      </DialogHeader>
+
+      {modeSwitcher}
+
+      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
+        <FormField label={t("lineLabel")}>
+          {({ id, ...a11y }) => (
+            <Select
+              {...a11y}
+              id={id}
+              aria-label={t("lineLabel")}
+              options={lineOptions}
+              value={selectedLineId}
+              disabled={createLineReturnMutation.isPending}
+              onValueChange={(nextId) => {
+                setSelectedLineId(nextId);
+                setUnits(1);
+                setSubmitError(null);
+              }}
+            />
+          )}
+        </FormField>
+
+        <div className="rounded-lg border border-border bg-subtle p-3">
+          {quoteQuery.isPending ? (
+            <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("quoteLoading")}>
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-6 w-36" />
+            </div>
+          ) : quoteQuery.isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-danger">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{resolveOrderErrorMessage(quoteQuery.error, tErrors)}</span>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void quoteQuery.refetch()}
+              >
+                {t("quoteRetry")}
+              </Button>
+            </div>
+          ) : quote ? (
+            <div className="flex flex-col gap-2.5">
+              <p className="text-sm font-medium text-text tabular-nums">
+                {t("maxUnitsHint", { max: quote.maxUnits })}
+              </p>
+              {blockedMessage ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger-bg px-3 py-2 text-xs text-danger"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{blockedMessage}</span>
+                </div>
+              ) : null}
+              <dl className="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <dt className="text-text-secondary">{t("quoteAmountLabel")}</dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-primary-text tabular-nums">
+                    {formatVnd(quote.amountVnd, locale)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-text-secondary">{t("quoteOrdinalsLabel")}</dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-text tabular-nums">
+                    {quote.ordinals.length > 0
+                      ? quote.ordinals.map((n) => `#${n}`).join(", ")
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+              {quote.maxUnits > 0 && quote.amountVnd === 0 ? (
+                <p className="text-xs text-text-secondary">{t("quoteFreeNote")}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <FormField label={t("unitsLabel")}>
+          {({ id }) => (
+            <QuantityStepper
+              id={id}
+              value={effectiveUnits}
+              min={maxUnits > 0 ? 1 : 0}
+              max={maxUnits}
+              disabled={
+                maxUnits === 0 ||
+                createLineReturnMutation.isPending ||
+                quoteQuery.isPending ||
+                quoteQuery.isError
+              }
+              onChange={(next) => {
+                setUnits(next);
+                setSubmitError(null);
+              }}
+              label={t("unitsLabel")}
+              decrementLabel={t("unitsDecrement")}
+              incrementLabel={t("unitsIncrement")}
+            />
+          )}
+        </FormField>
+
+        <FormField label={t("reasonLabel")} required error={reasonError}>
+          {({ id, ...a11y }) => (
+            <Textarea
+              {...a11y}
+              id={id}
+              ref={reasonRef}
+              rows={3}
+              maxLength={1000}
+              value={reason}
+              disabled={createLineReturnMutation.isPending}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (reasonError) setReasonError(undefined);
+              }}
+              placeholder={t("reasonPlaceholder")}
+            />
+          )}
+        </FormField>
+
+        {submitErrorMessage ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-bg px-3 py-2.5 text-sm text-danger"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{submitErrorMessage}</span>
+          </div>
+        ) : null}
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={createLineReturnMutation.isPending}
+            onClick={onClose}
+          >
+            {tDialogs("cancel")}
+          </Button>
+          <Button
+            type="submit"
+            variant="danger"
+            loading={createLineReturnMutation.isPending}
+            disabled={isSubmitDisabled}
+          >
+            {t("submit")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
+  );
+}
+
+export function RefundDialog({
+  open,
+  onOpenChange,
+  order,
+  payment,
+  initialMode,
+  initialLineId,
+  initialDecisionId,
+}: RefundDialogProps) {
+  const tLineReturn = useTranslations("orders.dialogs.lineReturn");
   const [busy, setBusy] = useState(false);
+
+  const lines = order.lines ?? [];
+  const hasActivePaymentRefund = Boolean(
+    payment?.refunds.some((r) => r.state === "UNKNOWN" || r.state === "PROCESSING"),
+  );
+  const canLineReturn = order.state === "FULFILLED" && lines.length > 0;
+  const canAmountRefund = Boolean(payment);
+  const canSwitchMode = canAmountRefund && canLineReturn && !hasActivePaymentRefund;
+
+  const resolvedInitialMode: RefundDialogMode =
+    initialMode ?? (canAmountRefund ? "AMOUNT" : "LINE_RETURN");
+  const sessionKey = `${open}|${initialMode ?? ""}|${payment?.id ?? ""}|${initialLineId ?? ""}|${initialDecisionId ?? ""}`;
+  const [modeChoice, setModeChoice] = useState<{
+    sessionKey: string;
+    mode: RefundDialogMode;
+  } | null>(null);
+  const mode = modeChoice?.sessionKey === sessionKey ? modeChoice.mode : resolvedInitialMode;
+
+  const effectiveMode: RefundDialogMode =
+    mode === "LINE_RETURN" && canLineReturn
+      ? "LINE_RETURN"
+      : canAmountRefund
+        ? "AMOUNT"
+        : "LINE_RETURN";
+
+  const modeSwitcher = canSwitchMode ? (
+    <Tabs
+      variant="segmented"
+      value={effectiveMode}
+      onValueChange={(next) => {
+        if (!busy) setModeChoice({ sessionKey, mode: next as RefundDialogMode });
+      }}
+    >
+      <TabsList aria-label={tLineReturn("modeLabel")}>
+        <TabsTrigger value="AMOUNT" disabled={busy}>
+          {tLineReturn("modeAmount")}
+        </TabsTrigger>
+        <TabsTrigger value="LINE_RETURN" disabled={busy}>
+          {tLineReturn("modeLineReturn")}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ) : null;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent size="lg">
         {open ? (
-          <RefundDialogBody
-            key={payment.id}
-            order={order}
-            payment={payment}
-            onClose={() => onOpenChange(false)}
-            onBusyChange={setBusy}
-          />
+          effectiveMode === "LINE_RETURN" && canLineReturn ? (
+            <LineReturnDialogBody
+              key={`line-return-${order.code}-${initialLineId ?? "first"}`}
+              order={order}
+              lines={lines}
+              initialLineId={initialLineId}
+              modeSwitcher={modeSwitcher}
+              onClose={() => onOpenChange(false)}
+              onBusyChange={setBusy}
+            />
+          ) : payment ? (
+            <RefundDialogBody
+              key={`${payment.id}-${initialDecisionId ?? "none"}`}
+              order={order}
+              payment={payment}
+              initialDecisionId={initialDecisionId}
+              modeSwitcher={modeSwitcher}
+              onClose={() => onOpenChange(false)}
+              onBusyChange={setBusy}
+            />
+          ) : null
         ) : null}
       </DialogContent>
     </Dialog>

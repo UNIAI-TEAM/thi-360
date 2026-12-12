@@ -115,14 +115,19 @@ VALUES (?,?,?,?,'Trace graph',1,2)
                 entitlement,
                 viewer,
                 exam);
+        UUID orderLineId = jdbc.queryForObject(
+                "SELECT id FROM commerce.purchase_order_line WHERE order_id = ? ORDER BY position ASC LIMIT 1",
+                UUID.class,
+                order);
         jdbc.update(
                 """
-INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,order_id,order_code,exam_id,attempts,
-  exam_version_no,granted_at,granted_by) VALUES (?,?,'PURCHASE',?,?,?,2,3,now(),'SYSTEM')
+INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,order_id,order_line_id,order_code,exam_id,attempts,
+  exam_version_no,granted_at,granted_by) VALUES (?,?,'PURCHASE',?,?,?,?,2,3,now(),'SYSTEM')
 """,
                 grant,
                 entitlement,
                 order,
+                orderLineId,
                 code,
                 exam);
         jdbc.update(
@@ -160,7 +165,12 @@ VALUES (?,?,'P3','Fixture',2,60,1,1,'AWAITING_CHOICE',1,now())
                         grant,
                         Map.of("orderId", order, "sourcePaymentId", principal));
         attemptEvent = event(AuditEvent.Operation.ATTEMPT_FAULT_MARKED, attempt, id(), Map.of());
-        outbox.relayBatch(100);
+        drainOutbox();
+    }
+
+    void drainOutbox() {
+        while (outbox.relayBatch(500) > 0) {
+        }
     }
 
     @AfterEach

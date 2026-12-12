@@ -69,26 +69,41 @@ exam_version_no,granted_at,granted_by,reason) VALUES (?,?,'COMPENSATION',?,?,1,1
                 attempt,
                 compGrant.toString());
         String freeCode = "FREE-" + free;
-        CommerceTestFixtures.insertMinimalStubOrder(jdbc, free, viewer, exam, freeCode);
-        jdbc.update(
-                "UPDATE commerce.purchase_order SET payment_method='FREE',amount_due_vnd=0 WHERE"
-                    + " id=?",
-                free);
-        var freeEvent = event(AuditEvent.Operation.ORDER_PAID, free, id(), Map.of());
-        var classEvent =
-                event(AuditEvent.Operation.GRANT_CREATED, classGrant, classGrant, Map.of());
-        var compEvent = event(AuditEvent.Operation.GRANT_CREATED, compGrant, compGrant, Map.of());
-        var oldEvent = event(AuditEvent.Operation.ATTEMPT_FAULT_MARKED, legacy, id(), Map.of());
-        outbox.relayBatch(100);
-        // These pre-link fixtures have current domain rows, but no FREE payment history,
-        // CLASS_GRANT_CREATED receipt or ATTEMPT_COMPENSATED audit source.
-        var missing = json.readTree("{\"state\":\"MISSING_SOURCE\"}");
-        assertThat(chain(freeEvent, "FORWARD", "PAYMENT")).isEqualTo(missing);
-        assertThat(chain(classEvent, "REVERSE", "ORDER")).isEqualTo(missing);
-        assertThat(chain(classEvent, "REVERSE", "ASSIGNMENT")).isEqualTo(missing);
-        assertThat(chain(compEvent, "REVERSE", "COMPENSATION")).isEqualTo(missing);
-        assertThat(chain(oldEvent, "REVERSE", "GRANT"))
-                .isEqualTo(json.readTree("{\"state\":\"MISSING_SOURCE\"}"));
+        UUID freePromo = id();
+        jdbc.update("""
+                INSERT INTO commerce.promotion(id,kind,name,discount_type,discount_value,
+                    starts_at,ends_at,scope,status,created_at,updated_at)
+                VALUES (?,'AUTO','Trace Free 100%','PERCENT',100,now()-interval '2 days',now()-interval '1 day',
+                    'EXAM','STOPPED',now(),now())
+                """, freePromo);
+        jdbc.update("""
+                INSERT INTO commerce.promotion_scope_item(id,promotion_id,exam_id)
+                VALUES (?,?,?)
+                """, id(), freePromo, exam);
+        try {
+            CommerceTestFixtures.insertMinimalFreeStubOrder(jdbc, free, viewer, exam, freeCode, freePromo);
+            var freeEvent = event(AuditEvent.Operation.ORDER_PAID, free, id(), Map.of());
+            var classEvent =
+                    event(AuditEvent.Operation.GRANT_CREATED, classGrant, classGrant, Map.of());
+            var compEvent = event(AuditEvent.Operation.GRANT_CREATED, compGrant, compGrant, Map.of());
+            var oldEvent = event(AuditEvent.Operation.ATTEMPT_FAULT_MARKED, legacy, id(), Map.of());
+            drainOutbox();
+            // These pre-link fixtures have current domain rows, but no FREE payment history,
+            // CLASS_GRANT_CREATED receipt or ATTEMPT_COMPENSATED audit source.
+            var missing = json.readTree("{\"state\":\"MISSING_SOURCE\"}");
+            assertThat(chain(freeEvent, "FORWARD", "PAYMENT")).isEqualTo(missing);
+            assertThat(chain(classEvent, "REVERSE", "ORDER")).isEqualTo(missing);
+            assertThat(chain(classEvent, "REVERSE", "ASSIGNMENT")).isEqualTo(missing);
+            assertThat(chain(compEvent, "REVERSE", "COMPENSATION")).isEqualTo(missing);
+            assertThat(chain(oldEvent, "REVERSE", "GRANT"))
+                    .isEqualTo(json.readTree("{\"state\":\"MISSING_SOURCE\"}"));
+        } finally {
+            CommerceTestFixtures.deleteStubOrder(jdbc, free);
+            jdbc.update("DELETE FROM commerce.promotion WHERE id = ?", freePromo);
+        }
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM commerce.promotion WHERE id = ?", Integer.class, freePromo))
+                .isZero();
     }
 
     @Test

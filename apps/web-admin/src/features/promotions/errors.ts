@@ -57,6 +57,7 @@ export function isConflictStatus(error: unknown, expectedCode?: string): boolean
 export type PromotionErrorTranslator = (key: string, values?: Record<string, string | number>) => string;
 
 const CODE_TO_KEY: Record<string, string> = {
+  CART_INVALID: "CART_INVALID",
   INTERNAL_ERROR: "INTERNAL_ERROR",
   PRODUCT_DISCONTINUED: "PRODUCT_GONE",
   PROMOTION_ENDED: "PROMOTION_ENDED",

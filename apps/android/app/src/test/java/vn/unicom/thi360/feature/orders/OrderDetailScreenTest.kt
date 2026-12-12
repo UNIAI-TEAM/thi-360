@@ -334,4 +334,163 @@ class OrderDetailScreenTest {
             }
         }
     }
+
+    @Test
+    fun multiLineAllAiOrderDisplaysAggregatedHeaderBenefitsAndExamList() {
+        val code = "DH261212000001"
+        val harness = PaymentTestFixtures.createHarness {
+            respondApiFixture("GET", "/api/v1/me/orders/$code", 200, "orders-detail-200-multi-line.json")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = OrderDetailViewModel(
+            orderCode = code,
+            gateway = PaymentTestFixtures.createGateway(harness),
+            scope = scope,
+        )
+        try {
+            vm.load()
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    OrderDetailScreen(
+                        viewModel = vm,
+                        supportContact = SupportContact(),
+                        onBack = {},
+                        onOpenOrders = {},
+                        onOpenOrder = {},
+                        onOpenMyExams = {},
+                        onSwitchAccount = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_SNAPSHOT_CARD).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("Đơn $code").assertIsDisplayed()
+            composeRule.onNodeWithText("Đề A +2 · EXAM-A-01").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("440.000 đ").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("−40.000 đ").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("CART40K −40.000 đ").performScrollTo().assertIsDisplayed()
+            composeRule.onAllNodesWithText("360.000 đ").onFirst().performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("11 lượt").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Giải thích bằng AI: Có").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đánh giá điểm mạnh, điểm yếu: Có").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Bài thi trong đơn (3)").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đề A").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("(EXAM-A-01)").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đề B").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("(EXAM-B-02)").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("3 lượt").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đề C").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("(EXAM-C-03)").performScrollTo().assertIsDisplayed()
+            assertEquals(2, composeRule.onAllNodesWithText("4 lượt").fetchSemanticsNodes().size)
+        } finally {
+            scope.cancel()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun multiLineMixedBenefitsOrderShowsNoWithWebNoteAndDuplicateExamItems() {
+        val code = "DH261212000002"
+        val harness = PaymentTestFixtures.createHarness {
+            respondApiFixture("GET", "/api/v1/me/orders/$code", 200, "orders-detail-200-multi-line-mixed.json")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = OrderDetailViewModel(
+            orderCode = code,
+            gateway = PaymentTestFixtures.createGateway(harness),
+            scope = scope,
+        )
+        try {
+            vm.load()
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    OrderDetailScreen(
+                        viewModel = vm,
+                        supportContact = SupportContact(),
+                        onBack = {},
+                        onOpenOrders = {},
+                        onOpenOrder = {},
+                        onOpenMyExams = {},
+                        onSwitchAccount = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_SNAPSHOT_CARD).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("Đề A +2 · EXAM-A-01").performScrollTo().assertIsDisplayed()
+            composeRule.onAllNodesWithText("378.000 đ").onFirst().performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("14 lượt").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Giải thích bằng AI: Không").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đánh giá điểm mạnh, điểm yếu: Không").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web")
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithText("Bài thi trong đơn (4)").performScrollTo().assertIsDisplayed()
+            assertEquals(2, composeRule.onAllNodesWithText("Đề A").fetchSemanticsNodes().size)
+            assertEquals(2, composeRule.onAllNodesWithText("(EXAM-A-01)").fetchSemanticsNodes().size)
+            composeRule.onNodeWithText("6 lượt").performScrollTo().assertIsDisplayed()
+            assertEquals(2, composeRule.onAllNodesWithText("2 lượt").fetchSemanticsNodes().size)
+            composeRule.onNodeWithText("Đề Văn B").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("(EXAM-V-02)").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Đề C").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("(EXAM-C-03)").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("4 lượt").performScrollTo().assertIsDisplayed()
+        } finally {
+            scope.cancel()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun legacySingleLineOrderFixturesRemainBackwardCompatible() {
+        val host = ComposeSlotHost(composeRule)
+        val cases = listOf(
+            "orders-detail-200-fulfilled.json" to "Đã cấp bài thi",
+            "orders-detail-200-pending-payment.json" to "Chờ thanh toán",
+            "orders-detail-200-free-voucher.json" to "Đã cấp bài thi",
+            "orders-detail-200-paid.json" to "Đang kiểm tra",
+        )
+        for ((fixture, expectedStateLabel) in cases) {
+            val harness = PaymentTestFixtures.createHarness {
+                respondApiFixture("GET", "/api/v1/me/orders/${PaymentTestFixtures.ORDER_CODE}", 200, fixture)
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val vm = OrderDetailViewModel(
+                orderCode = PaymentTestFixtures.ORDER_CODE,
+                gateway = PaymentTestFixtures.createGateway(harness),
+                scope = scope,
+            )
+            try {
+                vm.load()
+                host.set {
+                    Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                        OrderDetailScreen(
+                            viewModel = vm,
+                            supportContact = SupportContact(),
+                            onBack = {},
+                            onOpenOrders = {},
+                            onOpenOrder = {},
+                            onOpenMyExams = {},
+                            onSwitchAccount = {},
+                        )
+                    }
+                }
+                composeRule.waitUntil(5_000) {
+                    composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_SNAPSHOT_CARD).fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onAllNodesWithText(expectedStateLabel).onFirst().assertIsDisplayed()
+                composeRule.onNodeWithText("Exam DEMO · EXAM-DEMO-04").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText("3 lượt").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText("Giải thích bằng AI: Có").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText("Bài thi trong đơn", substring = true).assertDoesNotExist()
+            } finally {
+                scope.cancel()
+                harness.close()
+            }
+        }
+    }
 }

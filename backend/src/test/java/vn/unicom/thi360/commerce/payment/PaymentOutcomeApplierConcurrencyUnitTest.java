@@ -19,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
@@ -45,19 +46,15 @@ class PaymentOutcomeApplierConcurrencyUnitTest {
         UUID o2Id = UUID.fromString("00000000-0000-7000-8000-000000000002");
         UUID o3Id = UUID.fromString("00000000-0000-7000-8000-000000000003");
 
-        PurchaseOrder o1 = PurchaseOrder.createPendingExamOrder(
+        PurchaseOrder.Totals totals = new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L);
+        PurchaseOrder o1 = PurchaseOrder.createPending(
                 o1Id, "DH261121ORD001", userId, "u", "User",
-                examId, 1, List.of(), "HSA01", "Exam", 200_000L,
-                null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 1, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o1.markReplaced(o2Id, FIXED_NOW);
 
-        // Giả lập O2 ban đầu không có người kế nhiệm khi pre-lock query chạy, nhưng khi khóa xong O2 đã trỏ sang O3.
-        PurchaseOrder o2 = PurchaseOrder.createPendingExamOrder(
+        PurchaseOrder o2 = PurchaseOrder.createPending(
                 o2Id, "DH261121ORD002", userId, "u", "User",
-                examId, 1, List.of(), "HSA01", "Exam", 200_000L,
-                null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 1, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o2.markReplaced(o3Id, FIXED_NOW);
 
         UUID p1Id = UUID.randomUUID();

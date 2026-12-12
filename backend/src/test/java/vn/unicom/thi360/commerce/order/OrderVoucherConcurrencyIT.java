@@ -42,6 +42,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * AC-38 đồng thời (20 tài khoản tranh 1 lượt voucher cuối), cộng kiểm thử race khuyến mãi tự động (R1-15):
@@ -85,6 +86,11 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 "RACE1", DiscountType.AMOUNT, 50_000L, null,
                 1, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
+        String sharedFp = OrderRequestBodies.fetchCartQuote(
+                mockMvc, mapper, fixtures.asLearner(buyers.getFirst()),
+                List.of(new vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest(product.code(), 1)),
+                lastSlotVoucher.getCode()).path("quoteFingerprint").asText();
+
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch start = new CountDownLatch(1);
         List<OrderAttemptResult> results = new ArrayList<>(threads);
@@ -92,7 +98,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
             List<Future<OrderAttemptResult>> futures = new ArrayList<>(threads);
             for (CommerceTestFixtures.LearnerAccount buyer : buyers) {
                 futures.add(pool.submit(() -> submitOrder(
-                        buyer, product.code(), lastSlotVoucher.getCode(), 150_000L, ready, start)));
+                        buyer, product.code(), lastSlotVoucher.getCode(), sharedFp, 150_000L, ready, start)));
             }
             assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
             start.countDown();
@@ -131,14 +137,23 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 1, PromotionScope.ALL);
 
+        String fp1 = OrderRequestBodies.fetchCartQuote(
+                mockMvc, mapper, fixtures.asLearner(buyer1),
+                List.of(new vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest(product1.code(), 1)), null)
+                .path("quoteFingerprint").asText();
+        String fp2 = OrderRequestBodies.fetchCartQuote(
+                mockMvc, mapper, fixtures.asLearner(buyer2),
+                List.of(new vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest(product2.code(), 1)), null)
+                .path("quoteFingerprint").asText();
+
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         List<OrderAttemptResult> results = new ArrayList<>(2);
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<OrderAttemptResult> f1 = pool.submit(() ->
-                    submitOrder(buyer1, product1.code(), null, 150_000L, ready, start));
+                    submitOrder(buyer1, product1.code(), null, fp1, 150_000L, ready, start));
             Future<OrderAttemptResult> f2 = pool.submit(() ->
-                    submitOrder(buyer2, product2.code(), null, 150_000L, ready, start));
+                    submitOrder(buyer2, product2.code(), null, fp2, 150_000L, ready, start));
             assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             results.add(f1.get(30, TimeUnit.SECONDS));
@@ -165,6 +180,9 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 1, PromotionScope.ALL);
 
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L));
+
         TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         AtomicBoolean exhaustedOnce = new AtomicBoolean(false);
@@ -175,20 +193,16 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                         "UPDATE commerce.promotion SET used_count = 1 WHERE id = ?", autoPromo.getId()));
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "toctou-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(body))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
-                .andExpect(jsonPath("$.quote.finalPrice").value(200_000L));
+                .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(200_000L));
 
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
@@ -208,6 +222,9 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 10, PromotionScope.ALL);
 
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 0L));
+
         TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         CountDownLatch quoteCalculated = new CountDownLatch(1);
@@ -221,7 +238,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> adminFuture = pool.submit(() -> {
@@ -242,14 +259,10 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                             .with(fixtures.asLearner(buyer))
                             .header("Idempotency-Key", "race-free-" + UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsString(Map.of(
-                                    "code", product.code(),
-                                    "expectedAccountId", buyer.id(),
-                                    "expectedVersionNo", 1,
-                                    "expectedAmountDue", 0L))))
+                            .content(body))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
-                    .andExpect(jsonPath("$.quote.finalPrice").value(150_000L));
+                    .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(150_000L));
 
             adminFuture.get(15, TimeUnit.SECONDS);
         }
@@ -271,15 +284,13 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 10, PromotionScope.ALL);
 
+        String initBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L));
         String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "reuse-init-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(initBody))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         UUID existingOrderId = UUID.fromString(mapper.readTree(firstRaw).path("order").path("id").asText());
@@ -297,7 +308,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> adminFuture = pool.submit(() -> {
@@ -318,14 +329,10 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                             .with(fixtures.asLearner(buyer))
                             .header("Idempotency-Key", "reuse-race-" + UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsString(Map.of(
-                                    "code", product.code(),
-                                    "expectedAccountId", buyer.id(),
-                                    "expectedVersionNo", 1,
-                                    "expectedAmountDue", 150_000L))))
+                            .content(initBody))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
-                    .andExpect(jsonPath("$.quote.finalPrice").value(180_000L));
+                    .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(180_000L));
 
             adminFuture.get(15, TimeUnit.SECONDS);
         }
@@ -339,18 +346,12 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
             CommerceTestFixtures.LearnerAccount buyer,
             String productCode,
             String voucherCode,
+            String quoteFingerprint,
             long expectedAmountDue,
             CountDownLatch ready,
             CountDownLatch start) throws Exception {
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
-        payload.put("code", productCode);
-        if (voucherCode != null) {
-            payload.put("voucherCode", voucherCode);
-        }
-        payload.put("expectedAccountId", buyer.id());
-        payload.put("expectedVersionNo", 1);
-        payload.put("expectedAmountDue", expectedAmountDue);
-        String body = mapper.writeValueAsString(payload);
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                productCode, voucherCode, quoteFingerprint, expectedAmountDue, buyer.id()));
         ready.countDown();
         assertThat(start.await(15, TimeUnit.SECONDS)).isTrue();
         MockHttpServletResponse response = mockMvc.perform(post("/api/v1/me/orders")
@@ -360,7 +361,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                         .content(body))
                 .andReturn().getResponse();
         JsonNode root = mapper.readTree(response.getContentAsString());
-        Long quoteFinalPrice = root.has("quote") ? root.path("quote").path("finalPrice").asLong() : null;
+        Long quoteFinalPrice = root.has("quote") ? root.path("quote").path("totals").path("amountDueVnd").asLong() : null;
         return new OrderAttemptResult(response.getStatus(), root.path("code").asText(null), quoteFinalPrice);
     }
 

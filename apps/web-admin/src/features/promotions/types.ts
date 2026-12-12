@@ -11,7 +11,10 @@ export type PromotionAudienceClassView = components["schemas"]["PromotionAudienc
 export type PromotionAudienceUserView = components["schemas"]["PromotionAudienceUserView"];
 export type PromotionScopeItemView = components["schemas"]["PromotionScopeItemView"];
 export type CapWarning = components["schemas"]["CapWarning"];
-export type PriceQuote = components["schemas"]["PriceQuote"];
+export type CartQuote = components["schemas"]["CartQuote"];
+export type CartQuoteLine = components["schemas"]["CartQuoteLine"];
+export type CartQuoteVoucher = components["schemas"]["CartQuoteVoucher"];
+export type PromotionCartPreviewLine = components["schemas"]["PromotionCartPreviewLine"];
 export type ProductGoneResponse = components["schemas"]["ProductGoneResponse"];
 export type PageResponsePromotionSummary = components["schemas"]["PageResponsePromotionSummary"];
 
@@ -50,6 +53,12 @@ export interface ExamKindOption {
 }
 
 export interface ExamPickerOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface BundlePickerOption {
   id: string;
   code: string;
   name: string;

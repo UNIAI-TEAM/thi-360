@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Badge,
   Button,
   CardList,
   CardListItem,
@@ -39,6 +40,7 @@ import {
   MY_ORDER_DETAIL_QUERY_KEY,
   type OrderCancelAction,
   type OrderDetailLoader,
+  type OrderLineView,
   type OrderPayAction,
   payMyOrder,
 } from "./api";
@@ -50,7 +52,9 @@ import {
   mapOrderActionError,
   mapVnpayResponseCode,
   ORDER_STATE_TONE,
+  orderDisplayTitle,
   type OrderErrorKey,
+  orderErrorTranslationKey,
   parseHistoryReason,
   PAYMENT_STATE_TONE,
   readBenefitsSnapshot,
@@ -94,6 +98,7 @@ export function OrderDetailView({
   navigate?: (url: string) => void;
 }) {
   const t = useTranslations("orders");
+  const cartT = useTranslations("cart");
   const common = useTranslations("common");
   const storefront = useTranslations("storefront");
   const support = useTranslations("landing.support");
@@ -157,6 +162,22 @@ export function OrderDetailView({
     orderQuery.error instanceof ApiStatusError &&
     (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND");
 
+  const lineCount = order ? (order.lines?.length ?? 1) : 1;
+  const isMultiLine = lineCount > 1;
+  const orderLines = order?.lines ?? [];
+  const showLinesSection = Boolean(
+    isStudent &&
+      order &&
+      orderLines.length > 0 &&
+      (orderLines.length > 1 ||
+        orderLines.some((line) => line.quantity > 1 || line.returnedUnits > 0)),
+  );
+  const [linesContainerRef, linesCardMode] = useCardMode<HTMLDivElement>(
+    showLinesSection,
+    PAYMENTS_CARD_BREAKPOINT,
+  );
+  const [linesScrollerRef, linesOverflow] = useInlineOverflow(showLinesSection && !linesCardMode);
+
   const hasPayments = Boolean(isStudent && order && order.payments.length > 0);
   const [paymentsContainerRef, paymentsCardMode] = useCardMode<HTMLDivElement>(
     hasPayments,
@@ -217,7 +238,7 @@ export function OrderDetailView({
         cancelKeyRef.current = null;
       }
       const errKey = mapOrderActionError(error);
-      setCancelError(t(`errors.${errKey}`));
+      setCancelError(t(orderErrorTranslationKey(errKey)));
       setActionError(errKey);
       void orderQuery.refetch();
     } finally {
@@ -249,15 +270,54 @@ export function OrderDetailView({
     return t(`detail.history.reasons.${parsed.key}`, { ref: parsed.ref || "—" });
   }
 
+  function formatLineAmount(amount: number): string {
+    return amount === 0 ? cartT("free") : storefront("price", { amount });
+  }
+
+  function renderLineUnitGroups(line: OrderLineView) {
+    if (line.unitGroups.length === 0) return <span>—</span>;
+    return (
+      <div className="flex flex-col gap-0.5 tabular-nums">
+        {line.unitGroups.map((group, idx) => {
+          const priceAfterPromo = Math.max(0, group.listPriceVnd - group.promotionDiscountVnd);
+          return (
+            <span
+              key={`${line.id}-g-${idx}-${group.listPriceVnd}-${group.promotionDiscountVnd}`}
+              className="inline-flex flex-wrap items-baseline gap-1.5"
+            >
+              <span className="font-medium text-text">
+                {cartT("unitGroup", {
+                  count: group.count,
+                  price: formatLineAmount(priceAfterPromo),
+                })}
+              </span>
+              {group.promotionDiscountVnd > 0 && (
+                <s className="text-caption text-text-muted">
+                  {storefront("price", { amount: group.listPriceVnd })}
+                </s>
+              )}
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
+
   function renderActionErrorCta(error: OrderErrorKey, productCode: string) {
     if (error === "ORDER_EXPIRED" || error === "PAYMENT_ATTEMPTS_EXCEEDED") {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
-          <Link href={`/checkout/${encodeURIComponent(productCode)}`}>{t("actions.createNew")}</Link>
+          <Link href={isMultiLine ? "/cart" : `/checkout/${encodeURIComponent(productCode)}`}>
+            {t("actions.createNew")}
+          </Link>
         </Button>
       );
     }
-    if (error === "PRODUCT_DISCONTINUED" || error === "PRODUCT_NOT_FOUND") {
+    if (
+      error === "PRODUCT_DISCONTINUED" ||
+      error === "PRODUCT_NOT_FOUND" ||
+      error === "PRODUCT_UNAVAILABLE"
+    ) {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
           <ListReturnLink listPath="/exams">{t("actions.toCatalog")}</ListReturnLink>
@@ -390,7 +450,7 @@ export function OrderDetailView({
                         : t("amount.free")
                       : t("amount.vnpay")}
                   </span>
-                  {order.productType === "BUNDLE" && (
+                  {!isMultiLine && order.productType === "BUNDLE" && (
                     <span className="inline-flex h-6 items-center rounded-full bg-info-bg px-2.5 text-caption font-semibold text-info">
                       {t("bundleBadge")}
                     </span>
@@ -482,7 +542,7 @@ export function OrderDetailView({
               >
                 <div className="flex min-w-0 flex-1 basis-72 items-start gap-2.5">
                   <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-                  <span className="text-body">{t(`errors.${actionError}`)}</span>
+                  <span className="text-body">{t(orderErrorTranslationKey(actionError))}</span>
                 </div>
                 {renderActionErrorCta(actionError, order.productCode)}
               </div>
@@ -530,6 +590,7 @@ export function OrderDetailView({
             {(() => {
               const benefits = readBenefitsSnapshot(order.benefits);
               const versionNo = order.bundleVersionNo ?? order.examVersionNo;
+              const displayProductTitle = orderDisplayTitle(order, t);
 
               return (
                 <section
@@ -550,14 +611,21 @@ export function OrderDetailView({
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-caption text-text-muted">{t("detail.fields.product")}</dt>
                       <dd className="font-semibold text-text">
-                        <span data-exam-content>{order.productName}</span>{" "}
-                        <span className="font-normal text-text-muted">· {order.productCode}</span>
+                        <span data-exam-content>{displayProductTitle}</span>
+                        {!isMultiLine && (
+                          <>
+                            {" "}
+                            <span className="font-normal text-text-muted">· {order.productCode}</span>
+                          </>
+                        )}
                       </dd>
                     </div>
-                    <div className="flex flex-col gap-0.5">
-                      <dt className="text-caption text-text-muted">{t("detail.fields.version")}</dt>
-                      <dd className="font-medium text-text">{versionNo ? `v${versionNo}` : "—"}</dd>
-                    </div>
+                    {!isMultiLine && (
+                      <div className="flex flex-col gap-0.5">
+                        <dt className="text-caption text-text-muted">{t("detail.fields.version")}</dt>
+                        <dd className="font-medium text-text">{versionNo ? `v${versionNo}` : "—"}</dd>
+                      </div>
+                    )}
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-caption text-text-muted">{t("detail.fields.listPrice")}</dt>
                       <dd className="font-medium text-text">{storefront("price", { amount: order.listPriceVnd })}</dd>
@@ -628,7 +696,9 @@ export function OrderDetailView({
                     <BenefitList benefits={benefits} />
                   </div>
 
-                  {order.items.length > 0 && (order.productType === "BUNDLE" || order.items.length > 1) && (
+                  {!showLinesSection &&
+                    order.items.length > 0 &&
+                    (order.productType === "BUNDLE" || order.items.length > 1) && (
                     <div className="border-t border-border pt-4">
                       <h3 className="mb-2 text-label font-semibold text-text">
                         {t("detail.itemsTitle", { count: order.items.length })}
@@ -656,6 +726,244 @@ export function OrderDetailView({
                 </section>
               );
             })()}
+
+            {showLinesSection && (
+              <section
+                aria-labelledby="order-lines-title"
+                className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6"
+              >
+                <h2 id="order-lines-title" className="text-h3 font-bold text-text tabular-nums">
+                  {t("lines.sectionTitle", { count: orderLines.length })}
+                </h2>
+                <div ref={linesContainerRef} className="min-w-0">
+                  {linesCardMode ? (
+                    <CardList
+                      aria-label={t("lines.tableLabel")}
+                      className="rounded-lg border border-border bg-surface"
+                    >
+                      {orderLines.map((line) => {
+                        const promoTotal = line.unitGroups.reduce(
+                          (sum, g) => sum + g.count * g.promotionDiscountVnd,
+                          0,
+                        );
+                        const voucherTotal = line.unitGroups.reduce(
+                          (sum, g) => sum + g.count * g.voucherDiscountVnd,
+                          0,
+                        );
+                        return (
+                          <CardListItem key={line.id}>
+                            <div className="min-w-0 flex-1">
+                              <ListCard
+                                title={<span data-exam-content>{line.productName}</span>}
+                                caption={
+                                  <span className="tabular-nums">
+                                    {line.productCode} · v{line.versionNo} ·{" "}
+                                    {t("lines.attemptsPerUnit", { count: line.attemptsPerUnit })}
+                                  </span>
+                                }
+                                tags={
+                                  <>
+                                    <ListCardTag>{cartT(`productTypes.${line.productType}`)}</ListCardTag>
+                                    <ListCardTag>×{line.quantity}</ListCardTag>
+                                    {line.returnedUnits > 0 && (
+                                      <ListCardTag>
+                                        {t("lines.returnedValue", {
+                                          returned: line.returnedUnits,
+                                          total: line.quantity,
+                                        })}
+                                      </ListCardTag>
+                                    )}
+                                  </>
+                                }
+                                meta={[
+                                  ...(promoTotal > 0
+                                    ? [
+                                        {
+                                          label: t("lines.columns.promotion"),
+                                          value: `−${storefront("price", { amount: promoTotal })}`,
+                                        },
+                                      ]
+                                    : []),
+                                  ...(voucherTotal > 0
+                                    ? [
+                                        {
+                                          label: t("lines.columns.voucher"),
+                                          value: `−${storefront("price", { amount: voucherTotal })}`,
+                                        },
+                                      ]
+                                    : []),
+                                  {
+                                    label: t("lines.columns.lineTotal"),
+                                    value: formatLineAmount(line.lineTotalVnd),
+                                  },
+                                ]}
+                              >
+                                <div className="text-caption text-text-secondary">
+                                  {renderLineUnitGroups(line)}
+                                </div>
+                                {line.productType === "BUNDLE" &&
+                                  line.items &&
+                                  line.items.length > 0 && (
+                                    <ul className="mt-1 flex flex-col gap-1 border-t border-border pt-2 text-caption text-text-secondary">
+                                      {line.items.map((item) => (
+                                        <li
+                                          key={item.id}
+                                          className="flex flex-wrap items-center justify-between gap-2"
+                                        >
+                                          <span data-exam-content className="text-text">
+                                            {item.examName}
+                                          </span>
+                                          <span className="tabular-nums">
+                                            {t("detail.attemptsValue", { count: item.attemptsGranted })}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                              </ListCard>
+                            </div>
+                          </CardListItem>
+                        );
+                      })}
+                    </CardList>
+                  ) : (
+                    <div
+                      ref={linesScrollerRef}
+                      role={linesOverflow ? "region" : undefined}
+                      aria-label={linesOverflow ? t("lines.tableLabel") : undefined}
+                      tabIndex={linesOverflow ? 0 : undefined}
+                      className={cn("overflow-x-auto rounded-lg border border-border", focusRingInset)}
+                    >
+                      <table
+                        aria-label={t("lines.tableLabel")}
+                        className="w-full border-collapse text-left tabular-nums"
+                      >
+                        <thead>
+                          <tr className="border-b border-border bg-table-head text-caption font-semibold text-text-muted">
+                            <th scope="col" className="min-w-52 px-3.5 py-2.5">
+                              {t("lines.columns.product")}
+                            </th>
+                            <th scope="col" className="px-3.5 py-2.5 text-right">
+                              {t("lines.columns.quantity")}
+                            </th>
+                            <th scope="col" className="min-w-36 px-3.5 py-2.5">
+                              {t("lines.columns.unitGroups")}
+                            </th>
+                            <th scope="col" className="px-3.5 py-2.5 text-right">
+                              {t("lines.columns.promotion")}
+                            </th>
+                            <th scope="col" className="px-3.5 py-2.5 text-right">
+                              {t("lines.columns.voucher")}
+                            </th>
+                            <th scope="col" className="px-3.5 py-2.5 text-right">
+                              {t("lines.columns.lineTotal")}
+                            </th>
+                            <th scope="col" className="px-3.5 py-2.5 text-right">
+                              {t("lines.columns.returned")}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {orderLines.map((line) => {
+                            const promoTotal = line.unitGroups.reduce(
+                              (sum, g) => sum + g.count * g.promotionDiscountVnd,
+                              0,
+                            );
+                            const voucherTotal = line.unitGroups.reduce(
+                              (sum, g) => sum + g.count * g.voucherDiscountVnd,
+                              0,
+                            );
+                            return (
+                              <tr key={line.id}>
+                                <td className="min-w-52 px-3.5 py-3 align-top">
+                                  <div className="flex flex-col gap-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Badge>{cartT(`productTypes.${line.productType}`)}</Badge>
+                                      <span data-exam-content className="font-semibold text-text">
+                                        {line.productName}
+                                      </span>
+                                    </div>
+                                    <span className="text-caption text-text-muted">
+                                      {line.productCode} · v{line.versionNo} ·{" "}
+                                      {t("lines.attemptsPerUnit", { count: line.attemptsPerUnit })}
+                                    </span>
+                                    {line.productType === "BUNDLE" &&
+                                      line.items &&
+                                      line.items.length > 0 && (
+                                        <details className="mt-1 text-caption text-text-secondary">
+                                          <summary className="cursor-pointer font-medium text-primary-text">
+                                            {t("lines.bundleItemsLabel", { count: line.items.length })}
+                                          </summary>
+                                          <ul className="mt-1.5 flex flex-col gap-1 pl-3">
+                                            {line.items.map((item) => (
+                                              <li
+                                                key={item.id}
+                                                className="flex flex-wrap items-center justify-between gap-2"
+                                              >
+                                                <span data-exam-content className="text-text">
+                                                  {item.examName} ({item.examCode})
+                                                </span>
+                                                <span>
+                                                  {t("detail.attemptsValue", {
+                                                    count: item.attemptsGranted,
+                                                  })}
+                                                </span>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        </details>
+                                      )}
+                                  </div>
+                                </td>
+                                <td className="px-3.5 py-3 text-right align-top font-semibold whitespace-nowrap">
+                                  {line.quantity}
+                                </td>
+                                <td className="min-w-36 px-3.5 py-3 align-top text-caption text-text-secondary">
+                                  {renderLineUnitGroups(line)}
+                                </td>
+                                <td className="px-3.5 py-3 text-right align-top whitespace-nowrap">
+                                  {promoTotal > 0 ? (
+                                    <span className="font-medium text-success">
+                                      −{storefront("price", { amount: promoTotal })}
+                                    </span>
+                                  ) : (
+                                    <span className="text-text-muted">—</span>
+                                  )}
+                                </td>
+                                <td className="px-3.5 py-3 text-right align-top whitespace-nowrap">
+                                  {voucherTotal > 0 ? (
+                                    <span className="font-medium text-primary-text">
+                                      −{storefront("price", { amount: voucherTotal })}
+                                    </span>
+                                  ) : (
+                                    <span className="text-text-muted">—</span>
+                                  )}
+                                </td>
+                                <td className="px-3.5 py-3 text-right align-top font-semibold whitespace-nowrap text-text">
+                                  {formatLineAmount(line.lineTotalVnd)}
+                                </td>
+                                <td className="px-3.5 py-3 text-right align-top whitespace-nowrap text-caption">
+                                  {line.returnedUnits > 0 ? (
+                                    <span className="font-medium text-warning">
+                                      {t("lines.returnedValue", {
+                                        returned: line.returnedUnits,
+                                        total: line.quantity,
+                                      })}
+                                    </span>
+                                  ) : (
+                                    <span className="text-text-muted">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
             <section
               aria-labelledby="order-payments-title"

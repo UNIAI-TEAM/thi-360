@@ -172,7 +172,7 @@ describe("ProductCard", () => {
     expect(within(article).getByRole("link", { name: BUNDLE_CARD.name })).toHaveAttribute("data-exam-content");
     expect(within(article).getByRole("link", { name: "Mua bộ đề" })).toHaveAttribute(
       "href",
-      "/checkout/BO-SP2E-001?v=1&p=349000",
+      "/checkout/BO-SP2E-001",
     );
     expect(within(article).getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", "/exams/BO-SP2E-001");
   });

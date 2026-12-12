@@ -168,9 +168,7 @@ public class OrderExpiryService {
                 "ORDER_EXPIRED",
                 now));
 
-        if (order.promotionId() != null || order.voucherId() != null) {
-            promotionRedemptionService.releaseByOrder(orderId);
-        }
+        promotionRedemptionService.releaseByOrder(orderId);
 
         auditRecorder.record(AuditEvent.builder("commerce", "ORDER_EXPIRED")
                 .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)

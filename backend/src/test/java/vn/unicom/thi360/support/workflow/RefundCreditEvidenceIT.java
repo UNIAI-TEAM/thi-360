@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,18 +70,8 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
 
     @AfterEach
     void cleanupRefundCreditFixture() {
-        for (Source s : createdRefunds) {
-            jdbc.update("DELETE FROM commerce.refund_credit_verification WHERE refund_id = ?", s.refund());
-            jdbc.update("DELETE FROM commerce.verified_manual_settlement WHERE decision_id = ?", s.decision());
-            jdbc.update("DELETE FROM commerce.refund WHERE id = ?", s.refund());
-            jdbc.update("DELETE FROM commerce.refund_decision_ticket WHERE decision_id = ?", s.decision());
-            jdbc.update("DELETE FROM commerce.refund_decision WHERE payment_id = ?", s.payment());
-            jdbc.update("DELETE FROM commerce.verified_refund_claim WHERE payment_id = ?", s.payment());
-            jdbc.update("DELETE FROM commerce.refund_source_finding WHERE payment_id = ?", s.payment());
-            jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id = ?", s.payment());
-            jdbc.update("DELETE FROM commerce.payment WHERE id = ?", s.payment());
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", s.order());
-        }
+        CommerceTestFixtures.deleteStubOrders(
+                jdbc, createdRefunds.stream().map(Source::order).toList());
         createdRefunds.clear();
         for (UUID delegationId : createdDelegations) {
             jdbc.update("DELETE FROM identity.ops_delegation WHERE id = ?", delegationId);
@@ -92,6 +83,16 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
         var s =
                 new Source(
                         UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        boolean hasHeaderProductCols =
+                Boolean.TRUE.equals(
+                        jdbc.queryForObject(
+                                """
+SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='commerce' AND table_name='purchase_order' AND column_name='product_type'
+)
+""",
+                                Boolean.class));
         boolean hasResultView =
                 Boolean.TRUE.equals(
                         jdbc.queryForObject(
@@ -102,26 +103,79 @@ SELECT EXISTS (
 )
 """,
                                 Boolean.class));
-        jdbc.update(
-                hasResultView
-                        ? """
+        boolean hasLines =
+                Boolean.TRUE.equals(
+                        jdbc.queryForObject(
+                                """
+SELECT EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema='commerce' AND table_name='purchase_order_line'
+)
+""",
+                                Boolean.class));
+        UUID examId = UUID.randomUUID();
+        Runnable insertOrderAndLines = () -> {
+            if (!hasHeaderProductCols) {
+                jdbc.update(
+                        """
+INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
+    discount_applied,amount_due_vnd,payment_method,state,created_at,updated_at)
+VALUES(?,?,?,'fixture','Fixture','NONE',50000,'VNPAY','PAID',now(),now())
+""",
+                        s.order(),
+                        s.order().toString(),
+                        actor);
+            } else {
+                jdbc.update(
+                        hasResultView
+                                ? """
 INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
     exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,
     amount_due_vnd,attempts_granted,result_view,payment_method,state,created_at,updated_at)
 VALUES(?,?,?,'fixture','Fixture',?,1,'fixture','Fixture',50000,'NONE',50000,1,
     'FULL_SOLUTION','VNPAY','PAID',now(),now())
 """
-                        : """
+                                : """
 INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
     exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,
     amount_due_vnd,attempts_granted,payment_method,state,created_at,updated_at)
 VALUES(?,?,?,'fixture','Fixture',?,1,'fixture','Fixture',50000,'NONE',50000,1,
     'VNPAY','PAID',now(),now())
 """,
-                s.order(),
-                s.order().toString(),
-                actor,
-                UUID.randomUUID());
+                        s.order(),
+                        s.order().toString(),
+                        actor,
+                        examId);
+            }
+            if (hasLines) {
+                UUID lineId = UUID.randomUUID();
+                jdbc.update(
+                        """
+INSERT INTO commerce.purchase_order_line(id,order_id,position,product_type,exam_id,exam_version_no,
+    product_code,product_name,option_codes,benefits,quantity,attempts_per_unit,created_at)
+VALUES(?,?,1,'EXAM',?,1,'fixture','Fixture','{}'::text[],'{}'::jsonb,1,1,now())
+""",
+                        lineId,
+                        s.order(),
+                        examId);
+                jdbc.update(
+                        """
+INSERT INTO commerce.purchase_order_unit(id,line_id,order_id,ordinal,list_price_vnd,
+    promotion_discount_vnd,voucher_discount_vnd,amount_due_vnd)
+VALUES(?,?,?,1,50000,0,0,50000)
+""",
+                        UUID.randomUUID(),
+                        lineId,
+                        s.order());
+            }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            insertOrderAndLines.run();
+        } else {
+            new org.springframework.transaction.support.TransactionTemplate(
+                            new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()))
+                    .executeWithoutResult(status -> insertOrderAndLines.run());
+        }
         jdbc.update(
                 """
 INSERT INTO commerce.payment(id,order_id,attempt_seq,txn_ref,vnp_create_date,vnp_expire_date,
