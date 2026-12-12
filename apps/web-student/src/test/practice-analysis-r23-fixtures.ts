@@ -2,7 +2,7 @@ import type {
   PracticeAnalysisMissingStrand,
   PracticeAnalysisResponse,
   PracticeAnalysisSubjectRow,
-} from "./api";
+} from "@/features/practice-analysis/api";
 
 export const R23_SUBJ_TOAN = "00000000-0000-7000-8200-000000000201";
 export const R23_SUBJ_VAN = "00000000-0000-7000-8200-000000000202";
