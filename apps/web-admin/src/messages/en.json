@@ -2612,7 +2612,6 @@
       "colUnitGroups": "Unit prices",
       "colVoucher": "Voucher share",
       "collapseBundleExams": "Hide exams ({count})",
-      "empty": "No order lines recorded for this order.",
       "expandBundleExams": "View exams ({count})",
       "free": "Free",
       "lineCountBadge": "{count, plural, one {# product} other {# products}}",

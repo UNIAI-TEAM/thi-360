@@ -240,7 +240,7 @@ export function OrderDetailView({ code }: { code: string }) {
     () => order?.lines ?? [],
     [order],
   );
-  const isSingleBundleOrder = order?.productType === "BUNDLE" && orderLines.length <= 1;
+  const isSingleBundleOrder = order?.productType === "BUNDLE" && orderLines.length === 1;
 
   const sortedBundleItems = useMemo<OrderItemView[]>(
     () =>
@@ -1106,22 +1106,6 @@ export function OrderDetailView({ code }: { code: string }) {
               <dd className="text-caption text-text-secondary">{order.buyer.username}</dd>
             </div>
 
-            {orderLines.length === 0 ? (
-              <div>
-                <dt className="text-xs text-text-secondary">{t("detail.snapshot.product")}</dt>
-                <dd className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium text-text">
-                  <span data-exam-content>{order.productName}</span>
-                  {order.productType === "BUNDLE" ? <Badge>{t("bundle.badge")}</Badge> : null}
-                </dd>
-                <dd className="text-caption text-text-secondary tabular-nums">
-                  <span className="tabular-nums">{order.productCode}</span>
-                  {order.productType === "BUNDLE" && order.bundleVersionNo != null
-                    ? ` · v${order.bundleVersionNo}`
-                    : ""}
-                </dd>
-              </div>
-            ) : null}
-
             <div>
               <dt className="text-xs text-text-secondary">{t("detail.snapshot.attemptsGranted")}</dt>
               <dd className="mt-1 text-sm font-semibold text-text tabular-nums">
@@ -1203,22 +1187,18 @@ export function OrderDetailView({ code }: { code: string }) {
         </div>
       </Card>
 
-      {/* Block 1A: Order Lines (always rendered) */}
       <Card padding="none" className="overflow-hidden">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-text">{tLines("title")}</h2>
         </div>
-        {orderLines.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-text-secondary">{tLines("empty")}</p>
-        ) : (
-          <Table
-            aria-label={tLines("tableLabel")}
-            columns={orderLineColumns}
-            data={[...orderLines]}
-            getRowId={(line) => line.id}
-            className="[&_:is(th,td)]:px-3 [&_:is(th,td):first-child]:ps-5 [&_:is(th,td):last-child]:pe-5"
-            empty={<p className="px-5 py-4 text-sm text-text-secondary">{tLines("empty")}</p>}
-            cards={{
+        <Table
+          aria-label={tLines("tableLabel")}
+          columns={orderLineColumns}
+          data={[...orderLines]}
+          getRowId={(line) => line.id}
+          className="[&_:is(th,td)]:px-3 [&_:is(th,td):first-child]:ps-5 [&_:is(th,td):last-child]:pe-5"
+          empty={null}
+          cards={{
               render: (line) => {
                 const isBundleLine = line.productType === "BUNDLE";
                 const hasBundleItems = isBundleLine && line.items.length > 0;
@@ -1311,7 +1291,6 @@ export function OrderDetailView({ code }: { code: string }) {
               },
             }}
           />
-        )}
       </Card>
 
       {/* Block 1B: Bundle Items */}

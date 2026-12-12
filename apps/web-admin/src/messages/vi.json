@@ -2612,7 +2612,6 @@
       "colUnitGroups": "Đơn giá theo nhóm",
       "colVoucher": "Phần mã",
       "collapseBundleExams": "Ẩn danh sách đề ({count})",
-      "empty": "Đơn hàng chưa có dòng sản phẩm nào.",
       "expandBundleExams": "Xem danh sách đề ({count})",
       "free": "Miễn phí",
       "lineCountBadge": "{count, plural, other {# sản phẩm}}",

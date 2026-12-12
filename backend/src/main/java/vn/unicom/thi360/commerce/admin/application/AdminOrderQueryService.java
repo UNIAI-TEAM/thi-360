@@ -175,27 +175,22 @@ public class AdminOrderQueryService {
                 List<OrderAttentionType> attentionTypes = OrderStatusDeriver.deriveAttentionTypes(
                         row.orderState(), row.needsReview(), payments, refunds, unknownThreshold24h);
                 OrderLineSummaryRow lineSummary = lineSummariesByOrder.get(row.orderId());
-                int lineCount = lineSummary != null ? lineSummary.lineCount() : 1;
-                ProductType productType = lineSummary != null ? lineSummary.firstProductType() : ProductType.EXAM;
-                UUID examId = lineSummary != null ? lineSummary.firstExamId() : null;
-                UUID bundleId = lineSummary != null ? lineSummary.firstBundleId() : null;
-                String productCode = lineSummary != null ? lineSummary.firstProductCode() : "";
-                String productName = lineSummary != null
-                        ? formatMultiLineProductName(lineSummary.firstProductName(), lineCount)
-                        : "";
-                long listPriceVnd = lineSummary != null ? lineSummary.totalListPriceVnd() : row.amountDueVnd();
+                if (lineSummary == null) {
+                    throw new IllegalStateException("Order " + row.code() + " has no order lines");
+                }
+                int lineCount = lineSummary.lineCount();
                 summaries.add(new AdminOrderSummary(
                         row.orderId(),
                         row.code(),
                         row.buyerUserId(),
                         row.buyerUsername(),
                         row.buyerFullName(),
-                        productType,
-                        examId,
-                        bundleId,
-                        productCode,
-                        productName,
-                        listPriceVnd,
+                        lineSummary.firstProductType(),
+                        lineSummary.firstExamId(),
+                        lineSummary.firstBundleId(),
+                        lineSummary.firstProductCode(),
+                        formatMultiLineProductName(lineSummary.firstProductName(), lineCount),
+                        lineSummary.totalListPriceVnd(),
                         row.amountDueVnd(),
                         row.paymentMethod(),
                         row.orderState(),
@@ -234,6 +229,9 @@ public class AdminOrderQueryService {
 
             List<PurchaseOrderLine> orderLines =
                     purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
+            if (orderLines.isEmpty()) {
+                throw new IllegalStateException("Order " + order.getCode() + " has no order lines");
+            }
             List<PurchaseOrderItem> items =
                     purchaseOrderItemRepository.findByOrderIdOrderByPositionAsc(order.getId());
             Map<UUID, List<AdminOrderUnitView>> unitsByLine =
@@ -380,7 +378,7 @@ public class AdminOrderQueryService {
 
             List<AuditEventItem> auditEvents = auditForViewer(order, refunds, allLineReturns);
 
-            OrderDetailHeader header = deriveOrderDetailHeader(order, orderLines, lineViews);
+            OrderDetailHeader header = deriveOrderDetailHeader(order.getCode(), orderLines, lineViews);
 
             return new AdminOrderDetailResponse(
                     order.getId(),
@@ -603,24 +601,11 @@ public class AdminOrderQueryService {
     }
 
     private static OrderDetailHeader deriveOrderDetailHeader(
-            PurchaseOrder order,
+            String orderCode,
             List<PurchaseOrderLine> orderLines,
             List<AdminOrderLineView> lineViews) {
         if (orderLines.isEmpty()) {
-            return new OrderDetailHeader(
-                    order.getProductType(),
-                    order.getExamId(),
-                    order.getExamVersionNo(),
-                    order.getBundleId(),
-                    order.getBundleVersionNo(),
-                    order.getProductCode(),
-                    order.getProductName(),
-                    order.getOptionCodes(),
-                    order.getListPriceVnd(),
-                    order.getPromotionId(),
-                    order.getPromotionDiscountVnd(),
-                    order.getAttemptsGranted(),
-                    GrantBenefits.fromSource(order.getBenefits()).toMap());
+            throw new IllegalStateException("Order " + orderCode + " has no order lines");
         }
 
         PurchaseOrderLine first = orderLines.getFirst();
