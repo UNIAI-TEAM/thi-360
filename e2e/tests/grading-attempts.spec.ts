@@ -278,7 +278,7 @@ async function submitBcaMiniEssayAttempt(
     }
 
     if (await partChoiceHeading.isVisible()) {
-      await page.locator('input[type="radio"][name="attempt-part-choice"][value="CA1"]').check();
+      await page.locator('input[type="radio"][name^="attempt-part-choice"][value="CA1"]').check();
       await page.getByRole("button", { name: "Xác nhận chọn phần 3" }).click();
       await expect(submitBtn).toBeVisible({ timeout: 45_000 });
     }

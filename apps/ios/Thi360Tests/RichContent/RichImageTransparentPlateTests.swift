@@ -258,30 +258,30 @@ final class RichImageTransparentPlateTests: XCTestCase {
             add(attachment)
             writeShotIfConfigured(png: png, name: shotName)
 
-            let loadedImageViews = RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
-                .filter { $0.bounds.width > 40 && $0.accessibilityLabel != nil }
+            let loadedAttachments = findInlineImageAttachments(in: controller.view)
+                .filter { $0.loadState == .loaded }
 
-            let darkFormulaViews = loadedImageViews.filter {
+            let darkFormulaAttachments = loadedAttachments.filter {
                 ["formula-1", "formula-2", "formula-3", "solution-formula"].contains($0.accessibilityLabel ?? "")
             }
             XCTAssertGreaterThanOrEqual(
-                darkFormulaViews.count,
+                darkFormulaAttachments.count,
                 3,
-                "Expected sample dark-ink formula UIImageViews to be mounted for \(mode.rawValue)-\(locale.rawValue)"
+                "Expected sample dark-ink formula InlineImageTextAttachments to be mounted for \(mode.rawValue)-\(locale.rawValue)"
             )
-            for iv in darkFormulaViews {
+            for attachment in darkFormulaAttachments {
                 if mode == .dark {
-                    assertIsWhitePlate(iv.backgroundColor, message: "Dark mode must show white plate for \(iv.accessibilityLabel ?? "")")
+                    assertIsWhitePlate(attachment.plateColor, message: "Dark mode must show white plate for \(attachment.accessibilityLabel ?? "")")
                 } else {
-                    assertIsClearPlate(iv.backgroundColor, message: "Light mode must keep clear background for \(iv.accessibilityLabel ?? "")")
+                    assertIsClearPlate(attachment.plateColor, message: "Light mode must keep clear background for \(attachment.accessibilityLabel ?? "")")
                 }
             }
 
-            if let whiteFormulaView = loadedImageViews.first(where: { $0.accessibilityLabel == "formula-white" }) {
+            if let whiteFormulaAttachment = loadedAttachments.first(where: { $0.accessibilityLabel == "formula-white" }) {
                 if mode == .light {
-                    assertIsDarkPlate(whiteFormulaView.backgroundColor, message: "Light mode must show dark plate for white-ink formula")
+                    assertIsDarkPlate(whiteFormulaAttachment.plateColor, message: "Light mode must show dark plate for white-ink formula")
                 } else {
-                    assertIsClearPlate(whiteFormulaView.backgroundColor, message: "Dark mode must keep clear background for white-ink formula")
+                    assertIsClearPlate(whiteFormulaAttachment.plateColor, message: "Dark mode must keep clear background for white-ink formula")
                 }
             }
         }
@@ -311,12 +311,28 @@ final class RichImageTransparentPlateTests: XCTestCase {
         try await Task.sleep(nanoseconds: 250_000_000)
         window.layoutIfNeeded()
 
+        if let attachment = findInlineImageAttachments(in: controller.view).first(where: { $0.loadState == .loaded }) {
+            return attachment.plateColor
+        }
         let imageView = try XCTUnwrap(
             RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
                 .first { $0.bounds.width > 40 },
-            "Expected loaded UIImageView in RichContentView"
+            "Expected loaded UIImageView or InlineImageTextAttachment in RichContentView"
         )
         return imageView.backgroundColor
+    }
+
+    private func findInlineImageAttachments(in root: UIView) -> [InlineImageTextAttachment] {
+        var found: [InlineImageTextAttachment] = []
+        for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: root) {
+            guard let attr = tv.attributedText else { continue }
+            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+                if let attachment = value as? InlineImageTextAttachment {
+                    found.append(attachment)
+                }
+            }
+        }
+        return found
     }
 
     private func loadFixturePNG(named resourceName: String) throws -> Data {

@@ -1,0 +1,49 @@
+{
+  "title": "How to buy and take an exam",
+  "status": "published",
+  "effectiveDate": null,
+  "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
+  "blocks": [
+    { "type": "paragraph", "text": "Exams are bought on the thi360.vn website. A purchased exam can be used on both the website and the Thi360 app when you sign in with the same account." },
+    { "type": "heading", "level": 2, "text": "1. Create an account" },
+    { "type": "paragraph", "text": "Click Register at the top of the page, fill in your details and verify your email. Exams are granted to the signed-in account, so check that you are on the right account before paying." },
+    { "type": "heading", "level": 2, "text": "2. Choose an exam" },
+    { "type": "paragraph", "text": "Open the Explore page and filter by exam and format (FULL, part, subject). Each exam's detail page shows its parts, number of questions, duration, attempts, result access and price." },
+    { "type": "heading", "level": 2, "text": "3. Confirm the purchase and enter a voucher" },
+    { "type": "paragraph", "text": "At the purchase confirmation step, enter a voucher code (if you have one) before moving on to payment. The system recalculates the price and shows the amount to pay so you can check it before confirming." },
+    { "type": "heading", "level": 2, "text": "4. Pay with VNPAY" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Pay online through the VNPAY gateway, using one of the methods the gateway shows.",
+        "thi360.vn never receives or stores your card or bank account details.",
+        "Unpaid orders expire after the holding time shown on the order detail screen. You can find your orders under My orders."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "5. Receive your exam" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "As soon as VNPAY confirms the payment, the exam appears under My exams.",
+        "Buying more attempts for an exam you already have adds them to that exam.",
+        "Paid but no exam yet: the order shows \"Checking\" and is handled within 48 working hours. You do not need to pay again; keep the order code and contact support if needed."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "6. Take the exam" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Open the exam under My exams and start when you are ready. An attempt counts as used once it starts, even if you do not submit.",
+        "Your answers are saved automatically during the exam. Each attempt can be open on only one device at a time.",
+        "Submit within the time limit. When time runs out, the attempt ends with the answers you have given."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "7. See your results" },
+    { "type": "paragraph", "text": "Once the exam is graded, see your score by part and by subject, and review your answers, the correct answers and explanations according to the exam's benefits. History keeps every attempt; the Practice analysis page suggests which topics to review first." },
+    { "type": "heading", "level": 2, "text": "Need help?" },
+    { "type": "paragraph", "text": "Contact us by the email or phone number in the page footer, with your order code if the question is about an order. Exchange and refund conditions are in the General transaction terms." }
+  ]
+}

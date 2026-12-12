@@ -1,0 +1,48 @@
+{
+  "title": "Hướng dẫn mua và làm bài thi",
+  "status": "published",
+  "effectiveDate": null,
+  "blocks": [
+    { "type": "paragraph", "text": "Bài thi được mua trên website thi360.vn. Bài đã mua dùng được cả trên website và ứng dụng Thi360 khi đăng nhập cùng tài khoản." },
+    { "type": "heading", "level": 2, "text": "1. Tạo tài khoản" },
+    { "type": "paragraph", "text": "Bấm Đăng ký ở góc trên trang, điền thông tin và xác minh email. Bài thi được cấp cho tài khoản đang đăng nhập, vì vậy hãy kiểm tra đúng tài khoản trước khi thanh toán." },
+    { "type": "heading", "level": 2, "text": "2. Chọn bài thi" },
+    { "type": "paragraph", "text": "Vào trang Khám phá, lọc theo kỳ thi và hình thức (FULL, theo phần, theo môn). Trang chi tiết của mỗi bài ghi cấu trúc các phần, số câu, thời lượng, số lượt làm, quyền xem kết quả và giá bán." },
+    { "type": "heading", "level": 2, "text": "3. Xác nhận mua và nhập mã giảm giá" },
+    { "type": "paragraph", "text": "Ở bước xác nhận mua, nhập mã giảm giá (nếu có) trước khi chuyển sang thanh toán. Hệ thống tính lại giá và hiện số tiền phải trả để bạn kiểm tra trước khi xác nhận." },
+    { "type": "heading", "level": 2, "text": "4. Thanh toán qua VNPAY" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Thanh toán trực tuyến qua cổng VNPAY, chọn một phương thức mà cổng hiển thị.",
+        "thi360.vn không nhận và không lưu thông tin thẻ, tài khoản ngân hàng của bạn.",
+        "Đơn chưa thanh toán tự hết hạn sau thời gian giữ đơn hiện trên màn chi tiết đơn. Đơn của bạn xem lại ở mục Đơn của tôi."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "5. Nhận bài thi" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Khi VNPAY xác nhận giao dịch thành công, bài thi xuất hiện ngay ở mục Bài thi của tôi.",
+        "Mua thêm lượt cho bài đã có thì số lượt được cộng vào bài thi đó.",
+        "Đã thanh toán mà chưa thấy bài: đơn ở trạng thái \"Đang kiểm tra\" và được xử lý trong vòng 48 giờ làm việc. Bạn không cần thanh toán lại; giữ mã đơn và liên hệ hỗ trợ nếu cần."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "6. Làm bài" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Mở bài ở mục Bài thi của tôi và bắt đầu khi bạn sẵn sàng. Lượt thi đã bắt đầu được tính là đã dùng, kể cả khi không nộp bài.",
+        "Bài làm được tự lưu trong lúc thi. Mỗi lượt thi chỉ mở trên một thiết bị tại một thời điểm.",
+        "Nộp bài trong thời gian quy định. Hết giờ thì lượt thi kết thúc với phần bài đã làm."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "7. Xem kết quả" },
+    { "type": "paragraph", "text": "Sau khi bài được chấm, xem điểm theo phần, theo môn, xem lại bài làm, đáp án và lời giải theo quyền lợi của bài thi. Mục Lịch sử lưu mọi lượt thi; trang Phân tích luyện thi gợi ý chủ đề nên ưu tiên ôn." },
+    { "type": "heading", "level": 2, "text": "Cần hỗ trợ?" },
+    { "type": "paragraph", "text": "Liên hệ qua email hoặc số điện thoại ở chân trang, kèm mã đơn hàng nếu câu hỏi liên quan đến đơn. Điều kiện đổi bài và hoàn tiền xem tại Điều kiện giao dịch chung." }
+  ]
+}

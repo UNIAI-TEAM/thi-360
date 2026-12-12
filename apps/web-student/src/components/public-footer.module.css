@@ -31,7 +31,9 @@
   .wrap { padding-inline: var(--student-container-pad, 1.5rem); }
 }
 .landing .wrap { width: var(--landing-width); max-width: none; padding-inline: 0; }
-.columns { display: grid; gap: 1.5rem; padding-block: 2.625rem 1.75rem; }
+/* Điện thoại: công ty và chăm sóc học viên chiếm cả hàng, hai cột link (Thông tin, Chính sách) nằm cạnh nhau. */
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1rem; padding-block: 2rem 1.5rem; }
+.company, .support { grid-column: 1 / -1; }
 .columns > div { min-width: 0; }
 .columns h3 { margin-bottom: .75rem; color: var(--footer-ink); font-size: var(--text-field-label); font-weight: 700; line-height: 1.45; }
 .columns ul, .contacts { display: grid; gap: .375rem; }
@@ -55,13 +57,10 @@
   .columns p:has(a) { padding-block: .5rem; }
   .columns p:has(a) + p:has(a) { margin-top: 1.25rem; }
 }
-@media (min-width: 34rem) {
-  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .company { grid-column: 1 / -1; }
-}
-@media (min-width: 48rem) {
-  .company { grid-column: auto; }
+@media (min-width: 40rem) {
+  .columns { column-gap: 1.5rem; padding-block: 2.625rem 1.75rem; }
 }
 @media (min-width: 62rem) {
-  .columns { grid-template-columns: 1.6fr .65fr 1fr .95fr; gap: 1.875rem; }
+  .columns { grid-template-columns: 1.5fr .9fr 1fr 1fr; gap: 1.875rem; }
+  .company, .support { grid-column: auto; }
 }

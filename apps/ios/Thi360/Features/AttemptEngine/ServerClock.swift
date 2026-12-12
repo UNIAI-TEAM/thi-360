@@ -10,8 +10,15 @@ struct Countdown: Equatable, Sendable {
 
     let target: Target
     let remaining: Duration?
+    let estimatedServerNow: Date?
 
-    static let none = Countdown(target: .none, remaining: nil)
+    init(target: Target, remaining: Duration?, estimatedServerNow: Date? = nil) {
+        self.target = target
+        self.remaining = remaining
+        self.estimatedServerNow = estimatedServerNow
+    }
+
+    static let none = Countdown(target: .none, remaining: nil, estimatedServerNow: nil)
 
     var remainingSecondsCeil: Int? {
         guard let remaining else { return nil }

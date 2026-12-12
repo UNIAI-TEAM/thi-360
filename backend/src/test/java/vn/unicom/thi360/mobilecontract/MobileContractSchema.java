@@ -44,7 +44,8 @@ public final class MobileContractSchema {
             "maxLength",
             "minItems",
             "maxItems",
-            "minimum");
+            "minimum",
+            "maximum");
 
     private static final Set<String> IGNORED_ANNOTATION_KEYWORDS = Set.of(
             "description",
@@ -391,6 +392,12 @@ public final class MobileContractSchema {
             BigDecimal min = schema.get("minimum").decimalValue();
             if (number.compareTo(min) < 0) {
                 violations.add(new Violation(path, "value " + number + " < minimum " + min));
+            }
+        }
+        if (schema.has("maximum")) {
+            BigDecimal max = schema.get("maximum").decimalValue();
+            if (number.compareTo(max) > 0) {
+                violations.add(new Violation(path, "value " + number + " > maximum " + max));
             }
         }
     }

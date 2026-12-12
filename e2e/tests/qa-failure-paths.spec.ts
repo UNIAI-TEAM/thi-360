@@ -405,7 +405,7 @@ test.describe("AC-18 QA failure paths (IPN replay, late expiry, timeout submit, 
       }
 
       await expect(page.getByRole("heading", { name: "Chọn phần thi thứ ba" })).toBeVisible({ timeout: 25_000 });
-      await page.locator('input[type="radio"][name="attempt-part-choice"][value="SCIENCE"]').check();
+      await page.locator('input[type="radio"][name^="attempt-part-choice"][value="SCIENCE"]').check();
       const subjectCheckboxes = page.locator(
         'main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])',
       );

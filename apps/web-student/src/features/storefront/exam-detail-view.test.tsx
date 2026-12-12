@@ -65,6 +65,15 @@ describe("ExamDetailView", () => {
     expect(within(structure).getByRole("rowheader", { name: "Toan hoc va Xu li so lieu" })).toBeInTheDocument();
     expect(within(structure).getByText("Bắt buộc")).toBeInTheDocument();
     expect(within(structure).getByText("Tự chọn")).toBeInTheDocument();
+
+    // Màn hẹp: cùng các phần, mỗi phần một dòng gọn (tên, rồi số câu · thời lượng · điểm), không phải bảng 6 cột.
+    const compact = screen.getByRole("list", { name: "Các phần theo thứ tự làm bài" });
+    const rows = within(compact).getAllByRole("listitem");
+    expect(rows).toHaveLength(FULL_DETAIL.parts.length);
+    expect(rows[0]).toHaveTextContent("Toan hoc va Xu li so lieu");
+    expect(rows[0]).toHaveTextContent(/\d+ câu · \d+ phút/);
+    expect(within(compact).getByText("Bắt buộc")).toBeInTheDocument();
+    expect(within(compact).getByText("Tự chọn")).toBeInTheDocument();
     expect(screen.getByText("150 câu · 195 phút")).toBeInTheDocument();
 
     const choices = screen.getByRole("region", { name: "Phần được chọn trong phạm vi mua" });
@@ -296,8 +305,8 @@ describe("ExamDetailView", () => {
       messages: enMessages,
     });
 
-    expect(screen.getByRole("region", { name: "Exam structure" })).toBeInTheDocument();
-    expect(screen.getByText("Required")).toBeInTheDocument();
+    const structureRegion = screen.getByRole("region", { name: "Exam structure" });
+    expect(within(structureRegion).getAllByText("Required").length).toBeGreaterThan(0);
     // Ngoài vùng nội dung đề không được còn chữ tiếng Việt có dấu.
     const clone = container.cloneNode(true) as HTMLElement;
     clone.querySelectorAll("[data-exam-content]").forEach((node) => node.remove());

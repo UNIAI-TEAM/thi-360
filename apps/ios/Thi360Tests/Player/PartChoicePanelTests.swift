@@ -134,8 +134,7 @@ final class PartChoicePanelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(subjCodes.count, 3)
 
         let localOne = PlayerLocalUI(
-            choiceDraft: PartChoiceDraft(optionCode: optCode, subjectCodes: [subjCodes[0]]),
-            choiceDraftPartId: partId
+            choiceDrafts: [partId: PartChoiceDraft(optionCode: optCode, subjectCodes: [subjCodes[0]])]
         )
         let uiOne = PlayerUI.make(
             state: harness.engine.state,
@@ -146,8 +145,7 @@ final class PartChoicePanelTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(uiOne.choicePanel?.canConfirm))
 
         let localTwo = PlayerLocalUI(
-            choiceDraft: PartChoiceDraft(optionCode: optCode, subjectCodes: [subjCodes[0], subjCodes[1]]),
-            choiceDraftPartId: partId
+            choiceDrafts: [partId: PartChoiceDraft(optionCode: optCode, subjectCodes: [subjCodes[0], subjCodes[1]])]
         )
         let uiTwo = PlayerUI.make(
             state: harness.engine.state,

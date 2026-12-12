@@ -54,7 +54,7 @@ final class PlayerTopBarTests: XCTestCase {
         XCTAssertEqual(expandedUI.topAction, .finishPart(harness.server.partId(at: 0)))
 
         let (expWin, expVC) = PlayerViewTestHost.host(
-            PlayerTopBar(ui: expandedUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {}, onSelectPart: { _ in })
+            PlayerTopBar(ui: expandedUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {})
         )
         defer { expWin.isHidden = true }
         XCTAssertNotNil(PlayerViewTestHost.findNode(id: "player.topBar.examTitle", in: expVC.view, window: expWin))
@@ -70,7 +70,7 @@ final class PlayerTopBarTests: XCTestCase {
 
         let collapsedUI = PlayerUI.make(state: harness.engine.state, layout: .compact, local: PlayerLocalUI(headerCollapsed: true))
         let (colWin, colVC) = PlayerViewTestHost.host(
-            PlayerTopBar(ui: collapsedUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {}, onSelectPart: { _ in })
+            PlayerTopBar(ui: collapsedUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {})
         )
         defer { colWin.isHidden = true }
         XCTAssertNil(PlayerViewTestHost.findNode(id: "player.topBar.examTitle", in: colVC.view, window: colWin))
@@ -86,7 +86,7 @@ final class PlayerTopBarTests: XCTestCase {
         let offlineUI = PlayerUI.make(state: harness.engine.state, layout: .compact, local: PlayerLocalUI())
         XCTAssertTrue(offlineUI.isOffline)
         let (offWin, offVC) = PlayerViewTestHost.host(
-            PlayerTopBar(ui: offlineUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {}, onSelectPart: { _ in })
+            PlayerTopBar(ui: offlineUI, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {})
         )
         defer { offWin.isHidden = true }
         let banner = PlayerViewTestHost.findNode(id: "player.offlineBanner", in: offVC.view, window: offWin)
@@ -122,7 +122,7 @@ final class PlayerTopBarTests: XCTestCase {
         XCTAssertEqual(ui2.timer.formatted, "01:00")
 
         let (win, vc) = PlayerViewTestHost.host(
-            PlayerTopBar(ui: ui2, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {}, onSelectPart: { _ in })
+            PlayerTopBar(ui: ui2, locale: .vi, onBack: {}, onToggleCollapse: {}, onAction: {})
         )
         defer { win.isHidden = true }
         let timerNode = PlayerViewTestHost.findNode(id: "player.topBar.timer", in: vc.view, window: win)

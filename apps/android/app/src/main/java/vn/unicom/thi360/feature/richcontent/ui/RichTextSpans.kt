@@ -350,6 +350,23 @@ class ScriptLineHeightSpan(
     }
 }
 
+private fun applyCenteredVerticalMetrics(
+    paint: Paint,
+    heightPx: Int,
+    fm: Paint.FontMetricsInt?,
+) {
+    if (fm == null) return
+    val base = paint.fontMetricsInt
+    val textMid = (base.ascent + base.descent) / 2
+    val halfH = heightPx / 2
+    val spanAscent = textMid - halfH
+    val spanDescent = textMid + (heightPx - halfH)
+    fm.ascent = min(base.ascent, spanAscent)
+    fm.descent = max(base.descent, spanDescent)
+    fm.top = min(base.top, fm.ascent)
+    fm.bottom = max(base.bottom, fm.descent)
+}
+
 class SlotPlaceholderSpan(
     val slotId: String,
     val widthPx: Int,
@@ -362,17 +379,36 @@ class SlotPlaceholderSpan(
         end: Int,
         fm: Paint.FontMetricsInt?,
     ): Int {
-        if (fm != null) {
-            val base = paint.fontMetricsInt
-            val textMid = (base.ascent + base.descent) / 2
-            val halfH = heightPx / 2
-            val slotAscent = textMid - halfH
-            val slotDescent = textMid + (heightPx - halfH)
-            fm.ascent = min(base.ascent, slotAscent)
-            fm.descent = max(base.descent, slotDescent)
-            fm.top = min(base.top, fm.ascent)
-            fm.bottom = max(base.bottom, fm.descent)
-        }
+        applyCenteredVerticalMetrics(paint, heightPx, fm)
+        return widthPx
+    }
+
+    override fun draw(
+        canvas: Canvas,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint,
+    ) = Unit
+}
+
+class InlineImagePlaceholderSpan(
+    val imageIndex: Int,
+    val widthPx: Int,
+    val heightPx: Int,
+) : ReplacementSpan() {
+    override fun getSize(
+        paint: Paint,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        fm: Paint.FontMetricsInt?,
+    ): Int {
+        applyCenteredVerticalMetrics(paint, heightPx, fm)
         return widthPx
     }
 
@@ -399,16 +435,13 @@ internal sealed interface ParagraphSegment {
         val formula: RichInline.Formula,
         val result: FormulaRenderResult,
     ) : ParagraphSegment
-
-    data class InlineImage(
-        val image: RichInline.Image,
-    ) : ParagraphSegment
 }
 
 internal data class BuiltSpannable(
     val spannable: Spanned,
     val accessibleText: String,
     val slotRanges: List<SlotRange>,
+    val imageRanges: List<InlineImageRange> = emptyList(),
     val hasFallback: Boolean,
 ) {
     @Volatile
@@ -443,6 +476,14 @@ internal object ParagraphPrecomputer {
 
 internal data class SlotRange(
     val slotId: String,
+    val start: Int,
+    val end: Int,
+    val widthPx: Int,
+    val heightPx: Int,
+)
+
+internal data class InlineImageRange(
+    val imageIndex: Int,
     val start: Int,
     val end: Int,
     val widthPx: Int,
@@ -783,7 +824,7 @@ internal object RichInlineLayoutPlanner {
             )
             singleTextBuilt = if (segments.size == 1) {
                 val only = segments[0]
-                if (only is ParagraphSegment.TextRun && only.inlines.none { it is RichInline.Slot }) {
+                if (only is ParagraphSegment.TextRun && only.inlines.none { it is RichInline.Slot || it is RichInline.Image }) {
                     buildSpannable(
                         inlines = only.inlines,
                         preRenderedFormulas = only.preRenderedFormulas,
@@ -906,11 +947,6 @@ internal object RichInlineLayoutPlanner {
 
         for (inline in inlines) {
             when (inline) {
-                is RichInline.Image -> {
-                    flushRun(trimTrailing = true)
-                    segments += ParagraphSegment.InlineImage(inline)
-                    afterBlockBreak = true
-                }
                 is RichInline.Formula -> {
                     val result = FormulaRenderCache.render(formulaEngine, inline, textSizePx, textColorArgb)
                     val itemWidthPx = when (result) {
@@ -934,6 +970,33 @@ internal object RichInlineLayoutPlanner {
         return segments
     }
 
+    fun accessibleTextOf(
+        inlines: List<RichInline>,
+        effectiveBlankNumbers: List<Int>,
+    ): String = buildString {
+        for (inline in inlines) {
+            when (inline) {
+                is RichInline.Text -> append(inline.text)
+                RichInline.LineBreak -> append('\n')
+                is RichInline.Formula -> append(inline.delimitedSource())
+                is RichInline.LabeledUnderline -> {
+                    append(flattenText(inline.children)).append(" (").append(inline.label).append(')')
+                }
+                is RichInline.Blank -> {
+                    val displayNumber = resolveBlankNumber(inline.rawNumber, effectiveBlankNumbers)
+                    append("($displayNumber) ____")
+                }
+                is RichInline.Slot -> Unit
+                is RichInline.Image -> {
+                    val trimmedAlt = inline.alt.trim()
+                    if (trimmedAlt.isNotEmpty()) {
+                        append(trimmedAlt)
+                    }
+                }
+            }
+        }
+    }
+
     fun buildSpannable(
         inlines: List<RichInline>,
         preRenderedFormulas: Map<Int, FormulaRenderResult>,
@@ -944,8 +1007,9 @@ internal object RichInlineLayoutPlanner {
         formulaEngine: FormulaEngine,
         textSizePx: Float,
         baseTextColorArgb: Int = palette.text.toArgb(),
+        inlineImageSizes: Map<Int, Pair<Int, Int>> = emptyMap(),
     ): BuiltSpannable {
-        val cacheKey = if (slotSizes.isEmpty()) {
+        val cacheKey = if (slotSizes.isEmpty() && inlineImageSizes.isEmpty()) {
             SpannableCacheKey(
                 inlines = inlines,
                 palette = palette,
@@ -966,6 +1030,7 @@ internal object RichInlineLayoutPlanner {
         val sb = SpannableStringBuilder()
         val accessible = StringBuilder()
         val slotRanges = mutableListOf<SlotRange>()
+        val imageRanges = mutableListOf<InlineImageRange>()
         var hasFallback = false
 
         fun appendInline(inline: RichInline, indexInParent: Int?) {
@@ -1065,7 +1130,25 @@ internal object RichInlineLayoutPlanner {
                         slotRanges += SlotRange(inline.id, start, end, size.first, size.second)
                     }
                 }
-                is RichInline.Image -> Unit
+                is RichInline.Image -> {
+                    val size = indexInParent?.let { inlineImageSizes[it] }
+                    if (size != null) {
+                        val start = sb.length
+                        sb.append('\uFFFC')
+                        val end = sb.length
+                        sb.setSpan(
+                            InlineImagePlaceholderSpan(indexInParent, size.first, size.second),
+                            start,
+                            end,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                        )
+                        imageRanges += InlineImageRange(indexInParent, start, end, size.first, size.second)
+                    }
+                    val trimmedAlt = inline.alt.trim()
+                    if (trimmedAlt.isNotEmpty()) {
+                        accessible.append(trimmedAlt)
+                    }
+                }
             }
         }
 
@@ -1086,6 +1169,7 @@ internal object RichInlineLayoutPlanner {
             spannable = if (cacheKey != null) SpannedString(sb) else sb,
             accessibleText = accessible.toString(),
             slotRanges = slotRanges,
+            imageRanges = imageRanges,
             hasFallback = hasFallback,
         )
         if (cacheKey != null && !Thread.currentThread().isInterrupted) {

@@ -302,7 +302,11 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
         const { context, page } = await openCell(cell, choicesPrepareCookies);
         try {
           await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(bcaEntitlementId)}`);
-          await expect(page.getByRole("heading", { name: "Lựa chọn sẽ gặp trong bài" })).toBeVisible({ timeout: 20_000 });
+          await expect(
+            page.getByRole("heading", {
+              name: cell.lang === "en" ? "Choices during the exam" : "Lựa chọn sẽ gặp trong bài",
+            }),
+          ).toBeVisible({ timeout: 20_000 });
           await expectMatrixClean(page, "prepare-choices", cell);
         } finally {
           await context.close();
@@ -319,7 +323,7 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
               name: cell.lang === "en" ? "Choose the third section" : "Chọn phần thi thứ ba",
             }),
           ).toBeVisible({ timeout: 20_000 });
-          const scienceRadio = page.locator('input[type="radio"][name="attempt-part-choice"][value="SCIENCE"]');
+          const scienceRadio = page.locator('input[type="radio"][name^="attempt-part-choice"][value="SCIENCE"]');
           await expect(scienceRadio).toBeEnabled({ timeout: 20_000 });
           await scienceRadio.check();
           await expectMatrixClean(page, "part-choice", cell);

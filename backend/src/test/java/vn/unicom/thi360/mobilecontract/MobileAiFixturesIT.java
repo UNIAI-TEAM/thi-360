@@ -585,7 +585,8 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
                       "observation": "Thường nhầm số khoảng giữa u_1 và u_n khi thay công sai.",
                       "whyPriority": "Chủ đề đang ở nhãn Cần củng cố của môn Toán.",
                       "nextAction": "Viết rõ công thức u_n = u_1 + (n - 1)d trước khi thay số và làm thêm 1 đề chuyên đề.",
-                      "selfCheck": "Với d = 3, từ u_1 đến u_5 tăng bao nhiêu? Đối chiếu với 12."
+                      "selfCheck": "Với d = 3, từ u_1 đến u_5 tăng bao nhiêu? Đối chiếu với 12.",
+                      "practicePlan": "Luyện thêm khoảng 10 câu chủ đề Cấp số cộng để củng cố công thức."
                     }
                   ],
                   "strengths": [
@@ -596,7 +597,8 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
                       "evidence": "Đúng 22/25 câu qua 3 lượt",
                       "keepUpAction": "Duy trì bằng một bài đọc đồ thị mỗi tuần."
                     }
-                  ]
+                  ],
+                  "trend": "Phong độ qua 3 lượt gần đây còn biến động, cần thêm lượt để đánh giá xu hướng rõ hơn."
                 }
                 """.formatted(csc.topicId(), hamSo.topicId());
 

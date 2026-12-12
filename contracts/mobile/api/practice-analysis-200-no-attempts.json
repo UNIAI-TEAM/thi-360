@@ -1,6 +1,6 @@
 {
   "analysisRunId" : null,
-  "ruleVersion" : 1,
+  "ruleVersion" : 3,
   "computedAt" : "2026-12-09T08:00:00Z",
   "rangeFrom" : "2026-09-10T17:00:00Z",
   "filters" : {
@@ -32,5 +32,13 @@
   "notices" : [ {
     "code" : "NO_SCORED_ATTEMPTS",
     "params" : { }
-  } ]
+  } ],
+  "stability" : {
+    "code" : "NOT_ENOUGH",
+    "attemptCount" : 0
+  },
+  "trend" : {
+    "code" : "NOT_ENOUGH",
+    "attemptCount" : 0
+  }
 }

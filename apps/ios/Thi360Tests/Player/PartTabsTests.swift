@@ -36,20 +36,21 @@ final class PartTabsTests: XCTestCase {
             local: PlayerLocalUI(),
             bodies: harness.bodyStore.bodies(for: harness.attemptId)
         )
+        XCTAssertTrue(ui.showPartTabs)
         XCTAssertEqual(ui.partTabs.count, 3)
-        XCTAssertTrue(ui.partTabs.allSatisfy { !$0.isClickable }, "SEQUENTIAL tabs must never be clickable")
         XCTAssertEqual(ui.partTabs[0].state, .CLOSED)
         XCTAssertEqual(ui.partTabs[1].state, .OPEN)
         XCTAssertTrue(ui.partTabs[1].isSelected)
         XCTAssertEqual(ui.partTabs[2].state, .PENDING)
 
         let (win, vc) = PlayerViewTestHost.host(
-            PartTabs(tabs: ui.partTabs, locale: .vi, onSelectPart: { _ in })
+            PartTabs(tabs: ui.partTabs, locale: .vi)
         )
         defer { win.isHidden = true }
 
         let closedNode = PlayerViewTestHost.findNode(id: "player.partTab.\(ui.partTabs[0].partId)", in: vc.view, window: win)
         XCTAssertEqual(closedNode?.label, "\(ui.partTabs[0].name), Đã hoàn thành")
+        XCTAssertEqual(closedNode?.traits.contains(.button), false, "SEQUENTIAL tabs must not be interactive buttons")
 
         let openNode = PlayerViewTestHost.findNode(id: "player.partTab.\(ui.partTabs[1].partId)", in: vc.view, window: win)
         XCTAssertEqual(
@@ -110,12 +111,12 @@ final class PartTabsTests: XCTestCase {
             local: PlayerLocalUI(),
             bodies: freeHarness.bodyStore.bodies(for: freeHarness.attemptId)
         )
-        XCTAssertFalse(freeUI.partTabs[0].isClickable, "Already-selected OPEN tab is not clickable")
-        XCTAssertTrue(freeUI.partTabs[1].isClickable, "Other OPEN tab in FREE mode must be clickable")
-        XCTAssertFalse(freeUI.partTabs[2].isClickable, "Non-OPEN tab in FREE mode must NOT be clickable")
+        XCTAssertTrue(freeUI.isFreeMultiPart)
+        XCTAssertFalse(freeUI.showPartTabs, "FREE mode renders all parts on one screen without part tabs")
+        XCTAssertTrue(freeUI.partTabs.isEmpty)
 
         let savesBeforeSwitch = freeHarness.server.callCount(for: .saveAnswers)
-        let targetPart1 = freeUI.partTabs[1].partId
+        let targetPart1 = freeHarness.server.partId(at: 1)
         let firstLeaf1 = freeHarness.server.firstLeafItemId(inPartIndex: 1)
         freeHarness.engine.position(partId: targetPart1, itemId: firstLeaf1)
         await freeHarness.settle(advance: .milliseconds(500))
