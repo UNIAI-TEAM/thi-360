@@ -814,14 +814,6 @@
       "privacy": "Privacy",
       "terms": "Terms"
     },
-    "categories": {
-      "books": "Books",
-      "courses": "Courses",
-      "documents": "Materials",
-      "exams": "Exams",
-      "news": "News",
-      "title": "CATEGORIES"
-    },
     "company": {
       "hanoiOffice": "Hanoi Office: No. 11B, Alley 3/29, Lane 3, Pham Tuan Tai St., Nghia Do Ward, Hanoi",
       "hcmcOffice": "Ho Chi Minh City Office: 2/26 Nguyen The Truyen St., Tan Son Nhi Ward, Tan Phu Dist., Ho Chi Minh City",
@@ -835,7 +827,10 @@
     "policies": {
       "privacy": "Information privacy policy",
       "terms": "General transaction terms",
-      "title": "POLICIES & TERMS"
+      "title": "POLICIES & TERMS",
+      "payment": "Payment policy",
+      "exchange": "Exam exchange policy",
+      "refund": "Refund policy"
     },
     "support": {
       "booksContactLabel": "Books – Mr. Cong:",
@@ -844,6 +839,13 @@
       "hoursValue": "8:00 – 21:30 daily",
       "subtitle": "Class & book consultation",
       "title": "STUDENT SUPPORT"
+    },
+    "info": {
+      "title": "INFORMATION",
+      "about": "About thi360.vn",
+      "purchaseGuide": "How to buy and take an exam",
+      "faq": "FAQ",
+      "exams": "Explore exams"
     }
   },
   "forbidden": {
