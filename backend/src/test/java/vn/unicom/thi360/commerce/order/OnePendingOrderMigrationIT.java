@@ -18,6 +18,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ApplicationFlyway;
 
 /**
  * T5 AC-13: kiểm chứng migration {@code V202612121000__one_pending_order_per_user.sql} trên DB cô lập:
@@ -29,8 +30,6 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 class OnePendingOrderMigrationIT extends AbstractIntegrationTest {
 
     private static final String TARGET_VERSION = "202612121000";
-    private static final List<String> SCHEMAS = List.of(
-            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -164,7 +163,7 @@ class OnePendingOrderMigrationIT extends AbstractIntegrationTest {
         var config = Flyway.configure()
                 .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                 .defaultSchema("shared")
-                .schemas(SCHEMAS.toArray(String[]::new))
+                .schemas(ApplicationFlyway.schemas())
                 .table("flyway_schema_history")
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()));

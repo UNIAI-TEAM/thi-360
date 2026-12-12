@@ -210,15 +210,15 @@ class BundlePromotionIT extends AbstractBundleIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeA, voucherCode))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.lines[0].productCode").value(codeA))
-                .andExpect(jsonPath("$.lines[0].listPriceVnd").value(200_000))
+                .andExpect(jsonPath("$.lines[0].code").value(codeA))
+                .andExpect(jsonPath("$.totals.listVnd").value(200_000))
                 .andExpect(jsonPath("$.totals.amountDueVnd").value(150_000));
         mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(learner(learnerId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeB, null))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.lines[0].productCode").value(codeB))
+                .andExpect(jsonPath("$.lines[0].code").value(codeB))
                 .andExpect(jsonPath("$.totals.amountDueVnd").value(230_000));
 
         // 5. Auto giảm sâu chạm sàn vnpayMinAmount -> xuất hiện trong capWarnings cho bundleA

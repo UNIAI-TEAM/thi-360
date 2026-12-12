@@ -117,7 +117,7 @@ class CartOrderCancelIT extends AbstractIntegrationTest {
         JsonNode requote = OrderRequestBodies.fetchCartQuote(
                 mockMvc, mapper, fixtures.asLearner(buyer), List.of(new CartLineRequest(prodDeal.code(), 2)), null);
         assertThat(requote.path("totals").path("amountDueVnd").asLong()).isEqualTo(100_000L);
-        assertThat(requote.path("totals").path("autoDiscountVnd").asLong()).isEqualTo(60_000L);
+        assertThat(requote.path("totals").path("promotionVnd").asLong()).isEqualTo(60_000L);
 
         // Hủy lần 2 -> 409 ORDER_NOT_PENDING, used_count giữ 0.
         mockMvc.perform(post("/api/v1/me/orders/" + orderCode + "/cancel")

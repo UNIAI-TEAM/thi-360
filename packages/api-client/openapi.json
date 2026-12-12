@@ -7527,11 +7527,6 @@
       },
       "CreateOrderRequest" : {
         "properties" : {
-          "code" : {
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          },
           "expectedAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -7541,10 +7536,14 @@
             "minimum" : 0,
             "type" : "integer"
           },
-          "expectedVersionNo" : {
-            "format" : "int32",
-            "minimum" : 1,
-            "type" : "integer"
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartLineRequest"
+            },
+            "type" : "array"
+          },
+          "quoteFingerprint" : {
+            "type" : "string"
           },
           "voucherCode" : {
             "maxLength" : 100,
@@ -7552,7 +7551,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "expectedAccountId", "expectedAmountDue", "expectedVersionNo" ],
+        "required" : [ "expectedAccountId", "expectedAmountDue", "lines", "quoteFingerprint" ],
         "type" : "object"
       },
       "CreateOrderResponse" : {
@@ -15228,6 +15227,12 @@
             },
             "type" : "array"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineView"
+            },
+            "type" : "array"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -15374,6 +15379,100 @@
         "required" : [ "attemptsGranted", "benefits", "examCode", "examId", "examName", "examVersionNo", "id", "optionCodes", "position" ],
         "type" : "object"
       },
+      "OrderLineUnitGroupView" : {
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "count", "listPriceVnd", "promotionDiscountVnd", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
+      "OrderLineView" : {
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "benefits" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "optionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returnedUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unitGroups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineUnitGroupView"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptsPerUnit", "benefits", "id", "items", "lineTotalVnd", "optionCodes", "position", "productCode", "productName", "productType", "quantity", "returnedUnits", "unitGroups", "versionNo" ],
+        "type" : "object"
+      },
       "OrderPaymentView" : {
         "properties" : {
           "amountVnd" : {
@@ -15436,7 +15535,7 @@
             "type" : "string"
           },
           "quote" : {
-            "$ref" : "#/components/schemas/PriceQuote"
+            "$ref" : "#/components/schemas/CartQuote"
           },
           "traceId" : {
             "type" : "string"
@@ -15512,6 +15611,10 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "listPriceVnd" : {
             "format" : "int64",
@@ -75549,7 +75652,7 @@
                 }
               }
             },
-            "description" : "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
+            "description" : "CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
           },
           "401" : {
             "content" : {

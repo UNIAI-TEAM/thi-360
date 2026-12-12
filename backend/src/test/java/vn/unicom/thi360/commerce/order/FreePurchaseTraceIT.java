@@ -67,7 +67,7 @@ class FreePurchaseTraceIT extends AbstractIntegrationTest {
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(product.code(), null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totals.amountDueVnd").value(0))
-                .andExpect(jsonPath("$.totals.autoDiscountVnd").value(49_000L))
+                .andExpect(jsonPath("$.totals.promotionVnd").value(49_000L))
                 .andReturn().getResponse().getContentAsString();
         JsonNode quote = mapper.readTree(quoteRaw);
 

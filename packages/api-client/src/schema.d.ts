@@ -8629,13 +8629,12 @@ export interface components {
             units: number;
         };
         CreateOrderRequest: {
-            code: string;
             /** Format: uuid */
             expectedAccountId: string;
             /** Format: int64 */
             expectedAmountDue: number;
-            /** Format: int32 */
-            expectedVersionNo: number;
+            lines: components["schemas"]["CartLineRequest"][];
+            quoteFingerprint: string;
             voucherCode?: string;
         };
         CreateOrderResponse: {
@@ -11919,6 +11918,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             items: components["schemas"]["OrderItemView"][];
+            lines?: components["schemas"]["OrderLineView"][];
             /** Format: int64 */
             listPriceVnd: number;
             optionCodes: string[];
@@ -11978,6 +11978,44 @@ export interface components {
             /** Format: int32 */
             position: number;
         };
+        OrderLineUnitGroupView: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int64 */
+            promotionDiscountVnd: number;
+            /** Format: int64 */
+            voucherDiscountVnd: number;
+        };
+        OrderLineView: {
+            /** Format: int32 */
+            attemptsPerUnit: number;
+            benefits: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: uuid */
+            id: string;
+            items: components["schemas"]["OrderItemView"][];
+            /** Format: int64 */
+            lineTotalVnd: number;
+            optionCodes: string[];
+            /** Format: int32 */
+            position: number;
+            productCode: string;
+            productName: string;
+            /** @enum {string} */
+            productType: "EXAM" | "BUNDLE";
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int32 */
+            returnedUnits: number;
+            unitGroups: components["schemas"]["OrderLineUnitGroupView"][];
+            /** Format: int32 */
+            versionNo: number;
+        };
         OrderPaymentView: {
             /** Format: int64 */
             amountVnd: number;
@@ -12001,7 +12039,7 @@ export interface components {
             code: string;
             fieldErrors: components["schemas"]["FieldError"][];
             message: string;
-            quote: components["schemas"]["PriceQuote"];
+            quote: components["schemas"]["CartQuote"];
             traceId?: string;
         };
         OrderReceiptDay: {
@@ -12035,6 +12073,8 @@ export interface components {
             fulfilledAt?: string;
             /** Format: uuid */
             id: string;
+            /** Format: int32 */
+            lineCount?: number;
             /** Format: int64 */
             listPriceVnd: number;
             /** Format: date-time */
@@ -59028,7 +59068,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateOrderResponse"];
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED */
+            /** @description CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED */
             400: {
                 headers: {
                     [name: string]: unknown;

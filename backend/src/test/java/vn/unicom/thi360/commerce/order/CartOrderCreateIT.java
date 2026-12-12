@@ -108,7 +108,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 "SELECT COUNT(*) FROM commerce.purchase_order_line WHERE order_id = ?",
                 Integer.class, orderId)).isEqualTo(2);
         assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM commerce.purchase_order_unit WHERE order_line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ?)",
+                "SELECT COUNT(*) FROM commerce.purchase_order_unit WHERE line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ?)",
                 Integer.class, orderId)).isEqualTo(3);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order_item WHERE order_id = ? AND order_line_id IS NOT NULL",
@@ -181,7 +181,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
                 .andExpect(jsonPath("$.quote.quoteFingerprint").value(initialQuote.path("quoteFingerprint").asText()))
                 .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(180_000L))
-                .andExpect(jsonPath("$.quote.lines[0].productCode").value(prod.code()));
+                .andExpect(jsonPath("$.quote.lines[0].code").value(prod.code()));
 
         assertThat(jdbc.queryForObject(
                 "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, voucher.getId())).isZero();
@@ -209,58 +209,79 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
     void unavailableLine() throws Exception {
         var buyer = fixtures.createLearner();
         var prodA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
-        var prodB = fixtures.insertOnSaleProduct("QDA", 150_000L, 2);
         var prodC = fixtures.insertOnSaleProduct("VACT", 120_000L, 2);
         var voucher = fixtures.createVoucher(
                 "T5AC4V", DiscountType.AMOUNT, 20_000L, null,
                 10, 5, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
-        fixtures.updateStorefrontPriceAndVersion(prodB.examId(), 150_000L, 1, "UNAVAILABLE");
+        // Chèn sản phẩm BUNDLE có sale_state = UNAVAILABLE (tuân ràng buộc ck_storefront_product_unavailable_bundle).
+        UUID unavailableBundleId = Ids.newId();
+        String unavailableBundleCode = "T5UNAV-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        UUID hsaKindId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code_normalized = 'hsa' LIMIT 1", UUID.class);
+        jdbc.update("""
+                INSERT INTO commerce.storefront_product
+                    (id, bundle_id, code, code_normalized, version_no, sale_state, name, search_text,
+                     exam_item_id, kind_code, scope, product_type, build_mode, list_price_vnd,
+                     attempts_granted, card, detail, projection_hash, published_at, updated_at)
+                VALUES (?, ?, ?, ?, 1, 'UNAVAILABLE', 'Unavailable Bundle', 'unavailable bundle',
+                        ?, 'HSA', 'BUNDLE', 'BUNDLE', 'STANDARD', 150000,
+                        2, '{}'::jsonb, '{}'::jsonb, 'hash-unav', now(), now())
+                """, Ids.newId(), unavailableBundleId, unavailableBundleCode, unavailableBundleCode.toLowerCase(), hsaKindId);
+
         fixtures.updateStorefrontPriceAndVersion(prodC.examId(), 120_000L, 1, "DISCONTINUED");
 
-        // 1. Dòng 2 UNAVAILABLE -> 409 PRODUCT_UNAVAILABLE { productCode = prodB.code() }.
-        mockMvc.perform(post("/api/v1/me/orders")
-                        .with(fixtures.asLearner(buyer))
-                        .header("Idempotency-Key", "t5-ac4-unav-" + UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
-                                List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest(prodB.code(), 1)),
-                                voucher.getCode(), "fp-unav", 230_000L, buyer.id()))))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
-                .andExpect(jsonPath("$.productCode").value(prodB.code()));
+        try {
+            // 1. Dòng 2 UNAVAILABLE -> 409 PRODUCT_UNAVAILABLE { productCode = unavailableBundleCode }.
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(fixtures.asLearner(buyer))
+                            .header("Idempotency-Key", "t5-ac4-unav-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
+                                    List.of(new CartLineRequest(prodA.code(), 1),
+                                            new CartLineRequest(unavailableBundleCode, 1)),
+                                    voucher.getCode(), "fp-unav", 230_000L, buyer.id()))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.productCode").value(unavailableBundleCode));
 
-        // 2. Dòng 2 không tồn tại -> 409 PRODUCT_UNAVAILABLE { productCode = "MISSING-PROD-X" }.
-        mockMvc.perform(post("/api/v1/me/orders")
-                        .with(fixtures.asLearner(buyer))
-                        .header("Idempotency-Key", "t5-ac4-miss-" + UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
-                                List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest("MISSING-PROD-X", 1)),
-                                voucher.getCode(), "fp-miss", 100_000L, buyer.id()))))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
-                .andExpect(jsonPath("$.productCode").value("MISSING-PROD-X"));
+            // 2. Dòng 2 không tồn tại -> 409 PRODUCT_UNAVAILABLE { productCode = "MISSING-PROD-X" }.
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(fixtures.asLearner(buyer))
+                            .header("Idempotency-Key", "t5-ac4-miss-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
+                                    List.of(new CartLineRequest(prodA.code(), 1),
+                                            new CartLineRequest("MISSING-PROD-X", 1)),
+                                    voucher.getCode(), "fp-miss", 100_000L, buyer.id()))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.productCode").value("MISSING-PROD-X"));
 
-        // 3. Dòng 2 DISCONTINUED -> 410 PRODUCT_DISCONTINUED { product.code = prodC.code() } (ANS-T5-1 #3).
-        mockMvc.perform(post("/api/v1/me/orders")
-                        .with(fixtures.asLearner(buyer))
-                        .header("Idempotency-Key", "t5-ac4-disc-" + UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
-                                List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest(prodC.code(), 1)),
-                                voucher.getCode(), "fp-disc", 200_000L, buyer.id()))))
-                .andExpect(status().isGone())
-                .andExpect(jsonPath("$.code").value("PRODUCT_DISCONTINUED"))
-                .andExpect(jsonPath("$.product.code").value(prodC.code()));
+            // 3. Dòng 2 DISCONTINUED -> 410 PRODUCT_DISCONTINUED { product.code = prodC.code() } (ANS-T5-1 #3).
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(fixtures.asLearner(buyer))
+                            .header("Idempotency-Key", "t5-ac4-disc-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.cart(
+                                    List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest(prodC.code(), 1)),
+                                    voucher.getCode(), "fp-disc", 200_000L, buyer.id()))))
+                    .andExpect(status().isGone())
+                    .andExpect(jsonPath("$.code").value("PRODUCT_DISCONTINUED"))
+                    .andExpect(jsonPath("$.product.code").value(prodC.code()));
 
-        assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id())).isZero();
-        assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM commerce.promotion_redemption WHERE user_id = ?", Integer.class, buyer.id()))
-                .isZero();
-        assertThat(jdbc.queryForObject(
-                "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, voucher.getId())).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM commerce.promotion_redemption WHERE user_id = ?", Integer.class, buyer.id()))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, voucher.getId()))
+                    .isZero();
+        } finally {
+            jdbc.update("DELETE FROM commerce.storefront_product WHERE bundle_id = ?", unavailableBundleId);
+        }
     }
 
     @Test
@@ -315,7 +336,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void idempotentReplayAndAccountChanged() throws Exception {
+    void idempotentReplay() throws Exception {
         var buyer = fixtures.createLearner();
         var prodA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
         var prodB = fixtures.insertOnSaleProduct("QDA", 150_000L, 2);
@@ -360,8 +381,14 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                         .content(OrderRequestBodies.toJson(mapper, diffBody)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+    }
 
-        // Sai expectedAccountId -> 409 ACCOUNT_CHANGED.
+    @Test
+    void accountChanged() throws Exception {
+        var buyer = fixtures.createLearner();
+        var prodA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+
+        Map<String, Object> body = OrderRequestBodies.plainSingle(prodA.code(), 1, 100_000L, buyer.id());
         Map<String, Object> wrongAccount = new LinkedHashMap<>(body);
         wrongAccount.put("expectedAccountId", UUID.randomUUID());
         mockMvc.perform(post("/api/v1/me/orders")
@@ -371,6 +398,10 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                         .content(OrderRequestBodies.toJson(mapper, wrongAccount)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_CHANGED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
+                .isZero();
     }
 
     @Test

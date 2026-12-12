@@ -262,7 +262,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         JsonNode cartQuoteNode = objectMapper.readTree(cartQuoteJson);
-        assertThat(cartQuoteNode.path("lines").get(0).path("productCode").asText())
+        assertThat(cartQuoteNode.path("lines").get(0).path("code").asText())
                 .isEqualTo("DS-HSA-PART-MATH-MINI");
         ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(cartQuoteJson);
 
