@@ -382,6 +382,55 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertTrue(payload.dark.equalsIgnoringHexCase(BrandPalette.defaultDark))
     }
 
+    func testMultiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() throws {
+        let decoder = MobileAPIClient.makeJSONDecoder()
+
+        let multiListData = try ContractFixtureLoader.loadApiFixture("orders-list-200-multi-line.json")
+        let multiList = try decoder.decode(Components.Schemas.PageResponseOrderSummary.self, from: multiListData)
+        XCTAssertEqual(multiList.items.count, 1)
+        XCTAssertEqual(multiList.items[0].productName, "Đề A +2")
+        XCTAssertEqual(multiList.items[0].lineCount, 3)
+
+        let singleListNoLineCount = try PaymentFixtureHelper.mutatingFixture("orders-list-200.json") { obj in
+            if var items = obj["items"] as? [[String: Any]] {
+                for idx in items.indices {
+                    items[idx].removeValue(forKey: "lineCount")
+                }
+                obj["items"] = items
+            }
+        }
+        let decodedSingleList = try decoder.decode(Components.Schemas.PageResponseOrderSummary.self, from: singleListNoLineCount)
+        XCTAssertNil(decodedSingleList.items.first?.lineCount)
+
+        for fixture in [
+            "orders-detail-200-multi-line.json",
+            "orders-detail-200-multi-line-mixed.json",
+            "orders-cancel-200-multi-line.json"
+        ] {
+            let data = try ContractFixtureLoader.loadApiFixture(fixture)
+            let detail = try decoder.decode(Components.Schemas.OrderDetail.self, from: data)
+            XCTAssertEqual(detail.lines?.count, 3, fixture)
+        }
+
+        for legacyFixture in [
+            "orders-detail-200-fulfilled.json",
+            "orders-detail-200-pending-payment.json",
+            "orders-detail-200-free-voucher.json",
+            "orders-detail-200-paid.json"
+        ] {
+            let data = try ContractFixtureLoader.loadApiFixture(legacyFixture)
+            let withLines = try decoder.decode(Components.Schemas.OrderDetail.self, from: data)
+            XCTAssertEqual(withLines.lines?.count, 1, legacyFixture)
+
+            let stripped = try PaymentFixtureHelper.mutatingFixture(legacyFixture) { obj in
+                obj.removeValue(forKey: "lines")
+            }
+            let withoutLines = try decoder.decode(Components.Schemas.OrderDetail.self, from: stripped)
+            XCTAssertNil(withoutLines.lines, legacyFixture)
+            XCTAssertEqual(withoutLines.code, withLines.code, legacyFixture)
+        }
+    }
+
     private struct OpenApiOperationInfo {
         let method: String
         let path: String

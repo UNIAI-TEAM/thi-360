@@ -244,4 +244,183 @@ final class OrderDetailViewTests: XCTestCase {
             }
         }
     }
+
+    func testMultiLineAllAiOrderRendersAggregatedFieldsBenefitsAndItems() async throws {
+        let code = "DH261212000001"
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            try transport.registerFixture(
+                method: .get,
+                path: "/api/v1/me/orders/\(code)",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-detail-200-multi-line.json"
+            )
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        let vm = OrderDetailViewModel(orderCode: code, gateway: harness.gateway)
+        await vm.load(isRefresh: false)
+        let order = try XCTUnwrap(vm.loadedOrder)
+
+        XCTAssertEqual(order.productName, "Đề A +2")
+        XCTAssertEqual(order.listPriceVnd, 440_000)
+        XCTAssertEqual(order.promotionDiscountVnd, 40_000)
+        XCTAssertEqual(order.voucherDiscountVnd, 40_000)
+        XCTAssertEqual(order.amountDueVnd, 360_000)
+        XCTAssertEqual(order.attemptsGranted, 11)
+        XCTAssertEqual(order.lines?.count, 3)
+        XCTAssertEqual(order.items.count, 3)
+        XCTAssertEqual(
+            OrderBenefits.parse(from: order.benefits.additionalProperties),
+            OrderBenefits(aiExplanation: true, strengthWeakness: true, note: nil)
+        )
+
+        let view = OrderDetailView(
+            viewModel: vm,
+            locale: .vi,
+            supportContact: .empty,
+            onGoMyExams: {},
+            onOpenOrder: { _ in },
+            onBackToOrders: {},
+            onSwitchAccount: {}
+        )
+        let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 2400), sizeClass: .compact)
+        defer { window.isHidden = true }
+
+        let strings = QuestionViewTestHelper.allAccessibilityStrings(in: window)
+        XCTAssertTrue(strings.contains("Đề A +2 · EXAM-A-01"), "Expected product header in \(strings)")
+        XCTAssertTrue(strings.contains("440.000 đ"))
+        XCTAssertTrue(strings.contains("-40.000 đ"))
+        XCTAssertTrue(strings.contains("CART40K · -40.000 đ"))
+        XCTAssertTrue(strings.contains("360.000 đ"))
+        XCTAssertTrue(strings.contains("11 lượt"))
+        XCTAssertTrue(strings.contains("Đề A (EXAM-A-01)"))
+        XCTAssertTrue(strings.contains("Đề B (EXAM-B-02)"))
+        XCTAssertTrue(strings.contains("Đề C (EXAM-C-03)"))
+        XCTAssertTrue(strings.contains("Có"))
+        XCTAssertFalse(strings.contains("Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web"))
+    }
+
+    func testMultiLineMixedBenefitsOrderRendersOverallNoNoteAndPerItemBenefits() async throws {
+        let code = "DH261212000002"
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            try transport.registerFixture(
+                method: .get,
+                path: "/api/v1/me/orders/\(code)",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-detail-200-multi-line-mixed.json"
+            )
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        let vm = OrderDetailViewModel(orderCode: code, gateway: harness.gateway)
+        await vm.load(isRefresh: false)
+        let order = try XCTUnwrap(vm.loadedOrder)
+
+        XCTAssertEqual(order.productName, "Đề A +2")
+        XCTAssertEqual(order.listPriceVnd, 378_000)
+        XCTAssertEqual(order.amountDueVnd, 378_000)
+        XCTAssertEqual(order.attemptsGranted, 14)
+        XCTAssertEqual(order.lines?.count, 3)
+        XCTAssertEqual(order.items.count, 4)
+
+        let expectedNote = "Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web"
+        XCTAssertEqual(
+            OrderBenefits.parse(from: order.benefits.additionalProperties),
+            OrderBenefits(aiExplanation: false, strengthWeakness: false, note: expectedNote)
+        )
+        let examAItems = order.items.filter { $0.examCode == "EXAM-A-01" }
+        XCTAssertEqual(examAItems.count, 2)
+        XCTAssertEqual(examAItems[0].examName, "Đề A")
+        XCTAssertEqual(examAItems[0].attemptsGranted, 6)
+        XCTAssertEqual(
+            OrderBenefits.parse(from: examAItems[0].benefits.additionalProperties),
+            OrderBenefits(aiExplanation: true, strengthWeakness: true, note: nil)
+        )
+        XCTAssertEqual(examAItems[1].examName, "Đề A")
+        XCTAssertEqual(examAItems[1].attemptsGranted, 2)
+        XCTAssertEqual(
+            OrderBenefits.parse(from: examAItems[1].benefits.additionalProperties),
+            OrderBenefits(aiExplanation: false, strengthWeakness: false, note: nil)
+        )
+
+        let view = OrderDetailView(
+            viewModel: vm,
+            locale: .vi,
+            supportContact: .empty,
+            onGoMyExams: {},
+            onOpenOrder: { _ in },
+            onBackToOrders: {},
+            onSwitchAccount: {}
+        )
+        let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 2800), sizeClass: .compact)
+        defer { window.isHidden = true }
+
+        let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.note"]?.label, expectedNote)
+
+        let renderedLabels = QuestionViewTestHelper.findAccessibilityElements(in: window).compactMap { el -> String? in
+            if let label = el.accessibilityLabel, !label.isEmpty { return label }
+            if let uiLabel = el as? UILabel, let text = uiLabel.text, !text.isEmpty { return text }
+            return nil
+        }
+        let examATitleIndices = renderedLabels.indices.filter { renderedLabels[$0] == "Đề A (EXAM-A-01)" }
+        XCTAssertEqual(examATitleIndices.count, 2, "Expected 2 rendered Đề A items in \(renderedLabels)")
+
+        let firstIdx = examATitleIndices[0]
+        let secondIdx = examATitleIndices[1]
+        let thirdIdx = try XCTUnwrap(renderedLabels.firstIndex(of: "Đề Văn B (EXAM-V-02)"))
+        let firstItemSlice = Array(renderedLabels[firstIdx..<secondIdx])
+        let secondItemSlice = Array(renderedLabels[secondIdx..<thirdIdx])
+
+        XCTAssertTrue(firstItemSlice.contains("6 lượt · v1"), "First Đề A slice: \(firstItemSlice)")
+        XCTAssertTrue(firstItemSlice.contains("Có"), "First Đề A must show AI benefit Yes: \(firstItemSlice)")
+        XCTAssertFalse(firstItemSlice.contains("Không"), "First Đề A has both benefits Yes: \(firstItemSlice)")
+
+        XCTAssertTrue(secondItemSlice.contains("2 lượt · v1"), "Second Đề A slice: \(secondItemSlice)")
+        XCTAssertTrue(secondItemSlice.contains("Không"), "Second Đề A must show AI benefit No: \(secondItemSlice)")
+        XCTAssertFalse(secondItemSlice.contains("Có"), "Second Đề A has no AI benefit: \(secondItemSlice)")
+    }
+
+    func testLegacySingleLineOrderFixturesRemainBackwardCompatible() async throws {
+        let cases: [(String, Components.Schemas.OrderDetail.statePayload)] = [
+            ("api/orders-detail-200-fulfilled.json", .FULFILLED),
+            ("api/orders-detail-200-pending-payment.json", .PENDING_PAYMENT),
+            ("api/orders-detail-200-free-voucher.json", .FULFILLED),
+            ("api/orders-detail-200-paid.json", .PAID)
+        ]
+        for (fixture, expectedState) in cases {
+            let harness = try PaymentTestFactory.makeHarness { transport in
+                try transport.registerFixture(
+                    method: .get,
+                    path: "/api/v1/me/orders/DH261126000001",
+                    statusCode: 200,
+                    relativeFixturePath: fixture
+                )
+            }
+            defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+            let vm = OrderDetailViewModel(orderCode: "DH261126000001", gateway: harness.gateway)
+            await vm.load(isRefresh: false)
+            let order = try XCTUnwrap(vm.loadedOrder, fixture)
+            XCTAssertEqual(order.state, expectedState, fixture)
+            XCTAssertEqual(order.productName, "Exam DEMO", fixture)
+            XCTAssertEqual(order.attemptsGranted, 3, fixture)
+            XCTAssertEqual(order.items.count, 1, fixture)
+            XCTAssertEqual(order.lines?.count, 1, fixture)
+            XCTAssertTrue(OrderBenefits.parse(from: order.benefits.additionalProperties).aiExplanation, fixture)
+
+            let view = OrderDetailView(
+                viewModel: vm,
+                locale: .vi,
+                supportContact: .empty,
+                onGoMyExams: {},
+                onOpenOrder: { _ in },
+                onBackToOrders: {},
+                onSwitchAccount: {}
+            )
+            let (window, controller) = RecoveryViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
+            defer { window.isHidden = true }
+            XCTAssertGreaterThan(controller.view.bounds.width, 0, fixture)
+        }
+    }
 }
