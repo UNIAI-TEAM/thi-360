@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
 import org.apache.commons.csv.CSVFormat;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -25,9 +27,31 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
     @Autowired PaymentOutcomeApplier payments;
     @Autowired CashLedgerImporter importer;
 
+    private CommerceTestFixtures commerce;
+    private final List<UUID> createdPromotionIds = new ArrayList<>();
+
+    @BeforeEach
+    void initCommerce() {
+        commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+    }
+
+    @AfterEach
+    void cleanupCommerce() {
+        if (commerce != null) {
+            commerce.cleanup();
+        }
+        for (UUID promoId : createdPromotionIds) {
+            db.update("DELETE FROM commerce.promotion_redemption WHERE promotion_id = ?", promoId);
+            db.update("DELETE FROM commerce.promotion_scope_item WHERE promotion_id = ?", promoId);
+            db.update("DELETE FROM commerce.promotion_audience WHERE promotion_id = ?", promoId);
+            db.update("DELETE FROM commerce.promotion_change_log WHERE promotion_id = ?", promoId);
+            db.update("DELETE FROM commerce.promotion WHERE id = ?", promoId);
+        }
+        createdPromotionIds.clear();
+    }
+
     @Test void aggregatesVoucherDiscountsAcrossPaidFreeAutoPromoVoucherFilterEmptyAndReopen() throws Exception {
         var actor = owner();
-        var commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
         var buyer = commerce.createLearner();
         var product = commerce.insertOnSaleProduct("HSA", 120_000, 2);
         var promoOnlyProduct = commerce.insertOnSaleProduct("HSA", 120_000, 2);
@@ -165,7 +189,6 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
 
     @Test void perLineVoucher() throws Exception {
         var actor = owner();
-        var commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
         var buyer = commerce.createLearner();
         var productA = commerce.insertOnSaleProduct("HSA", 80_000, 2);
         var productB = commerce.insertOnSaleProduct("HSA", 300_000, 1);
@@ -232,6 +255,7 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
 
     private UUID insertPromotion(String kind, String code, long discountValue) {
         UUID id = UUID.randomUUID();
+        createdPromotionIds.add(id);
         boolean voucher = "VOUCHER".equals(kind);
         String norm = voucher ? code.toLowerCase(Locale.ROOT) + "-" + id.toString().substring(0, 8) : null;
         String actualCode = voucher ? norm.toUpperCase(Locale.ROOT) : null;
