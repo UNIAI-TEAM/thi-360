@@ -63,62 +63,91 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
         Mockito.reset(AopTestUtils.<EntitlementRowLocker>getUltimateTargetObject(entitlementRowLocker));
     }
 
-    /** AC-3 (ĐT 44): bắt đầu thi đề A và trả 2 đơn vị A song song khi lượt rảnh vừa đủ một việc. */
+    /** AC-3 (ĐT 44): bắt đầu thi đề A và trả 2 đơn vị A song song qua barrier EntitlementRowLocker ở cả hai thứ tự. */
     @Test
     void returnVersusAttemptStart() throws Exception {
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
+        EntitlementRowLocker lockerTarget = AopTestUtils.getUltimateTargetObject(entitlementRowLocker);
+        ThreadLocal<String> threadRole = new ThreadLocal<>();
 
-        for (int round = 0; round < 4; round++) {
+        for (boolean returnWins : List.of(true, false)) {
             Dt11Order dt11 = createFulfilledDt11Order();
             UUID entA = jdbc.queryForObject(
                     "SELECT id FROM commerce.entitlement WHERE user_id = ? AND exam_id = ?",
                     UUID.class, dt11.buyer().id(), dt11.examA().examId());
 
-            CountDownLatch ready = new CountDownLatch(2);
-            CountDownLatch start = new CountDownLatch(1);
+            String winnerRole = returnWins ? "return" : "attempt";
+            String loserRole = returnWins ? "attempt" : "return";
+            CountDownLatch winnerLocked = new CountDownLatch(1);
+            CountDownLatch loserEntering = new CountDownLatch(1);
+            AtomicBoolean winnerTriggered = new AtomicBoolean(false);
+            AtomicBoolean loserTriggered = new AtomicBoolean(false);
+
+            doAnswer(inv -> {
+                UUID lockedId = inv.getArgument(0);
+                String role = threadRole.get();
+                if (entA.equals(lockedId)) {
+                    if (winnerRole.equals(role) && winnerTriggered.compareAndSet(false, true)) {
+                        Object res = inv.callRealMethod();
+                        winnerLocked.countDown();
+                        assertThat(loserEntering.await(15, TimeUnit.SECONDS)).isTrue();
+                        return res;
+                    }
+                    if (loserRole.equals(role) && loserTriggered.compareAndSet(false, true)) {
+                        assertThat(winnerLocked.await(15, TimeUnit.SECONDS)).isTrue();
+                        loserEntering.countDown();
+                        return inv.callRealMethod();
+                    }
+                }
+                return inv.callRealMethod();
+            }).when(lockerTarget).lockById(any());
+
             try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
                 Future<String> attemptFuture = pool.submit(() -> {
-                    ready.countDown();
-                    assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                    threadRole.set("attempt");
                     try {
                         entitlementPort.reserve(dt11.buyer().id(), entA, UUID.randomUUID());
                         return "OK";
                     } catch (ConflictException ex) {
                         return ex.getCode();
+                    } finally {
+                        threadRole.remove();
                     }
                 });
                 Future<String> returnFuture = pool.submit(() -> {
-                    ready.countDown();
-                    assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                    var resp = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
-                                    dt11.order().code(), dt11.lineAId())
-                                    .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
-                                    .header("Idempotency-Key", "conc-start-" + UUID.randomUUID())
-                                    .contentType(MediaType.APPLICATION_JSON)
-                                    .content(mapper.writeValueAsBytes(Map.of("units", 2, "reason", "Tra 2 don vi A"))))
-                            .andReturn().getResponse();
-                    if (resp.getStatus() == 201) {
-                        return "OK";
+                    threadRole.set("return");
+                    try {
+                        var resp = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                                        dt11.order().code(), dt11.lineAId())
+                                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                                        .header("Idempotency-Key", "conc-start-" + UUID.randomUUID())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(mapper.writeValueAsBytes(Map.of("units", 2, "reason", "Tra 2 don vi A"))))
+                                .andReturn().getResponse();
+                        if (resp.getStatus() == 201) {
+                            return "OK";
+                        }
+                        return resp.getStatus() + ":" + mapper.readTree(resp.getContentAsByteArray()).path("code").asText();
+                    } finally {
+                        threadRole.remove();
                     }
-                    return resp.getStatus() + ":" + mapper.readTree(resp.getContentAsByteArray()).path("code").asText();
                 });
 
-                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-                start.countDown();
                 String attemptOutcome = attemptFuture.get(30, TimeUnit.SECONDS);
                 String returnOutcome = returnFuture.get(30, TimeUnit.SECONDS);
 
-                boolean attemptWon = "OK".equals(attemptOutcome);
-                boolean returnWon = "OK".equals(returnOutcome);
-                assertThat(attemptWon ^ returnWon)
-                        .as("round %d: exactly one succeeds (attempt=%s, return=%s)", round, attemptOutcome, returnOutcome)
-                        .isTrue();
-                if (attemptWon) {
-                    assertThat(returnOutcome).isEqualTo("409:REFUND_UNITS_EXCEED_UNUSED");
-                } else {
+                assertThat(winnerTriggered.get()).isTrue();
+                assertThat(loserTriggered.get()).isTrue();
+                if (returnWins) {
+                    assertThat(returnOutcome).isEqualTo("OK");
                     assertThat(attemptOutcome).isEqualTo("NO_ATTEMPTS_LEFT");
+                } else {
+                    assertThat(attemptOutcome).isEqualTo("OK");
+                    assertThat(returnOutcome).isEqualTo("409:REFUND_UNITS_EXCEED_UNUSED");
                 }
                 assertEntitlementMatchesGrantSums(entA);
+            } finally {
+                Mockito.reset(lockerTarget);
             }
         }
     }
@@ -128,37 +157,48 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
     void twoReturnsSameUnit() throws Exception {
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
 
-        // Trường hợp 1: đơn VNPAY với cổng giữ ngắn để tạo giao nhau thật.
+        // Trường hợp 1: đơn VNPAY với barrier ở cổng hoàn để hai yêu cầu giao nhau thật.
         Dt11Order dt11 = createFulfilledDt11Order();
+        CountDownLatch secondFinished = new CountDownLatch(1);
         doAnswer(inv -> {
-            Thread.sleep(40L);
+            assertThat(secondFinished.await(15, TimeUnit.SECONDS)).isTrue();
             return inv.callRealMethod();
         }).when(vnpayGateway).refund(any());
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            List<Future<Integer>> futures = new ArrayList<>();
+            List<Future<String>> futures = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
                 final int idx = i;
                 futures.add(pool.submit(() -> {
                     ready.countDown();
                     assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                    return mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
-                                    dt11.order().code(), dt11.lineAId())
-                                    .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
-                                    .header("Idempotency-Key", "conc-two-" + idx + "-" + UUID.randomUUID())
-                                    .contentType(MediaType.APPLICATION_JSON)
-                                    .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra dong thoi " + idx))))
-                            .andReturn().getResponse().getStatus();
+                    try {
+                        var resp = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                                        dt11.order().code(), dt11.lineAId())
+                                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                                        .header("Idempotency-Key", "conc-two-" + idx + "-" + UUID.randomUUID())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra dong thoi " + idx))))
+                                .andReturn().getResponse();
+                        if (resp.getStatus() == 201) {
+                            return "201";
+                        }
+                        return resp.getStatus() + ":" + mapper.readTree(resp.getContentAsByteArray()).path("code").asText();
+                    } finally {
+                        secondFinished.countDown();
+                    }
                 }));
             }
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
-            List<Integer> statuses = List.of(
+            List<String> outcomes = List.of(
                     futures.get(0).get(30, TimeUnit.SECONDS),
                     futures.get(1).get(30, TimeUnit.SECONDS));
-            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+            assertThat(outcomes).containsExactlyInAnyOrder("201", "409:REFUND_PREVIOUS_DECISION_UNSETTLED");
+        } finally {
+            Mockito.reset(vnpayGateway);
         }
 
         assertThat(heldReturnedUnits(dt11.lineAId())).isEqualTo(1);
@@ -171,51 +211,65 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
                 """, Integer.class, dt11.lineAId());
         assertThat(dupHeld).isZero();
 
-        // Trường hợp 2: đơn FREE (không có payment/decision) 2 luồng cùng đòi 2 đơn vị -> đúng 1 thành công, 1 bị 409.
+        // Trường hợp 2: đơn FREE 3 đơn vị, 2 luồng cùng đòi 2 đơn vị -> đúng 1 thành công, 1 bị 409 REFUND_UNITS_EXCEED_UNUSED.
         var buyer = fixtures.createLearner(true, "vi");
         var exam = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
         Promotion voucher100 = fixtures.createVoucher(
                 "CFREE", DiscountType.PERCENT, 100L, null, null, null, true,
                 PromotionScope.ALL, PromotionAudienceType.ALL);
         OrderLineSnapshot line = OrderLineSnapshot.exam(
-                exam, 2, 2, null, 0L, 100_000L, List.of("OPT-A"), Map.of("aiExplanation", true));
+                exam, 3, 2, null, 0L, 100_000L, List.of("OPT-A"), Map.of("aiExplanation", true));
         var freeOrder = fixtures.insertCartOrder(
                 buyer, OrderState.PAID, PaymentMethod.FREE, Instant.now(), List.of(line),
-                new VoucherSnapshot(voucher100.getId(), voucher100.getCode(), 200_000L));
+                new VoucherSnapshot(voucher100.getId(), voucher100.getCode(), 300_000L));
         assertThat(fulfillmentService.fulfill(freeOrder.id())).isTrue();
         UUID freeLineId = fixtures.lineIdsOf(freeOrder.id()).get(0);
 
         CountDownLatch freeReady = new CountDownLatch(2);
         CountDownLatch freeStart = new CountDownLatch(1);
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            Future<Integer> f1 = pool.submit(() -> {
+            Future<String> f1 = pool.submit(() -> {
                 freeReady.countDown();
                 assertThat(freeStart.await(10, TimeUnit.SECONDS)).isTrue();
-                return mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                var resp = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                                 freeOrder.code(), freeLineId)
                                 .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
                                 .header("Idempotency-Key", "conc-free-1-" + UUID.randomUUID())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(mapper.writeValueAsBytes(Map.of("units", 2, "reason", "FREE 1"))))
-                        .andReturn().getResponse().getStatus();
+                        .andReturn().getResponse();
+                return resp.getStatus() == 201
+                        ? "201"
+                        : resp.getStatus() + ":" + mapper.readTree(resp.getContentAsByteArray()).path("code").asText();
             });
-            Future<Integer> f2 = pool.submit(() -> {
+            Future<String> f2 = pool.submit(() -> {
                 freeReady.countDown();
                 assertThat(freeStart.await(10, TimeUnit.SECONDS)).isTrue();
-                return mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                var resp = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                                 freeOrder.code(), freeLineId)
                                 .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
                                 .header("Idempotency-Key", "conc-free-2-" + UUID.randomUUID())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(mapper.writeValueAsBytes(Map.of("units", 2, "reason", "FREE 2"))))
-                        .andReturn().getResponse().getStatus();
+                        .andReturn().getResponse();
+                return resp.getStatus() == 201
+                        ? "201"
+                        : resp.getStatus() + ":" + mapper.readTree(resp.getContentAsByteArray()).path("code").asText();
             });
             assertThat(freeReady.await(10, TimeUnit.SECONDS)).isTrue();
             freeStart.countDown();
             assertThat(List.of(f1.get(30, TimeUnit.SECONDS), f2.get(30, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(201, 409);
+                    .containsExactlyInAnyOrder("201", "409:REFUND_UNITS_EXCEED_UNUSED");
         }
         assertThat(heldReturnedUnits(freeLineId)).isEqualTo(2);
+        Integer freeDupHeld = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM (
+                    SELECT line_id, ordinal FROM commerce.order_line_return_unit
+                    WHERE line_id = ? AND holds = true
+                    GROUP BY line_id, ordinal HAVING COUNT(*) > 1
+                ) dup
+                """, Integer.class, freeLineId);
+        assertThat(freeDupHeld).isZero();
     }
 
     /**

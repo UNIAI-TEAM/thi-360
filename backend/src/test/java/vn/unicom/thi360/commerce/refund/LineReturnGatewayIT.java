@@ -237,6 +237,10 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
                 .andExpect(jsonPath("$.ordinals[0]").value(2))
                 .andExpect(jsonPath("$.state").value("COMPLETED"));
 
+        UUID grantAId = jdbc.queryForObject(
+                "SELECT id FROM commerce.entitlement_grant WHERE order_line_id = ? AND exam_id = ?",
+                UUID.class, dt11.lineAId(), dt11.examA().examId());
+
         relayAllOutbox();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'commerce' AND action = 'LINE_RETURN_CANCELLED' AND target_id = ?",
@@ -245,7 +249,7 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
                 "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'commerce' AND action = 'REFUND_DECISION_CLOSED' AND target_id = ?",
                 Integer.class, decisionId.toString())).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'commerce' AND action = 'GRANT_RESTORED'",
-                Integer.class)).isGreaterThanOrEqualTo(1);
+                "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'commerce' AND action = 'GRANT_RESTORED' AND target_id = ?",
+                Integer.class, grantAId.toString())).isEqualTo(1);
     }
 }
