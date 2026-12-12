@@ -62,14 +62,6 @@ public class StudentNotification {
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
 
-    public boolean markRead(Instant now) {
-        if (this.readAt != null) {
-            return false;
-        }
-        this.readAt = Objects.requireNonNull(now, "now must not be null");
-        return true;
-    }
-
     public UUID getId() {
         return id;
     }
