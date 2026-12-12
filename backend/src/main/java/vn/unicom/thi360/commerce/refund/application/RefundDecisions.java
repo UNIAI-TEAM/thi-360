@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.refund.application;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -99,9 +100,20 @@ public class RefundDecisions {
         long activeRefunds = refunds.sumActiveAmountByPaymentId(id);
         long uncommandedDecisions = db.sql("""
                 SELECT COALESCE(SUM(d.amount_vnd), 0) FROM commerce.refund_decision d
-                WHERE d.payment_id=? AND NOT EXISTS (SELECT 1 FROM commerce.refund r WHERE r.decision_id=d.id)
+                WHERE d.payment_id=? AND d.closed_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM commerce.refund r WHERE r.decision_id=d.id)
                 """).param(id).query(Long.class).single();
-        long held = activeRefunds + uncommandedDecisions;
+        long waitingManualLineReturns = db.sql("""
+                SELECT COALESCE(SUM(r.amount_vnd), 0)
+                FROM commerce.order_line_return r
+                JOIN commerce.refund_decision d ON d.id = r.decision_id
+                WHERE d.payment_id=? AND r.state = 'WAITING_MANUAL'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM commerce.refund rf
+                      WHERE rf.decision_id = d.id AND rf.state IN ('PROCESSING', 'UNKNOWN')
+                  )
+                """).param(id).query(Long.class).single();
+        long held = activeRefunds + uncommandedDecisions + waitingManualLineReturns;
         boolean review = refunds.requiresReconciliation(id) || needsSourceReview(id);
         long available = review || held > 0 ? 0 : Math.max(0L, received - refunded);
         return new Summary(id, received, refunded, held, available, review, claims, decisions);
@@ -145,6 +157,7 @@ public class RefundDecisions {
             return same.get();
         }
         if (summary.requiresReconciliation()) throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
+        if (hasBlockingLineReturn(p.getId(), null)) throw new ConflictException("REFUND_BLOCKED_BY_LINE_RETURN");
         if (summary.heldAmountVnd() > 0) throw new ConflictException("REFUND_ACTIVE_EXISTS");
         if (amount <= 0 || amount > claim.ceilingVnd() || amount > summary.availableAmountVnd()) {
             throw new ConflictException("REFUND_AMOUNT_EXCEEDED");
@@ -153,7 +166,17 @@ public class RefundDecisions {
             throw new ConflictException("REFUND_PREVIOUS_DECISION_REQUIRED");
         }
         if (previous != null && !db.sql("""
-                SELECT EXISTS (SELECT FROM commerce.refund WHERE decision_id=? AND (state='SUCCEEDED' OR verified_decline))
+                SELECT EXISTS (
+                    SELECT 1 FROM commerce.refund_decision d
+                    JOIN commerce.verified_refund_claim c ON c.id = d.verified_claim_id
+                    WHERE d.id=?
+                      AND (
+                          d.closed_at IS NOT NULL
+                          OR EXISTS (SELECT 1 FROM commerce.refund r WHERE r.decision_id=d.id AND r.state='SUCCEEDED')
+                          OR (c.source_type <> 'LINE_RETURN'
+                              AND EXISTS (SELECT 1 FROM commerce.refund r WHERE r.decision_id=d.id AND r.verified_decline))
+                      )
+                )
                 """).param(previous).query(Boolean.class).single()) {
             throw new ConflictException("REFUND_PREVIOUS_DECISION_UNSETTLED");
         }
@@ -249,9 +272,118 @@ public class RefundDecisions {
     boolean manualAllowed(UUID decisionId, String reference, long amount) {
         return db.sql("""
                 SELECT EXISTS (SELECT FROM commerce.verified_manual_settlement s
+                JOIN commerce.refund_decision d ON d.id=s.decision_id AND d.closed_at IS NULL
                 JOIN commerce.refund r ON r.decision_id=s.decision_id AND r.kind='API' AND r.state='FAILED'
                 WHERE s.decision_id=? AND s.external_ref=? AND s.amount_vnd=? AND r.verified_decline
                 AND NOT EXISTS (SELECT FROM commerce.money_transition m WHERE m.refund_id=r.id AND m.kind='REFUND'))
                 """).params(decisionId,reference,amount).query(Boolean.class).single();
+    }
+
+    boolean hasBlockingLineReturn(UUID paymentId, UUID excludedDecisionId) {
+        if (excludedDecisionId == null) {
+            return db.sql("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM commerce.order_line_return r
+                        JOIN commerce.refund_decision d ON d.id = r.decision_id
+                        WHERE d.payment_id=? AND r.state IN ('PROCESSING', 'WAITING_MANUAL')
+                    )
+                    """).param(paymentId).query(Boolean.class).single();
+        }
+        return db.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM commerce.order_line_return r
+                    JOIN commerce.refund_decision d ON d.id = r.decision_id
+                    WHERE d.payment_id=? AND r.state IN ('PROCESSING', 'WAITING_MANUAL')
+                      AND r.decision_id <> ?
+                )
+                """).params(paymentId, excludedDecisionId).query(Boolean.class).single();
+    }
+
+    boolean hasUnsettledDecisionForLineReturn(UUID paymentId) {
+        return db.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM commerce.refund_decision d
+                    WHERE d.payment_id=?
+                      AND d.closed_at IS NULL
+                      AND NOT EXISTS (
+                          SELECT 1 FROM commerce.refund r
+                          WHERE r.decision_id = d.id AND r.state = 'SUCCEEDED'
+                      )
+                )
+                """).param(paymentId).query(Boolean.class).single();
+    }
+
+    boolean isClosed(UUID decisionId) {
+        return db.sql("SELECT closed_at IS NOT NULL FROM commerce.refund_decision WHERE id=?")
+                .param(decisionId).query(Boolean.class).optional().orElse(false);
+    }
+
+    Decision createLineReturnClaimAndDecision(
+            UUID paymentId, UUID returnId, long amountVnd, UUID actorId, String reason, Instant now) {
+        UUID claimId = Ids.newId();
+        UUID decisionId = Ids.newId();
+        UUID previousId = db.sql("""
+                SELECT id FROM commerce.refund_decision d
+                WHERE d.payment_id=?
+                  AND NOT EXISTS (SELECT 1 FROM commerce.refund_decision child WHERE child.previous_id = d.id)
+                """).param(paymentId).query(UUID.class).optional().orElse(null);
+        Timestamp ts = Timestamp.from(now);
+        db.sql("""
+                INSERT INTO commerce.verified_refund_claim
+                    (id, payment_id, source_type, source_case_id, ceiling_vnd, verified_at)
+                VALUES (?, ?, 'LINE_RETURN', ?, ?, ?)
+                """).params(claimId, paymentId, returnId, amountVnd, ts).update();
+        db.sql("""
+                INSERT INTO commerce.refund_decision
+                    (id, payment_id, verified_claim_id, amount_vnd, approved_by, approved_at, previous_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """).params(decisionId, paymentId, claimId, amountVnd, actorId, ts)
+                .param(7, previousId, Types.OTHER).update();
+        audit.record(AuditEvent.builder("commerce", "REFUND_DECISION_APPROVED")
+                .target("REFUND_DECISION", decisionId.toString(), null)
+                .reason(reason)
+                .build());
+        return new Decision(decisionId, claimId, amountVnd, previousId);
+    }
+
+    @Transactional
+    public void close(UUID decisionId, String reason) {
+        close(decisionId, users.requireCurrentUser().id(), reason);
+    }
+
+    @Transactional
+    public void close(UUID decisionId) {
+        close(decisionId, users.requireCurrentUser().id(), "DECISION_CLOSED");
+    }
+
+    @Transactional
+    public void close(UUID decisionId, UUID actorId, String reason) {
+        record DecisionRow(UUID paymentId, Timestamp closedAt) {}
+        DecisionRow row = db.sql("SELECT payment_id, closed_at FROM commerce.refund_decision WHERE id=? FOR UPDATE")
+                .param(decisionId).query(DecisionRow.class).optional()
+                .orElseThrow(() -> new NotFoundException("REFUND_DECISION_NOT_FOUND", null));
+        if (row.closedAt() != null) {
+            return;
+        }
+        boolean hasActiveOrSucceeded = db.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM commerce.refund
+                    WHERE decision_id=? AND state IN ('PROCESSING', 'UNKNOWN', 'SUCCEEDED')
+                )
+                """).param(decisionId).query(Boolean.class).single();
+        if (hasActiveOrSucceeded) {
+            throw new ConflictException("REFUND_DECISION_NOT_CLOSABLE");
+        }
+        String trimmedReason = reason == null || reason.isBlank() ? "DECISION_CLOSED" : reason.trim();
+        db.sql("UPDATE commerce.refund_decision SET closed_at=?, closed_by=?, close_reason=? WHERE id=?")
+                .params(Timestamp.from(clock.instant()), actorId, trimmedReason, decisionId)
+                .update();
+        audit.record(AuditEvent.builder("commerce", AuditEvent.ACTION_REFUND_DECISION_CLOSED)
+                .target("REFUND_DECISION", decisionId.toString(), null)
+                .reason(trimmedReason)
+                .after(Map.of(
+                        "paymentId", row.paymentId().toString(),
+                        "decisionId", decisionId.toString()))
+                .build());
     }
 }

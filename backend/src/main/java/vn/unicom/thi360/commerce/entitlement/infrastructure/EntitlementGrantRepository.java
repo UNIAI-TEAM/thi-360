@@ -12,7 +12,34 @@ import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
 
 public interface EntitlementGrantRepository extends JpaRepository<EntitlementGrant, UUID> {
 
+    record LineGrantRef(UUID id, UUID entitlementId, UUID examId) {
+    }
+
     Optional<EntitlementGrant> findByOrderLineIdAndExamId(UUID orderLineId, UUID examId);
+
+    @Query("""
+            SELECT new vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository$LineGrantRef(
+                g.id, g.entitlementId, g.examId)
+            FROM EntitlementGrant g
+            WHERE g.orderLineId = :orderLineId
+            ORDER BY g.examId ASC, g.id ASC
+            """)
+    List<LineGrantRef> findLineGrantRefs(@Param("orderLineId") UUID orderLineId);
+
+    @Query("""
+            SELECT g FROM EntitlementGrant g
+            WHERE g.orderLineId = :orderLineId
+            ORDER BY g.examId ASC, g.id ASC
+            """)
+    List<EntitlementGrant> findByOrderLineIdOrderByExamIdAscIdAsc(@Param("orderLineId") UUID orderLineId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT g FROM EntitlementGrant g
+            WHERE g.orderLineId = :orderLineId
+            ORDER BY g.examId ASC, g.id ASC
+            """)
+    List<EntitlementGrant> lockByOrderLineIdOrderByExamIdAscIdAsc(@Param("orderLineId") UUID orderLineId);
 
     Optional<EntitlementGrant> findByOrderIdAndExamId(UUID orderId, UUID examId);
 

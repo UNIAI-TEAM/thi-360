@@ -28,8 +28,10 @@ import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService
 import vn.unicom.thi360.commerce.order.domain.OrderHistory;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
+import vn.unicom.thi360.commerce.order.domain.PurchaseOrderUnit;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
+import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderUnitRepository;
 import vn.unicom.thi360.commerce.payment.domain.Payment;
 import vn.unicom.thi360.commerce.payment.domain.PaymentEvent;
 import vn.unicom.thi360.commerce.payment.domain.PaymentEventSource;
@@ -47,12 +49,18 @@ import vn.unicom.thi360.commerce.refund.api.RefundResponse;
 import vn.unicom.thi360.commerce.refund.application.RefundCodeMapper.QueryDecision;
 import vn.unicom.thi360.commerce.refund.application.RefundCodeMapper.QueryOutcome;
 import vn.unicom.thi360.commerce.refund.application.RefundCodeMapper.RefundMappingDecision;
+import vn.unicom.thi360.commerce.refund.domain.OrderLineReturn;
+import vn.unicom.thi360.commerce.refund.domain.OrderLineReturnState;
 import vn.unicom.thi360.commerce.refund.domain.Refund;
 import vn.unicom.thi360.commerce.refund.domain.RefundKind;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
+import vn.unicom.thi360.commerce.refund.domain.UnitRefundAllocation;
+import vn.unicom.thi360.commerce.refund.infrastructure.OrderLineReturnRepository;
+import vn.unicom.thi360.commerce.refund.infrastructure.OrderLineReturnUnitRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundGrantLookupRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundGrantLookupRepository.GrantRef;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
+import vn.unicom.thi360.commerce.refund.infrastructure.UnitRefundAllocationRepository;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.MailContact;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -83,8 +91,13 @@ public class RefundService {
 
     private final RefundRepository refundRepository;
     private final RefundDecisions decisions;
+    private final OrderLineReturnRepository lineReturnRepository;
+    private final OrderLineReturnUnitRepository lineReturnUnitRepository;
+    private final UnitRefundAllocationRepository unitRefundAllocationRepository;
+    private final UnitBalances unitBalances;
     private final RefundGrantLookupRepository grantLookupRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseOrderUnitRepository purchaseOrderUnitRepository;
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentEventRepository paymentEventRepository;
@@ -106,8 +119,13 @@ public class RefundService {
     public RefundService(
             RefundRepository refundRepository,
             RefundDecisions decisions,
+            OrderLineReturnRepository lineReturnRepository,
+            OrderLineReturnUnitRepository lineReturnUnitRepository,
+            UnitRefundAllocationRepository unitRefundAllocationRepository,
+            UnitBalances unitBalances,
             RefundGrantLookupRepository grantLookupRepository,
             PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseOrderUnitRepository purchaseOrderUnitRepository,
             OrderHistoryRepository orderHistoryRepository,
             PaymentRepository paymentRepository,
             PaymentEventRepository paymentEventRepository,
@@ -125,8 +143,13 @@ public class RefundService {
             Clock clock) {
         this.refundRepository = Objects.requireNonNull(refundRepository);
         this.decisions = Objects.requireNonNull(decisions);
+        this.lineReturnRepository = Objects.requireNonNull(lineReturnRepository);
+        this.lineReturnUnitRepository = Objects.requireNonNull(lineReturnUnitRepository);
+        this.unitRefundAllocationRepository = Objects.requireNonNull(unitRefundAllocationRepository);
+        this.unitBalances = Objects.requireNonNull(unitBalances);
         this.grantLookupRepository = Objects.requireNonNull(grantLookupRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
+        this.purchaseOrderUnitRepository = Objects.requireNonNull(purchaseOrderUnitRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.paymentEventRepository = Objects.requireNonNull(paymentEventRepository);
@@ -178,6 +201,22 @@ public class RefundService {
             return loadRefundResponse(tx1.refundId());
         }
 
+        return executeApiRefundGateway(new ApiGatewaySubmission(
+                tx1.refundId(),
+                tx1.vnpRequestId(),
+                tx1.txnRef(),
+                tx1.vnpTransactionNo(),
+                tx1.vnpCreateDate(),
+                tx1.amountVnd(),
+                tx1.paymentAmountVnd(),
+                tx1.succeededSumBefore(),
+                tx1.orderId(),
+                tx1.paymentId(),
+                tx1.orderCode(),
+                tx1.actorUsername()));
+    }
+
+    RefundResponse executeApiRefundGateway(ApiGatewaySubmission submission) {
         // Gọi cổng VNPAY hoàn toàn ngoài mọi transaction DB (plan B2, AC-14).
         RefundMappingDecision decision;
         Map<String, Object> rawPayload;
@@ -185,34 +224,36 @@ public class RefundService {
         boolean gatewayException = false;
         boolean verifiedDecline = false;
         try {
-            String transactionType = (tx1.amountVnd() == tx1.paymentAmountVnd() && tx1.succeededSumBefore() == 0L)
+            String transactionType = (submission.amountVnd() == submission.paymentAmountVnd()
+                    && submission.succeededSumBefore() == 0L)
                     ? "02"
                     : "03";
             String createDate = VNP_TIME_FMT.format(clock.instant().atZone(GMT_PLUS_7));
             RefundRequest gatewayReq = new RefundRequest(
-                    tx1.vnpRequestId(),
+                    submission.vnpRequestId(),
                     transactionType,
-                    tx1.txnRef(),
-                    tx1.amountVnd(),
-                    tx1.vnpTransactionNo(),
-                    tx1.vnpCreateDate(),
-                    tx1.actorUsername(),
+                    submission.txnRef(),
+                    submission.amountVnd(),
+                    submission.vnpTransactionNo(),
+                    submission.vnpCreateDate(),
+                    submission.actorUsername(),
                     createDate,
                     properties.serverIp(),
-                    "Hoan tien don " + tx1.orderCode());
+                    "Hoan tien don " + submission.orderCode());
             RefundResult result = vnpayGateway.refund(gatewayReq);
-            decision = codeMapper.mapRefundResult(result, tx1.txnRef(), tx1.amountVnd());
+            decision = codeMapper.mapRefundResult(result, submission.txnRef(), submission.amountVnd());
             signatureValid = result != null && result.signatureValid();
             verifiedDecline = signatureValid && decision.state() == RefundState.FAILED && !decision.opsAlert()
-                    && tx1.txnRef().equals(result.txnRef()) && Objects.equals(tx1.amountVnd(), result.amountVnd());
-            rawPayload = buildRefundRawPayload(tx1.vnpRequestId(), result, decision);
+                    && submission.txnRef().equals(result.txnRef())
+                    && Objects.equals(submission.amountVnd(), result.amountVnd());
+            rawPayload = buildRefundRawPayload(submission.vnpRequestId(), result, decision);
         } catch (RuntimeException ex) {
             decision = codeMapper.mapRefundException(ex);
             signatureValid = false;
             gatewayException = true;
-            rawPayload = buildExceptionRawPayload(tx1.vnpRequestId(), decision.message());
+            rawPayload = buildExceptionRawPayload(submission.vnpRequestId(), decision.message());
             log.warn("VNPAY refund gateway call threw exception for order {} refund {}",
-                    tx1.orderCode(), tx1.refundId(), ex);
+                    submission.orderCode(), submission.refundId(), ex);
         }
 
         final RefundMappingDecision finalDecision = decision;
@@ -221,10 +262,10 @@ public class RefundService {
         final boolean finalSigValid = signatureValid;
         final boolean finalGatewayException = gatewayException;
         return requiresNewTx.execute(status -> applyApiRefundResultInTx(
-                tx1.refundId(),
-                tx1.orderId(),
-                tx1.paymentId(),
-                tx1.actorUsername(),
+                submission.refundId(),
+                submission.orderId(),
+                submission.paymentId(),
+                submission.actorUsername(),
                 finalDecision,
                 finalRaw,
                 finalSigValid,
@@ -338,6 +379,7 @@ public class RefundService {
             Instant now = clock.instant();
             refund.markFailedManually(request.reason(), request.evidenceRef(), now);
             refundRepository.saveAndFlush(refund);
+            syncLineReturnOnFailure(refund);
 
             auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                     .target("REFUND", refund.getId().toString(), order.getCode())
@@ -394,6 +436,12 @@ public class RefundService {
             return new CreateRefundTx1Outcome(command.getId(), effectiveKind, null, payment.getTxnRef(),
                     payment.getVnpTransactionNo(), payment.getVnpCreateDate(), command.getAmountVnd(),
                     payment.getAmountVnd(), 0, order.getId(), paymentId, order.getCode(), actor.username());
+        }
+        if (decisions.isClosed(decision.id())) {
+            throw new ConflictException("REFUND_DECISION_CLOSED");
+        }
+        if (decisions.hasBlockingLineReturn(payment.getId(), decision.id())) {
+            throw new ConflictException("REFUND_BLOCKED_BY_LINE_RETURN");
         }
         if (decisions.needsSourceReview(paymentId)) throw new ConflictException("REFUND_RECONCILIATION_REQUIRED");
         if (refundRepository.existsActiveByPaymentId(payment.getId())) {
@@ -566,6 +614,7 @@ public class RefundService {
                         now);
                 if (verifiedDecline) refund.confirmGatewayDecline();
                 refundRepository.saveAndFlush(refund);
+                syncLineReturnOnFailure(refund);
                 auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                         .target("REFUND", refund.getId().toString(), order.getCode())
                         .reason(refund.getReason())
@@ -686,6 +735,10 @@ public class RefundService {
                             now);
                     refundRepository.saveAndFlush(refund);
                     var reversal = refundRepository.reversal(refundId);
+                    if (!payment.isDuplicate() && reversal.isPresent()) {
+                        recordReversalAllocations(refund.getId(), now);
+                    }
+                    syncLineReturnOnReversal09(refund);
                     // The source trigger queues every financial reversal for linked audit capture.
                     // A rejection before success has no prior confirmed event to correct.
                     if (reversal.isEmpty()) {
@@ -734,6 +787,7 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    syncLineReturnOnFailure(refund);
                     auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                             .target("REFUND", refund.getId().toString(), order.getCode())
                             .reason(refund.getReason())
@@ -760,6 +814,7 @@ public class RefundService {
             Instant now) {
         MoneyAudit.refund(auditRecorder, AuditEvent.Operation.REFUND_CONFIRMED, refund, refund.getId());
         if (!payment.isDuplicate()) {
+            recordSucceededAllocationsAndSyncLineReturn(order, refund, now);
             long totalSucceeded = refundRepository.sumSucceededAmountByPaymentId(payment.getId());
             if (totalSucceeded >= payment.getAmountVnd()) {
                 List<GrantRef> grants = grantLookupRepository.findGrantRefsByOrderId(order.getId()).stream()
@@ -809,6 +864,101 @@ public class RefundService {
             }
         }
         enqueueVerifiedRefundDoneMail(order, refund);
+    }
+
+    private void recordSucceededAllocationsAndSyncLineReturn(PurchaseOrder order, Refund refund, Instant now) {
+        Optional<OrderLineReturn> lineReturnOpt = refund.getDecisionId() != null
+                ? lineReturnRepository.lockByDecisionId(refund.getDecisionId())
+                : Optional.empty();
+
+        if (!unitRefundAllocationRepository.existsOriginalByRefundId(refund.getId())) {
+            Map<UUID, Long> balances = unitBalances.of(order.getId());
+            if (!balances.isEmpty()) {
+                List<UnitRefundAllocator.Share> shares;
+                if (lineReturnOpt.isPresent()) {
+                    OrderLineReturn lineReturn = lineReturnOpt.get();
+                    List<Integer> ordinals = lineReturnUnitRepository.findOrdinalsByReturnIdDesc(lineReturn.getId());
+                    Map<Integer, UUID> unitIdByOrdinal = new LinkedHashMap<>();
+                    for (PurchaseOrderUnit unit : purchaseOrderUnitRepository.findByLineIdOrderByOrdinalAsc(lineReturn.getLineId())) {
+                        unitIdByOrdinal.put(unit.getOrdinal(), unit.getId());
+                    }
+                    List<UUID> returnedUnitIds = new ArrayList<>(ordinals.size());
+                    for (Integer ordinal : ordinals) {
+                        UUID unitId = unitIdByOrdinal.get(ordinal);
+                        if (unitId == null) {
+                            throw new IllegalStateException("Missing purchase_order_unit for line "
+                                    + lineReturn.getLineId() + " ordinal " + ordinal);
+                        }
+                        returnedUnitIds.add(unitId);
+                    }
+                    shares = UnitRefundAllocator.allocateReturn(returnedUnitIds, balances);
+                    long allocatedSum = shares.stream().mapToLong(UnitRefundAllocator.Share::amountVnd).sum();
+                    if (allocatedSum != refund.getAmountVnd()) {
+                        throw new IllegalStateException("Line return unit balances (" + allocatedSum
+                                + ") do not match refund amount (" + refund.getAmountVnd() + ") for refund " + refund.getId());
+                    }
+                } else {
+                    shares = UnitRefundAllocator.allocateAmount(refund.getAmountVnd(), balances);
+                }
+                if (!shares.isEmpty()) {
+                    List<UnitRefundAllocation> rows = new ArrayList<>(shares.size());
+                    for (UnitRefundAllocator.Share share : shares) {
+                        rows.add(UnitRefundAllocation.positive(Ids.newId(), share.unitId(), refund.getId(), share.amountVnd(), now));
+                    }
+                    unitRefundAllocationRepository.saveAllAndFlush(rows);
+                }
+            }
+        }
+
+        if (lineReturnOpt.isPresent()) {
+            OrderLineReturn lineReturn = lineReturnOpt.get();
+            if (lineReturn.getState() == OrderLineReturnState.PROCESSING
+                    || lineReturn.getState() == OrderLineReturnState.WAITING_MANUAL) {
+                lineReturn.markCompleted();
+                lineReturnRepository.saveAndFlush(lineReturn);
+            }
+        }
+    }
+
+    private void recordReversalAllocations(UUID refundId, Instant now) {
+        List<UnitRefundAllocation> originals = unitRefundAllocationRepository.findOriginalsByRefundId(refundId);
+        if (originals.isEmpty()) {
+            return;
+        }
+        List<UnitRefundAllocation> reversals = new ArrayList<>(originals.size());
+        for (UnitRefundAllocation original : originals) {
+            if (!unitRefundAllocationRepository.existsReversalFor(original.getId())) {
+                reversals.add(UnitRefundAllocation.reversal(Ids.newId(), original, now));
+            }
+        }
+        if (!reversals.isEmpty()) {
+            unitRefundAllocationRepository.saveAllAndFlush(reversals);
+        }
+    }
+
+    private void syncLineReturnOnFailure(Refund refund) {
+        if (refund.getDecisionId() == null) {
+            return;
+        }
+        lineReturnRepository.lockByDecisionId(refund.getDecisionId()).ifPresent(lineReturn -> {
+            if (lineReturn.getState() == OrderLineReturnState.PROCESSING) {
+                lineReturn.markWaitingManual();
+                lineReturnRepository.saveAndFlush(lineReturn);
+            }
+        });
+    }
+
+    private void syncLineReturnOnReversal09(Refund refund) {
+        if (refund.getDecisionId() == null) {
+            return;
+        }
+        lineReturnRepository.lockByDecisionId(refund.getDecisionId()).ifPresent(lineReturn -> {
+            if (lineReturn.getState() == OrderLineReturnState.COMPLETED
+                    || lineReturn.getState() == OrderLineReturnState.PROCESSING) {
+                lineReturn.markReversed();
+                lineReturnRepository.saveAndFlush(lineReturn);
+            }
+        });
     }
 
     private void enqueueVerifiedRefundDoneMail(PurchaseOrder order, Refund refund) {
@@ -955,6 +1105,22 @@ public class RefundService {
 
     private static String normalizeOrderCode(String raw) {
         return raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    record ApiGatewaySubmission(
+            UUID refundId,
+            String vnpRequestId,
+            String txnRef,
+            String vnpTransactionNo,
+            String vnpCreateDate,
+            long amountVnd,
+            long paymentAmountVnd,
+            long succeededSumBefore,
+            UUID orderId,
+            UUID paymentId,
+            String orderCode,
+            String actorUsername
+    ) {
     }
 
     private record CreateRefundTx1Outcome(
