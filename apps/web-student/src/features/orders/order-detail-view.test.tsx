@@ -752,4 +752,162 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
     expect(screen.getByRole("button", { name: "Tiếp tục thanh toán" })).toBeEnabled();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("AC-7 & AC-8 (ĐT 56): chi tiết đơn 3 dòng hiện bảng dòng đủ nhóm đơn vị, khuyến mãi, phần mã, thành tiền, đã trả; chế độ thẻ 390px và tiếng Anh", async () => {
+    const multiLineDetail = makeDetail({
+      id: "00000000-0000-4000-8000-000000000099",
+      code: "DH-CART-3LINES",
+      state: "FULFILLED",
+      productName: "Đề A +2",
+      lineCount: 3,
+      listPriceVnd: 650000,
+      promotionDiscountVnd: 90000,
+      voucherCode: "GIAM30K",
+      voucherDiscountVnd: 30000,
+      amountDueVnd: 530000,
+      attemptsGranted: 10,
+      benefits: {
+        aiExplanation: false,
+        strengthWeakness: true,
+        note: "Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web",
+      } as unknown as OrderDetail["benefits"],
+      lines: [
+        {
+          id: "line-uuid-1",
+          position: 1,
+          productType: "EXAM",
+          productCode: "EXAM-A",
+          productName: "Đề A",
+          versionNo: 2,
+          quantity: 2,
+          attemptsPerUnit: 2,
+          unitGroups: [
+            {
+              count: 2,
+              listPriceVnd: 100000,
+              promotionDiscountVnd: 20000,
+              voucherDiscountVnd: 5218,
+              amountDueVnd: 74782,
+            },
+          ],
+          returnedUnits: 1,
+          lineTotalVnd: 149565,
+        },
+        {
+          id: "line-uuid-2",
+          position: 2,
+          productType: "BUNDLE",
+          productCode: "BUNDLE-B",
+          productName: "Bộ đề B",
+          versionNo: 1,
+          quantity: 1,
+          attemptsPerUnit: 3,
+          unitGroups: [
+            {
+              count: 1,
+              listPriceVnd: 300000,
+              promotionDiscountVnd: 0,
+              voucherDiscountVnd: 19565,
+              amountDueVnd: 280435,
+            },
+          ],
+          returnedUnits: 0,
+          lineTotalVnd: 280435,
+          items: [
+            {
+              id: "b-item-1",
+              examId: "exam-b1",
+              examVersionNo: 1,
+              examCode: "EXAM-B1",
+              examName: "Đề con B1",
+              optionCodes: [],
+              attemptsGranted: 3,
+              benefits: {},
+              position: 1,
+            },
+          ],
+        },
+        {
+          id: "line-uuid-3",
+          position: 3,
+          productType: "EXAM",
+          productCode: "EXAM-G",
+          productName: "Đề G deal 100%",
+          versionNo: 1,
+          quantity: 3,
+          attemptsPerUnit: 1,
+          unitGroups: [
+            {
+              count: 1,
+              listPriceVnd: 50000,
+              promotionDiscountVnd: 50000,
+              voucherDiscountVnd: 0,
+              amountDueVnd: 0,
+            },
+            {
+              count: 2,
+              listPriceVnd: 50000,
+              promotionDiscountVnd: 0,
+              voucherDiscountVnd: 0,
+              amountDueVnd: 50000,
+            },
+          ],
+          returnedUnits: 0,
+          lineTotalVnd: 100000,
+        },
+      ],
+    });
+
+    const desktopView = renderWithProviders(
+      <OrderDetailView
+        code="DH-CART-3LINES"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => multiLineDetail}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH-CART-3LINES" })).toBeInTheDocument();
+    expect(screen.getByText("Đề A +2 sản phẩm khác")).toBeInTheDocument();
+    expect(
+      screen.getByText("Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web"),
+    ).toBeInTheDocument();
+
+    const linesTable = screen.getByRole("table", { name: "Bảng sản phẩm trong đơn hàng" });
+    const scoped = within(linesTable);
+    expect(scoped.getByText("Đề A")).toBeInTheDocument();
+    expect(scoped.getByText("Bộ đề B")).toBeInTheDocument();
+    expect(scoped.getByText("Đề G deal 100%")).toBeInTheDocument();
+    expect(scoped.getByText("2 × 80.000 đ")).toBeInTheDocument();
+    expect(scoped.getByText("1 × Miễn phí")).toBeInTheDocument();
+    expect(scoped.getByText("2 × 50.000 đ")).toBeInTheDocument();
+    expect(scoped.getByText("Đã trả 1/2")).toBeInTheDocument();
+    expect(scoped.getByText("149.565 đ")).toBeInTheDocument();
+    expect(scoped.getByText("280.435 đ")).toBeInTheDocument();
+    const rowG = scoped.getByText("Đề G deal 100%").closest("tr")!;
+    expect(within(rowG).getByText("100.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("00000000-0000-4000-8000-000000000099")).toBeNull();
+    expect(screen.queryByText("line-uuid-1")).toBeNull();
+    desktopView.unmount();
+
+    installContainerWidth(PHONE_CONTENT_WIDTH);
+    try {
+      renderWithProviders(
+        <OrderDetailView
+          code="DH-CART-3LINES"
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={async () => multiLineDetail}
+        />,
+        { locale: "en", messages: enMessages },
+      );
+
+      expect(await screen.findByRole("heading", { level: 1, name: "Order DH-CART-3LINES" })).toBeInTheDocument();
+      expect(screen.getByText("Đề A +2 other products")).toBeInTheDocument();
+      expect(screen.queryByRole("table", { name: "Order line items" })).toBeNull();
+      const cardList = screen.getByRole("list", { name: "Order line items" });
+      expect(within(cardList).getByText("Returned 1/2")).toBeInTheDocument();
+      expect(within(cardList).getByText("1 × Free")).toBeInTheDocument();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
