@@ -94,6 +94,7 @@ class DirectAuditLookupArchiveIT extends AbstractIntegrationTest {
                 SELECT ?,id FROM identity.permission WHERE code IN ('AUDIT.VIEW','ORDER.VIEW','SUPPORT.VIEW')
                 """, role);
         sessions.createSession("test-sid", viewer, Realm.APP);
+        drainOutbox();
     }
 
     private void account(UUID id, String name) {
@@ -307,7 +308,7 @@ class DirectAuditLookupArchiveIT extends AbstractIntegrationTest {
         UUID firstEvent = capture(capture, AuditEvent.Operation.PAYMENT_CONFIRMED, first, orderCode);
         UUID secondEvent = capture(capture, AuditEvent.Operation.EXCESS_PAYMENT_CONFIRMED, second, orderCode);
         capture(capture, AuditEvent.Operation.ORDER_PAID, order, orderCode);
-        assertThat(relay.relayBatch(100)).isGreaterThanOrEqualTo(3);
+        assertThat(drainOutbox()).isGreaterThanOrEqualTo(3);
         assertOnly(get(PATH).with(viewer()).param("paymentCode", codes.get(first)), firstEvent);
         assertOnly(get(PATH).with(viewer()).param("targetType", "PAYMENT").param("targetId", codes.get(second)), secondEvent);
         assertThat(new AuditArchiveJob(partitions, properties, recorder, transactions,
@@ -380,7 +381,7 @@ class DirectAuditLookupArchiveIT extends AbstractIntegrationTest {
             fixed.record(issuance.on(grant, wrongTransition).after(Map.of("sourcePaymentId", excess, "orderId", order)).build());
             fixed.record(issuance.on(oldGrant, oldGrant).after(Map.of("orderId", order)).build());
         });
-        assertThat(relay.relayBatch(100)).isGreaterThanOrEqualTo(3);
+        assertThat(drainOutbox()).isGreaterThanOrEqualTo(3);
         UUID event = issuanceEvent(grant, grant), other = issuanceEvent(grant, wrongTransition), old = issuanceEvent(oldGrant, oldGrant);
         Runnable check = () -> {
             assertThat(auditStore.recordedIssuance(event, grant, occurred))
@@ -428,7 +429,7 @@ class DirectAuditLookupArchiveIT extends AbstractIntegrationTest {
         UUID linkA = incidentLink(a, incident, "LINK", 0);
         UUID linkB = incidentLink(b, incident, "LINK", 0);
         UUID unlinkB = incidentLink(b, incident, "UNLINK", 1);
-        assertThat(relay.relayBatch(100)).isGreaterThanOrEqualTo(4);
+        assertThat(drainOutbox()).isGreaterThanOrEqualTo(4);
         UUID createEvent = workflowEvent(incident, "INCIDENT_CREATED", incident);
         UUID unlinkEvent = workflowEvent(b, "TICKET_LINKED", unlinkB);
         assertThat(unlinkEvent).isNotEqualTo(unlinkB);
@@ -487,6 +488,18 @@ class DirectAuditLookupArchiveIT extends AbstractIntegrationTest {
     private UUID workflowEvent(UUID target, String action, UUID transition) {
         return jdbc.queryForObject("SELECT event_id FROM audit.operation_transition WHERE module='support' AND target_id=? AND transition_key=?",
                 UUID.class, target, action + ":" + transition);
+    }
+
+    private int drainOutbox() {
+        int total = 0;
+        for (int batch = 0; batch < 100; batch++) {
+            int processed = relay.relayBatch(500);
+            total += processed;
+            if (processed == 0) {
+                return total;
+            }
+        }
+        throw new AssertionError("Audit outbox still has pending events after 50,000 rows");
     }
 
     private UUID insert(String kind, String id, UUID actor, String correlation) {
