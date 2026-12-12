@@ -12,7 +12,7 @@ import type {
   PracticeAnalysisResponse,
 } from "./api";
 import { PracticeAnalysisView } from "./analysis-view";
-import { makeR23FiveSubjectsExamResponse } from "./r23-test-fixtures";
+import { makeR23FiveSubjectsExamResponse } from "@/test/practice-analysis-r23-fixtures";
 
 const VIETNAMESE_DIACRITIC_RE =
   /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
