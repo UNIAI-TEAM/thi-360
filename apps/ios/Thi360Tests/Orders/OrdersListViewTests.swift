@@ -116,4 +116,35 @@ final class OrdersListViewTests: XCTestCase {
             "200.000 đ"
         )
     }
+
+    func testMultiLineOrderListDecodesLineCountAndPlusTitle() async throws {
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            try transport.registerFixture(
+                method: .get,
+                path: "/api/v1/me/orders",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-list-200-multi-line.json"
+            )
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        let vm = OrdersViewModel(
+            gateway: harness.gateway,
+            clock: harness.clock,
+            usernameProvider: { "student.demo" }
+        )
+        await vm.loadFirstPage(isRefresh: false)
+
+        if case let .loaded(items, stale) = vm.state {
+            XCTAssertFalse(stale)
+            XCTAssertEqual(items.count, 1)
+            XCTAssertEqual(items[0].code, "DH261212000001")
+            XCTAssertEqual(items[0].productName, "Đề A +2")
+            XCTAssertEqual(items[0].amountDueVnd, 360_000)
+            XCTAssertEqual(items[0].lineCount, 3)
+            XCTAssertEqual(items[0].state, .PENDING_PAYMENT)
+        } else {
+            XCTFail("Expected loaded state for multi-line order list")
+        }
+    }
 }

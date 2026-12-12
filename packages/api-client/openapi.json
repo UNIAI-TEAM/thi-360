@@ -1053,7 +1053,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amountDueVnd", "attentionTypes", "buyerFullName", "buyerUserId", "buyerUsername", "code", "createdAt", "listPriceVnd", "needsReview", "orderId", "orderState", "paymentMethod", "paymentStatus", "productCode", "productName", "productType", "refundStatus" ],
+        "required" : [ "amountDueVnd", "attentionTypes", "buyerFullName", "buyerUserId", "buyerUsername", "code", "createdAt", "lineCount", "listPriceVnd", "needsReview", "orderId", "orderState", "paymentMethod", "paymentStatus", "productCode", "productName", "productType", "refundStatus" ],
         "type" : "object"
       },
       "AdminOrderSummaryItem" : {

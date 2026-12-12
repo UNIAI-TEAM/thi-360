@@ -2109,7 +2109,6 @@
       "DOUBLE_CHARGE_REPLACED_ORDER": "Đơn bị thay thế do thu tiền trùng",
       "ENTITLEMENT_GRANTED": "Cấp quyền thi",
       "ENTITLEMENT_REVOKED": "Thu hồi quyền thi",
-      "GRANT_RESTORED": "Khôi phục lượt thi",
       "LINE_RETURN_CANCELLED": "Hủy yêu cầu trả lại đơn vị",
       "LINE_RETURN_CREATED": "Tạo yêu cầu trả lại đơn vị",
       "ORDER_CANCELLED": "Hủy đơn hàng",
@@ -2449,7 +2448,7 @@
         "manualDialogConfirm": "Mở biểu mẫu hoàn tay",
         "manualDialogDescription": "Mở hộp thoại ghi nhận hoàn tiền thủ công cho {product} ({amount}). Bạn cần nhập mã chứng từ chuyển khoản ngoài hệ thống ở bước tiếp theo.",
         "manualDialogTitle": "Chuyển sang ghi nhận hoàn tay?",
-        "maxUnitsHint": "Có thể trả tối đa {max} đơn vị",
+        "maxUnitsHint": "{max, plural, other {Có thể trả tối đa # đơn vị}}",
         "modeAmount": "Hoàn theo số tiền",
         "modeLabel": "Chế độ hoàn tiền",
         "modeLineReturn": "Trả lại đơn vị",
@@ -2595,11 +2594,8 @@
     "lines": {
       "actions": {
         "cancelReturn": "Hủy yêu cầu",
-        "cancelReturnAria": "Hủy yêu cầu trả lại cho {product}",
         "recordManual": "Ghi hoàn tay",
-        "recordManualAria": "Ghi hoàn tay cho {product}",
-        "restoreAttempts": "Khôi phục lượt",
-        "restoreAttemptsAria": "Khôi phục lượt cho {product}"
+        "restoreAttempts": "Khôi phục lượt"
       },
       "bundleExamAttempts": "{count, plural, other {# lượt}}",
       "colAction": "Thao tác",
@@ -2621,7 +2617,6 @@
       "restoredAt": "Đã khôi phục lượt lúc {date}",
       "returnOrdinals": "Đơn vị {ordinals}",
       "returnUnitsAction": "Trả lại đơn vị",
-      "returnUnitsAria": "Trả lại đơn vị cho {product}",
       "returnedProgress": "Đã trả {returned}/{total}",
       "returnsColAction": "Thao tác",
       "returnsColAmount": "Số tiền hoàn",

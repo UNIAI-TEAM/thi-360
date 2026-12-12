@@ -228,4 +228,57 @@ class CancelOrderTest {
             harness.close()
         }
     }
+
+    @Test
+    fun cancelThreeLinePendingOrderSucceedsWithoutError() {
+        val code = "DH261212000001"
+        val harness = PaymentTestFixtures.createHarness {
+            respondApiFixture("GET", "/api/v1/me/orders/$code", 200, "orders-detail-200-multi-line.json")
+            respondApiFixture("POST", "/api/v1/me/orders/$code/cancel", 200, "orders-cancel-200-multi-line.json")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = OrderDetailViewModel(
+            orderCode = code,
+            gateway = PaymentTestFixtures.createGateway(harness),
+            scope = scope,
+        )
+        try {
+            vm.load()
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    OrderDetailScreen(
+                        viewModel = vm,
+                        supportContact = SupportContact(),
+                        onBack = {},
+                        onOpenOrders = {},
+                        onOpenOrder = {},
+                        onOpenMyExams = {},
+                        onSwitchAccount = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("Đề A +2 · EXAM-A-01").assertIsDisplayed()
+            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).performClick()
+            composeRule.onNodeWithText("Hủy đơn $code?").assertIsDisplayed()
+            composeRule.onNodeWithTag(PaymentTestTags.CANCEL_DIALOG_CONFIRM).performClick()
+
+            composeRule.waitUntilMainIdle {
+                harness.server.requestCount("POST", "/api/v1/me/orders/$code/cancel") == 1 &&
+                    composeRule.onAllNodesWithTag(PaymentTestTags.CANCEL_DIALOG).fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.waitUntilMainIdle {
+                composeRule.onAllNodesWithText("Đã hủy đơn $code.").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Đã hủy đơn $code.").assertIsDisplayed()
+            composeRule.onNodeWithText("Đã hủy").assertIsDisplayed()
+            composeRule.onNodeWithTag(PaymentTestTags.ORDER_DETAIL_CANCEL_BUTTON).assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            harness.close()
+        }
+    }
 }

@@ -154,4 +154,42 @@ final class CancelOrderTests: XCTestCase {
 
         XCTAssertEqual(harness.transport.callCount(method: .post, path: "/api/v1/me/orders/DH261126000001/cancel"), 1)
     }
+
+    func testCancelThreeLinePendingOrderSucceedsWithoutError() async throws {
+        let code = "DH261212000001"
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            try transport.registerFixture(
+                method: .get,
+                path: "/api/v1/me/orders/\(code)",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-detail-200-multi-line.json"
+            )
+            try transport.registerFixture(
+                method: .post,
+                path: "/api/v1/me/orders/\(code)/cancel",
+                statusCode: 200,
+                relativeFixturePath: "api/orders-cancel-200-multi-line.json"
+            )
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        var syncedDetail: Components.Schemas.OrderDetail?
+        let vm = OrderDetailViewModel(
+            orderCode: code,
+            gateway: harness.gateway,
+            onOrderMutated: { syncedDetail = $0 }
+        )
+        await vm.load(isRefresh: false)
+        XCTAssertEqual(vm.loadedOrder?.productName, "Đề A +2")
+        XCTAssertEqual(vm.loadedOrder?.lines?.count, 3)
+
+        vm.requestCancel()
+        await vm.confirmCancel()
+
+        XCTAssertFalse(vm.isShowingCancelDialog)
+        XCTAssertEqual(vm.toastOrderCode, code)
+        XCTAssertEqual(vm.loadedOrder?.state, .CANCELLED)
+        XCTAssertEqual(vm.loadedOrder?.lines?.count, 3)
+        XCTAssertEqual(syncedDetail?.state, .CANCELLED)
+    }
 }

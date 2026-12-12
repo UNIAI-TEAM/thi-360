@@ -73,6 +73,7 @@ export function makeOrderSummary(overrides: Partial<AdminOrderSummary> = {}): Ad
     createdAt: "2026-11-21T02:00:00Z",
     paidAt: "2026-11-21T02:05:00Z",
     fulfilledAt: "2026-11-21T02:05:05Z",
+    lineCount: 1,
     ...overrides,
   };
 }
