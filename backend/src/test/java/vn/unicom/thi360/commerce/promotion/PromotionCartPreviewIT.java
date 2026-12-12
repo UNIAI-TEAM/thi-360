@@ -58,6 +58,7 @@ class PromotionCartPreviewIT extends PromotionIntegrationTest {
         }
         examIds.clear();
         for (UUID bundleId : bundleIds) {
+            jdbc.update("DELETE FROM commerce.promotion_scope_item WHERE bundle_id = ?", bundleId);
             jdbc.update("DELETE FROM commerce.storefront_product WHERE bundle_id = ?", bundleId);
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", bundleId);
         }
