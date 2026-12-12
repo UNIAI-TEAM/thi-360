@@ -7,6 +7,8 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import org.apache.commons.csv.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -27,9 +29,22 @@ class ReportCsvContentIT extends ExportHttpFixture {
     @Autowired PaymentOutcomeApplier payments;
     @Autowired CashLedgerImporter importer;
 
+    private CommerceTestFixtures commerce;
+
+    @BeforeEach
+    void initCommerce() {
+        commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+    }
+
+    @AfterEach
+    void cleanupCommerce() {
+        if (commerce != null) {
+            commerce.cleanup();
+        }
+    }
+
     @Test void authorizedAggregateIsOneParsedRecordAtOriginalCutAfterRefundReversal() throws Exception {
         var actor=owner();
-        var commerce=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
         var buyer=commerce.createLearner(); var product=commerce.insertOnSaleProduct("HSA",120000,2);
         var order=commerce.insertStubOrder(buyer,product,OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,
                 120000,Instant.now().plusSeconds(3600),null);
@@ -128,7 +143,7 @@ class ReportCsvContentIT extends ExportHttpFixture {
     }
     @Test void dailyWindowsAndLateClassificationsUseOriginalVietnameseDates() throws Exception {
         var a=owner();
-        var fixture=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
+        var fixture=commerce;
         var product=fixture.insertOnSaleProduct("HSA",120000,2);
         var buyer=fixture.createLearner();
         var start=Instant.parse("2020-03-01T16:59:00Z");
