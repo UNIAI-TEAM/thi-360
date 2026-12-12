@@ -791,10 +791,13 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         verifySequentialKind("DS-QDA-FULL-MINI", "QDA", 3, false);
         verifySequentialKind("DS-BCA-FULL-MINI", "BCA", 3, false);
         verifySequentialKind("DS-VACT-FULL", "VACT", 3, false);
-        verifySequentialKind("DS-SP2E-MATH-2025-MINI", "SP2E", 3, false);
         verifySequentialKind("DS-SPT-INFORMATICS-MINI", "SPT", 2, true);
-        verifySequentialKind("DS-HSCA-TOAN", "HSCA", 3, false);
+        verifySequentialKind("DS-HSCA-ANH-MINI", "HSCA", 2, false);
         verifySequentialKind("DS-VSAT-TOAN", "VSAT", 4, false);
+
+        // UNI-3246: non-English SP2E and HSCA default to FREE (all parts open immediately, no manual finishPart).
+        verifyDefaultFreeKind("DS-SP2E-MATH-2025-MINI", "SP2E", 3);
+        verifyDefaultFreeKind("DS-HSCA-TOAN", "HSCA", 3);
 
         // Contrast with THPTQG mini exam opening as FREE (branch choice once on entry, then all parts OPEN).
         UUID infMiniId = AttemptTestFixtures.dsExamId(jdbc, "DS-THPTQG-INFORMATICS-MINI");
@@ -1413,6 +1416,56 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         assertThat(updated.get(0).getCloseReason()).isEqualTo(PartCloseReason.FINISHED);
         assertThat(updated.get(1).getState())
                 .isEqualTo(nextPartHasChoice ? PartState.AWAITING_CHOICE : PartState.OPEN);
+    }
+
+    private void verifyDefaultFreeKind(String examCode, String expectedKindCode, int expectedPartCount)
+            throws Exception {
+        UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
+        int versionNo = publishedExamPort.findServing(examId).orElseThrow().version().versionNo();
+        UUID userId = createStudent("free-" + expectedKindCode.toLowerCase());
+        GrantOrderResult.Line grant = grant(userId, examId, versionNo, 2, List.of());
+
+        assertThat(getPrepare(userId, grant.entitlementId()).navigationMode())
+                .isEqualTo(NavigationMode.FREE);
+
+        UUID attemptId =
+                startAndAwaitInProgress(
+                        userId, grant.entitlementId(), "free-" + expectedKindCode + "-start", null);
+        Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
+        List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+
+        assertThat(attempt.getExamKindCode()).isEqualTo(expectedKindCode);
+        assertThat(attempt.getNavigationMode()).isEqualTo(NavigationMode.FREE);
+        assertThat(parts).hasSize(expectedPartCount);
+        assertThat(parts).extracting(AttemptPart::getState).containsOnly(PartState.OPEN);
+
+        JsonNode initialState = getState(userId, attemptId);
+        assertThat(initialState.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(initialState.path("parts").get(1).path("items")).isNotEmpty();
+
+        UUID sessionId = claimSession(userId, attemptId, null, false);
+        MvcResult finishP0 =
+                postFinishPart(
+                        userId,
+                        attemptId,
+                        parts.getFirst().getId(),
+                        sessionId,
+                        new FinishPartRequest(List.of()),
+                        "vi");
+        assertThat(finishP0.getResponse().getStatus()).isEqualTo(409);
+        assertThat(objectMapper.readTree(finishP0.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("PART_FINISH_NOT_ALLOWED");
+
+        MvcResult directSubmit =
+                mockMvc.perform(
+                                post("/api/v1/me/attempts/{attemptId}/submit", attemptId)
+                                        .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                                        .header("Idempotency-Key", "free-sub-" + expectedKindCode)
+                                        .header("X-Attempt-Session", sessionId.toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(List.of()))))
+                        .andReturn();
+        assertThat(directSubmit.getResponse().getStatus()).isEqualTo(200);
     }
 
     private void verifyInformaticsBranch(String branchCode) throws Exception {

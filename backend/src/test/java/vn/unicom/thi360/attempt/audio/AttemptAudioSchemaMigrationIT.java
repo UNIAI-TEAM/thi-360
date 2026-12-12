@@ -39,6 +39,7 @@ import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptAudioPlayRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
@@ -346,100 +347,103 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
 
         // (d) In the main Spring context, verify a legacy attempt with zero attempt_audio_play rows
         // works cleanly with AttemptStateService and AttemptLifecycleService (finishPart + submitAttempt).
-        UUID studentId =
-                AttemptTestFixtures.createStudentAccount(
-                        jdbc, "mig-zero-audio-" + shortToken().toLowerCase());
-        createdUserIds.add(studentId);
-        UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-SP2E-MATH-2025-MINI");
-        ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
-        GrantOrderResult.Line line =
-                AttemptTestFixtures.grantExam(
-                        grantService,
-                        studentId,
-                        examId,
-                        2,
-                        List.of(),
-                        serving.version().versionNo());
+        try (var ignored = AttemptTestFixtures.pinExamNavigationMode(
+                jdbc, "DS-SP2E-MATH-2025-MINI", NavigationMode.SEQUENTIAL)) {
+            UUID studentId =
+                    AttemptTestFixtures.createStudentAccount(
+                            jdbc, "mig-zero-audio-" + shortToken().toLowerCase());
+            createdUserIds.add(studentId);
+            UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-SP2E-MATH-2025-MINI");
+            ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
+            GrantOrderResult.Line line =
+                    AttemptTestFixtures.grantExam(
+                            grantService,
+                            studentId,
+                            examId,
+                            2,
+                            List.of(),
+                            serving.version().versionNo());
 
-        MvcResult startRes =
-                mockMvc.perform(
-                                post("/api/v1/me/attempts")
-                                        .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
-                                        .header("Idempotency-Key", "mig-start-" + shortToken())
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                objectMapper.writeValueAsString(
-                                                        new StartAttemptRequest(
-                                                                line.entitlementId()))))
-                        .andReturn();
-        assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
-        UUID attemptId =
-                UUID.fromString(
-                        objectMapper
-                                .readTree(startRes.getResponse().getContentAsString())
-                                .path("attemptId")
-                                .asText());
-        awaitOpen(attemptId);
-        assertThat(attemptAudioPlayRepository.findByAttemptIdOrderByAssetIdAsc(attemptId)).isEmpty();
-
-        MvcResult stateRes =
-                mockMvc.perform(
-                                get("/api/v1/me/attempts/{attemptId}", attemptId)
-                                        .with(AttemptTestFixtures.asExamUser(studentId, "learner")))
-                        .andReturn();
-        assertThat(stateRes.getResponse().getStatus()).isEqualTo(200);
-        JsonNode stateJson = objectMapper.readTree(stateRes.getResponse().getContentAsString());
-        assertThat(stateJson.path("audioPolicy").isMissingNode() || stateJson.path("audioPolicy").isNull())
-                .isTrue();
-        assertThat(stateJson.path("audioPlays")).isEmpty();
-
-        MvcResult sessionRes =
-                mockMvc.perform(
-                                post("/api/v1/me/attempts/{attemptId}/session", attemptId)
-                                        .with(AttemptTestFixtures.asExamUser(studentId, "learner")))
-                        .andReturn();
-        assertThat(sessionRes.getResponse().getStatus()).isEqualTo(200);
-        UUID sessionId =
-                UUID.fromString(
-                        objectMapper
-                                .readTree(sessionRes.getResponse().getContentAsString())
-                                .path("sessionId")
-                                .asText());
-
-        List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
-        assertThat(parts).hasSize(3);
-
-        for (int i = 0; i < parts.size() - 1; i++) {
-            MvcResult finishRes =
+            MvcResult startRes =
                     mockMvc.perform(
-                                    post(
-                                                    "/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
-                                                    attemptId,
-                                                    parts.get(i).getId())
+                                    post("/api/v1/me/attempts")
                                             .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
+                                            .header("Idempotency-Key", "mig-start-" + shortToken())
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(
+                                                    objectMapper.writeValueAsString(
+                                                            new StartAttemptRequest(
+                                                                    line.entitlementId()))))
+                            .andReturn();
+            assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
+            UUID attemptId =
+                    UUID.fromString(
+                            objectMapper
+                                    .readTree(startRes.getResponse().getContentAsString())
+                                    .path("attemptId")
+                                    .asText());
+            awaitOpen(attemptId);
+            assertThat(attemptAudioPlayRepository.findByAttemptIdOrderByAssetIdAsc(attemptId)).isEmpty();
+
+            MvcResult stateRes =
+                    mockMvc.perform(
+                                    get("/api/v1/me/attempts/{attemptId}", attemptId)
+                                            .with(AttemptTestFixtures.asExamUser(studentId, "learner")))
+                            .andReturn();
+            assertThat(stateRes.getResponse().getStatus()).isEqualTo(200);
+            JsonNode stateJson = objectMapper.readTree(stateRes.getResponse().getContentAsString());
+            assertThat(stateJson.path("audioPolicy").isMissingNode() || stateJson.path("audioPolicy").isNull())
+                    .isTrue();
+            assertThat(stateJson.path("audioPlays")).isEmpty();
+
+            MvcResult sessionRes =
+                    mockMvc.perform(
+                                    post("/api/v1/me/attempts/{attemptId}/session", attemptId)
+                                            .with(AttemptTestFixtures.asExamUser(studentId, "learner")))
+                            .andReturn();
+            assertThat(sessionRes.getResponse().getStatus()).isEqualTo(200);
+            UUID sessionId =
+                    UUID.fromString(
+                            objectMapper
+                                    .readTree(sessionRes.getResponse().getContentAsString())
+                                    .path("sessionId")
+                                    .asText());
+
+            List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+            assertThat(parts).hasSize(3);
+
+            for (int i = 0; i < parts.size() - 1; i++) {
+                MvcResult finishRes =
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
+                                                        attemptId,
+                                                        parts.get(i).getId())
+                                                .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
+                                                .header("X-Attempt-Session", sessionId.toString())
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        objectMapper.writeValueAsString(
+                                                                new FinishPartRequest(List.of()))))
+                                .andReturn();
+                assertThat(finishRes.getResponse().getStatus()).isEqualTo(200);
+            }
+
+            MvcResult submitRes =
+                    mockMvc.perform(
+                                    post("/api/v1/me/attempts/{attemptId}/submit", attemptId)
+                                            .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
+                                            .header("Idempotency-Key", "mig-sub-" + shortToken())
                                             .header("X-Attempt-Session", sessionId.toString())
                                             .contentType(MediaType.APPLICATION_JSON)
                                             .content(
                                                     objectMapper.writeValueAsString(
-                                                            new FinishPartRequest(List.of()))))
+                                                            new SubmitAttemptRequest(List.of()))))
                             .andReturn();
-            assertThat(finishRes.getResponse().getStatus()).isEqualTo(200);
+            assertThat(submitRes.getResponse().getStatus()).isEqualTo(200);
+            assertThat(attemptRepository.findById(attemptId).orElseThrow().getState())
+                    .isEqualTo(AttemptState.GRADING);
         }
-
-        MvcResult submitRes =
-                mockMvc.perform(
-                                post("/api/v1/me/attempts/{attemptId}/submit", attemptId)
-                                        .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
-                                        .header("Idempotency-Key", "mig-sub-" + shortToken())
-                                        .header("X-Attempt-Session", sessionId.toString())
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                objectMapper.writeValueAsString(
-                                                        new SubmitAttemptRequest(List.of()))))
-                        .andReturn();
-        assertThat(submitRes.getResponse().getStatus()).isEqualTo(200);
-        assertThat(attemptRepository.findById(attemptId).orElseThrow().getState())
-                .isEqualTo(AttemptState.GRADING);
     }
 
     private void awaitOpen(UUID attemptId) throws InterruptedException {
