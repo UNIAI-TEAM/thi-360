@@ -259,7 +259,7 @@ export function CheckoutResultView({
   const supportSummary = formatOrderSupportSummary();
 
   function formatOrderDisplayName(targetOrder: OrderDetail): string {
-    const lineCount = targetOrder.lineCount ?? targetOrder.lines?.length ?? 1;
+    const lineCount = targetOrder.lines?.length ?? 1;
     if (lineCount > 1) {
       const first =
         targetOrder.lines?.[0]?.productName ??

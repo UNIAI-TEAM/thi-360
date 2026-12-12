@@ -759,7 +759,6 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
       code: "DH-CART-3LINES",
       state: "FULFILLED",
       productName: "Đề A +2",
-      lineCount: 3,
       listPriceVnd: 650000,
       promotionDiscountVnd: 90000,
       voucherCode: "GIAM30K",
@@ -781,6 +780,9 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
           versionNo: 2,
           quantity: 2,
           attemptsPerUnit: 2,
+          benefits: {},
+          optionCodes: [],
+          items: [],
           unitGroups: [
             {
               count: 2,
@@ -802,6 +804,8 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
           versionNo: 1,
           quantity: 1,
           attemptsPerUnit: 3,
+          benefits: {},
+          optionCodes: [],
           unitGroups: [
             {
               count: 1,
@@ -836,6 +840,9 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
           versionNo: 1,
           quantity: 3,
           attemptsPerUnit: 1,
+          benefits: {},
+          optionCodes: [],
+          items: [],
           unitGroups: [
             {
               count: 1,

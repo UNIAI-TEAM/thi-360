@@ -160,7 +160,7 @@ export function OrderDetailView({
     orderQuery.error instanceof ApiStatusError &&
     (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND");
 
-  const lineCount = order ? (order.lineCount ?? order.lines?.length ?? 1) : 1;
+  const lineCount = order ? (order.lines?.length ?? 1) : 1;
   const isMultiLine = lineCount > 1;
   const orderLines = order?.lines ?? [];
   const showLinesSection = Boolean(

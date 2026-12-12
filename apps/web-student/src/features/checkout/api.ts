@@ -12,7 +12,6 @@ import {
   type CartQuoteVoucher,
   fetchCartQuote,
 } from "@/features/cart/use-cart-quote";
-import type { OrderDetail } from "@/features/orders/api";
 import { isFullProductDetail } from "@/features/storefront/format";
 import type { ProductDetail } from "@/features/storefront/types";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
@@ -31,27 +30,9 @@ export {
   type CartQuoteVoucher,
 };
 
-export interface CreateOrderRequest {
-  lines: CartLineRequest[];
-  voucherCode?: string;
-  quoteFingerprint: string;
-  expectedAmountDue: number;
-  expectedAccountId: string;
-}
-
-export interface CreateOrderResponse {
-  next: "REDIRECT" | "FULFILLED" | "CHECKING";
-  order: OrderDetail;
-  paymentUrl?: string;
-}
-
-export interface OrderPriceChangedResponse {
-  code: string;
-  message: string;
-  quote?: CartQuote;
-  productCode?: string;
-}
-
+export type CreateOrderRequest = components["schemas"]["CreateOrderRequest"];
+export type CreateOrderResponse = components["schemas"]["CreateOrderResponse"];
+export type OrderPriceChangedResponse = components["schemas"]["OrderPriceChangedResponse"];
 export type ProductGoneResponse = components["schemas"]["ProductGoneResponse"];
 export type VnpayReturnResponse = components["schemas"]["VnpayReturnResponse"];
 
@@ -152,8 +133,7 @@ export async function createOrder(
 ): Promise<CreateOrderResponse> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.POST("/api/v1/me/orders", {
-    // Bridge until T5 updates the generated OpenAPI schema for CreateOrderRequest.
-    body: request as unknown as components["schemas"]["CreateOrderRequest"],
+    body: request,
     params: {
       header: { "Idempotency-Key": idempotencyKey },
     },
@@ -167,7 +147,9 @@ export async function createOrder(
     );
   }
   if (response.status === 409) {
-    const conflict = error as OrderPriceChangedResponse | undefined;
+    const conflict = error as
+      | (Partial<OrderPriceChangedResponse> & { productCode?: string })
+      | undefined;
     if (conflict?.code === "PRODUCT_UNAVAILABLE") {
       throw new ProductUnavailableError(conflict.message, conflict.productCode);
     }
@@ -181,7 +163,7 @@ export async function createOrder(
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error as never);
   }
-  return data as CreateOrderResponse;
+  return data;
 }
 
 export async function verifyVnpayReturn(

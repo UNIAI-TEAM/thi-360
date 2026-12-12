@@ -1,51 +1,15 @@
 import type { components } from "@thi360/api-client";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
-export interface OrderLineUnitGroupView {
-  count: number;
-  listPriceVnd: number;
-  promotionDiscountVnd: number;
-  voucherDiscountVnd: number;
-  amountDueVnd: number;
-}
-
-export interface OrderLineView {
-  id: string;
-  position: number;
-  productType: "EXAM" | "BUNDLE";
-  productCode: string;
-  productName: string;
-  versionNo: number;
-  quantity: number;
-  attemptsPerUnit: number;
-  benefits?: Record<string, unknown>;
-  optionCodes?: string[];
-  unitGroups: OrderLineUnitGroupView[];
-  returnedUnits: number;
-  lineTotalVnd: number;
-  items?: OrderItemView[];
-}
-
+export type OrderLineUnitGroupView = components["schemas"]["OrderLineUnitGroupView"];
+export type OrderLineView = components["schemas"]["OrderLineView"];
 export type OrderItemView = components["schemas"]["OrderItemView"];
 export type OrderPaymentView = components["schemas"]["OrderPaymentView"];
 export type OrderHistoryView = components["schemas"]["OrderHistoryView"];
-
-export type OrderSummary = components["schemas"]["OrderSummary"] & {
-  lineCount?: number;
-};
-
-export type OrderDetail = components["schemas"]["OrderDetail"] & {
-  lineCount?: number;
-  lines?: OrderLineView[];
-};
-
-export type OrderPage = Omit<components["schemas"]["PageResponseOrderSummary"], "items"> & {
-  items: OrderSummary[];
-};
-
-export type PayOrderResponse = Omit<components["schemas"]["PayOrderResponse"], "order"> & {
-  order: OrderDetail;
-};
+export type OrderSummary = components["schemas"]["OrderSummary"];
+export type OrderDetail = components["schemas"]["OrderDetail"];
+export type OrderPage = components["schemas"]["PageResponseOrderSummary"];
+export type PayOrderResponse = components["schemas"]["PayOrderResponse"];
 
 export const ORDERS_PAGE_SIZE = 20;
 
@@ -84,7 +48,7 @@ export async function loadMyOrders({
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error as never);
   }
-  return data as OrderPage;
+  return data;
 }
 
 export async function loadMyOrderDetail(code: string): Promise<OrderDetail> {
@@ -95,7 +59,7 @@ export async function loadMyOrderDetail(code: string): Promise<OrderDetail> {
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error as never);
   }
-  return data as OrderDetail;
+  return data;
 }
 
 export async function payMyOrder(code: string, idempotencyKey: string): Promise<PayOrderResponse> {
@@ -109,7 +73,7 @@ export async function payMyOrder(code: string, idempotencyKey: string): Promise<
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error as never);
   }
-  return data as PayOrderResponse;
+  return data;
 }
 
 export async function cancelMyOrder(code: string, idempotencyKey: string): Promise<OrderDetail> {
@@ -123,5 +87,5 @@ export async function cancelMyOrder(code: string, idempotencyKey: string): Promi
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error as never);
   }
-  return data as OrderDetail;
+  return data;
 }
