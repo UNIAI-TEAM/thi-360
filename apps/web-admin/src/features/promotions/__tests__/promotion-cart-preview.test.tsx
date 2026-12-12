@@ -292,6 +292,8 @@ describe("PromotionCartPreviewCard (AC-1, AC-4, AC-5)", () => {
 
     expect(await screen.findByText(/còn thiếu 120\.000 đ/)).toBeInTheDocument();
     expect(screen.getByText("80.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText(/-0\s*đ/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Giảm mã ưu đãi")).not.toBeInTheDocument();
     unmount();
 
     // 3) Locale en-GB không rò chữ tiếng Việt ngoài [data-exam-content]
@@ -304,6 +306,8 @@ describe("PromotionCartPreviewCard (AC-1, AC-4, AC-5)", () => {
     await pickProduct(user, /HSA-01/);
     expect(await screen.findByText("80,000 VND")).toBeInTheDocument();
     expect(screen.getByText(/120,000 VND short/)).toBeInTheDocument();
+    expect(screen.queryByText(/-0\s*VND/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Voucher discount")).not.toBeInTheDocument();
 
     const leakedVietnamese = Array.from(enView.container.querySelectorAll("*"))
       .filter((el) => !el.closest("[data-exam-content]") && el.children.length === 0)

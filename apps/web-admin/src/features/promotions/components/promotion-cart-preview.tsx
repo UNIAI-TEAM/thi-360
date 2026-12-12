@@ -819,7 +819,7 @@ export function PromotionCartPreviewCard({
                             </dd>
                           </div>
                         )}
-                        {(previewQuery.data.totals.voucherVnd > 0 || previewQuery.data.voucher) && (
+                        {previewQuery.data.totals.voucherVnd > 0 && (
                           <div className="flex items-center justify-between gap-2">
                             <dt className="text-text-muted">{tCart("voucherDiscount")}</dt>
                             <dd className="font-medium text-primary-text tabular-nums">
