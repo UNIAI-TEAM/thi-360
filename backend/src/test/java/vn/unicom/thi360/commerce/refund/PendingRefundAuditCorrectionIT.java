@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +20,7 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.audit.spi.RefundReversalReceiptLookup;
 import vn.unicom.thi360.commerce.refund.application.PendingRefundAuditCorrections;
 import vn.unicom.thi360.commerce.refund.application.PendingRefundAuditCorrections.Result;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 class PendingRefundAuditCorrectionIT extends AbstractIntegrationTest {
     @Autowired JdbcTemplate db;
@@ -24,11 +28,19 @@ class PendingRefundAuditCorrectionIT extends AbstractIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired AuditRecorder audit;
     @MockitoSpyBean RefundReversalReceiptLookup receipts;
+    private final List<UUID> createdOrderIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanupMoneyTransitions() {
+        CommerceTestFixtures.deleteMoneyArtifactsForOrders(db, createdOrderIds);
+        createdOrderIds.clear();
+    }
 
     private record Rows(UUID payment, UUID order, UUID refund, UUID original, UUID reversal) {
         Rows() { this(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()); }
     }
     private void source(Rows r) {
+        createdOrderIds.add(r.order);
         db.update("""
                 INSERT INTO commerce.money_transition(id,kind,payment_class,payment_id,order_id,refund_id,amount_vnd,occurred_at)
                 VALUES (?,'REFUND','PRINCIPAL',?,?,?,50000,now()-interval '1 day')

@@ -652,18 +652,7 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
     }
 
     private void deleteOrdersByIds(List<UUID> orderIds) {
-        if (orderIds.isEmpty()) {
-            return;
-        }
-        UUID[] idArray = orderIds.toArray(UUID[]::new);
-        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) idArray);
-            jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) idArray);
-            jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ANY(?))", (Object) idArray);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) idArray);
-            jdbc.update("DELETE FROM commerce.purchase_order_line WHERE order_id = ANY(?)", (Object) idArray);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) idArray);
-        });
+        CommerceTestFixtures.deleteStubOrders(jdbc, orderIds);
     }
 
     private record OrderHandle(UUID orderId, String txnRef) {

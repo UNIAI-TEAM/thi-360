@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 /**
  * AC-1 và AC-2: kiểm chứng migration {@code V202611210230__purchase_order_and_payment.sql}:
@@ -98,9 +99,7 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
             insertPayment(jdbc, UUID.randomUUID(), order1, 5, "TXN" + shortToken(), "FAILED", false, "");
             insertPayment(jdbc, UUID.randomUUID(), order1, 6, "TXN" + shortToken(), "FAILED", false, null);
         } finally {
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (?, ?)", order1, cancelledOrder);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (?, ?)", order1, cancelledOrder);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id IN (?, ?)", order1, cancelledOrder);
+            CommerceTestFixtures.deleteStubOrders(jdbc, List.of(order1, cancelledOrder));
         }
     }
 

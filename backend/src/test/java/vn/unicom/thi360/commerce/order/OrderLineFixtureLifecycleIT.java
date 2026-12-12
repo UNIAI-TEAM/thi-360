@@ -406,6 +406,8 @@ class OrderLineFixtureLifecycleIT extends AbstractIntegrationTest {
         assertThat(countAllocationsForUnits(List.of(unitA1, unitA2, unitB1))).isZero();
         assertThat(countBy("commerce.refund_decision", "payment_id", payment.id())).isZero();
         assertThat(countBy("commerce.verified_refund_claim", "payment_id", payment.id())).isZero();
+        assertThat(countBy("commerce.money_transition", "order_id", order.id())).isZero();
+        assertThat(countBy("commerce.refund_lookup_code", "order_id", order.id())).isZero();
     }
 
     private void assertOrderMatches(

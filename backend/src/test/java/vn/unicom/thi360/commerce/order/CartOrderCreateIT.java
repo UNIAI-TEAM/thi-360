@@ -528,8 +528,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                     "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, order2Id)).isEqualTo(1);
         } finally {
             if (order2Id != null) {
-                jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", order2Id);
-                jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", order2Id);
+                CommerceTestFixtures.deleteStubOrder(jdbc, order2Id);
             }
             jdbc.update("DELETE FROM commerce.storefront_product WHERE bundle_id = ?", unavBundleId);
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", unavBundleId);
