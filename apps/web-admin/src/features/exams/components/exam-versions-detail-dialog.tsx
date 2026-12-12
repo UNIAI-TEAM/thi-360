@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { sortedParts } from "../check";
 import { useExamVersion } from "../review-queries";
-import { configuredCount, resolveCounts } from "../row-counts";
+import { resolveCounts } from "../row-counts";
 import type { ExamPartOption, ExamSection } from "../types";
 import { ExamName, pathLabelCodes, richNodes, useChoiceNameResolver, useLookup } from "./exam-review-shared";
 
@@ -146,7 +146,7 @@ function SectionList({ sections }: { sections: ExamSection[] }) {
                       name: <ExamName>{block.name}</ExamName>,
                       type: block.questionType ? types(block.questionType) : "",
                       hasType: block.questionType ? "yes" : "no",
-                      count: block.omitted === true ? (configuredCount(block) ?? 0) : (counts.of(block.id) ?? 0),
+                      count: counts.of(block.id) ?? 0,
                       mode: block.matrix?.mode ?? "COMBINED",
                       manual: block.questionType === "ESSAY" ? "yes" : "no",
                     })}

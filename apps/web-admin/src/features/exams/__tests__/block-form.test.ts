@@ -99,11 +99,10 @@ describe("điều kiện áp theo loại câu", () => {
   });
 
   it("đổi loại câu thì bỏ điều kiện không còn áp dụng", () => {
-    const original = block({ questionType: "TRUE_FALSE", itemShape: { statements: 4 }, answerFormats: ["INTEGER"], omitted: true });
+    const original = block({ questionType: "TRUE_FALSE", itemShape: { statements: 4 }, answerFormats: ["INTEGER"] });
     const next = applyBlockPatch(original, { questionType: "SINGLE_CHOICE" });
     expect(next).not.toHaveProperty("itemShape");
     expect(next).not.toHaveProperty("answerFormats");
-    expect(next).not.toHaveProperty("omitted");
   });
 
   it("rời nhóm chùm thì bỏ slots và childConditions", () => {
@@ -133,7 +132,6 @@ describe("giá trị đã lưu đi qua dạng API của cấu trúc", () => {
     answerTypeLocked: false,
     shuffleUnits: false,
     shuffleEditable: true,
-    omitted: false,
     slots: [
       { index: 1, tagCodes: ["THO"] },
       { index: 2, knowledgeScope: { nodeIds: ["n2"] } },
@@ -164,7 +162,7 @@ describe("giá trị đã lưu đi qua dạng API của cấu trúc", () => {
     const part = mapPart({ name: "P", participation: { mode: "ALL" }, sections: [{ subjectCode: "MATH", blocks: [{ name: "A" }] }] }, 0);
     const [sent] = toApiParts([part]) as unknown as Array<{ sections: Array<{ blocks: Array<Record<string, unknown>> }> }>;
     const keys = Object.keys(sent!.sections[0]!.blocks[0]!);
-    for (const key of ["slots", "childConditions", "itemShape", "answerFormats", "shuffleUnits", "omitted", "positionRange", "taskTypeCode"]) {
+    for (const key of ["slots", "childConditions", "itemShape", "answerFormats", "shuffleUnits", "positionRange", "taskTypeCode"]) {
       expect(keys).not.toContain(key);
     }
   });

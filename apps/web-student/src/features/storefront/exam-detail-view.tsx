@@ -371,18 +371,6 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
               </div>
             </dl>
             {hasEssay && <p className="rounded-lg bg-page px-3.5 py-3 text-field-label text-text-muted">{t("how.essayNote")}</p>}
-            {product.omittedEssayGroups.length > 0 && (
-              <ul className="flex flex-col gap-1 text-field-label text-text-muted">
-                {product.omittedEssayGroups.map((group) => (
-                  <li key={group.name}>
-                    {t("how.noEssay")} <span data-exam-content>{group.name}</span>
-                    {group.points !== undefined && group.points !== null && (
-                      <> · {t("how.points", { value: formatScoreValue(group.points, locale) })}</>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
 
           <section aria-labelledby="s-rights" className={cardClass}>

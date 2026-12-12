@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_URL, adminApi, loginAdmin } from "./helpers/editor-qa";
+import { adminApi, loginAdmin } from "./helpers/editor-qa";
 import {
   allSections,
   blockingCodes,
@@ -15,26 +15,20 @@ import {
   openBlockInUi,
   partCardNames,
   renameFirstBlockAndSaveInUi,
-  saveStructureInUi,
-  setMaxScoreInGeneralTab,
-  SOLVER_TIMEOUT_MS,
   SCENARIO_TIMEOUT_MS,
-  writingOmittedSwitch,
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
- * Nghiệm thu bổ sung H-SCA/V-SAT: V-SAT Ngữ văn (cập nhật theo UNI-3060 / 1769).
- * Mẫu có Phần I-III (20 câu, 62 lệnh, 120 điểm) và Phần IV Viết mặc định tạm bỏ qua (30 điểm).
- * Thang 150 = 120 + 30 nên kiểm tra báo `SCALE_INCLUDES_EXCLUDED_PART` với đúng 30 điểm của phần Viết;
- * công tắc "Tạm bỏ qua" của phần Viết gạt được tự do và bài theo phần chào đầy đủ cả 4 phần.
+ * Nghiệm thu V-SAT Ngữ văn (cập nhật theo UNI-3223 R-15):
+ * Mẫu có Phần I-III (20 câu, 62 lệnh, 120 điểm) và Phần IV Viết nằm trong đề (1 câu tự luận, 30 điểm), thang 150.
+ * Không còn công tắc "Tạm bỏ qua"; kiểm tra đạt với cảnh báo MANUAL_GRADING_REQUIRED.
  */
-test("V-SAT Ngữ văn: thang 150 báo đúng 30 điểm của phần Viết; Viết gạt Tạm bỏ qua tự do", async ({ context, page }) => {
+test("V-SAT Ngữ văn: phần Viết nằm trong đề (21 câu, thang 150) và không còn công tắc Tạm bỏ qua", async ({ context, page }) => {
   await loginAdmin(context, "vi");
 
-  // Mẫu để trống thời lượng (Q-35): nhập khi tạo. Thang mặc định 120 = Phần I-III; thang 150 đặt sau (phần Viết 30 điểm).
   const id = await createExamInUi(page, {
     kind: "VSAT",
     scope: "SUBJECT",
@@ -48,66 +42,38 @@ test("V-SAT Ngữ văn: thang 150 báo đúng 30 điểm của phần Viết; Vi
 
   const exam = await getExam(admin, id);
   expect(exam.templateCode).toBe("VSAT_SUBJECT_VAN");
-  expect(exam.questionCount).toBe(20);
-  expect(exam.maxScore).toBe(120);
+  expect(exam.questionCount).toBe(21);
+  expect(exam.maxScore).toBe(150);
   expect(exam.durationMinutes).toBe(60);
 
-  // Cấu trúc: Phần I-III như mẫu, Phần IV Viết 0 câu với một nhóm Tự luận đã lược, 30 điểm.
+  // Cấu trúc: Phần I-III như mẫu, Phần IV Viết 1 câu Tự luận 30 điểm nằm trong đề.
   const structure = await getStructure(admin, id);
   expect(structure.parts.map((part) => [part.name, part.questionCount])).toEqual([
     ["Phần I · Đúng/Sai", 9],
     ["Phần II · Trắc nghiệm chọn một", 6],
     ["Phần III · Ghép đôi", 5],
-    ["Phần IV · Viết", 0],
+    ["Phần IV · Viết", 1],
   ]);
   const writing = allSections(structure)
     .flatMap((section) => section.blocks ?? [])
     .filter((block) => block.questionType === "ESSAY");
   expect(writing).toHaveLength(1);
-  expect(writing[0]!.omitted).toBe(true);
   expect(writing[0]!.requiredPointsPerQuestion).toBe(30);
   const summary = await getStructureSummary(admin, id);
   expect(summary.parts.slice(0, 3).reduce((sum, row) => sum + (row.commandCount ?? 0), 0), "số lệnh Phần I-III").toBe(62);
-  await expectStructureQuestions(page, /^20(\D|$)/);
+  await expectStructureQuestions(page, /^21(\D|$)/);
+
+  // Nhóm Viết không còn công tắc "Tạm bỏ qua".
+  await openBlockInUi(page, id, writing[0]!.id!, writing[0]!.name);
+  await expect(page.getByRole("switch", { name: "Tạm bỏ qua" })).toHaveCount(0);
 
   // Lưu bước 2 qua giao diện bằng một giá trị sửa được (tên nhóm Phần I).
   await renameFirstBlockAndSaveInUi(page, admin, id);
 
-  // Đường cơ sở: thang 120 khớp bài (Phần I-III), kiểm tra đạt.
+  // Thang 150 khớp đủ 4 phần (120 + 30): kiểm tra đạt kèm cảnh báo MANUAL_GRADING_REQUIRED.
   const baseline = await continueToReviewInUi(page, id);
   expect(baseline.status, `lỗi chặn: ${blockingCodes(baseline).join(", ")}`).toBe("VALID");
-
-  // Đặt thang 150 qua tab "Thông tin chung" (ô "Điểm tối đa" luôn hiện ở chế độ sửa, lưu bằng "Lưu thông tin"): thang là đầu vào của
-  // kết quả kiểm tra đang thử, nên đi qua màn hình chứ không ghi thẳng bằng API.
-  await setMaxScoreInGeneralTab(page, admin, id, 150);
-
-  // Kiểm tra: thang 150 lệch đúng 30 điểm của phần Viết đã lược, báo một lỗi chặn riêng thay cho POINTS_TOTAL_MISMATCH.
-  await page.goto(`${ADMIN_URL}/exams/${id}/structure`);
-  await expectStructureQuestions(page, /^20(\D|$)/);
-  const scale = await continueToReviewInUi(page, id);
-  expect(scale.status).toBe("INVALID");
-  const scaleIssues = collectIssues(scale).filter((issue) => issue.code === "SCALE_INCLUDES_EXCLUDED_PART");
-  expect(scaleIssues.length, `không có SCALE_INCLUDES_EXCLUDED_PART: ${JSON.stringify(blockingCodes(scale))}`).toBeGreaterThan(0);
-  for (const issue of scaleIssues) {
-    expect(issue.severity).toBe("ERROR");
-    expect(issue.excludedPoints, "điểm của phần Viết").toBe(30);
-    expect(issue.partName).toMatch(/Viết/);
-  }
-  expect(collectIssues(scale).map((issue) => issue.code)).not.toContain("POINTS_TOTAL_MISMATCH");
-  await expect(page).toHaveURL(/\/exams\/[^/]+\/review/);
-  await expect(page.getByText(/Chênh 30 điểm, đúng bằng điểm của phần đã lược/).first()).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
-
-  // Phần Viết mở khóa theo UNI-3060 / 1769: công tắc "Tạm bỏ qua" gạt được tự do, bật lại không báo OMITTED_BLOCK_LOCKED.
-  await openBlockInUi(page, id, writing[0]!.id!, writing[0]!.name);
-  const omit = writingOmittedSwitch(page);
-  await expect(omit).toBeVisible();
-  await expect(omit).toBeEnabled();
-  await expect(omit).toBeChecked();
-  await omit.click();
-  await expect(omit).not.toBeChecked();
-  await saveStructureInUi(page, id);
-  const reenabled = await continueToReviewInUi(page, id);
-  expect(collectIssues(reenabled).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");
+  expect(collectIssues(baseline).map((issue) => issue.code)).toContain("MANUAL_GRADING_REQUIRED");
 });
 
 test("V-SAT Ngữ văn theo phần: chào đầy đủ cả 4 phần kể cả phần Viết (UNI-3060 / 1769)", async ({ context, page }) => {

@@ -114,11 +114,9 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   // Kiểm tra tự động tức thì trên bản đang soạn
   const mismatchedUnits = orderedUnits.filter((u) => !u.scaleMatch);
   const scaleMatched = mismatchedUnits.length === 0;
-  const allTypesHaveRules = liveCells.filter((lc) => !lc.cell.omitted).every((lc) => lc.missing.length === 0);
-  const needsReviewCount = liveCells.filter((lc) => !lc.cell.omitted && lc.needsReview).length;
-  const hasInvalidShape = liveCells
-    .filter((lc) => !lc.cell.omitted)
-    .some((lc) => hasInvalidRuleShape(lc.rule, lc.cell.unitsPerQuestion));
+  const allTypesHaveRules = liveCells.every((lc) => lc.missing.length === 0);
+  const needsReviewCount = liveCells.filter((lc) => lc.needsReview).length;
+  const hasInvalidShape = liveCells.some((lc) => hasInvalidRuleShape(lc.rule, lc.cell.unitsPerQuestion));
   const hasBlockingBand = draft.settings.bands.some(
     (b) => b.from === null || b.to === null || b.from > b.to || !b.label.trim(),
   );
@@ -126,7 +124,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
     scaleMatched && allTypesHaveRules && !hasInvalidShape && !hasBlockingBand && (dirty || scoring.checks.canCompleteStep3);
 
   const distinctQuestionTypeCount = useMemo(
-    () => new Set(scoring.cells.filter((c) => !c.omitted).map((c) => c.questionType)).size,
+    () => new Set(scoring.cells.map((c) => c.questionType)).size,
     [scoring.cells],
   );
 
@@ -135,7 +133,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
     const used = new Map<string, Set<string>>();
     const overridden = new Map<string, Set<string>>();
     for (const lc of liveCells) {
-      if (lc.cell.omitted) continue;
       const qt = lc.cell.questionType;
       if (!used.has(qt)) used.set(qt, new Set());
       used.get(qt)!.add(lc.cell.unitId);
@@ -639,7 +636,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                         const canInlineTotal =
                           canEdit &&
                           tableInputMode === "PART_TOTAL" &&
-                          !cell.omitted &&
                           supportsPartTotal(lc.rule?.mode);
 
                         return (
@@ -675,9 +671,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                {cell.omitted ? (
-                                  <StatusChip tone="neutral">{t("status.omitted")}</StatusChip>
-                                ) : lc.overridden ? (
+                                {lc.overridden ? (
                                   <StatusChip tone="info" data-testid="scoring-override-badge">
                                     {t("inheritance.override")}
                                   </StatusChip>
@@ -704,7 +698,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                   })}
                                 </div>
                               ) : null}
-                              {lc.missing.length > 0 && !cell.omitted ? (
+                              {lc.missing.length > 0 ? (
                                 <div className="mt-0.5 text-caption text-danger">
                                   {t("drawer.missing", {
                                     fields: lc.missing
@@ -715,9 +709,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                               ) : null}
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums">
-                              {cell.omitted ? (
-                                <span className="text-text-muted">—</span>
-                              ) : canInlineTotal ? (
+                              {canInlineTotal ? (
                                 <div className="ml-auto w-24">
                                   <DecimalInput
                                     aria-label={t("unitTable.inlinePartTotalAria", {
@@ -746,7 +738,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                               )}
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              {canEdit && !cell.omitted ? (
+                              {canEdit ? (
                                 <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
                                   <Button
                                     type="button"

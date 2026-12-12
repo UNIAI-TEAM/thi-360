@@ -2802,7 +2802,7 @@
       "filterStatusAll": "All",
       "filterStatusInactive": "Inactive",
       "filterStatusLabel": "Account status",
-      "footnote": "Permissions granted via roles must be removed by changing the account's roles or editing the role. Platform accounts hold all permissions and are omitted from this list.",
+      "footnote": "Permissions granted via roles must be removed by changing the account's roles or editing the role. Platform accounts hold all permissions and are excluded from this list.",
       "pickerLabel": "Select permission",
       "pickerSearchLabel": "Find permission",
       "pickerSearchPlaceholder": "Permission code or name",
@@ -5642,7 +5642,6 @@
           "set": "Question sets",
           "single": "Single questions"
         },
-        "omittedBadge": "Essay – temporarily skipped",
         "positionRange": "{same, select, yes {Question {from, number}} other {Questions {from, number}–{to, number}}}",
         "positions": {
           "columns": {
@@ -5736,10 +5735,6 @@
         "switches": {
           "alwaysShuffle": "Questions in the group are always shuffled for each paper; the group keeps its position.",
           "alwaysShuffleSet": "Questions and sets in the group are always shuffled; sub-questions keep their order.",
-          "omitted": {
-            "description": "The group does not enter the paper, the question total or the maximum score, and is not source-checked. Turn off to put the group in the paper and grade it by hand.",
-            "label": "Temporarily skip"
-          },
           "shuffle": {
             "description": "Chosen sets change position within the group for each paper. Sub-questions inside a set keep their order. Only group 5 of HSA Literature and QDA Literature has this switch.",
             "label": "Shuffle the order of the sets"
@@ -6437,7 +6432,6 @@
         "EXAM_QUOTA_DEVIATION": "The reference exam quota{hasBucket, select, yes { {bucket}} other {}} deviates: reference {required, number}, actual {available, number}.",
         "ITEM_SHAPE_SHORTAGE": "Block {block}: the bank {hasCount, select, yes {has only {available, number} questions} other {does not have enough questions}} {shapeKind, select, MATCHING {with a matching structure of {left, number} left items – {right, number} right options} STATEMENTS {with exactly {statements, number} statements} other {of the required shape}}{hasCount, select, yes {; the block needs {required, number}} other {}}.",
         "MANUAL_GRADING_REQUIRED": "Block {block} has manually graded questions. The total score appears once a grader has finished grading.",
-        "OMITTED_GROUPS_PRESENT": "Block {block} is temporarily skipped: the exam's maximum score already excludes it.",
         "QUESTION_NOT_PLAYABLE": "Block {block}: question {codes} is missing an answer key or a scoring rule, or refers to a resource that no longer exists.",
         "REQUIRED_BASIS_UNSUPPORTED": "{block}: a required distribution counts questions only; the question-part or point units are for reference distributions.",
         "SECTION_INCOMPLETE": "Subject {subject} is not fully configured.",
@@ -6448,7 +6442,6 @@
         "TOPIC_QUOTA_NESTED": "{block}: quotas are set on both a parent topic and a child topic at the same level; keep the quota on one level only.",
         "AUDIO_SHORTAGE": "Block {block}: not enough source with audio for the row{hasCount, select, yes {: needs {required, number}, only {available, number} can be assembled} other {}}.",
         "POINTS_SHORTAGE": "Block {block}: not enough source with the row's points per question{hasCount, select, yes {: needs {required, number}, only {available, number} have the right points} other {}}.",
-        "SCALE_INCLUDES_EXCLUDED_PART": "{hasExcluded, select, yes {The scale is {required}, the total points of the exam are {available}. The {excluded}-point difference equals the points of the omitted part {part}. Set the scale to {available}.} other {The scale includes the points of the omitted part {part}.}}",
         "DISPLAY_SEGMENT_MISMATCH": "{part}: {hasSegment, select, yes {segment {segment}} other {a segment}} {dimension, select, COMMANDS {has {available, number} commands while {required, number} are declared} POINTS {has {available} points while {required} are declared} other {differs from its declared value}}.",
         "STORED_ID_COLLISION": "The stored id \"{id}\" is the name reserved for the direct blocks of an option (the option id followed by :blocks), so no path of this exam can be checked or published. Rename or recreate the item with this id, then check again.",
         "MAPID_RULE_CONFLICT": "{kind, select, GROUP_MINIMUM_ABOVE_GROUP_UNITS {Rule {rules} needs at least {required, number} questions but the group only has {available, number}.} SUBJECT_EXACT_BELOW_GROUP_MINIMUM {Rules {rules} conflict: the whole-subject rule allows exactly {available, number} questions while the group rule needs at least {required, number}.} GROUP_MINIMUMS_ABOVE_SUBJECT_EXACT {Rules {rules} conflict: the whole-subject rule allows exactly {available, number} questions while the groups need {required, number} in total.} EXACT_COUNTS_DIFFER {Rules {rules} conflict: in the same scope one asks for exactly {available, number} questions and the other for exactly {required, number}.} EXACT_BELOW_MINIMUM {Rules {rules} conflict: in the same scope one allows exactly {available, number} questions while the other needs at least {required, number}.} ONLY_IN_GROUP_EXCLUDES_OTHER_GROUP_RULE {Rules {rules} conflict: the MAPID may appear in one group only, so the other group cannot have at least {required, number} questions of it.} GROUP_RULE_OUTSIDE_SUBJECT_SOURCE {Rules {rules} conflict: the group rule uses MAPIDs outside the whole-subject source.} SUBJECT_MINIMUM_ABOVE_ONLY_GROUP_UNITS {Rules {rules} conflict: the MAPID may appear only in a group of {available, number} questions, but the whole subject needs at least {required, number} of it.} other {Rules {rules} conflict and cannot all hold.}}",
@@ -6660,8 +6653,7 @@
         "defaultWas": "Default: {rule}"
       },
       "status": {
-        "review": "Needs re-check",
-        "omitted": "Not scored"
+        "review": "Needs re-check"
       },
       "left": {
         "ariaLabel": "Exam summary and unit list",
@@ -7589,8 +7581,6 @@
         "scrollHint": "The table scrolls sideways: swipe to see the other columns.",
         "blockRowsNote": "Edit the question count of each row in step 2.",
         "choiceNote": "(learner picks one option)",
-        "omittedLabel": "skipped for now",
-        "notCounted": "not counted",
         "sumOfSubjects": "sum of subjects",
         "total": "Exam total",
         "sharedDuration": "Shared duration",
@@ -8243,8 +8233,7 @@
           "multiSubject": "A quota across several subjects is for comparison only",
           "promptBasis": "A distribution by prompt is for comparison only",
           "rowHasConditions": "This row has its own conditions; remove them before splitting",
-          "rowNoSetSize": "This row has no fixed set size",
-          "rowOmitted": "This row is temporarily skipped"
+          "rowNoSetSize": "This row has no fixed set size"
         }
       },
       "matrix": {

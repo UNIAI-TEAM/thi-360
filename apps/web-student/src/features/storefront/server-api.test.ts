@@ -104,7 +104,6 @@ describe("đọc danh mục công khai ở máy chủ web", () => {
       attemptsGranted: 2,
       buildMode: "STANDARD",
       choices: [],
-      omittedEssayGroups: [],
       parts: [],
       scoring: {},
       items: [],

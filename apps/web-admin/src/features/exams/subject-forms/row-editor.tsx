@@ -134,7 +134,7 @@ export function RowEditor({ block, section, kindCode, entry, position, total, ax
   const configured = configuredCount(block);
   const sets = configuredSets(block);
   const hasPercent = block.questionPercent !== undefined;
-  const questionCount = (block.omitted === true ? configured : resolvedCount) ?? configured ?? 0;
+  const questionCount = resolvedCount ?? configured ?? 0;
   const audio = sectionAudio(section);
   const issues = validateBlock(block, axes);
   const countError = issues.some((issue) => issue.code === "COUNT_NOT_POSITIVE") ? tBlock("errors.countPositive") : undefined;

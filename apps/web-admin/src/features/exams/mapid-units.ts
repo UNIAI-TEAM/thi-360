@@ -46,7 +46,7 @@ export function subjectMapidUnits(
   if (total === null) return null;
   let excess = 0;
   for (const block of section.blocks) {
-    if (block.omitted === true || !isSetBlock(block)) continue;
+    if (!isSetBlock(block)) continue;
     const blockExcess = fixedSetExcess(block);
     if (blockExcess === null) return null;
     excess += blockExcess;
@@ -68,7 +68,7 @@ export function subjectMaxMapidUnits(
   if (total === null) return null;
   let excess = 0;
   for (const block of section.blocks) {
-    if (block.omitted === true || !isSetBlock(block)) continue;
+    if (!isSetBlock(block)) continue;
     const blockExcess = fixedSetExcess(block);
     if (blockExcess === null) continue;
     excess += blockExcess;

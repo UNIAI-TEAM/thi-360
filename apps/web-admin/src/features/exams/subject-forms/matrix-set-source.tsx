@@ -11,7 +11,7 @@ import { MATRIX_FIELDS } from "./matrix-blocking";
 
 export function MatrixSetSource({ section, reference, onChange }: MatrixBlockProps) {
   const t = useTranslations("exams.subjectForm.matrix.setSource");
-  const sets = section.blocks.filter((block) => !block.omitted && block.questionType === "QUESTION_SET");
+  const sets = section.blocks.filter((block) => block.questionType === "QUESTION_SET");
   const tagCodes = Array.from(new Set(sets.flatMap((block) => block.tagCodes)));
   const [shown, setShown] = useState(tagCodes.length > 0);
   const visible = shown || tagCodes.length > 0;

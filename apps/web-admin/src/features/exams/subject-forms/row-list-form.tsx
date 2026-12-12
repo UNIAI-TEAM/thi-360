@@ -62,7 +62,6 @@ export function RowListForm({
   const tTsa = useTranslations("exams.tsa.rows");
   const tSubject = useTranslations("exams.structure.subject");
   const tContent = useTranslations("content");
-  const tForm = useTranslations("exams.structure.blockForm");
   const tFormat = useTranslations("exams.structure.blockForm.conditions.answerFormats.format");
   const tBlock = useTranslations("exams.structure.block");
   const tMapidMode = useTranslations("exams.mapidRules.mode");
@@ -148,9 +147,8 @@ export function RowListForm({
   const budgetCount = cases.at(-1) ?? null;
   const order: MatrixOrder = kindRules ? "stored" : "axes";
   const counts = resolveCounts(section, count);
-  // Ngữ văn: số câu của môn là tổng các dòng đang tính nên dòng tạm bỏ qua cũng không vào số đã phân bổ (T-3).
   const allocation = subjectAllocation(
-    literatureSync ? { ...section, blocks: section.blocks.filter((block) => block.omitted !== true) } : section,
+    section,
     axes,
     count,
     kindRules ? { kindHasRules: true, order } : undefined,
@@ -210,7 +208,7 @@ export function RowListForm({
     return type ? t(`table.kind.${kind}Of`, { type: typeLabel(type) }) : t(`table.kind.${kind}`);
   };
   const quantityText = (block: QuestionBlock) => {
-    const resolved = !kindRules || block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    const resolved = !kindRules ? (configuredCount(block) ?? 0) : counts.of(block.id);
     if (resolved === null) return "—";
     if (!isSetBlock(block)) return t("table.quantity.single", { count: resolved });
     const sets = configuredSets(block);
@@ -227,7 +225,7 @@ export function RowListForm({
     return t("table.quantity.sets", { sets: sets.count ?? 0, size: sets.size ?? 0, count: resolved });
   };
   const figuresText = (block: QuestionBlock) => {
-    const resolved = !kindRules || block.omitted === true ? (configuredCount(block) ?? 0) : counts.of(block.id);
+    const resolved = !kindRules ? (configuredCount(block) ?? 0) : counts.of(block.id);
     if (resolved === null) return null;
     const figures = rowFigures({ ...block, questionCount: resolved });
     const pointsText = figures.points === null ? "" : formatDisplayScore(format, figures.points);
@@ -440,7 +438,6 @@ export function RowListForm({
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <span id={rowNameId} data-exam-content>{name}</span>
                                 {block.questionType === "ESSAY" && <Badge className="font-medium">{tBlock("manualGrading")}</Badge>}
-                                {block.omitted === true && <Badge className="font-medium">{tForm("omittedBadge")}</Badge>}
                                 {panels?.RowBadges && panelProps && <panels.RowBadges {...panelProps} block={block} />}
                                 {audio && <AudioChip audio={audio} />}
                               </span>

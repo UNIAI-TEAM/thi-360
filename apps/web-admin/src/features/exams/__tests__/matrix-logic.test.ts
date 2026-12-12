@@ -186,7 +186,7 @@ describe("tổng điểm của cấu trúc (G1)", () => {
   });
 });
 
-describe("nhóm tạm bỏ qua không vào tổng (R3-02, 2B 3.3)", () => {
+describe("nhóm tự luận nằm trong đề và vào tổng câu, điểm (R-15)", () => {
   /** Phần cố định một môn của đề HSA mẫu. */
   const fixedPart = () => {
     const part = structuredClone(EXAMS_FIXTURE.exams.find((item) => item.code === "HSA-F-001")!.parts[0]!);
@@ -195,41 +195,41 @@ describe("nhóm tạm bỏ qua không vào tổng (R3-02, 2B 3.3)", () => {
     return part;
   };
 
-  it("nhóm Đọc hiểu 30 câu 6 điểm + nhóm Viết bị bỏ qua: tổng 6 điểm, 30 câu, khớp bảng điểm tổng quan", () => {
+  it("nhóm Đọc hiểu 30 câu 6 điểm + nhóm Viết tự luận 1 câu 4 điểm: tổng 10 điểm, 31 câu, khớp bảng điểm tổng quan", () => {
     const part = fixedPart();
-    part.questionCount = 30;
+    part.questionCount = 31;
     const section = part.sections[0]!;
-    section.questionCount = 30;
+    section.questionCount = 31;
     section.blocks = [
       block({}, { id: "reading", questionCount: 30, requiredPointsPerQuestion: 0.2 }),
-      block({}, { id: "writing", questionType: "ESSAY", questionCount: 10, omitted: true }),
+      block({}, { id: "writing", questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 4 }),
     ];
     part.sections = [section];
     const totals = structureTotals([part]);
     const rows = pointsRows([part]);
-    expect(totals).toMatchObject({ totalPoints: 6, allocated: 30, totalQuestions: 30, missing: 0 });
+    expect(totals).toMatchObject({ totalPoints: 10, allocated: 31, totalQuestions: 31, missing: 0 });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ count: 30, totalPoints: 6 });
+    expect(rows[0]).toMatchObject({ count: 31, totalPoints: 10 });
     expect(sum(rows.map((row) => row.totalPoints))).toBe(totals.totalPoints);
   });
 
-  it("nhóm lấy phần còn lại đứng sau nhóm bị bỏ qua vẫn nhận trọn phần chênh của môn", () => {
+  it("nhóm lấy phần còn lại đứng sau nhóm tự luận 10 câu trong môn 30 câu nhận đúng 20 câu còn lại", () => {
     const part = fixedPart();
     part.questionCount = 30;
     const section = part.sections[0]!;
     section.questionCount = 30;
     section.blocks = [
-      block({}, { id: "writing", questionType: "ESSAY", questionCount: 10, omitted: true }),
+      block({}, { id: "writing", questionType: "ESSAY", questionCount: 10, requiredPointsPerQuestion: 1 }),
       block({}, { id: "rest", questionCount: null, requiredPointsPerQuestion: 0.2 }),
     ];
     part.sections = [section];
     const totals = structureTotals([part]);
     const rows = pointsRows([part]);
-    expect(totals.totalPoints).toBe(6);
-    expect(rows[0]).toMatchObject({ count: 30, totalPoints: 6 });
+    expect(totals.totalPoints).toBe(14);
+    expect(rows[0]).toMatchObject({ count: 30, totalPoints: 14 });
   });
 
-  /** Hình thật của SP2E Ngữ văn (K15): Phần II · Viết chỉ có nhóm Viết bài tạm bỏ qua, nên số câu của phần và môn là 0. */
+  /** Hình thật của SP2E Ngữ văn: Phần I 30 câu 6 điểm, Phần II · Viết có 1 câu tự luận 4 điểm. */
   const sp2eVanParts = () => {
     const reading = fixedPart();
     reading.id = "P1";
@@ -241,54 +241,58 @@ describe("nhóm tạm bỏ qua không vào tổng (R3-02, 2B 3.3)", () => {
     ];
     const writing = fixedPart();
     writing.id = "P2";
-    writing.questionCount = 0;
-    writing.questionCountOnPaper = 0;
-    writing.questionCountRequired = 0;
+    writing.questionCount = 1;
+    writing.questionCountOnPaper = 1;
+    writing.questionCountRequired = 1;
+    writing.maxPoints = 4;
     writing.sections = [
-      { ...writing.sections[0]!, id: "S2", questionCount: 0, blocks: [block({}, { id: "b5", questionType: "ESSAY", questionCount: 1, omitted: true, matrix: null })] },
+      { ...writing.sections[0]!, id: "S2", questionCount: 1, blocks: [block({}, { id: "b5", questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 4, matrix: null })] },
     ];
     return { reading, writing };
   };
 
-  it("phần chỉ có nhóm bỏ qua: không báo số câu phần không dương, không báo tổng nhóm lệch số câu của môn", () => {
+  it("SP2E Ngữ văn gồm phần Viết tự luận hợp lệ: không báo lỗi cấu trúc", () => {
     const { reading, writing } = sp2eVanParts();
     expect(validateStructure([reading, writing], AXES)).toEqual([]);
   });
 
-  it("phần có cả nhóm thường lẫn nhóm bỏ qua vẫn bị kiểm như trước", () => {
+  it("phần chỉ có nhóm tự luận nhưng khai 0 câu vẫn báo PART_COUNT_NOT_POSITIVE và BLOCKS_TOTAL", () => {
     const { writing } = sp2eVanParts();
-    writing.sections[0]!.blocks.push(block({}, { id: "normal", questionCount: 2 }));
+    writing.questionCount = 0;
+    writing.questionCountOnPaper = 0;
+    writing.questionCountRequired = 0;
+    writing.sections[0]!.questionCount = 0;
     const codes = validateStructure([writing], AXES).map((issue) => issue.code);
     expect(codes).toContain("PART_COUNT_NOT_POSITIVE");
     expect(codes).toContain("BLOCKS_TOTAL");
   });
 
-  /** Hình thật của SPT_MATH_2025 Phần III · Trả lời ngắn: 4 câu 1 điểm + nhóm Tự luận tạm bỏ qua (3 câu, không điểm). */
+  /** Hình thật của SPT_MATH_2025 Phần III · Trả lời ngắn: 4 câu (0,25đ) + nhóm Tự luận (3 câu, mặc định 1đ/câu) = 7 câu, 4 điểm. */
   const sptMathPart3 = () => {
     const { writing: part } = sp2eVanParts();
     part.id = "P3";
-    part.questionCount = 4;
-    part.questionCountOnPaper = 4;
-    part.questionCountRequired = 4;
-    part.maxPoints = 1;
+    part.questionCount = 7;
+    part.questionCountOnPaper = 7;
+    part.questionCountRequired = 7;
+    part.maxPoints = 4;
     part.sections = [
       {
         ...part.sections[0]!,
-        questionCount: 4,
+        questionCount: 7,
         blocks: [
           block({}, { id: "short", questionCount: 4, requiredPointsPerQuestion: 0.25, matrix: null }),
-          block({}, { id: "essay", questionType: "ESSAY", questionCount: 3, requiredPointsPerQuestion: null, omitted: true, matrix: null }),
+          block({}, { id: "essay", questionType: "ESSAY", questionCount: 3, requiredPointsPerQuestion: null, matrix: null }),
         ],
       },
     ];
     return part;
   };
 
-  it("phần có nhóm thường và nhóm bỏ qua (SPT): nhóm bỏ qua không vào tổng nhóm và điểm của phần", () => {
+  it("phần SPT có nhóm thường và nhóm tự luận: cả hai vào tổng câu và điểm của phần", () => {
     expect(validateStructure([sptMathPart3()], AXES)).toEqual([]);
   });
 
-  it("phần SPT: nhóm thường vẫn được so với số câu của môn và điểm của phần", () => {
+  it("phần SPT: lệch tổng nhóm tự luận + trắc nghiệm so với môn và điểm của phần vẫn bị báo", () => {
     const part = sptMathPart3();
     part.sections[0]!.blocks[0]!.questionCount = 5;
     expect(validateStructure([part], AXES).map((issue) => issue.code)).toEqual(["PART_POINTS", "BLOCKS_TOTAL"]);

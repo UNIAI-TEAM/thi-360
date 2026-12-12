@@ -674,22 +674,6 @@ function PopulatedPrepareContent({
                 </div>
               </div>
             )}
-
-            {prepare.omittedGroups.length > 0 && (
-              <div className="flex flex-col gap-1.5 rounded-xl bg-page px-4 py-3 text-field-label text-text-muted">
-                <div className="font-medium text-text-secondary">{t("omittedGroupsLabel")}</div>
-                <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-                  {prepare.omittedGroups.map((group, idx) => (
-                    <li key={`${group.name ?? "omitted"}-${idx}`}>
-                      <span data-exam-content>{group.name}</span>
-                      {typeof group.points === "number" && (
-                        <> · {t("units.points", { value: formatScoreValue(group.points, locale) })}</>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </section>
 
           {prepare.afterStartChoices.length > 0 && (

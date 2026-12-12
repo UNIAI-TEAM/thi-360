@@ -125,7 +125,6 @@ function thptqgMathScoring(): ExamScoring {
         requiredCount: 12,
         onPaperCount: 12,
         unitsPerQuestion: 1,
-        omitted: false,
         fromCluster: false,
         effectiveRule: FIXED_025,
         defaultRule: FIXED_025,
@@ -157,7 +156,6 @@ function thptqgMathScoring(): ExamScoring {
         requiredCount: 4,
         onPaperCount: 4,
         unitsPerQuestion: 4,
-        omitted: false,
         fromCluster: false,
         effectiveRule: TF_BGD,
         defaultRule: TF_BGD,
@@ -189,7 +187,6 @@ function thptqgMathScoring(): ExamScoring {
         requiredCount: 6,
         onPaperCount: 6,
         unitsPerQuestion: 1,
-        omitted: false,
         fromCluster: false,
         effectiveRule: FIXED_050,
         defaultRule: FIXED_025,
@@ -740,5 +737,65 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     await user.click(modeSelect);
     expect(screen.getByRole("option", { name: "Điểm cố định mỗi câu" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /IRT/i })).toBeNull();
+  });
+
+  it("nhóm Tự luận hiện như dòng chấm điểm bình thường, sửa được và không có chip Không chấm (R-15)", () => {
+    const base = thptqgMathScoring();
+    const essayRule: ScoringRule = {
+      mode: "MANUAL",
+      points: 1,
+      unitPoints: null,
+      levels: null,
+      multiAnswer: null,
+      wrongPoints: null,
+      blankPoints: null,
+    };
+    const withEssay: ExamScoring = {
+      ...base,
+      units: [{ ...base.units[0]!, questionCount: 25, actualTotal: 13, targetScale: 13 }],
+      cells: [
+        ...base.cells,
+        {
+          cellKey: "u1::ESSAY",
+          unitId: "TOAN",
+          partId: "p3",
+          partName: "Phần III",
+          partOrder: 3,
+          subjectCode: "TOAN",
+          optionId: null,
+          optionCode: null,
+          optionName: null,
+          blockIds: ["b4"],
+          questionType: "ESSAY",
+          requiredCount: 3,
+          onPaperCount: 3,
+          unitsPerQuestion: 1,
+          fromCluster: false,
+          effectiveRule: essayRule,
+          defaultRule: essayRule,
+          ruleTemplateCode: null,
+          ruleTemplateName: null,
+          level: "KIND_DEFAULT",
+          inputMode: "PER_QUESTION",
+          partTotal: null,
+          maxPerQuestion: 1,
+          cellMax: 3,
+          overridden: false,
+          needsReview: false,
+          fingerprint: null,
+          previous: null,
+          issues: [],
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={withEssay} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    const essayRow = screen.getByTestId("scoring-cell-ESSAY");
+    expect(within(essayRow).queryByText("Không chấm")).toBeNull();
+    expect(within(essayRow).getByTestId("edit-cell-ESSAY")).toBeInTheDocument();
+    expect(within(essayRow).getByText("3")).toBeInTheDocument();
   });
 });

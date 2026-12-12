@@ -196,9 +196,7 @@ function RuleForm({ section, groups, subjectName, reference, rule, lockedScope, 
       label: subjectUnits === null ? t("scope.subject") : t("scope.subjectCount", { total: subjectUnits }),
     },
     ...(kindChoice ? questionKinds : kind ? [kind] : []).map(kindOption),
-    ...(kindChoice ? [] : groups)
-      .filter((block) => block.omitted !== true || block.id === form.groupId)
-      .map((block) => ({
+    ...(kindChoice ? [] : groups).map((block) => ({
         value: block.id,
         label: scopeOptionLabel(block),
       })),

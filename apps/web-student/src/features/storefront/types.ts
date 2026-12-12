@@ -15,7 +15,6 @@ export type DetailPart = components["schemas"]["DetailPart"];
 export type DetailChoiceGroup = components["schemas"]["DetailChoiceGroup"];
 export type DetailChoiceOption = components["schemas"]["DetailChoiceOption"];
 export type AnswerTypeGroup = components["schemas"]["AnswerTypeGroup"];
-export type OmittedEssayGroup = components["schemas"]["OmittedEssayGroup"];
 
 /** Kết quả tải dữ liệu công khai ở máy chủ: lỗi tạm thời không làm sập trang, chỉ thành trạng thái lỗi. */
 export type Loaded<T> = { status: "ok"; data: T } | { status: "error" };

@@ -28,7 +28,6 @@ function makeCell(patch: Partial<ScoringCell> = {}): ScoringCell {
     requiredCount: 10,
     onPaperCount: 10,
     unitsPerQuestion: 1,
-    omitted: false,
     fromCluster: false,
     blockIds: ["b1"],
     effectiveRule: { mode: "FIXED_POINTS", points: 0.25, unitPoints: null, levels: null, multiAnswer: null, wrongPoints: 0, blankPoints: 0 },
@@ -50,7 +49,7 @@ function makeCell(patch: Partial<ScoringCell> = {}): ScoringCell {
 }
 
 function makeScoring(cells: ScoringCell[], patch: { blocking?: boolean; checks?: Partial<AutoChecks> } = {}): ExamScoring {
-  const needsReviewCount = cells.filter((cell) => !cell.omitted && cell.needsReview).length;
+  const needsReviewCount = cells.filter((cell) => cell.needsReview).length;
   return {
     examId: "e1",
     revision: 1,
@@ -121,19 +120,18 @@ describe("ScoringSettingsCard (UNI-3077)", () => {
 });
 
 describe("ScoringReviewSummary (UNI-3077)", () => {
-  it("không đếm dòng bỏ qua (omitted) vào số mục cần kiểm tra lại", () => {
+  it("đếm cả dòng Tự luận vào số mục cần kiểm tra lại như dòng bình thường", () => {
     mockUseExamScoring.mockReturnValue({
       isPending: false,
       isError: false,
       data: makeScoring([
         makeCell({ cellKey: "u1::SINGLE_CHOICE" }),
-        makeCell({ cellKey: "u1::ESSAY", questionType: "ESSAY", omitted: true, needsReview: true, issues: [] }),
+        makeCell({ cellKey: "u1::ESSAY", questionType: "ESSAY", needsReview: true, issues: [] }),
       ]),
     });
 
     renderWithProviders(<ScoringReviewSummary examId="e1" />);
-    expect(screen.getByText("Khớp thang điểm")).toBeInTheDocument();
-    expect(screen.queryByText(/cần kiểm tra lại/i)).toBeNull();
+    expect(screen.getByText(/cần kiểm tra lại/i)).toBeInTheDocument();
   });
 
   it("hiện trạng thái chặn và số mục cần kiểm tra lại khi ô đang chấm có SCORING_NEEDS_REVIEW", () => {

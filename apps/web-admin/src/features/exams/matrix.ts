@@ -1,4 +1,3 @@
-import { isAllOmittedPart } from "./omitted-part";
 import { configuredCount, configuredSets, resolveCounts } from "./row-counts";
 import { allocateSubjectCounts } from "./subject-choice";
 import type {
@@ -500,14 +499,10 @@ function resolvedCountsOf(section: Pick<ExamSection, "questionCount" | "blocks">
 
 function activeResolvedCounts(section: Pick<ExamSection, "questionCount" | "blocks">): { blocks: QuestionBlock[]; counts: number[] } {
   const resolved = resolvedCountsOf(section);
-  const blocks: QuestionBlock[] = [];
-  const counts: number[] = [];
-  section.blocks.forEach((block, index) => {
-    if (block.omitted) return;
-    blocks.push(block);
-    counts.push(block.questionPercent !== undefined ? (resolved[index] ?? 0) : (configuredCount(block) ?? 0));
-  });
-  return { blocks, counts };
+  return {
+    blocks: section.blocks,
+    counts: section.blocks.map((block, index) => (block.questionPercent !== undefined ? (resolved[index] ?? 0) : (configuredCount(block) ?? 0))),
+  };
 }
 
 function trimGroupCounts(section: ExamSection, count: number): { counts: number[]; excess: number } {
@@ -530,9 +525,9 @@ export function groupCounts(section: ExamSection, count: number): number[] {
 
 export function activeGroupCounts(section: ExamSection, count: number | null): { blocks: QuestionBlock[]; counts: number[] } {
   if (count === null) return activeResolvedCounts(section);
-  const blocks = section.blocks.filter((block) => !block.omitted);
+  const blocks = section.blocks;
   if (count === 0) return { blocks, counts: blocks.map(() => 0) };
-  return { blocks, counts: groupCounts({ ...section, blocks }, count) };
+  return { blocks, counts: groupCounts(section, count) };
 }
 
 function subjectChoiceAllocations(option: ExamPart["options"][number]): Map<number, number> {
@@ -581,7 +576,7 @@ export function blockPointsEach(block: Pick<QuestionBlock, "requiredPointsPerQue
   return block.requiredPointsPerQuestion ?? DEFAULT_POINTS_PER_QUESTION;
 }
 
-/** Tổng điểm các khối đang tính của một nhóm môn (số câu × điểm mỗi câu; không gồm nhóm `omitted`). */
+/** Tổng điểm các khối của một nhóm môn (số câu × điểm mỗi câu). */
 export function sectionsPoints(sections: readonly ExamSection[]): number {
   return roundPrecision(
     sum(
@@ -598,13 +593,6 @@ export function partPoints(part: ExamPart): number | null {
   return part.maxPoints ?? null;
 }
 
-export function isAllOmittedStructurePart(part: ExamPart): boolean {
-  if (part.mode !== "FIXED" || part.options.length > 0 || (part.subjectPool?.length ?? 0) > 0) return false;
-  return isAllOmittedPart(
-    part.sections.map((section) => ({ blockCount: section.blocks.length, omittedCount: section.blocks.filter((block) => block.omitted).length })),
-  );
-}
-
 export interface ValidateStructureOptions {
   /** `PER_PART`: phần phải có thời lượng dương. `SHARED`: phần không có thời lượng riêng. Bỏ trống: chỉ kiểm khi có. */
   timing?: ExamTiming;
@@ -617,8 +605,7 @@ export function validateStructure(
 ): StructureIssue[] {
   const issues: StructureIssue[] = [];
   for (const part of parts) {
-    const allOmitted = isAllOmittedStructurePart(part);
-    if (!allOmitted && (!Number.isInteger(part.questionCount) || part.questionCount <= 0)) {
+    if (!Number.isInteger(part.questionCount) || part.questionCount <= 0) {
       issues.push({ code: "PART_COUNT_NOT_POSITIVE", partId: part.id });
     }
     // Thời lượng `null`: bài dùng thời lượng chung (BCA, V-ACT), phần không có thời lượng riêng.
@@ -683,7 +670,6 @@ export function validateStructure(
       for (const section of group.sections) {
         const location = { partId: part.id, optionId: group.optionId, sectionId: section.id };
         if (section.questionCount !== null) {
-          // Nhóm `omitted` không có câu trên đề nên không vào tổng nhóm (SPT: 4 câu + Tự luận bỏ qua vẫn là 4).
           const blocksTotal = sum(activeResolvedCounts(section).counts);
           if (blocksTotal !== section.questionCount) {
             issues.push({ code: "BLOCKS_TOTAL", location, expected: section.questionCount, actual: blocksTotal });
@@ -756,8 +742,7 @@ export function structureTotals(parts: readonly ExamPart[], options: StructureTo
     allocated += counts.length ? Math.min(...counts) : 0;
     const first = groups[0];
     // G1: nhóm "lấy phần còn lại" nhận phần chênh của môn (cùng cách chia với kiểm tra), không tính 0 điểm; môn của
-    // `SUBJECT_CHOICE` nhận số câu trên đề theo `subjectChoiceCounts` (HSA 17 − 1: môn được bỏ câu tính 16). Nhóm
-    // `omitted` bị lọc trước khi chia, cùng quy tắc với `pointsRows`.
+    // `SUBJECT_CHOICE` nhận số câu trên đề theo `subjectChoiceCounts` (HSA 17 − 1: môn được bỏ câu tính 16).
     const option = part.options.find((item) => item.id === first?.optionId);
     const subjectCounts = option?.kind === "SUBJECT_CHOICE" ? subjectChoiceCounts(option) : null;
     totalPoints += sum(

@@ -431,7 +431,7 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
     expect("mixBlocks" in reset).toBe(false);
   });
 
-  it("resolveMatrixDefaultSnapshot: đề nhiều phần cùng một môn (SP2E/SPT/THPTQG/H-SCA) khớp đúng phần theo templateGroupCode và giữ dòng Tự luận tạm bỏ qua", () => {
+  it("resolveMatrixDefaultSnapshot: đề nhiều phần cùng một môn (SP2E/SPT/THPTQG/H-SCA) khớp đúng phần theo templateGroupCode và khôi phục cả dòng Tự luận", () => {
     const template = {
       code: "SPT_LY_2025",
       kind: "SPT",
@@ -460,23 +460,33 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
           questionCount: 4,
           durationMinutes: null,
           mode: "FIXED" as const,
-          sections: [{ sectionId: "tpl-p3", subjectCode: "LY", questionCount: 4, blocks: [{ name: "Trả lời ngắn", questionType: "SHORT_ANSWER" as const, questionCount: 4, requiredPointsPerQuestion: 0.25, templateGroupCode: "SPT_LY_SHORT" }] }],
+          sections: [
+            {
+              sectionId: "tpl-p3",
+              subjectCode: "LY",
+              questionCount: 6,
+              blocks: [
+                { name: "Trả lời ngắn", questionType: "SHORT_ANSWER" as const, questionCount: 4, requiredPointsPerQuestion: 0.25, templateGroupCode: "SPT_LY_SHORT" },
+                { name: "Tự luận", questionType: "ESSAY" as const, questionCount: 2, requiredPointsPerQuestion: null, templateGroupCode: "SPT_LY_ESSAY" },
+              ],
+            },
+          ],
         },
       ],
     };
     const part3Section = section("runtime-sec-p3", "LY", [
       block("runtime-short", { name: "Đã sửa", questionType: "SHORT_ANSWER", questionCount: 2, templateGroupCode: "SPT_LY_SHORT" }),
-      block("runtime-essay", { name: "Tự luận – tạm bỏ qua", questionType: "ESSAY", questionCount: 2, omitted: true }),
-    ], { questionCount: 4 });
+      block("runtime-essay", { name: "Tự luận", questionType: "ESSAY", questionCount: 1, templateGroupCode: "SPT_LY_ESSAY" }),
+    ], { questionCount: 3 });
     const snapshot = resolveMatrixDefaultSnapshot(part3Section, "SPT", template, [], [])!;
     expect(snapshot).not.toBeNull();
-    expect(snapshot.blocks.map((b) => [b.questionType, b.questionCount, Boolean(b.omitted)])).toEqual([
-      ["SHORT_ANSWER", 4, false],
-      ["ESSAY", 2, true],
+    expect(snapshot.blocks.map((b) => [b.questionType, b.questionCount])).toEqual([
+      ["SHORT_ANSWER", 4],
+      ["ESSAY", 2],
     ]);
   });
 
-  it("resolveMatrixDefaultSnapshot qua mapExamTemplate thật (SPT có Tự luận tạm bỏ qua) không biến dòng omitted thành dòng bật và không nhân đôi", () => {
+  it("resolveMatrixDefaultSnapshot qua mapExamTemplate thật (SPT có Tự luận trong đề) khôi phục đủ cả hai dòng và không nhân đôi", () => {
     const mapped = mapExamTemplate({
       code: "SPT_LY_2025",
       kindCode: "SPT",
@@ -495,10 +505,10 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
               {
                 id: "tpl-p3",
                 subjectCode: "LY",
-                questionCount: 4,
+                questionCount: 6,
                 blocks: [
                   { id: "tpl-short", name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: 4, requiredPointsPerQuestion: 0.25, templateGroupCode: "SPT_LY_SHORT" },
-                  { id: "tpl-essay", name: "Tự luận – tạm bỏ qua", questionType: "ESSAY", questionCount: 2, omitted: true, templateGroupCode: "SPT_LY_ESSAY" },
+                  { id: "tpl-essay", name: "Tự luận", questionType: "ESSAY", questionCount: 2, templateGroupCode: "SPT_LY_ESSAY" },
                 ],
               },
             ],
@@ -508,13 +518,13 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
     } as never);
     const part3Section = section("runtime-sec-p3", "LY", [
       block("runtime-short", { name: "Đã sửa", questionType: "SHORT_ANSWER", questionCount: 2, templateGroupCode: "SPT_LY_SHORT" }),
-      block("runtime-essay", { name: "Tự luận – tạm bỏ qua", questionType: "ESSAY", questionCount: 2, omitted: true, templateGroupCode: "SPT_LY_ESSAY" }),
-    ], { questionCount: 4 });
+      block("runtime-essay", { name: "Tự luận", questionType: "ESSAY", questionCount: 1, templateGroupCode: "SPT_LY_ESSAY" }),
+    ], { questionCount: 3 });
     const snapshot = resolveMatrixDefaultSnapshot(part3Section, "SPT", mapped, [], [])!;
     expect(snapshot).not.toBeNull();
-    expect(snapshot.blocks.map((b) => [b.questionType, b.questionCount, Boolean(b.omitted)])).toEqual([
-      ["SHORT_ANSWER", 4, false],
-      ["ESSAY", 2, true],
+    expect(snapshot.blocks.map((b) => [b.questionType, b.questionCount])).toEqual([
+      ["SHORT_ANSWER", 4],
+      ["ESSAY", 2],
     ]);
   });
 
@@ -572,15 +582,14 @@ describe("Bảng thành phần câu hỏi v3: dòng động, cỡ chùm, trộn 
     ]);
   });
 
-  it("moveMatrixBlock bỏ qua dòng omitted xen giữa để đổi thứ tự hiển thị ngay lần bấm đầu", () => {
+  it("moveMatrixBlock đổi vị trí dòng bình thường kể cả khi có dòng Tự luận xen giữa", () => {
     const s = section("sec-spt", "LY", [
       block("b-short", { name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: 4 }),
-      block("b-essay", { name: "Tự luận – tạm bỏ qua", questionType: "ESSAY", questionCount: 2, omitted: true }),
+      block("b-essay", { name: "Tự luận", questionType: "ESSAY", questionCount: 2 }),
       block("b-added", { name: "Trắc nghiệm thêm", questionType: "SINGLE_CHOICE", questionCount: 2 }),
     ]);
     const moved = moveMatrixBlock(s, "b-added", -1);
-    expect(moved.blocks.filter((item) => !item.omitted).map((item) => item.id)).toEqual(["b-added", "b-short"]);
-    expect(moved.blocks.some((item) => item.id === "b-essay" && item.omitted)).toBe(true);
+    expect(moved.blocks.map((item) => item.id)).toEqual(["b-short", "b-added", "b-essay"]);
   });
 
   it("editMatrixCell giữ nguyên REFERENCE trên chiều đang lưu Tham khảo (không tự ép sang REQUIRED, tương thích UNI-1769)", () => {

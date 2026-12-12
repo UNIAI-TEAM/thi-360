@@ -62,7 +62,6 @@ function makeProduct(overrides: Partial<ProductDetail> = {}): ProductDetail {
     durationMinutes: { min: 195, max: 195 },
     benefits: { aiExplanation: true, strengthWeakness: true, note: "Ghi chú từ đề" },
     choices: [],
-    omittedEssayGroups: [],
     parts: [],
     scoring: { maxScore: 150 },
     ...overrides,

@@ -28,7 +28,7 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
   return { ...(await importOriginal()), getContentReference, defaultContentApiDeps: { getContentReference } };
 });
 
-/** Mã của đợt 2B mà web phải có câu riêng (FU-FE2-2) cộng hai mã máy chủ phát thêm (SLOT_SOURCE_SHORTAGE, OMITTED_GROUPS_PRESENT). */
+/** Mã của đợt 2B mà web phải có câu riêng (FU-FE2-2) cộng mã máy chủ phát thêm (SLOT_SOURCE_SHORTAGE). */
 const CODES_2B = [
   "ATTACHMENT_MISSING",
   "COMBINATION_SUBJECT_MISSING",
@@ -45,7 +45,6 @@ const CODES_2B = [
   "DISTRIBUTION_DEVIATION",
   "EXAM_QUOTA_DEVIATION",
   "MANUAL_GRADING_REQUIRED",
-  "OMITTED_GROUPS_PRESENT",
   "COMBINATION_LIST_CHANGED",
 ] as const satisfies readonly CheckIssueCode[];
 
@@ -110,7 +109,7 @@ function examWithBlock(wire: Partial<components["schemas"]["QuestionBlock"]>): P
 }
 
 describe("danh sách mã vấn đề của đợt 2B", () => {
-  it("chứa đủ mười bảy mã máy chủ phát, mỗi mã một lần", () => {
+  it("chứa đủ mười sáu mã máy chủ phát, mỗi mã một lần", () => {
     expect(new Set(CODES_2B).size).toBe(CODES_2B.length);
     for (const code of CODES_2B) expect(mapIssue({ code }).code).toBe(code);
   });

@@ -63,8 +63,8 @@ const wireTemplate = (code: string, fields: Wire, parts: Wire[]): Wire => ({
   structure: { parts },
   parts: [],
 });
-const omittedPart = (order: number, name: string, subjectCode: string) =>
-  part(order, name, 0, [section(subjectCode, 0, {}, [block("Viết", 1, { questionType: "ESSAY", omitted: true })])]);
+const essayPart = (order: number, name: string, subjectCode: string) =>
+  part(order, name, 1, [section(subjectCode, 1, {}, [block("Viết", 1, { questionType: "ESSAY" })])]);
 
 const HSCA = { kindCode: "HSCA", maxScore: 10 };
 const VSAT = { kindCode: "VSAT", maxScore: 150 };
@@ -83,8 +83,8 @@ const TEMPLATES: Wire[] = [
   ]),
   wireTemplate("HSCA_LITERATURE", { ...HSCA, subjectCode: "LITERATURE", durationMinutes: null }, [
     part(1, "Đọc hiểu", 20, [section("LITERATURE", 20)]),
-    omittedPart(2, "Viết đoạn", "LITERATURE"),
-    omittedPart(3, "Viết bài", "LITERATURE"),
+    essayPart(2, "Viết đoạn", "LITERATURE"),
+    essayPart(3, "Viết bài", "LITERATURE"),
   ]),
   wireTemplate("VSAT_MATH", { ...VSAT, subjectCode: "MATH", durationMinutes: 90 }, [
     vsatPart(1, "Phần I · Đúng/Sai", 9),
@@ -96,7 +96,7 @@ const TEMPLATES: Wire[] = [
     vsatPart(1, "Phần I · Đúng/Sai", 9, "LITERATURE"),
     vsatPart(2, "Phần II · Một đáp án", 6, "LITERATURE"),
     vsatPart(3, "Phần III · Ghép đôi", 5, "LITERATURE"),
-    omittedPart(4, "Phần IV · Viết", "LITERATURE"),
+    essayPart(4, "Phần IV · Viết", "LITERATURE"),
   ]),
   wireTemplate("VSAT_ENGLISH", { ...VSAT, subjectCode: "ENGLISH", durationMinutes: 60 }, [
     part(1, "Tiếng Anh · cả bài", 25, [section("ENGLISH", 25)], {

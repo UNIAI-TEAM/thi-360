@@ -183,7 +183,6 @@ export function mapidViewMode(section: ExamSection): MapidMode | null {
  */
 function unitsInSection(section: Pick<ExamSection, "questionCount" | "blocks">, block: QuestionBlock): number | null {
   if (isSetBlock(block)) return setMapidUnitCount(block);
-  if (block.omitted === true) return configuredCount(block);
   if (block.questionPercent === undefined && configuredCount(block) === null) {
     // 9 kỳ (R1-5): một nhóm lấy phần còn lại khác không bị trừ khỏi mẫu số của nhóm đang xét.
     const isolated: Pick<ExamSection, "questionCount" | "blocks"> = {
@@ -224,9 +223,9 @@ export function groupSize(section: ExamSection, block: QuestionBlock): GroupSize
   };
 }
 
-/** Dòng thuộc loại câu `kind` (cùng phép chia với `MapidQuestionKind.covers` ở máy chủ); dòng tạm bỏ qua không lấy câu nên không thuộc loại nào. */
+/** Dòng thuộc loại câu `kind` (cùng phép chia với `MapidQuestionKind.covers` ở máy chủ). */
 export function kindBlocks(section: Pick<ExamSection, "blocks">, kind: MapidQuestionKind): QuestionBlock[] {
-  return section.blocks.filter((block) => block.omitted !== true && isSetBlock(block) === (kind === "SET"));
+  return section.blocks.filter((block) => isSetBlock(block) === (kind === "SET"));
 }
 
 /** Loại câu chọn được làm phạm vi quy tắc: chỉ khi môn có cả dòng câu đơn và dòng câu chùm (uniworkos UNI-1770). */

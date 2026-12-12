@@ -59,7 +59,7 @@ function levelCounts(matrix: BlockMatrix | null, count: number): Map<string, num
 /** `count`: số câu của môn (môn nhiều trường hợp: số lớn nhất); `null`: chưa biết. */
 export function difficultyBudget(section: Pick<ExamSection, "matrix" | "blocks">, count: number | null, axes: MatrixAxes): DifficultyBudget {
   const counts = resolveCounts({ questionCount: count, blocks: section.blocks }, count);
-  const rows = section.blocks.filter((block) => block.omitted !== true);
+  const rows = section.blocks;
   const rowLevels = rows.map((block) => levelCounts(block.matrix, counts.of(block.id) ?? 0)).filter((levels) => levels !== null);
   const subject = levelCounts(section.matrix, count ?? 0);
   // Môn khai đủ mẫu số: mức trống hoặc 0 là trần 0. Khai thiếu thì mức đó chưa định, không có trần.

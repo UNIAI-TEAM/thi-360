@@ -9,12 +9,11 @@ export type SectionStateName = ExamSectionState["state"];
 /** Một mục trong cột "Cách lấy" của môn: chùm (`sets × size`) hoặc câu đơn theo dạng trả lời. */
 export type HowPart = { kind: "set"; sets: number; size: number } | { kind: "single"; type: QuestionType | null; count: number };
 
-/** Cách lấy của môn: các chùm cộng dồn, câu đơn gộp theo dạng trả lời; nhóm tạm bỏ qua không tính. */
+/** Cách lấy của môn: các chùm cộng dồn, câu đơn gộp theo dạng trả lời. */
 export function sectionHow(section: ExamSection): HowPart[] {
   const parts: HowPart[] = [];
   const counts = resolveCounts(section);
   for (const block of section.blocks) {
-    if (block.omitted) continue;
     const { count: setCount, size: setSize } = configuredSets(block);
     if (isSetBlock(block) && setCount && setSize) {
       const existing = parts.find((part) => part.kind === "set" && part.size === setSize);

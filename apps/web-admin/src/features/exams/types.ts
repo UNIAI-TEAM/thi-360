@@ -163,7 +163,6 @@ export interface QuestionBlock {
   expectedScoring?: BlockExpectedScoring;
   shuffleUnits?: boolean;
   shuffleEditable?: boolean;
-  omitted?: boolean;
   slots?: BlockSlot[];
   childConditions?: ChildCondition[];
   itemShape?: ItemShape | null;
@@ -371,7 +370,6 @@ export interface ExamTemplatePart {
 
 export interface ExamTemplateSection {
   sectionId?: string | null;
-  omittedBlocks?: Array<{ id?: string | null; templateGroupCode?: string | null; name: string; questionCount: number | null }>;
   subjectCode: string;
   questionCount: number | null;
   blocks?: ExamTemplateBlock[];
@@ -402,7 +400,6 @@ export interface ExamTemplateBlock {
   childAnswerType?: QuestionType | null;
   templateGroupCode?: string | null;
   answerTypeLocked?: boolean;
-  omitted?: boolean;
   knowledgeScope?: KnowledgeScope | null;
   matrix?: BlockMatrix | null;
   childConditions?: ChildCondition[];

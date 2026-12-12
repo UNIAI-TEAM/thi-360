@@ -62,7 +62,6 @@ export interface CheckIssue {
   subjectCount: number | null;
   required: number | null;
   available: number | null;
-  excludedPoints?: number | null;
   timeLimitSeconds: number | null;
   questionCodes: string[] | null;
   affectedCodes?: string[] | null;

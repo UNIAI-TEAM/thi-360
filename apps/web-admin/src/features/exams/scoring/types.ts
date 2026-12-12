@@ -48,7 +48,6 @@ export interface ScoringIssue {
 export interface ScoringFingerprint {
   questionCount: number | null;
   unitsPerQuestion: number | null;
-  omitted: boolean;
 }
 
 export interface RuleTemplate {
@@ -117,7 +116,6 @@ export interface ScoringCell {
   requiredCount: number;
   onPaperCount: number;
   unitsPerQuestion: number | null;
-  omitted: boolean;
   fromCluster: boolean;
   blockIds: string[];
   effectiveRule: ScoringRule | null;

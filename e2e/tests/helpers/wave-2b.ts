@@ -104,7 +104,6 @@ export interface StructureBlock {
   tagCodes?: string[] | null;
   topicQuotas?: TopicQuotaLite[] | null;
   requiredPointsPerQuestion?: number | null;
-  omitted?: boolean | null;
   [key: string]: unknown;
 }
 
@@ -166,10 +165,8 @@ export interface CheckIssue {
   affectedCodes?: string[];
   /** Mã câu gây lỗi (`ATTACHMENT_MISSING` liệt kê câu thiếu tệp). */
   questionCodes?: string[];
-  /** Tên phần của lỗi cấp phần (`SCALE_INCLUDES_EXCLUDED_PART`: phần đã lược). */
+  /** Tên phần của lỗi cấp phần. */
   partName?: string | null;
-  /** Điểm của phần đã lược, máy chủ tính sẵn (`SCALE_INCLUDES_EXCLUDED_PART`, BE-20). */
-  excludedPoints?: number | null;
 }
 
 export interface CheckChoice {
@@ -675,8 +672,7 @@ export async function renameFirstBlockAndSaveInUi(page: Page, admin: AdminApi, e
     .filter((item) => item.id && item.name);
   const allBlocks = sections.flatMap((section) => section.blocks ?? []).filter((item) => item.id && item.name);
   const candidates = editableBlocks.length > 0 ? editableBlocks : allBlocks;
-  // Ưu tiên nhóm đang tính điểm; bài chỉ còn nhóm tạm bỏ qua thì sửa nhóm đầu tiên.
-  const block = candidates.find((item) => item.omitted !== true && (item.questionCount ?? 0) > 0) ?? candidates[0];
+  const block = candidates.find((item) => (item.questionCount ?? 0) > 0) ?? candidates[0];
   expect(block, "bài không có nhóm lấy câu để sửa").toBeDefined();
 
   await page.goto(`${ADMIN_URL}/exams/${examId}/structure?block=${encodeURIComponent(block!.id!)}`);
@@ -969,11 +965,6 @@ export function blockCountCell(page: Page): Locator {
   return page.getByRole("textbox", { name: /^Số câu cần lấy/ });
 }
 
-/** Công tắc "Tạm bỏ qua" của nhóm Tự luận đang mở (công tắc bật = nhóm không vào đề). */
-export function writingOmittedSwitch(page: Page): Locator {
-  return page.getByRole("switch", { name: "Tạm bỏ qua" });
-}
-
 /**
  * Đặt thang điểm của bài qua tab "Thông tin chung": ô "Điểm tối đa" rồi "Lưu thông tin", đợi máy chủ nhận (200) và đọc lại
  * `maxScore` ở API để xác nhận giá trị đã lưu.
@@ -1259,7 +1250,7 @@ export function planQuestionsForSections(structure: Structure, subjectCode: stri
     const sectionTopicNodes = (section.topicQuotas ?? []).flatMap((quota) => quota.nodeIds ?? []);
     const remain = { units: total };
     let unitCursor = 0;
-    for (const block of (section.blocks ?? []).filter((item) => !item.omitted)) {
+    for (const block of section.blocks ?? []) {
       const { roots, rootUnits } = blockCounts(block, remain);
       if (roots <= 0) continue;
       const quotaNodes = [...sectionTopicNodes, ...(block.topicQuotas ?? []).flatMap((quota) => quota.nodeIds ?? [])];

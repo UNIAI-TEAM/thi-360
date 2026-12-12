@@ -176,7 +176,6 @@ describe("PreparingScreen", () => {
       navigationMode: "SEQUENTIAL",
       attemptsLeft: 2,
       servingStatus: "PUBLISHED",
-      omittedGroups: [],
       parts: [
         {
           partCode: "P1",
@@ -486,7 +485,6 @@ describe("PreparingScreen", () => {
       navigationMode: "SEQUENTIAL",
       attemptsLeft: 1,
       servingStatus: "PUBLISHED",
-      omittedGroups: [],
       parts: [
         {
           partCode: "TOAN",
@@ -571,7 +569,6 @@ describe("PreparingScreen", () => {
       navigationMode: "SEQUENTIAL",
       attemptsLeft: 2,
       servingStatus: "PUBLISHED",
-      omittedGroups: [],
       parts: [
         {
           partCode: "TOAN",

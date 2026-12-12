@@ -652,14 +652,14 @@ describe("row-counts-readers canary (CompilerHost ảo)", { timeout: 60_000 }, (
         "__canary_variants__.ts": `
           import type { QuestionBlock } from "./types";
           type Picked = Pick<QuestionBlock, "questionCount">;
-          type Omitted = Omit<QuestionBlock, "matrix">;
+          type WithoutMatrix = Omit<QuestionBlock, "matrix">;
           type Intersected = QuestionBlock & { extra: number };
           export function fProp(b: QuestionBlock) { return b.questionCount; }
           export function fElem(b: QuestionBlock) { return b["setCount"]; }
           export function fDestructVar(b: QuestionBlock) { const { questionCount } = b; return questionCount; }
           export function fDestructParam({ setSize }: Pick<QuestionBlock, "setSize">) { return setSize; }
           export function fPick(p: Picked) { return p.questionCount; }
-          export function fOmit(o: Omitted) { return o.questionCount; }
+          export function fOmit(o: WithoutMatrix) { return o.questionCount; }
           export function fIntersect(i: Intersected) { return i.questionCount; }
           export function fSpread(b: QuestionBlock) {
             const nested = () => ({ ...b }).questionCount;

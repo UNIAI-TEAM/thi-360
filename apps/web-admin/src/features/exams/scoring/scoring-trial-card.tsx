@@ -59,7 +59,7 @@ export function ScoringTrialCard({
   const format = useFormatter();
   const n = (value: number) => formatDisplayScore(format, value);
   const trial = useTrialExamScoring(examId);
-  const scoredCells = lives.filter((lc) => !lc.cell.omitted);
+  const scoredCells = lives;
   const [inputs, setInputs] = useState<TrialInput[]>([]);
   const [nextKey, setNextKey] = useState(1);
   const [result, setResult] = useState<TrialResult | null>(null);

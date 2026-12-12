@@ -239,7 +239,6 @@ export function mapIssue(issue: Schema["ExamCheckIssue"] | Schema["ExamPreviewIs
     subjectCount: issue.subjectCount ?? null,
     required: issue.required ?? null,
     available: issue.available ?? null,
-    excludedPoints: "excludedPoints" in issue ? (issue.excludedPoints ?? null) : null,
     timeLimitSeconds: issue.timeLimitSeconds ?? null,
     questionCodes: issue.questionCodes ?? null,
     affectedCodes: "affectedCodes" in issue ? (issue.affectedCodes ?? null) : null,
