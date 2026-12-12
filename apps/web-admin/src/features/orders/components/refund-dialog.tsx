@@ -392,13 +392,16 @@ function RefundDialogBody({
       amountRef.current?.focus();
       return null;
     }
-    const maxAllowed = existing
-      ? Math.min(payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)
-      : Math.min(
-          payment.refundableAmountVnd,
-          summary?.availableAmountVnd ?? payment.refundableAmountVnd,
-          chosenClaim?.ceilingVnd ?? Infinity,
-        );
+    const mayMatchRecordedDocument =
+      !claimId && Boolean(documentId.trim()) && decisions.length > 0;
+    const maxAllowed =
+      existing || mayMatchRecordedDocument
+        ? Math.min(payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)
+        : Math.min(
+            payment.refundableAmountVnd,
+            summary?.availableAmountVnd ?? payment.refundableAmountVnd,
+            chosenClaim?.ceilingVnd ?? Infinity,
+          );
     if (parsedAmount > maxAllowed) {
       setAmountErrorKey("amountExceeded");
       amountRef.current?.focus();
