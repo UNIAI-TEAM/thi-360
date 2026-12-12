@@ -64,7 +64,7 @@ public class AdminGradingController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return essayGradingService.listItems(state, exam, kind, from, to, page, size);
+        return essayGradingService.listItems(state, exam, kind, from, to, assignee, overdue, ai, sort, page, size);
     }
 
     @Operation(operationId = "getGradingItemCounts", summary = "Số đếm hàng chờ chấm theo trạng thái (BS §11)")

@@ -180,6 +180,30 @@ public class EssayGrade {
                 reopenedReason);
     }
 
+    public EssayGrade transferTo(UUID newId, UUID newHolder, Instant now) {
+        requireActiveDraft("transferTo");
+        return new EssayGrade(
+                newId,
+                this.attemptItemId,
+                newHolder,
+                this.criteria,
+                this.points,
+                this.comment,
+                this.gradingGuideVersion,
+                now,
+                this.reopenedReason);
+    }
+
+    public record FinalizationMetadata(
+            GradingRound round,
+            UUID regradeCaseId,
+            Instant slaStartAt,
+            Instant dueAt,
+            UUID previousFinalId,
+            UUID aiOutputId,
+            BigDecimal aiPoints,
+            Boolean matchesAi) {}
+
     /** Refreshes {@code lastActivityAt} when the current holder re-claims their own active draft. */
     public void touch(Instant now) {
         requireActiveDraft("touch");
@@ -209,6 +233,15 @@ public class EssayGrade {
             BigDecimal points,
             String comment,
             Instant now) {
+        finalizeGrade(criteria, points, comment, null, now);
+    }
+
+    public void finalizeGrade(
+            List<EssayCriterionScore> criteria,
+            BigDecimal points,
+            String comment,
+            FinalizationMetadata metadata,
+            Instant now) {
         requireActiveDraft("finalize");
         Instant activityAt = clampActivityAt(now);
         this.points = Objects.requireNonNull(points, "points must not be null");
@@ -218,6 +251,16 @@ public class EssayGrade {
         this.lastActivityAt = activityAt;
         this.finalizedAt = activityAt;
         this.updatedAt = activityAt;
+        if (metadata != null) {
+            this.round = metadata.round();
+            this.regradeCaseId = metadata.regradeCaseId();
+            this.slaStartAt = metadata.slaStartAt();
+            this.dueAt = metadata.dueAt();
+            this.previousFinalId = metadata.previousFinalId();
+            this.aiOutputId = metadata.aiOutputId();
+            this.aiPoints = metadata.aiPoints();
+            this.matchesAi = metadata.matchesAi();
+        }
     }
 
     private Instant clampActivityAt(Instant now) {
