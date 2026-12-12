@@ -1149,6 +1149,13 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
                 .andReturn().getResponse().getContentAsString());
         long vRev2 = vPatched.path("revision").asLong();
         assertThat(vRev2).isGreaterThan(vRev1);
+        assertThat(vPatched.path("history").get(0).path("action").asText()).isEqualTo("UPDATED");
+        assertThat(vPatched.path("history").get(0).path("changes"))
+                .anySatisfy(change -> {
+                    assertThat(change.path("field").asText()).isEqualTo("minEligibleSubtotalVnd");
+                    assertThat(change.path("oldValue").asLong()).isEqualTo(200_000L);
+                    assertThat(change.path("newValue").asLong()).isEqualTo(250_000L);
+                });
 
         Map<String, Object> autoBody = new LinkedHashMap<>();
         autoBody.put("kind", "AUTO");
