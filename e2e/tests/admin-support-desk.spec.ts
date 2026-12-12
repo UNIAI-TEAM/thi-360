@@ -456,7 +456,7 @@ if (!process.env.DESK_BROWSER_CASE) {
       await expect(page.getByText("Phiên bản 3")).toBeVisible();
       await expect(page.getByText("2 lần báo")).toBeVisible();
 
-      await page.getByRole("button", { name: "Mở bản AI" }).click();
+      await page.getByRole("button", { name: "Mở bản AI" }).first().click();
       const qDrawer = page.getByRole("dialog");
       await expect(qDrawer.getByText("Bản AI đã công bố")).toBeVisible();
       await expect(qDrawer.getByText("HSA-Q104")).toBeVisible();
@@ -491,7 +491,7 @@ if (!process.env.DESK_BROWSER_CASE) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
       await expect(page.getByText("Question issue details")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Open AI output" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open AI output" }).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
     } finally {
       await context.close();
