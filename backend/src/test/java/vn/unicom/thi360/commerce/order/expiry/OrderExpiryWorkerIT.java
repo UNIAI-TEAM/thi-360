@@ -51,6 +51,7 @@ import vn.unicom.thi360.commerce.reconciliation.application.ReconciliationServic
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StoredTestProduct;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.testapi.MutableClock;
@@ -298,17 +299,20 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
 
         int stuckCount = 510;
         List<UUID> stuckOrderIds = new ArrayList<>(stuckCount);
+        List<UUID> stuckUserIds = new ArrayList<>(stuckCount);
         try {
             Timestamp agedPaymentTs = Timestamp.from(t0.minus(Duration.ofHours(25)));
             List<Object[]> orderRows = new ArrayList<>(stuckCount);
             List<Object[]> paymentRows = new ArrayList<>(stuckCount);
             for (int i = 0; i < stuckCount; i++) {
                 UUID orderId = Ids.newId();
+                UUID stuckUserId = Ids.newId();
                 stuckOrderIds.add(orderId);
+                stuckUserIds.add(stuckUserId);
                 String orderCode = "STUCK" + String.format("%04d", i) + UUID.randomUUID().toString().substring(0, 6);
                 Timestamp expiresTs = Timestamp.from(t0.minus(Duration.ofHours(20)).plusSeconds(i));
                 orderRows.add(new Object[] {
-                    orderId, orderCode, stuckBuyer.id(), stuckBuyer.username(), stuckBuyer.fullName(),
+                    orderId, orderCode, stuckUserId, stuckBuyer.username(), stuckBuyer.fullName(),
                     product.examId(), product.versionNo(), "STUCKPROD-" + i, product.name(),
                     product.listPriceVnd(), 200_000L, product.attemptsGranted(),
                     expiresTs, agedPaymentTs, agedPaymentTs
@@ -351,7 +355,7 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
             assertThat(usedCount(voucher.getId())).isZero();
             assertThat(orderState(stuckOrderIds.getFirst())).isEqualTo("PENDING_PAYMENT");
         } finally {
-            CommerceTestFixtures.deleteStubOrdersForUser(jdbc, stuckBuyer.id());
+            deleteOrdersByIds(stuckOrderIds);
         }
     }
 
@@ -378,6 +382,7 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
             // (straddling batch boundary indices 19 and 20), and 3 strictly after boundary.
             for (int i = 0; i < 25; i++) {
                 UUID orderId = Ids.newId();
+                UUID rowUserId = Ids.newId();
                 actionableOrderIds.add(orderId);
                 String orderCode = "ACTP" + String.format("%02d", i) + UUID.randomUUID().toString().substring(0, 6);
                 Instant expiresAt;
@@ -391,7 +396,7 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
                 Timestamp expTs = Timestamp.from(expiresAt);
                 Timestamp createdTs = Timestamp.from(actionableCreatedAt);
                 orderRows.add(new Object[] {
-                    orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
+                    orderId, orderCode, rowUserId, buyer.username(), buyer.fullName(),
                     product.examId(), product.versionNo(), "ACTPROD-" + i, product.name(),
                     product.listPriceVnd(), 200_000L, product.attemptsGranted(),
                     expTs, createdTs, createdTs
@@ -414,12 +419,13 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
             };
             for (int i = 0; i < stuckExpires.length; i++) {
                 UUID orderId = Ids.newId();
+                UUID rowUserId = Ids.newId();
                 stuckOrderIds.add(orderId);
                 String orderCode = "STKP" + String.format("%02d", i) + UUID.randomUUID().toString().substring(0, 6);
                 Timestamp expTs = Timestamp.from(stuckExpires[i]);
                 Timestamp agedTs = Timestamp.from(stuckAgedAt);
                 orderRows.add(new Object[] {
-                    orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
+                    orderId, orderCode, rowUserId, buyer.username(), buyer.fullName(),
                     product.examId(), product.versionNo(), "STKPROD-" + i, product.name(),
                     product.listPriceVnd(), 200_000L, product.attemptsGranted(),
                     expTs, agedTs, agedTs
@@ -457,7 +463,10 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
                 assertThat(orderState(stuckId)).isEqualTo("PENDING_PAYMENT");
             }
         } finally {
-            CommerceTestFixtures.deleteStubOrdersForUser(jdbc, buyer.id());
+            List<UUID> allOrderIds = new ArrayList<>(actionableOrderIds.size() + stuckOrderIds.size());
+            allOrderIds.addAll(actionableOrderIds);
+            allOrderIds.addAll(stuckOrderIds);
+            deleteOrdersByIds(allOrderIds);
         }
     }
 
@@ -538,16 +547,14 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
     private OrderHandle createOrder(
             LearnerAccount buyer, StoredTestProduct product, String voucherCode, long expectedAmountDue)
             throws Exception {
+        Map<String, Object> body = OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucherCode);
+        assertThat(body.get("expectedAmountDue")).isEqualTo(expectedAmountDue);
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "exp-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", voucherCode,
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", product.versionNo(),
-                                "expectedAmountDue", expectedAmountDue))))
+                        .content(OrderRequestBodies.toJson(mapper, body)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode orderNode = mapper.readTree(raw).path("order");
@@ -596,6 +603,19 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
         Integer count = jdbc.queryForObject(
                 "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, promoId);
         return count == null ? 0 : count;
+    }
+
+    private void deleteOrdersByIds(List<UUID> orderIds) {
+        if (orderIds.isEmpty()) {
+            return;
+        }
+        UUID[] idArray = orderIds.toArray(UUID[]::new);
+        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) idArray);
+        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) idArray);
+        jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE order_line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ANY(?))", (Object) idArray);
+        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) idArray);
+        jdbc.update("DELETE FROM commerce.purchase_order_line WHERE order_id = ANY(?)", (Object) idArray);
+        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) idArray);
     }
 
     private record OrderHandle(UUID orderId, String txnRef) {

@@ -63,6 +63,7 @@ import vn.unicom.thi360.commerce.bundle.devdata.BundleDevDataBuilder;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.ExamListingFixture;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ExamPart;
@@ -251,28 +252,30 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         assertThat(myExamsNode.path("items")).isNotEmpty();
         ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(myExamsJson);
 
-        JsonNode productForOrder = objectMapper.readTree(publicGet("/api/v1/public/storefront/products/DS-HSA-PART-MATH-MINI"));
-        String priceQuoteJson = mockMvc.perform(post("/api/v1/me/price-quote")
+        String cartQuoteJson = mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("code", "DS-HSA-PART-MATH-MINI"))))
+                        .content(OrderRequestBodies.toJson(objectMapper,
+                                OrderRequestBodies.singleQuote("DS-HSA-PART-MATH-MINI", null))))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
-        assertThat(objectMapper.readTree(priceQuoteJson).path("productCode").asText())
+        JsonNode cartQuoteNode = objectMapper.readTree(cartQuoteJson);
+        assertThat(cartQuoteNode.path("lines").get(0).path("productCode").asText())
                 .isEqualTo("DS-HSA-PART-MATH-MINI");
-        ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(priceQuoteJson);
+        ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(cartQuoteJson);
 
         String createOrderRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
                         .header("Idempotency-Key", "fk-ord-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", "DS-HSA-PART-MATH-MINI",
-                                "expectedAccountId", student.id(),
-                                "expectedVersionNo", productForOrder.path("versionNo").asInt(),
-                                "expectedAmountDue", productForOrder.path("price").asLong()))))
+                        .content(OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.single(
+                                "DS-HSA-PART-MATH-MINI",
+                                null,
+                                cartQuoteNode.path("quoteFingerprint").asText(),
+                                cartQuoteNode.path("totals").path("amountDueVnd").asLong(),
+                                student.id()))))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()

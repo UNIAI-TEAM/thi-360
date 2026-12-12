@@ -29,6 +29,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * AC-41 & AC-42: kiểm chứng cổng thật {@link PurchaseHistory} (chỉ đơn {@code FULFILLED} mới mất quyền
@@ -74,27 +75,27 @@ class OrderPortsIT extends AbstractIntegrationTest {
         assertThat(purchaseHistory.hasFulfilledOrder(buyer.id())).isFalse();
 
         // Báo giá FIRST_ORDER vẫn hợp lệ khi chưa có đơn FULFILLED.
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(fixtures.asLearner(buyer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", firstOrderVoucher.getCode()))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(
+                                product.code(), firstOrderVoucher.getCode()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.finalPrice").value(150_000L));
+                .andExpect(jsonPath("$.voucher.state").value("APPLIED"))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(150_000L));
 
-        // Cấp quyền xong -> đơn thành FULFILLED -> hasFulfilledOrder = true -> voucher FIRST_ORDER báo 422 VOUCHER_NOT_ELIGIBLE!
+        // Cấp quyền xong -> đơn thành FULFILLED -> hasFulfilledOrder = true -> voucher FIRST_ORDER báo NOT_ELIGIBLE!
         assertThat(fulfillmentService.fulfill(paidOrder.id())).isTrue();
         assertThat(purchaseHistory.hasFulfilledOrder(buyer.id())).isTrue();
 
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(fixtures.asLearner(buyer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", firstOrderVoucher.getCode()))))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("VOUCHER_NOT_ELIGIBLE"));
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(
+                                product.code(), firstOrderVoucher.getCode()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.voucher.state").value("NOT_ELIGIBLE"))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(200_000L));
     }
 
     @Test

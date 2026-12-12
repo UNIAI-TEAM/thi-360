@@ -43,6 +43,7 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayProperties;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
@@ -285,11 +286,8 @@ class VnpayIpnIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "ipn-replay-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, buyer.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode root = mapper.readTree(createdRaw);

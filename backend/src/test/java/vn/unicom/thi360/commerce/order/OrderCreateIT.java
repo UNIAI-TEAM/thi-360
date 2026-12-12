@@ -34,6 +34,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * AC-3..AC-7, AC-9..AC-12, AC-31..AC-33: tạo đơn, idempotency, kiểm giá/tài khoản/voucher, chụp dữ liệu.
@@ -67,11 +68,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                 10, PromotionScope.ALL);
 
         String idkKey = "ord-create-" + UUID.randomUUID();
-        String body = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 160_000L));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -131,11 +129,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                 .isEqualTo(1);
 
         // Cùng Idempotency-Key khác payload -> 409 IDEMPOTENCY_KEY_REUSED.
-        String mutatedBody = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 160_001L));
+        String mutatedBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                product.code(), null, "mutated-fp", 160_001L, buyer.id()));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", idkKey)
@@ -164,11 +159,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "acc-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", otherBuyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, otherBuyer.id()))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_CHANGED"));
 
@@ -178,15 +170,12 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "price-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, buyer.id()))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
-                .andExpect(jsonPath("$.quote.finalPrice").value(250_000L))
-                .andExpect(jsonPath("$.quote.versionNo").value(1));
+                .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(250_000L))
+                .andExpect(jsonPath("$.quote.lines[0].versionNo").value(1));
 
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
@@ -198,15 +187,12 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "ver-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 250_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 250_000L, buyer.id()))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
-                .andExpect(jsonPath("$.quote.finalPrice").value(250_000L))
-                .andExpect(jsonPath("$.quote.versionNo").value(2));
+                .andExpect(jsonPath("$.quote.totals.amountDueVnd").value(250_000L))
+                .andExpect(jsonPath("$.quote.lines[0].versionNo").value(2));
 
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
@@ -218,11 +204,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "gone-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 2,
-                                "expectedAmountDue", 250_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 2, 250_000L, buyer.id()))))
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.code").value("PRODUCT_DISCONTINUED"))
                 .andExpect(jsonPath("$.product.code").value(product.code()));
@@ -242,12 +225,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "vexp-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", expiredVoucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                                product.code(), expiredVoucher.getCode(), "stale-fp", 150_000L, buyer.id()))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VOUCHER_EXPIRED"));
 
@@ -264,12 +243,9 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "vnb-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", weakVoucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 100_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(),
+                                product.code(), weakVoucher.getCode()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.discountApplied").value("PROMOTION_ONLY"))
                 .andExpect(jsonPath("$.order.voucherCode").isEmpty())
@@ -312,11 +288,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "null-note-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, buyer.id()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.order.benefits.aiExplanation").value(true))
@@ -358,47 +331,34 @@ class OrderCreateIT extends AbstractIntegrationTest {
     void rejectsInvalidCreateOrderPayloadWithLocalizedValidationMessages() throws Exception {
         var buyer = fixtures.createLearner();
 
-        // R1-17: code trống -> 400 VALIDATION_FAILED với thông điệp từ messages.properties.
+        // R1-17 / R-3: mã dòng trống hoặc quá 100 ký tự -> 400 CART_INVALID.
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "val1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", "   ",
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 100_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                                "   ", null, "fp-val", 100_000L, buyer.id()))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("code"))
-                .andExpect(jsonPath("$.fieldErrors[0].message").value("Mã sản phẩm không được để trống"));
+                .andExpect(jsonPath("$.code").value("CART_INVALID"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("lines[0].code"));
 
-        // code vượt 100 ký tự -> 400 VALIDATION_FAILED với thông điệp validation.order.code.size.
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "val2-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", "X".repeat(101),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 100_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                                "X".repeat(101), null, "fp-val", 100_000L, buyer.id()))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("code"))
-                .andExpect(jsonPath("$.fieldErrors[0].message").value("Mã sản phẩm tối đa 100 ký tự"));
+                .andExpect(jsonPath("$.code").value("CART_INVALID"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("lines[0].code"));
 
         // voucherCode vượt 100 ký tự -> 400 VALIDATION_FAILED với thông điệp validation.order.voucherCode.size.
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "val3-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", "HSA01",
-                                "voucherCode", "V".repeat(101),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 100_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                                "HSA01", "V".repeat(101), "fp-val", 100_000L, buyer.id()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("voucherCode"))
@@ -415,11 +375,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(viLearner))
                         .header("Idempotency-Key", "loc-vi-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", viLearner.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, viLearner.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         assertThat(parseQueryParams(mapper.readTree(viRaw).path("paymentUrl").asText()).get("vnp_Locale"))
@@ -429,11 +386,8 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(enLearner))
                         .header("Idempotency-Key", "loc-en-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", enLearner.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, enLearner.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         assertThat(parseQueryParams(mapper.readTree(enRaw).path("paymentUrl").asText()).get("vnp_Locale"))

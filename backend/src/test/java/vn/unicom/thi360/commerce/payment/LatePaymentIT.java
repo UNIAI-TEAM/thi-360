@@ -32,6 +32,7 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * E12, AC-23, AC-26, AC-46, AC-47, AC-48:
@@ -67,15 +68,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 5, PromotionScope.ALL);
 
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
         String createdRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "late1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(body))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var root = mapper.readTree(createdRaw).path("order");
@@ -106,16 +105,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 1, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         // Ca 1: buyer1 hủy đơn rồi tiền về muộn khi lượt voucher vẫn còn -> thu hồi thành công -> FULFILLED.
+        String r1Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), sharedOneShotVoucher.getCode()));
         String r1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "lc1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", sharedOneShotVoucher.getCode(),
-                                "expectedAccountId", buyer1.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(r1Body))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var o1 = mapper.readTree(r1).path("order");
@@ -136,16 +132,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
         var singleUse = fixtures.createVoucher(
                 "LATEC2", DiscountType.AMOUNT, 50_000L, null,
                 1, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
+        String r2Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(), product.code(), singleUse.getCode()));
         String r2 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer3))
                         .header("Idempotency-Key", "lc2-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", singleUse.getCode(),
-                                "expectedAccountId", buyer3.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(r2Body))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var o2 = mapper.readTree(r2).path("order");
@@ -156,16 +149,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
 
         // buyer2 lấy mất lượt voucher duy nhất ngay trước khi IPN muộn của buyer3 về!
+        String lc3Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), singleUse.getCode()));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", "lc3-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", singleUse.getCode(),
-                                "expectedAccountId", buyer2.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(lc3Body))
                 .andExpect(status().isCreated());
 
         callIpn(o2Txn, 150_000L, "93000012")
@@ -185,11 +175,8 @@ class LatePaymentIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer4))
                         .header("Idempotency-Key", "lc4-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", discProduct.code(),
-                                "expectedAccountId", buyer4.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                discProduct.code(), 1, 200_000L, buyer4.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var o3 = mapper.readTree(r3).path("order");
@@ -220,16 +207,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 "AC48A", DiscountType.AMOUNT, 50_000L, null,
                 1, 5, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
+        String dc1Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), sharedOneShot.getCode()));
         String r1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "dc1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", sharedOneShot.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(dc1Body))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var o1 = mapper.readTree(r1).path("order");
@@ -242,11 +226,8 @@ class LatePaymentIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "dc2-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, buyer.id()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var o2 = mapper.readTree(r2).path("order");
@@ -254,16 +235,13 @@ class LatePaymentIT extends AbstractIntegrationTest {
         String p2Txn = o2.path("payments").get(0).path("txnRef").asText();
 
         var otherBuyer = fixtures.createLearner();
+        String dcOtherBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(otherBuyer), otherBuyer.id(), product.code(), sharedOneShot.getCode()));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(otherBuyer))
                         .header("Idempotency-Key", "dc-other-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", sharedOneShot.getCode(),
-                                "expectedAccountId", otherBuyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(dcOtherBody))
                 .andExpect(status().isCreated());
 
         // O2 trả trước.

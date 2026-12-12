@@ -30,6 +30,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.spi.ExamEventTopics;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PathChoice;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
@@ -420,23 +421,21 @@ class BundleOrderIT extends AbstractBundleIT {
             LearnerAccount learner,
             String code,
             String voucherCode,
-            int expectedVersionNo,
+            int versionNo,
             long expectedAmountDue) throws Exception {
         RequestPostProcessor auth = fixtures.asLearner(learner);
-        String body = mapper.writeValueAsString(new java.util.LinkedHashMap<>() {{
-            put("code", code);
-            if (voucherCode != null) {
-                put("voucherCode", voucherCode);
-            }
-            put("expectedAccountId", learner.id());
-            put("expectedVersionNo", expectedVersionNo);
-            put("expectedAmountDue", expectedAmountDue);
-        }});
+        Map<String, Object> payload;
+        if (voucherCode != null) {
+            payload = OrderRequestBodies.quotedSingle(mockMvc, mapper, auth, learner.id(), code, voucherCode);
+            assertThat(payload.get("expectedAmountDue")).isEqualTo(expectedAmountDue);
+        } else {
+            payload = OrderRequestBodies.plainSingle(code, versionNo, expectedAmountDue, learner.id());
+        }
         return mockMvc.perform(post("/api/v1/me/orders")
                 .with(auth)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+                .content(OrderRequestBodies.toJson(mapper, payload)));
     }
 
     private void payOrderViaIpn(String paymentUrl, long amountVnd) throws Exception {

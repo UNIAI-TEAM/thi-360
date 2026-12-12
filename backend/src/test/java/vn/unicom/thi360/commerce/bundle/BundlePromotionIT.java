@@ -32,6 +32,7 @@ import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteVoucher.VoucherState;
 import vn.unicom.thi360.exam.spi.ExamEventTopics;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
@@ -202,23 +203,23 @@ class BundlePromotionIT extends AbstractBundleIT {
         assertThat(quoteE1.unavailableCodes()).isEmpty();
         assertThat(quoteE1.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
 
-        // 4b. Endpoint học viên POST /api/v1/me/price-quote nhận mã bộ đề như mã bài thi
+        // 4b. Endpoint học viên POST /api/v1/me/cart-quote nhận mã bộ đề như mã bài thi
         UUID learnerId = createActiveLearner();
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(learner(learnerId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", codeA, "voucherCode", voucherCode))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeA, voucherCode))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeA))
-                .andExpect(jsonPath("$.listPrice").value(200_000))
-                .andExpect(jsonPath("$.finalPrice").value(150_000));
-        mockMvc.perform(post("/api/v1/me/price-quote")
+                .andExpect(jsonPath("$.lines[0].productCode").value(codeA))
+                .andExpect(jsonPath("$.lines[0].listPriceVnd").value(200_000))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(150_000));
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(learner(learnerId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", codeB))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeB, null))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeB))
-                .andExpect(jsonPath("$.finalPrice").value(230_000));
+                .andExpect(jsonPath("$.lines[0].productCode").value(codeB))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(230_000));
 
         // 5. Auto giảm sâu chạm sàn vnpayMinAmount -> xuất hiện trong capWarnings cho bundleA
         assertThat(pricingProperties.vnpayMinAmount()).isEqualTo(5_000L);
@@ -390,16 +391,13 @@ class BundlePromotionIT extends AbstractBundleIT {
         long inUseRev = inUseVoucher.path("revision").asLong();
 
         UUID buyerId = createActiveLearner();
+        String freeOrderBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, learner(buyerId), buyerId, codeLow, freeVoucherCode));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(learner(buyerId))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", codeLow,
-                                "voucherCode", freeVoucherCode,
-                                "expectedAccountId", buyerId,
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(freeOrderBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("FULFILLED"));
 

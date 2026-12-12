@@ -23,6 +23,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * D-10 / R-5.6 (ĐT 29): mức tối thiểu VNPAY ({@code 10.000đ}) — đúng 10.000đ vẫn mở VNPAY; khuyến mãi tự động
@@ -60,11 +61,8 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "min-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", minPriceProduct.code(),
-                                "expectedAccountId", buyer1.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                minPriceProduct.code(), 1, 10_000L, buyer1.id()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
@@ -80,11 +78,8 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", "flr-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", promoProduct.code(),
-                                "expectedAccountId", buyer2.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), promoProduct.code()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.amountDueVnd").value(10_000L));
@@ -99,12 +94,9 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer3))
                         .header("Idempotency-Key", "submin-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", flooredProduct1.code(),
-                                "voucherCode", subMinVoucher.getCode(),
-                                "expectedAccountId", buyer3.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(),
+                                flooredProduct1.code(), subMinVoucher.getCode()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
@@ -122,12 +114,9 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer4))
                         .header("Idempotency-Key", "onefree-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", oneVndAfterVoucherProduct.code(),
-                                "voucherCode", toOneVndVoucher.getCode(),
-                                "expectedAccountId", buyer4.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 10_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer4), buyer4.id(),
+                                oneVndAfterVoucherProduct.code(), toOneVndVoucher.getCode()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
@@ -149,11 +138,8 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                             .with(fixtures.asLearner(buyer))
                             .header("Idempotency-Key", "min0-" + UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsString(Map.of(
-                                    "code", oneVndProduct.code(),
-                                    "expectedAccountId", buyer.id(),
-                                    "expectedVersionNo", 1,
-                                    "expectedAmountDue", 1L))))
+                            .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                    oneVndProduct.code(), 1, 1L, buyer.id()))))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.next").value("REDIRECT"))
                     .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))

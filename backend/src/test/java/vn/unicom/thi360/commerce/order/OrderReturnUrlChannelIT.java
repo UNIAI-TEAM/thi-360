@@ -38,6 +38,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StubOrder;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.domain.UserSource;
 import vn.unicom.thi360.identity.domain.UserStatus;
@@ -214,11 +215,8 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
 
         String createKey = "idem-create-" + UUID.randomUUID();
-        String createBody = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 200_000L));
+        String createBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                product.code(), 1, 200_000L, buyer.id()));
 
         String mobileCreateRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asMobileLearner(buyer))
@@ -277,11 +275,8 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + mobileAccessToken)
                         .header("Idempotency-Key", "real-mob-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", account.getId(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, account.getId()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         JsonNode created = mapper.readTree(createRaw);
@@ -336,11 +331,8 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                         .header("Idempotency-Key", "legacy-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", account.getId(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, account.getId()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
@@ -356,16 +348,13 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
                 "MFREE", DiscountType.PERCENT, 100L, null,
                 5, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
+        String freeBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asMobileLearner(buyer), buyer.id(), product.code(), fullVoucher.getCode()));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asMobileLearner(buyer))
                         .header("Idempotency-Key", "mfree-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", fullVoucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(freeBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("FULFILLED"))
                 .andExpect(jsonPath("$.paymentUrl").doesNotExist())
@@ -427,18 +416,15 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
             org.springframework.test.web.servlet.request.RequestPostProcessor auth,
             UUID buyerId,
             String productCode,
-            int expectedVersionNo,
+            int versionNo,
             long expectedAmountDue)
             throws Exception {
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(auth)
                         .header("Idempotency-Key", "ord-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", productCode,
-                                "expectedAccountId", buyerId,
-                                "expectedVersionNo", expectedVersionNo,
-                                "expectedAmountDue", expectedAmountDue))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                productCode, versionNo, expectedAmountDue, buyerId))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return mapper.readTree(raw);

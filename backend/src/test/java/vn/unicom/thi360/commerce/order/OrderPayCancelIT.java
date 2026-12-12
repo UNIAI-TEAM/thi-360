@@ -31,6 +31,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * AC-14 & AC-15: tiếp tục thanh toán {@code /pay} giữ giá đã chụp và chặn khi hết hạn/ngừng bán;
@@ -68,11 +69,8 @@ class OrderPayCancelIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "pay1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode createdOrder = mapper.readTree(createdRaw).path("order");
@@ -159,16 +157,13 @@ class OrderPayCancelIT extends AbstractIntegrationTest {
                 "CAN1", DiscountType.AMOUNT, 40_000L, null,
                 1, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
+        String canBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucher.getCode()));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "can1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", voucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 160_000L))))
+                        .content(canBody))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String orderCode = mapper.readTree(raw).path("order").path("code").asText();
@@ -200,12 +195,7 @@ class OrderPayCancelIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "can2-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", voucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 160_000L))))
+                        .content(canBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"));
     }
