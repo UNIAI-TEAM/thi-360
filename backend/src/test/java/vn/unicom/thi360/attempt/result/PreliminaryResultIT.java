@@ -373,6 +373,69 @@ class PreliminaryResultIT extends AbstractIntegrationTest {
         assertThat(standaloneNode.path("preliminary").path("summary").asText()).isEqualTo("AI nhận xét câu độc lập");
 
         assertThat(findItem(review, lowEssay.getId())).isNull();
+
+        Attempt essayOnlySetAttempt = startMiniMathAttempt(student);
+        List<AttemptItem> essayOnlyItems =
+                attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(essayOnlySetAttempt.getId());
+        assertThat(essayOnlyItems).hasSizeGreaterThanOrEqualTo(2);
+        for (int i = 0; i < essayOnlyItems.size(); i++) {
+            jdbc.update(
+                    "UPDATE attempt.attempt_item SET parent_item_id = NULL, in_scope = ? WHERE id = ?",
+                    i < 2,
+                    essayOnlyItems.get(i).getId());
+        }
+        AttemptItem essayOnlyParent = essayOnlyItems.get(0);
+        AttemptItem essayOnlyChild = essayOnlyItems.get(1);
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1, question_type = 'QUESTION_SET', display_no = NULL, unit_count = 0, points_max = 10.0, scoring_rule = NULL WHERE id = ?",
+                setQId,
+                essayOnlyParent.getId());
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET parent_item_id = ?, question_id = ?, question_version_no = 1, question_type = 'ESSAY', points_max = 10.0, scoring_rule = NULL WHERE id = ?",
+                essayOnlyParent.getId(),
+                childEssayQ,
+                essayOnlyChild.getId());
+
+        UUID essayOnlySessionId = claimSession(student, essayOnlySetAttempt.getId());
+        submitAttempt(student, essayOnlySetAttempt.getId(), essayOnlySessionId, List.of(
+                new FinalAnswerChange(
+                        essayOnlyChild.getId(), 1L, new AnswerValue.Essay("<p>Bài làm chùm chỉ tự luận</p>", 6))));
+        drainOutbox();
+
+        insertReadyDraft(
+                essayOnlyChild.getId(),
+                "HIGH",
+                "8",
+                "AI nhận xét câu con duy nhất",
+                """
+                [
+                  {"id":"c1","points":4,"reason":"Lý do c1"},
+                  {"id":"c2","points":4,"reason":"Lý do c2"}
+                ]
+                """);
+
+        String rawEssayOnlyReview = getReviewRaw(student, essayOnlySetAttempt.getId());
+        JsonNode essayOnlyReview = objectMapper.readTree(rawEssayOnlyReview);
+        ForbiddenKeysAssert.assertNoForbiddenKeys(
+                essayOnlyReview,
+                Set.of("gradingGuide", "rubric", "sampleAnswer", "commonMistakes", "exactFraction"),
+                "preliminary-review-essay-only-set");
+        assertThat(rawEssayOnlyReview)
+                .doesNotContain("Hướng dẫn câu con bí mật")
+                .doesNotContain("Bài mẫu câu con bí mật");
+
+        JsonNode essayOnlyParentNode = findItem(essayOnlyReview, essayOnlyParent.getId());
+        assertThat(essayOnlyParentNode).isNotNull();
+        assertThat(essayOnlyParentNode.path("body").path("passage").asText()).contains("Ngữ liệu chung câu chùm");
+        assertThat(essayOnlyParentNode.has("solution")).isFalse();
+        assertThat(essayOnlyParentNode.has("earnedPoints")).isFalse();
+        assertThat(essayOnlyParentNode.has("outcome")).isFalse();
+
+        JsonNode essayOnlyChildNode = findItem(essayOnlyReview, essayOnlyChild.getId());
+        assertThat(essayOnlyChildNode).isNotNull();
+        assertThat(essayOnlyChildNode.has("solution")).isFalse();
+        assertThat(essayOnlyChildNode.has("essayFeedback")).isFalse();
+        assertThat(essayOnlyChildNode.path("preliminary").path("points").decimalValue()).isEqualByComparingTo("8");
     }
 
     @Test
