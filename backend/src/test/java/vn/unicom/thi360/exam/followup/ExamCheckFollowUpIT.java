@@ -30,7 +30,7 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     @Autowired private ExamCheckSnapshotReader snapshots;
     @Autowired private ExamCheckResultStore store;
 
-    private void template(String code, String parts, boolean ignoredOmittedLocked) {
+    private void template(String code, String parts) {
         jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
                 + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code,
                 "{\"parts\":" + parts + "}");
@@ -110,7 +110,7 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     @Test
     void optionBlocksNotLockedByTemplateCount() throws Exception {
         String code = newCode();
-        template(code, optionBlocks(5), false);
+        template(code, optionBlocks(5));
 
         JsonNode same = check(exam(code, optionBlocks(5)));
         assertThat(issues(same, "STRUCTURE_COUNT_LOCKED")).isEmpty();
@@ -119,9 +119,9 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
         assertThat(issues(changed, "STRUCTURE_COUNT_LOCKED")).isEmpty();
     }
 
-    private static String shape(String kind, boolean omitted, String ids, String code) {
-        String block = "{\"id\":\"%s\",\"name\":\"W\",\"questionType\":\"ESSAY\",\"questionCount\":1,\"omitted\":%b%s}"
-                .formatted(ids, omitted, code == null ? "" : ",\"templateGroupCode\":\"" + code + "\"");
+    private static String shape(String kind, String ids, String code) {
+        String block = "{\"id\":\"%s\",\"name\":\"W\",\"questionType\":\"ESSAY\",\"questionCount\":1%s}"
+                .formatted(ids, code == null ? "" : ",\"templateGroupCode\":\"" + code + "\"");
         String keep = "{\"id\":\"%s-keep\",\"name\":\"K\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":1}"
                 .formatted(ids);
         return switch (kind) {
@@ -146,23 +146,20 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     }
 
     /**
-     * QA-OMIT-LOCK-SHAPES: the server refuses a re-enabled locked group (ExamCheckRules.reenabledBlocks) in every shape
-     * a template can place an omitted group: subject pool, option groups, and a section that is not the first of its
-     * option; found by id, and by template group code when the code identifies one template group.
+     * Essay groups never emit OMITTED_BLOCK_LOCKED in any structural shape (subject pool, option blocks, later option
+     * section), whether matched by block id or by templateGroupCode after id regeneration.
      */
     @Test
-    void omitLockNeverBlocksReenabledBlocks() throws Exception {
+    void essayBlocksNeverEmitOmittedBlockLockedInAnyShape() throws Exception {
         for (String kind : List.of("POOL", "OPTION_BLOCKS", "LATER_OPTION_SECTION")) {
             String code = newCode();
-            template(code, shape(kind, true, "w", null), true);
-            JsonNode kept = check(exam(code, shape(kind, true, "w", null)));
-            assertThat(issues(kept, "OMITTED_BLOCK_LOCKED")).as("%s still omitted", kind).isEmpty();
-            JsonNode enabled = check(exam(code, shape(kind, false, "w", null)));
-            assertThat(issues(enabled, "OMITTED_BLOCK_LOCKED")).as("%s re-enabled: %s", kind, enabled).isEmpty();
+            template(code, shape(kind, "w", null));
+            JsonNode result = check(exam(code, shape(kind, "w", null)));
+            assertThat(issues(result, "OMITTED_BLOCK_LOCKED")).as("%s: %s", kind, result).isEmpty();
         }
         String unique = newCode();
-        template(unique, shape("OPTION_BLOCKS", true, "w", "WRITING"), true);
-        assertThat(issues(check(exam(unique, shape("OPTION_BLOCKS", false, "regenerated", "WRITING"))),
+        template(unique, shape("OPTION_BLOCKS", "w", "WRITING"));
+        assertThat(issues(check(exam(unique, shape("OPTION_BLOCKS", "regenerated", "WRITING"))),
                 "OMITTED_BLOCK_LOCKED")).isEmpty();
     }
 
@@ -173,7 +170,7 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     @Test
     void templateChangesDoNotInvalidateCheckSave() throws Exception {
         String code = newCode();
-        template(code, optionBlocks(5), false);
+        template(code, optionBlocks(5));
         UUID unchanged = exam(code, optionBlocks(5));
         assertThat(save(snapshots.read(unchanged).persistenceInput())).isTrue();
 

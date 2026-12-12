@@ -57,9 +57,7 @@ class ExamSectionRowDifficultyIT extends AbstractSubjectLimitsIT {
     private static void mismatch(ObjectNode structure) {
         ObjectNode section = section(structure, "VAN");
         section.set("matrix", matrix(section, "VDC", 50));
-        section.path("blocks").forEach(block -> {
-            if (!block.path("omitted").asBoolean()) ((ObjectNode) block).set("matrix", matrix(section, "NB", 5));
-        });
+        section.path("blocks").forEach(block -> ((ObjectNode) block).set("matrix", matrix(section, "NB", 5)));
     }
 
     private static ObjectNode matrix(ObjectNode owner, String level, int count) {

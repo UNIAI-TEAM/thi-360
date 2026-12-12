@@ -76,8 +76,10 @@ public final class ForbiddenKeysAssert {
      * {@code itemShape}, {@code answerFormats}, {@code requiredPointsPerQuestion} (bộ lọc ứng viên)
      * và {@code matrix}, {@code topicQuotas} (hạn ngạch). Bị cấm ở mọi vị trí: chi tiết công khai
      * theo TM 10.1 chỉ mô tả dạng câu, số câu và thang điểm đã tính, khóa dẫn xuất không được trùng
-     * tên với trường nguồn. Các trường còn lại của khối được phép, mỗi trường kèm lý do ở
-     * {@link #STOREFRONT_ALLOWED_BLOCK_FIELDS}. Danh sách này cũng chứa mọi khóa của danh sách lượt thi.
+     * tên với trường nguồn. Cờ {@code omitted} (tạm bỏ qua, đã bỏ ở UNI-3223 R-15) cũng nằm trong
+     * danh sách cấm để không bao giờ lộ lại ở phản hồi bảng chiếu. Các trường còn lại của khối được
+     * phép, mỗi trường kèm lý do ở {@link #STOREFRONT_ALLOWED_BLOCK_FIELDS}. Danh sách này cũng chứa
+     * mọi khóa của danh sách lượt thi.
      */
     public static final Set<String> STOREFRONT_FORBIDDEN_KEYS;
 
@@ -135,6 +137,8 @@ public final class ForbiddenKeysAssert {
                 "requiredPointsPerQuestion",
                 // Chuyên đề của từng vị trí câu (TSA, D-17): nêu nội dung đề.
                 "topicLabel",
+                // Cờ "Tạm bỏ qua" đã bỏ (UNI-3223 R-15): không bao giờ lộ lại.
+                "omitted",
                 "evidence",
                 "witness",
                 "witnessPicks",

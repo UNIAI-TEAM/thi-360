@@ -72,7 +72,7 @@ class ForbiddenKeysAssertTests {
                         "questionId", "questionVersionId", "question", "questions", "body",
                         "snapshot", "source", "sourceCode", "sourceRevision",
                         "knowledgeScope", "matrix", "topicQuotas", "tagCodes", "slots", "childConditions",
-                        "itemShape", "answerFormats", "requiredPointsPerQuestion",
+                        "itemShape", "answerFormats", "requiredPointsPerQuestion", "omitted",
                         "evidence", "witness", "witnessPicks",
                         "preview", "previewId", "previewPaper");
 
@@ -241,7 +241,11 @@ class ForbiddenKeysAssertTests {
                 // UNI-2941: chuyên đề của vị trí câu TSA nêu nội dung đề (D-17).
                 Arguments.of("""
                         {"product": {"detail": {"blocks": [{"name": "Khối 1", "topicLabel": "Hàm số"}]}}}
-                        """, "$.product.detail.blocks[0].topicLabel"));
+                        """, "$.product.detail.blocks[0].topicLabel"),
+                // UNI-3223 R-15: cờ "Tạm bỏ qua" đã bỏ, không bao giờ lộ lại ở bảng chiếu.
+                Arguments.of("""
+                        {"product": {"detail": {"blocks": [{"name": "Khối 1", "omitted": true}]}}}
+                        """, "$.product.detail.blocks[0].omitted"));
     }
 
     @ParameterizedTest

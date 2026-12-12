@@ -31,8 +31,8 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
  * T5 AC-8 (plan P-17): the block summaries of the publish SPI. (a) TSA percent rows carry the questions they take, in
- * row order, and follow a reorder; (b) a kind of today: an omitted ESSAY group keeps its configured count with
- * {@code omitted = true}, a group held directly by an option keeps its option and no section.
+ * row order, and follow a reorder; (b) an active ESSAY group keeps its configured count in storefront summaries, and a
+ * group held directly by an option keeps its option and no section.
  */
 class PublishedPercentBlocksIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;

@@ -14,7 +14,7 @@ import vn.unicom.thi360.exam.domain.solver.SolvePath;
 
 class PreviewRegenerationTest {
     @Test
-    void anOmittedOnlyPartDoesNotRequireAStoredSelection() {
+    void anEmptyPartDoesNotRequireAStoredSelection() {
         var document = new ExamStructureCodec(new ObjectMapper()).read("""
                 {"parts":[{"id":"empty","sections":[{"id":"empty-section","subjectCode":"A","questionCount":0}]},
                           {"id":"changed","sections":[{"id":"active","subjectCode":"B","questionCount":1,
