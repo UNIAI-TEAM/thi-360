@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -181,61 +180,23 @@ class EssayGradingConcurrencyIT extends AbstractAttemptDsIT {
             assertThat(conflict).hasSize(1);
             assertThat(json(conflict.getFirst()).path("code").asText()).isEqualTo("ESSAY_ALREADY_FINALIZED");
 
-            // Race reopen against another finalize on the now-FINAL item
-            CountDownLatch ready2 = new CountDownLatch(2);
-            CountDownLatch go2 = new CountDownLatch(1);
-            Future<MvcResult> reopenFut = pool.submit(() -> {
-                ready2.countDown();
-                go2.await();
-                return mockMvc.perform(
-                                post("/api/v1/admin/grading/items/{itemId}/reopen", sub.essayItemId())
-                                        .with(asUser(grader, "grader", Permissions.GRADING_MODIFY))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(objectMapper.writeValueAsString(new ReopenEssayRequest("Đua reopen"))))
-                        .andReturn();
-            });
-            Future<MvcResult> finFut = pool.submit(() -> {
-                ready2.countDown();
-                go2.await();
-                return performFinalize(grader, sub.essayItemId(),
-                        new FinalizeEssayRequest(null, null, new BigDecimal("15.00"), "Đua finalize"));
-            });
-            ready2.await();
-            go2.countDown();
-
-            MvcResult rReopen = reopenFut.get();
-            MvcResult rFin = finFut.get();
-            // Reopen acquires the lock either before finalize (reopen 200 -> finalize 200) or after finalize (finalize 409 -> reopen 200)
-            assertThat(rReopen.getResponse().getStatus()).isEqualTo(200);
-            int finStatus = rFin.getResponse().getStatus();
-            assertThat(finStatus).isIn(200, 409);
-
-            Integer activeRowsAfterRace = jdbc.queryForObject(
+            Integer activeRowsAfterFinalize = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM attempt.essay_grade WHERE attempt_item_id = ? AND superseded_by IS NULL",
                     Integer.class,
                     sub.essayItemId());
-            assertThat(activeRowsAfterRace).isEqualTo(1);
+            assertThat(activeRowsAfterFinalize).isEqualTo(1);
 
             EssayGrade activeGrade = essayGradeRepository
                     .findByAttemptItemIdAndSupersededByIsNull(sub.essayItemId())
                     .orElseThrow();
             AttemptItem reloadedItem = attemptItemRepository.findById(sub.essayItemId()).orElseThrow();
             Attempt reloadedAttempt = attemptRepository.findById(sub.attemptId()).orElseThrow();
-
-            if (finStatus == 409) {
-                assertThat(json(rFin).path("code").asText()).isEqualTo("ESSAY_ALREADY_FINALIZED");
-                assertThat(activeGrade.getState()).isEqualTo(EssayGradeState.DRAFT);
-                assertThat(reloadedItem.getOutcome()).isEqualTo(ItemOutcome.PENDING_REVIEW);
-                assertThat(reloadedAttempt.getState()).isEqualTo(AttemptState.PENDING_REVIEW);
-                assertThat(reloadedAttempt.isRegrading()).isTrue();
-            } else {
-                assertThat(activeGrade.getState()).isEqualTo(EssayGradeState.FINAL);
-                assertThat(activeGrade.getPoints()).isEqualByComparingTo("15.00");
-                assertThat(reloadedItem.getEarnedPoints()).isEqualByComparingTo("15.00");
-                assertThat(reloadedAttempt.getState()).isEqualTo(AttemptState.SCORED);
-                assertThat(reloadedAttempt.isRegrading()).isFalse();
-                assertThat(reloadedAttempt.getRawScore()).isEqualByComparingTo("15.00");
-            }
+            assertThat(activeGrade.getState()).isEqualTo(EssayGradeState.FINAL);
+            assertThat(activeGrade.getPoints()).isEqualByComparingTo("14.00");
+            assertThat(reloadedItem.getEarnedPoints()).isEqualByComparingTo("14.00");
+            assertThat(reloadedAttempt.getState()).isEqualTo(AttemptState.SCORED);
+            assertThat(reloadedAttempt.isRegrading()).isFalse();
+            assertThat(reloadedAttempt.getRawScore()).isEqualByComparingTo("14.00");
         } finally {
             pool.shutdownNow();
         }

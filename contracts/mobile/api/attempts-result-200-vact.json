@@ -1,7 +1,7 @@
 {
-  "attemptId" : "00000000-0000-7000-8000-000000000001",
-  "officialRevisionId" : "00000000-0000-7000-8000-000000000002",
-  "examId" : "00000000-0000-7000-8000-000000000003",
+  "attemptId" : "01a269f4-84c5-702f-a95b-b9457b426796",
+  "officialRevisionId" : "01a269f4-895e-76a6-af67-7db08ff7002b",
+  "examId" : "01a269f3-d443-7f93-8b03-2fe49e602593",
   "examVersionNo" : 1,
   "examName" : "V-ACT đầy đủ (bộ dữ liệu)",
   "examKindCode" : "VACT",
@@ -32,7 +32,7 @@
     "totalCount" : 120
   },
   "parts" : [ {
-    "partId" : "00000000-0000-7000-8000-000000000004",
+    "partId" : "01a269f4-86ae-7ce5-ac8d-2f96c3f9c72f",
     "partCode" : "f1f4ad6a-83f6-54b5-ac31-f0c3d9467194",
     "partName" : "Sử dụng ngôn ngữ",
     "ord" : 0,
@@ -49,7 +49,7 @@
       "totalCount" : 60
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000005",
+    "partId" : "01a269f4-86af-754c-847e-d24f36421904",
     "partCode" : "4d90c6b5-3f13-5d98-a9f0-9b60df20c514",
     "partName" : "Toán học",
     "ord" : 1,
@@ -66,7 +66,7 @@
       "totalCount" : 30
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000006",
+    "partId" : "01a269f4-86b0-71f9-b7df-d055ce2824f3",
     "partCode" : "288ca739-3e0f-54fa-8b0f-3991e94c36f7",
     "partName" : "Tư duy khoa học",
     "ord" : 2,
@@ -142,5 +142,76 @@
       "correctRate" : 16.67
     } ]
   } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.041666666666666664
+    },
+    "rate" : 0.041666666666666664,
+    "correct" : 5,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 115,
+    "pendingReview" : 0,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 120,
+      "correct" : 5,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 115,
+      "rate" : 0.041666666666666664,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.041666666666666664
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "NB",
+      "levelItemId" : "00000000-0000-7000-8200-000000000401",
+      "nameVi" : "Nhận biết",
+      "nameEn" : "Remembering",
+      "total" : 40,
+      "correct" : 3,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 37,
+      "rate" : 0.075,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.075
+      }
+    }, {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 52,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 52,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.0
+      }
+    }, {
+      "levelCode" : "VD",
+      "levelItemId" : "00000000-0000-7000-8200-000000000403",
+      "nameVi" : "Vận dụng",
+      "nameEn" : "Applying",
+      "total" : 28,
+      "correct" : 2,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 26,
+      "rate" : 0.07142857142857142,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.07142857142857142
+      }
+    } ]
+  },
   "essayAiPending" : false
 }

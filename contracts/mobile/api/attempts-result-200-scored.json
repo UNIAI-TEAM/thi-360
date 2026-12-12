@@ -1,7 +1,7 @@
 {
-  "attemptId" : "00000000-0000-7000-8000-000000000001",
-  "officialRevisionId" : "c0194783-29b8-4a66-913f-88dfa10345f2",
-  "examId" : "00000000-0000-7000-8000-000000000002",
+  "attemptId" : "01a269f4-80de-74ce-b4d9-8ddab654a849",
+  "officialRevisionId" : "01a269f4-827d-70a5-bbf6-b2812c57c4a2",
+  "examId" : "01a269f3-f6bd-72c0-83f5-645a09cb04f7",
   "examVersionNo" : 1,
   "examName" : "HSA theo phần Toán (thu nhỏ)",
   "examKindCode" : "HSA",
@@ -32,7 +32,7 @@
     "totalCount" : 5
   },
   "parts" : [ {
-    "partId" : "00000000-0000-7000-8000-000000000003",
+    "partId" : "01a269f4-818e-7ea4-8b8e-e397f893b9b4",
     "partCode" : "c67b0d64-6dd5-53b1-be54-face59125e3e",
     "partName" : "Toán học và xử lí số liệu",
     "ord" : 0,
@@ -64,5 +64,55 @@
       "totalCount" : 5
     }
   } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.2
+    },
+    "rate" : 0.2,
+    "correct" : 1,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 4,
+    "pendingReview" : 0,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 4,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 3,
+      "rate" : 0.25,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    }, {
+      "questionType" : "SHORT_ANSWER",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 1,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 5,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 4,
+      "rate" : 0.2,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
+  },
   "essayAiPending" : false
 }

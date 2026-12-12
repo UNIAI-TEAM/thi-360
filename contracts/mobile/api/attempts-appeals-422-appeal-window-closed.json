@@ -1,0 +1,6 @@
+{
+  "code" : "APPEAL_WINDOW_CLOSED",
+  "message" : "Đã quá thời hạn gửi phúc khảo cho lượt thi này",
+  "fieldErrors" : [ ],
+  "traceId" : "00000000000000000000000000000001"
+}
