@@ -139,7 +139,8 @@ class ExamCheckDiagnosticTests {
                 {"parts":[{"id":"p","sections":[{"id":"s","subjectCode":"VAN","blocks":[
                 {"id":"active","questionType":"ESSAY","questionCount":1},
                 {"id":"set","questionType":"QUESTION_SET","childAnswerType":"ESSAY","setCount":1,"setSize":2},
-                {"id":"omitted","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
+                {"id":"objective","questionType":"SINGLE_CHOICE","questionCount":2},
+                {"id":"legacyEssay","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
                 """, ExamStructureDocument.class);
         var warnings = new ExamCheckRules(mapper, exam, doc).common();
         var manual = warnings.stream().filter(issue -> "MANUAL_GRADING_REQUIRED".equals(issue.path("code").asText()))
@@ -147,9 +148,10 @@ class ExamCheckDiagnosticTests {
         assertThat(manual.path("severity").asText()).isEqualTo("WARNING");
         assertThat(manual.path("location").path("blockId").asText()).isEqualTo("active");
         assertThat(warnings.stream().filter(issue -> "MANUAL_GRADING_REQUIRED".equals(issue.path("code").asText()))
-                .map(issue -> issue.path("location").path("blockId").asText())).containsExactly("active", "set");
+                .map(issue -> issue.path("location").path("blockId").asText()))
+                .containsExactly("active", "set", "legacyEssay");
         assertThat(warnings.stream().filter(issue -> "OMITTED_GROUPS_PRESENT".equals(issue.path("code").asText())))
-                .hasSize(1);
+                .isEmpty();
     }
 
     @Test

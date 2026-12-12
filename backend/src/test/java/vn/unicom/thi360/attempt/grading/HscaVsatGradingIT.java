@@ -408,7 +408,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void vsatLiteratureScaleIs120() throws Exception {
+    void vsatLiteratureScaleIs150() throws Exception {
         UUID student = createStudent("vsat-van");
         GrantOrderResult.Line grant = grant(student, "DS-VSAT-VAN");
         Attempt attempt = startAndAwaitOpen(student, grant.entitlementId());
@@ -419,30 +419,73 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
 
         List<AttemptItem> allItems = loadOrderedItems(attempt.getId(), parts);
         List<AttemptItem> leaves = leafItems(allItems);
-        assertThat(leaves).hasSize(20);
-        assertThat(leaves).noneMatch(i -> i.getQuestionType() == QuestionType.ESSAY);
-        assertThat(leaves).noneMatch(i -> i.getPartId().equals(parts.get(3).getId()));
+        assertThat(leaves).hasSize(21);
+
+        List<AttemptItem> essayLeaves = leaves.stream()
+                .filter(i -> i.getQuestionType() == QuestionType.ESSAY)
+                .toList();
+        assertThat(essayLeaves).hasSize(1);
+        AttemptItem essayItem = essayLeaves.getFirst();
+        assertThat(essayItem.getPartId()).isEqualTo(parts.get(3).getId());
+        assertThat(essayItem.getPointsMax()).isEqualByComparingTo("30.00");
+        assertThat(leaves)
+                .filteredOn(i -> i.getPartId().equals(parts.get(3).getId()))
+                .containsExactly(essayItem);
 
         Map<VersionKey, JsonNode> snaps = loadSnapshots(allItems);
         Map<UUID, AnswerValue> allCorrect = new LinkedHashMap<>();
         for (AttemptItem item : leaves) {
-            allCorrect.put(item.getId(), fullCorrectAnswer(item, snaps.get(key(item))));
+            if (item.getQuestionType() == QuestionType.ESSAY) {
+                allCorrect.put(item.getId(), new AnswerValue.Essay("<p>Bài viết V-SAT Ngữ văn</p>", 5));
+            } else {
+                allCorrect.put(item.getId(), fullCorrectAnswer(item, snaps.get(key(item))));
+            }
         }
 
         completeAttempt(student, attempt.getId(), sessionId, parts, allCorrect);
 
-        Attempt scored = attemptRepository.findById(attempt.getId()).orElseThrow();
-        assertThat(scored.getState()).isEqualTo(AttemptState.SCORED);
-        assertThat(scored.getMaxScore()).isEqualByComparingTo("120.00");
-        assertThat(scored.getRawScore()).isEqualByComparingTo("120.00");
-        assertThat(scored.getDisplayScore()).isEqualByComparingTo("120.00");
+        Attempt pending = attemptRepository.findById(attempt.getId()).orElseThrow();
+        assertThat(pending.getState()).isEqualTo(AttemptState.PENDING_REVIEW);
+        assertThat(pending.getMaxScore()).isEqualByComparingTo("150.00");
+        assertThat(pending.getRawScore()).isNull();
+        assertThat(pending.getDisplayScore()).isNull();
+
+        List<AttemptItem> gradedLeaves = leafItems(loadOrderedItems(attempt.getId(), parts));
+        AttemptItem gradedEssay = gradedLeaves.stream()
+                .filter(i -> i.getId().equals(essayItem.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(gradedEssay.getOutcome()).isEqualTo(ItemOutcome.PENDING_REVIEW);
+        assertThat(gradedEssay.getEarnedPoints()).isNull();
+        BigDecimal objectiveEarned = gradedLeaves.stream()
+                .filter(i -> i.getQuestionType() != QuestionType.ESSAY)
+                .map(AttemptItem::getEarnedPoints)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(objectiveEarned).isEqualByComparingTo("120.00");
 
         JsonNode json = getResultOk(student, attempt.getId());
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(json);
-        assertThat(json.path("rawMaxScore").decimalValue()).isEqualByComparingTo("120.00");
-        assertThat(json.path("scaleMax").decimalValue()).isEqualByComparingTo("120.00");
-        assertThat(json.path("rawScore").decimalValue()).isEqualByComparingTo("120.00");
-        assertThat(json.path("displayScore").decimalValue()).isEqualByComparingTo("120.00");
+        assertThat(json.path("state").asText()).isEqualTo("PENDING_REVIEW");
+        assertThat(json.path("rawMaxScore").decimalValue()).isEqualByComparingTo("150.00");
+        assertThat(json.path("scaleMax").decimalValue()).isEqualByComparingTo("150.00");
+        assertThat(json.has("rawScore")).isFalse();
+        assertThat(json.has("displayScore")).isFalse();
+        JsonNode resultParts = json.path("parts");
+        assertThat(resultParts).hasSize(4);
+        BigDecimal objectivePartScore = BigDecimal.ZERO;
+        BigDecimal objectivePartMax = BigDecimal.ZERO;
+        for (int idx = 0; idx < 3; idx++) {
+            JsonNode part = resultParts.get(idx);
+            assertThat(part.path("pendingReview").asBoolean()).isFalse();
+            objectivePartScore = objectivePartScore.add(part.path("score").decimalValue());
+            objectivePartMax = objectivePartMax.add(part.path("maxScore").decimalValue());
+        }
+        assertThat(objectivePartScore).isEqualByComparingTo("120.00");
+        assertThat(objectivePartMax).isEqualByComparingTo("120.00");
+        JsonNode writingPart = resultParts.get(3);
+        assertThat(writingPart.path("pendingReview").asBoolean()).isTrue();
+        assertThat(writingPart.path("maxScore").decimalValue()).isEqualByComparingTo("30.00");
+        assertThat(writingPart.has("score")).isFalse();
         assertThat(json.has("segments")).isFalse();
     }
 

@@ -41,7 +41,7 @@ class ExamTemplateServiceTest {
                    "sections":[{"id":"s1","subjectCode":"TOAN","questionCount":12,"blocks":[
                      {"id":"b1","questionType":"QUESTION_SET","questionCount":10,"setCount":2,"setSize":3},
                      {"id":"b2","questionType":"SINGLE_CHOICE"},
-                     {"id":"b3","questionType":"ESSAY","questionCount":5,"omitted":true}]}]},
+                     {"id":"b3","questionType":"ESSAY","questionCount":5}]}]},
                   {"id":"p-pool","order":2,"name":"Pool","questionCount":15,
                    "codeSource":{"source":"GLOBAL_LIST"},"sections":[],"options":[],
                    "subjectPool":[
@@ -70,7 +70,8 @@ class ExamTemplateServiceTest {
         assertThat(summaries).hasSize(5);
         assertThat(summaries.get(0).questionTypes()).containsExactly(
                 new ExamTemplateResponse.QuestionTypeCount("QUESTION_SET", 6),
-                new ExamTemplateResponse.QuestionTypeCount("SINGLE_CHOICE", 6));
+                new ExamTemplateResponse.QuestionTypeCount("SINGLE_CHOICE", 1),
+                new ExamTemplateResponse.QuestionTypeCount("ESSAY", 5));
         assertThat(summaries.get(1).questionTypes()).isEmpty();
         assertThat(summaries.get(2).questionTypes()).isEmpty();
         assertThat(summaries.get(3).questionTypes()).containsExactly(
