@@ -449,9 +449,9 @@ class OrderDetailScreenTest {
     fun legacySingleLineOrderFixturesRemainBackwardCompatible() {
         val host = ComposeSlotHost(composeRule)
         val cases = listOf(
-            "orders-detail-200-fulfilled.json" to "Hoàn tất",
+            "orders-detail-200-fulfilled.json" to "Đã cấp bài thi",
             "orders-detail-200-pending-payment.json" to "Chờ thanh toán",
-            "orders-detail-200-free-voucher.json" to "Hoàn tất",
+            "orders-detail-200-free-voucher.json" to "Đã cấp bài thi",
             "orders-detail-200-paid.json" to "Đang kiểm tra",
         )
         for ((fixture, expectedStateLabel) in cases) {
