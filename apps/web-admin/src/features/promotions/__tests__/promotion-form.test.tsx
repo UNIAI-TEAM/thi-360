@@ -16,6 +16,7 @@ import { PromotionForm } from "../components/promotion-form";
 import { PromotionCreatePage, PromotionEditPage } from "../components/promotion-form-page";
 import { ExamKindPicker } from "../components/promotion-target-pickers";
 import {
+  BUNDLES_PATH,
   CLASS_ID_1,
   CLASSES_PATH,
   EXAM_ID_1,
@@ -26,7 +27,6 @@ import {
   PROMO_DETAIL_PATH,
   PROMO_ID_1,
   PROMO_LIST_PATH,
-  PROMO_PREVIEW_PATH,
   PROMO_SUGGEST_CODE_PATH,
   USER_ID_1,
   USERS_PATH,
@@ -54,6 +54,7 @@ beforeEach(() => {
   resetIdempotencyKeys();
   fakeApi.get(EXAM_KINDS_PATH, ok([]));
   fakeApi.get(EXAMS_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+  fakeApi.get(BUNDLES_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
 });
 
 afterEach(() => {
@@ -152,17 +153,6 @@ describe("PromotionForm & PromotionEditPage (AC-2, AC-3, AC-4, AC-9, AC-10)", ()
         }),
       ),
     );
-    fakeApi.post(PROMO_PREVIEW_PATH, ok({
-      attemptsGranted: 1,
-      changed: false,
-      discountApplied: "NONE",
-      finalPrice: 100000,
-      listPrice: 100000,
-      productCode: "E1",
-      productName: "Exam 1",
-      versionNo: 1,
-      voucherNotBetter: false,
-    }));
     fakeApi.patch(PROMO_DETAIL_PATH, ok(promotionDetailFixture({ id: PROMO_ID_1, revision: 5 })));
 
     const user = userEvent.setup();
@@ -429,20 +419,6 @@ describe("PromotionForm & PromotionEditPage (AC-2, AC-3, AC-4, AC-9, AC-10)", ()
         }),
       ),
     );
-    fakeApi.post(
-      PROMO_PREVIEW_PATH,
-      ok({
-        attemptsGranted: 1,
-        changed: false,
-        discountApplied: "NONE",
-        finalPrice: 100000,
-        listPrice: 100000,
-        productCode: "E1",
-        productName: "Exam 1",
-        versionNo: 1,
-        voucherNotBetter: false,
-      }),
-    );
     fakeApi.patch(PROMO_DETAIL_PATH, () => {
       used = 1;
       return fail(409, { code: "PROMOTION_IN_USE" });
@@ -487,20 +463,6 @@ describe("PromotionForm & PromotionEditPage (AC-2, AC-3, AC-4, AC-9, AC-10)", ()
           revision: 4,
         }),
       ),
-    );
-    fakeApi.post(
-      PROMO_PREVIEW_PATH,
-      ok({
-        attemptsGranted: 1,
-        changed: false,
-        discountApplied: "NONE",
-        finalPrice: 100000,
-        listPrice: 100000,
-        productCode: "E1",
-        productName: "Exam 1",
-        versionNo: 1,
-        voucherNotBetter: false,
-      }),
     );
     fakeApi.patch(PROMO_DETAIL_PATH, ok(promotionDetailFixture({ id: PROMO_ID_1, revision: 5 })));
 
@@ -752,5 +714,235 @@ describe("Đầu trang tạo và sửa khuyến mãi (UNI-2825)", () => {
     expect(back).toHaveAttribute("href", "/promotions");
     expect(back.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Quay lại danh sách" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
+  it("#hints: ĐT 53 tạo mã 20% tối đa 100.000 đơn tối thiểu 200.000 ALL gộp được hiện đủ 5 câu giải thích R-10 đổi theo lựa chọn", async () => {
+    fakeApi.post(PROMO_LIST_PATH, ok(promotionDetailFixture({ id: PROMO_ID_1, kind: "VOUCHER" })));
+
+    const user = userEvent.setup();
+    renderWithPermissions(<PromotionForm mode="create" initialKind="VOUCHER" />);
+
+    // 1. Áp cho (phạm vi Đề không áp cho bộ đề)
+    expect(screen.getByText(/phạm vi bài thi chỉ định không áp cho bộ đề chứa đề đó/i)).toBeInTheDocument();
+    // 2. Mức giảm tối đa (mã -> cả đơn)
+    expect(screen.getByText(/Mức giảm tối đa tính cho cả đơn hàng/i)).toBeInTheDocument();
+    // 3. Gộp với khuyến mãi tự động (mặc định chưa bật -> hệ thống tự chọn cách lợi hơn)
+    expect(screen.getByText(/Không gộp với khuyến mãi tự động.*lợi hơn cho học viên/i)).toBeInTheDocument();
+    // 4. Giới hạn lượt dùng (một đơn tính một lượt)
+    expect(screen.getByText(/Giới hạn lượt dùng: một đơn tính một lượt/i)).toBeInTheDocument();
+    // 5. Giới hạn mỗi tài khoản (mã -> đếm theo đơn)
+    expect(screen.getByText(/Giới hạn mỗi tài khoản: mã đếm theo đơn hàng/i)).toBeInTheDocument();
+
+    // Bật gộp với khuyến mãi tự động -> câu giải thích đổi sang tính trên giá đã giảm KM tự động
+    await user.click(screen.getByRole("checkbox", { name: /Cho phép cộng dồn khi thanh toán/ }));
+    expect(screen.getByText(/Có gộp với khuyến mãi tự động.*giá đã giảm khuyến mãi tự động/i)).toBeInTheDocument();
+
+    // Điền đúng cấu hình ĐT 53 và gửi
+    await user.type(screen.getByLabelText(/Tên khuyến mãi/), "Voucher 20% don 200k");
+    await user.type(screen.getByLabelText(/Mã ưu đãi/), "SALE20");
+    await user.type(screen.getByLabelText(/Phần trăm giảm/), "20");
+    await user.type(screen.getByLabelText(/Giảm tối đa/), "100000");
+    await user.type(screen.getByLabelText(/Đơn tối thiểu/), "200000");
+
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(`/promotions/${PROMO_ID_1}`);
+    });
+
+    const postCall = fakeApi.calls.find((c) => c.method === "POST" && c.path === PROMO_LIST_PATH);
+    expect(postCall?.options?.body).toMatchObject({
+      kind: "VOUCHER",
+      code: "SALE20",
+      discountType: "PERCENT",
+      discountValue: 20,
+      maxDiscountVnd: 100000,
+      minEligibleSubtotalVnd: 200000,
+      combinable: true,
+      scope: "ALL",
+    });
+
+    // Đổi sang AUTO -> câu giải thích mức giảm tối đa và giới hạn mỗi tài khoản đổi theo AUTO
+    const autoView = renderWithPermissions(<PromotionForm mode="create" initialKind="AUTO" />);
+    expect(within(autoView.container).getByText(/Mức giảm tối đa tính cho mỗi đơn vị sản phẩm/i)).toBeInTheDocument();
+    expect(
+      within(autoView.container).getByText(/Giới hạn mỗi tài khoản: khuyến mãi tự động đếm theo đơn vị/i),
+    ).toBeInTheDocument();
+  });
+
+  it("#newFieldValidation: ĐT 54, 68 biên 999/1.000, biên 0/1 cho AUTO, không gửi minEligibleSubtotalVnd cho AUTO, lỗi 400/422 gắn đúng trường", async () => {
+    fakeApi.post(PROMO_LIST_PATH, ok(promotionDetailFixture({ id: PROMO_ID_1, kind: "VOUCHER" })));
+
+    const user = userEvent.setup();
+    const { unmount } = renderWithPermissions(<PromotionForm mode="create" initialKind="VOUCHER" />);
+
+    await user.type(screen.getByLabelText(/Tên khuyến mãi/), "Voucher bien 1000");
+    await user.type(screen.getByLabelText(/Mã ưu đãi/), "MIN1000");
+    await user.type(screen.getByLabelText(/Phần trăm giảm/), "10");
+
+    // Biên 999 -> báo lỗi tại trường minEligibleSubtotalVnd, không gọi POST
+    const minInput = screen.getByLabelText(/Đơn tối thiểu/);
+    await user.type(minInput, "999");
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+
+    expect(await screen.findByText(/Đơn tối thiểu phải từ 1\.000 đ trở lên/)).toBeInTheDocument();
+    expect(minInput).toHaveAttribute("aria-invalid", "true");
+    expect(fakeApi.calls.some((c) => c.method === "POST")).toBe(false);
+
+    // Chuyển sang AUTO sau khi đã nhập minEligibleSubtotalVnd -> ẩn ô và không gửi minEligibleSubtotalVnd
+    await user.click(screen.getByRole("radio", { name: /Khuyến mãi tự động/ }));
+    expect(screen.queryByLabelText(/Đơn tối thiểu/)).not.toBeInTheDocument();
+
+    // Biên 0 cho perUserLimit trên AUTO -> báo lỗi tại trường, không gọi POST
+    const perUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    await user.type(perUserInput, "0");
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+
+    expect(await screen.findByText(/Giới hạn mỗi học viên phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
+    expect(perUserInput).toHaveAttribute("aria-invalid", "true");
+    expect(fakeApi.calls.some((c) => c.method === "POST")).toBe(false);
+
+    // Sửa thành biên 1 -> hợp lệ, gửi perUserLimit: 1 và KHÔNG gửi minEligibleSubtotalVnd
+    await user.clear(perUserInput);
+    await user.type(perUserInput, "1");
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(`/promotions/${PROMO_ID_1}`);
+    });
+    const autoPostBody = fakeApi.calls.find((c) => c.method === "POST")?.options?.body as Record<string, unknown>;
+    expect(autoPostBody.kind).toBe("AUTO");
+    expect(autoPostBody.perUserLimit).toBe(1);
+    expect(autoPostBody.minEligibleSubtotalVnd).toBeUndefined();
+    unmount();
+
+    // Biên 1.000 cho VOUCHER hợp lệ + lỗi từ máy chủ 400 VALIDATION_FAILED & 422 fieldErrors gắn đúng trường
+    fakeApi.reset();
+    fakeApi.get(EXAM_KINDS_PATH, ok([]));
+    fakeApi.get(EXAMS_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    fakeApi.get(BUNDLES_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    let attempt = 0;
+    fakeApi.post(PROMO_LIST_PATH, () => {
+      attempt += 1;
+      if (attempt === 1) {
+        return fail(400, {
+          code: "VALIDATION_FAILED",
+          fieldErrors: [{ field: "minEligibleSubtotalVnd", code: "INVALID", message: "min >= 1000" }],
+        });
+      }
+      if (attempt === 2) {
+        return fail(422, {
+          code: "VALIDATION_FAILED",
+          fieldErrors: [{ field: "perUserLimit", code: "INVALID", message: "perUser >= 1" }],
+        });
+      }
+      return ok(promotionDetailFixture({ id: PROMO_ID_1, kind: "VOUCHER" }));
+    });
+
+    renderWithPermissions(<PromotionForm mode="create" initialKind="VOUCHER" />);
+    await user.type(screen.getByLabelText(/Tên khuyến mãi/), "Voucher Server Error");
+    await user.type(screen.getByLabelText(/Mã ưu đãi/), "SRV1000");
+    await user.type(screen.getByLabelText(/Phần trăm giảm/), "15");
+    const voucherMinInput = screen.getByLabelText(/Đơn tối thiểu/);
+    await user.type(voucherMinInput, "1000");
+    await user.type(screen.getByLabelText(/Giới hạn mỗi học viên/), "2");
+
+    // Lần 1: 400 VALIDATION_FAILED -> gắn vào ô minEligibleSubtotalVnd và focus
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+    expect(await screen.findByText(/Đơn tối thiểu phải từ 1\.000 đ trở lên/)).toBeInTheDocument();
+    expect(voucherMinInput).toHaveAttribute("aria-invalid", "true");
+    expect(voucherMinInput).toHaveFocus();
+
+    // Lần 2: 422 fieldErrors -> gắn vào ô perUserLimit và focus
+    const voucherPerUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+    expect(await screen.findByText(/Giới hạn mỗi học viên phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
+    expect(voucherPerUserInput).toHaveAttribute("aria-invalid", "true");
+    expect(voucherPerUserInput).toHaveFocus();
+
+    // Lần 3: gửi thành công với minEligibleSubtotalVnd: 1000
+    await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(`/promotions/${PROMO_ID_1}`);
+    });
+    const finalBody = fakeApi.calls.filter((c) => c.method === "POST").at(-1)?.options?.body as Record<string, unknown>;
+    expect(finalBody.minEligibleSubtotalVnd).toBe(1000);
+    expect(finalBody.perUserLimit).toBe(2);
+  });
+
+  it("#inUseLocks: ĐT 55 khuyến mãi đã có lượt dùng khoá đơn tối thiểu và giới hạn mỗi tài khoản (cả AUTO), 409 PROMOTION_IN_USE hiện thông báo", async () => {
+    // 1) VOUCHER đã có lượt dùng
+    fakeApi.get(
+      PROMO_DETAIL_PATH,
+      ok(
+        promotionDetailFixture({
+          id: PROMO_ID_1,
+          kind: "VOUCHER",
+          code: "LOCKED20",
+          minEligibleSubtotalVnd: 200000,
+          perUserLimit: 2,
+          usedCount: 3,
+          revision: 6,
+        }),
+      ),
+    );
+    fakeApi.patch(PROMO_DETAIL_PATH, ok(promotionDetailFixture({ id: PROMO_ID_1, revision: 7 })));
+
+    const user = userEvent.setup();
+    const { unmount } = renderWithPermissions(<PromotionEditPage promotionId={PROMO_ID_1} />);
+
+    const minInput = await screen.findByLabelText(/Đơn tối thiểu/);
+    const perUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    expect(minInput).toHaveValue("200000");
+    expect(minInput).toBeDisabled();
+    expect(minInput.getAttribute("aria-describedby")).toBeTruthy();
+    expect(perUserInput).toHaveValue("2");
+    expect(perUserInput).toBeDisabled();
+    expect(perUserInput.getAttribute("aria-describedby")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(`/promotions/${PROMO_ID_1}`);
+    });
+    const voucherPatch = fakeApi.calls.find((c) => c.method === "PATCH")?.options?.body as Record<string, unknown>;
+    expect(voucherPatch.minEligibleSubtotalVnd).toBeUndefined();
+    expect(voucherPatch.clearMinEligibleSubtotalVnd).toBeUndefined();
+    expect(voucherPatch.perUserLimit).toBeUndefined();
+    expect(voucherPatch.clearPerUserLimit).toBeUndefined();
+    unmount();
+
+    // 2) AUTO đã có lượt dùng -> khoá perUserLimit; sửa khi chưa dùng gặp 409 PROMOTION_IN_USE hiện thông báo
+    fakeApi.reset();
+    fakeApi.get(EXAM_KINDS_PATH, ok([]));
+    fakeApi.get(EXAMS_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    fakeApi.get(BUNDLES_PATH, ok({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }));
+    let autoUsed = 0;
+    fakeApi.get(PROMO_DETAIL_PATH, () =>
+      ok(
+        promotionDetailFixture({
+          id: PROMO_ID_1,
+          kind: "AUTO",
+          code: undefined,
+          perUserLimit: 1,
+          usedCount: autoUsed,
+          revision: 2,
+        }),
+      ),
+    );
+    fakeApi.patch(PROMO_DETAIL_PATH, () => {
+      autoUsed = 1;
+      return fail(409, { code: "PROMOTION_IN_USE" });
+    });
+
+    renderWithPermissions(<PromotionEditPage promotionId={PROMO_ID_1} />);
+    const autoPerUser = await screen.findByLabelText(/Giới hạn mỗi học viên/);
+    expect(autoPerUser).toBeEnabled();
+    await user.clear(autoPerUser);
+    await user.type(autoPerUser, "3");
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(await screen.findByText("Khuyến mãi vừa phát sinh lượt sử dụng")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Giới hạn mỗi học viên/)).toBeDisabled();
   });
 });

@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 
 import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL, type AdminApi } from "./helpers/editor-qa";
 import { createPlatformApiContext } from "./helpers/platform";
+import { voucherExam, waitForPublishedExamSet } from "./helpers/published-exam-set";
 import {
   applyMatrixCookies,
   expectMatrixClean,
@@ -291,6 +292,92 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
       await expect(page.getByRole("heading", { name: `${TAG}-CONFLICT-FINAL` })).toBeVisible();
     } finally {
       await cleanupPromotion(api, promoId);
+      await api.api.dispose();
+    }
+  });
+
+  test("T13 AC-6: tạo mã có đơn tối thiểu, kiểm tra 5 câu giải thích R-10, thử với giỏ thật (chưa đạt -> tăng số lượng đạt) và thông báo bản đã lưu", async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await loginAdmin(context, "vi");
+    const api = await adminApi();
+    let createdId: string | undefined;
+
+    try {
+      await waitForPublishedExamSet(api.api, { timeoutMs: 120_000 });
+      const targetExam = voucherExam();
+      const minSubtotal = Math.max(1000, targetExam.listing.priceVnd * 2);
+
+      await page.goto(`${ADMIN_URL}/promotions/new?kind=VOUCHER`);
+
+      await expect(page.getByText(/phạm vi bài thi chỉ định không áp cho bộ đề chứa đề đó/i)).toBeVisible();
+      await expect(page.getByText(/Mức giảm tối đa tính cho cả đơn hàng/i)).toBeVisible();
+      await expect(page.getByText(/Không gộp với khuyến mãi tự động/i)).toBeVisible();
+      await expect(page.getByText(/Giới hạn lượt dùng: một đơn tính một lượt/i)).toBeVisible();
+      await expect(page.getByText(/Giới hạn mỗi tài khoản: mã đếm theo đơn hàng/i)).toBeVisible();
+
+      await page.getByLabel(/Tên khuyến mãi/).fill(`${TAG}-CART-VOUCHER`);
+      await page.getByRole("button", { name: "Gợi ý mã" }).click();
+      const codeInput = page.getByLabel(/Mã ưu đãi/);
+      await expect(codeInput).toHaveValue(/^[A-Z0-9]{6,12}$/);
+      const voucherCode = await codeInput.inputValue();
+
+      await page.getByLabel(/Phần trăm giảm/).fill("20");
+      await page.getByLabel(/Giảm tối đa/).fill("100000");
+      await page.getByLabel(/Đơn tối thiểu/).fill(String(minSubtotal));
+      await page.getByRole("checkbox", { name: /Cho phép cộng dồn khi thanh toán/ }).click();
+      await expect(page.getByText(/Có gộp với khuyến mãi tự động/i)).toBeVisible();
+
+      const [createRes] = await Promise.all([
+        page.waitForResponse(
+          (res) => res.url().endsWith("/api/v1/admin/promotions") && res.request().method() === "POST",
+        ),
+        page.getByRole("button", { name: "Tạo khuyến mãi" }).click(),
+      ]);
+      expect(createRes.status(), await createRes.text()).toBe(201);
+      createdId = ((await createRes.json()) as { id: string }).id;
+
+      await expect(page).toHaveURL(new RegExp(`/promotions/${createdId}$`));
+      await expect(page.getByRole("heading", { name: "Thử với giỏ" })).toBeVisible();
+
+      const picker = page.getByRole("combobox", { name: "Thêm sản phẩm vào giỏ thử" });
+      await expect(picker).toBeEnabled();
+      await picker.click();
+      await page.getByRole("combobox", { name: "Tìm sản phẩm theo tên hoặc mã" }).fill(targetExam.code);
+
+      const [previewRes1] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith("/api/v1/admin/promotions/cart-preview") &&
+            res.request().method() === "POST",
+        ),
+        page.getByRole("option", { name: new RegExp(targetExam.code) }).first().click(),
+      ]);
+      expect(previewRes1.status(), await previewRes1.text()).toBe(200);
+      await expect(page.getByText(/Chưa đạt đơn tối thiểu/)).toBeVisible();
+
+      const [previewRes2] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith("/api/v1/admin/promotions/cart-preview") &&
+            res.request().method() === "POST",
+        ),
+        page.getByRole("button", { name: new RegExp(`Tăng số lượng.*${targetExam.code}`) }).click(),
+      ]);
+      expect(previewRes2.status(), await previewRes2.text()).toBe(200);
+      await expect(page.getByText(new RegExp(`Đã áp mã ${voucherCode}`))).toBeVisible();
+
+      // Mở trang sửa và thay đổi trường -> hiện cảnh báo "Đang thử bản đã lưu"
+      await page.goto(`${ADMIN_URL}/promotions/${createdId}/edit`);
+      const nameInput = page.getByLabel(/Tên khuyến mãi/);
+      await expect(nameInput).toHaveValue(`${TAG}-CART-VOUCHER`);
+      await expect(page.getByText(/Đang thử bản đã lưu/)).toHaveCount(0);
+      await nameInput.fill(`${TAG}-CART-VOUCHER-DIRTY`);
+      await expect(page.getByText(/Đang thử bản đã lưu/)).toBeVisible();
+    } finally {
+      await cleanupPromotion(api, createdId);
       await api.api.dispose();
     }
   });
