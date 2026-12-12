@@ -173,7 +173,7 @@ public class OrderLineReturn {
     }
 
     public void markReversed() {
-        if (state != OrderLineReturnState.PROCESSING && state != OrderLineReturnState.COMPLETED) {
+        if (state != OrderLineReturnState.COMPLETED) {
             throw new IllegalStateException("Cannot mark line return REVERSED from state " + state);
         }
         this.state = OrderLineReturnState.REVERSED;

@@ -738,7 +738,11 @@ public class RefundService {
                     if (!payment.isDuplicate() && reversal.isPresent()) {
                         recordReversalAllocations(refund.getId(), now);
                     }
-                    syncLineReturnOnReversal09(refund);
+                    if (reversal.isPresent()) {
+                        syncLineReturnOnReversal09(refund);
+                    } else {
+                        syncLineReturnOnFailure(refund);
+                    }
                     // The source trigger queues every financial reversal for linked audit capture.
                     // A rejection before success has no prior confirmed event to correct.
                     if (reversal.isEmpty()) {
@@ -953,8 +957,7 @@ public class RefundService {
             return;
         }
         lineReturnRepository.lockByDecisionId(refund.getDecisionId()).ifPresent(lineReturn -> {
-            if (lineReturn.getState() == OrderLineReturnState.COMPLETED
-                    || lineReturn.getState() == OrderLineReturnState.PROCESSING) {
+            if (lineReturn.getState() == OrderLineReturnState.COMPLETED) {
                 lineReturn.markReversed();
                 lineReturnRepository.saveAndFlush(lineReturn);
             }

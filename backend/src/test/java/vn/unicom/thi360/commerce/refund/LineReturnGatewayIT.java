@@ -55,6 +55,68 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
     }
 
     @Test
+    void unknownThen09BeforeSuccess() throws Exception {
+        Dt11Order dt11 = createFulfilledDt11Order();
+        var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
+
+        doThrow(new RuntimeException("Socket timeout")).when(vnpayGateway).refund(any());
+        String raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                        dt11.order().code(), dt11.lineAId())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "gw-unk09-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra A2 timeout roi 09"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("PROCESSING"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode created = mapper.readTree(raw);
+        UUID returnId = UUID.fromString(created.path("id").asText());
+        UUID decisionId = UUID.fromString(created.path("decisionId").asText());
+        UUID refundId = UUID.fromString(created.path("refundId").asText());
+
+        doReturn(queryDrResult(true, "00", "09", dt11.payment().txnRef(), 80_000L, dt11.txnNo()))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", refundId)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("FAILED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.money_transition WHERE refund_id = ? AND kind = 'REVERSAL'",
+                Integer.class, refundId)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.order_line_return WHERE id = ?", String.class, returnId))
+                .isEqualTo("WAITING_MANUAL");
+        assertThat(grantAttemptsRevoked(dt11.lineAId(), dt11.examA().examId())).isEqualTo(2);
+        assertThat(heldReturnedUnits(dt11.lineAId())).isEqualTo(1);
+
+        mockMvc.perform(post("/api/v1/admin/line-returns/{id}/cancel", returnId)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("reason", "Huy sau 09 truoc thanh cong"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("CANCELLED"));
+
+        assertThat(grantAttemptsRevoked(dt11.lineAId(), dt11.examA().examId())).isZero();
+        assertThat(heldReturnedUnits(dt11.lineAId())).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT closed_at IS NOT NULL FROM commerce.refund_decision WHERE id = ?",
+                Boolean.class, decisionId)).isTrue();
+
+        doReturn(refundResult(true, "00", "05", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
+                .when(vnpayGateway).refund(any());
+        mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                        dt11.order().code(), dt11.lineAId())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "gw-unk09-retry-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra A2 lan moi"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ordinals[0]").value(2))
+                .andExpect(jsonPath("$.state").value("COMPLETED"));
+    }
+
+    @Test
     void verifiedDeclineMovesToWaitingManualAndManualRefundCompletes() throws Exception {
         Dt11Order dt11 = createFulfilledDt11Order();
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
