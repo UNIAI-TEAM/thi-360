@@ -2491,6 +2491,7 @@
       "NOT_FOUND": "Requested record was not found.",
       "ORDER_LINE_NOT_FOUND": "Order line was not found.",
       "ORDER_NOT_FOUND": "Order not found.",
+      "ORDER_NOT_FULFILLED": "Units can only be returned for fulfilled orders.",
       "ORDER_PAYMENT_NOT_FOUND": "Payment transaction was not found on this order.",
       "ORDER_RECOVERY_NOT_ALLOWED": "This order cannot be manually fulfilled in its current state.",
       "ORDER_REVIEW_NOT_FLAGGED": "This order is not currently flagged for review.",

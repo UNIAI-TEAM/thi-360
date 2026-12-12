@@ -395,6 +395,10 @@ export async function listAdminBundlesForFilter(
   }));
 }
 
+/**
+ * Fallback exam options derived from `GET /api/v1/admin/orders` for roles lacking `EXAM.VIEW`
+ * (e.g. `operations` or custom `ORDER.VIEW`-only roles). Never calls `/api/v1/admin/exams`.
+ */
 export async function listOrderDerivedExamsForFilter(
   signal?: AbortSignal,
 ): Promise<ExamSelectOption[]> {

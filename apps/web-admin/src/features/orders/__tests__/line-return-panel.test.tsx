@@ -215,6 +215,10 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
         "REFUND_BLOCKED_BY_LINE_RETURN",
         "Giao dịch đang bị chặn bởi yêu cầu trả lại đơn vị chưa hoàn tất.",
       ],
+      [
+        "ORDER_NOT_FULFILLED",
+        "Chỉ có thể trả lại đơn vị khi đơn hàng đã hoàn tất cấp quyền.",
+      ],
     ] as const)("hiện đúng câu lỗi qua orders.errors khi máy chủ trả %s (AC-5)", async (code, expected) => {
       const user = userEvent.setup();
       fakeApi.post("/api/v1/admin/line-returns/{id}/cancel", () =>

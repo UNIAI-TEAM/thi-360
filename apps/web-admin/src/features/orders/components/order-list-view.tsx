@@ -338,7 +338,10 @@ export function OrderListView() {
       const pid = order.bundleId ?? order.examId;
       if (!pid || seen.has(pid)) continue;
       seen.add(pid);
-      const cleanName = order.productName.replace(/\s+\+\d+$/, "");
+      const cleanName =
+        (order.lineCount ?? 1) > 1
+          ? order.productName.replace(/\s+\+\d+$/, "")
+          : order.productName;
       const display = order.productCode ? `${cleanName} (${order.productCode})` : cleanName;
       base.push({
         value: pid,

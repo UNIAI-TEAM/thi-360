@@ -534,4 +534,48 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
     });
     expect(container.textContent).not.toContain(bundleBId);
   });
+
+  it("chỉ cắt hậu tố ' +N' trong ô lọc sản phẩm khi đơn có nhiều dòng, giữ nguyên tên đề 1 dòng kết thúc bằng ' +2' (T12 R1-9)", async () => {
+    const user = userEvent.setup();
+    const singleExamId = "019a0000-0000-7000-8000-000000000231";
+    const multiExamId = "019a0000-0000-7000-8000-000000000232";
+
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/bundles", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/orders", () =>
+      ok(
+        makeOrderListResponse([
+          makeOrderSummary({
+            orderId: "ord-plus2-1",
+            code: "DH-PLUS2-001",
+            examId: singleExamId,
+            productCode: "MATH-PLUS-2",
+            productName: "Đề Toán nâng cao +2",
+            lineCount: 1,
+          }),
+          makeOrderSummary({
+            orderId: "ord-multi-2",
+            code: "DH-MULTI-002",
+            examId: multiExamId,
+            productCode: "HSA-TOAN-01",
+            productName: "Đề HSA Toán 01 +1",
+            lineCount: 2,
+          }),
+        ]),
+      ),
+    );
+
+    renderOrdersUi(<OrderListView />);
+    await screen.findByText("DH-PLUS2-001");
+
+    await user.click(screen.getByRole("button", { name: /^Bộ lọc/ }));
+    await user.click(screen.getByRole("combobox", { name: "Sản phẩm" }));
+
+    expect(
+      await screen.findByRole("option", { name: "Đề Toán nâng cao +2 (MATH-PLUS-2)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Đề HSA Toán 01 (HSA-TOAN-01)" }),
+    ).toBeInTheDocument();
+  });
 });

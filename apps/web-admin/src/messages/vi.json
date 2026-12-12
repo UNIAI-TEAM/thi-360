@@ -2491,6 +2491,7 @@
       "NOT_FOUND": "Không tìm thấy dữ liệu yêu cầu.",
       "ORDER_LINE_NOT_FOUND": "Không tìm thấy dòng sản phẩm trong đơn hàng.",
       "ORDER_NOT_FOUND": "Không tìm thấy đơn hàng.",
+      "ORDER_NOT_FULFILLED": "Chỉ có thể trả lại đơn vị khi đơn hàng đã hoàn tất cấp quyền.",
       "ORDER_PAYMENT_NOT_FOUND": "Không tìm thấy giao dịch thanh toán trên đơn hàng.",
       "ORDER_RECOVERY_NOT_ALLOWED": "Đơn hàng không ở trạng thái cho phép tiếp tục cấp quyền.",
       "ORDER_REVIEW_NOT_FLAGGED": "Đơn hàng hiện không có cờ cần rà soát.",

@@ -340,11 +340,14 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
     const exam1 = paidExams[0]!;
     const exam2 = paidExams[1]!;
 
-    const { account, cookies } = await createVerifiedAccount("t12.cartret");
+    const { cookies } = await createVerifiedAccount("t12.cartret");
     let orderCode = "";
     const learnerCtx = await browser.newContext();
     try {
       await learnerCtx.addCookies(cookies);
+      const meRes = await learnerCtx.request.get(`${WEB_URL}/api/v1/me`);
+      expect(meRes.status(), `GET /api/v1/me: ${await meRes.text()}`).toBe(200);
+      const me = (await meRes.json()) as { id: string };
       const quoteRes = await learnerCtx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
         headers: { origin: WEB_URL },
         data: {
@@ -368,7 +371,7 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
           ],
           quoteFingerprint: quote.quoteFingerprint,
           expectedAmountDue: quote.totals.amountDueVnd,
-          expectedAccountId: account.id,
+          expectedAccountId: me.id,
         },
       });
       expect(createRes.status(), `create 2-line order: ${await createRes.text()}`).toBe(201);
@@ -418,9 +421,41 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
       expect(returnRequests[0]!.headers()["idempotency-key"]).toBeTruthy();
 
       await expect(linesTable.getByText("Đã trả 1/2")).toBeVisible();
-      await expect(page.getByText("Đã cấp quyền").first()).toBeVisible();
       const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
       await expect(returnsTable.getByText("Hoàn tất")).toBeVisible();
+
+      const grantsTable = page.getByRole("table", { name: "Quyền thi được cấp" });
+      const exam1Attempts = exam1.listing.attemptsGranted;
+      const exam2Attempts = exam2.listing.attemptsGranted;
+      const exam1GrantRow = grantsTable.getByRole("row").filter({ hasText: exam1.code });
+      const exam2GrantRow = grantsTable.getByRole("row").filter({ hasText: exam2.code });
+      await expect(exam1GrantRow.getByText(`${exam1Attempts} / ${exam1Attempts * 2}`)).toBeVisible();
+      await expect(exam2GrantRow.getByText(`${exam2Attempts} / ${exam2Attempts}`)).toBeVisible();
+
+      const detailRes = await adminCtx.request.get(
+        `${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}`,
+      );
+      expect(detailRes.status(), `GET order detail ${orderCode}`).toBe(200);
+      const detail = (await detailRes.json()) as {
+        items: Array<{ examId: string; examCode: string }>;
+        grants: Array<{ examId: string; attempts: number; attemptsRevoked: number; attemptsLeft: number }>;
+      };
+      const exam1Id = detail.items.find((it) => it.examCode === exam1.code)?.examId;
+      const exam2Id = detail.items.find((it) => it.examCode === exam2.code)?.examId;
+      expect(exam1Id, `exam1 item ${exam1.code}`).toBeTruthy();
+      expect(exam2Id, `exam2 item ${exam2.code}`).toBeTruthy();
+      const exam1Grant = detail.grants.find((g) => g.examId === exam1Id);
+      const exam2Grant = detail.grants.find((g) => g.examId === exam2Id);
+      expect(exam1Grant).toMatchObject({
+        attempts: exam1Attempts * 2,
+        attemptsRevoked: exam1Attempts,
+        attemptsLeft: exam1Attempts,
+      });
+      expect(exam2Grant).toMatchObject({
+        attempts: exam2Attempts,
+        attemptsRevoked: 0,
+        attemptsLeft: exam2Attempts,
+      });
     } finally {
       await adminCtx.close();
     }
