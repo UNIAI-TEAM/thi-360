@@ -5499,7 +5499,7 @@ export interface components {
             fulfilledAt?: string;
             items?: components["schemas"]["AdminOrderSummaryItem"][];
             /** Format: int32 */
-            lineCount?: number;
+            lineCount: number;
             /** Format: int64 */
             listPriceVnd: number;
             needsReview: boolean;

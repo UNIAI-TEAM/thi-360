@@ -339,7 +339,7 @@ export function OrderListView() {
       if (!pid || seen.has(pid)) continue;
       seen.add(pid);
       const cleanName =
-        (order.lineCount ?? 1) > 1
+        order.lineCount > 1
           ? order.productName.replace(/\s+\+\d+$/, "")
           : order.productName;
       const display = order.productCode ? `${cleanName} (${order.productCode})` : cleanName;
@@ -490,7 +490,7 @@ export function OrderListView() {
         header: t("columns.exam"),
         cell: ({ row }) => {
           const item = row.original;
-          const lineCount = item.lineCount ?? 1;
+          const lineCount = item.lineCount;
           const isBundle = item.productType === "BUNDLE" && lineCount <= 1;
           const sortedItems = isBundle
             ? [...(item.items ?? [])].sort((a, b) => a.position - b.position)
@@ -882,7 +882,7 @@ export function OrderListView() {
             }
             cards={{
               render: (row) => {
-                const lineCount = row.lineCount ?? 1;
+                const lineCount = row.lineCount;
                 const isBundle = row.productType === "BUNDLE" && lineCount <= 1;
                 const sortedItems = isBundle
                   ? [...(row.items ?? [])].sort((a, b) => a.position - b.position)
