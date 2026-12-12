@@ -261,6 +261,9 @@ async function stubAiDeskRoutes(
   await page.route("**/api/v1/appearance", (route) =>
     route.fulfill({ json: { palette: "ocean-balanced", theme: "light" } }),
   );
+  await page.route("**/api/v1/admin/support/incidents**", (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
   await page.route("**/api/v1/admin/support/tickets**", (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/api/v1/admin/support/tickets/search") {
