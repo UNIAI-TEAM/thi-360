@@ -682,6 +682,98 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
     });
   });
 
+  it("khi đang giữ 30.000, khả dụng 0 và đã có decisions: nhập mã chứng từ với số tiền 30.000 vẫn gửi POST refund-decisions (T12 R1-6)", async () => {
+    const user = userEvent.setup();
+    const decision30k = { id: "decision-30k", verifiedClaimId: "claim-30k", amountVnd: 30000 };
+    let decisionPayload: Record<string, unknown> | undefined;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: makePayment().id,
+        collectedAmountVnd: 120000,
+        refundedAmountVnd: 0,
+        heldAmountVnd: 30000,
+        availableAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [],
+        decisions: [decision30k],
+      }),
+    );
+    fakeApi.post(decisionPath, (call) => {
+      decisionPayload = call.options?.body as Record<string, unknown>;
+      return ok(decision30k);
+    });
+
+    const payment = makePayment({
+      amountVnd: 120000,
+      refundedAmountVnd: 0,
+      refundableAmountVnd: 120000,
+    });
+    renderOrdersUi(
+      <RefundDialog open onOpenChange={vi.fn()} order={makeOrderDetail({ payments: [payment] })} payment={payment} />,
+    );
+
+    const documentInput = await screen.findByLabelText("Mã chứng từ nguồn");
+    const amountInput = screen.getByLabelText(/Số tiền hoàn/);
+    await user.clear(amountInput);
+    await user.type(amountInput, "30000");
+    await user.type(documentInput, "DOC-SHARED-30K");
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Đối chiếu quyết định đang giữ qua mã chứng từ");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    await waitFor(() => {
+      expect(decisionPayload).toMatchObject({
+        sourceCaseId: "DOC-SHARED-30K",
+        amountVnd: 30000,
+        reason: "Đối chiếu quyết định đang giữ qua mã chứng từ",
+      });
+    });
+  });
+
+  it("khi không có decisions và khả dụng 0: nhập mã chứng từ vẫn báo amountExceeded và không gửi POST refund-decisions (T12 R1-6)", async () => {
+    const user = userEvent.setup();
+    let postCalls = 0;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: makePayment().id,
+        collectedAmountVnd: 120000,
+        refundedAmountVnd: 0,
+        heldAmountVnd: 0,
+        availableAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [],
+        decisions: [],
+      }),
+    );
+    fakeApi.post(decisionPath, () => {
+      postCalls += 1;
+      return ok({ id: "should-not-happen", amountVnd: 30000 });
+    });
+
+    const payment = makePayment({
+      amountVnd: 120000,
+      refundedAmountVnd: 0,
+      refundableAmountVnd: 120000,
+    });
+    renderOrdersUi(
+      <RefundDialog open onOpenChange={vi.fn()} order={makeOrderDetail({ payments: [payment] })} payment={payment} />,
+    );
+
+    const documentInput = await screen.findByLabelText("Mã chứng từ nguồn");
+    const amountInput = screen.getByLabelText(/Số tiền hoàn/);
+    await user.clear(amountInput);
+    await user.type(amountInput, "30000");
+    await user.type(documentInput, "DOC-NEW-30K");
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Thử gửi khi không còn hạn mức khả dụng");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    expect(
+      await screen.findByText("Số tiền hoàn vượt quá số tiền còn có thể hoàn trên giao dịch này."),
+    ).toBeInTheDocument();
+    expect(postCalls).toBe(0);
+  });
+
   describe("lineReturn", () => {
     it("chọn dòng, dùng QuantityStepper, lấy báo giá từ return-quote, bắt buộc lý do và gửi kèm Idempotency-Key (T12 AC-3)", async () => {
       const user = userEvent.setup();
