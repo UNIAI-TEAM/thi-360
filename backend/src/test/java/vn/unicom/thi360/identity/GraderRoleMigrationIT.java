@@ -24,7 +24,7 @@ import vn.unicom.thi360.shared.security.Access;
 class GraderRoleMigrationIT extends AbstractIntegrationTest {
 
     private static final UUID GRADER_ROLE_ID = UUID.fromString("00000000-0000-7000-8000-000000000005");
-    private static final String MIGRATION_PATH = "db/migration/identity/V202612120900__grader_role.sql";
+    private static final String MIGRATION_PATH = "db/migration/identity/V202612130200__grader_role.sql";
 
     @Autowired
     private RoleRepository roleRepository;
