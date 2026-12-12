@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
+import { installContainerWidth } from "@/test/container-width";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type { AttemptResultResponse, CatalogOptionResponse } from "./api";
@@ -46,6 +47,10 @@ function makeBaseResult(overrides: Partial<AttemptResultResponse> = {}): Attempt
 }
 
 describe("AttemptResultView · điểm sơ bộ (AC-1, AC-2, AC-8, AC-9)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
   it("ĐT 13: hai câu tự luận HIGH và MEDIUM hiện 7/10, 6/10, lý do tiêu chí, nhận xét chung và Tổng sơ bộ: 43/50 kèm nhãn AI", async () => {
     const attemptId = "11111111-1111-4111-8111-111111111113";
     renderWithProviders(
@@ -351,5 +356,133 @@ describe("AttemptResultView · điểm sơ bộ (AC-1, AC-2, AC-8, AC-9)", () =>
     expect(await screen.findByText("Preliminary total: 43/50")).toBeInTheDocument();
     expect(screen.getAllByText("AI preliminary").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("2.5 / 2.5")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review attempt" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Essay questions are awaiting teacher grading; you can view AI preliminary scores now, and official scores will appear once grading completes.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review auto-graded questions" })).not.toBeInTheDocument();
+  });
+
+  it("FIX-QA-WS Lỗi 1: khung hẹp 390px (container 282px) hiển thị danh sách xếp chồng có đủ tên/điểm/lý do và chuyển về bảng khi mở rộng", async () => {
+    const setWidth = installContainerWidth(282);
+    const attemptId = "11111111-1111-4111-8111-111111111191";
+    renderWithProviders(
+      <AttemptResultView
+        attemptId={attemptId}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+        loadResult={async () =>
+          makeBaseResult({
+            attemptId,
+            preliminary: {
+              items: [
+                {
+                  itemId: "narrow-1",
+                  number: 31,
+                  points: 7,
+                  max: 10,
+                  summary: "Bài làm rõ ý",
+                  criteria: [
+                    { id: "c1", name: "Bố cục mạch lạc", points: 3, max: 4, reason: "Trình bày đầy đủ ba phần" },
+                    { id: "c2", name: "Lập luận", points: 4, max: 6, reason: "Dẫn chứng sát đề bài" },
+                  ],
+                },
+              ],
+              total: { rawScore: 43, displayScore: 43, scaleMax: 50 },
+            },
+          })
+        }
+      />,
+    );
+
+    const prelimSection = await screen.findByRole("region", { name: "Điểm sơ bộ câu tự luận" });
+    expect(within(prelimSection).queryByRole("table")).not.toBeInTheDocument();
+
+    const list = within(prelimSection).getByRole("list", { name: "Câu 31" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText("Bố cục mạch lạc")).toHaveAttribute("data-exam-content");
+    expect(within(items[0]!).getByText("3 / 4")).toBeInTheDocument();
+    expect(within(items[0]!).getByText("Trình bày đầy đủ ba phần")).toHaveAttribute("data-exam-content");
+    expect(within(items[1]!).getByText("Lập luận")).toHaveAttribute("data-exam-content");
+    expect(within(items[1]!).getByText("4 / 6")).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Dẫn chứng sát đề bài")).toHaveAttribute("data-exam-content");
+
+    setWidth(508);
+    expect(within(prelimSection).queryByRole("list", { name: "Câu 31" })).not.toBeInTheDocument();
+    expect(within(prelimSection).getByRole("table", { name: "Câu 31" })).toBeInTheDocument();
+  });
+
+  it("FIX-QA-WS Lỗi 2: nút xem lại và ghi chú đúng theo có/không điểm sơ bộ và regrading (vi và en)", async () => {
+    const withPrelimView = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111192"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+        loadResult={async () =>
+          makeBaseResult({
+            attemptId: "11111111-1111-4111-8111-111111111192",
+            preliminary: {
+              items: [{ itemId: "p-1", number: 1, points: 7, max: 10, summary: "Tốt" }],
+            },
+          })
+        }
+      />,
+    );
+    expect(await screen.findByRole("link", { name: "Xem lại bài" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Câu tự luận đang chờ giáo viên chấm; bạn xem được điểm sơ bộ AI, điểm chính thức có sau khi chấm xong.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Xem lại câu đã chấm tự động" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Câu tự luận xem lại được sau khi chấm xong.")).not.toBeInTheDocument();
+    withPrelimView.unmount();
+
+    const withoutPrelimEnView = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111193"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+        loadResult={async () =>
+          makeBaseResult({
+            attemptId: "11111111-1111-4111-8111-111111111193",
+            preliminary: undefined,
+          })
+        }
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    expect(await screen.findByRole("link", { name: "Review auto-graded questions" })).toBeInTheDocument();
+    expect(screen.getByText("Essay questions can be reviewed once grading completes.")).toBeInTheDocument();
+    withoutPrelimEnView.unmount();
+
+    const regradingView = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111194"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+        loadResult={async () =>
+          makeBaseResult({
+            attemptId: "11111111-1111-4111-8111-111111111194",
+            regrading: true,
+            rawScore: 45,
+            displayScore: 45,
+            preliminary: {
+              items: [{ itemId: "ignored-1", number: 1, points: 7, max: 10, summary: "Bỏ qua" }],
+            },
+          })
+        }
+      />,
+    );
+    expect(await screen.findByRole("link", { name: "Xem lại câu đã chấm tự động" })).toBeInTheDocument();
+    expect(screen.getByText("Câu tự luận xem lại được sau khi chấm xong.")).toBeInTheDocument();
+    regradingView.unmount();
   });
 });

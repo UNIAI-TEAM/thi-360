@@ -1601,6 +1601,7 @@
   "result": {
     "actions": {
       "myExams": "Bài thi của tôi",
+      "pendingPreliminaryNote": "Câu tự luận đang chờ giáo viên chấm; bạn xem được điểm sơ bộ AI, điểm chính thức có sau khi chấm xong.",
       "pendingReviewNote": "Câu tự luận xem lại được sau khi chấm xong.",
       "reviewAutoGraded": "Xem lại câu đã chấm tự động",
       "reviewFull": "Xem lại bài",
@@ -1909,6 +1910,7 @@
     },
     "pageTitle": "Xem lại bài làm",
     "pendingBanner": "Lượt thi còn câu tự luận đang chờ chấm. Bạn chỉ xem lại được các câu đã chấm tự động cho tới khi chấm xong.",
+    "pendingPreliminaryBanner": "Lượt thi còn câu tự luận đang chờ giáo viên chấm. Câu đã có điểm sơ bộ AI được hiển thị kèm nhận xét; điểm chính thức có sau khi chấm xong.",
     "questionLabel": "Câu {no}",
     "questionRangeLabel": "Câu {from}–{to}",
     "skippedPart": {

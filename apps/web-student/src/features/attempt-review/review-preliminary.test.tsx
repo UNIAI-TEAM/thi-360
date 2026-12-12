@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
+import { installContainerWidth } from "@/test/container-width";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type { AttemptReviewResponse } from "./api";
@@ -119,6 +120,10 @@ function makePreliminaryReview(): AttemptReviewResponse {
 }
 
 describe("AttemptReviewView · điểm sơ bộ tự luận (AC-3, ĐT 19)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
   it("hiện câu tự luận chờ chấm độc lập và câu con trong chùm với điểm sơ bộ, lý do tiêu chí, không hướng dẫn chấm/bài mẫu", async () => {
     renderWithProviders(
       <AttemptReviewView
@@ -209,5 +214,107 @@ describe("AttemptReviewView · điểm sơ bộ tự luận (AC-3, ĐT 19)", () 
     expect(screen.getByText("8/10 pts")).toBeInTheDocument();
     expect(screen.getByText("AI preliminary")).toBeInTheDocument();
     expect(screen.getByText("8 / 10")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This attempt still has essay questions awaiting teacher grading. Essays with AI preliminary scores are shown with feedback; official scores will appear once grading completes.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Only auto-graded questions are shown/)).not.toBeInTheDocument();
+  });
+
+  it("FIX-QA-WS Lỗi 1: màn xem lại ở khung hẹp 390px hiển thị danh sách tiêu chí xếp chồng không dùng table", async () => {
+    installContainerWidth(282);
+    renderWithProviders(
+      <AttemptReviewView
+        attemptId={ATTEMPT_UUID}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => makePreliminaryReview()}
+        loadResult={async () => ({ examName: "Đề Văn SPT", state: "PENDING_REVIEW" })}
+      />,
+    );
+
+    const standaloneEl = (await screen.findByText("Câu tự luận độc lập chờ chấm")).closest("article")!;
+    expect(within(standaloneEl).queryByRole("table")).not.toBeInTheDocument();
+    const standaloneList = within(standaloneEl).getByRole("list", { name: "Điểm từng tiêu chí" });
+    const standaloneItems = within(standaloneList).getAllByRole("listitem");
+    expect(standaloneItems).toHaveLength(2);
+    expect(within(standaloneItems[0]!).getByText("Bố cục")).toHaveAttribute("data-exam-content");
+    expect(within(standaloneItems[0]!).getByText("3 / 4")).toBeInTheDocument();
+    expect(within(standaloneItems[0]!).getByText("Lý do độc lập c1")).toHaveAttribute("data-exam-content");
+
+    const setContainer = screen.getByText("Ngữ liệu chung câu chùm đọc hiểu.").closest("article")!;
+    expect(within(setContainer).queryByRole("table")).not.toBeInTheDocument();
+    const childList = within(setContainer).getByRole("list", { name: "Câu 2" });
+    expect(within(childList).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(childList).getByText("Lý do câu con c1")).toBeInTheDocument();
+  });
+
+  it("FIX-QA-WS Lỗi 2: banner chờ chấm đổi theo có/không điểm sơ bộ (vi và en)", async () => {
+    const prelimViView = renderWithProviders(
+      <AttemptReviewView
+        attemptId={ATTEMPT_UUID}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => makePreliminaryReview()}
+        loadResult={async () => ({ examName: "Đề Văn SPT", state: "PENDING_REVIEW" })}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        "Lượt thi còn câu tự luận đang chờ giáo viên chấm. Câu đã có điểm sơ bộ AI được hiển thị kèm nhận xét; điểm chính thức có sau khi chấm xong.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chỉ xem lại được các câu đã chấm tự động/)).not.toBeInTheDocument();
+    prelimViView.unmount();
+
+    const noPrelimEnView = renderWithProviders(
+      <AttemptReviewView
+        attemptId="33333333-3333-4333-8333-333333333321"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => ({
+          attemptId: "33333333-3333-4333-8333-333333333321",
+          state: "PENDING_REVIEW",
+          selectedPartCode: "P1",
+          parts: [{ partId: "p1", partCode: "P1", partName: "Part 1", ord: 1, state: "CLOSED" }],
+          items: [
+            {
+              itemId: "mc-1",
+              partId: "p1",
+              partCode: "P1",
+              ord: 1,
+              displayNo: 1,
+              questionType: "SINGLE_CHOICE",
+              content: "<p>Auto-graded MCQ</p>",
+              pointsMax: 2,
+              earnedPoints: 2,
+              outcome: "CORRECT",
+              body: { options: [{ id: "o1", content: "<p>A</p>" }] },
+              studentAnswer: { type: "SINGLE_CHOICE", optionId: "o1" },
+              expectedAnswer: { expectedOptionIds: ["o1"] },
+            },
+            {
+              itemId: "essay-no-prelim",
+              partId: "p1",
+              partCode: "P1",
+              ord: 2,
+              displayNo: 2,
+              questionType: "ESSAY",
+              content: "<p>Pending essay without preliminary</p>",
+              pointsMax: 10,
+              outcome: "PENDING_REVIEW",
+              body: {},
+              studentAnswer: { type: "ESSAY", html: "<p>Answer</p>", wordCount: 1 },
+            },
+          ],
+        })}
+        loadResult={async () => ({ examName: "Exam without preliminary", state: "PENDING_REVIEW" })}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    expect(
+      await screen.findByText(
+        "This attempt still has essay questions pending manual grading. Only auto-graded questions are shown until grading completes.",
+      ),
+    ).toBeInTheDocument();
+    noPrelimEnView.unmount();
   });
 });
