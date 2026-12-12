@@ -49,6 +49,7 @@ import vn.unicom.thi360.attempt.application.AttemptSegmentResultBuilder;
 import vn.unicom.thi360.attempt.application.AttemptStateService;
 import vn.unicom.thi360.attempt.application.OverdueAttemptCloser;
 import vn.unicom.thi360.attempt.application.PreviewGradingService;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.domain.AbortReason;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -629,7 +630,9 @@ class ScoringPresentationTest {
                 messages,
                 txManager,
                 new AttemptSegmentResultBuilder(),
-                mock(EssayAiDraftRepository.class));
+                mock(EssayAiDraftRepository.class),
+                mock(AttemptAppealStatusQuery.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
 
         UUID tsaGradingId = UUID.randomUUID();
         Attempt tsaGrading = newAttempt(tsaGradingId, userId, examId, "TSA");

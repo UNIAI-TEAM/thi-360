@@ -1,5 +1,6 @@
 package vn.unicom.thi360.attempt.application.regrade;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -179,8 +180,9 @@ public class AttemptAppealStatusQuery {
             BigDecimal before = parseDecimal(node.get("before"));
             BigDecimal after = parseDecimal(node.get("after"));
             return new ScoreChange(before, after);
-        } catch (Exception ignored) {
-            return null;
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException(
+                    "Invalid ESSAY_REGRADED notification payload for regrade case " + caseId, ex);
         }
     }
 
@@ -192,11 +194,7 @@ public class AttemptAppealStatusQuery {
             return node.decimalValue();
         }
         if (node.isTextual() && !node.asText().isBlank()) {
-            try {
-                return new BigDecimal(node.asText().trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
+            return new BigDecimal(node.asText().trim());
         }
         return null;
     }

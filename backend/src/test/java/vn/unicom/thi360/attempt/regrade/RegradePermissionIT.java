@@ -3,10 +3,17 @@ package vn.unicom.thi360.attempt.regrade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import vn.unicom.thi360.attempt.api.AssignGradingItemsRequest;
+import vn.unicom.thi360.attempt.api.CreateRegradeRequest;
+import vn.unicom.thi360.attempt.api.RegradeDecisionRequest.Decision;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 class RegradePermissionIT extends AbstractRegradeIT {
@@ -75,5 +82,60 @@ class RegradePermissionIT extends AbstractRegradeIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Cũ\"}"))
                 .andReturn().getResponse().getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void staffRegradeRequestAppliesGradingAccessPolicyAndPlatformAdminBypassesGate() throws Exception {
+        UUID student = createStudent("perm-r9-s");
+        UUID graderA = createEligibleGrader("perm-r9-a", "Giám khảo A", "perm-r9-a@thi360.test");
+        UUID graderB = createEligibleGrader("perm-r9-b", "Giám khảo B", "perm-r9-b@thi360.test");
+        UUID manager = createManageAccount("perm-r9-m", "Quản lý M", "perm-r9-m@thi360.test");
+        UUID platformAdmin = createManageAccount("perm-r9-pa", "Admin Nền Tảng", "perm-r9-pa@thi360.test");
+
+        EssaySubmission sub = submitBcaEssay(student, "<p>Bài làm kiểm tra phạm vi phân công khi xin chấm lại</p>");
+
+        MvcResult assignRes = mockMvc.perform(put("/api/v1/admin/grading/assignments")
+                        .with(asUser(manager, "manager", Permissions.GRADING_MANAGE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new AssignGradingItemsRequest(List.of(sub.essayItemId()), graderB, null))))
+                .andReturn();
+        assertThat(assignRes.getResponse().getStatus()).isEqualTo(200);
+        claimAndFinalize(graderB, sub.essayItemId(), "7", "Giám khảo B chấm xong");
+
+        // Grader A (only GRADING.MODIFY) does not own item assigned to B -> Hidden -> 404
+        MvcResult hiddenRes = requestStaffRegrade(
+                graderA, sub.attemptId(), List.of(sub.essayItemId()), "Giám khảo A không được xem câu của B");
+        assertThat(hiddenRes.getResponse().getStatus()).isEqualTo(404);
+        assertThat(json(hiddenRes).path("code").asText()).isEqualTo("GRADING_ITEM_NOT_FOUND");
+        assertThat(regradeCaseRepository.findOpenByAttemptId(sub.attemptId())).isEmpty();
+
+        // Platform admin bypasses assignment scope gate -> 200
+        MvcResult adminReq = mockMvc.perform(post("/api/v1/admin/grading/regrade-requests")
+                        .with(asPlatformAdminUser(platformAdmin, "superadmin"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRegradeRequest(
+                                sub.attemptId(),
+                                List.of(sub.essayItemId()),
+                                "Admin nền tảng vượt cổng phạm vi gửi chấm lại"))))
+                .andReturn();
+        assertThat(adminReq.getResponse().getStatus()).isEqualTo(200);
+        JsonNode adminCase = json(adminReq);
+        assertThat(adminCase.path("state").asText()).isEqualTo("PENDING");
+
+        // Reject admin case so assigned grader B can submit for their own item
+        assertThat(decideStaffRegrade(
+                        asUser(manager, "manager", Permissions.GRADING_MANAGE),
+                        UUID.fromString(adminCase.path("id").asText()),
+                        Decision.REJECT,
+                        null,
+                        "Đóng để kiểm tra người được giao",
+                        adminCase.path("version").asLong())
+                .getResponse().getStatus()).isEqualTo(200);
+
+        MvcResult ownerReq = requestStaffRegrade(
+                graderB, sub.attemptId(), List.of(sub.essayItemId()), "Giám khảo B xin chấm lại câu của mình");
+        assertThat(ownerReq.getResponse().getStatus()).isEqualTo(200);
+        assertThat(json(ownerReq).path("state").asText()).isEqualTo("PENDING");
     }
 }

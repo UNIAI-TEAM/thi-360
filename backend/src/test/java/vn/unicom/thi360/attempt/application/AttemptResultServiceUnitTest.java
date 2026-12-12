@@ -12,7 +12,9 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +37,7 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewGradingDetail;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewItemView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewMatchingPairResult;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementResult;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
@@ -147,7 +150,9 @@ class AttemptResultServiceUnitTest {
                 messages,
                 txManager,
                 new AttemptSegmentResultBuilder(),
-                mock(EssayAiDraftRepository.class));
+                mock(EssayAiDraftRepository.class),
+                mock(AttemptAppealStatusQuery.class),
+                Clock.fixed(Instant.parse("2026-12-01T08:00:00Z"), ZoneOffset.UTC));
 
         solutionAssetService = new AttemptSolutionAssetService(
                 accessGate,

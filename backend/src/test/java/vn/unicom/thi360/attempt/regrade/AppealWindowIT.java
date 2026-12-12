@@ -190,6 +190,16 @@ class AppealWindowIT extends AbstractRegradeIT {
                 "idem-w87-day9");
         assertThat(day9Res.getResponse().getStatus()).isEqualTo(422);
         assertThat(json(day9Res).path("code").asText()).isEqualTo("APPEAL_WINDOW_CLOSED");
+
+        // Day 8 (exact boundary: day 1 + 7 days) -> MUST be accepted, proving DB anchor is still day 1
+        mutableClock.setAt(day(8));
+        MvcResult day8Res = submitAppeal(
+                student2,
+                sub2.attemptId(),
+                List.of(sub2.essayItemId()),
+                "Em gửi phúc khảo đúng ngày 8 vẫn trong hạn 7 ngày từ ngày 1",
+                "idem-w87-day8");
+        assertThat(day8Res.getResponse().getStatus()).isEqualTo(200);
     }
 
     private static Instant day(int dayNumber) {

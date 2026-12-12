@@ -22,7 +22,6 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
@@ -154,45 +153,6 @@ public class AttemptResultService {
             MessageSource messageSource,
             PlatformTransactionManager transactionManager,
             AttemptSegmentResultBuilder segmentResultBuilder,
-            EssayAiDraftRepository essayAiDraftRepository) {
-        this(
-                accessGate,
-                attemptGuard,
-                attempts,
-                attemptPartRepository,
-                attemptItemRepository,
-                attemptEventRepository,
-                questionSourcePort,
-                questionAttachmentPort,
-                questionLevelLookup,
-                publishedExamPort,
-                catalogLookup,
-                sanitizer,
-                messageSource,
-                transactionManager,
-                segmentResultBuilder,
-                essayAiDraftRepository,
-                null,
-                Clock.systemUTC());
-    }
-
-    @Autowired
-    public AttemptResultService(
-            AttemptAccessGate accessGate,
-            AttemptGuard attemptGuard,
-            AttemptRepository attempts,
-            AttemptPartRepository attemptPartRepository,
-            AttemptItemRepository attemptItemRepository,
-            AttemptEventRepository attemptEventRepository,
-            QuestionSourcePort questionSourcePort,
-            QuestionAttachmentPort questionAttachmentPort,
-            QuestionLevelLookup questionLevelLookup,
-            PublishedExamPort publishedExamPort,
-            CatalogLookup catalogLookup,
-            AttemptQuestionSanitizer sanitizer,
-            MessageSource messageSource,
-            PlatformTransactionManager transactionManager,
-            AttemptSegmentResultBuilder segmentResultBuilder,
             EssayAiDraftRepository essayAiDraftRepository,
             AttemptAppealStatusQuery appealStatusQuery,
             Clock clock) {
@@ -213,7 +173,7 @@ public class AttemptResultService {
         this.readOnlyTx.setReadOnly(true);
         this.segmentResultBuilder = Objects.requireNonNull(segmentResultBuilder);
         this.essayAiDraftRepository = Objects.requireNonNull(essayAiDraftRepository);
-        this.appealStatusQuery = appealStatusQuery;
+        this.appealStatusQuery = Objects.requireNonNull(appealStatusQuery);
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -386,9 +346,7 @@ public class AttemptResultService {
             preliminaryView = PreliminaryScore.of(pendingDrafts, snapshots, baseScoreInput).orElse(null);
         }
 
-        AppealStatusView appealView = appealStatusQuery != null
-                ? appealStatusQuery.forResult(attempt, items, clock.instant())
-                : null;
+        AppealStatusView appealView = appealStatusQuery.forResult(attempt, items, clock.instant());
 
         return new AttemptResultResponse(
                 attempt.getId(),

@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -33,9 +32,9 @@ import vn.unicom.thi360.attempt.api.RegradeDecisionRequest;
 import vn.unicom.thi360.attempt.api.RegradeDecisionRequest.Decision;
 import vn.unicom.thi360.attempt.api.SubmitAppealRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
+import vn.unicom.thi360.attempt.application.EssayGradingService;
 import vn.unicom.thi360.attempt.application.grading.GradingPolicySupport;
 import vn.unicom.thi360.attempt.application.grading.GradingSettingsService;
-import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptState;
@@ -154,15 +153,27 @@ public class RegradeCaseService {
         Attempt attempt = attemptRepository.findByIdForUpdate(request.attemptId())
                 .orElseThrow(() -> new NotFoundException("ATTEMPT_NOT_FOUND", null));
 
+        List<AttemptItem> lockedItems = attemptItemRepository.findByAttemptIdAndIdInOrderByIdAscForUpdate(
+                attempt.getId(), sortedItemIds);
+        List<UUID> lockedIds = lockedItems.stream().map(AttemptItem::getId).toList();
+        Map<UUID, EssayAssignment> assignmentsByItemId = new HashMap<>();
+        if (!lockedIds.isEmpty()) {
+            for (EssayAssignment assignment : essayAssignmentRepository.findAllByItemIdIn(lockedIds)) {
+                assignmentsByItemId.put(assignment.getItemId(), assignment);
+            }
+        }
+        for (AttemptItem item : lockedItems) {
+            if (!GradingPolicySupport.accessOf(actor, assignmentsByItemId.get(item.getId())).canRead()) {
+                throw new NotFoundException("GRADING_ITEM_NOT_FOUND", null);
+            }
+        }
+
         if (regradeCaseRepository.findOpenByAttemptId(attempt.getId()).isPresent()) {
             throw new ConflictException("REGRADE_ALREADY_OPEN", null);
         }
         if (attempt.getState() != AttemptState.SCORED || attempt.isRegrading()) {
             throw new ConflictException("REGRADE_NOT_ALLOWED", null);
         }
-
-        List<AttemptItem> lockedItems = attemptItemRepository.findByAttemptIdAndIdInOrderByIdAscForUpdate(
-                attempt.getId(), sortedItemIds);
         if (lockedItems.size() != sortedItemIds.size()) {
             throw new BusinessRuleException("REGRADE_ITEM_INVALID", null);
         }
@@ -564,7 +575,7 @@ public class RegradeCaseService {
                 essayAssignmentRepository.saveAndFlush(created);
             }
 
-            item.reopenManualEssay(detailKeepingWordCount(item));
+            item.reopenManualEssay(EssayGradingService.detailKeepingWordCount(item));
             attemptItemRepository.saveAndFlush(item);
 
             if (item.getDisplayNo() != null) {
@@ -832,21 +843,6 @@ public class RegradeCaseService {
         } catch (IllegalArgumentException ex) {
             throw new BusinessRuleException("INVALID_REGRADE_STATE", null);
         }
-    }
-
-    private static Map<String, Object> detailKeepingWordCount(AttemptItem item) {
-        Integer wordCount = null;
-        if (item.getGradingDetail() != null && item.getGradingDetail().get("wordCount") instanceof Number n) {
-            wordCount = n.intValue();
-        } else if (item.getAnswer() instanceof AnswerValue.Essay essay) {
-            if (essay.wordCount() != null) {
-                wordCount = essay.wordCount();
-            } else if (essay.html() != null) {
-                String plain = Jsoup.parse(essay.html()).text().trim();
-                wordCount = plain.isEmpty() ? 0 : plain.split("\\s+").length;
-            }
-        }
-        return wordCount == null ? Map.of() : Map.of("wordCount", wordCount);
     }
 
     public static String shortAttemptCode(UUID attemptId) {

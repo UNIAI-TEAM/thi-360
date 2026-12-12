@@ -121,7 +121,7 @@ class StaffRegradeIT extends AbstractRegradeIT {
         // Second round: 8 -> 6 -> second notification "8 -> 6", first keeps "7 -> 8"
         mutableClock.advance(Duration.ofHours(2));
         MvcResult req2Res = requestStaffRegrade(
-                graderA, sub.attemptId(), List.of(sub.essayItemId()), "Kiểm tra lại lần hai theo phản hồi");
+                graderB, sub.attemptId(), List.of(sub.essayItemId()), "Kiểm tra lại lần hai theo phản hồi");
         assertThat(req2Res.getResponse().getStatus()).isEqualTo(200);
         JsonNode req2 = json(req2Res);
         UUID case2Id = UUID.fromString(req2.path("id").asText());

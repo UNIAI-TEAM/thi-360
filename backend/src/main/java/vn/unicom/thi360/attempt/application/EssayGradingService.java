@@ -103,7 +103,7 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 
 /**
  * Anonymous manual essay grading queue, claim/takeover (30-minute idle threshold), draft saving,
- * finalization, and reopen workflows (LT §9.2, F17, BS §11, AC-1..AC-11, AC-22).
+ * and finalization workflows (LT §9.2, F17, BS §11, AC-1..AC-11, AC-22).
  */
 @Service
 public class EssayGradingService {
@@ -1005,6 +1005,11 @@ public class EssayGradingService {
             detail.put("criteria", criteriaMaps);
         }
         return detail;
+    }
+
+    public static Map<String, Object> detailKeepingWordCount(AttemptItem item) {
+        Integer wordCount = extractWordCount(item);
+        return wordCount == null ? Map.of() : Map.of("wordCount", wordCount);
     }
 
     private static Integer extractWordCount(AttemptItem item) {

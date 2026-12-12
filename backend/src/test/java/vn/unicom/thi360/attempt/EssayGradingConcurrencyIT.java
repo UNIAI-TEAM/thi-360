@@ -148,7 +148,7 @@ class EssayGradingConcurrencyIT extends AbstractAttemptDsIT {
     }
 
     @Test
-    void duplicateFinalizeAndReopenRaceSerializedCleanly() throws Exception {
+    void duplicateFinalizeSerializedCleanly() throws Exception {
         UUID student = createStudent("conc-dup-student");
         UUID grader = createGrader("conc-dup-grader", "Giám khảo Trùng");
 

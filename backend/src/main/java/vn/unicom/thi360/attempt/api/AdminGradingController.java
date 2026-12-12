@@ -25,7 +25,7 @@ import vn.unicom.thi360.shared.security.RequirePermission;
 
 /**
  * Admin endpoints for anonymous manual essay grading queue, claim/takeover, draft saves,
- * finalization, and reopening (LT §9.2, F17, BS §11).
+ * and finalization (LT §9.2, F17, BS §11).
  */
 @Tag(name = "Admin Grading", description = "Hàng chờ chấm tự luận ẩn danh cho người chấm")
 @RestController
