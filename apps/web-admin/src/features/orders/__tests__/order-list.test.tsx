@@ -480,4 +480,102 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
     });
     expect(readRememberedListHref("/orders")).toBe("/orders?q=an.nguyen");
   });
+
+  it("ô lọc sản phẩm là Combobox có tìm kiếm, gửi productId, hiện nhãn nhiều dòng và không hiện UUID (T12 AC-2)", async () => {
+    const user = userEvent.setup();
+    const seenQueries: Array<Record<string, unknown>> = [];
+    const examAId = "019a0000-0000-7000-8000-000000000211";
+    const bundleBId = "019a0000-0000-7000-8000-000000000222";
+
+    fakeApi.get("/api/v1/admin/exams", () =>
+      ok({
+        items: [{ id: examAId, code: "HSA-TOAN-01", name: "Đề HSA Toán 01" }],
+      }),
+    );
+    fakeApi.get("/api/v1/admin/bundles", () =>
+      ok({
+        items: [{ id: bundleBId, code: "BO-HSA-01", name: "Bộ đề HSA tổng hợp" }],
+      }),
+    );
+    fakeApi.get("/api/v1/admin/orders", (call) => {
+      const params = call.options?.params as { query?: Record<string, unknown> } | undefined;
+      seenQueries.push(params?.query ?? {});
+      return ok(
+        makeOrderListResponse([
+          makeOrderSummary({
+            orderId: "ord-multi-1",
+            code: "DH-MULTI-001",
+            productName: "Đề HSA Toán 01 +1",
+            productCode: "HSA-TOAN-01",
+            lineCount: 2,
+          }),
+        ]),
+      );
+    });
+
+    const { container } = renderOrdersUi(<OrderListView />);
+    await screen.findByText("DH-MULTI-001");
+    expect(screen.getByText("Đề HSA Toán 01 +1")).toBeInTheDocument();
+    expect(screen.getByText("2 sản phẩm")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Bộ lọc/ }));
+    const productTrigger = screen.getByRole("combobox", { name: "Sản phẩm" });
+    await user.click(productTrigger);
+
+    // Combobox renders an inner search input inside the popover
+    const filterInput = await screen.findByPlaceholderText("Tìm theo tên hoặc mã sản phẩm...");
+    await user.type(filterInput, "BO-HSA");
+    const bundleOption = await screen.findByRole("option", { name: /Bộ đề HSA tổng hợp/ });
+    expect(bundleOption.textContent).not.toContain(bundleBId);
+    await user.click(bundleOption);
+
+    await waitFor(() => {
+      expect(seenQueries.some((q) => q.productId === bundleBId)).toBe(true);
+    });
+    expect(container.textContent).not.toContain(bundleBId);
+  });
+
+  it("chỉ cắt hậu tố ' +N' trong ô lọc sản phẩm khi đơn có nhiều dòng, giữ nguyên tên đề 1 dòng kết thúc bằng ' +2' (T12 R1-9)", async () => {
+    const user = userEvent.setup();
+    const singleExamId = "019a0000-0000-7000-8000-000000000231";
+    const multiExamId = "019a0000-0000-7000-8000-000000000232";
+
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/bundles", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/orders", () =>
+      ok(
+        makeOrderListResponse([
+          makeOrderSummary({
+            orderId: "ord-plus2-1",
+            code: "DH-PLUS2-001",
+            examId: singleExamId,
+            productCode: "MATH-PLUS-2",
+            productName: "Đề Toán nâng cao +2",
+            lineCount: 1,
+          }),
+          makeOrderSummary({
+            orderId: "ord-multi-2",
+            code: "DH-MULTI-002",
+            examId: multiExamId,
+            productCode: "HSA-TOAN-01",
+            productName: "Đề HSA Toán 01 +1",
+            lineCount: 2,
+          }),
+        ]),
+      ),
+    );
+
+    renderOrdersUi(<OrderListView />);
+    await screen.findByText("DH-PLUS2-001");
+
+    await user.click(screen.getByRole("button", { name: /^Bộ lọc/ }));
+    await user.click(screen.getByRole("combobox", { name: "Sản phẩm" }));
+
+    expect(
+      await screen.findByRole("option", { name: "Đề Toán nâng cao +2 (MATH-PLUS-2)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Đề HSA Toán 01 (HSA-TOAN-01)" }),
+    ).toBeInTheDocument();
+  });
 });

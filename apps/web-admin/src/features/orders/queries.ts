@@ -3,10 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 
 import {
+  cancelLineReturn,
+  createOrderLineReturn,
   createOrderPaymentRefund,
   getAdminOrderAttentionSummary,
   getAdminOrderDetail,
   getLatestReconciliationReport,
+  getOrderLineReturnQuote,
+  listAdminBundlesForFilter,
   listAdminExamsForFilter,
   listAdminOrders,
   listExamBuyers,
@@ -15,13 +19,16 @@ import {
   queryRefund,
   recoverOrderFulfillment,
   resolveOrderReview,
+  restoreLineReturnAttempts,
   reviewLateSuccessPayment,
 } from "./api";
 import { orderKeys } from "./keys";
 import type {
+  CreateLineReturnRequest,
   CreateRefundRequest,
   ExamBuyersQueryParams,
   LateSuccessReviewRequest,
+  LineReturnActionRequest,
   MarkRefundFailedRequest,
   OrdersListQueryParams,
   RecoverOrderRequest,
@@ -84,6 +91,80 @@ export function useAdminExamsForFilterQuery(canViewExams: boolean) {
     enabled: canViewExams,
     retry: false,
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useAdminBundlesForFilterQuery(canViewExams: boolean) {
+  return useQuery({
+    queryKey: orderKeys.bundleFilterAdmin(),
+    queryFn: ({ signal }) => listAdminBundlesForFilter(signal),
+    enabled: canViewExams,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useLineReturnQuoteQuery(
+  code: string,
+  lineId: string,
+  units: number | undefined,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: orderKeys.lineReturnQuote(code, lineId, units),
+    queryFn: ({ signal }) => getOrderLineReturnQuote(code, lineId, units, signal),
+    enabled: Boolean(code) && Boolean(lineId) && enabled,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+export function useCreateLineReturnMutation(orderCode: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      lineId,
+      body,
+      idempotencyKey,
+    }: {
+      lineId: string;
+      body: CreateLineReturnRequest;
+      idempotencyKey: string;
+    }) => createOrderLineReturn(orderCode, lineId, body, idempotencyKey),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderCode) });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.buyersAll() });
+    },
+  });
+}
+
+export function useCancelLineReturnMutation(orderCode: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ returnId, body }: { returnId: string; body: LineReturnActionRequest }) =>
+      cancelLineReturn(returnId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderCode) });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.buyersAll() });
+    },
+  });
+}
+
+export function useRestoreLineReturnAttemptsMutation(orderCode: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ returnId, body }: { returnId: string; body: LineReturnActionRequest }) =>
+      restoreLineReturnAttempts(returnId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderCode) });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.buyersAll() });
+    },
   });
 }
 

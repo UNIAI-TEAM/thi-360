@@ -54,6 +54,27 @@ describe("order audit action labels (AC-23)", () => {
     );
   });
 
+  it("đủ nhãn vi/en cho 2 action trả lại đơn vị trong orders.auditActions (T12 R2-4)", () => {
+    const viOrderActions = vi.orders.auditActions as Record<string, string>;
+    const enOrderActions = en.orders.auditActions as Record<string, string>;
+
+    for (const action of ["LINE_RETURN_CREATED", "LINE_RETURN_CANCELLED"] as const) {
+      expect(KNOWN_ORDER_AUDIT_ACTIONS[action]).toBe(true);
+      expect(viOrderActions[action], `vi.orders.auditActions.${action}`).toBeTruthy();
+      expect(enOrderActions[action], `en.orders.auditActions.${action}`).toBeTruthy();
+      expect(
+        VIETNAMESE_DIACRITIC_RE.test(enOrderActions[action]!),
+        `en.orders.auditActions.${action} has Vietnamese diacritics`,
+      ).toBe(false);
+      expect(resolveOrderAuditActionLabel(action, (k) => viOrderActions[k] ?? k)).toBe(
+        viOrderActions[action],
+      );
+      expect(resolveOrderAuditActionLabel(action, (k) => enOrderActions[k] ?? k)).toBe(
+        enOrderActions[action],
+      );
+    }
+  });
+
   it("dịch các mã lý do lịch sử đơn hàng và bỏ tiền tố raw (D-6)", () => {
     const tViReasons = createTranslator({
       locale: "vi",

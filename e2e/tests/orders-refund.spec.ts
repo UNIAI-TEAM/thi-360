@@ -39,30 +39,60 @@ async function loginAsCredentials(context: BrowserContext, identifier: string, p
   await context.addCookies([{ name: "thi360_locale", value: locale, url: ADMIN_URL }]);
 }
 
-async function createPaidOrderViaCheckout(browser: Browser, cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"], exam: PublishedExam): Promise<string> {
+async function createPaidCartOrder(
+  browser: Browser,
+  cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"],
+  lines: Array<{ code: string; quantity: number }>,
+): Promise<string> {
   const ctx = await browser.newContext();
   try {
     await ctx.addCookies(cookies);
+    const xsrf = cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
+    expect(xsrf, "Missing thi360_xsrf cookie for learner").toBeTruthy();
+    const meRes = await ctx.request.get(`${WEB_URL}/api/v1/me`);
+    expect(meRes.status(), `GET /api/v1/me: ${await meRes.text()}`).toBe(200);
+    const me = (await meRes.json()) as { id: string };
+
+    const quoteRes = await ctx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
+      headers: { origin: WEB_URL, "x-xsrf-token": xsrf },
+      data: { lines },
+    });
+    expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
+    const quote = (await quoteRes.json()) as {
+      quoteFingerprint: string;
+      totals: { amountDueVnd: number };
+    };
+
+    const createRes = await ctx.request.post(`${WEB_URL}/api/v1/me/orders`, {
+      headers: { origin: WEB_URL, "x-xsrf-token": xsrf, "Idempotency-Key": crypto.randomUUID() },
+      data: {
+        lines,
+        quoteFingerprint: quote.quoteFingerprint,
+        expectedAmountDue: quote.totals.amountDueVnd,
+        expectedAccountId: me.id,
+      },
+    });
+    expect(createRes.status(), `POST /api/v1/me/orders: ${await createRes.text()}`).toBe(201);
+    const created = (await createRes.json()) as { order: { code: string }; paymentUrl: string };
+
     const page = await ctx.newPage();
-    await page.goto(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}`);
-    await page.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
+    await page.goto(created.paymentUrl);
     await page.waitForURL(/\/mock-vnpay/);
     await page.locator('a[data-mock-action="success"]').click();
     await page.waitForURL(/\/checkout\/result/);
     await expect(page.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
-
-    const urlOrder = new URL(page.url()).searchParams.get("order");
-    if (urlOrder) return urlOrder;
-
-    const orderLink = page.locator('main a[href^="/account/orders/"]').first();
-    await expect(orderLink).toBeVisible();
-    const href = await orderLink.getAttribute("href");
-    const match = href ? /\/account\/orders\/([^/?#]+)/.exec(href) : null;
-    expect(match?.[1], `Could not extract order code from href=${href}`).toBeTruthy();
-    return decodeURIComponent(match![1]!);
+    return created.order.code;
   } finally {
     await ctx.close();
   }
+}
+
+async function createPaidOrderViaCheckout(
+  browser: Browser,
+  cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"],
+  exam: PublishedExam,
+): Promise<string> {
+  return createPaidCartOrder(browser, cookies, [{ code: exam.productCode, quantity: 1 }]);
 }
 
 async function createCustomAdmin(permissionCodes: string[]) {
@@ -322,6 +352,98 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
       expect(refundRequests[0]!.postDataJSON().decisionId).toBeTruthy();
 
       await expect(page.getByText("Đã hoàn toàn bộ").first()).toBeVisible();
+    } finally {
+      await adminCtx.close();
+    }
+  });
+
+  test("AC-7 (giỏ): trả 1 đơn vị trên đơn 2 dòng", async ({ browser }) => {
+    test.skip(!moneyE2eStack, moneyE2eSkipReason);
+    const set = publishedExamSet();
+    const paidExams = allExams().filter(
+      (item) =>
+        item.code !== set.discontinuedExam &&
+        item.code !== set.voucherExam &&
+        item.listing.priceVnd > 0,
+    );
+    expect(paidExams.length, "Need at least 2 paid published exams for 2-line order").toBeGreaterThanOrEqual(2);
+    const exam1 = paidExams[0]!;
+    const exam2 = paidExams[1]!;
+
+    const { cookies } = await createVerifiedAccount("t12.cartret");
+    const orderCode = await createPaidCartOrder(browser, cookies, [
+      { code: exam1.productCode, quantity: 2 },
+      { code: exam2.productCode, quantity: 1 },
+    ]);
+
+    const adminCtx = await browser.newContext();
+    try {
+      await loginAdmin(adminCtx, "vi");
+      const page = await adminCtx.newPage();
+
+      const returnRequests: Request[] = [];
+      page.on("request", (req) => {
+        if (req.method() === "POST" && /\/api\/v1\/admin\/orders\/.+\/lines\/.+\/returns$/.test(req.url())) {
+          returnRequests.push(req);
+        }
+      });
+
+      await page.goto(`${ADMIN_URL}/orders/${encodeURIComponent(orderCode)}`);
+      await expect(page.getByRole("heading", { name: new RegExp(orderCode) })).toBeVisible();
+
+      const linesTable = page.getByRole("table", { name: "Bảng dòng sản phẩm trong đơn" });
+      await expect(linesTable).toBeVisible();
+      await expect(linesTable.getByText(exam1.productCode)).toBeVisible();
+      await expect(linesTable.getByText(exam2.productCode)).toBeVisible();
+
+      await linesTable.getByRole("button", { name: /Trả lại đơn vị/ }).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText("Có thể trả tối đa 2 đơn vị")).toBeVisible();
+
+      await dialog.getByLabel(/Lý do trả lại/).fill("T12 E2E trả 1 đơn vị dòng 1");
+      await dialog.getByRole("button", { name: "Xác nhận trả lại đơn vị" }).click();
+
+      await expect(dialog).toHaveCount(0);
+      expect(returnRequests).toHaveLength(1);
+      expect(returnRequests[0]!.headers()["idempotency-key"]).toBeTruthy();
+
+      await expect(linesTable.getByText("Đã trả 1/2")).toBeVisible();
+      const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
+      await expect(returnsTable.getByText("Hoàn tất")).toBeVisible();
+
+      const grantsTable = page.getByRole("table", { name: "Quyền thi được cấp" });
+      const exam1Attempts = exam1.listing.attemptsGranted;
+      const exam2Attempts = exam2.listing.attemptsGranted;
+      const exam1GrantRow = grantsTable.getByRole("row").filter({ hasText: exam1.code });
+      const exam2GrantRow = grantsTable.getByRole("row").filter({ hasText: exam2.code });
+      await expect(exam1GrantRow.getByText(`${exam1Attempts} / ${exam1Attempts * 2}`)).toBeVisible();
+      await expect(exam2GrantRow.getByText(`${exam2Attempts} / ${exam2Attempts}`)).toBeVisible();
+
+      const detailRes = await adminCtx.request.get(
+        `${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}`,
+      );
+      expect(detailRes.status(), `GET order detail ${orderCode}`).toBe(200);
+      const detail = (await detailRes.json()) as {
+        items: Array<{ examId: string; examCode: string }>;
+        grants: Array<{ examId: string; attempts: number; attemptsRevoked: number; attemptsLeft: number }>;
+      };
+      const exam1Id = detail.items.find((it) => it.examCode === exam1.code)?.examId;
+      const exam2Id = detail.items.find((it) => it.examCode === exam2.code)?.examId;
+      expect(exam1Id, `exam1 item ${exam1.code}`).toBeTruthy();
+      expect(exam2Id, `exam2 item ${exam2.code}`).toBeTruthy();
+      const exam1Grant = detail.grants.find((g) => g.examId === exam1Id);
+      const exam2Grant = detail.grants.find((g) => g.examId === exam2Id);
+      expect(exam1Grant).toMatchObject({
+        attempts: exam1Attempts * 2,
+        attemptsRevoked: exam1Attempts,
+        attemptsLeft: exam1Attempts,
+      });
+      expect(exam2Grant).toMatchObject({
+        attempts: exam2Attempts,
+        attemptsRevoked: 0,
+        attemptsLeft: exam2Attempts,
+      });
     } finally {
       await adminCtx.close();
     }

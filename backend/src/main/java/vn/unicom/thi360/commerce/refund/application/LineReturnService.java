@@ -4,14 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
@@ -22,8 +20,6 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService.LineGrantChange;
-import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
-import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository;
 import vn.unicom.thi360.commerce.order.domain.OrderHistory;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
@@ -61,6 +57,8 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 @Service
 public class LineReturnService {
 
+    public static final String AUDIT_TARGET_TYPE = "LINE_RETURN";
+
     private static final int MIN_UNITS = 1;
     private static final int MAX_UNITS = 10;
 
@@ -72,7 +70,7 @@ public class LineReturnService {
     private final RefundRepository refundRepository;
     private final OrderLineReturnRepository lineReturnRepository;
     private final OrderLineReturnUnitRepository lineReturnUnitRepository;
-    private final EntitlementGrantRepository entitlementGrantRepository;
+    private final LineReturnCapacity lineReturnCapacity;
     private final EntitlementGrantService entitlementGrantService;
     private final RefundDecisions decisions;
     private final RefundService refundService;
@@ -93,7 +91,7 @@ public class LineReturnService {
             RefundRepository refundRepository,
             OrderLineReturnRepository lineReturnRepository,
             OrderLineReturnUnitRepository lineReturnUnitRepository,
-            EntitlementGrantRepository entitlementGrantRepository,
+            LineReturnCapacity lineReturnCapacity,
             EntitlementGrantService entitlementGrantService,
             RefundDecisions decisions,
             RefundService refundService,
@@ -111,7 +109,7 @@ public class LineReturnService {
         this.refundRepository = Objects.requireNonNull(refundRepository);
         this.lineReturnRepository = Objects.requireNonNull(lineReturnRepository);
         this.lineReturnUnitRepository = Objects.requireNonNull(lineReturnUnitRepository);
-        this.entitlementGrantRepository = Objects.requireNonNull(entitlementGrantRepository);
+        this.lineReturnCapacity = Objects.requireNonNull(lineReturnCapacity);
         this.entitlementGrantService = Objects.requireNonNull(entitlementGrantService);
         this.decisions = Objects.requireNonNull(decisions);
         this.refundService = Objects.requireNonNull(refundService);
@@ -140,9 +138,8 @@ public class LineReturnService {
                     .orElseThrow(() -> new NotFoundException("ORDER_NOT_FOUND", null));
             PurchaseOrderLine line = findLine(order.getId(), lineId);
 
-            List<PurchaseOrderUnit> unreturnedDesc = findUnreturnedUnitsDesc(line.getId());
-            int maxByAttempts = computeMaxReturnableByAttempts(order, line);
-            int maxUnits = Math.min(unreturnedDesc.size(), maxByAttempts);
+            List<PurchaseOrderUnit> unreturnedDesc = lineReturnCapacity.unreturnedUnitsDesc(line.getId());
+            int maxUnits = lineReturnCapacity.maxUnits(order, line, unreturnedDesc);
 
             String blockedBy = resolveBlockedBy(order);
             if (blockedBy != null) {
@@ -223,7 +220,7 @@ public class LineReturnService {
                 auditAfter.put("decisionId", lineReturn.getDecisionId().toString());
             }
             auditRecorder.record(AuditEvent.builder("commerce", AuditEvent.ACTION_LINE_RETURN_CANCELLED)
-                    .target("LINE_RETURN", lineReturn.getId().toString(), order.getCode())
+                    .target(AUDIT_TARGET_TYPE, lineReturn.getId().toString(), order.getCode())
                     .reason(trimmedReason)
                     .after(auditAfter)
                     .build());
@@ -313,7 +310,7 @@ public class LineReturnService {
             }
         }
 
-        List<PurchaseOrderUnit> unreturnedDesc = findUnreturnedUnitsDesc(line.getId());
+        List<PurchaseOrderUnit> unreturnedDesc = lineReturnCapacity.unreturnedUnitsDesc(line.getId());
         if (unreturnedDesc.size() < request.units()) {
             throw new ConflictException("REFUND_UNITS_EXCEED_UNUSED");
         }
@@ -445,7 +442,7 @@ public class LineReturnService {
             after.put("decisionId", lineReturn.getDecisionId().toString());
         }
         auditRecorder.record(AuditEvent.builder("commerce", AuditEvent.ACTION_LINE_RETURN_CREATED)
-                .target("LINE_RETURN", lineReturn.getId().toString(), order.getCode())
+                .target(AUDIT_TARGET_TYPE, lineReturn.getId().toString(), order.getCode())
                 .reason(lineReturn.getReason())
                 .after(after)
                 .build());
@@ -469,32 +466,6 @@ public class LineReturnService {
                 .filter(l -> l.getId().equals(lineId))
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("ORDER_LINE_NOT_FOUND", null));
-    }
-
-    private List<PurchaseOrderUnit> findUnreturnedUnitsDesc(UUID lineId) {
-        Set<Integer> held = lineReturnUnitRepository.findHeldOrdinalsByLineId(lineId);
-        return purchaseOrderUnitRepository.findByLineIdOrderByOrdinalAsc(lineId).stream()
-                .filter(u -> !held.contains(u.getOrdinal()))
-                .sorted(Comparator.comparingInt(PurchaseOrderUnit::getOrdinal).reversed())
-                .toList();
-    }
-
-    private int computeMaxReturnableByAttempts(PurchaseOrder order, PurchaseOrderLine line) {
-        if (order.getState() != OrderState.FULFILLED) {
-            return 0;
-        }
-        List<EntitlementGrant> grants = entitlementGrantRepository.findByOrderLineIdOrderByExamIdAscIdAsc(line.getId());
-        if (grants.isEmpty()) {
-            return 0;
-        }
-        int minUnits = Integer.MAX_VALUE;
-        for (EntitlementGrant grant : grants) {
-            int unitsForGrant = grant.isRefunded() ? 0 : Math.max(0, grant.attemptsLeft() / line.getAttemptsPerUnit());
-            if (unitsForGrant < minUnits) {
-                minUnits = unitsForGrant;
-            }
-        }
-        return minUnits == Integer.MAX_VALUE ? 0 : minUnits;
     }
 
     private String resolveBlockedBy(PurchaseOrder order) {
