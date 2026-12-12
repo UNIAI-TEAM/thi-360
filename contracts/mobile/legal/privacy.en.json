@@ -3,7 +3,7 @@
   "locale": "en",
   "version": "2026-12-12",
   "status": "published",
-  "contentHash": "1213534afbdb6cae5554da68e02b6ce9b26ae53a13794d49a86bf98ee12b18fd",
+  "contentHash": "f1d4b7953ee466d8a90d3411a75c1dfb7b77bd1859d643b52a89c6bb047d1318",
   "effectiveDate": "2026-12-12",
   "title": "Information Privacy Policy of thi360.vn",
   "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
@@ -151,14 +151,14 @@
       "items": [
         "VNPAY payment gateway: transaction details.",
         "Server and storage infrastructure provider: the servers of the website, the app and the database are located in Vietnam.",
-        "Email service provider: the email address, full name and content of messages sent to the user (email verification, password recovery, notices about orders and support requests).",
-        "Artificial intelligence (AI) service provider: question content, the user's answers and written responses, grading results, and scores by part and by topic; it does not receive the user's full name, email, phone number or username.",
+        "Email service provider: the email address, full name and content of messages sent to the user (email verification codes, email change, password recovery, exam grant confirmation with the order code, refund with the amount, account deletion confirmation).",
+        "Artificial intelligence (AI) service provider: question content and solutions, the user's choices and the text the user types in short-answer and fill-in-the-blank questions, grading results, and practice statistics by part and by topic; it does not receive the user's full name, email, phone number, username or account ID. Essays are graded by people and are not sent to AI.",
         "Technical development and operations provider."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Transfer of data abroad: user data is stored on servers located in Vietnam. The servers of the email service provider and the AI service provider may be located abroad, so the data listed above for these two services is transferred abroad to send messages and generate AI content. thi360.vn transfers only the data needed, over encrypted connections, binds the recipients by contracts with data protection clauses, and prepares a cross-border personal data transfer impact assessment as required by personal data protection law. Users should not write their full name, phone number or other personal information in their answers and essays."
+      "text": "Transfer of data abroad: user data is stored on servers located in Vietnam. The servers of the email service provider and the AI service provider may be located abroad, so the data listed above for these two services is transferred abroad to send messages and generate AI content. thi360.vn transfers only the data needed, over encrypted connections, binds the recipients by contracts with data protection clauses, and prepares a cross-border personal data transfer impact assessment as required by personal data protection law. Users should not write their full name, phone number or other personal information in their answers."
     },
     {
       "type": "heading",

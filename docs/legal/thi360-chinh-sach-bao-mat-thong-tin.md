@@ -67,11 +67,11 @@ Các đối tác cung cấp dịch vụ và thông tin họ nhận:
 
 - Cổng thanh toán VNPAY: thông tin giao dịch.
 - Đơn vị cung cấp hạ tầng máy chủ và lưu trữ: máy chủ của website, ứng dụng và cơ sở dữ liệu đặt tại Việt Nam.
-- Nhà cung cấp dịch vụ email: địa chỉ email, họ tên và nội dung thư gửi cho người dùng (xác minh email, khôi phục mật khẩu, thông báo về đơn hàng và yêu cầu hỗ trợ).
-- Nhà cung cấp dịch vụ trí tuệ nhân tạo (AI): nội dung câu hỏi, câu trả lời và bài viết của người dùng, kết quả chấm, điểm theo phần và theo chủ đề; không nhận họ tên, email, số điện thoại hay tên đăng nhập.
+- Nhà cung cấp dịch vụ email: địa chỉ email, họ tên và nội dung thư gửi cho người dùng (mã xác minh email, đổi email, khôi phục mật khẩu, xác nhận cấp bài thi kèm mã đơn, hoàn tiền kèm số tiền, xác nhận đã xóa tài khoản).
+- Nhà cung cấp dịch vụ trí tuệ nhân tạo (AI): nội dung câu hỏi và lời giải, lựa chọn của người dùng và chữ người dùng tự nhập ở câu trả lời ngắn, câu điền khuyết, kết quả chấm, số liệu luyện tập theo phần và theo chủ đề; không nhận họ tên, email, số điện thoại, tên đăng nhập hay mã tài khoản. Bài viết tự luận do người chấm, không gửi cho AI.
 - Đơn vị phát triển và vận hành kỹ thuật.
 
-Chuyển thông tin ra nước ngoài: thông tin của người dùng được lưu trên máy chủ đặt tại Việt Nam. Máy chủ của nhà cung cấp dịch vụ email và nhà cung cấp dịch vụ AI có thể đặt ở nước ngoài, nên phần thông tin nêu ở trên cho hai dịch vụ này được chuyển ra nước ngoài để gửi thư và tạo nội dung AI. thi360.vn chỉ chuyển phần thông tin cần thiết, truyền qua kết nối mã hóa, ràng buộc bên nhận bằng hợp đồng có điều khoản bảo vệ dữ liệu, và lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài theo quy định của pháp luật về bảo vệ dữ liệu cá nhân. Người dùng không nên ghi họ tên, số điện thoại hay thông tin cá nhân khác vào câu trả lời và bài viết tự luận.
+Chuyển thông tin ra nước ngoài: thông tin của người dùng được lưu trên máy chủ đặt tại Việt Nam. Máy chủ của nhà cung cấp dịch vụ email và nhà cung cấp dịch vụ AI có thể đặt ở nước ngoài, nên phần thông tin nêu ở trên cho hai dịch vụ này được chuyển ra nước ngoài để gửi thư và tạo nội dung AI. thi360.vn chỉ chuyển phần thông tin cần thiết, truyền qua kết nối mã hóa, ràng buộc bên nhận bằng hợp đồng có điều khoản bảo vệ dữ liệu, và lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài theo quy định của pháp luật về bảo vệ dữ liệu cá nhân. Người dùng không nên ghi họ tên, số điện thoại hay thông tin cá nhân khác vào câu trả lời.
 
 ## 5. Đơn vị thu thập và quản lý thông tin
 
