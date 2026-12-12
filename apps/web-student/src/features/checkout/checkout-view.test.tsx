@@ -14,7 +14,7 @@ import {
   ProductGoneError,
   ProductUnavailableError,
 } from "./api";
-import { checkoutSessionsStorageKey } from "./checkout-session";
+import { cartStorageKey } from "@/features/cart/cart-store";
 import { CheckoutView } from "./checkout-view";
 
 const navState = {
@@ -200,11 +200,11 @@ describe("CheckoutView (AC-2, AC-8)", () => {
       expect(navigate).toHaveBeenCalledWith("https://mock.vnpay/pay?order=DH261212CART01"),
     );
 
-    const rawSessions = window.localStorage.getItem(checkoutSessionsStorageKey(STUDENT_SESSION.id));
-    expect(rawSessions).not.toBeNull();
-    expect(JSON.parse(rawSessions!)).toMatchObject({
+    const rawCart = window.localStorage.getItem(cartStorageKey(STUDENT_SESSION.id));
+    expect(rawCart).not.toBeNull();
+    expect(JSON.parse(rawCart!)).toMatchObject({
       accountId: STUDENT_SESSION.id,
-      sessions: [
+      checkoutSessions: [
         {
           orderCode: "DH261212CART01",
           accountId: STUDENT_SESSION.id,

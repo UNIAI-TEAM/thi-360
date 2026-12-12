@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, removeFromCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { cartStorageKey, readCart } from "@/features/cart/cart-store";
-import {
-  checkoutSessionsStorageKey,
-  recordCheckoutSession,
-  settleCheckout,
-} from "../checkout-session";
+import { recordCheckoutSession, settleCheckout } from "../checkout-session";
 
 function installSerializedWebLocks() {
   const queues = new Map<string, Promise<void>>();
@@ -163,10 +159,14 @@ describe("settleCheckout (R-14)", () => {
 
     const raw = window.localStorage.getItem(cartStorageKey(accountId));
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw!)).toMatchObject({
+    expect(JSON.parse(raw!)).toEqual({
+      v: 1,
+      accountId,
       lines: [],
       settled: ["DH-X", "DH-Y"],
+      checkoutSessions: [],
     });
+    expect(Object.keys(window.localStorage)).toEqual([cartStorageKey(accountId)]);
   });
 
   it("sourceAndAccount (AC-5 · ĐT 71, 72): Mua ngay giữ nguyên giỏ, đổi tài khoản và đơn chưa trả không trừ giỏ", async () => {
@@ -213,7 +213,7 @@ describe("settleCheckout (R-14)", () => {
       { code: "EXAM-C", quantity: 2, generation: "gen-c" },
     ]);
 
-    window.localStorage.setItem(checkoutSessionsStorageKey(accountA), "{corrupt-json");
+    window.localStorage.setItem(cartStorageKey(accountA), "{corrupt-json");
     expect(await settleCheckout(accountA, "DH-FROM-A", "FULFILLED")).toEqual({
       status: "no_session",
     });

@@ -3,22 +3,19 @@ import { loginAdmin } from "./helpers/editor-qa";
 import { createVerifiedAccount, WEB_URL } from "./helpers/mail";
 import { allExams, publishedExamSet, waitForPublishedExamSet } from "./helpers/published-exam-set";
 
+interface StoredCheckoutSession {
+  orderCode: string;
+  accountId: string;
+  source: "CART" | "BUY_NOW";
+  lines: Array<{ code: string; generation: string; quantity: number }>;
+}
+
 interface StoredCart {
   v: number;
   accountId: string;
   lines: Array<{ code: string; quantity: number; generation: string }>;
   settled: string[];
-}
-
-interface StoredCheckoutSessions {
-  v: number;
-  accountId: string;
-  sessions: Array<{
-    orderCode: string;
-    accountId: string;
-    source: "CART" | "BUY_NOW";
-    lines: Array<{ code: string; generation: string; quantity: number }>;
-  }>;
+  checkoutSessions: StoredCheckoutSession[];
 }
 
 async function readCartStorage(page: Page, accountId: string): Promise<StoredCart | null> {
@@ -90,21 +87,12 @@ async function createFulfilledOrderViaUi(
   }
 }
 
-async function seedCartAndSessions(
-  page: Page,
-  accountId: string,
-  cart: StoredCart,
-  sessions: StoredCheckoutSessions["sessions"],
-): Promise<void> {
+async function seedCart(page: Page, accountId: string, cart: StoredCart): Promise<void> {
   await page.evaluate(
-    ({ accId, cartData, sessionList }) => {
+    ({ accId, cartData }) => {
       window.localStorage.setItem(`thi360:cart:${accId}`, JSON.stringify(cartData));
-      window.localStorage.setItem(
-        `thi360:checkout-sessions:${accId}`,
-        JSON.stringify({ v: 1, accountId: accId, sessions: sessionList }),
-      );
     },
-    { accId: accountId, cartData: cart, sessionList: sessions },
+    { accId: accountId, cartData: cart },
   );
 }
 
@@ -140,16 +128,12 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
 
       const tab3 = await context.newPage();
       await tab3.goto(`${WEB_URL}/cart`);
-      await seedCartAndSessions(
-        tab3,
+      await seedCart(tab3, accountId, {
+        v: 1,
         accountId,
-        {
-          v: 1,
-          accountId,
-          lines: [{ code: examA.productCode, quantity: 3, generation: "gen-a-75" }],
-          settled: [],
-        },
-        [
+        lines: [{ code: examA.productCode, quantity: 3, generation: "gen-a-75" }],
+        settled: [],
+        checkoutSessions: [
           {
             orderCode: orderX,
             accountId,
@@ -157,7 +141,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
             lines: [{ code: examA.productCode, generation: "gen-a-75", quantity: 1 }],
           },
         ],
-      );
+      });
       await tab3.reload();
       await expect(tab3.getByText("1 sản phẩm · 3 đơn vị")).toBeVisible();
 
@@ -182,6 +166,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
           accountId,
           lines: [{ code: examA.productCode, quantity: 2, generation: "gen-a-75" }],
           settled: [orderX],
+          checkoutSessions: [],
         });
       await expect(tab3.getByText("1 sản phẩm · 2 đơn vị")).toBeVisible();
 
@@ -197,6 +182,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
         accountId,
         lines: [{ code: examA.productCode, quantity: 3, generation: "gen-a-75" }],
         settled: [orderX],
+        checkoutSessions: [],
       });
       await expect(tab3.getByText("1 sản phẩm · 3 đơn vị")).toBeVisible();
     } finally {
@@ -226,19 +212,15 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
 
       const tabObserver = await context.newPage();
       await tabObserver.goto(`${WEB_URL}/cart`);
-      await seedCartAndSessions(
-        tabObserver,
+      await seedCart(tabObserver, accountId, {
+        v: 1,
         accountId,
-        {
-          v: 1,
-          accountId,
-          lines: [
-            { code: examA.productCode, quantity: 1, generation: "gen-a-77" },
-            { code: examB.productCode, quantity: 1, generation: "gen-b-77" },
-          ],
-          settled: [],
-        },
-        [
+        lines: [
+          { code: examA.productCode, quantity: 1, generation: "gen-a-77" },
+          { code: examB.productCode, quantity: 1, generation: "gen-b-77" },
+        ],
+        settled: [],
+        checkoutSessions: [
           {
             orderCode: orderX,
             accountId,
@@ -252,7 +234,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
             lines: [{ code: examB.productCode, generation: "gen-b-77", quantity: 1 }],
           },
         ],
-      );
+      });
       await tabObserver.reload();
       await expect(tabObserver.getByText("2 sản phẩm · 2 đơn vị")).toBeVisible();
 
@@ -274,12 +256,17 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
         .poll(async () => {
           const stored = await readCartStorage(tabObserver, accountId);
           return stored
-            ? { lines: stored.lines, settled: [...stored.settled].sort() }
+            ? {
+                lines: stored.lines,
+                settled: [...stored.settled].sort(),
+                checkoutSessions: stored.checkoutSessions,
+              }
             : null;
         })
         .toEqual({
           lines: [],
           settled: [orderX, orderY].sort(),
+          checkoutSessions: [],
         });
 
       await expect(
