@@ -136,7 +136,7 @@ export function LineReturnPanel({
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={tLines("actions.recordManualAria", { product: line.productName })}
+                aria-label={tLines("actions.recordManualAria", { product: line.productCode })}
                 onClick={() => openAction({ kind: "manual", row })}
               >
                 {tLines("actions.recordManual")}
@@ -145,7 +145,7 @@ export function LineReturnPanel({
                 type="button"
                 variant="danger"
                 size="sm"
-                aria-label={tLines("actions.cancelReturnAria", { product: line.productName })}
+                aria-label={tLines("actions.cancelReturnAria", { product: line.productCode })}
                 onClick={() => openAction({ kind: "cancel", row })}
               >
                 {tLines("actions.cancelReturn")}
@@ -157,7 +157,7 @@ export function LineReturnPanel({
               type="button"
               variant="outline"
               size="sm"
-              aria-label={tLines("actions.restoreAttemptsAria", { product: line.productName })}
+              aria-label={tLines("actions.restoreAttemptsAria", { product: line.productCode })}
               onClick={() => openAction({ kind: "restore", row })}
             >
               {tLines("actions.restoreAttempts")}

@@ -105,7 +105,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     expect(container.textContent).not.toMatch(UUID_REGEX);
 
     // 1. Ghi hoàn tay -> ConfirmDialog -> onRecordManualRefund
-    await user.click(within(table).getByRole("button", { name: "Ghi hoàn tay cho Đề HSA Toán 01" }));
+    await user.click(within(table).getByRole("button", { name: "Ghi hoàn tay cho HSA-TOAN-01" }));
     const manualDialog = await screen.findByRole("dialog");
     expect(within(manualDialog).getByText("Chuyển sang ghi nhận hoàn tay?")).toBeInTheDocument();
     expect(manualDialog.textContent).not.toMatch(UUID_REGEX);
@@ -117,7 +117,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
 
     // 2. Hủy yêu cầu -> ConfirmDialog yêu cầu lý do -> POST /cancel
     await user.click(
-      within(table).getByRole("button", { name: "Hủy yêu cầu trả lại cho Đề HSA Toán 01" }),
+      within(table).getByRole("button", { name: "Hủy yêu cầu trả lại cho HSA-TOAN-01" }),
     );
     const cancelDialog = await screen.findByRole("dialog");
     await user.click(within(cancelDialog).getByRole("button", { name: "Xác nhận hủy yêu cầu" }));
@@ -136,7 +136,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
 
     // 3. Khôi phục lượt -> ConfirmDialog yêu cầu lý do -> POST /restore-attempts
     await user.click(
-      within(table).getByRole("button", { name: "Khôi phục lượt cho Đề HSA Toán 01" }),
+      within(table).getByRole("button", { name: "Khôi phục lượt cho HSA-TOAN-01" }),
     );
     const restoreDialog = await screen.findByRole("dialog");
     await user.type(

@@ -799,7 +799,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={tLines("returnUnitsAria", { product: line.productName })}
+                aria-label={tLines("returnUnitsAria", { product: line.productCode })}
                 onClick={() =>
                   setRefundModal({
                     mode: "LINE_RETURN",
@@ -1273,7 +1273,7 @@ export function OrderDetailView({ code }: { code: string }) {
                           type="button"
                           variant="outline"
                           size="sm"
-                          aria-label={tLines("returnUnitsAria", { product: line.productName })}
+                          aria-label={tLines("returnUnitsAria", { product: line.productCode })}
                           onClick={() =>
                             setRefundModal({
                               mode: "LINE_RETURN",
