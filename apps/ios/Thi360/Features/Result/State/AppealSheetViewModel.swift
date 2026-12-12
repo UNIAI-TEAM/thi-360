@@ -46,7 +46,7 @@ final class AppealSheetViewModel {
     }
 
     var trimmedReasonLength: Int {
-        trimmedReason.count
+        trimmedReason.utf16.count
     }
 
     var canSubmitNow: Bool {
@@ -119,7 +119,10 @@ final class AppealSheetViewModel {
         let orderedIds = selectableItems
             .filter { selectedItemIds.contains($0.itemId) }
             .map(\.itemId)
-        let payloadItemIds = orderedIds.isEmpty ? Array(selectedItemIds).sorted() : orderedIds
+        if orderedIds.isEmpty {
+            validationErrorKey = "result.appeal.validation.selectItem"
+            return false
+        }
 
         isSubmitting = true
         defer { isSubmitting = false }
@@ -127,7 +130,7 @@ final class AppealSheetViewModel {
         do {
             let submitted = try await repository.submitAppeal(
                 attemptId: attemptId,
-                itemIds: payloadItemIds,
+                itemIds: orderedIds,
                 reason: trimmedReason,
                 idempotencyKey: idempotencyKey
             )
@@ -154,6 +157,8 @@ final class AppealSheetViewModel {
             return "result.appeal.error.notAllowed"
         case "APPEAL_ITEM_INVALID":
             return "result.appeal.error.itemInvalid"
+        case "APPEAL_REASON_INVALID":
+            return "result.appeal.error.reasonInvalid"
         default:
             return "result.appeal.error.generic"
         }

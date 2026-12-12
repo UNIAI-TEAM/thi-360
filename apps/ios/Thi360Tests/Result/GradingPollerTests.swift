@@ -321,6 +321,59 @@ final class GradingPollerTests: XCTestCase {
         await poller.stop()
     }
 
+    func testPendingReviewAiBackgroundPast120sReturnsToForegroundInSlow60sMode() async {
+        let clock = FakePollClock()
+        let poller = GradingPoller(clock: clock)
+        let counter = PollCounter()
+
+        await poller.startOrUpdate(
+            schedule: .pendingReviewAi,
+            isSceneActive: true,
+            onPoll: {
+                _ = await counter.increment()
+                return .pendingReviewAi
+            },
+            onTimeout: {
+                await counter.markTimeout()
+            }
+        )
+        await clock.waitForWaiter()
+
+        for _ in 0..<6 {
+            await clock.advance(by: .seconds(5))
+            await clock.waitForWaiter()
+        }
+        let callsAt30s = await counter.pollCount
+        XCTAssertEqual(callsAt30s, 6)
+
+        await poller.setSceneActive(false)
+        await clock.advance(by: .seconds(150))
+        let callsAfterBackground = await counter.pollCount
+        XCTAssertEqual(callsAfterBackground, 6, "Must perform 0 polls while backgrounded past 120s AI window")
+
+        await poller.setSceneActive(true)
+        await clock.waitForWaiter()
+        let callsOnForeground = await counter.pollCount
+        XCTAssertEqual(callsOnForeground, 7, "Returning to foreground after 120s AI window must poll immediately once")
+        let modeOnForeground = await poller.activeMode
+        XCTAssertEqual(modeOnForeground, .pendingReviewSlow, "Returning past 120s AI window must switch to 60s slow mode")
+        let timedOut = await counter.didTimeout
+        XCTAssertFalse(timedOut)
+
+        await clock.advance(by: .seconds(30))
+        let callsMidSlow = await counter.pollCount
+        XCTAssertEqual(callsMidSlow, 7, "Must not revert to 5s fast polling after receiving pendingReviewAi")
+
+        await clock.advance(by: .seconds(30))
+        await clock.waitForWaiter()
+        let callsAfter60s = await counter.pollCount
+        XCTAssertEqual(callsAfter60s, 8, "Must continue polling every 60s")
+        let modeStillSlow = await poller.activeMode
+        XCTAssertEqual(modeStillSlow, .pendingReviewSlow)
+
+        await poller.stop()
+    }
+
     @MainActor
     func testResultViewModelSlowAiPastTwoMinutesStaysOn60sEvenWhenEssayAiPendingRemainsTrue() async throws {
         let attemptId = "00000000-0000-7000-8000-000000000042"

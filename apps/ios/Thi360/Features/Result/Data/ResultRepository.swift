@@ -90,29 +90,30 @@ actor ResultRepository {
 
     nonisolated static func extractSelectableAppealEssayItems(from payload: ReviewWirePayload) -> [AppealSelectableEssayItem] {
         (payload.response.items ?? [])
-            .filter { item in
+            .compactMap { item -> (itemId: String, item: Components.Schemas.AttemptReviewItem)? in
                 guard item.questionType == .ESSAY,
                       let itemId = item.itemId?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !itemId.isEmpty,
-                      let outcome = item.outcome
+                      let outcome = item.outcome,
+                      outcome != .BLANK && outcome != .PENDING_REVIEW
                 else {
-                    return false
+                    return nil
                 }
-                return outcome != .BLANK && outcome != .PENDING_REVIEW
+                return (itemId, item)
             }
             .sorted { lhs, rhs in
-                let noL = lhs.displayNo ?? lhs.ord ?? Int32.max
-                let noR = rhs.displayNo ?? rhs.ord ?? Int32.max
+                let noL = lhs.item.displayNo ?? lhs.item.ord ?? Int32.max
+                let noR = rhs.item.displayNo ?? rhs.item.ord ?? Int32.max
                 if noL != noR { return noL < noR }
-                return (lhs.ord ?? Int32.max) < (rhs.ord ?? Int32.max)
+                return (lhs.item.ord ?? Int32.max) < (rhs.item.ord ?? Int32.max)
             }
             .enumerated()
-            .map { idx, item in
+            .map { idx, entry in
                 AppealSelectableEssayItem(
-                    itemId: item.itemId ?? "essay-\(idx + 1)",
-                    displayNo: Int(item.displayNo ?? item.ord ?? Int32(idx + 1)),
-                    earnedPoints: item.earnedPoints,
-                    pointsMax: item.pointsMax ?? 1.0
+                    itemId: entry.itemId,
+                    displayNo: Int(entry.item.displayNo ?? entry.item.ord ?? Int32(idx + 1)),
+                    earnedPoints: entry.item.earnedPoints,
+                    pointsMax: entry.item.pointsMax ?? 1.0
                 )
             }
     }

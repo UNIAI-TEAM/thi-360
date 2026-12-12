@@ -77,10 +77,7 @@ private struct MyExamsRouteView: View {
             locale: preferences.locale,
             showsBrandHeader: showsBrandHeader,
             supportContact: AppEnvironment.current.supportContact,
-            notificationBellModel: bellModel,
-            onOpenNotifications: {
-                activeRouter.openNotifications()
-            }
+            notificationBellModel: bellModel
         )
     }
 }

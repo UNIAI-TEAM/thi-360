@@ -188,6 +188,23 @@
         }
       }
     },
+    "result.appeal.error.reasonInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal reason must be between 20 and 1,000 characters."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lý do phúc khảo phải từ 20 đến 1.000 ký tự."
+          }
+        }
+      }
+    },
     "result.appeal.error.windowClosed": {
       "extractionState": "manual",
       "localizations": {
@@ -422,23 +439,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gửi yêu cầu phúc khảo"
-          }
-        }
-      }
-    },
-    "result.appeal.status.approved": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regrading in progress"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang chấm lại"
           }
         }
       }
@@ -1799,23 +1799,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI chấm sơ bộ"
-          }
-        }
-      }
-    },
-    "result.preliminary.itemScore": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{points}/{max} pts"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{points}/{max} điểm"
           }
         }
       }

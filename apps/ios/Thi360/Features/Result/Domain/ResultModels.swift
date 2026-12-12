@@ -472,26 +472,19 @@ struct AttemptPreliminaryItem: Identifiable, Equatable, Hashable, Sendable {
 }
 
 struct AttemptPreliminaryTotal: Equatable, Hashable, Sendable {
-    let rawScore: Double?
-    let displayScore: Double?
+    let displayScore: Double
     let scaleMax: Double?
 
-    var resolvedScore: Double? {
-        displayScore ?? rawScore
-    }
-
-    init(rawScore: Double?, displayScore: Double?, scaleMax: Double?) {
-        self.rawScore = rawScore
+    init(displayScore: Double, scaleMax: Double?) {
         self.displayScore = displayScore
         self.scaleMax = scaleMax
     }
 
     init?(dto: Components.Schemas.AttemptPreliminaryTotal?) {
-        guard let dto, dto.displayScore != nil || dto.rawScore != nil else {
+        guard let dto, let displayScore = dto.displayScore else {
             return nil
         }
-        self.rawScore = dto.rawScore
-        self.displayScore = dto.displayScore
+        self.displayScore = displayScore
         self.scaleMax = dto.scaleMax
     }
 }

@@ -72,8 +72,11 @@ final class ResultPreliminaryTests: XCTestCase {
 
         XCTAssertEqual(sinkVi.nodes["result.preliminary.aiBadge"]?.label, "AI chấm sơ bộ")
         XCTAssertEqual(sinkVi.nodes["result.preliminary.totalValue"]?.label, "Tổng sơ bộ: 43/50")
-        XCTAssertEqual(sinkVi.nodes["result.preliminary.item.essay-1.score"]?.label, "7/10 điểm")
-        XCTAssertEqual(sinkVi.nodes["result.preliminary.item.essay-2.score"]?.label, "6/10 điểm")
+        XCTAssertEqual(sinkVi.nodes["result.preliminary.section.subtitle"]?.label, "Điểm chính thức sẽ có sau khi giáo viên chấm")
+        XCTAssertNil(sinkVi.nodes["result.preliminary.officialPendingNote"], "Disclaimer must not repeat in total box when item section shows it")
+        XCTAssertNil(sinkVi.nodes["result.preliminary.item.essay-1.disclaimer"], "Disclaimer must not repeat inside each item card on Result screen")
+        XCTAssertEqual(sinkVi.nodes["result.preliminary.item.essay-1.score"]?.label, "7 / 10 điểm")
+        XCTAssertEqual(sinkVi.nodes["result.preliminary.item.essay-2.score"]?.label, "6 / 10 điểm")
         XCTAssertTrue(sinkVi.nodes["result.preliminary.item.essay-1.criterion.1"]?.label.contains("Đúng ý chính") == true)
         XCTAssertTrue(sinkVi.nodes["result.preliminary.item.essay-1.criterion.1"]?.label.contains("4 / 5") == true)
         XCTAssertTrue(sinkVi.nodes["result.preliminary.item.essay-1.summary"]?.label.contains("Bài viết rõ ràng.") == true)
@@ -130,7 +133,7 @@ final class ResultPreliminaryTests: XCTestCase {
 
         XCTAssertEqual(sink.nodes["result.total.pendingTitle"]?.label, "Chờ chấm")
         XCTAssertNil(sink.nodes["result.preliminary.totalCard"])
-        XCTAssertEqual(sink.nodes["result.preliminary.item.essay-1.score"]?.label, "7/10 điểm")
+        XCTAssertEqual(sink.nodes["result.preliminary.item.essay-1.score"]?.label, "7 / 10 điểm")
         XCTAssertNil(sink.nodes["result.preliminary.item.essay-2.score"])
     }
 
@@ -172,7 +175,7 @@ final class ResultPreliminaryTests: XCTestCase {
         )
         XCTAssertEqual(sinkPartial.nodes["result.preliminary.totalValue"]?.label, "Tổng sơ bộ: 44/50")
         XCTAssertNil(sinkPartial.nodes["result.preliminary.item.essay-1.score"])
-        XCTAssertEqual(sinkPartial.nodes["result.preliminary.item.essay-2.score"]?.label, "6/10 điểm")
+        XCTAssertEqual(sinkPartial.nodes["result.preliminary.item.essay-2.score"]?.label, "6 / 10 điểm")
         winPartial.isHidden = true
 
         let scoredResult = try ResultTestFixtures.decodeResult(variant: "scored")
@@ -225,6 +228,7 @@ final class ResultPreliminaryTests: XCTestCase {
         defer { window.isHidden = true }
 
         XCTAssertEqual(sink.nodes["result.preliminary.totalValue"]?.label, "Tổng sơ bộ: 129/150")
+        XCTAssertEqual(sink.nodes["result.preliminary.officialPendingNote"]?.label, "Điểm chính thức sẽ có sau khi giáo viên chấm")
     }
 
     func testScenario17RegradingHidesPreliminaryAndShowsOfficialScoreWithRegradingLabel() throws {
@@ -278,7 +282,7 @@ final class ResultPreliminaryTests: XCTestCase {
 
         let firstItemId = try XCTUnwrap(result.preliminary?.items.first?.itemId)
         XCTAssertEqual(sink.nodes["result.preliminary.totalValue"]?.label, "Tổng sơ bộ: 1,125/22,875")
-        XCTAssertEqual(sink.nodes["result.preliminary.item.\(firstItemId).score"]?.label, "0,125/0,125 điểm")
+        XCTAssertEqual(sink.nodes["result.preliminary.item.\(firstItemId).score"]?.label, "0,125 / 0,125 điểm")
         XCTAssertTrue(sink.nodes["result.preliminary.item.\(firstItemId).criterion.1"]?.label.contains("0,0417 / 0,0417") == true)
         XCTAssertTrue(sink.nodes["result.preliminary.item.\(firstItemId).criterion.2"]?.label.contains("0,0833 / 0,0833") == true)
     }

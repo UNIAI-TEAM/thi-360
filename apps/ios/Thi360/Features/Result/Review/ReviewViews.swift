@@ -1561,29 +1561,12 @@ struct ReviewEssayCriteriaCardView: View {
                         locale: locale,
                         replacements: ["index": String(row.index)]
                     )
-                    let pointsText: String = {
-                        switch (row.points, row.max) {
-                        case let (earned?, maxVal?):
-                            return ResultStrings.text(
-                                "review.essayCriteria.pointsWithMaxValue",
-                                locale: locale,
-                                replacements: [
-                                    "points": ResultFormat.formatScore(earned, locale: locale),
-                                    "max": ResultFormat.formatScore(maxVal, locale: locale)
-                                ]
-                            )
-                        case let (earned?, nil):
-                            return ResultStrings.text(
-                                "review.essayCriteria.pointsValue",
-                                locale: locale,
-                                replacements: ["points": ResultFormat.formatScore(earned, locale: locale)]
-                            )
-                        case let (nil, maxVal?):
-                            return "— / \(ResultFormat.formatScore(maxVal, locale: locale))"
-                        case (nil, nil):
-                            return "—"
-                        }
-                    }()
+                    let pointsText = ResultFormat.formatPointsWithMax(
+                        points: row.points,
+                        max: row.max,
+                        includeUnit: true,
+                        locale: locale
+                    )
                     let commentText = row.comment ?? "—"
                     let rowId = "\(sectionId).row.\(row.index)"
 

@@ -127,13 +127,14 @@ final class ReviewPreliminaryTests: XCTestCase {
         defer { window.isHidden = true }
 
         XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-standalone.aiBadge"]?.label, "AI chấm sơ bộ")
-        XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-standalone.score"]?.label, "0,125/0,125 điểm")
+        XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-standalone.disclaimer"]?.label, "Điểm chính thức sẽ có sau khi giáo viên chấm")
+        XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-standalone.score"]?.label, "0,125 / 0,125 điểm")
         XCTAssertTrue(sink.nodes["review.essayPreliminary.essay-standalone.criterion.1"]?.label.contains("0,0417 / 0,0417") == true)
         XCTAssertTrue(sink.nodes["review.essayPreliminary.essay-standalone.criterion.2"]?.label.contains("0,0833 / 0,0833") == true)
         XCTAssertTrue(sink.nodes["review.essayPreliminary.essay-standalone.summary"]?.label.contains("Nhận xét sơ bộ câu độc lập.") == true)
 
         XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-child.aiBadge"]?.label, "AI chấm sơ bộ")
-        XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-child.score"]?.label, "7/10 điểm")
+        XCTAssertEqual(sink.nodes["review.essayPreliminary.essay-child.score"]?.label, "7 / 10 điểm")
         XCTAssertTrue(sink.nodes["review.essayPreliminary.essay-child.criterion.1"]?.label.contains("Lập luận tốt") == true)
 
         let allStrings = sink.allRecordedStrings.joined(separator: "\n")

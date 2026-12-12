@@ -742,10 +742,11 @@ struct ResultView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .resultProbe(id: "result.total.pendingReturnNote", label: pendingReturn)
 
-                    if let total = result.visiblePreliminary?.total {
+                    if let preliminary = result.visiblePreliminary, let total = preliminary.total {
                         ResultPreliminaryTotalBoxView(
                             total: total,
                             fallbackMax: result.scaleMax ?? result.rawMaxScore,
+                            showsDisclaimer: preliminary.items.isEmpty,
                             locale: locale
                         )
                     }

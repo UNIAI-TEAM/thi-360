@@ -35,8 +35,14 @@ struct AppealSheet: View {
                 }
             }
         }
+        .interactiveDismissDisabled(viewModel.isSubmitting)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("appeal.sheet")
+        .resultProbe(
+            id: "appeal.sheet",
+            label: title,
+            value: viewModel.isSubmitting ? "dismissDisabled" : "dismissEnabled"
+        )
         .task {
             await viewModel.loadItemsIfNeeded()
         }
@@ -163,20 +169,11 @@ struct AppealSheet: View {
             locale: locale,
             replacements: ["no": String(item.displayNo)]
         )
-        let scoreLabel: String = {
-            let maxStr = ResultFormat.formatScore(item.pointsMax, locale: locale)
-            if let earned = item.earnedPoints {
-                return ResultStrings.text(
-                    "result.preliminary.itemScore",
-                    locale: locale,
-                    replacements: [
-                        "points": ResultFormat.formatScore(earned, locale: locale),
-                        "max": maxStr
-                    ]
-                )
-            }
-            return "— / \(maxStr)"
-        }()
+        let scoreLabel = ResultFormat.formatPointsWithMax(
+            points: item.earnedPoints,
+            max: item.pointsMax,
+            locale: locale
+        )
         let rowId = "appeal.item.\(item.itemId)"
 
         return Button {

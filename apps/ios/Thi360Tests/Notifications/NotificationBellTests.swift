@@ -139,4 +139,81 @@ final class NotificationBellTests: XCTestCase {
 
         bell.stop()
     }
+
+    func testMyExamsBellNavigatesToNotificationsRouteAndTappingRowOpensResult() async throws {
+        let listData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
+        let meData = try MyExamsTestFixtures.makeMePayload(fullName: "Nguyễn Minh Anh", username: "hv01")
+        let myExamsData = try MyExamsTestFixtures.makeMyExamsPayload(items: [])
+
+        NotificationBellRegistry.shared.reset()
+        defer { NotificationBellRegistry.shared.reset() }
+
+        let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/exams", statusCode: 200, data: myExamsData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: Data(#"{"count":3}"#.utf8))
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+            transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/00000000-0000-7000-8000-000000000001/read", statusCode: 204)
+        }
+
+        XCTAssertEqual(AppRoute.decode(path: "notifications"), .notifications)
+        XCTAssertEqual(AppRoute.decode(path: "/notifications"), .notifications)
+        XCTAssertEqual(AppRoute.notifications.logicalName, "notifications")
+        XCTAssertEqual(NotificationsStrings.text(AppRoute.notifications.nameKey, locale: .vi), "Thông báo")
+        XCTAssertEqual(NotificationsStrings.text(AppRoute.notifications.nameKey, locale: .en), "Notifications")
+
+        let sharedBell = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+        await sharedBell.refreshUnreadCountNow()
+        XCTAssertEqual(sharedBell.unreadCount, 3)
+
+        let router = AppRouter(initialDestination: .myExams)
+
+        let (homeWin, _, homeSink, _) = ResultViewTestHelper.host(
+            MyExamsRoutes.myExamsRoot(router: router, preferences: preferences, showsBrandHeader: false)
+                .environment(\.sessionStore, sessionStore),
+            size: CGSize(width: 390, height: 844),
+            settleSeconds: 0.15
+        )
+        try await MyExamsTestStackFactory.waitUntil(window: homeWin) {
+            homeSink.nodes["notifications.bell.badge"]?.label == "3"
+                && homeSink.nodes["notifications.bell.button"] != nil
+        }
+
+        XCTAssertTrue(homeSink.performAction(for: "notifications.bell.button"))
+        XCTAssertEqual(router.path(for: .myExams), [.notifications])
+        homeWin.isHidden = true
+
+        let (routeWin, _, routeSink, _) = ResultViewTestHelper.host(
+            NavigationStack {
+                AppRouteView(
+                    route: .notifications,
+                    destination: .myExams,
+                    router: router,
+                    preferences: preferences
+                )
+            }
+            .environment(\.sessionStore, sessionStore),
+            size: CGSize(width: 390, height: 844),
+            settleSeconds: 0.15
+        )
+        defer { routeWin.isHidden = true }
+
+        let firstRowId = "notifications.item.00000000-0000-7000-8000-000000000001"
+        try await MyExamsTestStackFactory.waitUntil(window: routeWin) {
+            routeSink.nodes[firstRowId] != nil
+        }
+
+        XCTAssertTrue(routeSink.performAction(for: firstRowId))
+        let expectedAttemptId = "00000000-0000-7000-8000-000000000011"
+        try await MyExamsTestStackFactory.waitUntil(window: routeWin) {
+            router.path(for: .myExams).last == .result(attemptId: expectedAttemptId)
+                && transport.callCount(method: .post, path: "/api/v1/me/notifications/00000000-0000-7000-8000-000000000001/read") == 1
+        }
+
+        XCTAssertEqual(router.path(for: .myExams), [.notifications, .result(attemptId: expectedAttemptId)])
+        XCTAssertEqual(sharedBell.unreadCount, 2)
+        XCTAssertEqual(sharedBell.badgeText, "2")
+    }
 }

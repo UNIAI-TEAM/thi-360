@@ -11,7 +11,6 @@ struct MyExamsScreen: View {
     var webBaseURL: URL = AppEnvironment.current.webBaseURL
     var openExternalURL: @MainActor (URL) async -> Bool = { await UIApplication.shared.open($0) }
     var notificationBellModel: NotificationBellModel? = nil
-    var onOpenNotifications: (() -> Void)? = nil
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.connectivityMonitor) private var connectivityMonitor
@@ -106,13 +105,7 @@ struct MyExamsScreen: View {
                             NotificationBellButton(
                                 model: notificationBellModel,
                                 locale: locale,
-                                action: {
-                                    if let onOpenNotifications {
-                                        onOpenNotifications()
-                                    } else {
-                                        router.openNotifications()
-                                    }
-                                }
+                                action: { router.openNotifications() }
                             )
                         }
                     }

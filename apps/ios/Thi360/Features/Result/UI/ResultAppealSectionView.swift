@@ -28,7 +28,7 @@ struct ResultAppealSectionView: View {
                 )
             case .approved:
                 return StatusPresentation(
-                    text: ResultStrings.text("result.appeal.status.approved", locale: locale),
+                    text: ResultStrings.text("result.states.REGRADING", locale: locale),
                     tone: .warning,
                     symbol: "arrow.triangle.2.circlepath",
                     id: "result.appeal.status.approved"
