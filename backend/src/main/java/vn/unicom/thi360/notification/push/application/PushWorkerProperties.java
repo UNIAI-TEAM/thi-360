@@ -3,6 +3,7 @@ package vn.unicom.thi360.notification.push.application;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import vn.unicom.thi360.notification.push.domain.PushRetrySchedule;
 
 @ConfigurationProperties("thi360.push.worker")
 public record PushWorkerProperties(
@@ -33,7 +34,7 @@ public record PushWorkerProperties(
         ioTimeout = requirePositive(
                 "thi360.push.worker.io-timeout", ioTimeout == null ? Duration.ofSeconds(10) : ioTimeout);
         jobTtl = requirePositive(
-                "thi360.push.worker.job-ttl", jobTtl == null ? Duration.ofHours(1) : jobTtl);
+                "thi360.push.worker.job-ttl", jobTtl == null ? PushRetrySchedule.DEFAULT_JOB_TTL : jobTtl);
     }
 
     private static Duration requirePositive(String name, Duration value) {

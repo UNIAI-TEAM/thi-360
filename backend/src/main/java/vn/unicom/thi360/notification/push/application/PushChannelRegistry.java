@@ -31,8 +31,4 @@ public class PushChannelRegistry {
     public PushChannel forPlatform(PushChannel.Platform platform) {
         return channels.get(platform);
     }
-
-    public Map<PushChannel.Platform, PushChannel> all() {
-        return channels;
-    }
 }
