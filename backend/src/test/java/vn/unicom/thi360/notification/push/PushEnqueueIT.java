@@ -362,8 +362,6 @@ class PushEnqueueIT extends AbstractIntegrationTest {
                     @SuppressWarnings("unchecked")
                     List<NewPushJob> jobs = (List<NewPushJob>) inv.getArgument(0);
                     assertThat(jobs).hasSize(2);
-                    // Insert the first job inside the same transaction, then fail on the second.
-                    inv.getMock();
                     new PushJobStore(jdbc).insertBatch(jobs.subList(0, 1));
                     throw new DataIntegrityViolationException("simulated push_job insert failure");
                 })
