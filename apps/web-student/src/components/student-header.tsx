@@ -155,7 +155,7 @@ export function StudentHeader({
               className={cn(
                 "relative inline-flex size-9 items-center justify-center rounded-full text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
                 cartActive &&
-                  "bg-primary-50 text-primary-text ring-2 ring-primary-text ring-offset-2 ring-offset-surface",
+                  "bg-primary-50 text-primary-text hover:bg-primary-50 hover:text-primary-text",
                 focusRing,
               )}
             >
