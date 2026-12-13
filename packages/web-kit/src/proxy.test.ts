@@ -568,6 +568,29 @@ describe("proxyApiRequest tự làm mới phiên (UNI-2574)", () => {
     expect(anonymous.headers.get("cache-control")).toBe("public, max-age=60");
     expect(anonymous.headers.get("etag")).toBe('"v1"');
   });
+
+  it("pre-send refresh 5xx returns 503 without upstream", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ code: "UNAUTHENTICATED" }, { status: 401 }));
+
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3001/api/v1/me", {
+        headers: { cookie: "thi360_rt=rt1; thi360_xsrf=x1" },
+      }),
+      context("v1", "me"),
+    );
+
+    const upstreamCalls = fetchMock.mock.calls.filter(
+      ([url]) => !String(url).endsWith("/api/v1/auth/refresh"),
+    );
+    expect({ upstreamCalls: upstreamCalls.length, status: res.status }).toEqual({
+      upstreamCalls: 0,
+      status: 503,
+    });
+    expect(await res.json()).toMatchObject({ code: "SESSION_REFRESH_UNAVAILABLE" });
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
 });
 
 describe("proxyApiRequest byte range (UNI-2698)", () => {

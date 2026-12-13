@@ -28,6 +28,26 @@ export interface ServerRefreshInput {
   origin?: string | null;
 }
 
+export type RefreshOutcome =
+  | {
+      kind: "refreshed";
+      ok: true;
+      setCookies: string[];
+      cookieHeader: string;
+    }
+  | {
+      kind: "rejected";
+      ok: false;
+      status: number | null;
+      setCookies: string[];
+    }
+  | {
+      kind: "transient";
+      ok: false;
+      status: number | null;
+      setCookies: string[];
+    };
+
 export type ServerRefreshResult =
   | {
       ok: true;
