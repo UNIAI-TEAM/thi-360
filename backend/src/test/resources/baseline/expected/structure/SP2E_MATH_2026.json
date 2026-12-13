@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "9fb759b449c1102e4e42a82c09726a2ddb253bef9fb485003a1151a58c14a773",
+  "checkFingerprint" : "aba3f974e0b6a7c49d090d5a1cebe632458b70f5cb2855d7cc87c1264056582a",
   "examQuotas" : [ {
     "basis" : "QUESTION",
     "buckets" : [ {
@@ -79,7 +79,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Một đáp án",
-          "omitted" : false,
           "questionCount" : "n:20",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -94,7 +93,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Nhiều đáp án",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "MULTIPLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -130,7 +128,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Dữ liệu tổng hợp",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -166,7 +163,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000010",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -185,5 +181,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "a6f0d5ac8f1e5c8ef38fb0285d7acd6623934567675bb31006e04d7086318892"
+  "structureHash" : "ab3a574081af3f0072135dacc758f4874ce677f40ba4cf72c4f620d457a82146"
 }

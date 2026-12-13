@@ -1,0 +1,138 @@
+{
+  "checkFingerprint" : "749decd97a4ef7111616b8c655fd5251d2375a602aba27cfa2d695a90aac5e20",
+  "examQuotas" : [ ],
+  "overview" : {
+    "maxScore" : "n:51",
+    "parts" : [ {
+      "maxPoints" : "n:51",
+      "name" : "Ngữ văn",
+      "questionCount" : "n:51",
+      "questionCountOnPaper" : "n:51",
+      "questionCountRequired" : "n:51",
+      "sections" : [ {
+        "questionCount" : "n:51",
+        "subjectCode" : "VAN"
+      } ]
+    } ],
+    "questionCount" : "n:51",
+    "referenceMax" : null
+  },
+  "parts" : {
+    "examQuotas" : [ ],
+    "parts" : [ {
+      "id" : "ba5e0000-0000-7000-9000-000000000001",
+      "maxPoints" : "n:51",
+      "name" : "Ngữ văn",
+      "options" : [ ],
+      "order" : "n:1",
+      "participation" : {
+        "choose" : null,
+        "mode" : "ALL"
+      },
+      "questionCount" : "n:51",
+      "questionCountOnPaper" : "n:51",
+      "questionCountRequired" : "n:51",
+      "sections" : [ {
+        "blocks" : [ {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000003",
+          "name" : "Từ khác nhóm nghĩa",
+          "questionCount" : "n:5",
+          "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "QDA_VAN_ODD_WORD",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000004",
+          "name" : "Cặp từ điền chỗ trống",
+          "questionCount" : "n:5",
+          "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "QDA_VAN_WORD_PAIR",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000005",
+          "name" : "Từ sai",
+          "questionCount" : "n:5",
+          "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "QDA_VAN_WORD_USAGE",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000006",
+          "name" : "Một ngữ liệu một câu",
+          "questionCount" : "n:10",
+          "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "QDA_VAN_PASSAGE_SINGLE",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childAnswerType" : "SINGLE_CHOICE",
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000007",
+          "name" : "Đọc hiểu",
+          "questionCount" : "n:25",
+          "questionType" : "QUESTION_SET",
+          "requiredPointsPerQuestion" : "n:1",
+          "setCount" : "n:5",
+          "setSize" : "n:5",
+          "shuffleEditable" : true,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "QDA_VAN_PASSAGE",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000008",
+          "name" : "Added row",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "topicQuotas" : [ ]
+        } ],
+        "id" : "ba5e0000-0000-7000-9000-000000000002",
+        "questionCount" : "n:51",
+        "subjectCode" : "VAN",
+        "topicQuotas" : [ ]
+      } ],
+      "subjectPool" : [ ]
+    } ]
+  },
+  "structureHash" : "62abcd73e46fe47274937776573869dca993f4672030d03acb956ab71d3789fa"
+}

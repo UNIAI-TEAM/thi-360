@@ -484,8 +484,8 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(initialScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
                 .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
 
-        // 1b. Thêm khối ESSAY với ghi đè riêng 2,5 đ, tắt tạm (omitted=true) -> ẩn khỏi kindDefaults, không chặn lưu;
-        // bật lại (omitted=false) -> giữ nguyên ghi đè 2,5 đ.
+        // 1b. Thêm khối ESSAY với ghi đè riêng 2,5 đ; gửi lại cấu trúc có omitted=true bị bỏ qua nên ESSAY vẫn ở
+        // kindDefaults và giữ nguyên ghi đè 2,5 đ.
         JsonNode structBeforeEssay = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
@@ -529,53 +529,21 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .content(saveEssayOverride.toString()))
                 .andExpect(status().isOk());
 
-        // Tắt tạm khối ESSAY (omitted=true) -> ESSAY biến mất khỏi kindDefaults, lưu biểu điểm bình thường.
-        JsonNode structBeforeOmit = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
+        // Gửi omitted=true từ client cũ -> bị bỏ qua; ESSAY vẫn còn trong kindDefaults với ghi đè 2,5 đ/câu.
+        JsonNode structWithLegacyFlag = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        ObjectNode omitEssay = mapper.createObjectNode()
-                .put("expectedRevision", structBeforeOmit.path("revision").asLong());
-        var omitParts = structBeforeOmit.path("parts").deepCopy();
-        var p1Blocks = omitParts.get(0).path("sections").get(0).path("blocks");
+        ObjectNode legacyFlagSave = mapper.createObjectNode()
+                .put("expectedRevision", structWithLegacyFlag.path("revision").asLong());
+        var legacyParts = structWithLegacyFlag.path("parts").deepCopy();
+        var p1Blocks = legacyParts.get(0).path("sections").get(0).path("blocks");
         ((ObjectNode) p1Blocks.get(p1Blocks.size() - 1)).put("omitted", true);
-        omitEssay.set("parts", omitParts);
+        legacyFlagSave.set("parts", legacyParts);
         mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
                         .with(asUser(Permissions.EXAM_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(omitEssay.toString()))
-                .andExpect(status().isOk());
-
-        JsonNode whileOmitted = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
-                        .with(asUser(Permissions.EXAM_VIEW)))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString());
-        assertThat(whileOmitted.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
-                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
-        ObjectNode saveWhileOmitted = mapper.createObjectNode()
-                .put("expectedRevision", whileOmitted.path("revision").asLong());
-        saveWhileOmitted.set("overrides", whileOmitted.path("overrides"));
-        mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
-                        .with(asUser(Permissions.EXAM_MODIFY))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(saveWhileOmitted.toString()))
-                .andExpect(status().isOk());
-
-        // Bật lại khối ESSAY (omitted=false) -> ghi đè 2,5 đ/câu vẫn còn nguyên.
-        JsonNode structToReEnable = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
-                        .with(asUser(Permissions.EXAM_VIEW)))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString());
-        ObjectNode reEnableEssay = mapper.createObjectNode()
-                .put("expectedRevision", structToReEnable.path("revision").asLong());
-        var reEnableParts = structToReEnable.path("parts").deepCopy();
-        var reBlocks = reEnableParts.get(0).path("sections").get(0).path("blocks");
-        ((ObjectNode) reBlocks.get(reBlocks.size() - 1)).put("omitted", false);
-        reEnableEssay.set("parts", reEnableParts);
-        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
-                        .with(asUser(Permissions.EXAM_MODIFY))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(reEnableEssay.toString()))
+                        .content(legacyFlagSave.toString()))
                 .andExpect(status().isOk());
 
         JsonNode afterReEnable = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)

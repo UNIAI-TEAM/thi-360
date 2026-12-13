@@ -25,17 +25,26 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.attempt.api.EssayCriterionInput;
+import vn.unicom.thi360.attempt.api.EssayCriterionScoreView;
 import vn.unicom.thi360.attempt.api.EssayGradeView;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalizeEssayResponse;
+import vn.unicom.thi360.attempt.api.GradingAssigneeRef;
 import vn.unicom.thi360.attempt.api.GradingItemDetailResponse;
+import vn.unicom.thi360.attempt.api.GradingItemDetailResponse.AiDraftCriterionView;
+import vn.unicom.thi360.attempt.api.GradingItemDetailResponse.AiDraftView;
+import vn.unicom.thi360.attempt.api.GradingItemDetailResponse.AssignmentView;
+import vn.unicom.thi360.attempt.api.GradingItemDetailResponse.RegradeStatusView;
 import vn.unicom.thi360.attempt.api.GradingItemDetailResponse.RubricCriterionView;
 import vn.unicom.thi360.attempt.api.GradingQueueCountsResponse;
 import vn.unicom.thi360.attempt.api.GradingQueueItemView;
+import vn.unicom.thi360.attempt.api.GradingQueueItemView.QueueAiSummary;
 import vn.unicom.thi360.attempt.api.GradingQueueState;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
 import vn.unicom.thi360.attempt.application.AttemptDateFilter.DateBound;
+import vn.unicom.thi360.attempt.application.grading.GradingPolicySupport;
+import vn.unicom.thi360.attempt.application.grading.GradingSettingsService;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEvent;
@@ -43,19 +52,42 @@ import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
+import vn.unicom.thi360.attempt.domain.EssayAssignment;
 import vn.unicom.thi360.attempt.domain.EssayCriterionScore;
 import vn.unicom.thi360.attempt.domain.EssayGrade;
 import vn.unicom.thi360.attempt.domain.EssayGradeState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.attempt.domain.RegradeCase;
+import vn.unicom.thi360.attempt.domain.RegradeCaseItem;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiState;
+import vn.unicom.thi360.attempt.domain.grading.EssayCriteriaRules;
 import vn.unicom.thi360.attempt.domain.grading.ExactRational;
+import vn.unicom.thi360.attempt.domain.grading.GradingAccessPolicy;
+import vn.unicom.thi360.attempt.domain.grading.GradingRound;
+import vn.unicom.thi360.attempt.domain.grading.ItemAccess;
+import vn.unicom.thi360.attempt.domain.grading.RegradeSource;
+import vn.unicom.thi360.attempt.domain.grading.RegradeState;
+import vn.unicom.thi360.attempt.domain.grading.RubricScale;
+import vn.unicom.thi360.attempt.domain.grading.WorkingDayDeadline;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAssignmentRepository;
 import vn.unicom.thi360.attempt.infrastructure.EssayGradeRepository;
+import vn.unicom.thi360.attempt.infrastructure.RegradeCaseItemRepository;
+import vn.unicom.thi360.attempt.infrastructure.RegradeCaseRepository;
+import vn.unicom.thi360.attempt.notification.StudentNotificationWriter;
+import vn.unicom.thi360.attempt.spi.AiAvailabilityPort;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.exam.spi.ExamAiSettingsPort;
 import vn.unicom.thi360.identity.spi.UserDirectory;
+import vn.unicom.thi360.identity.spi.UserDirectory.UserDetailSummary;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserSummary;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
@@ -72,12 +104,12 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 
 /**
  * Anonymous manual essay grading queue, claim/takeover (30-minute idle threshold), draft saving,
- * finalization, and reopen workflows (LT §9.2, F17, BS §11, AC-1..AC-11, AC-22).
+ * and finalization workflows (LT §9.2, F17, BS §11, AC-1..AC-11, AC-22).
  */
 @Service
 public class EssayGradingService {
 
-    static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
+    public static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -95,13 +127,24 @@ public class EssayGradingService {
             "(i.outcome = 'PENDING_REVIEW' AND g.id IS NOT NULL AND g.state = 'DRAFT' AND g.last_activity_at >= :idleCutoff)";
     private static final String WAITING_PREDICATE =
             "(i.outcome = 'PENDING_REVIEW' AND (g.id IS NULL OR (g.state = 'DRAFT' AND g.last_activity_at < :idleCutoff)))";
+    private static final String OVERDUE_PREDICATE =
+            "(i.outcome = 'PENDING_REVIEW' AND (g.id IS NULL OR g.state <> 'FINAL') AND ea.due_at IS NOT NULL AND ea.due_at < :now)";
 
     private final AttemptRepository attemptRepository;
     private final AttemptPartRepository attemptPartRepository;
     private final AttemptItemRepository attemptItemRepository;
     private final AttemptEventRepository attemptEventRepository;
     private final EssayGradeRepository essayGradeRepository;
+    private final EssayAssignmentRepository essayAssignmentRepository;
+    private final EssayAiDraftRepository essayAiDraftRepository;
+    private final RegradeCaseRepository regradeCaseRepository;
+    private final RegradeCaseItemRepository regradeCaseItemRepository;
+    private final AttemptAppealStatusQuery appealStatusQuery;
     private final AttemptGradingService attemptGradingService;
+    private final GradingSettingsService gradingSettingsService;
+    private final StudentNotificationWriter studentNotificationWriter;
+    private final ExamAiSettingsPort examAiSettingsPort;
+    private final AiAvailabilityPort aiAvailabilityPort;
     private final QuestionSourcePort questionSourcePort;
     private final UserDirectory userDirectory;
     private final CurrentUserProvider currentUserProvider;
@@ -127,7 +170,12 @@ public class EssayGradingService {
             String gradeState,
             Instant claimedAt,
             Instant lastActivityAt,
-            Instant finalizedAt) {}
+            Instant finalizedAt,
+            UUID assigneeId,
+            Instant dueAt,
+            String aiState,
+            BigDecimal aiPoints,
+            String aiConfidence) {}
 
     public EssayGradingService(
             AttemptRepository attemptRepository,
@@ -135,7 +183,16 @@ public class EssayGradingService {
             AttemptItemRepository attemptItemRepository,
             AttemptEventRepository attemptEventRepository,
             EssayGradeRepository essayGradeRepository,
+            EssayAssignmentRepository essayAssignmentRepository,
+            EssayAiDraftRepository essayAiDraftRepository,
+            RegradeCaseRepository regradeCaseRepository,
+            RegradeCaseItemRepository regradeCaseItemRepository,
+            AttemptAppealStatusQuery appealStatusQuery,
             AttemptGradingService attemptGradingService,
+            GradingSettingsService gradingSettingsService,
+            StudentNotificationWriter studentNotificationWriter,
+            ExamAiSettingsPort examAiSettingsPort,
+            AiAvailabilityPort aiAvailabilityPort,
             QuestionSourcePort questionSourcePort,
             UserDirectory userDirectory,
             CurrentUserProvider currentUserProvider,
@@ -147,7 +204,16 @@ public class EssayGradingService {
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
         this.attemptEventRepository = Objects.requireNonNull(attemptEventRepository);
         this.essayGradeRepository = Objects.requireNonNull(essayGradeRepository);
+        this.essayAssignmentRepository = Objects.requireNonNull(essayAssignmentRepository);
+        this.essayAiDraftRepository = Objects.requireNonNull(essayAiDraftRepository);
+        this.regradeCaseRepository = Objects.requireNonNull(regradeCaseRepository);
+        this.regradeCaseItemRepository = Objects.requireNonNull(regradeCaseItemRepository);
+        this.appealStatusQuery = Objects.requireNonNull(appealStatusQuery);
         this.attemptGradingService = Objects.requireNonNull(attemptGradingService);
+        this.gradingSettingsService = Objects.requireNonNull(gradingSettingsService);
+        this.studentNotificationWriter = Objects.requireNonNull(studentNotificationWriter);
+        this.examAiSettingsPort = Objects.requireNonNull(examAiSettingsPort);
+        this.aiAvailabilityPort = Objects.requireNonNull(aiAvailabilityPort);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.userDirectory = Objects.requireNonNull(userDirectory);
         this.currentUserProvider = Objects.requireNonNull(currentUserProvider);
@@ -163,8 +229,16 @@ public class EssayGradingService {
             String kind,
             String from,
             String to,
+            String assignee,
+            Boolean overdue,
+            String ai,
+            UUID attemptId,
+            String sort,
             Integer page,
             Integer size) {
+        CurrentUser actor = currentUserProvider.requireCurrentUser();
+        GradingAccessPolicy.Actor policyActor = GradingPolicySupport.toActor(actor);
+
         DateBound fromBound = AttemptDateFilter.parseBound(from, true);
         DateBound toBound = AttemptDateFilter.parseBound(to, false);
 
@@ -175,13 +249,16 @@ public class EssayGradingService {
         Instant idleCutoff = now.minus(IDLE_TIMEOUT);
 
         MapSqlParameterSource params = new MapSqlParameterSource();
-        String whereClause = buildFilterWhereClause(state, exam, kind, fromBound, toBound, idleCutoff, params);
+        String whereClause = buildFilterWhereClause(
+                policyActor, state, exam, kind, fromBound, toBound, assignee, overdue, ai, attemptId, now, idleCutoff, params);
 
         String countSql = """
                 SELECT COUNT(*)
                 FROM attempt.attempt_item i
                 JOIN attempt.attempt a ON a.id = i.attempt_id
                 LEFT JOIN attempt.essay_grade g ON g.attempt_item_id = i.id AND g.superseded_by IS NULL
+                LEFT JOIN attempt.essay_assignment ea ON ea.item_id = i.id
+                LEFT JOIN attempt.essay_ai_draft aid ON aid.item_id = i.id
                 WHERE
                 """ + " " + whereClause;
 
@@ -190,6 +267,10 @@ public class EssayGradingService {
         if (totalItems == 0L) {
             return new PageResponse<>(List.of(), safePage, safeSize, 0L, 0);
         }
+
+        String orderBy = "due".equalsIgnoreCase(sort == null ? null : sort.trim())
+                ? "ORDER BY ea.due_at ASC NULLS LAST, a.finished_at ASC NULLS LAST, p.ord ASC, i.ord ASC, i.id ASC"
+                : "ORDER BY a.finished_at ASC NULLS LAST, p.ord ASC, i.ord ASC, i.id ASC";
 
         params.addValue("limit", safeSize);
         params.addValue("offset", (long) safePage * safeSize);
@@ -212,26 +293,35 @@ public class EssayGradingService {
                        g.state AS grade_state,
                        g.claimed_at,
                        g.last_activity_at,
-                       g.finalized_at
+                       g.finalized_at,
+                       ea.assignee_id,
+                       ea.due_at,
+                       aid.state AS ai_state,
+                       (aid.draft->>'points')::numeric AS ai_points,
+                       aid.draft->>'confidence' AS ai_confidence
                 FROM attempt.attempt_item i
                 JOIN attempt.attempt a ON a.id = i.attempt_id
                 JOIN attempt.attempt_part p ON p.id = i.part_id
                 LEFT JOIN attempt.essay_grade g ON g.attempt_item_id = i.id AND g.superseded_by IS NULL
+                LEFT JOIN attempt.essay_assignment ea ON ea.item_id = i.id
+                LEFT JOIN attempt.essay_ai_draft aid ON aid.item_id = i.id
                 WHERE
-                """ + " " + whereClause + """
-
-                ORDER BY a.finished_at ASC NULLS LAST, p.ord ASC, i.ord ASC, i.id ASC
-                LIMIT :limit OFFSET :offset
-                """;
+                """ + " " + whereClause + "\n" + orderBy + "\nLIMIT :limit OFFSET :offset";
 
         List<QueueRow> rows = jdbc.query(dataSql, params, (rs, rowNum) -> mapQueueRow(rs));
         Set<UUID> graderIds = new LinkedHashSet<>();
+        Set<UUID> assigneeIds = new LinkedHashSet<>();
         for (QueueRow row : rows) {
             if (row.graderId() != null) {
                 graderIds.add(row.graderId());
             }
+            if (row.assigneeId() != null) {
+                assigneeIds.add(row.assigneeId());
+            }
         }
         Map<UUID, UserSummary> gradersById = graderIds.isEmpty() ? Map.of() : userDirectory.findByIds(graderIds);
+        Map<UUID, UserDetailSummary> assigneesById =
+                assigneeIds.isEmpty() ? Map.of() : userDirectory.findDetailsByIds(assigneeIds);
 
         List<GradingQueueItemView> views = new ArrayList<>(rows.size());
         for (QueueRow row : rows) {
@@ -239,6 +329,11 @@ public class EssayGradingService {
                     row.outcome(), row.gradeState(), row.lastActivityAt(), idleCutoff);
             boolean claimExpired = itemState == GradingQueueState.WAITING && row.graderId() != null;
             String graderName = resolveGraderName(row.graderId(), gradersById);
+            GradingAssigneeRef assigneeRef = toAssigneeRef(row.assigneeId(), assigneesById);
+            boolean rowOverdue = GradingPolicySupport.isOverdue(row.outcome(), row.gradeState(), row.dueAt(), now);
+            QueueAiSummary aiSummary = row.aiState() == null
+                    ? null
+                    : new QueueAiSummary(row.aiState(), row.aiPoints(), row.aiConfidence());
             views.add(new GradingQueueItemView(
                     row.itemId(),
                     row.attemptId(),
@@ -258,7 +353,11 @@ public class EssayGradingService {
                     row.claimedAt(),
                     row.lastActivityAt(),
                     row.finalizedAt(),
-                    row.earnedPoints()));
+                    row.earnedPoints(),
+                    assigneeRef,
+                    row.dueAt(),
+                    rowOverdue,
+                    aiSummary));
         }
         int totalPages = (int) ((totalItems + safeSize - 1) / safeSize);
         return new PageResponse<>(views, safePage, safeSize, totalItems, totalPages);
@@ -266,6 +365,9 @@ public class EssayGradingService {
 
     @Transactional(readOnly = true)
     public GradingQueueCountsResponse counts(String exam, String kind, String from, String to) {
+        CurrentUser actor = currentUserProvider.requireCurrentUser();
+        GradingAccessPolicy.Actor policyActor = GradingPolicySupport.toActor(actor);
+
         DateBound fromBound = AttemptDateFilter.parseBound(from, true);
         DateBound toBound = AttemptDateFilter.parseBound(to, false);
 
@@ -273,29 +375,45 @@ public class EssayGradingService {
         Instant idleCutoff = now.minus(IDLE_TIMEOUT);
 
         MapSqlParameterSource params = new MapSqlParameterSource();
-        String whereClause = buildFilterWhereClause(null, exam, kind, fromBound, toBound, idleCutoff, params);
+        String whereClause = buildFilterWhereClause(
+                policyActor, null, exam, kind, fromBound, toBound, null, null, null, null, now, idleCutoff, params);
         params.addValue("idleCutoff", Timestamp.from(idleCutoff));
+        params.addValue("now", Timestamp.from(now));
+        params.addValue("actorId", actor.id());
 
         String sql = """
                 SELECT COALESCE(COUNT(*) FILTER (WHERE %s), 0) AS waiting_count,
                        COALESCE(COUNT(*) FILTER (WHERE %s), 0) AS in_progress_count,
-                       COALESCE(COUNT(*) FILTER (WHERE %s), 0) AS done_count
+                       COALESCE(COUNT(*) FILTER (WHERE %s), 0) AS done_count,
+                       COALESCE(COUNT(*) FILTER (WHERE %s), 0) AS overdue_count,
+                       COALESCE(COUNT(*) FILTER (WHERE %s AND ea.assignee_id = :actorId), 0) AS my_overdue_count
                 FROM attempt.attempt_item i
                 JOIN attempt.attempt a ON a.id = i.attempt_id
                 LEFT JOIN attempt.essay_grade g ON g.attempt_item_id = i.id AND g.superseded_by IS NULL
+                LEFT JOIN attempt.essay_assignment ea ON ea.item_id = i.id
                 WHERE %s
-                """.formatted(WAITING_PREDICATE, IN_PROGRESS_PREDICATE, DONE_PREDICATE, whereClause);
+                """.formatted(
+                WAITING_PREDICATE,
+                IN_PROGRESS_PREDICATE,
+                DONE_PREDICATE,
+                OVERDUE_PREDICATE,
+                OVERDUE_PREDICATE,
+                whereClause);
 
         return jdbc.queryForObject(sql, params, (rs, rowNum) -> {
             long waiting = rs.getLong("waiting_count");
             long inProgress = rs.getLong("in_progress_count");
             long done = rs.getLong("done_count");
-            return new GradingQueueCountsResponse(waiting, inProgress, done, waiting + inProgress + done);
+            long overdueCount = rs.getLong("overdue_count");
+            long myOverdueCount = rs.getLong("my_overdue_count");
+            return new GradingQueueCountsResponse(
+                    waiting, inProgress, done, waiting + inProgress + done, overdueCount, myOverdueCount);
         });
     }
 
     @Transactional(readOnly = true)
     public GradingItemDetailResponse getItemDetail(UUID itemId) {
+        CurrentUser actor = currentUserProvider.requireCurrentUser();
         AttemptItem item = attemptItemRepository.findById(itemId)
                 .orElseThrow(() -> new NotFoundException("GRADING_ITEM_NOT_FOUND", null));
         Attempt attempt = attemptRepository.findById(item.getAttemptId())
@@ -303,6 +421,12 @@ public class EssayGradingService {
         AttemptPart part = attemptPartRepository.findById(item.getPartId())
                 .orElseThrow(() -> new NotFoundException("GRADING_ITEM_NOT_FOUND", null));
         requireEligibleItemForRead(attempt, item);
+
+        EssayAssignment assignment = essayAssignmentRepository.findById(itemId).orElse(null);
+        ItemAccess access = GradingPolicySupport.accessOf(actor, assignment);
+        if (!access.canRead()) {
+            throw new NotFoundException("GRADING_ITEM_NOT_FOUND", null);
+        }
 
         AttemptItem parentItem = item.getParentItemId() != null
                 ? attemptItemRepository.findById(item.getParentItemId()).orElse(null)
@@ -322,7 +446,9 @@ public class EssayGradingService {
         String gradingGuide = AdminHtmlAssetHelper.ensureAdminImgSrc(textOrNull(body, "gradingGuide"));
         String sampleAnswer = AdminHtmlAssetHelper.ensureAdminImgSrc(textOrNull(body, "sampleAnswer"));
         Integer wordLimit = intOrNull(body, "wordLimit");
-        List<RubricCriterionView> rubric = parseRubric(body);
+
+        ScaledRubric scaledRubric = buildScaledRubric(body, item.getPointsMax());
+        List<RubricCriterionView> rubric = scaledRubric.views();
 
         String answerHtml = (item.getAnswer() instanceof AnswerValue.Essay essay) ? essay.html() : null;
         int wordCount = (item.getAnswer() instanceof AnswerValue.Essay essay && essay.wordCount() != null)
@@ -351,11 +477,17 @@ public class EssayGradingService {
                 idleCutoff);
 
         EssayGradeView activeView = active != null
-                ? toGradeView(active, resolveGraderName(active.getGraderId(), gradersById), idleCutoff)
+                ? toGradeView(active, resolveGraderName(active.getGraderId(), gradersById), idleCutoff, scaledRubric.maxById())
                 : null;
         List<EssayGradeView> historyViews = historyEntities.stream()
-                .map(h -> toGradeView(h, resolveGraderName(h.getGraderId(), gradersById), idleCutoff))
+                .map(h -> toGradeView(h, resolveGraderName(h.getGraderId(), gradersById), idleCutoff, scaledRubric.maxById()))
                 .toList();
+
+        AssignmentView assignmentView = buildAssignmentView(assignment, item, active, now);
+        EssayAiDraftRecord aiDraftRecord = essayAiDraftRepository.findById(itemId).orElse(null);
+        AiDraftView aiDraftView = buildAiDraftView(aiDraftRecord, scaledRubric);
+        boolean canRunAi = computeCanRunAi(access, item, active, attempt, aiDraftRecord);
+        RegradeStatusView regradeView = appealStatusQuery.forGradingItemDetail(attempt.getId(), itemId);
 
         return new GradingItemDetailResponse(
                 item.getId(),
@@ -381,7 +513,11 @@ public class EssayGradingService {
                 rubric,
                 sampleAnswer,
                 activeView,
-                historyViews);
+                historyViews,
+                assignmentView,
+                aiDraftView,
+                canRunAi,
+                regradeView);
     }
 
     @Transactional
@@ -395,16 +531,22 @@ public class EssayGradingService {
         Instant now = clock.instant();
         Instant idleCutoff = now.minus(IDLE_TIMEOUT);
         Optional<EssayGrade> activeOpt = essayGradeRepository.findByAttemptItemIdAndSupersededByIsNull(itemId);
+        if (item.getOutcome() != ItemOutcome.PENDING_REVIEW
+                || (activeOpt.isPresent() && activeOpt.get().getState() == EssayGradeState.FINAL)) {
+            throw new ConflictException("ESSAY_ALREADY_FINALIZED", null);
+        }
+
+        EssayAssignment assignment = essayAssignmentRepository.findById(itemId).orElse(null);
+        if (!GradingPolicySupport.accessOf(actor, assignment).canGrade()) {
+            throw assignedToOtherException(assignment);
+        }
 
         if (activeOpt.isPresent()) {
             EssayGrade active = activeOpt.get();
-            if (active.getState() == EssayGradeState.FINAL || item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
-                throw new ConflictException("ESSAY_ALREADY_FINALIZED", null);
-            }
             if (active.getGraderId().equals(actor.id())) {
                 active.touch(now);
                 EssayGrade saved = essayGradeRepository.saveAndFlush(active);
-                return toGradeView(saved, resolveActorName(actor), idleCutoff);
+                return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
             }
             Instant staleDeadline = active.getLastActivityAt().plus(IDLE_TIMEOUT);
             if (!now.isAfter(staleDeadline)) {
@@ -417,16 +559,13 @@ public class EssayGradingService {
             EssayGrade takeover = EssayGrade.takeover(
                     newId, itemId, actor.id(), item.getQuestionVersionNo(), active, now);
             EssayGrade saved = essayGradeRepository.saveAndFlush(takeover);
-            return toGradeView(saved, resolveActorName(actor), idleCutoff);
+            return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
         }
 
-        if (item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
-            throw new ConflictException("ESSAY_ALREADY_FINALIZED", null);
-        }
         EssayGrade claimed = EssayGrade.claim(
                 Ids.newId(), itemId, actor.id(), item.getQuestionVersionNo(), now);
         EssayGrade saved = essayGradeRepository.saveAndFlush(claimed);
-        return toGradeView(saved, resolveActorName(actor), idleCutoff);
+        return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
     }
 
     @Transactional
@@ -441,6 +580,11 @@ public class EssayGradingService {
         Instant now = clock.instant();
         Instant idleCutoff = now.minus(IDLE_TIMEOUT);
         EssayGrade active = requireOwnedActiveDraft(itemId, actor.id());
+
+        EssayAssignment assignment = essayAssignmentRepository.findById(itemId).orElse(null);
+        if (!GradingPolicySupport.accessOf(actor, assignment).canGrade()) {
+            throw assignedToOtherException(assignment);
+        }
 
         if (!Objects.equals(active.getVersion(), request.expectedVersion())) {
             throw new VersionConflictException("VERSION_CONFLICT", null);
@@ -459,7 +603,7 @@ public class EssayGradingService {
 
         active.saveDraft(criteriaScores, request.points(), request.comment(), now);
         EssayGrade saved = essayGradeRepository.saveAndFlush(active);
-        return toGradeView(saved, resolveActorName(actor), idleCutoff);
+        return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
     }
 
     @Transactional
@@ -473,6 +617,11 @@ public class EssayGradingService {
         Instant now = clock.instant();
         Instant idleCutoff = now.minus(IDLE_TIMEOUT);
         EssayGrade active = requireOwnedActiveDraft(itemId, actor.id());
+
+        EssayAssignment assignment = essayAssignmentRepository.findById(itemId).orElse(null);
+        if (!GradingPolicySupport.accessOf(actor, assignment).canGrade()) {
+            throw assignedToOtherException(assignment);
+        }
 
         if (request != null
                 && request.expectedVersion() != null
@@ -492,7 +641,9 @@ public class EssayGradingService {
 
         validateFinalizeScores(item, effectivePoints, effectiveCriteria);
 
-        active.finalizeGrade(effectiveCriteria, effectivePoints, effectiveComment, now);
+        EssayGrade.FinalizationMetadata metadata = buildFinalizationMetadata(
+                attempt, itemId, assignment, effectivePoints, now);
+        active.finalizeGrade(effectiveCriteria, effectivePoints, effectiveComment, metadata, now);
         EssayGrade savedGrade = essayGradeRepository.saveAndFlush(active);
 
         ItemOutcome itemOutcome = resolveEssayOutcome(effectivePoints, item.getPointsMax());
@@ -503,7 +654,22 @@ public class EssayGradingService {
         attemptItemRepository.saveAndFlush(item);
 
         boolean wasRegrading = attempt.isRegrading();
+        boolean wasPendingFirstRound = attempt.getState() == AttemptState.PENDING_REVIEW && !wasRegrading;
+        BigDecimal beforeDisplayScore = attempt.getDisplayScore() != null
+                ? attempt.getDisplayScore()
+                : attempt.getRawScore();
         attemptGradingService.reaggregateLockedAttempt(attempt, now);
+
+        if (wasPendingFirstRound && attempt.getState() == AttemptState.SCORED) {
+            studentNotificationWriter.record(
+                    attempt.getUserId(),
+                    StudentNotificationWriter.Kind.ESSAY_GRADED,
+                    "ESSAY_GRADED:" + attempt.getId(),
+                    attempt.getId(),
+                    buildEssayGradedPayload(attempt));
+        } else if (wasRegrading && attempt.getState() == AttemptState.SCORED) {
+            completeRegradeRoundIfReady(attempt, beforeDisplayScore, now);
+        }
 
         auditRecorder.record(AuditEvent.builder("attempt", "ESSAY_GRADED")
                 .target("ATTEMPT_ITEM", itemId.toString(), attempt.getExamName())
@@ -528,7 +694,7 @@ public class EssayGradingService {
                             "essayGradeId", savedGrade.getId().toString())));
         }
 
-        EssayGradeView gradeView = toGradeView(savedGrade, resolveActorName(actor), idleCutoff);
+        EssayGradeView gradeView = toGradeView(savedGrade, resolveActorName(actor), idleCutoff, Map.of());
         return new FinalizeEssayResponse(
                 gradeView,
                 attempt.getId(),
@@ -539,60 +705,78 @@ public class EssayGradingService {
                 attempt.getGradedAt());
     }
 
-    @Transactional
-    public EssayGradeView reopen(UUID itemId, ReopenEssayRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        String trimmedReason = request.reason().trim();
-        CurrentUser actor = currentUserProvider.requireCurrentUser();
-        LockedItem locked = lockAttemptAndItem(itemId);
-        Attempt attempt = locked.attempt();
-        AttemptItem item = locked.item();
-        requireGradableItem(attempt, item);
-
-        EssayGrade active = essayGradeRepository.findByAttemptItemIdAndSupersededByIsNull(itemId)
-                .orElseThrow(() -> new ConflictException("ESSAY_NOT_FINALIZED", null));
-        if (active.getState() != EssayGradeState.FINAL) {
-            throw new ConflictException("ESSAY_NOT_FINALIZED", null);
+    private void completeRegradeRoundIfReady(Attempt attempt, BigDecimal beforeDisplayScore, Instant now) {
+        Optional<RegradeCase> openOpt = regradeCaseRepository.findOpenByAttemptId(attempt.getId());
+        if (openOpt.isEmpty()) {
+            return;
+        }
+        RegradeCase openCase = openOpt.get();
+        if (openCase.getState() != RegradeState.APPROVED) {
+            return;
+        }
+        List<RegradeCaseItem> caseItems = regradeCaseItemRepository.findByCaseIdOrderByItemIdAsc(openCase.getId());
+        if (!caseItems.isEmpty()) {
+            List<UUID> itemIds = caseItems.stream().map(RegradeCaseItem::getItemId).toList();
+            List<EssayGrade> activeGrades = essayGradeRepository.findActiveByAttemptItemIdIn(itemIds);
+            long finalizedCount = activeGrades.stream()
+                    .filter(g -> g.getState() == EssayGradeState.FINAL)
+                    .count();
+            if (finalizedCount < itemIds.size()) {
+                return;
+            }
         }
 
-        Instant now = clock.instant();
-        Instant idleCutoff = now.minus(IDLE_TIMEOUT);
-        UUID newId = Ids.newId();
-        UUID oldId = active.getId();
-        BigDecimal oldPoints = active.getPoints();
+        openCase.resolve(now);
+        regradeCaseRepository.saveAndFlush(openCase);
 
-        active.markSuperseded(newId, now);
-        essayGradeRepository.saveAndFlush(active);
+        BigDecimal afterDisplayScore = attempt.getDisplayScore() != null
+                ? attempt.getDisplayScore()
+                : attempt.getRawScore();
+        studentNotificationWriter.record(
+                attempt.getUserId(),
+                StudentNotificationWriter.Kind.ESSAY_REGRADED,
+                "ESSAY_REGRADED:" + openCase.getId(),
+                attempt.getId(),
+                buildEssayRegradedPayload(
+                        attempt,
+                        beforeDisplayScore,
+                        afterDisplayScore,
+                        openCase.getSource() == RegradeSource.APPEAL));
 
-        EssayGrade reopenedDraft = EssayGrade.reopenFrom(
-                newId, itemId, actor.id(), item.getQuestionVersionNo(), active, trimmedReason, now);
-        EssayGrade savedDraft = essayGradeRepository.saveAndFlush(reopenedDraft);
+        if (openCase.getSource() == RegradeSource.APPEAL) {
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("attemptId", attempt.getId().toString());
+            after.put("caseId", openCase.getId().toString());
+            after.put("state", RegradeState.RESOLVED.name());
+            if (beforeDisplayScore != null) {
+                after.put("beforeScore", normalizeDecimal(beforeDisplayScore));
+            }
+            if (afterDisplayScore != null) {
+                after.put("afterScore", normalizeDecimal(afterDisplayScore));
+            }
+            auditRecorder.record(AuditEvent.builder("attempt", "APPEAL_RESOLVED")
+                    .target("REGRADE_CASE", openCase.getId().toString(), attempt.getExamName())
+                    .after(after)
+                    .build());
+        }
+    }
 
-        item.reopenManualEssay(detailKeepingWordCount(item));
-        attemptItemRepository.saveAndFlush(item);
-
-        attempt.reopenForRegrading(now);
-        attemptGradingService.reaggregateLockedAttempt(attempt, now);
-
-        Map<String, Object> beforeMap = new LinkedHashMap<>();
-        beforeMap.put("essayGradeId", oldId.toString());
-        beforeMap.put("points", oldPoints);
-        beforeMap.put("state", EssayGradeState.FINAL.name());
-
-        Map<String, Object> afterMap = new LinkedHashMap<>();
-        afterMap.put("attemptId", attempt.getId().toString());
-        afterMap.put("essayGradeId", savedDraft.getId().toString());
-        afterMap.put("attemptState", attempt.getState().name());
-        afterMap.put("regrading", attempt.isRegrading());
-
-        auditRecorder.record(AuditEvent.builder("attempt", "ESSAY_REOPENED")
-                .target("ATTEMPT_ITEM", itemId.toString(), attempt.getExamName())
-                .before(beforeMap)
-                .after(afterMap)
-                .reason(trimmedReason)
-                .build());
-
-        return toGradeView(savedDraft, resolveActorName(actor), idleCutoff);
+    private static Map<String, Object> buildEssayRegradedPayload(
+            Attempt attempt, BigDecimal beforeScore, BigDecimal afterScore, boolean isAppeal) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("examName", attempt.getExamName());
+        if (beforeScore != null) {
+            payload.put("before", normalizeDecimal(beforeScore));
+        }
+        if (afterScore != null) {
+            payload.put("after", normalizeDecimal(afterScore));
+        }
+        BigDecimal scaleMax = attempt.getMaxScore() != null ? attempt.getMaxScore() : attempt.getReferenceMax();
+        if (scaleMax != null) {
+            payload.put("scaleMax", normalizeDecimal(scaleMax));
+        }
+        payload.put("isAppeal", isAppeal);
+        return payload;
     }
 
     private record LockedItem(Attempt attempt, AttemptItem item) {}
@@ -620,12 +804,7 @@ public class EssayGradingService {
     }
 
     private static boolean isEligibleEssayItem(Attempt attempt, AttemptItem item) {
-        return item.getQuestionType() == QuestionType.ESSAY
-                && item.isInScope()
-                && item.getOutcome() != null
-                && item.getOutcome() != ItemOutcome.BLANK
-                && (attempt.getState() == AttemptState.PENDING_REVIEW
-                        || attempt.getState() == AttemptState.SCORED);
+        return GradingPolicySupport.isEligibleEssayItem(attempt, item);
     }
 
     private EssayGrade requireOwnedActiveDraft(UUID itemId, UUID actorId) {
@@ -648,6 +827,87 @@ public class EssayGradingService {
                 active.getGraderId(), holderName, active.getClaimedAt(), active.getLastActivityAt());
     }
 
+    private ConflictException assignedToOtherException(EssayAssignment assignment) {
+        UUID assigneeId = assignment != null ? assignment.getAssigneeId() : null;
+        String assigneeName = assigneeId == null
+                ? null
+                : userDirectory.findById(assigneeId)
+                        .map(UserSummary::displayName)
+                        .orElse(null);
+        String msg = (assigneeName != null && !assigneeName.isBlank())
+                ? "Câu tự luận đã được giao cho " + assigneeName
+                : null;
+        return new ConflictException("GRADING_ASSIGNED_TO_OTHER", msg);
+    }
+
+    private EssayGrade.FinalizationMetadata buildFinalizationMetadata(
+            Attempt attempt,
+            UUID itemId,
+            EssayAssignment assignment,
+            BigDecimal effectivePoints,
+            Instant now) {
+        GradingRound round = assignment != null
+                ? assignment.getRound()
+                : (attempt.isRegrading() ? GradingRound.STAFF_REGRADE : GradingRound.FIRST);
+        UUID regradeCaseId = assignment != null ? assignment.getRegradeCaseId() : null;
+        Instant slaStartAt = assignment != null
+                ? assignment.getSlaStartAt()
+                : (attempt.getFinishedAt() != null ? attempt.getFinishedAt() : now);
+        Instant dueAt = assignment != null
+                ? assignment.getDueAt()
+                : WorkingDayDeadline.due(
+                        slaStartAt, gradingSettingsService.getDefaultWorkingDays(), GradingPolicySupport.VN_ZONE);
+
+        UUID previousFinalId = findPreviousFinalId(itemId);
+
+        UUID aiOutputId = null;
+        BigDecimal aiPoints = null;
+        Boolean matchesAi = null;
+        EssayAiDraftRecord aiDraft = essayAiDraftRepository.findById(itemId).orElse(null);
+        if (aiDraft != null && aiDraft.getState() == EssayAiState.READY && aiDraft.getDraft() != null) {
+            aiOutputId = aiDraft.getOutputId();
+            aiPoints = aiDraft.getDraft().points();
+            matchesAi = aiPoints != null && effectivePoints.compareTo(aiPoints) == 0;
+        }
+
+        return new EssayGrade.FinalizationMetadata(
+                round, regradeCaseId, slaStartAt, dueAt, previousFinalId, aiOutputId, aiPoints, matchesAi);
+    }
+
+    private UUID findPreviousFinalId(UUID itemId) {
+        List<EssayGrade> history =
+                essayGradeRepository.findByAttemptItemIdAndSupersededByIsNotNullOrderByClaimedAtAscIdAsc(itemId);
+        for (int i = history.size() - 1; i >= 0; i--) {
+            EssayGrade g = history.get(i);
+            if (g.getState() == EssayGradeState.FINAL) {
+                return g.getId();
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Object> buildEssayGradedPayload(Attempt attempt) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("examName", attempt.getExamName());
+        BigDecimal score = attempt.getDisplayScore() != null ? attempt.getDisplayScore() : attempt.getRawScore();
+        if (score != null) {
+            payload.put("score", normalizeDecimal(score));
+        }
+        BigDecimal scaleMax = attempt.getMaxScore() != null ? attempt.getMaxScore() : attempt.getReferenceMax();
+        if (scaleMax != null) {
+            payload.put("scaleMax", normalizeDecimal(scaleMax));
+        }
+        return payload;
+    }
+
+    private static BigDecimal normalizeDecimal(BigDecimal value) {
+        if (value.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
+    }
+
     private void validateFinalizeScores(
             AttemptItem item, BigDecimal effectivePoints, List<EssayCriterionScore> effectiveCriteria) {
         if (effectivePoints == null || isInvalidEssayPoints(effectivePoints, item.getPointsMax())) {
@@ -664,36 +924,26 @@ public class EssayGradingService {
                 : List.of();
 
         if (!rubric.isEmpty()) {
-            if (effectiveCriteria == null || effectiveCriteria.isEmpty()) {
-                throw new BusinessRuleException("ESSAY_CRITERIA_INVALID", null);
-            }
-            Map<String, RubricCriterionView> rubricById = new LinkedHashMap<>();
+            List<String> rubricIds = new ArrayList<>(rubric.size());
+            List<RubricScale.Weight> weights = new ArrayList<>(rubric.size());
             for (RubricCriterionView r : rubric) {
-                if (r.id() != null) {
-                    rubricById.put(r.id(), r);
-                }
-            }
-            Set<String> seen = new HashSet<>();
-            BigDecimal sum = BigDecimal.ZERO;
-            for (EssayCriterionScore c : effectiveCriteria) {
-                if (c == null || c.id() == null || c.id().isBlank() || c.points() == null) {
+                if (r.id() == null || r.id().isBlank() || r.points() == null || r.points().signum() <= 0) {
                     throw new BusinessRuleException("ESSAY_CRITERIA_INVALID", null);
                 }
-                RubricCriterionView def = rubricById.get(c.id());
-                if (def == null || !seen.add(c.id())) {
-                    throw new BusinessRuleException("ESSAY_CRITERIA_INVALID", null);
-                }
-                if (isInvalidEssayPoints(c.points(), item.getPointsMax())
-                        || (def.points() != null && c.points().compareTo(def.points()) > 0)) {
-                    throw new BusinessRuleException("ESSAY_CRITERIA_INVALID", null);
-                }
-                sum = sum.add(c.points());
+                rubricIds.add(r.id());
+                weights.add(new RubricScale.Weight(r.points()));
             }
-            if (seen.size() != rubricById.size()) {
-                throw new BusinessRuleException("ESSAY_CRITERIA_INVALID", null);
-            }
-            if (sum.compareTo(effectivePoints) != 0) {
-                throw new BusinessRuleException("ESSAY_CRITERIA_SUM_MISMATCH", null);
+            RubricScale.Scale scale = RubricScale.of(item.getPointsMax(), weights);
+            List<EssayCriteriaRules.CriterionScore> scores = effectiveCriteria == null
+                    ? null
+                    : effectiveCriteria.stream()
+                            .map(c -> c == null
+                                    ? null
+                                    : new EssayCriteriaRules.CriterionScore(c.id(), c.points()))
+                            .toList();
+            Optional<String> error = EssayCriteriaRules.checkFinal(scores, effectivePoints, scale, rubricIds);
+            if (error.isPresent()) {
+                throw new BusinessRuleException(error.get(), null);
             }
         } else if (effectiveCriteria != null && !effectiveCriteria.isEmpty()) {
             Set<String> seen = new HashSet<>();
@@ -761,12 +1011,9 @@ public class EssayGradingService {
         return detail;
     }
 
-    private static Map<String, Object> detailKeepingWordCount(AttemptItem item) {
+    public static Map<String, Object> detailKeepingWordCount(AttemptItem item) {
         Integer wordCount = extractWordCount(item);
-        if (wordCount == null) {
-            return Map.of();
-        }
-        return Map.of("wordCount", wordCount);
+        return wordCount == null ? Map.of() : Map.of("wordCount", wordCount);
     }
 
     private static Integer extractWordCount(AttemptItem item) {
@@ -813,14 +1060,28 @@ public class EssayGradingService {
     }
 
     private static String buildFilterWhereClause(
+            GradingAccessPolicy.Actor policyActor,
             GradingQueueState state,
             String exam,
             String kind,
             DateBound fromBound,
             DateBound toBound,
+            String assignee,
+            Boolean overdue,
+            String ai,
+            UUID attemptId,
+            Instant now,
             Instant idleCutoff,
             MapSqlParameterSource params) {
         StringBuilder sb = new StringBuilder(BASE_ELIGIBLE_PREDICATES);
+        if (!GradingPolicySupport.canReadAll(policyActor)) {
+            params.addValue("actorId", policyActor.userId());
+            sb.append(" AND (ea.assignee_id IS NULL OR ea.assignee_id = :actorId)");
+        }
+        if (attemptId != null) {
+            params.addValue("attemptId", attemptId);
+            sb.append(" AND i.attempt_id = :attemptId");
+        }
         if (state != null) {
             switch (state) {
                 case WAITING -> {
@@ -859,6 +1120,38 @@ public class EssayGradingService {
             params.addValue("toAt", Timestamp.from(toBound.instant()));
             sb.append(toBound.exclusive() ? " AND a.finished_at < :toAt" : " AND a.finished_at <= :toAt");
         }
+        if (assignee != null && !assignee.isBlank()) {
+            String trimmed = assignee.trim();
+            if ("me".equalsIgnoreCase(trimmed)) {
+                params.addValue("actorId", policyActor.userId());
+                sb.append(" AND ea.assignee_id = :actorId");
+            } else if ("none".equalsIgnoreCase(trimmed)) {
+                sb.append(" AND ea.assignee_id IS NULL");
+            } else {
+                UUID filterAssigneeId = parseUuidOrNull(trimmed);
+                if (filterAssigneeId == null) {
+                    throw new BusinessRuleException("INVALID_ASSIGNEE_FILTER", null);
+                }
+                params.addValue("filterAssigneeId", filterAssigneeId);
+                sb.append(" AND ea.assignee_id = :filterAssigneeId");
+            }
+        }
+        if (overdue != null) {
+            params.addValue("now", Timestamp.from(now));
+            if (overdue) {
+                sb.append(" AND ").append(OVERDUE_PREDICATE);
+            } else {
+                sb.append(" AND NOT ").append(OVERDUE_PREDICATE);
+            }
+        }
+        if (ai != null && !ai.isBlank()) {
+            String normalizedAi = ai.trim().toUpperCase(Locale.ROOT);
+            switch (normalizedAi) {
+                case "UNCERTAIN" -> sb.append(" AND aid.state = 'READY' AND aid.draft->>'confidence' = 'LOW'");
+                case "FAILED" -> sb.append(" AND aid.state = 'FAILED'");
+                default -> throw new BusinessRuleException("INVALID_AI_FILTER", null);
+            }
+        }
         return sb.toString();
     }
 
@@ -895,23 +1188,38 @@ public class EssayGradingService {
                 rs.getString("grade_state"),
                 toInstant(rs.getTimestamp("claimed_at")),
                 toInstant(rs.getTimestamp("last_activity_at")),
-                toInstant(rs.getTimestamp("finalized_at")));
+                toInstant(rs.getTimestamp("finalized_at")),
+                rs.getObject("assignee_id", UUID.class),
+                toInstant(rs.getTimestamp("due_at")),
+                rs.getString("ai_state"),
+                rs.getBigDecimal("ai_points"),
+                rs.getString("ai_confidence"));
     }
 
     private static Instant toInstant(Timestamp ts) {
         return ts == null ? null : ts.toInstant();
     }
 
-    private EssayGradeView toGradeView(EssayGrade g, String graderName, Instant idleCutoff) {
+    private EssayGradeView toGradeView(
+            EssayGrade g,
+            String graderName,
+            Instant idleCutoff,
+            Map<String, BigDecimal> maxByCriterionId) {
         boolean claimExpired = g.getSupersededBy() == null
                 && g.getState() == EssayGradeState.DRAFT
                 && g.getLastActivityAt().isBefore(idleCutoff);
+        List<EssayCriterionScoreView> criteriaViews = g.getCriteria() == null
+                ? null
+                : g.getCriteria().stream()
+                        .map(c -> new EssayCriterionScoreView(
+                                c.id(), c.points(), c.comment(), maxByCriterionId.get(c.id())))
+                        .toList();
         return new EssayGradeView(
                 g.getId(),
                 g.getAttemptItemId(),
                 g.getGraderId(),
                 graderName,
-                g.getCriteria(),
+                criteriaViews,
                 g.getPoints(),
                 g.getComment(),
                 g.getGradingGuideVersion(),
@@ -923,6 +1231,141 @@ public class EssayGradingService {
                 g.getSupersededBy(),
                 g.getVersion(),
                 claimExpired);
+    }
+
+    private AssignmentView buildAssignmentView(
+            EssayAssignment assignment, AttemptItem item, EssayGrade active, Instant now) {
+        if (assignment == null) {
+            return null;
+        }
+        GradingAssigneeRef assigneeRef = null;
+        if (assignment.getAssigneeId() != null) {
+            Map<UUID, UserDetailSummary> details = userDirectory.findDetailsByIds(List.of(assignment.getAssigneeId()));
+            assigneeRef = toAssigneeRef(assignment.getAssigneeId(), details);
+        }
+        boolean overdue = GradingPolicySupport.isOverdue(
+                item.getOutcome(), active != null ? active.getState() : null, assignment.getDueAt(), now);
+        return new AssignmentView(
+                assigneeRef,
+                assignment.getDueAt(),
+                overdue,
+                assignment.getRound().name(),
+                assignment.getVersion() != null ? assignment.getVersion() : 0L);
+    }
+
+    private static AiDraftView buildAiDraftView(EssayAiDraftRecord record, ScaledRubric scaledRubric) {
+        if (record == null) {
+            return null;
+        }
+        EssayAiDraft draft = record.getDraft();
+        List<AiDraftCriterionView> criteriaViews = null;
+        BigDecimal points = null;
+        String summary = null;
+        String confidence = null;
+        if (draft != null) {
+            criteriaViews = draft.criteria().stream()
+                    .map(c -> new AiDraftCriterionView(
+                            c.id(),
+                            scaledRubric.descriptionById().get(c.id()),
+                            c.points(),
+                            scaledRubric.maxById().get(c.id()),
+                            c.reason()))
+                    .toList();
+            points = draft.points();
+            summary = draft.summary();
+            confidence = draft.confidence().name();
+        }
+        return new AiDraftView(
+                record.getState().name(),
+                record.getAutoDecision() != null ? record.getAutoDecision().name() : null,
+                record.getFailure(),
+                criteriaViews,
+                points,
+                summary,
+                confidence,
+                record.getPublishedAt());
+    }
+
+    private boolean computeCanRunAi(
+            ItemAccess access,
+            AttemptItem item,
+            EssayGrade active,
+            Attempt attempt,
+            EssayAiDraftRecord aiDraftRecord) {
+        if (!access.canGrade()) {
+            return false;
+        }
+        if (item.getOutcome() != ItemOutcome.PENDING_REVIEW
+                || (active != null && active.getState() == EssayGradeState.FINAL)) {
+            return false;
+        }
+        if (!examAiSettingsPort.essayDraftEnabled(attempt.getExamId())
+                || !aiAvailabilityPort.isGlobalAiReady()) {
+            return false;
+        }
+        if (aiDraftRecord == null) {
+            return true;
+        }
+        if (aiDraftRecord.getState() == EssayAiState.GENERATING
+                || aiDraftRecord.getState() == EssayAiState.READY) {
+            return false;
+        }
+        return aiDraftRecord.getAutoDecision() != EssayAiAutoDecision.SKIPPED_MEDIA;
+    }
+
+    private record ScaledRubric(
+            List<RubricCriterionView> views,
+            Map<String, BigDecimal> maxById,
+            Map<String, String> descriptionById) {}
+
+    private static ScaledRubric buildScaledRubric(JsonNode body, BigDecimal pointsMax) {
+        List<RubricCriterionView> raw = parseRubric(body);
+        if (raw.isEmpty()) {
+            return new ScaledRubric(List.of(), Map.of(), Map.of());
+        }
+        Map<String, String> descById = new LinkedHashMap<>(raw.size());
+        List<RubricScale.Weight> weights = new ArrayList<>(raw.size());
+        boolean allValidWeights = pointsMax != null && pointsMax.signum() >= 0;
+        for (RubricCriterionView r : raw) {
+            if (r.id() != null) {
+                descById.put(r.id(), r.description());
+            }
+            if (r.points() == null || r.points().signum() <= 0) {
+                allValidWeights = false;
+            } else {
+                weights.add(new RubricScale.Weight(r.points()));
+            }
+        }
+        if (!allValidWeights) {
+            return new ScaledRubric(raw, Map.of(), descById);
+        }
+        RubricScale.Scale scale = RubricScale.of(pointsMax, weights);
+        List<RubricCriterionView> views = new ArrayList<>(raw.size());
+        Map<String, BigDecimal> maxById = new LinkedHashMap<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            RubricCriterionView r = raw.get(i);
+            BigDecimal max = scale.max().get(i);
+            views.add(new RubricCriterionView(r.id(), r.description(), r.points(), max));
+            if (r.id() != null) {
+                maxById.put(r.id(), max);
+            }
+        }
+        return new ScaledRubric(views, maxById, descById);
+    }
+
+    private static GradingAssigneeRef toAssigneeRef(
+            UUID assigneeId, Map<UUID, UserDetailSummary> assigneesById) {
+        if (assigneeId == null) {
+            return null;
+        }
+        UserDetailSummary detail = assigneesById.get(assigneeId);
+        if (detail == null) {
+            return null;
+        }
+        String fullName = (detail.fullName() != null && !detail.fullName().isBlank())
+                ? detail.fullName()
+                : detail.username();
+        return new GradingAssigneeRef(fullName, detail.email());
     }
 
     private String resolveActorName(CurrentUser actor) {

@@ -57,6 +57,37 @@ enum ResultFormat {
         return formatScore(decimal: Decimal(value), locale: locale)
     }
 
+    static func formatPointsWithMax(
+        points: Double?,
+        max: Double?,
+        includeUnit: Bool = true,
+        locale: AppLocale
+    ) -> String {
+        let pointsStr = points.map { formatScore($0, locale: locale) }
+        let maxStr = max.map { formatScore($0, locale: locale) }
+        switch (pointsStr, maxStr) {
+        case let (p?, m?):
+            if includeUnit {
+                return ResultStrings.text(
+                    "review.essayCriteria.pointsWithMaxValue",
+                    locale: locale,
+                    replacements: ["points": p, "max": m]
+                )
+            }
+            return "\(p) / \(m)"
+        case let (p?, nil):
+            return ResultStrings.text(
+                "review.essayCriteria.pointsValue",
+                locale: locale,
+                replacements: ["points": p]
+            )
+        case let (nil, m?):
+            return "— / \(m)"
+        case (nil, nil):
+            return "—"
+        }
+    }
+
     static func formatAttemptDateTime(_ date: Date?) -> String? {
         guard let date else { return nil }
         let formatter = DateFormatter()

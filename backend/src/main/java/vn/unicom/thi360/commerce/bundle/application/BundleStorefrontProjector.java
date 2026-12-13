@@ -239,7 +239,6 @@ public class BundleStorefrontProjector {
                 List.of(),
                 List.of(),
                 new DetailScoring(null, null, null, null),
-                List.of(),
                 benefits,
                 "BUNDLE",
                 detailItems);

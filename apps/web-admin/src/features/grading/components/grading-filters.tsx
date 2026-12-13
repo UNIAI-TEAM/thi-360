@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, DateField, focusRing, formatDate, FormField, Input, Select } from "@thi360/ui";
+import { Button, Card, Checkbox, cn, DateField, focusRing, formatDate, FormField, Input, Select } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { Search, X } from "lucide-react";
@@ -8,12 +8,17 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { StatusFilterTabs, type StatusFilterOption } from "@/components/list-filter/status-filter-tabs";
 import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
+import type { GradingApiDeps } from "../api";
 import {
+  GRADING_AI_FILTERS,
   GRADING_QUEUE_STATES,
   type ExamKindCatalogOption,
+  type GraderOptionView,
+  type GradingAiFilter,
   type GradingQueueCountsResponse,
   type GradingQueueState,
 } from "../types";
+import { formatGraderLabel, GraderPicker } from "./grader-picker";
 import {
   DEFAULT_GRADING_FILTERS,
   hasActiveGradingFilters,
@@ -21,6 +26,7 @@ import {
 } from "./grading-filters-state";
 
 const ALL = "__all__";
+const DEFAULT_SORT = "__default__";
 const SEARCH_DEBOUNCE_MS = 300;
 
 export interface GradingFiltersBarProps {
@@ -28,7 +34,9 @@ export interface GradingFiltersBarProps {
   onChange: (patch: Partial<GradingFilters>) => void;
   examKinds: readonly ExamKindCatalogOption[] | undefined;
   counts: GradingQueueCountsResponse | undefined;
+  canManage?: boolean;
   searchInputRef?: RefObject<HTMLInputElement | null>;
+  deps?: Pick<GradingApiDeps, "listEligibleGraders">;
 }
 
 interface ActiveFilter {
@@ -48,18 +56,14 @@ export function resolveExamKindLabel(
   return pickName({ nameVi: found.nameVi, nameEn: found.nameEn }, uiLocale) || code;
 }
 
-/**
- * Filter bar for the anonymous essay grading queue (`/grading`):
- * - Status strip backed by `GET /api/v1/admin/grading/items/counts` (total, waiting, inProgress, done)
- * - Debounced exam name/UUID search (`exam`), bilingual exam kind (`kind`), and `from`/`to` date range
- * - Active filter chips and "Clear all filters"
- */
 export function GradingFiltersBar({
   filters,
   onChange,
   examKinds,
   counts,
+  canManage = false,
   searchInputRef,
+  deps,
 }: GradingFiltersBarProps) {
   const t = useTranslations("grading.filters");
   const statusT = useTranslations("grading.status");
@@ -70,6 +74,8 @@ export function GradingFiltersBar({
 
   const [examInput, setExamInput] = useState(filters.exam);
   const [syncedExam, setSyncedExam] = useState(filters.exam);
+  const [pickedGrader, setPickedGrader] = useState<GraderOptionView | null>(null);
+
   if (syncedExam !== filters.exam) {
     setSyncedExam(filters.exam);
     setExamInput(filters.exam);
@@ -100,10 +106,45 @@ export function GradingFiltersBar({
     kindOptions.push({ value: filters.kind, label: filters.kind });
   }
 
+  const aiOptions = [
+    { value: ALL, label: t("all") },
+    ...GRADING_AI_FILTERS.map((code) => ({
+      value: code,
+      label: t(`aiOptions.${code}`),
+    })),
+  ];
+
+  const assigneePreset =
+    filters.assignee === "me" || filters.assignee === "none" ? filters.assignee : ALL;
+  const specificAssigneeId =
+    filters.assignee && filters.assignee !== "me" && filters.assignee !== "none"
+      ? filters.assignee
+      : null;
+
+  const assigneePresetOptions = [
+    { value: ALL, label: t("all") },
+    { value: "me", label: t("assigneeMe") },
+    { value: "none", label: t("assigneeNone") },
+  ];
+
+  const sortOptions = [
+    { value: DEFAULT_SORT, label: t("sortSubmitted") },
+    { value: "due", label: t("sortDue") },
+  ];
+
   const fromSelect = (value: string) => (value === ALL ? null : value);
 
+  const assigneeChipValue = () => {
+    if (filters.assignee === "me") return t("assigneeMe");
+    if (filters.assignee === "none") return t("assigneeNone");
+    if (pickedGrader && pickedGrader.userId === filters.assignee) {
+      return formatGraderLabel(pickedGrader);
+    }
+    return t("assigneeSelected");
+  };
+
   const chip = (label: string, value: string) => t("chip", { label, value });
-  const candidates: Array<ActiveFilter | null | false | ""> = [
+  const candidates: Array<ActiveFilter | null | false | "" | undefined> = [
     filters.state && {
       key: "state",
       label: chip(t("statusLegend"), statusT(filters.state)),
@@ -129,12 +170,33 @@ export function GradingFiltersBar({
       label: chip(t("to"), formatDate(filters.to) || filters.to),
       clear: { to: "" },
     },
+    filters.assignee && {
+      key: "assignee",
+      label: chip(t("assignee"), assigneeChipValue()),
+      clear: { assignee: null },
+    },
+    filters.ai && {
+      key: "ai",
+      label: chip(t("ai"), t(`aiOptions.${filters.ai}`)),
+      clear: { ai: null },
+    },
+    filters.overdue && {
+      key: "overdue",
+      label: t("overdueOnly"),
+      clear: { overdue: false },
+    },
+    filters.sort === "due" && {
+      key: "sort",
+      label: chip(t("sort"), t("sortDue")),
+      clear: { sort: null },
+    },
   ];
   const active = candidates.filter((item): item is ActiveFilter => Boolean(item));
 
   function removeChip(index: number, clear: Partial<GradingFilters>) {
     onChange(clear);
     if (clear.exam !== undefined) setExamInput("");
+    if ("assignee" in clear) setPickedGrader(null);
     requestAnimationFrame(() => {
       const buttons = chipsRef.current?.querySelectorAll<HTMLButtonElement>("[data-chip-remove]") ?? [];
       const target = buttons[Math.min(index, buttons.length - 1)];
@@ -144,6 +206,7 @@ export function GradingFiltersBar({
 
   function resetAll() {
     setExamInput("");
+    setPickedGrader(null);
     onChange({ ...DEFAULT_GRADING_FILTERS, size: filters.size });
     requestAnimationFrame(() => searchRef.current?.focus());
   }
@@ -162,6 +225,8 @@ export function GradingFiltersBar({
       count: countByState[state],
     })),
   ];
+
+  const overdueCount = counts?.overdue ?? 0;
 
   return (
     <search className="block">
@@ -235,6 +300,81 @@ export function GradingFiltersBar({
                 />
               )}
             </FormField>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
+            <FormField label={t("assignee")} className="min-w-40 flex-1 sm:max-w-48">
+              {(controlProps) => (
+                <Select
+                  {...controlProps}
+                  name="assigneePreset"
+                  options={assigneePresetOptions}
+                  value={assigneePreset}
+                  onValueChange={(value) => {
+                    setPickedGrader(null);
+                    onChange({ assignee: value === ALL ? null : value });
+                  }}
+                />
+              )}
+            </FormField>
+
+            {canManage && (
+              <FormField label={t("assigneeByPerson")} className="min-w-52 flex-1 sm:max-w-64">
+                {(controlProps) => (
+                  <GraderPicker
+                    id={controlProps.id}
+                    value={specificAssigneeId}
+                    selectedGrader={pickedGrader}
+                    onChange={(grader) => {
+                      setPickedGrader(grader);
+                      onChange({ assignee: grader ? grader.userId : null });
+                    }}
+                    placeholder={t("assigneeByPersonPlaceholder")}
+                    deps={deps}
+                  />
+                )}
+              </FormField>
+            )}
+
+            <FormField label={t("ai")} className="min-w-44 flex-1 sm:max-w-52">
+              {(controlProps) => (
+                <Select
+                  {...controlProps}
+                  name="ai"
+                  options={aiOptions}
+                  value={filters.ai ?? ALL}
+                  onValueChange={(value) =>
+                    onChange({ ai: value === ALL ? null : (value as GradingAiFilter) })
+                  }
+                />
+              )}
+            </FormField>
+
+            <FormField label={t("sort")} className="min-w-44 flex-1 sm:max-w-52">
+              {(controlProps) => (
+                <Select
+                  {...controlProps}
+                  name="sort"
+                  options={sortOptions}
+                  value={filters.sort ?? DEFAULT_SORT}
+                  onValueChange={(value) =>
+                    onChange({ sort: value === "due" ? "due" : null })
+                  }
+                />
+              )}
+            </FormField>
+
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 text-body text-text hover:bg-subtle">
+              <Checkbox
+                checked={filters.overdue}
+                onCheckedChange={(checked) => onChange({ overdue: checked === true })}
+              />
+              <span>
+                {overdueCount > 0
+                  ? t("overdueOnlyCount", { count: overdueCount })
+                  : t("overdueOnly")}
+              </span>
+            </label>
           </div>
 
           {hasActiveGradingFilters(filters) && (

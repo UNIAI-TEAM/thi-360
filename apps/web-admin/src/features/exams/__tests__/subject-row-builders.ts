@@ -49,9 +49,9 @@ export function bcaLiteratureSection(id = "sec-van"): Wire {
   return wireSection(id, "VAN", [wireBlock("essay-1", { name: "Nghi luan xa hoi", questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25, tagCodes: ["VAN_NGHI_LUAN_XA_HOI"], templateGroupCode: "BCA_VAN_ESSAY" })]);
 }
 
-/** THPTQG Văn: chỉ một dòng Tự luận đã lược (K7). */
+/** THPTQG Văn: một dòng Tự luận trong đề. */
 export function thptqgLiteratureSection(id = "sec-van"): Wire {
-  return wireSection(id, "VAN", [wireBlock("essay-1", { name: "Tu luan", questionType: "ESSAY", questionCount: 1, omitted: true, templateGroupCode: "THPT_VAN_ESSAY" })], { questionCount: 0 });
+  return wireSection(id, "VAN", [wireBlock("essay-1", { name: "Tu luan", questionType: "ESSAY", questionCount: 1, templateGroupCode: "THPT_VAN_ESSAY" })], { questionCount: 1 });
 }
 
 /** THPTQG Lý: Phần I 18 câu, Phần II 4 câu Đ/S (16 ý, thang 4 điểm), Phần III 6 câu điền; mỗi phần một mục. */

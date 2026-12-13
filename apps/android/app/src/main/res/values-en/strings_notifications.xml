@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_pageTitle">Notifications</string>
+    <string name="notifications_back">Back</string>
+    <string name="notifications_bell_contentDescription">Notifications</string>
+    <string name="notifications_bell_unreadDescription">Notifications, %1$s unread</string>
+    <string name="notifications_markAllRead">Mark all as read</string>
+    <string name="notifications_loading">Loading notifications</string>
+    <string name="notifications_emptyTitle">No notifications yet</string>
+    <string name="notifications_emptyDescription">Notifications for essay grades, regrading, and appeals will appear here.</string>
+    <string name="notifications_errorTitle">Unable to load notifications</string>
+    <string name="notifications_errorDescription">Check your network connection and try again.</string>
+    <string name="notifications_loadMore">Load more</string>
+    <string name="notifications_defaultExamName">Exam</string>
+    <string name="notifications_essayGraded_title">Essay graded</string>
+    <string name="notifications_essayGraded_body">%1$s: %2$s/%3$s pts</string>
+    <string name="notifications_essayGraded_bodyNoScore">%1$s now has an official score.</string>
+    <string name="notifications_essayRegraded_title">Essay regraded</string>
+    <string name="notifications_essayRegraded_appealTitle">Appeal result available</string>
+    <string name="notifications_essayRegraded_bodyWithScale">%1$s: %2$s → %3$s/%4$s</string>
+    <string name="notifications_essayRegraded_body">%1$s: %2$s → %3$s</string>
+    <string name="notifications_essayRegraded_bodyNoScore">%1$s regrading is complete.</string>
+    <string name="notifications_appealApproved_title">Appeal approved</string>
+    <string name="notifications_appealApproved_body">%1$s · Question %2$s is being regraded</string>
+    <string name="notifications_appealApproved_bodyNoItems">%1$s is being regraded.</string>
+    <string name="notifications_appealRejected_title">Appeal rejected</string>
+    <string name="notifications_appealRejected_body">%1$s · Reason: %2$s</string>
+    <string name="notifications_appealRejected_bodyNoReason">Your appeal for %1$s was rejected.</string>
+</resources>

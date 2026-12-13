@@ -88,7 +88,7 @@ abstract class AbstractBaselineIT extends AbstractIntegrationTest {
     }
 
     static Stream<Arguments> chains() {
-        return Stream.of("BCA", "THPTQG").flatMap(kind -> Stream.of(1, 2, 3).map(number -> Arguments.of(kind, number)));
+        return Stream.of("BCA", "THPTQG").flatMap(kind -> Stream.of(1, 2).map(number -> Arguments.of(kind, number)));
     }
 
     static void verify(BaselineGroup group, String caseId, JsonNode actual) {
@@ -320,12 +320,6 @@ abstract class AbstractBaselineIT extends AbstractIntegrationTest {
         if (node.hasNonNull(field)) {
             node.put(field, node.path(field).asInt() + delta);
         }
-    }
-
-    /** Switches a row; the questions of the section and the part follow, the points do not. */
-    static void omit(JsonNode structure, ObjectNode row, boolean omitted, int questions) {
-        row.put("omitted", omitted);
-        grow(structure, literatureSection(structure), omitted ? -questions : questions, java.math.BigDecimal.ZERO);
     }
 
     static int questions(JsonNode row) {

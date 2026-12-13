@@ -22,13 +22,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import vn.unicom.thi360.attempt.api.AssignGradingItemsRequest;
+import vn.unicom.thi360.attempt.api.CreateRegradeRequest;
 import vn.unicom.thi360.attempt.api.EssayCriterionInput;
 import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
+import vn.unicom.thi360.attempt.regrade.RegradeTestSupport;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -395,8 +397,8 @@ class EssayGradingIT extends AbstractAttemptDsIT {
             assertThat(attemptItemRepository.findById(sub.essayItemId()).orElseThrow().getOutcome())
                     .isEqualTo(ItemOutcome.WRONG);
 
-            assertThat(performReopen(grader, sub.essayItemId(), new ReopenEssayRequest("Kiểm tra điểm tối đa"))
-                    .getResponse().getStatus()).isEqualTo(200);
+            UUID manager = createGrader("manager-val-pts", "Quản Lý Điểm Tối Đa");
+            approveStaffRegrade(grader, manager, grader, sub.attemptId(), sub.essayItemId(), "Kiểm tra điểm tối đa");
 
             MvcResult maxOk = performFinalize(grader, sub.essayItemId(),
                     new FinalizeEssayRequest(null, List.of(
@@ -479,17 +481,18 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         assertThat(firstGrade.initialIssuance()).isTrue();
         assertThat(firstGrade.displayScore()).isEqualByComparingTo(oldDisplay);
 
-        // Reopen with reason
+        // Reopen via staff regrade request + manager approval (R-13)
+        UUID manager = createGrader("manager-reopen", "Quản Lý Chấm");
         mutableClock.advance(Duration.ofMinutes(5));
-        MvcResult reopenRes = performReopen(graderB, sub.essayItemId(),
-                new ReopenEssayRequest("Phúc khảo câu tự luận"));
-        assertThat(reopenRes.getResponse().getStatus()).isEqualTo(200);
-        JsonNode reopened = json(reopenRes);
-        assertThat(reopened.path("state").asText()).isEqualTo("DRAFT");
-        assertThat(reopened.path("graderId").asText()).isEqualTo(graderB.toString());
-        assertThat(reopened.path("reopenedReason").asText()).isEqualTo("Phúc khảo câu tự luận");
-        assertThat(new BigDecimal(reopened.path("points").asText())).isEqualByComparingTo("18.25");
-        assertThat(reopened.path("comment").asText()).isEqualTo("Chấm lần 1");
+        approveStaffRegrade(graderA, manager, graderB, sub.attemptId(), sub.essayItemId(), "Phúc khảo câu tự luận");
+
+        EssayGrade reopenedEntity = essayGradeRepository.findByAttemptItemIdAndSupersededByIsNull(sub.essayItemId())
+                .orElseThrow();
+        assertThat(reopenedEntity.getState()).isEqualTo(EssayGradeState.DRAFT);
+        assertThat(reopenedEntity.getGraderId()).isEqualTo(graderB);
+        assertThat(reopenedEntity.getReopenedReason()).isEqualTo("Phúc khảo câu tự luận");
+        assertThat(reopenedEntity.getPoints()).isEqualByComparingTo("18.25");
+        assertThat(reopenedEntity.getComment()).isEqualTo("Chấm lần 1");
 
         Attempt afterReopen = attemptRepository.findById(sub.attemptId()).orElseThrow();
         assertThat(afterReopen.getState()).isEqualTo(AttemptState.PENDING_REVIEW);
@@ -560,18 +563,19 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         EssaySubmission sub = submitSingleBcaEssay(student, "<p>Bài làm kiểm lý do mở lại</p>");
 
         performClaim(grader, sub.essayItemId());
-        // Cannot reopen while still DRAFT -> 409 ESSAY_NOT_FINALIZED
-        MvcResult draftReopen = performReopen(grader, sub.essayItemId(), new ReopenEssayRequest("Muốn mở lại"));
-        assertThat(draftReopen.getResponse().getStatus()).isEqualTo(409);
-        assertThat(json(draftReopen).path("code").asText()).isEqualTo("ESSAY_NOT_FINALIZED");
+        // Cannot request regrade while attempt is still PENDING_REVIEW -> 409 REGRADE_NOT_ALLOWED
+        MvcResult draftReq = performRegradeRequest(
+                grader, sub.attemptId(), sub.essayItemId(), "Muốn mở lại câu tự luận này");
+        assertThat(draftReq.getResponse().getStatus()).isEqualTo(409);
+        assertThat(json(draftReq).path("code").asText()).isEqualTo("REGRADE_NOT_ALLOWED");
 
         performFinalize(grader, sub.essayItemId(),
                 new FinalizeEssayRequest(null, null, new BigDecimal("10.00"), "Done"));
 
-        // Blank reason -> 400 VALIDATION_FAILED
-        MvcResult blankReopen = performReopen(grader, sub.essayItemId(), new ReopenEssayRequest("   "));
-        assertThat(blankReopen.getResponse().getStatus()).isEqualTo(400);
-        assertThat(json(blankReopen).path("code").asText()).isEqualTo("VALIDATION_FAILED");
+        // Blank/short reason -> 422 REGRADE_REASON_INVALID
+        MvcResult blankReq = performRegradeRequest(grader, sub.attemptId(), sub.essayItemId(), "   ");
+        assertThat(blankReq.getResponse().getStatus()).isEqualTo(422);
+        assertThat(json(blankReq).path("code").asText()).isEqualTo("REGRADE_REASON_INVALID");
     }
 
     @Test
@@ -970,12 +974,13 @@ class EssayGradingIT extends AbstractAttemptDsIT {
     void auditRecorded() throws Exception {
         UUID student = createStudent("essay-audit-student");
         UUID grader = createGrader("grader-audit", "Giám khảo Nhật Ký");
+        UUID manager = createGrader("manager-audit", "Quản Lý Nhật Ký");
 
         EssaySubmission sub = submitSingleBcaEssay(student, "<p>Bài làm kiểm tra audit</p>");
         performClaim(grader, sub.essayItemId());
         performFinalize(grader, sub.essayItemId(),
                 new FinalizeEssayRequest(null, null, new BigDecimal("16.00"), "Tốt"));
-        performReopen(grader, sub.essayItemId(), new ReopenEssayRequest("Cần rà soát lại"));
+        approveStaffRegrade(grader, manager, grader, sub.attemptId(), sub.essayItemId(), "Cần rà soát lại bài");
 
         drainAllOutbox();
 
@@ -989,7 +994,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
                 "SELECT reason FROM audit.audit_event WHERE module = 'attempt' AND action = 'ESSAY_REOPENED' AND target_id = ?",
                 String.class,
                 sub.essayItemId().toString());
-        assertThat(reopenReasons).containsExactly("Cần rà soát lại");
+        assertThat(reopenReasons).containsExactly("Cần rà soát lại bài");
     }
 
     @Test
@@ -1149,9 +1154,15 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         assertThat(finJson.path("grade").path("comment").asText()).isEqualTo("Nháp chuẩn");
         assertThat(new BigDecimal(finJson.path("rawScore").asText())).isEqualByComparingTo("14.50");
 
-        // 7. Reopen then idle-expire takeover preserves reopenedReason (R1-22)
-        assertThat(performReopen(graderA, sub.essayItemId(), new ReopenEssayRequest("Phúc khảo giữ lý do"))
-                .getResponse().getStatus()).isEqualTo(200);
+        // 7. Reopen via staff regrade, unassign, then idle-expire takeover preserves reopenedReason (R1-22)
+        UUID manager = createGrader("manager-val", "Quản Lý Kiểm Tra");
+        approveStaffRegrade(graderA, manager, graderA, sub.attemptId(), sub.essayItemId(), "Phúc khảo giữ lý do");
+        assertThat(mockMvc.perform(put("/api/v1/admin/grading/assignments")
+                        .with(asUser(manager, "manager", Permissions.GRADING_MANAGE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new AssignGradingItemsRequest(List.of(sub.essayItemId()), null, null))))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
         mutableClock.advance(Duration.ofMinutes(30).plusSeconds(1));
         MvcResult takeover = performClaim(graderB, sub.essayItemId());
         assertThat(takeover.getResponse().getStatus()).isEqualTo(200);
@@ -1259,6 +1270,9 @@ class EssayGradingIT extends AbstractAttemptDsIT {
     private UUID createGrader(String label, String fullName) {
         UUID id = createManager(label);
         jdbc.update("UPDATE identity.user_account SET full_name = ? WHERE id = ?", fullName, id);
+        jdbc.update(
+                "INSERT INTO identity.user_role (user_id, role_id) VALUES (?, '00000000-0000-7000-8000-000000000005'::uuid) ON CONFLICT DO NOTHING",
+                id);
         return id;
     }
 
@@ -1295,13 +1309,30 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         return mockMvc.perform(builder).andReturn();
     }
 
-    private MvcResult performReopen(UUID graderId, UUID itemId, ReopenEssayRequest req) throws Exception {
-        return mockMvc.perform(
-                        post("/api/v1/admin/grading/items/{itemId}/reopen", itemId)
-                                .with(asUser(graderId, "grader", Permissions.GRADING_MODIFY))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(req)))
+    private MvcResult performRegradeRequest(UUID requesterId, UUID attemptId, UUID itemId, String reason)
+            throws Exception {
+        return mockMvc.perform(post("/api/v1/admin/grading/regrade-requests")
+                        .with(asUser(requesterId, "grader", Permissions.GRADING_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateRegradeRequest(attemptId, List.of(itemId), reason))))
                 .andReturn();
+    }
+
+    private void approveStaffRegrade(
+            UUID requesterId, UUID managerId, UUID regraderId, UUID attemptId, UUID itemId, String reason)
+            throws Exception {
+        RegradeTestSupport.approveStaffRegrade(
+                mockMvc,
+                objectMapper,
+                jdbc,
+                requesterId,
+                managerId,
+                regraderId,
+                attemptId,
+                itemId,
+                reason,
+                (uid, perm) -> asUser(uid, "grader", perm));
     }
 
     private static void assertNoLearnerLeak(String rawJson, UUID studentId) {

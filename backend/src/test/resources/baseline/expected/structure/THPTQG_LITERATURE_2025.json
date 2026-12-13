@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "815f5b673ea281d9cf39303971461b4d9924da04f7898679ac0e4f6e52e5da90",
+  "checkFingerprint" : "fa74006fcd680f0d19237ead93315e0eb7a6280ce30d0312263d3524a1e2cace",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:10",
@@ -39,7 +39,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Đọc hiểu",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:0.8",
@@ -54,7 +53,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Viết đoạn văn (khoảng 200 chữ)",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:2",
@@ -69,7 +67,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Viết bài văn (khoảng 600 chữ)",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:4",
@@ -88,5 +85,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "38b3c2eec687dc6fcde2d78c1a28219d443847e19bd1a60eaf7a0062747a3272"
+  "structureHash" : "cd73a08bc9bcb1d567fefd42bdf791aa64643a52ffb679cad1ebacdc07476ae4"
 }

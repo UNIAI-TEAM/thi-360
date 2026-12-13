@@ -1,7 +1,8 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Home } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as gradingApi from "@/features/grading/api";
 import type { SessionLoader } from "@/features/session/api";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { SessionProvider } from "@/features/session/session-provider";
@@ -44,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   loadMock.mockReset();
+  vi.restoreAllMocks();
 });
 
 describe("DashboardView: bốn trạng thái", () => {
@@ -73,6 +75,33 @@ describe("DashboardView: bốn trạng thái", () => {
     expect(screen.queryByRole("heading", { name: "Sản phẩm bán chạy" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Tiền thu theo ngày" })).not.toBeInTheDocument();
   });
+
+  it.each(["GRADING.MODIFY", "GRADING.MANAGE"])(
+    "phiên chỉ có %s vào bảng điều khiển vận hành và thấy ô hàng chờ chấm cùng số câu trễ",
+    async (permission) => {
+      vi.spyOn(gradingApi, "listGradingItems").mockResolvedValue({
+        items: [{ submittedAt: new Date(Date.now() - 15 * 60_000).toISOString() }],
+        page: 0,
+        size: 5,
+        totalItems: 4,
+        totalPages: 1,
+      });
+      vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+        waiting: 4,
+        inProgress: 1,
+        done: 0,
+        total: 5,
+        overdue: 2,
+        myOverdue: 1,
+      });
+      loadMock.mockResolvedValue({ ...TEST_ADMIN_SESSION, permissions: [permission] });
+      renderDashboard();
+
+      const queueLink = await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*4/ });
+      expect(queueLink).toHaveAttribute("href", "/grading?state=WAITING");
+      expect(within(queueLink).getByText("2 trễ hạn")).toBeInTheDocument();
+    },
+  );
 
   it("rỗng (không có mục lối tắt nào): chỉ hiện lời chào, không hiện khối Lối tắt", async () => {
     loadMock.mockResolvedValue({ ...TEST_ADMIN_SESSION, permissions: [] });

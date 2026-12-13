@@ -170,7 +170,7 @@ public class ExamScoringStore {
                                 b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                                 pts != null ? pts : b.requiredPointsPerQuestion(), b.tagCodes(), exp,
                                 b.shuffleUnits(), b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(),
-                                b.answerFormats(), b.omitted(), b.topicQuotas(), b.positionRange(),
+                                b.answerFormats(), b.topicQuotas(), b.positionRange(),
                                 b.questionPercent(), b.setCountRange(), b.setSizeRange(), b.positionRow(),
                                 b.topicLabel());
                     });

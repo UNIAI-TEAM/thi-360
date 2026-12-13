@@ -47,8 +47,6 @@ struct OpenAPIAccountDeletionService: AccountDeletionServiceProtocol {
                 throw await MobileApiError.decodeErrorBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await MobileApiError.decodeErrorBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -89,7 +87,7 @@ struct OpenAPIAccountDeletionService: AccountDeletionServiceProtocol {
             case let .undocumented(statusCode, _) where statusCode == 429:
                 return .failed(.throttled)
             case .forbidden, .notFound, .preconditionFailed, .contentTooLarge,
-                 .unprocessableContent, .internalServerError, .notImplemented,
+                 .unprocessableContent, .internalServerError,
                  .badGateway, .undocumented:
                 return .failed(.server)
             }

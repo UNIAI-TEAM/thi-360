@@ -29,7 +29,6 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
 const NEW_CODES = [
   "AUDIO_SHORTAGE",
   "POINTS_SHORTAGE",
-  "SCALE_INCLUDES_EXCLUDED_PART",
   "DISPLAY_SEGMENT_MISMATCH",
 ] as const satisfies readonly CheckIssueCode[];
 
@@ -140,17 +139,6 @@ describe("mã kiểm tra mới có câu chữ vi và en", () => {
         SEGMENT_EXAM,
       ),
     ).toBe("Phần Tiếng Anh: phân đoạn Phần II có 10 điểm trong khi khai báo 12,5 điểm.");
-    expect(
-      await textOf(issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", group: "POINTS", blockName: null, partName: "Viet", required: 150, available: 120, excludedPoints: 30 })),
-    ).toBe("Thang đang là 150, tổng điểm của bài là 120. Chênh 30 điểm, đúng bằng điểm của phần đã lược Viet. Đặt thang 120.");
-  });
-
-  it("SCALE_INCLUDES_EXCLUDED_PART: số điểm lược lấy từ excludedPoints, không tính thang trừ tổng điểm", async () => {
-    const text = await textOf(
-      issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", blockName: null, partName: "Viet", required: 150, available: 110, excludedPoints: 30 }),
-    );
-
-    expect(text).toBe("Thang đang là 150, tổng điểm của bài là 110. Chênh 30 điểm, đúng bằng điểm của phần đã lược Viet. Đặt thang 110.");
   });
 
   it("DISPLAY_SEGMENT_MISMATCH: không tra được tên phân đoạn thì nói chung, không in mã", async () => {
@@ -206,19 +194,12 @@ describe("mã kiểm tra mới có câu chữ vi và en", () => {
         } as unknown as Parameters<typeof useIssueText>[0],
       ),
     ).toBe("English: segment Part II has 3 commands while 4 are declared.");
-    expect(
-      await textOf(issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", blockName: null, partName: "Writing", required: 150, available: 120, excludedPoints: 30 }), "en"),
-    ).toBe(
-      "The scale is 150, the total points of the exam are 120. The 30-point difference equals the points of the omitted part Writing. Set the scale to 120.",
-    );
   });
 
   it("máy chủ không trả số cần và số có thì không in số 0", async () => {
     const audio = await textOf(issueOf({ code: "AUDIO_SHORTAGE" }));
-    const scale = await textOf(issueOf({ code: "SCALE_INCLUDES_EXCLUDED_PART", partName: "Viet" }));
 
     expect(audio).toBe("Khối Toán · Dong 2: nguồn có audio chưa đủ cho dòng.");
-    expect(scale).toBe("Thang điểm đang tính cả điểm của phần đã lược Viet.");
   });
 
   it("mỗi mã có câu riêng ở cả hai ngôn ngữ", () => {
@@ -245,7 +226,6 @@ describe("bấm vào lỗi của mã mới dẫn tới đúng dòng ở bước 
     });
     const issues = [
       wireIssue("AUDIO_SHORTAGE", { group: "SOURCE", partId: "part-1", sectionId: "sec-1", blockId: "blk-1", blockName: "Choice", required: 3, available: 2 }),
-      wireIssue("SCALE_INCLUDES_EXCLUDED_PART", { group: "POINTS", partId: "part-1", partName: "Viet", subjectCode: undefined, required: 150, available: 120, excludedPoints: 30 }),
       wireIssue("DISPLAY_SEGMENT_MISMATCH", { group: "DISPLAY", partName: "Tiếng Anh", subjectCode: undefined, segmentCode: "P1", dimension: "COMMANDS", required: 4, available: 3, location: { partId: "part-1" } }),
     ];
     const body = {
@@ -262,7 +242,6 @@ describe("bấm vào lỗi của mã mới dẫn tới đúng dòng ở bước 
     expect(await errors.findByText(/nguồn có audio chưa đủ cho dòng: cần 3, hiện ghép được 2/)).toBeInTheDocument();
     const structure = `/exams/${EXAM_ID}/structure`;
     expect(errors.getByRole("link", { name: /nguồn có audio chưa đủ/ })).toHaveAttribute("href", `${structure}?section=sec-1&row=blk-1&from=review`);
-    expect(errors.getByRole("link", { name: /Thang đang là 150/ })).toHaveAttribute("href", `${structure}?part=part-1&from=review`);
     expect(errors.getByRole("link", { name: /một phân đoạn có 3 lệnh/ })).toHaveAttribute("href", `${structure}?part=part-1&from=review`);
   });
 });

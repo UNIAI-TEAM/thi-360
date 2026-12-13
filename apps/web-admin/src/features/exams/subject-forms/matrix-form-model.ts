@@ -33,8 +33,7 @@ interface MatrixRoleBlocks {
 }
 
 export function roleBlocks(section: Pick<ExamSection, "blocks">): MatrixRoleBlocks {
-  const active = section.blocks.filter((block) => !block.omitted);
-  const find = (role: MatrixRole) => active.find((block) => roleOf(block) === role) ?? null;
+  const find = (role: MatrixRole) => section.blocks.find((block) => roleOf(block) === role) ?? null;
   return { single: find("SINGLE"), set: find("SET"), fill: find("FILL") };
 }
 
@@ -59,7 +58,7 @@ export interface MatrixStructure {
 }
 
 export function structureOf(section: Pick<ExamSection, "blocks">): MatrixStructure {
-  const active = section.blocks.filter((block) => !block.omitted);
+  const active = section.blocks;
   const blocks = roleBlocks(section);
   const flexible = blocks.set !== null && isFlexibleSet(blocks.set);
   const single = sum(active.filter((block) => roleOf(block) === "SINGLE").map((block) => configuredCount(block) ?? 0));
@@ -119,12 +118,11 @@ export function syncSectionAnswerQuotas(section: ExamSection, nextBlocks: readon
   if (section.answerQuotas.items.some((item) => item.operator === "AT_LEAST" || (item.answerFormats?.length ?? 0) > 0)) {
     return section.answerQuotas;
   }
-  const active = nextBlocks.filter((block) => !block.omitted);
-  if (active.some((block) => !STANDARD_QUOTA_TYPES.has(block.questionType))) return null;
+  if (nextBlocks.some((block) => !STANDARD_QUOTA_TYPES.has(block.questionType))) return null;
   const hasSetRow = section.answerQuotas.items.some((item) => item.answerType === "QUESTION_SET");
   if (
     !hasSetRow &&
-    active.some(
+    nextBlocks.some(
       (block) => block.questionType === "QUESTION_SET" && block.childAnswerType !== null && block.childAnswerType !== "SINGLE_CHOICE",
     )
   ) {
@@ -186,11 +184,10 @@ export function writeStructure(section: ExamSection, input: StructureInput): Str
 }
 
 function inferUniformPoints(blocks: readonly QuestionBlock[]): number | null {
-  const active = blocks.filter((item) => !item.omitted);
-  if (active.length === 0) return null;
-  const first = active[0]!.requiredPointsPerQuestion;
+  if (blocks.length === 0) return null;
+  const first = blocks[0]!.requiredPointsPerQuestion;
   if (first === null) return null;
-  return active.every((item) => item.requiredPointsPerQuestion === first) ? first : null;
+  return blocks.every((item) => item.requiredPointsPerQuestion === first) ? first : null;
 }
 
 /** Thêm một dòng thành phần mới vào cuối bảng Bước 1. */
@@ -224,23 +221,19 @@ export function addMatrixBlock(
 
 /** Xóa một dòng thành phần (giữ ít nhất 1 dòng). Quy tắc MAPID trỏ vào dòng bị xóa được gắn `deletedGroupName` để cảnh báo trước khi lưu. */
 export function removeMatrixBlock(section: ExamSection, blockId: string): ExamSection {
-  const activeCount = section.blocks.filter((item) => !item.omitted).length;
-  if (activeCount <= 1) return section;
+  if (section.blocks.length <= 1) return section;
   return commitBlocks(
     section,
     section.blocks.filter((item) => item.id !== blockId),
   );
 }
 
-/** Đổi thứ tự xuất hiện của dòng trên đề (vô hiệu khi đang bật trộn lẫn toàn môn); bỏ qua dòng tạm bỏ qua (omitted) để lần bấm đầu đổi ngay thứ tự hiển thị. */
+/** Đổi thứ tự xuất hiện của dòng trên đề (vô hiệu khi đang bật trộn lẫn toàn môn). */
 export function moveMatrixBlock(section: ExamSection, blockId: string, offset: -1 | 1): ExamSection {
   if (section.mixBlocks === true) return section;
-  const activeIndices = section.blocks.flatMap((item, idx) => (item.omitted ? [] : [idx]));
-  const activePos = activeIndices.findIndex((idx) => section.blocks[idx]!.id === blockId);
-  const targetPos = activePos + offset;
-  if (activePos < 0 || targetPos < 0 || targetPos >= activeIndices.length) return section;
-  const index = activeIndices[activePos]!;
-  const target = activeIndices[targetPos]!;
+  const index = section.blocks.findIndex((item) => item.id === blockId);
+  const target = index + offset;
+  if (index < 0 || target < 0 || target >= section.blocks.length) return section;
   const next = [...section.blocks];
   const [moved] = next.splice(index, 1);
   next.splice(target, 0, moved!);
@@ -462,20 +455,12 @@ export function resolveMatrixDefaultSnapshot(
         ? sameSubject.find((item) => item.blocks?.some((block) => block.templateGroupCode != null && groupCodes.has(block.templateGroupCode)))
         : undefined) ??
       (sameSubject.length === 1 ? sameSubject[0] : undefined);
-    const omittedCodes = new Set(
-      (matched?.omittedBlocks ?? [])
-        .map((item) => item.templateGroupCode)
-        .filter((code): code is string => Boolean(code)),
-    );
-    const activeTplBlocks = (matched?.blocks ?? []).filter(
-      (tpl) => tpl.omitted !== true && !(tpl.templateGroupCode && omittedCodes.has(tpl.templateGroupCode)),
-    );
-    if (matched && activeTplBlocks.length > 0) {
+    const tplBlocks = matched?.blocks ?? [];
+    if (matched && tplBlocks.length > 0) {
       const usedIds = new Set<string>();
-      const blocks = activeTplBlocks.map((tpl) => {
+      const blocks = tplBlocks.map((tpl) => {
         const reusable = section.blocks.find(
           (existing) =>
-            !existing.omitted &&
             !usedIds.has(existing.id) &&
             ((tpl.templateGroupCode && existing.templateGroupCode === tpl.templateGroupCode && (existing.questionType ?? "SINGLE_CHOICE") === (tpl.questionType ?? "SINGLE_CHOICE")) ||
               (existing.questionType ?? "SINGLE_CHOICE") === (tpl.questionType ?? "SINGLE_CHOICE")),
@@ -484,10 +469,8 @@ export function resolveMatrixDefaultSnapshot(
         usedIds.add(id);
         return fromTemplateBlock(tpl, id);
       });
-      // Giữ lại các dòng Tự luận tạm bỏ qua đang gắn với mục (SPT V1) để khôi phục mặc định không làm mất dòng tham chiếu.
-      const omitted = section.blocks.filter((item) => item.omitted === true);
       return {
-        blocks: [...blocks, ...omitted],
+        blocks,
         answerQuotas: matched.answerQuotas ?? section.answerQuotas,
       };
     }

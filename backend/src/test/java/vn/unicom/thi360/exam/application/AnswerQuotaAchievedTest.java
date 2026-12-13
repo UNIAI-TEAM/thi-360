@@ -152,8 +152,7 @@ class AnswerQuotaAchievedTest {
         var quotas = new AnswerQuotas(MatrixUnit.COUNT, List.of(
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE, AnswerQuotaOperator.AT_LEAST, NUMERIC_FORMATS)));
         var setBlock = new QuestionBlock("hoa-set", "Khoa học chùm", QuestionType.QUESTION_SET, 13, null, null,
-                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                false, null, null);
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         return new ExamSection("hoa", "HOA", 13, null, quotas, null, null, List.of(setBlock));
     }
 
@@ -164,8 +163,7 @@ class AnswerQuotaAchievedTest {
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(5), AnswerQuotaOperator.EXACT,
                         Set.of(AnswerFormat.DECIMAL))));
         var block = new QuestionBlock("b", "Nhóm", QuestionType.SHORT_ANSWER, 10, null, null,
-                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                false, null, null);
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         return new ExamSection("sec", "HOA", 10, null, quotas, null, null, List.of(block));
     }
 

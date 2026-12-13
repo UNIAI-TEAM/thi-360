@@ -252,7 +252,6 @@ export function mapBlock(block: ApiBlock): QuestionBlock {
     ...(expectedScoring ? { expectedScoring } : {}),
     ...(block.shuffleUnits !== undefined ? { shuffleUnits: block.shuffleUnits } : {}),
     ...(block.shuffleEditable !== undefined ? { shuffleEditable: block.shuffleEditable } : {}),
-    ...(block.omitted !== undefined ? { omitted: block.omitted } : {}),
     ...(block.slots?.length
       ? {
           slots: block.slots.map((slot) => {
@@ -471,6 +470,7 @@ export function mapExamDetail(response: Schemas["ExamDetailResponse"]): ExamDeta
   return {
     ...mapExamCore(response),
     navigationMode: (response.navigationMode ?? undefined) as ExamNavigationMode | undefined,
+    aiEssayDraft: response.aiEssayDraft ?? false,
     // `timing = SHARED` dùng thời lượng chung của bài; `PER_PART` luôn cộng thời lượng từng phần để khớp xem trước & kiểm tra.
     durationMinutes: response.timing === "SHARED" ? (response.durationMinutes ?? sum) : sum,
     branchCount: branchCountOf(parts),
@@ -514,7 +514,6 @@ function templateBlock(block: QuestionBlock): ExamTemplateBlock {
     childAnswerType: block.childAnswerType,
     templateGroupCode: block.templateGroupCode,
     answerTypeLocked: block.answerTypeLocked,
-    ...(block.omitted ? { omitted: true } : {}),
     knowledgeScope: block.knowledgeScope,
     matrix: block.matrix,
     ...(block.childConditions?.length ? { childConditions: structuredClone(block.childConditions) } : {}),
@@ -575,18 +574,8 @@ function mapTypeCounts(counts: readonly Schemas["ExamTemplateQuestionTypeCount"]
   return (counts ?? []).map((item) => ({ questionType: item.questionType as TypeCount["questionType"], questionCount: item.questionCount }));
 }
 
-function templatePart(part: ExamPart, index: number, raw: ApiPart | undefined, summary: Schemas["ExamTemplatePartSummary"] | undefined): ExamTemplatePart {
-  const sections = part.sections.map((section, sectionIndex) => {
-    const omittedBlocks = (raw?.sections?.[sectionIndex]?.blocks ?? [])
-      .filter((block) => block.omitted)
-      .map((block) => ({
-        ...(block.id ? { id: block.id } : {}),
-        ...(block.templateGroupCode ? { templateGroupCode: block.templateGroupCode } : {}),
-        name: block.name ?? "",
-        questionCount: nullable(block.questionCount),
-      }));
-    return { ...templateSection(section), ...(omittedBlocks.length ? { omittedBlocks } : {}) };
-  });
+function templatePart(part: ExamPart, index: number, summary: Schemas["ExamTemplatePartSummary"] | undefined): ExamTemplatePart {
+  const sections = part.sections.map(templateSection);
   return {
     partId: part.id || null,
     order: part.order ?? index + 1,
@@ -630,7 +619,7 @@ export function mapExamTemplate(response: Schemas["ExamTemplateResponse"]): Exam
     parts: mapParts(document.parts).map((part, index) => {
       // Khi bản tóm tắt có `partId`, khớp đúng theo id phần (không ghép nhầm theo vị trí nếu thiếu hoặc lệch thứ tự).
       const summary = hasIds ? (part.id ? summaries.find((item) => item.partId === part.id) : undefined) : summaries[index];
-      return templatePart(part, index, document.parts?.[index], summary);
+      return templatePart(part, index, summary);
     }),
   };
 }

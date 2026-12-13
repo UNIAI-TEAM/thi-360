@@ -25,7 +25,7 @@ function exactCount(section: ExamSection, rule: MapidRule): number | null {
 }
 
 function activeGroupIds(section: ExamSection): Set<string> {
-  return new Set(section.blocks.filter((block) => block.omitted !== true).map((block) => block.id));
+  return new Set(section.blocks.map((block) => block.id));
 }
 
 /**
@@ -48,7 +48,7 @@ export function groupSharesUnder(
   const active = activeRules(section, rules);
   const shares: GroupShare[] = [];
   for (const block of section.blocks) {
-    if (block.omitted === true || block.id === exceptGroupId) continue;
+    if (block.id === exceptGroupId) continue;
     let need = 0;
     for (const rule of active) {
       if (rule.groupId !== block.id || !nodesCover(nodeIds, rule.nodeIds, knowledgeIndex)) continue;

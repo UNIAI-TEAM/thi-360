@@ -86,6 +86,516 @@
         }
       }
     },
+    "result.appeal.error.alreadyOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An appeal or regrade request is already in progress for this attempt."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lượt thi đang có một yêu cầu chấm lại hoặc phúc khảo chưa kết thúc."
+          }
+        }
+      }
+    },
+    "result.appeal.error.generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not submit appeal. Please try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể gửi yêu cầu phúc khảo. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "result.appeal.error.itemInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One or more selected questions cannot be appealed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một hoặc nhiều câu đã chọn không thể gửi phúc khảo."
+          }
+        }
+      }
+    },
+    "result.appeal.error.limitReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This attempt has reached the maximum of 3 appeals."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lượt thi này đã dùng hết 3 lần phúc khảo."
+          }
+        }
+      }
+    },
+    "result.appeal.error.network": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not connect to the server. Please check your connection and try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại."
+          }
+        }
+      }
+    },
+    "result.appeal.error.notAllowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeals are not allowed for this attempt right now."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lượt thi hiện không thể gửi phúc khảo."
+          }
+        }
+      }
+    },
+    "result.appeal.error.reasonInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal reason must be between 20 and 1,000 characters."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lý do phúc khảo phải từ 20 đến 1.000 ký tự."
+          }
+        }
+      }
+    },
+    "result.appeal.error.windowClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The appeal window for this attempt has closed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã quá thời hạn gửi phúc khảo cho lượt thi này."
+          }
+        }
+      }
+    },
+    "result.appeal.noRemaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No appeal attempts left"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã hết lượt phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.notice.anonymousGrading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grading is anonymous; do not include your name or email in the reason"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài được chấm ẩn danh, đừng ghi họ tên hay email vào lý do"
+          }
+        }
+      }
+    },
+    "result.appeal.notice.scoreMayChange": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Score after appeal may increase or decrease"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điểm sau phúc khảo có thể tăng hoặc giảm"
+          }
+        }
+      }
+    },
+    "result.appeal.openButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request appeal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} remaining"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn {count} lần"
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.itemsLoadError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load essay questions."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tải được danh sách câu tự luận."
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.noEligibleItems": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No eligible essay questions available for appeal."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có câu tự luận đủ điều kiện phúc khảo."
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.reasonCounter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count}/{max} chars"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count}/{max} ký tự"
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.reasonLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason for appeal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lý do phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.reasonPlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter your appeal reason (20 to 1,000 characters)..."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập lý do phúc khảo (từ 20 đến 1.000 ký tự)..."
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.selectItemsLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select essay questions to appeal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn câu tự luận phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.submitButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Submit appeal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.sheet.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Submit appeal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi yêu cầu phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.status.rejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal rejected"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không chấp nhận"
+          }
+        }
+      }
+    },
+    "result.appeal.status.rejectedWithReason": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not approved: {reason}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không chấp nhận: {reason}"
+          }
+        }
+      }
+    },
+    "result.appeal.status.resolved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal result ready"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã có kết quả phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.status.resolvedWithScores": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal result: {before} → {after}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã có kết quả phúc khảo: {before} → {after}"
+          }
+        }
+      }
+    },
+    "result.appeal.status.submitted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal under review"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang xét phúc khảo"
+          }
+        }
+      }
+    },
+    "result.appeal.validation.reasonTooLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal reason must be at most 1,000 characters."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lý do phúc khảo tối đa 1.000 ký tự."
+          }
+        }
+      }
+    },
+    "result.appeal.validation.reasonTooShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal reason must be at least 20 characters."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lý do phúc khảo cần ít nhất 20 ký tự."
+          }
+        }
+      }
+    },
+    "result.appeal.validation.selectItem": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please select at least one essay question."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vui lòng chọn ít nhất một câu tự luận."
+          }
+        }
+      }
+    },
+    "result.appeal.windowEndsAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appeal available until {date}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể phúc khảo đến {date}"
+          }
+        }
+      }
+    },
     "result.attemptNo": {
       "extractionState": "manual",
       "localizations": {
@@ -1272,6 +1782,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Điểm từng phần"
+          }
+        }
+      }
+    },
+    "result.preliminary.aiBadge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI preliminary score"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI chấm sơ bộ"
+          }
+        }
+      }
+    },
+    "result.preliminary.officialPendingNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official score will be available after teacher grading"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điểm chính thức sẽ có sau khi giáo viên chấm"
+          }
+        }
+      }
+    },
+    "result.preliminary.sectionTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preliminary essay scores"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điểm sơ bộ câu tự luận"
+          }
+        }
+      }
+    },
+    "result.preliminary.summaryLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General feedback"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận xét chung"
+          }
+        }
+      }
+    },
+    "result.preliminary.totalScore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preliminary total: {score}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tổng sơ bộ: {score}"
           }
         }
       }
@@ -2530,6 +3125,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "{points} điểm"
+          }
+        }
+      }
+    },
+    "review.essayCriteria.pointsWithMaxValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{points} / {max} pts"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{points} / {max} điểm"
           }
         }
       }

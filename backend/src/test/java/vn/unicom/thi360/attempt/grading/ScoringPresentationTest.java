@@ -49,6 +49,7 @@ import vn.unicom.thi360.attempt.application.AttemptSegmentResultBuilder;
 import vn.unicom.thi360.attempt.application.AttemptStateService;
 import vn.unicom.thi360.attempt.application.OverdueAttemptCloser;
 import vn.unicom.thi360.attempt.application.PreviewGradingService;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.domain.AbortReason;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -69,6 +70,7 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.spi.EntitlementBenefits;
 import vn.unicom.thi360.commerce.spi.EntitlementDescription;
@@ -174,7 +176,6 @@ class ScoringPresentationTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
                 null,
                 null,
                 null);
@@ -209,7 +210,6 @@ class ScoringPresentationTest {
                 1,
                 "PUBLISHED",
                 null,
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -629,7 +629,10 @@ class ScoringPresentationTest {
                 new AttemptQuestionSanitizer(),
                 messages,
                 txManager,
-                new AttemptSegmentResultBuilder());
+                new AttemptSegmentResultBuilder(),
+                mock(EssayAiDraftRepository.class),
+                mock(AttemptAppealStatusQuery.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
 
         UUID tsaGradingId = UUID.randomUUID();
         Attempt tsaGrading = newAttempt(tsaGradingId, userId, examId, "TSA");
@@ -820,7 +823,6 @@ class ScoringPresentationTest {
                 null,
                 "RAW",
                 null,
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),

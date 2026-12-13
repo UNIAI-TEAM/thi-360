@@ -25,7 +25,6 @@ const PREPARE: AttemptPrepareResponse = {
   navigationMode: "SEQUENTIAL",
   attemptsLeft: 2,
   servingStatus: "PUBLISHED",
-  omittedGroups: [],
   parts: [
     {
       partCode: "P1",

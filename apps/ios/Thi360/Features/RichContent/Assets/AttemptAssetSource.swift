@@ -451,8 +451,6 @@ final class AttemptAssetSource: @unchecked Sendable {
                     throw AttemptAssetError.httpStatus(429)
                 case .internalServerError:
                     throw AttemptAssetError.httpStatus(500)
-                case .notImplemented:
-                    throw AttemptAssetError.httpStatus(501)
                 case .badGateway:
                     throw AttemptAssetError.httpStatus(502)
                 case let .undocumented(statusCode, payload):
@@ -494,8 +492,6 @@ final class AttemptAssetSource: @unchecked Sendable {
                     throw AttemptAssetError.httpStatus(429)
                 case .internalServerError:
                     throw AttemptAssetError.httpStatus(500)
-                case .notImplemented:
-                    throw AttemptAssetError.httpStatus(501)
                 case .badGateway:
                     throw AttemptAssetError.httpStatus(502)
                 case let .undocumented(statusCode, payload):

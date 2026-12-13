@@ -94,7 +94,7 @@ class AuditDisplayResolverTests {
         var examVersion = new PublishedExamPort.PublishedVersion(
                 examId, 1, "SERVING", "PUBLISHED", Instant.EPOCH, "HSA-01", "De thi HSA 01",
                 null, "HSA", "EXAM", null, null, "STANDARD", "SHARED", 60, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(),List.of(), List.of());
         when(exams.findServing(examId)).thenReturn(Optional.of(new PublishedExamPort.ServingExam(examId, "PUBLISHED", examVersion, List.of())));
         when(money.orderById(orderId)).thenReturn(Optional.of(new MoneyTraceFeed.OrderKey(orderId, "DH-20261208-0001")));
 

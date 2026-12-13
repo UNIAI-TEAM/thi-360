@@ -276,7 +276,6 @@ final class ExamCheckPathPresenter {
             if (subjectChoice) totalQuestions += section.questionCount() == null ? 0 : section.questionCount();
             ResolvedCounts resolved = BlockCounts.resolve(info.section, section.questionCount());
             for (QuestionBlock block : info.section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
                 Integer resolvedCount = resolved.of(block.id());
                 int count = resolvedCount == null ? 0 : resolvedCount;
                 if (!subjectChoice) totalQuestions += count;
@@ -300,8 +299,7 @@ final class ExamCheckPathPresenter {
                         .filter(section -> trimmedGroup == null || trimmedGroup.equals(section.choiceGroup()))
                         .map(section -> sections.get(section.sectionId())).filter(Objects::nonNull)
                         .flatMap(info -> info.section.blocks().stream())
-                        .filter(block -> !Boolean.TRUE.equals(block.omitted())
-                                && block.questionType() != vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET
+                        .filter(block -> block.questionType() != vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET
                                 && block.questionType() != vn.unicom.thi360.questionbank.spi.QuestionType.CLOZE
                                 && block.requiredPointsPerQuestion() != null)
                         .map(block -> ExamCheckRules.exactBlockPoints(block, scoringRules)).distinct().toList();
@@ -870,7 +868,7 @@ final class ExamCheckPathPresenter {
         List<List<Integer>> reach = new ArrayList<>();
         Map<String, Integer> questions = new LinkedHashMap<>();
         for (QuestionBlock block : info.section.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted()) || block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET) continue;
+            if (block.questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.QUESTION_SET) continue;
             List<GroupQuota> groups = groupsOf(section, block.id());
             if (groups.isEmpty()) continue;
             if (!sources.complete(groups)) return;

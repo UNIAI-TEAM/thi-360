@@ -291,26 +291,75 @@ public class PublishedExamSetBuilder {
      */
     private void confirmScoring(UUID id) {
         ExamScoringApi.Response sheet = scoring.get(id);
-        if (!sheet.blocking()) {
-            return;
+        if (sheet.blocking()) {
+            List<ExamScoringApi.Override> overrides = new ArrayList<>(sheet.overrides());
+            List<String> reviewed = new ArrayList<>();
+            for (ExamScoringApi.Cell cell : sheet.cells()) {
+                if (cell.needsReview()) reviewed.add(cell.cellKey());
+                boolean blocked = cell.issues().stream().anyMatch(ExamScoringApi.Issue::blocking);
+                if (!blocked || cell.effectiveRule() == null) continue;
+                ScoringRule fixed = neutral(cell.effectiveRule());
+                overrides.removeIf(ov -> "PART".equals(ov.scope())
+                        && java.util.Objects.equals(ov.partId(), cell.partId())
+                        && java.util.Objects.equals(ov.subjectCode(), cell.subjectCode())
+                        && java.util.Objects.equals(ov.questionType(), cell.questionType()));
+                overrides.add(new ExamScoringApi.Override("PART", cell.partId(), cell.subjectCode(),
+                        cell.questionType(), fixed, null, "PER_QUESTION", null));
+            }
+            scoring.update(id, new ExamScoringApi.UpdateRequest(sheet.revision(), sheet.examRule(), overrides,
+                    reviewed, sheet.settings()));
+            sync();
+            sheet = scoring.get(id);
         }
-        List<ExamScoringApi.Override> overrides = new ArrayList<>(sheet.overrides());
-        List<String> reviewed = new ArrayList<>();
-        for (ExamScoringApi.Cell cell : sheet.cells()) {
-            if (cell.needsReview()) reviewed.add(cell.cellKey());
-            boolean blocked = cell.issues().stream().anyMatch(ExamScoringApi.Issue::blocking);
-            if (!blocked || cell.effectiveRule() == null) continue;
-            ScoringRule fixed = neutral(cell.effectiveRule());
-            overrides.removeIf(ov -> "PART".equals(ov.scope())
-                    && java.util.Objects.equals(ov.partId(), cell.partId())
-                    && java.util.Objects.equals(ov.subjectCode(), cell.subjectCode())
-                    && java.util.Objects.equals(ov.questionType(), cell.questionType()));
-            overrides.add(new ExamScoringApi.Override("PART", cell.partId(), cell.subjectCode(),
-                    cell.questionType(), fixed, null, "PER_QUESTION", null));
+        if ("SPT".equals(sheet.source().kindCode())) {
+            java.util.Map<String, java.math.BigDecimal> fixedByPart = new java.util.HashMap<>();
+            java.util.Map<String, java.util.Map<String, java.math.BigDecimal>> optionByPart = new java.util.HashMap<>();
+            for (ExamScoringApi.Cell cell : sheet.cells()) {
+                java.math.BigDecimal cellMax = cell.cellMax();
+                if (cellMax == null) continue;
+                if (cell.optionId() == null) {
+                    fixedByPart.merge(cell.partId(), cellMax, java.math.BigDecimal::add);
+                } else {
+                    optionByPart.computeIfAbsent(cell.partId(), ignored -> new java.util.HashMap<>())
+                            .merge(cell.optionId(), cellMax, java.math.BigDecimal::add);
+                }
+            }
+            ExamStructureResponse structure = exams.getExamStructure(id);
+            ObjectNode root = mapper.valueToTree(new UpdateExamStructureRequest(structure.parts(),
+                    structure.examQuotas(), structure.revision()));
+            boolean structureChanged = false;
+            java.math.BigDecimal totalPoints = java.math.BigDecimal.ZERO;
+            for (JsonNode part : root.path("parts")) {
+                String partId = part.path("id").asText();
+                java.math.BigDecimal actual = fixedByPart.getOrDefault(partId, java.math.BigDecimal.ZERO);
+                var opts = optionByPart.get(partId);
+                if (opts != null && !opts.isEmpty()) {
+                    actual = actual.add(opts.values().stream().max(java.math.BigDecimal::compareTo)
+                            .orElse(java.math.BigDecimal.ZERO));
+                }
+                if (actual.signum() > 0) {
+                    totalPoints = totalPoints.add(actual);
+                    java.math.BigDecimal currentMax = part.hasNonNull("maxPoints")
+                            ? part.path("maxPoints").decimalValue() : null;
+                    if (currentMax == null || currentMax.compareTo(actual) != 0) {
+                        ((ObjectNode) part).put("maxPoints", actual);
+                        structureChanged = true;
+                    }
+                }
+            }
+            if (structureChanged) {
+                write(id, mapper.convertValue(root, UpdateExamStructureRequest.class));
+            }
+            ExamDetailResponse detail = exams.getExamDetail(id);
+            boolean linear = "LINEAR".equals(detail.practiceScoring());
+            java.math.BigDecimal currentExamMax = linear ? detail.referenceMax() : detail.maxScore();
+            if (totalPoints.signum() > 0 && (currentExamMax == null || currentExamMax.compareTo(totalPoints) != 0)) {
+                exams.updateExamInfo(id, new UpdateExamInfoRequest(null, null, null, null, null, null, null, null, null,
+                        null, null, linear ? null : totalPoints, null, linear ? totalPoints : null,
+                        null, null, null, detail.revision()));
+                sync();
+            }
         }
-        scoring.update(id, new ExamScoringApi.UpdateRequest(sheet.revision(), sheet.examRule(), overrides,
-                reviewed, sheet.settings()));
-        sync();
     }
 
     private static ScoringRule neutral(ScoringRule rule) {

@@ -15,6 +15,7 @@ import vn.unicom.thi360.attempt.api.*;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.EndReason;
+import vn.unicom.thi360.attempt.regrade.RegradeTestSupport;
 import vn.unicom.thi360.commerce.metricfeed.spi.GrantUsageEvidence;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
@@ -266,7 +267,17 @@ class ReportLearningReconciliationIT extends AbstractAttemptDsIT {
         assertEquals(money, reports.summary(money.snapshotId()));
 
         // Reopen + second official decision (displayScore = 12.00): M2 reflects latest decision once; M1 stays at 0!
-        command(second, essay.getId(), "reopen", new ReopenEssayRequest("Fixture second decision"));
+        RegradeTestSupport.approveStaffRegrade(
+                mockMvc,
+                objectMapper,
+                jdbc,
+                first,
+                second,
+                second,
+                id,
+                essay.getId(),
+                "Fixture second decision",
+                (uid, perm) -> asUser(uid, "grader", perm));
         mutableClock.advance(Duration.ofMinutes(1));
         var finalGrade = command(second, essay.getId(), "finalize", new FinalizeEssayRequest(null, null, new BigDecimal("12.00"), "Second"));
 

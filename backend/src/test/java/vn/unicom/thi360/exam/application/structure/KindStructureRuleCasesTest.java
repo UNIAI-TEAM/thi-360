@@ -281,7 +281,7 @@ class KindStructureRuleCasesTest {
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.valueOf(4), AnswerQuotaOperator.AT_LEAST,
                         Set.of(AnswerFormat.INTEGER))));
         QuestionBlock block = new QuestionBlock("b1", "B1", QuestionType.SINGLE_CHOICE, 10, null, null, null, null,
-                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 null, null, null, null, null);
         ExamSection nullSection = new ExamSection("s-toan", "TOAN", null, null, countWithAtLeast, null, null,
                 List.of(block), List.of(), null, null, List.of(), null, SectionLayout.CUSTOM, List.of());
@@ -300,7 +300,7 @@ class KindStructureRuleCasesTest {
         for (String subject : List.of("LY", "HOA", "SINH")) {
             QuestionBlock noShortAnswer = new QuestionBlock("b-" + subject, subject, QuestionType.QUESTION_SET, 13,
                     null, null, null, null, QuestionType.SINGLE_CHOICE, null, null, BigDecimal.ONE, null, null,
-                    null, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null,null, null, null,
                     new CountRange(3, 3), new CountRange(4, 5), null, null);
             ExamSection validSection = new ExamSection("s-" + subject, subject, 13, null,
                     new AnswerQuotas(MatrixUnit.COUNT, List.of(new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
@@ -317,7 +317,7 @@ class KindStructureRuleCasesTest {
             ExamSection invalidSection = new ExamSection("s-" + subject, subject, 13, null, null, null, null,
                     List.of(new QuestionBlock("b-" + subject, subject, QuestionType.QUESTION_SET, 13,
                             null, null, null, null, QuestionType.SINGLE_CHOICE, null, null, BigDecimal.ONE, null, null,
-                            null, null, null, null, null, null, null, null, null, null,
+                            null, null, null, null, null, null,null, null, null,
                             new CountRange(1, 2), new CountRange(3, 3), null, null)),
                     List.of(), null, null, List.of(), null, null, List.of());
             ExamPart invalidPart = new ExamPart("p-" + subject, 1, subject, 20, 13, 13, 13,
@@ -386,7 +386,7 @@ class KindStructureRuleCasesTest {
 
         private ExamPart partOf(String id, Integer durationMinutes) {
             QuestionBlock block = new QuestionBlock("b-" + id, "Hóa", QuestionType.QUESTION_SET, 13, null, null, null,
-                    null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null,
                     null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
             ExamSection section = new ExamSection("s-" + id, "HOA", 13, null,
                     new AnswerQuotas(MatrixUnit.COUNT, List.of(new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
@@ -507,7 +507,7 @@ class KindStructureRuleCasesTest {
                     null, null,
                     List.of(new QuestionBlock("b-ly", "Vật lí chùm", QuestionType.QUESTION_SET, 14, null, null, null,
                             null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null,
-                            null, null, null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null)),
+                            null,null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null)),
                     List.of(), null, MapidMode.MATRIX, List.of(sourceRule("r1", sourceC)), null, null, List.of(row));
             ExamPart part = new ExamPart("p-kh", 1, "Khoa học", 60, 14, 14, 14,
                     new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(14), List.of(ly), List.of());
@@ -534,7 +534,7 @@ class KindStructureRuleCasesTest {
                     null, null,
                     List.of(new QuestionBlock("b-ly", "Vật lí chùm", QuestionType.QUESTION_SET, 14, null, null, null,
                             null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null,
-                            null, null, null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null)),
+                            null,null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null)),
                     List.of(), null, MapidMode.MATRIX, rules, null, null, rows);
             ExamPart part = new ExamPart("p-kh", 1, "Khoa học", 60, 14, 14, 14,
                     new PartParticipation(ParticipationMode.ALL, null), BigDecimal.valueOf(14), List.of(ly), List.of());
@@ -553,7 +553,7 @@ class KindStructureRuleCasesTest {
                     Integer.MAX_VALUE, 1, Integer.MAX_VALUE, null, null, null, null, null, BigDecimal.ONE,
                     null, null, null, null, null,
                     List.of(new ChildCondition(1, 1, List.of(), null, null, "NB", null)),
-                    null, null, null, null, null, null, null, null, null, null);
+                    null, null,null, null, null, null, null, null, null);
             ExamStructureDocument doc = singlePartDoc("VAN", 20, List.of(block), null, null);
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertRejectedCleanly(doc, "PART"));
         }
@@ -685,11 +685,11 @@ class KindStructureRuleCasesTest {
         void halfNullChildConditionsTopicMatrixJunkAndNegativeItemShapeInListsAreRejectedOnlyWithRules() {
             QuestionBlock halfNullTo = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10, null,
                     null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    List.of(new ChildCondition(1, null, List.of())), null, null, null, null, null, null, null, null,
+                    List.of(new ChildCondition(1, null, List.of())), null, null,null, null, null, null, null,
                     null, null);
             QuestionBlock halfNullFrom = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10, null,
                     null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    List.of(new ChildCondition(null, 5, List.of())), null, null, null, null, null, null, null, null,
+                    List.of(new ChildCondition(null, 5, List.of())), null, null,null, null, null, null, null,
                     null, null);
             assertFieldInvalid(singlePartDoc("VAN", 20, List.of(halfNullTo), null, null), "blocks.childConditions");
             assertFieldInvalid(singlePartDoc("VAN", 20, List.of(halfNullFrom), null, null), "blocks.childConditions");
@@ -762,17 +762,17 @@ class KindStructureRuleCasesTest {
 
             QuestionBlock negBlockStatementsIn = new QuestionBlock("b1", "B1", QuestionType.TRUE_FALSE, 40, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                    new ItemShape(null, null, null, null, List.of(-5), null), null, null, null, null, null, null,
+                    new ItemShape(null, null, null, null, List.of(-5), null), null,null, null, null, null,
                     null, null, null);
             QuestionBlock negBlockOptionsIn = new QuestionBlock("b1", "B1", QuestionType.SINGLE_CHOICE, 40, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                    new ItemShape(null, null, null, null, null, List.of(-1)), null, null, null, null, null, null,
+                    new ItemShape(null, null, null, null, null, List.of(-1)), null,null, null, null, null,
                     null, null, null);
             QuestionBlock negCondStatementsIn = new QuestionBlock("b1", "B1", QuestionType.QUESTION_SET, 20, 2, 10,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
                     List.of(new ChildCondition(1, 10, List.of(), QuestionType.TRUE_FALSE,
                             new ItemShape(null, null, null, null, List.of(-2), null), "NB", null)),
-                    null, null, null, null, null, null, null, null, null, null);
+                    null, null,null, null, null, null, null, null, null);
             assertFieldInvalid(singlePartDoc("TOAN", 40, List.of(negBlockStatementsIn), null, null),
                     "blocks.itemShape.statementsIn");
             assertFieldInvalid(singlePartDoc("TOAN", 40, List.of(negBlockOptionsIn), null, null),
@@ -817,13 +817,13 @@ class KindStructureRuleCasesTest {
 
         private QuestionBlock row(String id, QuestionType type, int count, BlockMatrix matrix) {
             return new QuestionBlock(id, id, type, count, null, null, null, matrix, null, null, null,
-                    BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                    BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                     null, null, null, null, null);
         }
 
         private QuestionBlock ranged(String id, int total, CountRange sets, CountRange size) {
             return new QuestionBlock(id, id, QuestionType.QUESTION_SET, total, null, null, null, null, null,
-                    null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null,
+                    null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null,
                     null, null, sets, size, null, null);
         }
 

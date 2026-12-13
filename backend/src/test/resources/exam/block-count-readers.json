@@ -42,13 +42,6 @@
     "reason": "MAPID rules count each fixed question set as 1 unit (setCount instead of setCount x setSize)"
   },
   {
-    "file": "vn/unicom/thi360/exam/application/LiteratureScale.java",
-    "method": "isRest",
-    "kind": "p",
-    "owner": "T5",
-    "reason": "literature rows keep their own count (P-16)"
-  },
-  {
     "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
     "method": "legacyCounts",
     "kind": "p",
@@ -61,13 +54,6 @@
     "kind": "c",
     "owner": "T5",
     "reason": "group counts of the solver proof"
-  },
-  {
-    "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",
-    "method": "collectOmitted",
-    "kind": "b",
-    "owner": "T5",
-    "reason": "configured count of an omitted group (P-17)"
   },
   {
     "file": "vn/unicom/thi360/exam/application/ExamVersionSnapshot.java",

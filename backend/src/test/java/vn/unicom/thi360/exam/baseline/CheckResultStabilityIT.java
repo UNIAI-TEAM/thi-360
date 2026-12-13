@@ -25,24 +25,12 @@ class CheckResultStabilityIT extends AbstractBaselineIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("literature")
-    void aLiteratureExamWithAnOmittedRowChecksTheSame(BaselineCorpus.Case each) throws Exception {
-        String base = LiteratureEdits.omitLastRow(this, each);
+    void aLiteratureExamWithAddedEssayRowChecksTheSame(BaselineCorpus.Case each) throws Exception {
+        String base = LiteratureEdits.addEssayRow(this, each);
         ObjectNode actual = mapper.createObjectNode();
         actual.set("result", check(base));
         actual.set("overview", overview(base));
-        verify(BaselineGroup.CHECK, each.id() + "-omitted", actual);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("literature")
-    void aLiteratureExamWithItsRemainderRowOmittedChecksTheSame(BaselineCorpus.Case each) throws Exception {
-        LiteratureEdits.Remainder edit = LiteratureEdits.omitRemainderRow(this, each);
-        String base = edit.base();
-        ObjectNode actual = mapper.createObjectNode();
-        actual.set("result", check(base));
-        actual.set("overview", overview(base));
-        actual.set("saved", edit.saved());
-        verify(BaselineGroup.CHECK, each.id() + "-remainder-omitted", actual);
+        verify(BaselineGroup.CHECK, each.id() + "-essay-added", actual);
     }
 
     @ParameterizedTest(name = "{0} {1}")

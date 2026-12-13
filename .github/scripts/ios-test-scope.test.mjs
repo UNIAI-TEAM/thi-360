@@ -25,3 +25,58 @@ test('unknown variants, changed scores, invalid revisions and replaced revisions
     [example('scored'),{...before,officialRevisionId:null},after],
   ]) assert.deepEqual(select([file],()=>pair(old,newer)),{fallback:file});
 });
+test('maps Prepare view, string catalog, storefront detail fixture, and removed essay schemas without fallback',()=>{
+  const oldSpec={paths:{},components:{schemas:{
+    AttemptPrepareResponse:{properties:{omittedGroups:{type:'array'}}},
+    ProductDetail:{properties:{omittedEssayGroups:{type:'array'}}},
+    OmittedGroupView:{type:'object'},
+    OmittedEssayGroup:{type:'object'},
+  }}};
+  const newSpec={paths:{},components:{schemas:{
+    AttemptPrepareResponse:{properties:{}},
+    ProductDetail:{properties:{}},
+  }}};
+  const oldFixture={code:'EXAM-1',omittedEssayGroups:[]};
+  const newFixture={code:'EXAM-1'};
+  const scope=select([
+    'apps/ios/Thi360/Features/Prepare/PrepareSectionsView.swift',
+    'apps/ios/Thi360/Resources/Prepare.xcstrings',
+    'contracts/mobile/openapi-mobile.json',
+    'contracts/mobile/api/storefront-products-detail-200-exam.json',
+  ],(file)=>file.endsWith('openapi-mobile.json')?pair(oldSpec,newSpec):file.endsWith('.json')?pair(oldFixture,newFixture):['','']);
+  assert.equal(scope.fallback,undefined);
+  assert.ok(scope.unit.includes('ContractFixturesTests'));
+  assert.ok(scope.unit.includes('PrepareViewTests'));
+});
+test('maps Result, Notifications, MyExams, Question essay review, and catalogs without fallback',()=>{
+  const scope=select([
+    'apps/ios/Thi360/Features/Result/UI/ResultPreliminarySectionView.swift',
+    'apps/ios/Thi360/Features/Result/State/GradingPoller.swift',
+    'apps/ios/Thi360/Features/Notifications/State/NotificationBellModel.swift',
+    'apps/ios/Thi360/Features/MyExams/UI/MyExamsScreen.swift',
+    'apps/ios/Thi360/Features/Question/Logic/ItemReviewMapper.swift',
+    'apps/ios/Thi360/Features/Question/View/EssayQuestionView.swift',
+    'apps/ios/Thi360/Shell/Routes/NotificationsRoutes.swift',
+    'apps/ios/Thi360/Resources/Result.xcstrings',
+    'apps/ios/Thi360/Resources/Notifications.xcstrings',
+  ],()=>['','']);
+  assert.equal(scope.fallback,undefined);
+  for(const required of [
+    'ResultPreliminaryTests',
+    'ReviewPreliminaryTests',
+    'GradingPollerTests',
+    'NotificationBellTests',
+    'AppealSheetTests',
+    'ResultAppealTests',
+    'StringCatalogParityTests',
+    'ResultSnapshotTests',
+    'ContractFixturesTests',
+    'ReviewMapperTests',
+    'ReviewEssaySetTests',
+    'ResultViewTests',
+    'ResultScreenStatesTests',
+    'ReviewViewTests',
+    'MyExamsViewTests',
+  ]) assert.ok(scope.unit.includes(required),required);
+  assert.ok(scope.ui.includes('ResultBackGestureUITests'));
+});

@@ -51,10 +51,6 @@ public final class ScoringPositions {
             return section == null ? null : section.subjectCode();
         }
 
-        public boolean omitted() {
-            return Boolean.TRUE.equals(block.omitted());
-        }
-
         /** Dạng câu được chấm theo quy tắc: dạng câu con với câu chùm, còn lại là dạng của nhóm. */
         public QuestionType scoredType() {
             return block.questionType() == QuestionType.QUESTION_SET ? block.childAnswerType() : block.questionType();
@@ -72,7 +68,6 @@ public final class ScoringPositions {
      * @param requiredCount    số câu phải làm tính vào tổng điểm của môn/phần (đã trừ câu tự chọn ngoài nhánh như Tin học 4/6)
      * @param onPaperCount     tổng số câu in trên đề thuộc ô này (có thể lớn hơn {@code requiredCount} ở phần tự chọn)
      * @param unitsPerQuestion số ý/cặp/ô mỗi câu khi cố định được
-     * @param omitted          toàn bộ các nhóm trong ô đều bị bỏ khỏi bài
      * @param fromCluster      có ít nhất một nhóm là câu chùm (gợi ý hiển thị: câu con theo dạng câu con)
      * @param blockIds         danh sách mã nhóm đóng góp vào ô này
      * @param fromPool         ô thuộc kho môn tự chọn ({@code part.subjectPool()})
@@ -85,7 +80,6 @@ public final class ScoringPositions {
             int requiredCount,
             int onPaperCount,
             Integer unitsPerQuestion,
-            boolean omitted,
             boolean fromCluster,
             List<String> blockIds,
             boolean fromPool) {
@@ -99,7 +93,7 @@ public final class ScoringPositions {
         }
 
         public ExamScoringSheet.Fingerprint fingerprint() {
-            return new ExamScoringSheet.Fingerprint(requiredCount, unitsPerQuestion, omitted ? Boolean.TRUE : null);
+            return new ExamScoringSheet.Fingerprint(requiredCount, unitsPerQuestion);
         }
     }
 
@@ -176,7 +170,6 @@ public final class ScoringPositions {
                         merged.blockIds.addAll(b.blockIds);
                         merged.fromCluster |= b.fromCluster;
                         if (merged.units == null) merged.units = b.units;
-                        if (!b.omitted) merged.omitted = false;
                     }
                     merged.requiredCount += optReq;
                     merged.onPaperCount += optPaper;
@@ -225,7 +218,6 @@ public final class ScoringPositions {
         Map<String, CellBuilder> map = new LinkedHashMap<>();
         for (Position pos : positions) {
             QuestionBlock block = pos.block();
-            boolean omitted = pos.omitted();
             if (block.questionType() == QuestionType.QUESTION_SET && block.childAnswerType() == null
                     && !block.childConditions().isEmpty()) {
                 int setCount = block.setCount() == null ? 1 : block.setCount();
@@ -235,14 +227,14 @@ public final class ScoringPositions {
                     int count = condition.from() != null && condition.to() != null
                             ? (condition.to() - condition.from() + 1) * setCount : 0;
                     Integer units = childUnits(block, condition);
-                    addContribution(map, part, pos.subjectCode(), option, childType, count, units, omitted, true,
+                    addContribution(map, part, pos.subjectCode(), option, childType, count, units, true,
                             block.id(), fromPool);
                 }
             } else {
                 QuestionType type = effectiveCellType(pos);
                 int count = pos.scoredCount() == null ? 0 : pos.scoredCount();
                 boolean fromCluster = block.questionType() == QuestionType.QUESTION_SET;
-                addContribution(map, part, pos.subjectCode(), option, type, count, pos.unitsPerQuestion(), omitted,
+                addContribution(map, part, pos.subjectCode(), option, type, count, pos.unitsPerQuestion(),
                         fromCluster, block.id(), fromPool);
             }
         }
@@ -250,15 +242,12 @@ public final class ScoringPositions {
     }
 
     private static void addContribution(Map<String, CellBuilder> map, ExamPart part, String subjectCode,
-            ExamPartOption option, QuestionType type, int count, Integer units, boolean omitted, boolean fromCluster,
+            ExamPartOption option, QuestionType type, int count, Integer units, boolean fromCluster,
             String blockId, boolean fromPool) {
         String key = (subjectCode == null ? "" : subjectCode) + "|" + type.name();
         CellBuilder builder = map.computeIfAbsent(key,
-                ignored -> new CellBuilder(part, subjectCode, option, type, units, omitted, fromPool));
-        if (!omitted) {
-            builder.requiredCount += count;
-            builder.omitted = false;
-        }
+                ignored -> new CellBuilder(part, subjectCode, option, type, units, fromPool));
+        builder.requiredCount += count;
         builder.onPaperCount += count;
         if (builder.units == null) builder.units = units;
         builder.fromCluster |= fromCluster;
@@ -294,29 +283,27 @@ public final class ScoringPositions {
         final QuestionType type;
         final boolean fromPool;
         Integer units;
-        boolean omitted;
         boolean fromCluster;
         int requiredCount;
         int onPaperCount;
         final List<String> blockIds = new ArrayList<>();
 
         CellBuilder(ExamPart part, String subjectCode, ExamPartOption option, QuestionType type, Integer units,
-                boolean omitted, boolean fromPool) {
+                boolean fromPool) {
             this.part = part;
             this.subjectCode = subjectCode;
             this.option = option;
             this.type = type;
             this.units = units;
-            this.omitted = omitted;
             this.fromPool = fromPool;
         }
 
         CellBuilder copyEmpty() {
-            return new CellBuilder(part, subjectCode, option, type, units, true, fromPool);
+            return new CellBuilder(part, subjectCode, option, type, units, fromPool);
         }
 
         Cell build() {
-            return new Cell(part, subjectCode, option, type, requiredCount, onPaperCount, units, omitted, fromCluster,
+            return new Cell(part, subjectCode, option, type, requiredCount, onPaperCount, units, fromCluster,
                     List.copyOf(blockIds), fromPool);
         }
     }
@@ -328,7 +315,7 @@ public final class ScoringPositions {
         for (QuestionBlock block : section.blocks()) {
             if (block == null || block.id() == null) continue;
             Integer count = resolved.of(block.id());
-            if (count == null || Boolean.TRUE.equals(block.omitted())) count = BlockCounts.configured(block);
+            if (count == null) count = BlockCounts.configured(block);
             out.add(position(part, section, option, pool, block, count));
         }
     }

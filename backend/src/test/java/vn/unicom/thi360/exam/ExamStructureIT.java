@@ -725,4 +725,56 @@ class ExamStructureIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.templateCode").value("HSA_FULL"))
                 .andExpect(jsonPath("$.parts[0].sections[0].subjectCode").value("TOAN"));
     }
+
+    /** UNI-3254 AC-1 (ĐT 76): PUT structure with omitted: true returns 200, drops the key, and keeps the group active. */
+    @Test
+    void omittedFieldIgnored() throws Exception {
+        JsonNode before = mapper.readTree(mockMvc.perform(get(EXAM + "/structure")
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var parts = (com.fasterxml.jackson.databind.node.ArrayNode) before.path("parts").deepCopy();
+        var part = (com.fasterxml.jackson.databind.node.ObjectNode) parts.get(0);
+        var section = (com.fasterxml.jackson.databind.node.ObjectNode) part.path("sections").get(0);
+        var blocks = (com.fasterxml.jackson.databind.node.ArrayNode) section.path("blocks");
+        String essayId = "essay-omitted-ignored";
+        blocks.addObject()
+                .put("id", essayId)
+                .put("name", "Tự luận")
+                .put("questionType", "ESSAY")
+                .put("questionCount", 1)
+                .put("omitted", true);
+        section.put("questionCount", section.path("questionCount").asInt() + 1);
+        for (String f : java.util.List.of("questionCount", "questionCountOnPaper", "questionCountRequired")) {
+            if (part.hasNonNull(f)) part.put(f, part.path(f).asInt() + 1);
+        }
+        var request = mapper.createObjectNode().put("expectedRevision", before.path("revision").asLong());
+        request.set("parts", parts);
+        request.set("examQuotas", before.path("examQuotas"));
+
+        String putBody = mockMvc.perform(put(EXAM + "/structure").with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(putBody).doesNotContain("\"omitted\"");
+
+        String getBody = mockMvc.perform(get(EXAM + "/structure").with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(getBody).doesNotContain("\"omitted\"");
+        JsonNode savedBlocks = mapper.readTree(getBody).path("parts").get(0).path("sections").get(0).path("blocks");
+        JsonNode essayBlock = null;
+        for (JsonNode b : savedBlocks) {
+            if (essayId.equals(b.path("id").asText())) essayBlock = b;
+        }
+        assertThat(essayBlock).as("essay group remains active in structure").isNotNull();
+        assertThat(essayBlock.path("questionType").asText()).isEqualTo("ESSAY");
+        assertThat(essayBlock.path("questionCount").asInt()).isEqualTo(1);
+        assertThat(essayBlock.has("omitted")).isFalse();
+
+        entityManager.flush();
+        String storedJson = jdbc.queryForObject(
+                "SELECT parts::text FROM exam.exam_structure WHERE exam_id = '00000000-0000-7000-8700-000000000001'::uuid",
+                String.class);
+        assertThat(storedJson).doesNotContain("\"omitted\"").contains(essayId);
+    }
 }

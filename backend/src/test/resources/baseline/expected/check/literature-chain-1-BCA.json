@@ -22,25 +22,25 @@
   }
 }, {
   "overview" : {
-    "maxScore" : "n:25",
+    "maxScore" : "n:50",
     "parts" : [ {
-      "maxPoints" : "n:25",
+      "maxPoints" : "n:50",
       "name" : "Ngữ văn",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:2",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:0",
+    "questionCount" : "n:2",
     "referenceMax" : null
   },
-  "step" : "off",
+  "step" : "added",
   "verdict" : {
-    "codes" : [ "WARNING OMITTED_GROUPS_PRESENT", "ERROR PART_POINTS_MISMATCH", "ERROR SCALE_INCLUDES_EXCLUDED_PART" ],
-    "status" : "INVALID"
+    "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED" ],
+    "status" : "VALID"
   }
 }, {
   "overview" : {
@@ -59,7 +59,7 @@
     "questionCount" : "n:1",
     "referenceMax" : null
   },
-  "step" : "on",
+  "step" : "removed",
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED" ],
     "status" : "VALID"

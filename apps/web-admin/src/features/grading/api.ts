@@ -2,17 +2,33 @@ import type { paths } from "@thi360/api-client";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { toGradingApiError } from "./errors";
 import type {
+  AppealCaseView,
+  AssignGradingItemsRequest,
+  AssignGradingItemsResponse,
+  CreateRegradeRequest,
+  EssayAiDraftRunResponse,
   EssayGradeView,
   ExamKindCatalogOption,
   FinalizeEssayRequest,
   FinalizeEssayResponse,
+  GraderOptionView,
   GradingCountsQuery,
   GradingItemDetailResponse,
   GradingQueueCountsResponse,
+  GradingSettingsResponse,
+  GradingStatsQuery,
+  GradingStatsResponse,
   ListGradingItemsQuery,
+  ListRegradeCasesQuery,
+  PageResponseAppealCaseView,
   PageResponseGradingQueueItemView,
-  ReopenEssayRequest,
+  PageResponseRegradeCaseView,
+  RegradeCaseView,
+  RegradeDecisionRequest,
   SaveEssayDraftRequest,
+  UpdateGradingDueRequest,
+  UpdateGradingDueResponse,
+  UpdateGradingSettingsRequest,
 } from "./types";
 
 export { GRADING_QUERY_KEYS } from "./keys";
@@ -41,6 +57,11 @@ export async function listGradingItems(
   if (params.kind) query.kind = params.kind;
   if (params.from) query.from = params.from;
   if (params.to) query.to = params.to;
+  if (params.assignee) query.assignee = params.assignee;
+  if (params.overdue) query.overdue = true;
+  if (params.ai) query.ai = params.ai;
+  if (params.attempt) query.attempt = params.attempt;
+  if (params.sort) query.sort = params.sort;
 
   const { data, error, response } = await client.GET("/api/v1/admin/grading/items", {
     params: { query },
@@ -130,14 +151,194 @@ export async function finalizeEssayGrade(
   return data;
 }
 
-export async function reopenEssayGrade(
-  itemId: string,
-  body: ReopenEssayRequest,
-): Promise<EssayGradeView> {
+export async function createRegradeRequest(
+  body: CreateRegradeRequest,
+): Promise<RegradeCaseView> {
   const client = createBrowserApiClient();
-  const { data, error, response } = await client.POST("/api/v1/admin/grading/items/{itemId}/reopen", {
+  const { data, error, response } = await client.POST("/api/v1/admin/grading/regrade-requests", {
+    body,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function listRegradeRequests(
+  params: ListRegradeCasesQuery,
+  signal?: AbortSignal,
+): Promise<PageResponseRegradeCaseView> {
+  const client = createBrowserApiClient();
+  const query: NonNullable<
+    paths["/api/v1/admin/grading/regrade-requests"]["get"]["parameters"]["query"]
+  > = {
+    page: params.page ?? 0,
+    size: params.size ?? 20,
+  };
+  if (params.state) query.state = params.state;
+
+  const { data, error, response } = await client.GET("/api/v1/admin/grading/regrade-requests", {
+    params: { query },
+    signal,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function decideRegradeRequest(
+  id: string,
+  body: RegradeDecisionRequest,
+): Promise<RegradeCaseView> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/grading/regrade-requests/{id}/decision",
+    {
+      params: { path: { id } },
+      body,
+    },
+  );
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function listGradingAppeals(
+  params: ListRegradeCasesQuery,
+  signal?: AbortSignal,
+): Promise<PageResponseAppealCaseView> {
+  const client = createBrowserApiClient();
+  const query: NonNullable<paths["/api/v1/admin/grading/appeals"]["get"]["parameters"]["query"]> = {
+    page: params.page ?? 0,
+    size: params.size ?? 20,
+  };
+  if (params.state) query.state = params.state;
+
+  const { data, error, response } = await client.GET("/api/v1/admin/grading/appeals", {
+    params: { query },
+    signal,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function decideGradingAppeal(
+  id: string,
+  body: RegradeDecisionRequest,
+): Promise<AppealCaseView> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/grading/appeals/{id}/decision",
+    {
+      params: { path: { id } },
+      body,
+    },
+  );
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function runEssayAiDraft(itemId: string): Promise<EssayAiDraftRunResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/grading/items/{itemId}/ai-draft/run",
+    { params: { path: { itemId } } },
+  );
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function listEligibleGraders(
+  q = "",
+  signal?: AbortSignal,
+): Promise<GraderOptionView[]> {
+  const client = createBrowserApiClient();
+  const trimmed = q.trim();
+  const { data, error, response } = await client.GET("/api/v1/admin/grading/graders", {
+    params: { query: trimmed ? { q: trimmed } : {} },
+    signal,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function assignGradingItems(
+  body: AssignGradingItemsRequest,
+): Promise<AssignGradingItemsResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PUT("/api/v1/admin/grading/assignments", {
+    body,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function updateGradingItemDue(
+  itemId: string,
+  body: UpdateGradingDueRequest,
+): Promise<UpdateGradingDueResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PUT("/api/v1/admin/grading/items/{itemId}/due", {
     params: { path: { itemId } },
     body,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function getGradingSettings(signal?: AbortSignal): Promise<GradingSettingsResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/admin/grading/settings", {
+    signal,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function updateGradingSettings(
+  body: UpdateGradingSettingsRequest,
+): Promise<GradingSettingsResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PUT("/api/v1/admin/grading/settings", {
+    body,
+  });
+  if (error || !data) {
+    throw toGradingApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function getGradingStats(
+  params: GradingStatsQuery,
+  signal?: AbortSignal,
+): Promise<GradingStatsResponse> {
+  const client = createBrowserApiClient();
+  const query: NonNullable<paths["/api/v1/admin/grading/stats"]["get"]["parameters"]["query"]> = {};
+  if (params.from) query.from = params.from;
+  if (params.to) query.to = params.to;
+  if (params.examKind) query.examKind = params.examKind;
+  if (params.examId) query.examId = params.examId;
+  if (params.graderId) query.graderId = params.graderId;
+
+  const { data, error, response } = await client.GET("/api/v1/admin/grading/stats", {
+    params: { query },
+    signal,
   });
   if (error || !data) {
     throw toGradingApiError(response.status, error);
@@ -169,7 +370,18 @@ export interface GradingApiDeps {
   claimGradingItem: typeof claimGradingItem;
   saveEssayDraft: typeof saveEssayDraft;
   finalizeEssayGrade: typeof finalizeEssayGrade;
-  reopenEssayGrade: typeof reopenEssayGrade;
+  createRegradeRequest: typeof createRegradeRequest;
+  listRegradeRequests: typeof listRegradeRequests;
+  decideRegradeRequest: typeof decideRegradeRequest;
+  listGradingAppeals: typeof listGradingAppeals;
+  decideGradingAppeal: typeof decideGradingAppeal;
+  runEssayAiDraft: typeof runEssayAiDraft;
+  listEligibleGraders: typeof listEligibleGraders;
+  assignGradingItems: typeof assignGradingItems;
+  updateGradingItemDue: typeof updateGradingItemDue;
+  getGradingSettings: typeof getGradingSettings;
+  updateGradingSettings: typeof updateGradingSettings;
+  getGradingStats: typeof getGradingStats;
   fetchExamKindOptions: typeof fetchExamKindOptions;
 }
 
@@ -180,6 +392,17 @@ export const defaultGradingApiDeps: GradingApiDeps = {
   claimGradingItem,
   saveEssayDraft,
   finalizeEssayGrade,
-  reopenEssayGrade,
+  createRegradeRequest,
+  listRegradeRequests,
+  decideRegradeRequest,
+  listGradingAppeals,
+  decideGradingAppeal,
+  runEssayAiDraft,
+  listEligibleGraders,
+  assignGradingItems,
+  updateGradingItemDue,
+  getGradingSettings,
+  updateGradingSettings,
+  getGradingStats,
   fetchExamKindOptions,
 };

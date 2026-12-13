@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -43,6 +44,8 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
+import vn.unicom.thi360.attempt.spi.EssayPendingEvent;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
@@ -53,6 +56,7 @@ import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.metrics.Thi360Metrics;
+import vn.unicom.thi360.shared.outbox.OutboxPublisher;
 
 /**
  * Orchestrates idempotent auto-grading and score aggregation for finished attempts (LT §9.1).
@@ -72,7 +76,11 @@ public class AttemptGradingService {
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
     private final Thi360Metrics metrics;
+    private final EssayAiDraftRepository essayAiDraftRepository;
+    private final OutboxPublisher outboxPublisher;
+    private final List<EssayPendingListener> essayPendingListeners;
 
+    @Autowired
     public AttemptGradingService(
             AttemptRepository attemptRepository,
             AttemptPartRepository attemptPartRepository,
@@ -82,7 +90,10 @@ public class AttemptGradingService {
             PublishedExamPort publishedExamPort,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            Thi360Metrics metrics) {
+            Thi360Metrics metrics,
+            EssayAiDraftRepository essayAiDraftRepository,
+            OutboxPublisher outboxPublisher,
+            List<EssayPendingListener> essayPendingListeners) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
@@ -91,9 +102,37 @@ public class AttemptGradingService {
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
         this.clock = Objects.requireNonNull(clock);
         this.metrics = Objects.requireNonNull(metrics);
+        this.essayAiDraftRepository = essayAiDraftRepository;
+        this.outboxPublisher = outboxPublisher;
+        this.essayPendingListeners = essayPendingListeners == null ? List.of() : List.copyOf(essayPendingListeners);
         TransactionTemplate tx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tx;
+    }
+
+    AttemptGradingService(
+            AttemptRepository attemptRepository,
+            AttemptPartRepository attemptPartRepository,
+            AttemptItemRepository attemptItemRepository,
+            AttemptEventRepository attemptEventRepository,
+            QuestionSourcePort questionSourcePort,
+            PublishedExamPort publishedExamPort,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            Thi360Metrics metrics) {
+        this(
+                attemptRepository,
+                attemptPartRepository,
+                attemptItemRepository,
+                attemptEventRepository,
+                questionSourcePort,
+                publishedExamPort,
+                transactionManager,
+                clock,
+                metrics,
+                null,
+                null,
+                List.of());
     }
 
     /** Grades a finished attempt idempotently inside a dedicated {@code REQUIRES_NEW} transaction. */
@@ -316,7 +355,45 @@ public class AttemptGradingService {
                 Map.of(
                         "state", attempt.getState().name(),
                         "pendingReview", aggregated.pendingReview())));
+
+        notifyPendingEssaysIfUntracked(attempt, inScopeItems, aggregated, now);
         return aggregated;
+    }
+
+    private void notifyPendingEssaysIfUntracked(
+            Attempt attempt,
+            List<AttemptItem> inScopeItems,
+            AggregatedScore aggregated,
+            Instant now) {
+        if (!aggregated.pendingReview()
+                || attempt.isRegrading()
+                || essayAiDraftRepository == null
+                || outboxPublisher == null) {
+            return;
+        }
+        List<AttemptItem> pendingEssays = inScopeItems.stream()
+                .filter(item -> item.getQuestionType() == QuestionType.ESSAY
+                        && item.getOutcome() == ItemOutcome.PENDING_REVIEW)
+                .toList();
+        if (pendingEssays.isEmpty()) {
+            return;
+        }
+        List<UUID> candidateIds = pendingEssays.stream().map(AttemptItem::getId).toList();
+        Set<UUID> existingDraftIds = Set.copyOf(essayAiDraftRepository.findExistingItemIds(candidateIds));
+        List<AttemptItem> untracked = pendingEssays.stream()
+                .filter(item -> !existingDraftIds.contains(item.getId()))
+                .toList();
+        if (untracked.isEmpty()) {
+            return;
+        }
+        List<AttemptItem> immutableUntracked = List.copyOf(untracked);
+        for (EssayPendingListener listener : essayPendingListeners) {
+            listener.onPending(attempt, immutableUntracked, now);
+        }
+        List<UUID> itemIds = immutableUntracked.stream().map(AttemptItem::getId).toList();
+        outboxPublisher.publish(
+                EssayPendingEvent.ESSAY_PENDING_TOPIC,
+                new EssayPendingEvent(attempt.getId(), itemIds));
     }
 
     private List<AttemptItem> loadItemsInPaperOrder(UUID attemptId, List<AttemptPart> parts) {

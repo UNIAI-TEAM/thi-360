@@ -71,27 +71,18 @@ describe("R1-F1: chỉ tiêu theo tỷ lệ không có mẫu số không chuyể
   });
 });
 
-describe("R1-F2: nhóm đã bỏ không bị trừ khi tính phần còn lại, như máy chủ", () => {
-  const withOmitted = () =>
-    section({
+describe("R1-F2: nhóm cố định trừ vào mẫu số của nhóm lấy phần còn lại", () => {
+  it("môn 10 câu, nhóm cố định 4 câu (kể cả Tự luận): nhóm phần còn lại nhận 6 câu, 50% là 3/6", () => {
+    const view = section({
       questionCount: 10,
-      blocks: [block({ id: "b-fixed", name: "Cố định", questionCount: 4, omitted: true }), block({ id: "b-rest", name: "Phần còn lại", questionCount: null })],
+      blocks: [block({ id: "b-fixed", name: "Tự luận", questionType: "ESSAY", questionCount: 4 }), block({ id: "b-rest", name: "Phần còn lại", questionCount: null })],
     });
-
-  it("môn 10 câu, nhóm cố định 4 câu đã bỏ, nhóm còn lại 50% là 5/10", () => {
-    const view = withOmitted();
-    expect(groupSize(view, view.blocks[1]!).units).toBe(10);
-    const rule: MapidRule = { id: "r1", type: "COUNT", groupId: "b-rest", nodeIds: ["n1"], comparator: "AT_LEAST", percent: 50 };
-    expect(ruleUnits(view, rule)).toBe(10);
-    expect(ruleCount(view, rule)).toBe(5);
-    expect(describeRule(view, rule).amount).toBe("5/10 (50%)");
-    expect(recomputeMapidRules({ ...view, mapidMode: "MATRIX", mapidRules: [{ ...rule, count: 3 }] }).mapidRules![0]!.count).toBe(5);
-  });
-
-  it("nhóm cố định không bỏ vẫn bị trừ", () => {
-    const view = withOmitted();
-    view.blocks[0]!.omitted = false;
     expect(groupSize(view, view.blocks[1]!).units).toBe(6);
+    const rule: MapidRule = { id: "r1", type: "COUNT", groupId: "b-rest", nodeIds: ["n1"], comparator: "AT_LEAST", percent: 50 };
+    expect(ruleUnits(view, rule)).toBe(6);
+    expect(ruleCount(view, rule)).toBe(3);
+    expect(describeRule(view, rule).amount).toBe("3/6 (50%)");
+    expect(recomputeMapidRules({ ...view, mapidMode: "MATRIX", mapidRules: [{ ...rule, count: 1 }] }).mapidRules![0]!.count).toBe(3);
   });
 });
 

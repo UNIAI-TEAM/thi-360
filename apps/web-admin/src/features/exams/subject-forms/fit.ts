@@ -140,7 +140,7 @@ function matrixFormReason(section: ExamSection, entry: SubjectFormEntry, context
     if ((block.slots?.length ?? 0) > 0) return "SET_CONDITION";
     if ((!isSet || !entry.setSource) && block.tagCodes.length > 0) return "BLOCK_SCOPE_OR_TAGS";
     // Nguồn chùm của MT dùng một tập nhãn chung cho mọi dòng chùm đang bật; nếu các dòng chùm có tập nhãn khác nhau, mở MD để giữ đúng từng dòng.
-    if (isSet && entry.setSource && !block.omitted) {
+    if (isSet && entry.setSource) {
       const signature = [...new Set(block.tagCodes)].sort().join("\0");
       if (setTagSignature !== null && setTagSignature !== signature) return "BLOCK_SCOPE_OR_TAGS";
       setTagSignature = signature;

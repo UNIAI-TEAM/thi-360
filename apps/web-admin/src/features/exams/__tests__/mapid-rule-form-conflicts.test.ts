@@ -424,7 +424,7 @@ describe("checkMapidRuleConflicts — 3-way cross-row check (AC-1707-7)", () => 
     });
   });
 
-  it("priority: CONFLICT > EQUIVALENT > SUBSUMED_BY > SUBSUMES > OK, and skips deleted/omitted group rules", () => {
+  it("priority: CONFLICT > EQUIVALENT > SUBSUMED_BY > SUBSUMES > OK, and skips deleted group rules", () => {
     const section = makeSection([
       { id: "r-pres", type: "PRESENT", groupId: null, nodeIds: ["kn-hs-1"] },
       { id: "r-ex2", type: "COUNT", groupId: null, nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 2 },
@@ -439,7 +439,7 @@ describe("checkMapidRuleConflicts — 3-way cross-row check (AC-1707-7)", () => 
       }),
     ).toMatchObject({ kind: "CONFLICT", code: "EXACT_COUNTS_DIFFER" });
 
-    // Deleted/omitted group rules are ignored
+    // Deleted group rules are ignored
     expect(
       checkMapidRuleConflicts({
         candidate: { id: "c2", type: "COUNT", groupId: null, nodeIds: ["kn-hs-1"], comparator: "EXACT", count: 5 },

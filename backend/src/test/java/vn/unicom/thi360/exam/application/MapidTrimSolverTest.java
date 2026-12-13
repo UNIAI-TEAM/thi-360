@@ -187,16 +187,14 @@ class MapidTrimSolverTest {
 
     private static ExamSection section(String code, MapidRule... rules) {
         QuestionBlock block = new QuestionBlock(code + "-g", code, QuestionType.SHORT_ANSWER, 17, null, null, null,
-                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         return new ExamSection(code.toLowerCase(), code, null, null, null, null, ChoiceGroup.NATURAL,
                 List.of(block), List.of(), null, rules.length == 0 ? null : MapidMode.MATRIX, List.of(rules));
     }
 
     private static ExamSection legacySection(String code, int count) {
         QuestionBlock block = new QuestionBlock(code + "-g", code, QuestionType.SHORT_ANSWER, 17, null, null, null,
-                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         TopicQuota quota = new TopicQuota("legacy", "legacy", List.of(A), count, QuotaBasis.QUESTION,
                 QuotaEnforcement.REQUIRED, List.of("G12"), List.of(), List.of());
         return new ExamSection(code.toLowerCase(), code, null, null, null, null, ChoiceGroup.NATURAL,

@@ -282,7 +282,7 @@ class ExamStructureExtendedContractTest {
             ItemShape itemShape) {
         return new QuestionBlock("b", "Bài đọc", QuestionType.QUESTION_SET, null, 1, 8, null, null,
                 childAnswerType, null, false, null, List.of(), null, true, false, List.of(), conditions, itemShape,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
     }
 
     private static ExamStructureDocument documentWith(QuestionBlock block) {
@@ -306,7 +306,7 @@ class ExamStructureExtendedContractTest {
         QuestionBlock block = new QuestionBlock("b", "Bài đọc", QuestionType.QUESTION_SET, null, 1, 8, null, null,
                 null, null, false, new BigDecimal("6"), List.of(), null, true, false, List.of(),
                 List.of(typed(1, 2, QuestionType.TRUE_FALSE), typed(3, 8, QuestionType.SINGLE_CHOICE)),
-                new ItemShape(null, null, null, 4), List.of(), false, List.of(), null);
+                new ItemShape(null, null, null, 4), List.of(),List.of(), null);
         ExamSection section = new ExamSection("s", "ANH", 8, null, null, null, null, List.of(block), List.of(),
                 AudioRequirement.REQUIRED);
         return new ExamStructureDocument(List.of(new ExamPart("p", 1, "Phần", null, 15, null, null, null,

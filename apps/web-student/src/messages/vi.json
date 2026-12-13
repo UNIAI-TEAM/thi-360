@@ -1299,6 +1299,43 @@
     "eyebrow": "Không tìm thấy",
     "title": "Không tìm thấy trang"
   },
+  "notifications": {
+    "bellAria": "Thông báo",
+    "bellAriaUnread": "Thông báo ({count} chưa đọc)",
+    "emptyDescription": "Khi có điểm tự luận hoặc kết quả phúc khảo, thông báo sẽ hiện tại đây.",
+    "emptyTitle": "Chưa có thông báo nào",
+    "errorTitle": "Không tải được thông báo",
+    "fallbackExamName": "Bài thi",
+    "kinds": {
+      "APPEAL_APPROVED": {
+        "bodyFallback": "Phúc khảo bài {examName} đã được chấp nhận để chấm lại.",
+        "bodyWithItems": "Phúc khảo bài {examName} (Câu {items}) đã được chấp nhận để chấm lại.",
+        "title": "Phúc khảo được chấp nhận"
+      },
+      "APPEAL_REJECTED": {
+        "bodyFallback": "Phúc khảo bài {examName} không được chấp nhận.",
+        "bodyWithReason": "Phúc khảo bài {examName} không được chấp nhận: {reason}",
+        "title": "Phúc khảo không được chấp nhận"
+      },
+      "ESSAY_GRADED": {
+        "bodyFallback": "Bài {examName} đã có điểm chính thức.",
+        "bodyScoreOnly": "Bài {examName} đã có điểm: {score}.",
+        "bodyWithScore": "Bài {examName} đã có điểm: {score}/{scaleMax}.",
+        "title": "Đã có điểm tự luận"
+      },
+      "ESSAY_REGRADED": {
+        "appealTitle": "Đã có kết quả phúc khảo",
+        "bodyFallback": "Bài {examName} đã có điểm sau khi chấm lại.",
+        "bodyWithDiff": "Bài {examName}: {before} → {after}.",
+        "staffTitle": "Đã cập nhật điểm chấm lại"
+      },
+      "fallbackTitle": "Thông báo"
+    },
+    "loadMore": "Xem thêm",
+    "loading": "Đang tải thông báo",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "title": "Thông báo"
+  },
   "orders": {
     "actions": {
       "cancel": "Hủy đơn",
@@ -1555,7 +1592,6 @@
       "description": "Quyền làm bài không tồn tại hoặc thuộc về tài khoản khác.",
       "title": "Không tìm thấy bài thi trong tài khoản đang đăng nhập"
     },
-    "omittedGroupsLabel": "Nhóm tự luận tạm lược khỏi đề tự động:",
     "optional": "Tự chọn",
     "pageTitle": "Chuẩn bị làm bài",
     "required": "Bắt buộc",
@@ -1609,6 +1645,7 @@
   "result": {
     "actions": {
       "myExams": "Bài thi của tôi",
+      "pendingPreliminaryNote": "Câu tự luận đang chờ giáo viên chấm; bạn xem được điểm sơ bộ AI, điểm chính thức có sau khi chấm xong.",
       "pendingReviewNote": "Câu tự luận xem lại được sau khi chấm xong.",
       "reviewAutoGraded": "Xem lại câu đã chấm tự động",
       "reviewFull": "Xem lại bài",
@@ -1618,6 +1655,51 @@
       "cta": "Mở trang quản trị",
       "description": "Tài khoản quản trị không xem kết quả lượt thi ở trang học viên.",
       "title": "Tài khoản quản trị"
+    },
+    "appeal": {
+      "actionButton": "Phúc khảo",
+      "dialog": {
+        "cancelButton": "Hủy",
+        "currentScoreOnly": "{points} điểm",
+        "currentScoreWithMax": "{points}/{max} điểm",
+        "description": "Chọn các câu tự luận cần xem xét lại và nêu rõ lý do.",
+        "errors": {
+          "APPEAL_ITEM_INVALID": "Câu hỏi đã chọn không hợp lệ để phúc khảo.",
+          "APPEAL_LIMIT_REACHED": "Bạn đã dùng hết 3 lần phúc khảo cho lượt thi này.",
+          "APPEAL_WINDOW_CLOSED": "Đã hết thời hạn gửi phúc khảo cho lượt thi này.",
+          "REGRADE_ALREADY_OPEN": "Lượt thi này đang có yêu cầu chấm lại chưa hoàn tất.",
+          "REGRADE_NOT_ALLOWED": "Chưa thể gửi phúc khảo ở trạng thái hiện tại của lượt thi.",
+          "generic": "Không gửi được yêu cầu phúc khảo. Vui lòng thử lại.",
+          "itemsRequired": "Vui lòng chọn ít nhất một câu tự luận.",
+          "reasonTooLong": "Lý do phúc khảo tối đa {max} ký tự.",
+          "reasonTooShort": "Lý do phúc khảo phải có ít nhất {min} ký tự."
+        },
+        "itemsLoadError": "Không tải được danh sách câu tự luận.",
+        "noEligibleItems": "Không có câu tự luận nào đủ điều kiện phúc khảo.",
+        "questionFallback": "Câu tự luận {index}",
+        "questionOption": "Câu {no}",
+        "reasonCounter": "{count}/{max}",
+        "reasonHint": "Nhập từ {min} đến {max} ký tự.",
+        "reasonLabel": "Lý do phúc khảo",
+        "reasonPlaceholder": "Nêu cụ thể ý hoặc tiêu chí bạn muốn xem xét lại...",
+        "reminderAnonymous": "Bài được chấm ẩn danh, đừng ghi họ tên hay email vào lý do.",
+        "reminderScoreChange": "Điểm sau phúc khảo có thể tăng hoặc giảm.",
+        "selectItemsLabel": "Chọn câu tự luận",
+        "submitButton": "Gửi phúc khảo",
+        "submitSuccess": "Đã gửi yêu cầu phúc khảo.",
+        "title": "Gửi yêu cầu phúc khảo"
+      },
+      "remaining": "Còn {count} lần",
+      "sectionLabel": "Trạng thái phúc khảo",
+      "status": {
+        "regrading": "Đang chấm lại",
+        "rejectedNoReason": "Không chấp nhận",
+        "rejectedPrefix": "Không chấp nhận:",
+        "resolved": "Đã có kết quả phúc khảo",
+        "resolvedWithScores": "Đã có kết quả phúc khảo: {before} → {after}",
+        "submitted": "Đang xét phúc khảo"
+      },
+      "windowEndsAt": "Có thể phúc khảo đến {deadline}"
     },
     "attemptNo": "Lần {count}",
     "backToHistory": "Lịch sử luyện thi",
@@ -1717,6 +1799,18 @@
       "skippedFallback": "Phần này đã bị bỏ qua và tính 0 điểm.",
       "skippedFaultClosed": "Phần bị bỏ qua do lượt kết thúc vì lỗi hệ thống.",
       "title": "Điểm từng phần"
+    },
+    "preliminary": {
+      "aiBadge": "AI chấm sơ bộ",
+      "disclaimer": "Điểm chính thức sẽ có sau khi giáo viên chấm",
+      "itemScoreOnly": "{points} điểm",
+      "itemScoreWithMax": "{points}/{max} điểm",
+      "questionHeading": "Câu {no}",
+      "reasonCol": "Lý do",
+      "sectionTitle": "Điểm sơ bộ câu tự luận",
+      "summaryLabel": "Nhận xét chung",
+      "totalOnly": "Tổng sơ bộ: {score}",
+      "totalWithMax": "Tổng sơ bộ: {score}/{max}"
     },
     "scopes": {
       "FULL": "Bài thi FULL",
@@ -1824,6 +1918,7 @@
       "criterionFallback": "Tiêu chí {index}",
       "pointsCol": "Điểm",
       "pointsValue": "{points} điểm",
+      "pointsWithMax": "{points} / {max}",
       "title": "Điểm từng tiêu chí"
     },
     "loading": "Đang tải bài làm để xem lại",
@@ -1859,6 +1954,7 @@
     },
     "pageTitle": "Xem lại bài làm",
     "pendingBanner": "Lượt thi còn câu tự luận đang chờ chấm. Bạn chỉ xem lại được các câu đã chấm tự động cho tới khi chấm xong.",
+    "pendingPreliminaryBanner": "Lượt thi còn câu tự luận đang chờ giáo viên chấm. Câu đã có điểm sơ bộ AI được hiển thị kèm nhận xét; điểm chính thức có sau khi chấm xong.",
     "questionLabel": "Câu {no}",
     "questionRangeLabel": "Câu {from}–{to}",
     "skippedPart": {
@@ -1963,7 +2059,6 @@
         "answerTypes": "Dạng câu hỏi",
         "essayNote": "Phần tự luận chấm tay. Điểm tổng có sau khi chấm xong.",
         "maxScore": "{score} điểm",
-        "noEssay": "Không có phần tự luận:",
         "points": "{value} điểm",
         "scoring": "Thang điểm",
         "switching": "Chuyển phần",

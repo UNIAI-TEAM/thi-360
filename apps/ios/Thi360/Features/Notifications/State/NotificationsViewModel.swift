@@ -1,0 +1,119 @@
+import Foundation
+import Observation
+
+@Observable
+@MainActor
+final class NotificationsViewModel {
+    private(set) var loadState: LoadState<[StudentNotificationItem]> = .loading
+    private(set) var hasMorePages: Bool = false
+    private(set) var isLoadingMore: Bool = false
+    private(set) var isMarkingAllRead: Bool = false
+    private(set) var actionErrorKey: String?
+
+    @ObservationIgnored private let repository: NotificationsRepository
+    @ObservationIgnored private let bellModel: NotificationBellModel?
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private var currentPage: Int = 0
+    @ObservationIgnored private var items: [StudentNotificationItem] = []
+
+    init(
+        repository: NotificationsRepository,
+        bellModel: NotificationBellModel? = nil,
+        clock: any AppClock = SystemClock()
+    ) {
+        self.repository = repository
+        self.bellModel = bellModel
+        self.clock = clock
+    }
+
+    var hasUnreadItems: Bool {
+        items.contains(where: \.isUnread) || (bellModel?.unreadCount ?? 0) > 0
+    }
+
+    func loadInitial() async {
+        actionErrorKey = nil
+        loadState = .loading
+        do {
+            let page = try await repository.list(page: 0, size: NotificationsRepository.defaultPageSize)
+            currentPage = page.page
+            hasMorePages = page.hasMorePages
+            items = page.items
+            loadState = items.isEmpty ? .empty : .loaded(value: items, stale: false)
+        } catch {
+            let classified = LoadFailureKind.classify(MobileApiError.classify(error))
+            loadState = .failed(kind: classified.kind, canRetry: classified.canRetry, retryAfter: classified.retryAfter)
+        }
+    }
+
+    func loadMore() async {
+        guard hasMorePages, !isLoadingMore else { return }
+        isLoadingMore = true
+        actionErrorKey = nil
+        defer { isLoadingMore = false }
+
+        do {
+            let next = try await repository.list(page: currentPage + 1, size: NotificationsRepository.defaultPageSize)
+            currentPage = next.page
+            hasMorePages = next.hasMorePages
+            let existingIds = Set(items.map(\.id))
+            let appended = next.items.filter { !existingIds.contains($0.id) }
+            items.append(contentsOf: appended)
+            loadState = items.isEmpty ? .empty : .loaded(value: items, stale: false)
+        } catch {
+            actionErrorKey = "notifications.error.loadMore"
+        }
+    }
+
+    func openNotification(
+        _ item: StudentNotificationItem,
+        onOpenAttemptResult: (String) -> Void
+    ) async {
+        actionErrorKey = nil
+        if item.isUnread {
+            let now = clock.now
+            items = items.map { existing in
+                existing.id == item.id ? existing.markedRead(at: now) : existing
+            }
+            loadState = .loaded(value: items, stale: false)
+            bellModel?.decrementUnreadIfPositive()
+            do {
+                try await repository.markRead(id: item.id)
+            } catch {
+                // Keep navigation responsive; unread count resynchronizes on next foreground poll.
+            }
+        }
+        onOpenAttemptResult(item.attemptId)
+    }
+
+    func markAllRead() async {
+        guard !isMarkingAllRead, hasUnreadItems else { return }
+        isMarkingAllRead = true
+        actionErrorKey = nil
+        defer { isMarkingAllRead = false }
+
+        do {
+            try await repository.markAllRead()
+            let now = clock.now
+            items = items.map { $0.markedRead(at: now) }
+            if !items.isEmpty {
+                loadState = .loaded(value: items, stale: false)
+            }
+            bellModel?.clearUnread()
+        } catch {
+            actionErrorKey = "notifications.error.markAllRead"
+        }
+    }
+
+    func setStateForTesting(
+        loadState: LoadState<[StudentNotificationItem]>,
+        hasMorePages: Bool = false
+    ) {
+        self.loadState = loadState
+        self.hasMorePages = hasMorePages
+        if case let .loaded(loadedItems, _) = loadState {
+            self.items = loadedItems
+        } else {
+            self.items = []
+        }
+    }
+}

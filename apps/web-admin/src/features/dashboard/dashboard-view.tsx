@@ -4,6 +4,7 @@ import { Button, Card, cn, EmptyState, focusRing, PageHeader, Skeleton } from "@
 import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { canAccessGrading } from "@/features/grading/grading-tabs";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { OperationsDashboard } from "./operations-dashboard";
 import { NAVIGATION, shortcutItems } from "@/lib/navigation";
@@ -41,7 +42,10 @@ export function DashboardView() {
     );
   }
 
-  if (["ATTEMPT.VIEW", "ORDER.VIEW", "GRADING.VIEW", "AUDIT.VIEW"].some((code) => permissions.has(code))) {
+  if (
+    ["ATTEMPT.VIEW", "ORDER.VIEW", "AUDIT.VIEW"].some((code) => permissions.has(code)) ||
+    canAccessGrading(permissions)
+  ) {
     return <OperationsDashboard permissions={permissions}/>;
   }
 

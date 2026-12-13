@@ -85,7 +85,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.EXAM_VIEW, Permission.EXAM_MODIFY, Permission.EXAM_PUBLISH,
                     Permission.PROMOTION_VIEW, Permission.PROMOTION_MODIFY, Permission.ORDER_VIEW,
                     Permission.ORDER_REFUND, Permission.ORDER_RECOVER, Permission.GRADING_VIEW, Permission.GRADING_MODIFY,
-                    Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE),
+                    Permission.GRADING_MANAGE, Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE),
             "content_admin", EnumSet.of(
                     Permission.CATALOG_VIEW,
                     Permission.CATALOG_MODIFY,
@@ -96,6 +96,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.EXAM_PUBLISH,
                     Permission.GRADING_VIEW,
                     Permission.GRADING_MODIFY,
+                    Permission.GRADING_MANAGE,
                     Permission.ATTEMPT_VIEW),
             "operations", EnumSet.of(
                     Permission.USER_VIEW,
@@ -109,6 +110,9 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.ORDER_RECOVER,
                     Permission.ATTEMPT_VIEW,
                     Permission.ATTEMPT_COMPENSATE),
+            "grader", EnumSet.of(
+                    Permission.GRADING_VIEW,
+                    Permission.GRADING_MODIFY),
             "student", EnumSet.noneOf(Permission.class));
 
     private final PermissionRepository permissionRepository;

@@ -160,8 +160,7 @@ class MixedQuotaCheckRulesTest {
         List<ExamSection> subjects = new ArrayList<>();
         for (String code : List.of("LY", "HOA", "SU", "DIA")) {
             QuestionBlock block = new QuestionBlock("b-" + code, "Đơn", QuestionType.SINGLE_CHOICE, null, null, null,
-                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                    false, null, null);
+                    null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
             subjects.add(new ExamSection("s-" + code, code, 18, null, mixed, null, null, List.of(block)));
         }
         ExamPartOption choice = new ExamPartOption("opt", OptionKind.SUBJECT_CHOICE, "SC", "Tự chọn", 3,
@@ -191,7 +190,7 @@ class MixedQuotaCheckRulesTest {
                 new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("50"))));
         ExamSection section = new ExamSection("s", "TOAN", 10, null, duplicate, null, null,
                 List.of(new QuestionBlock("b", "b", QuestionType.SINGLE_CHOICE, 10, null, null, null, null, null, null,
-                        null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null)));
+                        null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null)));
         ExamStructureDocument doc = new ExamStructureDocument(List.of(new ExamPart("p", 1, "Toán", 60, 10, 10, 10,
                 new PartParticipation(ParticipationMode.ALL, null), BigDecimal.TEN, List.of(section), List.of())));
         Exam exam = new Exam(UUID.randomUUID(), "BCA-1", "BCA", null, "SUBJECT", "PER_PART", 60,
@@ -297,7 +296,7 @@ class MixedQuotaCheckRulesTest {
     private ExamCheckRules tsaRules(Integer count, AnswerQuotas quotas) {
         int blockCount = count == null ? 13 : count;
         QuestionBlock block = new QuestionBlock("b", "Hóa", QuestionType.QUESTION_SET, blockCount, null, null, null,
-                null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null,
                 null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
         ExamSection section = new ExamSection("s", "HOA", count, null, quotas, null, null, List.of(block));
         int partCount = count == null ? 13 : count;
@@ -316,7 +315,7 @@ class MixedQuotaCheckRulesTest {
     private JsonNode renderSubjectQuotas(int count, AnswerQuotas quotas,
             List<UnitSpec> witnessSpecs, List<UnitSpec> poolSpecs) {
         QuestionBlock block = new QuestionBlock("b", "Hóa", QuestionType.QUESTION_SET, count, null, null, null,
-                null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null,
                 null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
         ExamSection section = new ExamSection("s", "HOA", count, null, quotas, null, null, List.of(block));
         ExamPart part = new ExamPart("p", 1, "Khoa học", 60, count, count, count,

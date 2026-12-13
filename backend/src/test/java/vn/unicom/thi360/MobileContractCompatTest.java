@@ -91,6 +91,44 @@ class MobileContractCompatTest {
         assertThat(findBreakingChanges(baseline, optionalAddition)).isEmpty();
     }
 
+    @Test
+    void removing501IsAllowedWhileRemoving200Or4xxIsReported() throws Exception {
+        JsonNode baseline = loadBaseline();
+
+        ObjectNode removed501 = baseline.deepCopy();
+        JsonNode removed501Node = ((ObjectNode) removed501.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("501");
+        assertThat(removed501Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed501)).isEmpty();
+
+        ObjectNode removed200 = baseline.deepCopy();
+        JsonNode removed200Node = ((ObjectNode) removed200.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("200");
+        assertThat(removed200Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed200))
+                .anySatisfy(msg -> assertThat(msg)
+                        .contains("/api/v1/auth/change-password")
+                        .contains("missing status 200"));
+
+        ObjectNode removed401 = baseline.deepCopy();
+        JsonNode removed401Node = ((ObjectNode) removed401.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("401");
+        assertThat(removed401Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed401))
+                .anySatisfy(msg -> assertThat(msg)
+                        .contains("/api/v1/auth/change-password")
+                        .contains("missing status 401"));
+    }
+
     /**
      * Trường/schema/thao tác bỏ có chủ đích so với bản ghim UNI-2820:
      * <ul>
@@ -98,6 +136,8 @@ class MobileContractCompatTest {
      *   <li>{@code resultView} và {@code DetailBenefits.practice} (UNI-3105): gỡ Mức xem kết quả và Ôn luyện bổ sung.</li>
      *   <li>{@code preChoice} / {@code PreChoiceInput} / {@code PreChoiceView} (UNI-3180): mọi đề đều chọn nhánh sau
      *       khi vào làm bài ({@code AFTER_START}), không còn bước chọn trước khi bắt đầu.</li>
+     *   <li>{@code omittedGroups} / {@code OmittedGroupView} / {@code omittedEssayGroups} / {@code OmittedEssayGroup}
+     *       (UNI-3223 / UNI-3254): bỏ trạng thái "Tạm bỏ qua" cho nhóm tự luận; mọi nhóm tự luận đều nằm trong đề.</li>
      *   <li>Ba thao tác mua hàng (UNI-3215 / UNI-3232, R-11): app không mua nên bỏ {@code POST /api/v1/me/price-quote},
      *       {@code POST /api/v1/me/orders}, {@code POST /api/v1/me/orders/{code}/pay}; chuẩn hoá 409 của 3 thao tác
      *       đơn còn lại về {@code ApiError} (thay {@code OrderPriceChangedResponse} của {@code OrderExceptionAdvice});
@@ -119,6 +159,10 @@ class MobileContractCompatTest {
             "components.schemas.StartAttemptRequest.properties: missing property preChoice",
             "components.schemas: missing schema PreChoiceInput",
             "components.schemas: missing schema PreChoiceView",
+            "components.schemas.AttemptPrepareResponse.properties: missing property omittedGroups",
+            "components.schemas.ProductDetail.properties: missing property omittedEssayGroups",
+            "components.schemas: missing schema OmittedGroupView",
+            "components.schemas: missing schema OmittedEssayGroup",
             "missing path: /api/v1/me/price-quote",
             "missing operation: post /api/v1/me/orders",
             "missing path: /api/v1/me/orders/{code}/pay",
@@ -305,6 +349,11 @@ class MobileContractCompatTest {
             String statusCode = respEntry.getKey();
             JsonNode currResp = currResponses.get(statusCode);
             if (currResp == null || !currResp.isObject()) {
+                // P-16 / O-35 (UNI-3223): đã gỡ handler 501 chết ở GlobalExceptionHandler;
+                // app chưa từng dựa vào 501 (O-48).
+                if ("501".equals(statusCode)) {
+                    continue;
+                }
                 issues.add(opLoc + ".responses: missing status " + statusCode);
                 continue;
             }

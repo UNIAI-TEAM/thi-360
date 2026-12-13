@@ -53,7 +53,6 @@ function makePrepare(overrides: Partial<AttemptPrepareResponse> = {}): AttemptPr
     navigationMode: "SEQUENTIAL",
     attemptsLeft: 2,
     servingStatus: "PUBLISHED",
-    omittedGroups: [],
     parts: [
       {
         partCode: "P1",
@@ -160,9 +159,7 @@ describe("PrepareView", () => {
   });
 
   it("hiển thị đầy đủ thông tin chuẩn bị (LT 5.1, BS 17.1) và trạng thái 404 (AC-1)", async () => {
-    const prepare = makePrepare({
-      omittedGroups: [{ name: "Nhóm Viết tự luận", points: 10 }],
-    });
+    const prepare = makePrepare();
 
     const firstRender = renderWithProviders(
       <PrepareView
@@ -182,14 +179,14 @@ describe("PrepareView", () => {
     expect(screen.queryByText(/Mua ngày/)).toBeNull();
     expect(screen.getByText("2 lượt")).toBeInTheDocument();
 
-    // Timing, parts, formats, listeningPolicy, omittedGroups, afterStartChoices, instructions
+    // Timing, parts, formats, listeningPolicy, afterStartChoices, instructions
     expect(screen.getByText("Tính giờ từng phần")).toBeInTheDocument();
     expect(screen.getByText("Phần 1 · Toán học và Xử lí số liệu")).toHaveAttribute("data-exam-content");
     expect(screen.getByText("Trắc nghiệm một đáp án")).toBeInTheDocument();
     expect(screen.getByText("Trả lời ngắn")).toBeInTheDocument();
     expect(screen.getByText("Chùm câu hỏi")).toBeInTheDocument();
     expect(screen.getByText(/nghe tối đa 2 lần/)).toBeInTheDocument();
-    expect(screen.getByText("Nhóm Viết tự luận")).toHaveAttribute("data-exam-content");
+    expect(screen.queryByText(/tạm lược|Không có phần tự luận/i)).toBeNull();
     expect(screen.getByText("Lựa chọn sẽ gặp trong bài")).toBeInTheDocument();
     expect(screen.getByText(/tối đa 15 phút/)).toBeInTheDocument();
     expect(screen.getByText("Đọc kỹ đề trước khi chọn đáp án.")).toBeInTheDocument();

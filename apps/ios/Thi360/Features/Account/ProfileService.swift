@@ -64,9 +64,6 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
             case let .internalServerError(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 500, body: try response.body.any)
                 return .failure(Self.mapProfileUpdateError(error))
-            case let .notImplemented(response):
-                let error = await MobileApiError.decodeErrorBody(statusCode: 501, body: try response.body.any)
-                return .failure(Self.mapProfileUpdateError(error))
             case let .badGateway(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 502, body: try response.body.any)
                 return .failure(Self.mapProfileUpdateError(error))
@@ -119,9 +116,6 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
             case let .internalServerError(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 500, body: try response.body.any)
                 return .failure(Self.mapAvatarUploadError(error))
-            case let .notImplemented(response):
-                let error = await MobileApiError.decodeErrorBody(statusCode: 501, body: try response.body.any)
-                return .failure(Self.mapAvatarUploadError(error))
             case let .badGateway(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 502, body: try response.body.any)
                 return .failure(Self.mapAvatarUploadError(error))
@@ -147,7 +141,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 return .success(())
             case .badRequest, .unauthorized, .forbidden, .notFound, .conflict,
                  .preconditionFailed, .contentTooLarge, .unprocessableContent,
-                 .tooManyRequests, .internalServerError, .notImplemented,
+                 .tooManyRequests, .internalServerError,
                  .badGateway, .undocumented:
                 return .failure(.other)
             }
@@ -173,7 +167,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 return .failure(Self.mapSendVerificationError(error))
             case .badRequest, .unauthorized, .forbidden, .notFound, .conflict,
                  .preconditionFailed, .contentTooLarge, .unprocessableContent,
-                 .internalServerError, .notImplemented, .badGateway, .undocumented:
+                 .internalServerError, .badGateway, .undocumented:
                 return .failure(.other)
             }
         } catch {
@@ -203,7 +197,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 return .failure(Self.mapVerifyEmailError(error))
             case .badRequest, .unauthorized, .forbidden, .notFound, .conflict,
                  .preconditionFailed, .contentTooLarge, .tooManyRequests,
-                 .internalServerError, .notImplemented, .badGateway:
+                 .internalServerError, .badGateway:
                 return .failure(.other)
             }
         } catch {
@@ -244,7 +238,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 let error = await Self.decodeOptionalBody(statusCode: statusCode, body: payload.body)
                 return .failure(Self.mapRequestEmailChangeError(error))
             case .unauthorized, .forbidden, .notFound, .preconditionFailed,
-                 .contentTooLarge, .internalServerError, .notImplemented, .badGateway:
+                 .contentTooLarge, .internalServerError, .badGateway:
                 return .failure(.other)
             }
         } catch {
@@ -279,7 +273,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 return .failure(Self.mapConfirmEmailChangeError(error))
             case .badRequest, .unauthorized, .forbidden, .notFound,
                  .preconditionFailed, .contentTooLarge, .tooManyRequests,
-                 .internalServerError, .notImplemented, .badGateway:
+                 .internalServerError, .badGateway:
                 return .failure(.other)
             }
         } catch {

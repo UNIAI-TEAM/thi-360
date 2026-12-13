@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "f3d155cf24cd8c7aad2f4e5e618456041502f082c9919e9cf377a09780771839",
+  "checkFingerprint" : "bedf0aefce741d5defd82af3de1582871a82c7c2d34c49541668b580c35fb704",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:7",
@@ -26,15 +26,15 @@
     }, {
       "maxPoints" : "n:1",
       "name" : "Phần III · Trả lời ngắn",
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:7",
+      "questionCountOnPaper" : "n:7",
+      "questionCountRequired" : "n:7",
       "sections" : [ {
-        "questionCount" : "n:4",
+        "questionCount" : "n:7",
         "subjectCode" : "TOAN"
       } ]
     } ],
-    "questionCount" : "n:22",
+    "questionCount" : "n:25",
     "referenceMax" : null
   },
   "parts" : {
@@ -58,7 +58,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Một đáp án",
-          "omitted" : false,
           "questionCount" : "n:16",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -101,7 +100,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:1",
@@ -128,16 +126,15 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:7",
+      "questionCountOnPaper" : "n:7",
+      "questionCountRequired" : "n:7",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000009",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -151,10 +148,10 @@
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000010",
-          "name" : "Tự luận – tạm bỏ qua",
-          "omitted" : true,
+          "name" : "Tự luận",
           "questionCount" : "n:3",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -163,12 +160,12 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000008",
-        "questionCount" : "n:4",
+        "questionCount" : "n:7",
         "subjectCode" : "TOAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "044bdf68eee2dd36ff7b10bfd6f74e1c8252684cda295e5609e89a4c3b4209cb"
+  "structureHash" : "fe6bc86cf16666309e1060642b69ec3e1d01baa804c5a2ffffa1c12f7e81ae03"
 }

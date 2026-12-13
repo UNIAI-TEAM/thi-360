@@ -1,0 +1,6 @@
+{
+  "code" : "REGRADE_ALREADY_OPEN",
+  "message" : "Lượt thi đang có một yêu cầu chấm lại hoặc phúc khảo chưa kết thúc",
+  "fieldErrors" : [ ],
+  "traceId" : "00000000000000000000000000000001"
+}

@@ -164,7 +164,7 @@ enum ItemReviewMapper {
                     EssayCriterionResult(
                         description: criterion.id ?? "\(idx + 1)",
                         earned: criterion.points,
-                        max: criterion.points ?? 0
+                        max: criterion.max
                     )
                 }
                 : []

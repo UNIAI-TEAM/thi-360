@@ -108,7 +108,7 @@ class TsaOwnAttributeIT extends AbstractIntegrationTest {
         QuestionBlock setBlock = new QuestionBlock(
                 "sinh-set", "Sinh chùm", QuestionType.QUESTION_SET, 8, null, null,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, new CountRange(2, 2), new CountRange(4, 4), null, null);
+                null, null, null,null, null, null, new CountRange(2, 2), new CountRange(4, 4), null, null);
         TopicMatrixRow topicRow = new TopicMatrixRow(
                 "row-sinh11", "Chuyên đề 11", "G11", List.of(sinh11), List.of(),
                 List.of(new TopicMatrixRow.Cell("TH", 2)), QuotaEnforcement.REQUIRED);
@@ -166,7 +166,7 @@ class TsaOwnAttributeIT extends AbstractIntegrationTest {
                         List.of(new MatrixDimensionValue("TH", BigDecimal.valueOf(2))),
                         List.of()),
                 QuestionType.SINGLE_CHOICE, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null,null, null);
         ExamSection section = new ExamSection(
                 "s-hsa-van", "VAN", 2, new KnowledgeScope(List.of(vanNode), List.of()),
                 null, null, null, List.of(block), List.of());

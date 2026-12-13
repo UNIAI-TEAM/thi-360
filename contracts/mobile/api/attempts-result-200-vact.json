@@ -212,5 +212,6 @@
         "rate" : 0.07142857142857142
       }
     } ]
-  }
+  },
+  "essayAiPending" : false
 }

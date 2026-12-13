@@ -77,7 +77,12 @@ final class ContractFixturesTests: XCTestCase {
         Operations.requestAttemptItemAiExplanation.id,
         Operations.getPracticeAnalysis.id,
         Operations.getCommentary.id,
-        Operations.requestCommentary.id
+        Operations.requestCommentary.id,
+        Operations.submitAttemptAppeal.id,
+        Operations.listMyNotifications.id,
+        Operations.markAllMyNotificationsRead.id,
+        Operations.getMyUnreadNotificationCount.id,
+        Operations.markMyNotificationRead.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
@@ -164,7 +169,7 @@ final class ContractFixturesTests: XCTestCase {
 
     func testGeneratedClientCoversEveryContractPath() throws {
         let specOperations = try Self.loadOpenApiOperations()
-        XCTAssertGreaterThanOrEqual(specOperations.count, 71, "OpenAPI mobile contract must include all 71 operations")
+        XCTAssertGreaterThanOrEqual(specOperations.count, 76, "OpenAPI mobile contract must include all 76 operations")
 
         let specPaths = Set(specOperations.map(\.path))
         let missingPhase1 = Self.requiredPhase1Paths.subtracting(specPaths).sorted()
@@ -382,6 +387,45 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertTrue(payload.dark.equalsIgnoringHexCase(BrandPalette.defaultDark))
     }
 
+    func testEssayPreliminaryAppealAndNotificationFixturesDecodeCleanly() throws {
+        let decoder = MobileAPIClient.makeJSONDecoder()
+
+        let prelimData = try ContractFixtureLoader.loadApiFixture("attempts-result-200-preliminary.json")
+        let prelim = try decoder.decode(Components.Schemas.AttemptResultResponse.self, from: prelimData)
+        XCTAssertEqual(prelim.essayAiPending, false)
+        XCTAssertEqual(prelim.preliminary?.items?.first?.criteria?.first?.max ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(prelim.preliminary?.total?.rawScore ?? -1, 1.125, accuracy: 0.00001)
+
+        let appealResultData = try ContractFixtureLoader.loadApiFixture("attempts-result-200-appeal.json")
+        let appealResult = try decoder.decode(Components.Schemas.AttemptResultResponse.self, from: appealResultData)
+        XCTAssertEqual(appealResult.appeal?.canSubmit, true)
+        XCTAssertEqual(appealResult.appeal?.remaining, 3)
+        XCTAssertNotNil(appealResult.appeal?.windowEndsAt)
+
+        let rubricReviewData = try ContractFixtureLoader.loadApiFixture("attempts-review-200-essay-rubric-unit.json")
+        let rubricReview = try decoder.decode(Components.Schemas.AttemptReviewResponse.self, from: rubricReviewData)
+        let essayCriteria = try XCTUnwrap(rubricReview.items?.first?.essayFeedback?.criteria)
+        XCTAssertEqual(essayCriteria.count, 2)
+        XCTAssertEqual(essayCriteria[0].max ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(essayCriteria[1].max ?? -1, 0.0833, accuracy: 0.00001)
+
+        let appeal200Data = try ContractFixtureLoader.loadApiFixture("attempts-appeals-200.json")
+        let appealView = try decoder.decode(Components.Schemas.AppealView.self, from: appeal200Data)
+        XCTAssertEqual(appealView.state, "SUBMITTED")
+
+        let notifListData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
+        let notifList = try decoder.decode(Components.Schemas.PageResponseStudentNotificationView.self, from: notifListData)
+        XCTAssertEqual(notifList.items.count, 4)
+
+        let notifEmptyData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-empty.json")
+        let notifEmpty = try decoder.decode(Components.Schemas.PageResponseStudentNotificationView.self, from: notifEmptyData)
+        XCTAssertTrue(notifEmpty.items.isEmpty)
+
+        let unreadData = try ContractFixtureLoader.loadApiFixture("me-notifications-unread-200.json")
+        let unread = try decoder.decode(Components.Schemas.UnreadNotificationCountResponse.self, from: unreadData)
+        XCTAssertGreaterThanOrEqual(unread.count, 0)
+    }
+
     func testMultiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() throws {
         let decoder = MobileAPIClient.makeJSONDecoder()
 
@@ -513,6 +557,10 @@ final class ContractFixturesTests: XCTestCase {
                  (Operations.removeMySupportUpload.id, 204),
                  (Operations.recordAiOutputView.id, 204):
                 XCTAssertTrue(data.isEmpty)
+            case (Operations.markMyNotificationRead.id, 204),
+                 (Operations.markAllMyNotificationsRead.id, 204):
+                let trimmed = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                XCTAssertTrue(trimmed.isEmpty, "204 fixture \(entry.file) must have an empty body")
             case (Operations.getMySupportFile.id, 404), (Operations.putMySupportUpload.id, 415):
                 try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
             case (Operations.createSupportTicket.id, 200):
@@ -621,6 +669,12 @@ final class ContractFixturesTests: XCTestCase {
             case (Operations.getCommentary.id, 200),
                  (Operations.requestCommentary.id, 200):
                 try verifyDecodes(Components.Schemas.CommentaryResponse.self, from: data, decoder: decoder)
+            case (Operations.submitAttemptAppeal.id, 200):
+                try verifyDecodes(Components.Schemas.AppealView.self, from: data, decoder: decoder)
+            case (Operations.listMyNotifications.id, 200):
+                try verifyDecodes(Components.Schemas.PageResponseStudentNotificationView.self, from: data, decoder: decoder)
+            case (Operations.getMyUnreadNotificationCount.id, 200):
+                try verifyDecodes(Components.Schemas.UnreadNotificationCountResponse.self, from: data, decoder: decoder)
             case (Operations.deleteMyAccount.id, 409):
                 try verifyDecodes(Components.Schemas.AccountDeletionBlockedResponse.self, from: data, decoder: decoder)
             case (Operations.cancelMyOrder.id, 410),

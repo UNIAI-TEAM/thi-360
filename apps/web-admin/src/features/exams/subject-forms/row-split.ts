@@ -24,10 +24,9 @@ export function splitUnits(block: QuestionBlock): number {
   return isSetBlock(block) ? (configuredSets(block).count ?? 0) : (configuredCount(block) ?? 0);
 }
 
-/** Trạng thái nút tách của một dòng. Thứ tự lý do: tạm bỏ qua, cỡ linh hoạt, điều kiện riêng, quy tắc MAPID. */
+/** Trạng thái nút tách của một dòng. Thứ tự lý do: cỡ linh hoạt, điều kiện riêng, quy tắc MAPID. */
 export function splitState(block: QuestionBlock, section: Pick<ExamSection, "topicQuotas" | "mapidRules">, entry: Pick<SubjectFormEntry, "rowsSplittable">): SplitState {
   if (!entry.rowsSplittable) return { status: "HIDDEN" };
-  if (block.omitted === true) return { status: "LOCKED", reason: "rowOmitted" };
   if (isFlexibleSet(block)) return { status: "LOCKED", reason: "rowNoSetSize" };
   if (hasOwnConditions(block, section)) return { status: "LOCKED", reason: "rowHasConditions" };
   if (section.mapidRules?.some((rule) => rule.groupId === block.id)) return { status: "LOCKED", reason: "rowHasMapidRules" };

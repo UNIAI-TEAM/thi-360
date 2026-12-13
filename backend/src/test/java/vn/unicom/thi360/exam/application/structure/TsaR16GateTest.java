@@ -49,7 +49,7 @@ class TsaR16GateTest {
         BlockMatrix rowMatrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(), List.of(),
                 List.of(new MatrixDimensionValue("VD", BigDecimal.valueOf(6))), List.of());
         QuestionBlock row = new QuestionBlock("b1", "R1", QuestionType.SINGLE_CHOICE, 40, null, null, null, rowMatrix,
-                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 null, null, null, null, null);
         ExamSection section = new ExamSection("s-toan", "TOAN", 40, null, null, subjectWithEmpty, null, List.of(row),
                 List.of(), null, null, List.of(), null, SectionLayout.CUSTOM, List.of());
@@ -201,7 +201,7 @@ class TsaR16GateTest {
 
     private static QuestionBlock toanBlock(String id, int count, BlockMatrix matrix) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, count, null, null, null, matrix, null, null,
-                null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null, null,
                 null, null, null, null);
     }
 

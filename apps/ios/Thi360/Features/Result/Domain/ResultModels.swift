@@ -404,6 +404,233 @@ struct AttemptEvaluation: Equatable, Hashable, Sendable {
     }
 }
 
+struct AttemptPreliminaryCriterion: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let points: Double?
+    let max: Double?
+    let reason: String?
+
+    init(id: String, name: String, points: Double?, max: Double?, reason: String?) {
+        self.id = id
+        self.name = name
+        self.points = points
+        self.max = max
+        self.reason = reason
+    }
+
+    init(dto: Components.Schemas.AttemptPreliminaryCriterion, index: Int) {
+        let trimmedId = dto.id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmedName = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.id = trimmedId.isEmpty ? "criterion-\(index + 1)" : trimmedId
+        self.name = trimmedName.isEmpty ? self.id : trimmedName
+        self.points = dto.points
+        self.max = dto.max
+        let trimmedReason = dto.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.reason = trimmedReason.isEmpty ? nil : trimmedReason
+    }
+}
+
+struct AttemptPreliminaryItem: Identifiable, Equatable, Hashable, Sendable {
+    let itemId: String
+    let number: Int
+    let points: Double?
+    let max: Double?
+    let criteria: [AttemptPreliminaryCriterion]
+    let summary: String?
+
+    var id: String { itemId }
+
+    init(
+        itemId: String,
+        number: Int,
+        points: Double?,
+        max: Double?,
+        criteria: [AttemptPreliminaryCriterion],
+        summary: String?
+    ) {
+        self.itemId = itemId
+        self.number = number
+        self.points = points
+        self.max = max
+        self.criteria = criteria
+        self.summary = summary
+    }
+
+    init(dto: Components.Schemas.AttemptPreliminaryItem, index: Int = 0) {
+        let rawId = dto.itemId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.itemId = rawId.isEmpty ? "prelim-\(index + 1)" : rawId
+        self.number = Int(dto.number ?? Int32(index + 1))
+        self.points = dto.points
+        self.max = dto.max
+        self.criteria = (dto.criteria ?? []).enumerated().map { idx, c in
+            AttemptPreliminaryCriterion(dto: c, index: idx)
+        }
+        let trimmedSummary = dto.summary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.summary = trimmedSummary.isEmpty ? nil : trimmedSummary
+    }
+}
+
+struct AttemptPreliminaryTotal: Equatable, Hashable, Sendable {
+    let displayScore: Double
+    let scaleMax: Double?
+
+    init(displayScore: Double, scaleMax: Double?) {
+        self.displayScore = displayScore
+        self.scaleMax = scaleMax
+    }
+
+    init?(dto: Components.Schemas.AttemptPreliminaryTotal?) {
+        guard let dto, let displayScore = dto.displayScore else {
+            return nil
+        }
+        self.displayScore = displayScore
+        self.scaleMax = dto.scaleMax
+    }
+}
+
+struct AttemptPreliminaryResult: Equatable, Hashable, Sendable {
+    let items: [AttemptPreliminaryItem]
+    let total: AttemptPreliminaryTotal?
+
+    var isEmpty: Bool {
+        items.isEmpty && total == nil
+    }
+
+    init(items: [AttemptPreliminaryItem], total: AttemptPreliminaryTotal?) {
+        self.items = items
+        self.total = total
+    }
+
+    init?(dto: Components.Schemas.AttemptPreliminaryResult?) {
+        guard let dto else { return nil }
+        let mappedItems = (dto.items ?? []).enumerated().map { idx, item in
+            AttemptPreliminaryItem(dto: item, index: idx)
+        }
+        let mappedTotal = AttemptPreliminaryTotal(dto: dto.total)
+        guard !mappedItems.isEmpty || mappedTotal != nil else { return nil }
+        self.items = mappedItems
+        self.total = mappedTotal
+    }
+}
+
+enum AppealCaseState: Equatable, Hashable, Sendable {
+    case submitted
+    case approved
+    case resolved
+    case rejected
+    case unknown(String)
+
+    init(rawValue: String) {
+        switch rawValue {
+        case "SUBMITTED": self = .submitted
+        case "APPROVED": self = .approved
+        case "RESOLVED": self = .resolved
+        case "REJECTED": self = .rejected
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+struct AttemptOpenAppeal: Equatable, Hashable, Sendable {
+    let state: AppealCaseState
+
+    init(state: AppealCaseState) {
+        self.state = state
+    }
+
+    init?(dto: Components.Schemas.AttemptOpenAppeal?) {
+        guard let raw = dto?.state?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        self.state = AppealCaseState(rawValue: raw)
+    }
+}
+
+struct AttemptLastAppeal: Equatable, Hashable, Sendable {
+    let state: AppealCaseState
+    let rejectReason: String?
+    let before: Double?
+    let after: Double?
+
+    init(state: AppealCaseState, rejectReason: String?, before: Double?, after: Double?) {
+        self.state = state
+        self.rejectReason = rejectReason
+        self.before = before
+        self.after = after
+    }
+
+    init?(dto: Components.Schemas.AttemptLastAppeal?) {
+        guard let raw = dto?.state?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        self.state = AppealCaseState(rawValue: raw)
+        let reason = dto?.rejectReason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.rejectReason = reason.isEmpty ? nil : reason
+        self.before = dto?.before
+        self.after = dto?.after
+    }
+}
+
+struct AttemptAppealStatus: Equatable, Hashable, Sendable {
+    let canSubmit: Bool
+    let windowEndsAt: Date?
+    let remaining: Int
+    let openCase: AttemptOpenAppeal?
+    let last: AttemptLastAppeal?
+
+    var hasOpenCase: Bool {
+        openCase != nil
+    }
+
+    init(
+        canSubmit: Bool,
+        windowEndsAt: Date?,
+        remaining: Int,
+        openCase: AttemptOpenAppeal?,
+        last: AttemptLastAppeal?
+    ) {
+        self.canSubmit = canSubmit
+        self.windowEndsAt = windowEndsAt
+        self.remaining = remaining
+        self.openCase = openCase
+        self.last = last
+    }
+
+    init?(dto: Components.Schemas.AttemptAppealStatus?) {
+        guard let dto else { return nil }
+        self.canSubmit = dto.canSubmit ?? false
+        self.windowEndsAt = dto.windowEndsAt
+        self.remaining = max(0, Int(dto.remaining ?? 0))
+        self.openCase = AttemptOpenAppeal(dto: dto.openCase)
+        self.last = AttemptLastAppeal(dto: dto.last)
+    }
+}
+
+struct SubmittedAppealResult: Equatable, Hashable, Sendable {
+    let state: AppealCaseState
+    let submittedAt: Date
+
+    init(state: AppealCaseState, submittedAt: Date) {
+        self.state = state
+        self.submittedAt = submittedAt
+    }
+
+    init(dto: Components.Schemas.AppealView) {
+        self.state = AppealCaseState(rawValue: dto.state)
+        self.submittedAt = dto.submittedAt
+    }
+}
+
+struct AppealSelectableEssayItem: Identifiable, Equatable, Hashable, Sendable {
+    let itemId: String
+    let displayNo: Int
+    let earnedPoints: Double?
+    let pointsMax: Double
+
+    var id: String { itemId }
+}
+
 struct AttemptResult: Equatable, Hashable, Sendable {
     let attemptId: String
     let officialRevisionId: String?
@@ -435,6 +662,9 @@ struct AttemptResult: Equatable, Hashable, Sendable {
     let subjects: [AttemptResultSubjectItem]
     let vactComponents: [AttemptResultVactComponentItem]
     let evaluation: AttemptEvaluation?
+    let preliminary: AttemptPreliminaryResult?
+    let essayAiPending: Bool
+    let appeal: AttemptAppealStatus?
 
     init(dto: Components.Schemas.AttemptResultResponse, fallbackAttemptId: String) {
         self.attemptId = dto.attemptId ?? fallbackAttemptId
@@ -538,6 +768,16 @@ struct AttemptResult: Equatable, Hashable, Sendable {
             )
         }
         self.evaluation = dto.evaluation.map(AttemptEvaluation.init(dto:))
+        self.preliminary = AttemptPreliminaryResult(dto: dto.preliminary)
+        self.essayAiPending = dto.essayAiPending ?? false
+        self.appeal = AttemptAppealStatus(dto: dto.appeal)
+    }
+
+    var visiblePreliminary: AttemptPreliminaryResult? {
+        guard state == .pendingReview, !regrading, let preliminary, !preliminary.isEmpty else {
+            return nil
+        }
+        return preliminary
     }
 
     var isVact: Bool {

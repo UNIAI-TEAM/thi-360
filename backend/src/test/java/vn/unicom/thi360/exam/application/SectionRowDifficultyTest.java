@@ -53,10 +53,14 @@ class SectionRowDifficultyTest {
     }
 
     @Test
-    void omittedRowsTakeNoPart() throws Exception {
-        String omitted = row(5, matrix("VDC=5")).replace("{\"id\"", "{\"omitted\":true,\"id\"");
-        assertThat(find(5, matrix("NB=5"), row(5, matrix("NB=5")), omitted)).isEmpty();
-        assertThat(find(5, matrix("NB=5"), omitted)).isEmpty();
+    void essayRowsParticipateInDifficultyChecks() throws Exception {
+        String essay = "{\"id\":\"" + UUID.randomUUID() + "\",\"questionType\":\"ESSAY\",\"questionCount\":5,"
+                + "\"matrix\":" + matrix("VDC=5") + "}";
+        assertThat(find(10, matrix("NB=5,VDC=5"), row(5, matrix("NB=5")), essay)).isEmpty();
+        assertThat(find(5, matrix("NB=5"), row(5, matrix("NB=5")), essay)).containsExactly("VDC 0 5");
+        assertThat(find(5, matrix("NB=5"), essay)).containsExactlyInAnyOrder("NB 5 0", "VDC 0 5");
+        String legacyFlag = essay.replace("{\"id\"", "{\"omitted\":true,\"id\"");
+        assertThat(find(5, matrix("NB=5"), row(5, matrix("NB=5")), legacyFlag)).containsExactly("VDC 0 5");
     }
 
     // ---- R-16c and the meaning of "declared" ---------------------------------------------------------------

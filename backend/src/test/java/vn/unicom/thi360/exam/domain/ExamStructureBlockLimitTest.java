@@ -42,7 +42,7 @@ class ExamStructureBlockLimitTest {
         List<QuestionBlock> blocks = new ArrayList<>();
         for (int i = 0; i < rows; i++) {
             blocks.add(new QuestionBlock("row-" + i, "row", QuestionType.SINGLE_CHOICE, 1, null, null, null, null, null,
-                    null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                    null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                     List.of(), null));
         }
         ExamSection section = new ExamSection("section", "TOAN", rows, null, null, null, null, blocks);

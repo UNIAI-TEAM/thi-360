@@ -25,7 +25,6 @@
   "attemptsLeft" : 2,
   "servingStatus" : "PUBLISHED",
   "openAttempt" : null,
-  "omittedGroups" : [ ],
   "parts" : [ {
     "partCode" : "tsa-p2",
     "ord" : 0,

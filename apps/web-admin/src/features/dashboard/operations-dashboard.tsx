@@ -5,6 +5,7 @@ import { formatDate, Select } from "@thi360/ui";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
+import { canAccessGrading } from "@/features/grading/grading-tabs";
 import { ExamActivity } from "./exam-activity";
 import { OperationsQueue, useOperationsQueue } from "./operations-queue";
 import { buildReport, isSalesMetric, metricChange, metricValue, shiftDay, vnDay, type Metric, type Period } from "./report";
@@ -19,7 +20,7 @@ import s from "./dashboard.module.css";
 export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<string> }) {
   const t = useTranslations("opsDashboard"), common = useTranslations("common"), locale = useLocale();
   const canViewAttempts = permissions.has("ATTEMPT.VIEW"), canViewOrders = permissions.has("ORDER.VIEW"),
-    canGrade = permissions.has("GRADING.VIEW"), canAudit = permissions.has("AUDIT.VIEW");
+    canGrade = canAccessGrading(permissions), canAudit = permissions.has("AUDIT.VIEW");
   const [days, setDays] = useState<Period>(7), [choice, choose] = useState<Metric>("starts");
   const [today, setToday] = useState(() => vnDay(Date.now()));
   useEffect(() => {

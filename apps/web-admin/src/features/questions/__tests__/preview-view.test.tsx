@@ -189,7 +189,7 @@ describe("xem trước câu hỏi", () => {
     expect(screen.getByText("1 / 1 part correct")).toBeInTheDocument();
   });
 
-  it("tiêu chí chấm của câu con Bộ câu hỏi: điểm 0,125 và 8/3 hiện đúng tới 4 chữ số lẻ (vi và en); câu con không hiện điểm", async () => {
+  it("tiêu chí chấm của câu Tự luận: tỷ trọng 0,125 và 8/3 hiện đúng tới 4 chữ số lẻ (vi và en), không ghi điểm", async () => {
     const essayBase = fakeQuestions.require("q-8001");
     if (essayBase.body.type !== "ESSAY") throw new Error("fixture body type changed");
     const essay: QuestionDetail = {
@@ -211,18 +211,20 @@ describe("xem trước câu hỏi", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Bài làm" }), "Mở bài ngắn");
     await userEvent.click(grade());
     const compare = await screen.findByRole("region", { name: "Đối chiếu với hướng dẫn chấm" });
-    expect(within(compare).getByText("0,125 điểm")).toBeInTheDocument();
-    expect(within(compare).getByText("2,6667 điểm")).toBeInTheDocument();
+    expect(within(compare).getByText("Tỷ trọng 0,125")).toBeInTheDocument();
+    expect(within(compare).getByText("Tỷ trọng 2,6667")).toBeInTheDocument();
+    expect(within(compare).queryByText(/0,125\s*điểm/)).not.toBeInTheDocument();
     viewVi.unmount();
 
     renderWithProviders(<QuestionPreviewView questionId="q-tiny-essay" />, { locale: "en", messages: en });
     await screen.findByRole("group", { name: "Preview in a desktop browser" });
-    expect(screen.queryByText("0.125 points")).not.toBeInTheDocument();
+    expect(screen.queryByText("Weight 0.125")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Your answer" }), "Short opening");
     await userEvent.click(screen.getByRole("button", { name: "Try grading" }));
     const enCompare = await screen.findByRole("region", { name: "Compare with the grading guide" });
-    expect(within(enCompare).getByText("0.125 points")).toBeInTheDocument();
-    expect(within(enCompare).getByText("2.6667 points")).toBeInTheDocument();
+    expect(within(enCompare).getByText("Weight 0.125")).toBeInTheDocument();
+    expect(within(enCompare).getByText("Weight 2.6667")).toBeInTheDocument();
+    expect(within(enCompare).queryByText(/0\.125\s*points?/)).not.toBeInTheDocument();
   });
 
   it("Tự luận: không có điểm tự động, hiện Chờ chấm và bảng đối chiếu với hướng dẫn chấm và bài mẫu", async () => {

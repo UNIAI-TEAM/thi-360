@@ -277,83 +277,15 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
     expect(toggle).not.toBeChecked();
   });
 
-  it("công tắc 'Tạm bỏ qua' chỉ cho nhóm Tự luận; bật thì hiện nhãn 'Tự luận – tạm bỏ qua'", async () => {
-    const user = userEvent.setup();
-    const { latest, unmount } = renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 3 }));
-    const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-    expect(toggle).not.toBeChecked();
-    await user.click(toggle);
-    expect(latest.block.omitted).toBe(true);
-    expect(screen.getByText("Tự luận – tạm bỏ qua")).toBeInTheDocument();
-    unmount();
-    renderEditor(makeBlock());
+  it("nhóm Tự luận nằm trong đề như nhóm bình thường: hiện nhãn Chấm tay, không còn công tắc hay nhãn Tạm bỏ qua", () => {
+    const { unmount } = renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 3, templateGroupCode: "HSCA_VAN_PARAGRAPH" }));
+    expect(screen.getByText("Chấm tay")).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Tạm bỏ qua" })).not.toBeInTheDocument();
-  });
-
-  describe("mẫu khóa nhóm đã lược (H43): khóa theo nguồn gốc của nhóm mẫu", () => {
-    // H-SCA Văn: Đọc hiểu (mã riêng, mẫu không lược) và Viết (mã riêng, mẫu lược); cả hai có `templateGroupCode`.
-    const READING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_INFORMATION" } as const;
-    const WRITING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_PARAGRAPH" } as const;
-
-    it("nhóm đã lược theo mẫu: công tắc Tạm bỏ qua vẫn bật tắt tự do", async () => {
-      const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
-      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeEnabled();
-      expect(toggle).toBeChecked();
-      expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(false);
-    });
-
-    it("nhóm trùng id với nhóm đã lược của mẫu cũng bật tắt tự do", async () => {
-      const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }));
-      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeEnabled();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(false);
-    });
-
-    it("Đọc hiểu đổi sang Tự luận (mẫu không lược nhóm này): bật Tạm bỏ qua không bị khóa, tắt lại được", async () => {
-      const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...READING, omitted: false }));
-      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeEnabled();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(true);
-      expect(toggle).toBeEnabled();
-      expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(false);
-    });
-
-    it("nhóm viết đang bật tắt sang Tạm bỏ qua rồi bật lại vẫn mở", async () => {
-      const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }));
-      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeEnabled();
-      expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(true);
-      expect(toggle).toBeEnabled();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(false);
-    });
-
-    it("mẫu không đặt cờ (ví dụ SP2E): công tắc của nhóm đã lược vẫn bật tắt được", async () => {
-      const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
-      const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-      expect(toggle).toBeEnabled();
-      await user.click(toggle);
-      expect(latest.block.omitted).toBe(false);
-    });
-
-    it("nhóm thêm tay (không có mã nhóm mẫu) không bị khóa, như bộ kiểm tra", () => {
-      renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1, omitted: true }));
-      expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeEnabled();
-    });
+    expect(screen.queryByText(/tạm bỏ qua/i)).not.toBeInTheDocument();
+    unmount();
+    renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1 }));
+    expect(screen.getByText("Chấm tay")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Tạm bỏ qua" })).not.toBeInTheDocument();
   });
 
   it("hiện dải vị trí do hệ thống tính", () => {
@@ -377,13 +309,13 @@ describe("mỏ neo trường", () => {
     for (const field of present) {
       expect(container.querySelector(`[data-field="${blockFieldAnchor("b1", field)}"]`), field).not.toBeNull();
     }
-    for (const field of ["questionCount", "itemShape", "answerFormats", "omitted"] as const) {
+    for (const field of ["questionCount", "itemShape", "answerFormats"] as const) {
       expect(container.querySelector(`[data-field="${blockFieldAnchor("b1", field)}"]`), field).toBeNull();
     }
     expect(BLOCK_FIELDS).toEqual(expect.arrayContaining([...present]));
     expect(focusBlockField("b1", "name", container)).toBe(true);
     await waitFor(() => expect(screen.getByRole("textbox", { name: /Tên nhóm/ })).toHaveFocus());
-    expect(focusBlockField("b1", "omitted", container)).toBe(false);
+    expect(focusBlockField("b1", "questionCount", container)).toBe(false);
   });
 
   it("UNI-3111: ô chọn loại câu con của nhóm chùm chỉ đưa ra 3 dạng cho phép", async () => {

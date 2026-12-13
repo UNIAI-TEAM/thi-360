@@ -66,5 +66,6 @@
       "pendingReviewCount" : 0,
       "totalCount" : 5
     }
-  } ]
+  } ],
+  "essayAiPending" : false
 }

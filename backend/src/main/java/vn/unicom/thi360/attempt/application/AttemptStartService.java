@@ -541,7 +541,7 @@ public class AttemptStartService {
                 if (gp == null) {
                     if (job.partCodesToGenerate().contains(pp.partCode())) {
                         throw new IllegalStateException(
-                                "Solver omitted requested part: " + pp.partCode());
+                                "Solver did not return requested part: " + pp.partCode());
                     }
                     continue;
                 }

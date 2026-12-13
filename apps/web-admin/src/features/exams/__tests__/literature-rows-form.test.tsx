@@ -137,9 +137,9 @@ describe("AC-B2 thêm dòng rồi sửa, lưu", () => {
     expect(rowIds()).toHaveLength(30);
   });
 
-  it("mục chỉ có dòng tạm bỏ qua vẫn có Thêm dòng; dòng duy nhất chưa xóa được nhưng thêm dòng rồi thì xóa được", async () => {
+  it("mục chỉ có một dòng tự luận vẫn có Thêm dòng; dòng duy nhất chưa xóa được nhưng thêm dòng rồi thì xóa được", async () => {
     const user = userEvent.setup();
-    boot({ kind: "SP2E", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true })], { questionCount: 0 })) });
+    boot({ kind: "SP2E", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1 })], { questionCount: 1 })) });
     openStructure("?section=sec-van");
     await opened();
     expect(screen.getByRole("button", { name: "Thêm dòng" })).toBeEnabled();
@@ -197,9 +197,9 @@ describe("AC-B4 xóa dòng", () => {
     expect(screen.getByRole("button", { name: "Xóa dòng Dong 2" })).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("dòng tạm bỏ qua vẫn xóa được trực tiếp khi mục còn dòng khác", async () => {
+  it("dòng tự luận xóa được trực tiếp khi mục còn dòng khác", async () => {
     const user = userEvent.setup();
-    const viet = wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
+    const viet = wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1 });
     const { server } = boot({ kind: "SP2E", parts: vanParts([...rows(), viet]) });
     openStructure("?section=sec-van");
     await opened();
@@ -368,48 +368,6 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect([saved.questionCount, (saved.blocks as Wire[]).map((row) => row.questionCount)]).toEqual([50, [10, 10, 30]]);
   });
 
-  describe("R2-21 gạt chính dòng lấy phần còn lại (BCA hai dòng 25 điểm)", () => {
-    const essay = (id: string, over: Wire = {}) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25, ...over });
-    const two = (over: Wire = {}) => [wirePart([wireSection("sec-van", "VAN", [essay("v1", over), essay("v2")], { questionCount: 2 })], { questionCount: 2, questionCountOnPaper: 2, questionCountRequired: 2, maxPoints: 50 })];
-    const bodyOf = (call: { body?: unknown }) => {
-      const value = (call.body as { parts: Wire[] }).parts[0]!;
-      const van = (value.sections as Wire[])[0]!;
-      return [value.questionCount, value.maxPoints, van.questionCount, (van.blocks as Wire[]).map((item) => [item.questionCount ?? null, item.omitted === true])];
-    };
-    const toggle = async (user: UserEvent) => user.click(await screen.findByRole("switch", { name: "Tạm bỏ qua" }));
-
-    it("đặt phần còn lại, lược, bật, lưu: môn 2 câu, 50 điểm", async () => {
-      const user = userEvent.setup();
-      const { server } = boot({ kind: "BCA", parts: two({ childConditions: [{ from: 1, to: 1, nodeIds: ["n1"] }] }), examOverrides: { maxScore: 50 } });
-      openStructure("?block=v1");
-      await ready();
-      await user.click(screen.getByRole("checkbox", { name: /phần còn lại/ }));
-      await toggle(user);
-      await toggle(user);
-      await save(user);
-      await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-      expect(bodyOf(putCalls(server)[0]!)).toEqual([2, 50, 2, [[null, false], [1, false]]]);
-    });
-
-    it("lược, lưu, mở lại, bật, lưu: môn 2 câu, 50 điểm ở cả hai lần lưu", async () => {
-      const user = userEvent.setup();
-      const { server } = boot({ kind: "BCA", parts: two({ questionCount: null }), examOverrides: { maxScore: 50 } });
-      const first = openStructure("?block=v1");
-      await ready();
-      await toggle(user);
-      await save(user);
-      await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-      expect(bodyOf(putCalls(server)[0]!)).toEqual([2, 50, 2, [[null, true], [1, false]]]);
-      first.unmount();
-      openStructure("?block=v1");
-      await ready();
-      await toggle(user);
-      await save(user);
-      await waitFor(() => expect(putCalls(server)).toHaveLength(2));
-      expect(bodyOf(putCalls(server)[1]!)).toEqual([2, 50, 2, [[null, false], [1, false]]]);
-    });
-  });
-
   it("màn nhóm của Ngữ văn không có nhập theo tỷ lệ", async () => {
     boot({ kind: "HSA", parts: full([...rows(), rest]) });
     openStructure("?block=v1");
@@ -429,10 +387,10 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("xóa được dòng tạm bỏ qua khi mục còn dòng khác", async () => {
+  it("xóa được dòng tự luận khi mục còn dòng khác", async () => {
     const user = userEvent.setup();
-    const omitted = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
-    const { server } = boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
+    const essay = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1 });
+    const { server } = boot({ kind: "HSA", parts: full([...rows(), rest, essay]) });
     openStructure("?block=o");
     await ready();
     expect(removeButton()).not.toHaveAttribute("aria-disabled", "true");
@@ -481,48 +439,29 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(screen.getByRole("button", { name: /^Thêm nhóm/ })).toHaveFocus();
   });
 
-  it.each(["?section=sec-van", "?part=part-1"])("%s: mục chỉ có dòng tạm bỏ qua vẫn có nút thêm", async (search) => {
-    boot({ kind: "HSA", parts: full([wireBlock("o", { name: "Viet", questionCount: null, omitted: true })], 0) });
+  it.each(["?section=sec-van", "?part=part-1"])("%s: mục chỉ có dòng tự luận vẫn có nút thêm", async (search) => {
+    boot({ kind: "HSA", parts: full([wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: null })], 1) });
     openStructure(search);
     await ready();
     expect(screen.getByRole("button", { name: /^Thêm nhóm/ })).toBeEnabled();
   });
 });
 
-describe("ES-D-10 gạt Tạm bỏ qua trên màn cấu trúc", () => {
-  const essays = () => ["v1", "v2"].map((id) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25 }));
-  const parts = (maxPoints: number) => [
-    wirePart([wireSection("sec-van", "VAN", essays(), { questionCount: 2 })], { questionCount: 2, questionCountOnPaper: 2, questionCountRequired: 2, maxPoints }),
-  ];
-
-  it("BCA hai dòng 25 điểm, lược một dòng: gửi phần 50, một câu, không báo đổi thang", async () => {
-    const user = userEvent.setup();
-    const { server } = boot({ kind: "BCA", parts: parts(50), examOverrides: { maxScore: 50 } as Wire });
-    openStructure("?section=sec-van");
-    await openRow(user, "v1");
-    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
-    expect(notice()).toBeEmptyDOMElement();
-    await save(user);
-    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-    expect((putCalls(server)[0]!.body as { parts: Wire[] }).parts[0]).toMatchObject({ maxPoints: 50, questionCount: 1 });
-  });
-});
-
-describe("T-3 dòng Ngữ văn tạm bỏ qua không vào số câu đã phân bổ", () => {
-  it("BCA gạt Tạm bỏ qua dòng duy nhất: 0/0 câu, không báo vượt", async () => {
+describe("dòng Ngữ văn tự luận tính vào số câu đã phân bổ và không còn công tắc Tạm bỏ qua (R-15)", () => {
+  it("BCA dòng tự luận duy nhất hiện 1 / 1 câu và không có công tắc hay nhãn Tạm bỏ qua", async () => {
     const user = userEvent.setup();
     boot({ kind: "BCA", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25 })], { questionCount: 1 })) });
     openStructure("?section=sec-van");
     await openRow(user, "Viet");
-    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
+    expect(editor().queryByRole("switch", { name: "Tạm bỏ qua" })).toBeNull();
+    expect(screen.queryByText(/tạm bỏ qua/i)).toBeNull();
     const form = document.querySelector<HTMLElement>("[data-subject-form]")!;
-    expect(form).toHaveTextContent("0 / 0 câu");
-    expect(form).not.toHaveTextContent(/Vượt 1 câu/);
+    expect(form).toHaveTextContent("1 / 1 câu");
   });
 
   // Ma trận kết hợp buộc môn mở màn đầy đủ (MD).
   const matrix = { mode: "COMBINED", basis: "QUESTION", unit: "COUNT", byGrade: [], byDifficulty: [], cells: [{ grade: "G12", difficulty: "NB", value: 1 }] };
-  const essay = (id: string, omitted = false) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25, ...(omitted ? { omitted } : {}) });
+  const essay = (id: string) => wireBlock(id, { name: id, questionType: "ESSAY", questionCount: 1, requiredPointsPerQuestion: 25 });
   const fullScreen = (subject: string, blocks: Wire[], count: number, over: Wire = {}) => [
     wirePart([wireSection("sec", subject, blocks, { questionCount: count, matrix, ...over })], { questionCount: count, questionCountOnPaper: count, questionCountRequired: count, maxPoints: 25 }),
   ];
@@ -531,37 +470,12 @@ describe("T-3 dòng Ngữ văn tạm bỏ qua không vào số câu đã phân b
     return document.body;
   };
 
-  it("MD, BCA gạt Tạm bỏ qua dòng duy nhất: 0 / 0 câu, không báo vượt", async () => {
-    const user = userEvent.setup();
-    boot({ kind: "BCA", parts: fullScreen("VAN", [essay("w")], 1) });
-    openStructure("?block=w");
-    await user.click(await screen.findByRole("switch", { name: "Tạm bỏ qua" }));
-    await user.click((await screen.findAllByRole("button", { name: /Môn VAN/ }))[0]!);
-    const body = await screenText();
-    expect(body).toHaveTextContent(/Đã phân bổ ?0 \/ 0 câu/);
-    expect(body).not.toHaveTextContent(/Đã phân bổ ?1 \/ 0 câu/);
-    expect(body).not.toHaveTextContent(/Vượt 1 câu/);
-  });
-
-  it("MD, SPT hai dòng đã lược ở bản lưu: không còn 2 / 0 câu, Vượt 2", async () => {
-    boot({ kind: "SPT", parts: fullScreen("VAN", [essay("w", true), essay("x", true)], 0) });
+  it("MD, SPT hai dòng tự luận: tính đủ 2 / 2 câu và bảng chỉ tiêu dạng trả lời ghi 2 câu tự luận", async () => {
+    const answerQuotas = { unit: "COUNT", items: [{ answerType: "ESSAY", value: 2 }] };
+    boot({ kind: "SPT", parts: fullScreen("VAN", [essay("w"), essay("x")], 2, { answerQuotas }) });
     openStructure("?section=sec");
     const body = await screenText();
-    expect(body).not.toHaveTextContent(/Đã phân bổ ?2 \/ 0 câu/);
-    expect(body).not.toHaveTextContent(/Vượt 2 câu/);
-  });
-
-  it("MD, môn không phải Văn: số câu đã phân bổ giữ như cũ", async () => {
-    boot({ kind: "BCA", parts: fullScreen("ANH", [essay("w", true)], 0) });
-    openStructure("?section=sec");
-    expect(await screenText()).toHaveTextContent(/Đã phân bổ ?1 \/ 0 câu ?Vượt 1 câu/);
-  });
-
-  it("MD, Văn: bảng chỉ tiêu dạng trả lời vẫn tính dòng lược", async () => {
-    const answerQuotas = { unit: "COUNT", items: [{ answerType: "ESSAY", value: 1 }] };
-    boot({ kind: "SPT", parts: fullScreen("VAN", [essay("w", true), essay("x", true)], 0, { answerQuotas }) });
-    openStructure("?section=sec");
-    await screenText();
+    expect(body).toHaveTextContent(/Đã phân bổ ?2 \/ 2 câu/);
     const cells = screen.getAllByRole("row").map((row) => row.textContent ?? "").filter((text) => /^Tự luận/.test(text));
     expect(cells.join("|")).toContain("2");
   });

@@ -249,7 +249,7 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
 
         var setBlock = new QuestionBlock("hoa-sets", "Chùm", QuestionType.QUESTION_SET, null, 2, 4,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null,null, null);
         var quotas = new AnswerQuotas(MatrixUnit.COUNT, List.of(
                 new AnswerQuota(QuestionType.SHORT_ANSWER, BigDecimal.ONE,
                         AnswerQuotaOperator.EXACT, Set.of(AnswerFormat.INTEGER)),
@@ -315,7 +315,7 @@ class TsaMixedQuotaIT extends AbstractIntegrationTest {
     private static QuestionBlock setBlock() {
         return new QuestionBlock("hoa-sets", "Chùm", QuestionType.QUESTION_SET, null, 2, 4,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null,null, null);
     }
 
     /** Exactly two READY sets whose children have the given kinds: SC, TF, MT (matching) or DEC (numeric short answer). */

@@ -7708,7 +7708,6 @@
                   {
                     "id": "366ee16e-c246-53a9-a08a-eeba544014d0",
                     "name": "Viết đoạn văn",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "HSCA_VAN_PARAGRAPH",
@@ -7716,16 +7715,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           },
           {
             "id": "56bb1fca-0264-5cef-8c89-3aeb09b674fa",
@@ -7739,7 +7738,6 @@
                   {
                     "id": "927c2681-cba9-5c2a-806e-6acd09f62635",
                     "name": "Viết bài văn",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "HSCA_VAN_ESSAY",
@@ -7747,16 +7745,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           }
         ],
         "examQuotas": []
@@ -7780,15 +7778,25 @@
           "partId": "7d0efaf1-1222-5374-b3e3-fd52ecbf3cd0",
           "order": 2,
           "name": "Phần 2 · Viết đoạn văn",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         },
         {
           "partId": "56bb1fca-0264-5cef-8c89-3aeb09b674fa",
           "order": 3,
           "name": "Phần 3 · Viết bài văn",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         }
       ]
     },
@@ -13046,7 +13054,6 @@
                   {
                     "id": "7459000e-b907-56a9-bb01-abf8ee4f5033",
                     "name": "Viết đoạn",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SP2E_VAN_PARAGRAPH",
@@ -13054,16 +13061,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           },
           {
             "id": "e9df6a2f-a35c-52a5-9e01-a3e8a8d373e4",
@@ -13077,7 +13084,6 @@
                   {
                     "id": "5879d6fd-4f41-5406-a982-ae714382be8a",
                     "name": "Viết bài",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SP2E_VAN_ESSAY",
@@ -13085,16 +13091,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           }
         ],
         "examQuotas": [
@@ -13155,15 +13161,25 @@
           "partId": "ab5bb2ec-cbbd-5355-bf9d-3382c4057e53",
           "order": 2,
           "name": "Phần II · Viết đoạn",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         },
         {
           "partId": "e9df6a2f-a35c-52a5-9e01-a3e8a8d373e4",
           "order": 3,
           "name": "Phần III · Viết bài",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         }
       ]
     },
@@ -13181,7 +13197,7 @@
       "matrixYear": 2025,
       "timing": "SHARED",
       "durationMinutes": null,
-      "maxScore": 6,
+      "maxScore": 10,
       "expertNote": "Chờ chuyên gia xác nhận số câu của từng văn bản.",
       "active": true,
       "structure": {
@@ -13296,7 +13312,6 @@
                   {
                     "id": "798968f5-61ef-575d-bb1a-e8cf7a860eb6",
                     "name": "Viết bài",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SP2E_VAN_ESSAY_OLD",
@@ -13304,16 +13319,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           }
         ],
         "examQuotas": [
@@ -13374,8 +13389,13 @@
           "partId": "2e1b6983-0d85-5ac3-8080-6797319bedc9",
           "order": 2,
           "name": "Phần II · Viết",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         }
       ]
     },
@@ -13386,7 +13406,7 @@
       "partCode": null,
       "subjectCode": "ANH",
       "label": "SPT – Tiếng Anh – V1 theo đề tham khảo 075",
-      "summary": "32 câu, thang 8 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "32 câu, thang 8 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -13534,8 +13554,7 @@
                   },
                   {
                     "id": "4b5e8412-14b8-5ac1-b804-3eb804528d7e",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SPT_ANH_ESSAY",
@@ -13552,16 +13571,16 @@
                   "difficultyEnforcement": "REFERENCE"
                 },
                 "subjectCode": "ANH",
-                "questionCount": 4
+                "questionCount": 5
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 5,
+            "questionCountOnPaper": 5,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -13601,11 +13620,15 @@
           "partId": "888800f4-b836-5c04-97b3-827c9a8c720b",
           "order": 3,
           "name": "Phần III · Word Formation",
-          "questionCount": 4,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "CLOZE",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
             }
           ]
         }
@@ -13618,7 +13641,7 @@
       "partCode": null,
       "subjectCode": "DIA",
       "label": "SPT – Địa lí – V1 theo đề tham khảo 075",
-      "summary": "19 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "19 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -13721,8 +13744,7 @@
                   },
                   {
                     "id": "75e74c5f-d943-5c49-89ab-1fcad1bc6b5a",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SPT_DIA_ESSAY",
@@ -13730,16 +13752,16 @@
                   }
                 ],
                 "subjectCode": "DIA",
-                "questionCount": 4
+                "questionCount": 5
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 5,
+            "questionCountOnPaper": 5,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -13775,11 +13797,15 @@
           "partId": "6b0046e1-78c8-5f15-af34-d94dae36e888",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
             }
           ]
         }
@@ -13792,7 +13818,7 @@
       "partCode": null,
       "subjectCode": "ECON_LAW",
       "label": "SPT – Giáo dục kinh tế và pháp luật – V1 theo đề tham khảo 075",
-      "summary": "19 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "19 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -13865,8 +13891,7 @@
                   },
                   {
                     "id": "803eb122-5e85-5631-9303-b2db2da133cf",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 2,
                     "templateGroupCode": "SPT_ECON_LAW_ESSAY",
@@ -13874,16 +13899,16 @@
                   }
                 ],
                 "subjectCode": "ECON_LAW",
-                "questionCount": 3
+                "questionCount": 5
               }
             ],
             "maxPoints": 3,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 3,
-            "questionCountOnPaper": 3,
-            "questionCountRequired": 3
+            "questionCount": 5,
+            "questionCountOnPaper": 5,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -13907,11 +13932,15 @@
           "partId": "f7c1daf9-589d-552f-8b43-7e0079eac856",
           "order": 2,
           "name": "Phần II · Đúng/Sai",
-          "questionCount": 3,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "TRUE_FALSE",
               "questionCount": 3
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 2
             }
           ]
         }
@@ -13924,7 +13953,7 @@
       "partCode": null,
       "subjectCode": "HOA",
       "label": "SPT – Hóa học – V1 theo đề tham khảo 075",
-      "summary": "26 câu, thang 8 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "26 câu, thang 8 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14027,8 +14056,7 @@
                   },
                   {
                     "id": "c9ea4614-006a-53a5-acab-cbb6a2f0e4d2",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SPT_HOA_ESSAY",
@@ -14036,16 +14064,16 @@
                   }
                 ],
                 "subjectCode": "HOA",
-                "questionCount": 4
+                "questionCount": 5
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 5,
+            "questionCountOnPaper": 5,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -14081,11 +14109,15 @@
           "partId": "3a06eab5-3bac-57a1-ae7f-71b3ec134c23",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
             }
           ]
         }
@@ -14098,7 +14130,7 @@
       "partCode": null,
       "subjectCode": "INFORMATICS",
       "label": "SPT – Tin học – V1 theo đề tham khảo 075",
-      "summary": "22 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "22 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14242,8 +14274,7 @@
                   },
                   {
                     "id": "0828762f-f949-54f3-b959-d03713ab95c4",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 3,
                     "templateGroupCode": "SPT_INFORMATICS_ESSAY",
@@ -14251,7 +14282,7 @@
                   }
                 ],
                 "subjectCode": "INFORMATICS",
-                "questionCount": 1
+                "questionCount": 4
               }
             ],
             "maxPoints": 2,
@@ -14259,9 +14290,9 @@
               "mode": "CHOICE",
               "choose": 1
             },
-            "questionCount": 2,
-            "questionCountOnPaper": 3,
-            "questionCountRequired": 2
+            "questionCount": 5,
+            "questionCountOnPaper": 6,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -14285,11 +14316,15 @@
           "partId": "a2bf28a0-9391-509d-b1b0-e3c8d4604360",
           "order": 2,
           "name": "Phần II · Đúng/Sai",
-          "questionCount": 2,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "TRUE_FALSE",
               "questionCount": 1
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 3
             }
           ]
         }
@@ -14302,7 +14337,7 @@
       "partCode": null,
       "subjectCode": "LY",
       "label": "SPT – Vật lí – V1 theo đề tham khảo 075",
-      "summary": "19 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "19 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14405,8 +14440,7 @@
                   },
                   {
                     "id": "26ecd3bc-c9a3-5eec-981f-6375ef3d782a",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 2,
                     "templateGroupCode": "SPT_LY_ESSAY",
@@ -14414,16 +14448,16 @@
                   }
                 ],
                 "subjectCode": "LY",
-                "questionCount": 4
+                "questionCount": 6
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 6,
+            "questionCountOnPaper": 6,
+            "questionCountRequired": 6
           }
         ],
         "examQuotas": []
@@ -14459,11 +14493,15 @@
           "partId": "bef32704-7837-5507-bd29-9f9488be59d2",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 6,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 2
             }
           ]
         }
@@ -14476,7 +14514,7 @@
       "partCode": null,
       "subjectCode": "TOAN",
       "label": "SPT – Toán – V1 theo đề tham khảo 075",
-      "summary": "22 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "22 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14579,8 +14617,7 @@
                   },
                   {
                     "id": "b55b2e39-5bf2-5988-9c07-f049c30991f0",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 3,
                     "templateGroupCode": "SPT_TOAN_ESSAY",
@@ -14588,16 +14625,16 @@
                   }
                 ],
                 "subjectCode": "TOAN",
-                "questionCount": 4
+                "questionCount": 7
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 7,
+            "questionCountOnPaper": 7,
+            "questionCountRequired": 7
           }
         ],
         "examQuotas": []
@@ -14633,11 +14670,15 @@
           "partId": "2bc69bf5-f9de-558f-a294-8cc4763ad83d",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 7,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 3
             }
           ]
         }
@@ -14650,7 +14691,7 @@
       "partCode": null,
       "subjectCode": "SINH",
       "label": "SPT – Sinh học – V1 theo đề tham khảo 075",
-      "summary": "19 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "19 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14753,8 +14794,7 @@
                   },
                   {
                     "id": "82ec082d-e122-541f-94cf-16515b4b2867",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 3,
                     "templateGroupCode": "SPT_SINH_ESSAY",
@@ -14762,16 +14802,16 @@
                   }
                 ],
                 "subjectCode": "SINH",
-                "questionCount": 4
+                "questionCount": 7
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 7,
+            "questionCountOnPaper": 7,
+            "questionCountRequired": 7
           }
         ],
         "examQuotas": []
@@ -14807,11 +14847,15 @@
           "partId": "790e9aa8-83a8-527f-ad9e-defe9670ba35",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 7,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 3
             }
           ]
         }
@@ -14824,7 +14868,7 @@
       "partCode": null,
       "subjectCode": "SU",
       "label": "SPT – Lịch sử – V1 theo đề tham khảo 075",
-      "summary": "22 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "22 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -14897,8 +14941,7 @@
                   },
                   {
                     "id": "c6998709-428b-5d44-888d-d990adef99f7",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 3,
                     "templateGroupCode": "SPT_SU_ESSAY",
@@ -14906,16 +14949,16 @@
                   }
                 ],
                 "subjectCode": "SU",
-                "questionCount": 2
+                "questionCount": 5
               }
             ],
             "maxPoints": 2,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 2,
-            "questionCountOnPaper": 2,
-            "questionCountRequired": 2
+            "questionCount": 5,
+            "questionCountOnPaper": 5,
+            "questionCountRequired": 5
           }
         ],
         "examQuotas": []
@@ -14939,11 +14982,15 @@
           "partId": "ed51295c-dd02-562f-86ce-bdcf67eea07c",
           "order": 2,
           "name": "Phần II · Đúng/Sai",
-          "questionCount": 2,
+          "questionCount": 5,
           "questionTypes": [
             {
               "questionType": "TRUE_FALSE",
               "questionCount": 2
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 3
             }
           ]
         }
@@ -14956,7 +15003,7 @@
       "partCode": null,
       "subjectCode": "TECH_AGRICULTURE",
       "label": "SPT – Công nghệ nông nghiệp – V1 theo đề tham khảo 075",
-      "summary": "22 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "22 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -15059,8 +15106,7 @@
                   },
                   {
                     "id": "6ffcefc6-d110-5787-bd8f-ab3b49ad4f75",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 2,
                     "templateGroupCode": "SPT_TECH_AGRICULTURE_ESSAY",
@@ -15068,16 +15114,16 @@
                   }
                 ],
                 "subjectCode": "TECH_AGRICULTURE",
-                "questionCount": 4
+                "questionCount": 6
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 6,
+            "questionCountOnPaper": 6,
+            "questionCountRequired": 6
           }
         ],
         "examQuotas": []
@@ -15113,11 +15159,15 @@
           "partId": "162dbd9f-9671-50a3-995b-0b88849cb7fe",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 6,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 2
             }
           ]
         }
@@ -15130,7 +15180,7 @@
       "partCode": null,
       "subjectCode": "TECH_INDUSTRY",
       "label": "SPT – Công nghệ công nghiệp – V1 theo đề tham khảo 075",
-      "summary": "22 câu, thang 7 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "22 câu, thang 7 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -15233,8 +15283,7 @@
                   },
                   {
                     "id": "f4c541a7-b8bb-5a2b-9810-3dafeeb2186e",
-                    "name": "Tự luận – tạm bỏ qua",
-                    "omitted": true,
+                    "name": "Tự luận",
                     "questionType": "ESSAY",
                     "questionCount": 2,
                     "templateGroupCode": "SPT_TECH_INDUSTRY_ESSAY",
@@ -15242,16 +15291,16 @@
                   }
                 ],
                 "subjectCode": "TECH_INDUSTRY",
-                "questionCount": 4
+                "questionCount": 6
               }
             ],
             "maxPoints": 1,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 4,
-            "questionCountOnPaper": 4,
-            "questionCountRequired": 4
+            "questionCount": 6,
+            "questionCountOnPaper": 6,
+            "questionCountRequired": 6
           }
         ],
         "examQuotas": []
@@ -15287,11 +15336,15 @@
           "partId": "f5120102-71e6-5503-af9b-684b0f60a935",
           "order": 3,
           "name": "Phần III · Trả lời ngắn",
-          "questionCount": 4,
+          "questionCount": 6,
           "questionTypes": [
             {
               "questionType": "SHORT_ANSWER",
               "questionCount": 4
+            },
+            {
+              "questionType": "ESSAY",
+              "questionCount": 2
             }
           ]
         }
@@ -15304,7 +15357,7 @@
       "partCode": null,
       "subjectCode": "VAN",
       "label": "SPT – Ngữ văn – Đọc hiểu",
-      "summary": "10 câu, thang 3 điểm; phần tự luận tạm bỏ qua.",
+      "summary": "10 câu, thang 3 điểm.",
       "buildMode": "STANDARD",
       "isDefault": true,
       "structureYear": 2025,
@@ -15375,7 +15428,6 @@
                   {
                     "id": "ee57b9a2-440c-599a-8c21-67cf0a9cf526",
                     "name": "Nghị luận xã hội",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SPT_VAN_ESSAY",
@@ -15384,7 +15436,6 @@
                   {
                     "id": "096e5798-bc9f-53f2-a810-15dca8c97edb",
                     "name": "Nghị luận văn học",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "SPT_VAN_ESSAY_LIT",
@@ -15392,16 +15443,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 2
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 2,
+            "questionCountOnPaper": 2,
+            "questionCountRequired": 2
           }
         ],
         "examQuotas": []
@@ -15425,8 +15476,13 @@
           "partId": "e808292d-ff26-54d3-834f-e7c7a3d63892",
           "order": 2,
           "name": "Phần II · Viết",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 2,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 2
+            }
+          ]
         }
       ]
     },
@@ -21193,7 +21249,7 @@
       "matrixYear": null,
       "timing": "SHARED",
       "durationMinutes": null,
-      "maxScore": 120,
+      "maxScore": 150,
       "expertNote": "Thời lượng nhập khi tạo (Q-35). Phần Viết lưu tham chiếu, không bật lại được, không tính vào thang.",
       "active": true,
       "structure": {
@@ -21374,7 +21430,6 @@
                   {
                     "id": "ca503e23-15e4-5934-9a14-c36f6a873524",
                     "name": "Viết",
-                    "omitted": true,
                     "questionType": "ESSAY",
                     "questionCount": 1,
                     "templateGroupCode": "VSAT_VAN_WRITING",
@@ -21382,16 +21437,16 @@
                   }
                 ],
                 "subjectCode": "VAN",
-                "questionCount": 0
+                "questionCount": 1
               }
             ],
             "maxPoints": null,
             "participation": {
               "mode": "ALL"
             },
-            "questionCount": 0,
-            "questionCountOnPaper": 0,
-            "questionCountRequired": 0
+            "questionCount": 1,
+            "questionCountOnPaper": 1,
+            "questionCountRequired": 1
           }
         ],
         "examQuotas": [
@@ -21470,8 +21525,13 @@
           "partId": "02459622-0a80-5bc6-ab3e-3f56292dcdf0",
           "order": 4,
           "name": "Phần IV · Viết",
-          "questionCount": 0,
-          "questionTypes": []
+          "questionCount": 1,
+          "questionTypes": [
+            {
+              "questionType": "ESSAY",
+              "questionCount": 1
+            }
+          ]
         }
       ]
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -38,10 +42,14 @@ import vn.unicom.thi360.feature.myexams.MyExamsScreen
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
 import vn.unicom.thi360.feature.myexams.resolveGreetingName
+import vn.unicom.thi360.feature.notifications.NotificationBellViewModel
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
+import vn.unicom.thi360.feature.notifications.NotificationsScreen
 import vn.unicom.thi360.shell.Destination
 
 internal val LocalSupportContactOverride = staticCompositionLocalOf<SupportContact?> { null }
 internal val LocalMyExamsClockOverride = staticCompositionLocalOf<(() -> Long)?> { null }
+val LocalNotificationsViewModelOverride = staticCompositionLocalOf<NotificationBellViewModel?> { null }
 
 fun NavGraphBuilder.myExamsGraph(
     tab: Destination,
@@ -54,6 +62,9 @@ fun NavGraphBuilder.myExamsGraph(
                 navigator = navigator,
                 showCompactBrandHeader = showCompactBrandHeader,
             )
+        }
+        composable(AppRoute.tabRoute(tab, AppRoute.NOTIFICATIONS_PATH)) {
+            NotificationsRoute(navigator = navigator)
         }
     }
 
@@ -105,6 +116,20 @@ private fun MyExamsRoute(
     val myExamsReloadCounter = reloadCounters[Destination.MyExams] ?: 0L
     val feedState by memory.myExamsFeed.state.collectAsStateWithLifecycle()
     val greetingIdentity by memory.greetingIdentity.collectAsStateWithLifecycle()
+    val notificationsOverride = LocalNotificationsViewModelOverride.current
+    val notificationsMemory = remember(sessionStack, connectivityMonitor, app, notificationsOverride) {
+        if (notificationsOverride == null) {
+            NotificationSessionMemory.forSession(
+                sessionStack = sessionStack,
+                connectivityMonitor = connectivityMonitor,
+                sessionCleanup = app?.sessionCleanup,
+            )
+        } else {
+            null
+        }
+    }
+    val notificationsVm = notificationsOverride ?: notificationsMemory?.viewModel
+    val notificationsState = notificationsVm?.state?.collectAsStateWithLifecycle()?.value
     val clickGuard = remember(clockOverride) {
         clockOverride?.let { NavigationClickGuard(clockMillis = it) } ?: NavigationClickGuard()
     }
@@ -113,11 +138,44 @@ private fun MyExamsRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     var messageJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(memory, isActiveSession, sessionGeneration, myExamsReloadCounter) {
+    LaunchedEffect(memory, notificationsMemory, notificationsVm, isActiveSession, sessionGeneration, myExamsReloadCounter) {
         memory.syncAccountScope()
+        notificationsMemory?.syncAccountScope()
         if (isActiveSession) {
             memory.ensureGreetingIdentityLoaded()
             memory.myExamsFeed.onAppear()
+            notificationsVm?.startUnreadPolling()
+        } else {
+            notificationsVm?.stopUnreadPolling()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, notificationsVm) {
+        if (notificationsVm == null) {
+            onDispose {}
+        } else {
+            var wasStopped = false
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> {
+                        wasStopped = true
+                        notificationsVm.onBackground()
+                    }
+                    Lifecycle.Event.ON_START -> {
+                        if (wasStopped) {
+                            wasStopped = false
+                            notificationsVm.onForeground()
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                notificationsVm.stopUnreadPolling()
+            }
         }
     }
 
@@ -170,12 +228,61 @@ private fun MyExamsRoute(
                 navigator.switchTab(Destination.History, reload = true)
             },
             clickGuard = clickGuard,
+            unreadNotificationCount = notificationsState?.unreadCount ?: 0L,
+            onOpenNotifications = if (isActiveSession) {
+                { navigator.openNotifications() }
+            } else {
+                null
+            },
         )
         Thi360AnimatedSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+}
+
+@Composable
+private fun NotificationsRoute(
+    navigator: AppNavigator,
+) {
+    val context = LocalContext.current
+    val app = remember(context) { context.applicationContext as? Thi360Application }
+    val sessionStack = remember(context) { AppSessionContainer.get(context) }
+    val connectivityMonitor = remember(app) {
+        app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true)
+    }
+    val notificationsOverride = LocalNotificationsViewModelOverride.current
+    val notificationsMemory = remember(sessionStack, connectivityMonitor, app, notificationsOverride) {
+        if (notificationsOverride == null) {
+            NotificationSessionMemory.forSession(
+                sessionStack = sessionStack,
+                connectivityMonitor = connectivityMonitor,
+                sessionCleanup = app?.sessionCleanup,
+            )
+        } else {
+            null
+        }
+    }
+    val notificationsVm = notificationsOverride ?: checkNotNull(notificationsMemory).viewModel
+    val uiState by notificationsVm.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(notificationsVm, notificationsMemory) {
+        notificationsMemory?.syncAccountScope()
+        notificationsVm.loadNotifications()
+    }
+
+    NotificationsScreen(
+        uiState = uiState,
+        onBack = { navigator.back() },
+        onRetry = notificationsVm::loadNotifications,
+        onLoadMore = notificationsVm::loadMore,
+        onMarkAllRead = notificationsVm::markAllRead,
+        onNotificationClick = { notification ->
+            notificationsVm.markRead(notification)
+            navigator.openResult(notification.attemptId.toString())
+        },
+    )
 }
 
 @Composable

@@ -112,13 +112,12 @@ describe("Điều hướng theo biểu mẫu (navigation.ts)", () => {
 });
 
 describe("rowFormBlockingRule (R1-14)", () => {
-  it("bỏ qua môn không dùng ROWS, nhóm omitted hoặc questionCount null; báo lỗi COUNT_FIELD khi <= 0 hoặc không nguyên", () => {
+  it("bỏ qua môn không dùng ROWS hoặc questionCount null; báo lỗi COUNT_FIELD khi <= 0 hoặc không nguyên", () => {
     const s = scienceSection("s");
     s.blocks = [
       { ...s.blocks[0]!, id: "zero", questionCount: 0 },
       { ...s.blocks[1]!, id: "neg", questionCount: -1 },
       { ...s.blocks[0]!, id: "frac", questionCount: 1.5 },
-      { ...s.blocks[0]!, id: "omitted", questionCount: 0, omitted: true },
       { ...s.blocks[0]!, id: "nullCount", questionCount: null },
       setBlock("ok", 2, 3),
     ];

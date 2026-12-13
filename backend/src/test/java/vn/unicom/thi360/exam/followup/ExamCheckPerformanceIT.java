@@ -48,17 +48,17 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
     @MockitoSpyBean private ExamTemplateService templates;
     @MockitoSpyBean private ExamCheckUnitEngine units;
 
-    private static String omittedOptionBlock(boolean omitted) {
+    private static String essayOptionBlock() {
         return """
                 {"parts":[{"id":"p","order":1,"name":"P","questionCount":5,"participation":{"mode":"CHOICE","choose":1},"sections":[],
                   "options":[{"id":"o1","kind":"SUBJECT","code":"EN","blocks":[
-                    {"id":"b","name":"B","templateGroupCode":"W1","questionType":"ESSAY","questionCount":5,"omitted":%b}]}]}]}
-                """.formatted(omitted);
+                    {"id":"b","name":"B","templateGroupCode":"W1","questionType":"ESSAY","questionCount":5}]}]}]}
+                """;
     }
 
-    private void template(String code, boolean ignoredOmittedLocked) {
+    private void template(String code) {
         jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
-                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code, omittedOptionBlock(true));
+                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code, essayOptionBlock());
     }
 
     private UUID exam(String templateCode, String structure) {
@@ -78,8 +78,7 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
     }
 
     /**
-     * The check reads the flag columns of the templates it needs, never a whole template row: no template entity is
-     * loaded, and the structure JSON is read only for a template that has omitted_locked turned on.
+     * The check never loads full ExamTemplate entities and never emits OMITTED_BLOCK_LOCKED for essay option blocks.
      */
     @Test
     void checkReadsKeyedTemplateProjection() throws Exception {
@@ -87,24 +86,15 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
         boolean previous = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
         try {
-            String unlocked = "FU-PERF-" + UUID.randomUUID().toString().substring(0, 8);
-            template(unlocked, false);
-            UUID plain = exam(unlocked, omittedOptionBlock(true));
+            String templateCode = "FU-PERF-" + UUID.randomUUID().toString().substring(0, 8);
+            template(templateCode);
+            UUID examId = exam(templateCode, essayOptionBlock());
             statistics.clear();
             clearInvocations(templates);
-            check(plain);
-            assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
-                    .as("template rows loaded by a check of an exam without omitted_locked").isZero();
-
-            String locked = "FU-PERF-" + UUID.randomUUID().toString().substring(0, 8);
-            template(locked, true);
-            UUID changed = exam(locked, omittedOptionBlock(false));
-            statistics.clear();
-            clearInvocations(templates);
-            JsonNode result = check(changed);
+            JsonNode result = check(examId);
             assertThat(result.findValuesAsText("code")).doesNotContain("OMITTED_BLOCK_LOCKED");
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
-                    .as("template rows loaded by a check of an exam with omitted_locked").isZero();
+                    .as("template rows loaded by a check").isZero();
         } finally {
             statistics.setStatisticsEnabled(previous);
         }

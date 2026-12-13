@@ -231,5 +231,6 @@
         "code" : "NOT_ENOUGH"
       }
     } ]
-  }
+  },
+  "essayAiPending" : false
 }

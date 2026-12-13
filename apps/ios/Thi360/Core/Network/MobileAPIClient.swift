@@ -191,8 +191,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -235,8 +233,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -273,8 +269,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -311,8 +305,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -374,8 +366,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw MobileApiError.api(statusCode: 429, error: Self.toApiError(payload))
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -421,8 +411,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw MobileApiError.api(statusCode: 429, error: Self.toApiError(payload))
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -467,8 +455,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -507,8 +493,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -547,8 +531,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -589,8 +571,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await Self.decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -644,8 +624,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
                 throw await decodeAnyBody(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await decodeAnyBody(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await decodeAnyBody(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await decodeAnyBody(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):

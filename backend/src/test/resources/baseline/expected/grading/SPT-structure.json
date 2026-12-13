@@ -1,6 +1,6 @@
 [ {
   "graded" : {
-    "hasPendingManualGrading" : false,
+    "hasPendingManualGrading" : true,
     "items" : [ {
       "earnedPoints" : "n:0",
       "gradingDetail" : {
@@ -149,50 +149,61 @@
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000266",
       "type" : "SHORT_ANSWER"
+    }, {
+      "earnedPoints" : null,
+      "gradingDetail" : {
+        "wordCount" : "n:11"
+      },
+      "maxPoints" : "n:1",
+      "number" : "n:11",
+      "outcome" : "PENDING_REVIEW",
+      "pendingReview" : true,
+      "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+      "type" : "ESSAY"
     } ],
     "kindCode" : "SPT",
-    "maxScore" : "n:4",
-    "rawScore" : "n:1.75",
+    "maxScore" : "n:5",
+    "rawScore" : null,
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:5",
       "partialCount" : "n:1",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:4"
     }
   },
   "linear" : {
-    "displayScore" : "n:525",
+    "displayScore" : null,
     "parts" : [ {
-      "maxScore" : "n:4",
+      "maxScore" : "n:5",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
-      "pendingReview" : false,
-      "score" : "n:1.75",
+      "pendingReview" : true,
+      "score" : null,
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:0",
         "correctCount" : "n:5",
         "partialCount" : "n:1",
-        "pendingReviewCount" : "n:0",
-        "totalCount" : "n:10",
+        "pendingReviewCount" : "n:1",
+        "totalCount" : "n:11",
         "wrongCount" : "n:4"
       }
     } ],
-    "pendingReview" : false,
+    "pendingReview" : true,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:4",
-    "rawScore" : "n:1.75",
+    "rawMaxScore" : "n:5",
+    "rawScore" : null,
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:5",
       "partialCount" : "n:1",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:4"
     },
     "subjects" : [ ]
@@ -200,7 +211,7 @@
   "seed" : "n:1"
 }, {
   "graded" : {
-    "hasPendingManualGrading" : false,
+    "hasPendingManualGrading" : true,
     "items" : [ {
       "earnedPoints" : "n:0",
       "gradingDetail" : {
@@ -349,50 +360,61 @@
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000269",
       "type" : "SHORT_ANSWER"
+    }, {
+      "earnedPoints" : null,
+      "gradingDetail" : {
+        "wordCount" : "n:11"
+      },
+      "maxPoints" : "n:1",
+      "number" : "n:11",
+      "outcome" : "PENDING_REVIEW",
+      "pendingReview" : true,
+      "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+      "type" : "ESSAY"
     } ],
     "kindCode" : "SPT",
-    "maxScore" : "n:4",
-    "rawScore" : "n:2.5",
+    "maxScore" : "n:5",
+    "rawScore" : null,
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:6",
       "partialCount" : "n:2",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     }
   },
   "linear" : {
-    "displayScore" : "n:750",
+    "displayScore" : null,
     "parts" : [ {
-      "maxScore" : "n:4",
+      "maxScore" : "n:5",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
-      "pendingReview" : false,
-      "score" : "n:2.5",
+      "pendingReview" : true,
+      "score" : null,
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:0",
         "correctCount" : "n:6",
         "partialCount" : "n:2",
-        "pendingReviewCount" : "n:0",
-        "totalCount" : "n:10",
+        "pendingReviewCount" : "n:1",
+        "totalCount" : "n:11",
         "wrongCount" : "n:2"
       }
     } ],
-    "pendingReview" : false,
+    "pendingReview" : true,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:4",
-    "rawScore" : "n:2.5",
+    "rawMaxScore" : "n:5",
+    "rawScore" : null,
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:6",
       "partialCount" : "n:2",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     },
     "subjects" : [ ]
@@ -400,7 +422,7 @@
   "seed" : "n:7"
 }, {
   "graded" : {
-    "hasPendingManualGrading" : false,
+    "hasPendingManualGrading" : true,
     "items" : [ {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
@@ -545,50 +567,61 @@
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000269",
       "type" : "SHORT_ANSWER"
+    }, {
+      "earnedPoints" : null,
+      "gradingDetail" : {
+        "wordCount" : "n:11"
+      },
+      "maxPoints" : "n:1",
+      "number" : "n:11",
+      "outcome" : "PENDING_REVIEW",
+      "pendingReview" : true,
+      "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+      "type" : "ESSAY"
     } ],
     "kindCode" : "SPT",
-    "maxScore" : "n:4",
-    "rawScore" : "n:2",
+    "maxScore" : "n:5",
+    "rawScore" : null,
     "statistics" : {
       "blankCount" : "n:3",
       "correctCount" : "n:5",
       "partialCount" : "n:0",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     }
   },
   "linear" : {
-    "displayScore" : "n:600",
+    "displayScore" : null,
     "parts" : [ {
-      "maxScore" : "n:4",
+      "maxScore" : "n:5",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
-      "pendingReview" : false,
-      "score" : "n:2",
+      "pendingReview" : true,
+      "score" : null,
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:3",
         "correctCount" : "n:5",
         "partialCount" : "n:0",
-        "pendingReviewCount" : "n:0",
-        "totalCount" : "n:10",
+        "pendingReviewCount" : "n:1",
+        "totalCount" : "n:11",
         "wrongCount" : "n:2"
       }
     } ],
-    "pendingReview" : false,
+    "pendingReview" : true,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:4",
-    "rawScore" : "n:2",
+    "rawMaxScore" : "n:5",
+    "rawScore" : null,
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:3",
       "correctCount" : "n:5",
       "partialCount" : "n:0",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     },
     "subjects" : [ ]
@@ -596,7 +629,7 @@
   "seed" : "n:42"
 }, {
   "graded" : {
-    "hasPendingManualGrading" : false,
+    "hasPendingManualGrading" : true,
     "items" : [ {
       "earnedPoints" : "n:0",
       "gradingDetail" : {
@@ -745,50 +778,61 @@
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000267",
       "type" : "SHORT_ANSWER"
+    }, {
+      "earnedPoints" : null,
+      "gradingDetail" : {
+        "wordCount" : "n:11"
+      },
+      "maxPoints" : "n:1",
+      "number" : "n:11",
+      "outcome" : "PENDING_REVIEW",
+      "pendingReview" : true,
+      "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+      "type" : "ESSAY"
     } ],
     "kindCode" : "SPT",
-    "maxScore" : "n:4",
-    "rawScore" : "n:1.5",
+    "maxScore" : "n:5",
+    "rawScore" : null,
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:4",
       "partialCount" : "n:1",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:5"
     }
   },
   "linear" : {
-    "displayScore" : "n:450",
+    "displayScore" : null,
     "parts" : [ {
-      "maxScore" : "n:4",
+      "maxScore" : "n:5",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
-      "pendingReview" : false,
-      "score" : "n:1.5",
+      "pendingReview" : true,
+      "score" : null,
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:0",
         "correctCount" : "n:4",
         "partialCount" : "n:1",
-        "pendingReviewCount" : "n:0",
-        "totalCount" : "n:10",
+        "pendingReviewCount" : "n:1",
+        "totalCount" : "n:11",
         "wrongCount" : "n:5"
       }
     } ],
-    "pendingReview" : false,
+    "pendingReview" : true,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:4",
-    "rawScore" : "n:1.5",
+    "rawMaxScore" : "n:5",
+    "rawScore" : null,
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:0",
       "correctCount" : "n:4",
       "partialCount" : "n:1",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:5"
     },
     "subjects" : [ ]
@@ -796,7 +840,7 @@
   "seed" : "n:2026"
 }, {
   "graded" : {
-    "hasPendingManualGrading" : false,
+    "hasPendingManualGrading" : true,
     "items" : [ {
       "earnedPoints" : "n:0.25",
       "gradingDetail" : {
@@ -943,50 +987,61 @@
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000265",
       "type" : "SHORT_ANSWER"
+    }, {
+      "earnedPoints" : null,
+      "gradingDetail" : {
+        "wordCount" : "n:11"
+      },
+      "maxPoints" : "n:1",
+      "number" : "n:11",
+      "outcome" : "PENDING_REVIEW",
+      "pendingReview" : true,
+      "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+      "type" : "ESSAY"
     } ],
     "kindCode" : "SPT",
-    "maxScore" : "n:4",
-    "rawScore" : "n:2.25",
+    "maxScore" : "n:5",
+    "rawScore" : null,
     "statistics" : {
       "blankCount" : "n:1",
       "correctCount" : "n:5",
       "partialCount" : "n:2",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     }
   },
   "linear" : {
-    "displayScore" : "n:675",
+    "displayScore" : null,
     "parts" : [ {
-      "maxScore" : "n:4",
+      "maxScore" : "n:5",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
-      "pendingReview" : false,
-      "score" : "n:2.25",
+      "pendingReview" : true,
+      "score" : null,
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:1",
         "correctCount" : "n:5",
         "partialCount" : "n:2",
-        "pendingReviewCount" : "n:0",
-        "totalCount" : "n:10",
+        "pendingReviewCount" : "n:1",
+        "totalCount" : "n:11",
         "wrongCount" : "n:2"
       }
     } ],
-    "pendingReview" : false,
+    "pendingReview" : true,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:4",
-    "rawScore" : "n:2.25",
+    "rawMaxScore" : "n:5",
+    "rawScore" : null,
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:1",
       "correctCount" : "n:5",
       "partialCount" : "n:2",
-      "pendingReviewCount" : "n:0",
-      "totalCount" : "n:10",
+      "pendingReviewCount" : "n:1",
+      "totalCount" : "n:11",
       "wrongCount" : "n:2"
     },
     "subjects" : [ ]

@@ -168,7 +168,52 @@
     <string name="review_essayCriteria_criterionFallback">Tiêu chí %1$d</string>
     <string name="review_essayCriteria_pointsCol">Điểm</string>
     <string name="review_essayCriteria_pointsValue">%1$s điểm</string>
+    <string name="review_essayCriteria_pointsWithMax">%1$s / %2$s</string>
     <string name="review_essayCriteria_title">Điểm từng tiêu chí</string>
+
+    <string name="result_preliminary_badge">AI chấm sơ bộ</string>
+    <string name="result_preliminary_totalLabel">Tổng sơ bộ: %1$s</string>
+    <string name="result_preliminary_disclaimer">Điểm chính thức sẽ có sau khi giáo viên chấm</string>
+    <string name="result_preliminary_sectionTitle">Điểm sơ bộ câu tự luận</string>
+    <string name="result_preliminary_itemTitle">Câu %1$d</string>
+    <string name="result_preliminary_itemScore">%1$s/%2$s điểm</string>
+    <string name="result_preliminary_summaryLabel">Nhận xét chung của AI</string>
+
+    <string name="result_appeal_sectionTitle">Phúc khảo</string>
+    <string name="result_appeal_button">Phúc khảo</string>
+    <string name="result_appeal_windowEndsAt">Có thể phúc khảo đến %1$s</string>
+    <string name="result_appeal_remaining">Còn %1$d lần</string>
+    <string name="result_appeal_statusSubmitted">Đang xét phúc khảo</string>
+    <string name="result_appeal_statusApproved">Đang chấm lại</string>
+    <string name="result_appeal_statusResolved">Đã có kết quả phúc khảo: %1$s → %2$s</string>
+    <string name="result_appeal_statusResolvedNoScore">Đã có kết quả phúc khảo</string>
+    <string name="result_appeal_statusRejected">Không chấp nhận: %1$s</string>
+    <string name="result_appeal_statusRejectedNoReason">Không chấp nhận</string>
+    <string name="result_appeal_sheetTitle">Gửi yêu cầu phúc khảo</string>
+    <string name="result_appeal_closeSheet">Đóng hộp thoại phúc khảo</string>
+    <string name="result_appeal_selectItemsLabel">Chọn câu tự luận cần phúc khảo</string>
+    <string name="result_appeal_loadingItems">Đang tải danh sách câu tự luận…</string>
+    <string name="result_appeal_loadItemsError">Không tải được danh sách câu tự luận.</string>
+    <string name="result_appeal_noEligibleItems">Không có câu tự luận đủ điều kiện phúc khảo.</string>
+    <string name="result_appeal_itemOptionScore">Câu %1$d · %2$s/%3$s điểm</string>
+    <string name="result_appeal_reasonLabel">Lý do phúc khảo</string>
+    <string name="result_appeal_reasonPlaceholder">Nêu rõ lý do cần xem xét lại (20–1.000 ký tự)</string>
+    <string name="result_appeal_reasonCount">%1$d/1000 ký tự</string>
+    <string name="result_appeal_scoreMayChangeNote">Điểm sau phúc khảo có thể tăng hoặc giảm</string>
+    <string name="result_appeal_anonymityNote">Bài được chấm ẩn danh, đừng ghi họ tên hay email vào lý do</string>
+    <string name="result_appeal_submit">Gửi phúc khảo</string>
+    <string name="result_appeal_submitting">Đang gửi…</string>
+    <string name="result_appeal_validation_noItems">Chọn ít nhất một câu tự luận để gửi phúc khảo.</string>
+    <string name="result_appeal_validation_reasonTooShort">Lý do phúc khảo cần ít nhất 20 ký tự.</string>
+    <string name="result_appeal_validation_reasonTooLong">Lý do phúc khảo không quá 1.000 ký tự.</string>
+    <string name="result_appeal_error_windowClosed">Đã hết thời hạn 7 ngày gửi phúc khảo.</string>
+    <string name="result_appeal_error_limitReached">Bạn đã dùng hết 3 lần phúc khảo cho lượt thi này.</string>
+    <string name="result_appeal_error_alreadyOpen">Lượt thi này đang có yêu cầu chấm lại chưa hoàn tất.</string>
+    <string name="result_appeal_error_notAllowed">Lượt thi hiện chưa thể gửi phúc khảo.</string>
+    <string name="result_appeal_error_itemInvalid">Câu tự luận đã chọn không hợp lệ để phúc khảo.</string>
+    <string name="result_appeal_error_reasonInvalid">Lý do phúc khảo cần từ 20 đến 1.000 ký tự.</string>
+    <string name="result_appeal_error_offline">Không có kết nối mạng. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="result_appeal_error_generic">Không gửi được yêu cầu phúc khảo. Vui lòng thử lại.</string>
 
     <string name="review_loading">Đang tải bài làm để xem lại</string>
 

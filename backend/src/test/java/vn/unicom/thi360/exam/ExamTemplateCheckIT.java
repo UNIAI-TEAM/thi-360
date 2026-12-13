@@ -35,7 +35,7 @@ class ExamTemplateCheckIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void sp2eLiteratureWarnsForOmittedWritingButNotManualGrading() throws Exception {
+    void sp2eLiteratureWarnsManualGradingAndNeverOmitted() throws Exception {
         String base = create("SP2E", "SUBJECT", "VAN", "STANDARD", "SP2E_VAN_OLD");
         retireReady("VAN", "QUESTION_SET");
         JsonNode result = check(base);
@@ -46,7 +46,7 @@ class ExamTemplateCheckIT extends AbstractIntegrationTest {
         // can run short of its own source; the slot location is still covered by the HSA/QDA/VSAT VAN baselines.
         assertThat(slotIssues).isEmpty();
         var codes = result.path("groups").findValuesAsText("code");
-        assertThat(codes).contains("OMITTED_GROUPS_PRESENT").doesNotContain("MANUAL_GRADING_REQUIRED");
+        assertThat(codes).contains("MANUAL_GRADING_REQUIRED").doesNotContain("OMITTED_GROUPS_PRESENT");
     }
 
     @Test

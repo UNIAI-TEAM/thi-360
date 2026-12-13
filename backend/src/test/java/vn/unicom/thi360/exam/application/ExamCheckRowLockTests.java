@@ -78,82 +78,53 @@ class ExamCheckRowLockTests {
         assertThat(codes(rules.common())).doesNotContain("STRUCTURE_COUNT_LOCKED", "BLOCK_COUNT_LOCKED");
     }
 
-    // ---- row 4: omitted groups unlocked (UNI-1769) ---------------------------------------------------------
+    // ---- row 4: essay groups unlocked (UNI-3254) -----------------------------------------------------------
 
     private static final String WRITING = """
             {"parts":[{"id":"p1","name":"Reading","questionCount":20,"sections":[
               {"id":"s1","subjectCode":"VAN","questionCount":20,"blocks":[
                 {"id":"b-read","name":"Read","templateGroupCode":"R","questionType":"SINGLE_CHOICE","questionCount":20}]}]},
-             {"id":"p2","name":"Writing","questionCount":0,"sections":[
-              {"id":"s2","subjectCode":"VAN","questionCount":0,"blocks":[
+             {"id":"p2","name":"Writing","questionCount":1,"sections":[
+              {"id":"s2","subjectCode":"VAN","questionCount":1,"blocks":[
                 {"id":"b-write","name":"Write","templateGroupCode":"W","questionType":"ESSAY","questionCount":1,
-                 "requiredPointsPerQuestion":30,"omitted":true}]}]}]}
+                 "requiredPointsPerQuestion":30}]}]}]}
             """;
 
     @Test
-    void turningAnOmittedGroupBackOnIsNeverLockedByTemplate() throws Exception {
-        String reenabled = WRITING.replace("\"omitted\":true", "\"omitted\":false");
-        assertThat(codes(rules(reenabled).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
-        assertThat(codes(rules(WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED");
+    void anEssayGroupIsNeverLockedByTemplate() throws Exception {
+        assertThat(codes(rules(WRITING).common())).doesNotContain("OMITTED_BLOCK_LOCKED", "OMITTED_GROUPS_PRESENT");
 
-        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(reenabled));
+        ExamStructureDocument copy = ExamStructureOps.regenerateIds(document(WRITING));
         assertThat(codes(new ExamCheckRules(mapper, exam(1), copy, Map.of(), Map.of()).common()))
-                .doesNotContain("OMITTED_BLOCK_LOCKED");
+                .doesNotContain("OMITTED_BLOCK_LOCKED", "OMITTED_GROUPS_PRESENT");
     }
 
-    // ---- rows 8 and 9: SCALE_INCLUDES_EXCLUDED_PART --------------------------------------------------------
+    // ---- active writing part counts toward scale (UNI-3254) ------------------------------------------------
 
-    /** 20 questions of 6 points, and a writing part of one omitted group of 30 points: the paper holds 120. */
+    /** 20 questions of 6 points and a writing part of 1 essay question of 30 points: the paper holds 150. */
     private static final String VSAT_VAN = """
             {"parts":[{"id":"p1","name":"Reading","questionCount":20,"sections":[
               {"id":"s1","subjectCode":"VAN","questionCount":20,"blocks":[
                 {"id":"b-read","name":"Read","questionType":"SINGLE_CHOICE","questionCount":20,"requiredPointsPerQuestion":6}]}]},
-             {"id":"p4","name":"Viết","questionCount":0,"sections":[
-              {"id":"s4","subjectCode":"VAN","questionCount":0,"blocks":[
+             {"id":"p4","name":"Viết","questionCount":1,"sections":[
+              {"id":"s4","subjectCode":"VAN","questionCount":1,"blocks":[
                 {"id":"b-write","name":"Write","questionType":"ESSAY","questionCount":1,
-                 "requiredPointsPerQuestion":30,"omitted":true}]}]}]}
+                 "requiredPointsPerQuestion":30}]}]}]}
             """;
 
     @Test
-    void aScaleThatCountsTheOmittedPartIsNamedAndReplacesThePointsMismatch() throws Exception {
+    void essayWritingPartCountsTowardScaleAndReportsManualGrading() throws Exception {
         JsonNode result = checkScale(VSAT_VAN, "150");
-        JsonNode issue = issue(result, "SCALE_INCLUDES_EXCLUDED_PART");
-        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
-        assertThat(issue.path("group").asText()).isEqualTo("POINTS");
-        assertThat(issue.path("partId").asText()).isEqualTo("p4");
-        assertThat(issue.path("partName").asText()).isEqualTo("Viết");
-        assertThat(issue.path("required").decimalValue()).isEqualByComparingTo("150");
-        assertThat(issue.path("available").decimalValue()).isEqualByComparingTo("120");
-        assertThat(issue.path("excludedPoints").decimalValue()).isEqualByComparingTo("30");
-        assertThat(issueCodes(result)).doesNotContain("POINTS_TOTAL_MISMATCH", "PART_EMPTY", "PART_TOTAL_MISMATCH",
-                "PART_POINTS_MISMATCH");
-    }
+        assertThat(issueCodes(result))
+                .contains("MANUAL_GRADING_REQUIRED")
+                .doesNotContain("POINTS_TOTAL_MISMATCH", "SCALE_INCLUDES_EXCLUDED_PART", "OMITTED_GROUPS_PRESENT",
+                        "PART_EMPTY", "PART_TOTAL_MISMATCH", "PART_POINTS_MISMATCH");
 
-    @Test
-    void anyOtherGapKeepsThePointsMismatchAsBefore() throws Exception {
-        JsonNode other = checkScale(VSAT_VAN, "140");
-        assertThat(issueCodes(other)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
-        assertThat(issue(other, "POINTS_TOTAL_MISMATCH").path("available").decimalValue()).isEqualByComparingTo("120");
-        // SP2E-like structure: omitted writing of 4 points, scale 10 over a paper of 6 also names the omitted part.
-        String sp2e = VSAT_VAN.replace("\"requiredPointsPerQuestion\":6", "\"requiredPointsPerQuestion\":0.3")
-                .replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":4");
-        JsonNode result = checkScale(sp2e, "10");
-        assertThat(issueCodes(result)).contains("SCALE_INCLUDES_EXCLUDED_PART").doesNotContain("POINTS_TOTAL_MISMATCH");
-        assertThat(issue(result, "SCALE_INCLUDES_EXCLUDED_PART").path("excludedPoints").decimalValue())
-                .isEqualByComparingTo("4");
-    }
-
-    @Test
-    void theScaleRuleNamesTheOmittedPartOnlyWhenTheGapEqualsItsPointsNumerically() throws Exception {
-        // 30.000 against a scale of 150.0: the same numbers with different scales still match.
-        JsonNode equal = checkScale(VSAT_VAN.replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":30.000"),
-                "150.0");
-        assertThat(issueCodes(equal)).contains("SCALE_INCLUDES_EXCLUDED_PART").doesNotContain("POINTS_TOTAL_MISMATCH");
-        assertThat(issue(equal, "SCALE_INCLUDES_EXCLUDED_PART").path("excludedPoints").decimalValue()).isEqualByComparingTo("30");
-        // 30.0000005 is not the gap of 30 (the tolerance only decides that a mismatch exists): no claim about its cause.
-        JsonNode near = checkScale(VSAT_VAN.replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":30.0000005"),
-                "150");
-        assertThat(issueCodes(near)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
+        JsonNode mismatch = checkScale(VSAT_VAN, "140");
+        assertThat(issueCodes(mismatch))
+                .contains("POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED")
+                .doesNotContain("SCALE_INCLUDES_EXCLUDED_PART", "OMITTED_GROUPS_PRESENT");
+        assertThat(issue(mismatch, "POINTS_TOTAL_MISMATCH").path("available").decimalValue()).isEqualByComparingTo("150");
     }
 
     private JsonNode checkScale(String structure, String scale) throws Exception {
@@ -165,11 +136,14 @@ class ExamCheckRowLockTests {
             pool.add(new Candidate(id, 1, null, List.of(new Unit(id, null, QuestionType.SINGLE_CHOICE, "G", "D",
                     List.of(), List.of(), BigDecimal.ONE)), null));
         }
+        UUID essayId = UUID.randomUUID();
+        pool.add(new Candidate(essayId, 1, null, List.of(new Unit(essayId, null, QuestionType.ESSAY, "G", "D",
+                List.of(), List.of(), BigDecimal.valueOf(30))), null));
         candidates.put(subjectId, pool);
         Exam exam = new Exam(UUID.randomUUID(), "EXAM", "Exam", KIND, "FULL", "SHARED", 60, new BigDecimal(scale),
                 "RAW", clock.instant(), UUID.randomUUID());
         exam.applyTemplate("T", null, null, "SHARED", 60, null, UUID.randomUUID(), clock.instant());
-        exam.applyStructureSummary(20, false, false, 0);
+        exam.applyStructureSummary(21, true, false, 0);
         return check(exam, document(structure)).result();
     }
 
@@ -184,11 +158,8 @@ class ExamCheckRowLockTests {
     }
 
     @Test
-    void anOmittedGroupSwitchedBackOnStaysUnlockedInSectionStates() throws Exception {
+    void anEssayGroupStaysUnlockedInSectionStates() throws Exception {
         String writing = WRITING.replace("\"id\":\"s2\",\"subjectCode\":\"VAN\"", "\"id\":\"s2\",\"subjectCode\":\"OTHER\"");
-        String reenabled = writing.replace("\"omitted\":true", "\"omitted\":false")
-                .replace("\"questionCount\":0", "\"questionCount\":1");
-        assertThat(sectionStates(scopedExam("SUBJECT", "T"), reenabled)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
         assertThat(sectionStates(scopedExam("SUBJECT", "T"), writing)).containsExactly("s1=NEEDS_CHECK", "s2=NEEDS_CHECK");
     }
 

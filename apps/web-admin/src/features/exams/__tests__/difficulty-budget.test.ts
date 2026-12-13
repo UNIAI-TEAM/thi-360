@@ -157,7 +157,6 @@ describe("AC-A5 một bên chưa khai thì không lỗi", () => {
     ["dòng toàn 0", van(separate({ NB: 10 }), [row("r1", 10, separate({ NB: 0 }))])],
     ["tỷ lệ chưa đủ 100%", van(separate({ NB: 50 }, { unit: "PERCENT" }), [row("r1", 10, separate({ TH: 10 }))])],
     ["tính theo lệnh hỏi", van(separate({ NB: 10 }, { basis: "PROMPT" }), [row("r1", 10, separate({ TH: 10 }))])],
-    ["dòng tạm bỏ qua", van(separate({ NB: 10 }), [row("r1", 10), row("r2", 5, separate({ TH: 5 }), { omitted: true })], { questionCount: 10 })],
   ])("%s", (_name, value) => {
     expect(mismatches(value)).toEqual([]);
   });

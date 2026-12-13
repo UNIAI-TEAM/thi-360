@@ -510,7 +510,7 @@ const THPTQG_TEMPLATES = [
   ]),
   wireTemplate("THPTQG_LITERATURE", { ...THPT_SUBJECT, subjectCode: "LITERATURE" }, [
     part(1, "Ngữ văn", 3, 120, [
-      section("LITERATURE", 3, {}, [block("Tự luận", 3, { questionType: "ESSAY", omitted: true })]),
+      section("LITERATURE", 3, {}, [block("Tự luận", 3, { questionType: "ESSAY" })]),
     ]),
   ]),
 ];

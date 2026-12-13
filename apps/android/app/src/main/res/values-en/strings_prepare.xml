@@ -49,7 +49,6 @@
     <string name="prepare_listeningPolicy_maxPlays" tools:ignore="PluralsCandidate">Each audio file can be played up to %1$d times.</string>
     <string name="prepare_listeningPolicy_noSeek">No seek bar, pause button, or playback speed controls.</string>
 
-    <string name="prepare_omittedGroupsLabel">Essay groups temporarily omitted from automatic generation:</string>
 
     <string name="prepare_afterStartChoices_title">Choices during the exam</string>
     <string name="prepare_afterStartChoices_chooseSubjects" tools:ignore="PluralsCandidate">choose %1$d of %2$d subjects</string>

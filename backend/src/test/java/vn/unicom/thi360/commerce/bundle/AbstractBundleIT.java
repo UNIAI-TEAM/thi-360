@@ -398,7 +398,6 @@ abstract class AbstractBundleIT extends AbstractIntegrationTest {
                     listing,
                     List.of(part),
                     List.of(),
-                    List.of(),
                     List.of("default"),
                     List.of("default"));
             return new ServingExam(examId, status, version, List.of(path));

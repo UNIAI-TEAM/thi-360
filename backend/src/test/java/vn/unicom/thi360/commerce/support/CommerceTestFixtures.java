@@ -228,7 +228,6 @@ public class CommerceTestFixtures {
                         true, List.of(new AnswerTypeGroup("SINGLE_CHOICE", 50, null)))),
                 choiceGroups,
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "LINEAR"),
-                List.of(),
                 benefits);
 
         jdbc.update("""

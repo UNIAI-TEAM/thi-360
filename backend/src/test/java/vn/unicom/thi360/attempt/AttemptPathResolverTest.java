@@ -22,7 +22,6 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.CombinationSubject;
-import vn.unicom.thi360.exam.spi.PublishedExamPort.OmittedGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Option;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PartPath;
@@ -79,7 +78,7 @@ class AttemptPathResolverTest {
                 List.of(), List.of(), List.of(), List.of(csOpt),
                 List.of(new PartPath("o-cs", 2, new BigDecimal("2"), 20)), List.of());
         PublishedVersion v1 = version(examId, 1, "Exam V1", "PER_PART", null, new BigDecimal("7"),
-                "<p>V1 instructions</p>", List.of(new OmittedGroup("Essay V1", BigDecimal.ONE)),
+                "<p>V1 instructions</p>",
                 List.of(p1v1, p2v1), List.of("o-cs"));
 
         Option ictOpt = new Option("o-ict", "BRANCH", "ICT", "Tin học ứng dụng", null, null, List.of());
@@ -90,7 +89,7 @@ class AttemptPathResolverTest {
                 List.of(), List.of(), List.of(), List.of(ictOpt),
                 List.of(new PartPath("o-ict", 4, new BigDecimal("4"), 25)), List.of());
         PublishedVersion v2 = version(examId, 2, "Exam V2", "PER_PART", null, new BigDecimal("10"),
-                "<p>V2 instructions</p>", List.of(new OmittedGroup("Essay V2", BigDecimal.TEN)),
+                "<p>V2 instructions</p>",
                 List.of(p1v2, p2v2), List.of("o-ict"));
 
         ServingPath csPath = new ServingPath("o-cs", 1,
@@ -113,8 +112,6 @@ class AttemptPathResolverTest {
         assertThat(prepare.representativeVersion().versionNo()).isEqualTo(1);
         assertThat(prepare.representativeVersion().name()).isEqualTo("Exam V1");
         assertThat(prepare.representativeVersion().instructions()).isEqualTo("<p>V1 instructions</p>");
-        assertThat(prepare.representativeVersion().omittedGroups())
-                .containsExactly(new OmittedGroup("Essay V1", BigDecimal.ONE));
         assertThat(prepare.parts()).extracting(PreparePartView::name).containsExactly("Part 1 V1", "Part 2 V1");
         assertThat(prepare.afterStartChoices()).hasSize(1);
         assertThat(prepare.afterStartChoices().getFirst().options()).hasSize(1);
@@ -135,7 +132,7 @@ class AttemptPathResolverTest {
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(new PartPath("default", 10, null, 45)), List.of());
         PublishedVersion v = version(examId, 1, "Partial Max SHARED", "SHARED", null, new BigDecimal("100"),
-                null, List.of(), List.of(p1, p2), List.of("default"));
+                null, List.of(p1, p2), List.of("default"));
 
         // 1. Both path maxPoints & durationMinutes null -> totalMaxScore falls back to version.maxScore (100), duration falls back to sum (75)
         ServingPath pathWithoutTotals = new ServingPath("default", 1, List.of(), 20, null, null,
@@ -168,7 +165,7 @@ class AttemptPathResolverTest {
                 List.of(new PartPath("default", 20, new BigDecimal("20"), 30)), List.of());
         // UNI-2999: a PER_PART exam made from a template keeps the template's 90 minutes after a part is shortened.
         PublishedVersion v = version(examId, 1, "Per Part", "PER_PART", 90, new BigDecimal("59"),
-                null, List.of(), List.of(math, reading), List.of("default"));
+                null, List.of(math, reading), List.of("default"));
         List<ServingPathPart> pathParts = List.of(new ServingPathPart("p1", "Math", 39, new BigDecimal("39"), 55),
                 new ServingPathPart("p2", "Reading", 20, new BigDecimal("20"), 30));
 
@@ -196,7 +193,7 @@ class AttemptPathResolverTest {
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(new PartPath("default", 5, BigDecimal.TEN, 10)), List.of());
         PublishedVersion v = version(examId, 1, "Null Order Exam", "PER_PART", null, new BigDecimal("30"),
-                null, List.of(), List.of(pNull, p2, p1), List.of("default"));
+                null, List.of(pNull, p2, p1), List.of("default"));
         ServingPath path = new ServingPath("default", 1, List.of(), 15, new BigDecimal("30"), 30,
                 List.of(new ServingPathPart("p1", "First", 5, BigDecimal.TEN, 10),
                         new ServingPathPart("p2", "Second", 5, BigDecimal.TEN, 10),
@@ -222,7 +219,7 @@ class AttemptPathResolverTest {
                 List.of(), List.of(), List.of(), List.of(scienceOpt),
                 List.of(new PartPath("o-sci", 50, new BigDecimal("50"), 60)), List.of());
         PublishedVersion choiceVersion = version(examId, 1, "HSA Science Part", "PER_PART", null,
-                new BigDecimal("50"), null, List.of(), List.of(pChoice), List.of("o-sci"));
+                new BigDecimal("50"), null, List.of(pChoice), List.of("o-sci"));
         ServingPath sciPath = new ServingPath("o-sci", 1,
                 List.of(new PathChoice("p3", "o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa học")),
                 50, new BigDecimal("50"), 60,
@@ -259,7 +256,7 @@ class AttemptPathResolverTest {
                         new PartPath("o-ict", 30, new BigDecimal("12"), 55)),
                 List.of());
         PublishedVersion optVersion = version(examId, 1, "Informatics", "PER_PART", null,
-                new BigDecimal("12"), null, List.of(), List.of(p1Opt), List.of("o-cs", "o-ict"));
+                new BigDecimal("12"), null, List.of(p1Opt), List.of("o-cs", "o-ict"));
         ServingExam optServing = new ServingExam(examId, "PUBLISHED", optVersion, List.of(
                 new ServingPath("o-cs", 1, List.of(new PathChoice("p1", "o-cs", "ORIENTATION", "CS", "Khoa học máy tính")),
                         28, new BigDecimal("10"), 50,
@@ -301,7 +298,7 @@ class AttemptPathResolverTest {
                 examId, 1, "SERVING", "PUBLISHED", Instant.parse("2026-11-20T00:00:00Z"),
                 "BCA-CODE", "BCA Exam", UUID.randomUUID(), "BCA", "FULL", null, null,
                 "STANDARD", "SHARED", 180, new BigDecimal("100"), null, "RAW", null,
-                List.of(bcaP1, bcaP2), List.of(ca1, ca2), List.of(),
+                List.of(bcaP1, bcaP2), List.of(ca1, ca2),
                 List.of("p2:CA1", "p2:CA2"), List.of("p2:CA1", "p2:CA2"), null);
         ServingPath ca1Path = new ServingPath("p2:CA1", 1,
                 List.of(new PathChoice("p2", "p2:CA1", "COMBINATION", "CA1", "Tổ hợp CA1")),
@@ -346,7 +343,7 @@ class AttemptPathResolverTest {
                 examId, 1, "SERVING", "PUBLISHED", Instant.parse("2026-11-20T00:00:00Z"),
                 "BCA-PART", "BCA Part", UUID.randomUUID(), "BCA", "PART", "TN_TU_CHON", null,
                 "STANDARD", "SHARED", 30, new BigDecimal("15"), null, "RAW", null,
-                List.of(bcaP2), List.of(ca1, ca2), List.of(),
+                List.of(bcaP2), List.of(ca1, ca2),
                 List.of("p2:CA1", "p2:CA2"), List.of("p2:CA1", "p2:CA2"), null);
         ServingExam bcaPartServing = new ServingExam(examId, "PUBLISHED", bcaPartVersion, List.of(ca1Path, ca2Path));
         PrepareStructure bcaPartPrepare = resolver.buildPrepareStructure(bcaPartServing, List.of());
@@ -367,7 +364,7 @@ class AttemptPathResolverTest {
                 examId, 1, "SERVING", "PUBLISHED", Instant.parse("2026-11-20T00:00:00Z"),
                 "HSA-FULL", "HSA Full", UUID.randomUUID(), "HSA", "FULL", null, null,
                 "STANDARD", "PER_PART", null, new BigDecimal("100"), null, "RAW", null,
-                List.of(hsaP1, hsaP3), List.of(), List.of(),
+                List.of(hsaP1, hsaP3), List.of(),
                 List.of("o-sci", "o-anh"), List.of("o-sci", "o-anh"), null);
         ServingExam hsaServing = new ServingExam(examId, "PUBLISHED", hsaVersion, List.of(
                 new ServingPath("o-sci", 1, List.of(new PathChoice("p3", "o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa học")),
@@ -405,7 +402,7 @@ class AttemptPathResolverTest {
         Part p2 = new Part("p2", 2, "Part 2", 90, 25, 25, 25, "ALL", null, new BigDecimal("50"),
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         PublishedVersion v = version(examId, 1, "Multi-path Consensus", "PER_PART", null,
-                new BigDecimal("100"), null, List.of(), List.of(p1, p2), List.of("a-1", "a-2", "b-1", "b-2"));
+                new BigDecimal("100"), null, List.of(p1, p2), List.of("a-1", "a-2", "b-1", "b-2"));
 
         // OPT_A matches two paths: agree on duration (180) and maxPoints (100 vs 100.0), disagree on questionCount (50 vs 60)
         ServingPath a1 = new ServingPath("a-1", 1, List.of(new PathChoice("p1", "o-a", "BRANCH", "OPT_A", "Option A")),
@@ -451,7 +448,7 @@ class AttemptPathResolverTest {
         Part p2 = new Part("p2", 2, "Part 2", null, null, null, null, "ALL", null, null,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         PublishedVersion v = version(examId, 1, "Null Metric Fail-Closed", "PER_PART", null,
-                new BigDecimal("100"), null, List.of(), List.of(p1, p2), List.of("pm-1", "pm-2", "inc-1"));
+                new BigDecimal("100"), null, List.of(p1, p2), List.of("pm-1", "pm-2", "inc-1"));
 
         // PARTIAL matches 2 paths: pm-1 has (50, 90, 100); pm-2 has null questionCount and null maxPoints -> both fail closed to null even with version.maxScore=100, duration stays 90
         ServingPath pm1 = new ServingPath("pm-1", 1, List.of(new PathChoice("p1", "o-pm", "BRANCH", "PARTIAL", "Partial")),
@@ -495,18 +492,18 @@ class AttemptPathResolverTest {
     }
 
     @Test
-    void incompletePathOmittingVersionPartAndOmittedGroupsFailClosedToNull() {
+    void incompletePathOmittingVersionPartFailsClosedAndEmptyPathFallsBackToMaxScore() {
         UUID examId = UUID.randomUUID();
         Option missingPartOpt = new Option("o-miss", "BRANCH", "MISSING_PART", "Missing Part", null, null, List.of());
-        Option emptyWithOmittedOpt = new Option("o-omit", "BRANCH", "OMIT_EMPTY", "Omit Empty", null, null, List.of());
+        Option emptyPartsOpt = new Option("o-essay", "BRANCH", "ESSAY_FALLBACK", "Essay Fallback", null, null, List.of());
         Part p1 = new Part("p1", 1, "Part 1", 30, 20, 20, 20, "CHOICE", 1, new BigDecimal("50"),
-                List.of(), List.of(), List.of(), List.of(missingPartOpt, emptyWithOmittedOpt), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(missingPartOpt, emptyPartsOpt), List.of(), List.of());
         Part p2 = new Part("p2", 2, "Part 2", 45, 30, 30, 30, "ALL", null, new BigDecimal("50"),
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
         // BE-R1-1: PublishedExamReader !complete path omits p2 from path.parts() -> must NOT return partial sum for p1 or version.maxScore
         PublishedVersion v = version(examId, 1, "Incomplete Part Sum", "PER_PART", null,
-                new BigDecimal("100"), null, List.of(), List.of(p1, p2), List.of("miss-1"));
+                new BigDecimal("100"), null, List.of(p1, p2), List.of("miss-1"));
         ServingPath missingP2 = new ServingPath("miss-1", 1,
                 List.of(new PathChoice("p1", "o-miss", "BRANCH", "MISSING_PART", "Missing Part")),
                 null, null, null,
@@ -519,19 +516,19 @@ class AttemptPathResolverTest {
         assertThat(missView.durationMinutes()).isNull();
         assertThat(missView.maxPoints()).isNull();
 
-        // BE-R1-2: Empty path.parts() with omittedGroups non-empty does NOT fall back to version.maxScore (100)
-        PublishedVersion omittedVersion = version(examId, 1, "Omitted Groups Exam", "SHARED", 90,
-                new BigDecimal("100"), null, List.of(new OmittedGroup("Essay", new BigDecimal("20"))),
-                List.of(p1, p2), List.of("omit-1"));
-        ServingPath emptyWithOmitted = new ServingPath("omit-1", 1,
-                List.of(new PathChoice("p1", "o-omit", "BRANCH", "OMIT_EMPTY", "Omit Empty")),
+        // UNI-3254: Empty path.parts() falls back to version.maxScore (100) since essay groups are active in the exam
+        PublishedVersion essayVersion = version(examId, 1, "Essay Exam", "SHARED", 90,
+                new BigDecimal("100"), null,
+                List.of(p1, p2), List.of("essay-1"));
+        ServingPath emptyWithEssay = new ServingPath("essay-1", 1,
+                List.of(new PathChoice("p1", "o-essay", "BRANCH", "ESSAY_FALLBACK", "Essay Fallback")),
                 50, null, null, List.of(), List.of());
-        PrepareStructure omitPrepare = resolver.buildPrepareStructure(
-                new ServingExam(examId, "PUBLISHED", omittedVersion, List.of(emptyWithOmitted)), List.of());
-        ChoiceOptionView omitView = omitPrepare.afterStartChoices().getFirst().options().getFirst();
-        assertThat(omitView.questionCount()).isEqualTo(50);
-        assertThat(omitView.durationMinutes()).isEqualTo(90);
-        assertThat(omitView.maxPoints()).isNull();
+        PrepareStructure essayPrepare = resolver.buildPrepareStructure(
+                new ServingExam(examId, "PUBLISHED", essayVersion, List.of(emptyWithEssay)), List.of());
+        ChoiceOptionView essayView = essayPrepare.afterStartChoices().getFirst().options().getFirst();
+        assertThat(essayView.questionCount()).isEqualTo(50);
+        assertThat(essayView.durationMinutes()).isEqualTo(90);
+        assertThat(essayView.maxPoints()).isEqualByComparingTo("100");
     }
 
     @Test
@@ -542,14 +539,14 @@ class AttemptPathResolverTest {
         Part p1v1 = new Part("p1", 1, "Part 1 V1", null, 25, 25, 25, "CHOICE", 1, null,
                 List.of(), List.of(), List.of(), List.of(sharedOptV1, diffOptV1), List.of(), List.of());
         PublishedVersion v1 = version(examId, 1, "Multi-Version V1", "SHARED", 60,
-                new BigDecimal("10"), null, List.of(), List.of(p1v1), List.of("s-v1", "d-v1"));
+                new BigDecimal("10"), null, List.of(p1v1), List.of("s-v1", "d-v1"));
 
         Option sharedOptV2 = new Option("o-shared", "BRANCH", "SHARED_OPT", "Shared Option", null, null, List.of());
         Option diffOptV2 = new Option("o-diff", "BRANCH", "DIFF_OPT", "Diff Option", null, null, List.of());
         Part p1v2 = new Part("p1", 1, "Part 1 V2", null, 25, 25, 25, "CHOICE", 1, null,
                 List.of(), List.of(), List.of(), List.of(sharedOptV2, diffOptV2), List.of(), List.of());
         PublishedVersion v2 = version(examId, 2, "Multi-Version V2", "SHARED", 90,
-                new BigDecimal("12"), null, List.of(), List.of(p1v2), List.of("s-v2", "d-v2"));
+                new BigDecimal("12"), null, List.of(p1v2), List.of("s-v2", "d-v2"));
 
         // SHARED_OPT agrees across v2 and v1 (questionCount=25, explicit duration=75, maxPoints=10.0 vs 10)
         ServingPath sharedV2 = new ServingPath("s-v2", 2,
@@ -595,7 +592,7 @@ class AttemptPathResolverTest {
                         new PartPath("o-ict", 22, new BigDecimal("10"), 45)),
                 List.of());
         PublishedVersion v = version(examId, 1, "Informatics", "PER_PART", null, new BigDecimal("10"),
-                null, List.of(), List.of(p1), List.of("o-cs", "o-ict"));
+                null, List.of(p1), List.of("o-cs", "o-ict"));
         return new ServingExam(examId, "PUBLISHED", v, List.of(
                 new ServingPath("o-cs", 1, List.of(new PathChoice("p1", "o-cs", "BRANCH", "CS", "CS")),
                         22, BigDecimal.TEN, 45, List.of(new ServingPathPart("p1", "Part 1", 22, BigDecimal.TEN, 45)), List.of()),
@@ -611,7 +608,6 @@ class AttemptPathResolverTest {
             Integer durationMinutes,
             BigDecimal maxScore,
             String instructions,
-            List<OmittedGroup> omittedGroups,
             List<Part> parts,
             List<String> pathIds) {
         return new PublishedVersion(
@@ -636,7 +632,6 @@ class AttemptPathResolverTest {
                 null,
                 parts,
                 List.of(),
-                omittedGroups,
                 pathIds,
                 pathIds,
                 instructions);

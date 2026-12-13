@@ -267,7 +267,15 @@ public enum Permission {
             Access.MANAGE,
             "Quản lý cấu hình AI",
             "Cấu hình nhà cung cấp, model, khoá API và xem thống kê token AI",
-            false);
+            false),
+    GRADING_MANAGE(
+            PermissionObject.GRADING,
+            Kind.EXTRA,
+            Permissions.GRADING_MANAGE,
+            32,
+            Access.MANAGE,
+            "Quản lý chấm tự luận",
+            "Xem toàn bộ hàng chờ, phân công, đổi hạn chấm, duyệt mở chấm lại, xử lý phúc khảo, thống kê và cài đặt chấm");
 
     public enum Kind {
         VIEW,

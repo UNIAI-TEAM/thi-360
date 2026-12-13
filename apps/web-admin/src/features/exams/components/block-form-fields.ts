@@ -16,7 +16,6 @@ export const BLOCK_FIELDS = [
   "slots",
   "childConditions",
   "shuffle",
-  "omitted",
 ] as const;
 
 export type BlockField = (typeof BLOCK_FIELDS)[number];

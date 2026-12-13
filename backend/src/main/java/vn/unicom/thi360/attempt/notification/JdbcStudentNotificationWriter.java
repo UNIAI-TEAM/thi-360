@@ -1,0 +1,63 @@
+package vn.unicom.thi360.attempt.notification;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.shared.ids.Ids;
+
+@Service
+public class JdbcStudentNotificationWriter implements StudentNotificationWriter {
+
+    private static final String INSERT_SQL = """
+            INSERT INTO attempt.student_notification
+                (id, user_id, kind, source_key, attempt_id, payload, created_at)
+            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?)
+            ON CONFLICT (source_key) DO NOTHING
+            """;
+
+    private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public JdbcStudentNotificationWriter(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            Clock clock) {
+        this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(UUID userId, Kind kind, String sourceKey, UUID attemptId, Map<String, Object> payload) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        Objects.requireNonNull(kind, "kind must not be null");
+        if (sourceKey == null || sourceKey.isBlank()) {
+            throw new IllegalArgumentException("sourceKey must not be blank");
+        }
+        Objects.requireNonNull(attemptId, "attemptId must not be null");
+
+        String json = serializePayload(payload == null ? Map.of() : payload);
+        OffsetDateTime now = OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        jdbcTemplate.update(INSERT_SQL, Ids.newId(), userId, kind.name(), sourceKey, attemptId, json, now);
+    }
+
+    private String serializePayload(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize student notification payload", ex);
+        }
+    }
+}

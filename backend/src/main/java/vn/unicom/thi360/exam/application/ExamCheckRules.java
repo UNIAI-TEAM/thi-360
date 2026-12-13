@@ -141,11 +141,8 @@ public final class ExamCheckRules {
         }
         for (SectionContext context : sections.values()) {
             for (QuestionBlock block : context.section.blocks()) {
-                String code = Boolean.TRUE.equals(block.omitted()) ? "OMITTED_GROUPS_PRESENT"
-                        : block.questionType() == QuestionType.ESSAY || block.childAnswerType() == QuestionType.ESSAY
-                                ? "MANUAL_GRADING_REQUIRED" : null;
-                if (code != null) {
-                    ObjectNode warning = sectionIssue(code, "STRUCTURE", context, null);
+                if (block.questionType() == QuestionType.ESSAY || block.childAnswerType() == QuestionType.ESSAY) {
+                    ObjectNode warning = sectionIssue("MANUAL_GRADING_REQUIRED", "STRUCTURE", context, null);
                     blockContext(warning, block);
                     warning.put("severity", "WARNING");
                     found.add(issues.key(warning));
@@ -261,32 +258,6 @@ public final class ExamCheckRules {
     }
 
     /**
-     * The scale lies above the paper by exactly the points of the groups a part has omitted: the scale counts a part
-     * that is currently omitted and not graded.
-     */
-    private ObjectNode scaleIncludesExcludedPart(BigDecimal target, BigDecimal paperPoints) {
-        BigDecimal gap = target.subtract(paperPoints);
-        for (ExamPart part : document.parts()) {
-            BigDecimal excluded = BigDecimal.ZERO;
-            List<ExamSection> all = new ArrayList<>(part.sections());
-            all.addAll(part.subjectPool());
-            for (ExamPartOption option : part.options()) all.addAll(optionSections(option));
-            for (ExamSection section : all) for (QuestionBlock block : section.blocks()) {
-                if (!Boolean.TRUE.equals(block.omitted()) || block.requiredPointsPerQuestion() == null) continue;
-                Integer configured = BlockCounts.configured(block);
-                int count = configured == null ? 0 : configured;
-                excluded = excluded.add(block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count)));
-            }
-            if (excluded.signum() > 0 && excluded.compareTo(gap) == 0) {
-                ObjectNode issue = issue("SCALE_INCLUDES_EXCLUDED_PART", "POINTS", part, null, null);
-                issue.put("excludedPoints", excluded);
-                return issue;
-            }
-        }
-        return null;
-    }
-
-    /**
      * Questions the groups of a section really take, resolved through {@link BlockCounts#resolve}.
      */
     static int groupTotal(ExamSection section) {
@@ -364,7 +335,7 @@ public final class ExamCheckRules {
                             ResolvedCounts resolved = BlockCounts.resolve(section, count);
                             int singles = 0;
                             for (QuestionBlock block : section.blocks()) {
-                                if (Boolean.TRUE.equals(block.omitted()) || isSet(block)) continue;
+                                if (isSet(block)) continue;
                                 Integer rowCount = resolved.of(block.id());
                                 if (rowCount != null) singles += rowCount;
                             }
@@ -395,7 +366,6 @@ public final class ExamCheckRules {
             found.addAll(mapidConflicts(context));
             found.addAll(mapidGroupMissing(context));
             for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
                 if (block.childConditions().stream().anyMatch(condition -> condition.from() == null || condition.to() == null
                         || condition.from() < 1 || condition.from() > condition.to()
                         || condition.to() > QuestionSourcePort.MAX_SET_CHILDREN)) {
@@ -696,8 +666,6 @@ public final class ExamCheckRules {
         Map<String, Integer> actualCounts = new LinkedHashMap<>();
         Map<String, ExactFraction> points = new LinkedHashMap<>();
         Set<String> missingPoints = new LinkedHashSet<>();
-        Set<String> partsWithOmitted = new LinkedHashSet<>();
-        Set<String> partsWithActiveBlocks = new LinkedHashSet<>();
         int total = 0;
         for (SectionOnPath section : counted) {
             SectionContext context = sections.get(section.sectionId());
@@ -709,11 +677,6 @@ public final class ExamCheckRules {
             if (subjectChoice) total += count;
             ResolvedCounts resolved = BlockCounts.resolve(context.section, count);
             for (QuestionBlock block : context.section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) {
-                    partsWithOmitted.add(context.part.id());
-                    continue;
-                }
-                partsWithActiveBlocks.add(context.part.id());
                 Integer resolvedCount = resolved.of(block.id());
                 int groupCount = resolvedCount == null ? 0 : resolvedCount;
                 actualCounts.merge(context.part.id(), groupCount, Integer::sum);
@@ -753,7 +716,7 @@ public final class ExamCheckRules {
                     .filter(section -> trimmedGroup == null || trimmedGroup.equals(section.choiceGroup()))
                     .map(section -> sections.get(section.sectionId()))
                     .filter(Objects::nonNull).flatMap(section -> section.section.blocks().stream())
-                    .filter(block -> !Boolean.TRUE.equals(block.omitted()) && !isSet(block)
+                    .filter(block -> !isSet(block)
                             && block.requiredPointsPerQuestion() != null)
                     .map(block -> exactBlockPoints(block, scoringRules)).distinct().toList();
             if (singlePoints.size() == 1) {
@@ -763,9 +726,7 @@ public final class ExamCheckRules {
         ExactFraction totalPointsFraction = ExactFraction.ZERO;
         for (ExamPart part : document.parts()) {
             int count = counts.getOrDefault(part.id(), 0);
-            boolean intentionallyOmitted = count == 0 && partsWithOmitted.contains(part.id())
-                    && !partsWithActiveBlocks.contains(part.id());
-            if (actualCounts.getOrDefault(part.id(), 0) == 0 && !intentionallyOmitted) {
+            if (actualCounts.getOrDefault(part.id(), 0) == 0) {
                 found.add(issue("PART_EMPTY", "STRUCTURE", part, null, null));
             }
             if (part.questionCount() != null && part.questionCount() != count) {
@@ -788,8 +749,7 @@ public final class ExamCheckRules {
         BigDecimal totalPoints = totalPointsFraction.toDecimal();
         BigDecimal target = pointsTarget(exam);
         if (target != null && !isReview() && missingPoints.isEmpty() && differs(totalPoints, target)) {
-            ObjectNode issue = scaleIncludesExcludedPart(target, totalPoints);
-            if (issue == null) issue = issue("POINTS_TOTAL_MISMATCH", "POINTS", null, null, null);
+            ObjectNode issue = issue("POINTS_TOTAL_MISMATCH", "POINTS", null, null, null);
             issue.put("required", target); issue.put("available", totalPoints); found.add(issue);
         }
     }
@@ -845,7 +805,6 @@ public final class ExamCheckRules {
         // A standard exam must name an answer type per block. A review exam's "Bất kỳ" (questionType null, no answer
         // quotas) means any type, which SolverInputBuilder already generates, so the rule does not apply to it.
         if (!isReview() && section.answerQuotas() == null) for (QuestionBlock block : section.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) continue;
             if (block.questionType() == null && !isSet(block)) {
                 ObjectNode issue = sectionIssue("GROUP_ANSWER_TYPE_MISSING", "STRUCTURE", context, varies ? count : null);
                 blockContext(issue, block); found.add(issues.key(issue));
@@ -860,7 +819,6 @@ public final class ExamCheckRules {
         }
         matrix(found, context, null, section.matrix(), count, "SUBJECT_MATRIX_TOTAL_MISMATCH", countVaries, varies ? count : null);
         for (QuestionBlock block : section.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) continue;
             Integer groupCount = resolved.of(block.id());
             if (isSet(block) && block.questionCount() != null
                     && !(block.setCount() == null && block.setSize() == null)

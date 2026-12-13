@@ -361,6 +361,41 @@
         "required" : [ "code", "fieldErrors", "message", "traceId" ],
         "type" : "object"
       },
+      "AppealView" : {
+        "properties" : {
+          "state" : {
+            "type" : "string"
+          },
+          "submittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "state", "submittedAt" ],
+        "type" : "object"
+      },
+      "AttemptAppealStatus" : {
+        "properties" : {
+          "canSubmit" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "$ref" : "#/components/schemas/AttemptLastAppeal"
+          },
+          "openCase" : {
+            "$ref" : "#/components/schemas/AttemptOpenAppeal"
+          },
+          "remaining" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowEndsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AttemptAttachmentView" : {
         "properties" : {
           "assetId" : {
@@ -846,6 +881,31 @@
         },
         "type" : "object"
       },
+      "AttemptLastAppeal" : {
+        "properties" : {
+          "after" : {
+            "type" : "number"
+          },
+          "before" : {
+            "type" : "number"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptOpenAppeal" : {
+        "properties" : {
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AttemptPartStateView" : {
         "properties" : {
           "choice" : {
@@ -928,6 +988,82 @@
         },
         "type" : "object"
       },
+      "AttemptPreliminaryCriterion" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "max" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "points" : {
+            "type" : "number"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptPreliminaryItem" : {
+        "properties" : {
+          "criteria" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptPreliminaryCriterion"
+            },
+            "type" : "array"
+          },
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "max" : {
+            "type" : "number"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "points" : {
+            "type" : "number"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptPreliminaryResult" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptPreliminaryItem"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/AttemptPreliminaryTotal"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptPreliminaryTotal" : {
+        "properties" : {
+          "displayScore" : {
+            "type" : "number"
+          },
+          "rawScore" : {
+            "type" : "number"
+          },
+          "scaleMax" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "AttemptPrepareResponse" : {
         "description" : "Thông tin chuẩn bị trước khi bắt đầu lượt thi (LT §5.1)",
         "properties" : {
@@ -998,13 +1134,6 @@
             "enum" : [ "SEQUENTIAL", "FREE" ],
             "type" : "string"
           },
-          "omittedGroups" : {
-            "description" : "Nhóm bài tự luận bị lược khỏi lượt thi tự động",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedGroupView"
-            },
-            "type" : "array"
-          },
           "openAttempt" : {
             "$ref" : "#/components/schemas/OpenAttemptView",
             "description" : "Lượt đang mở (STARTING hoặc IN_PROGRESS) nếu có"
@@ -1046,7 +1175,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "omittedGroups", "parts", "scope", "servingStatus", "timing" ],
+        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "parts", "scope", "servingStatus", "timing" ],
         "type" : "object"
       },
       "AttemptQuestionBody" : {
@@ -1109,6 +1238,10 @@
       "AttemptResultResponse" : {
         "description" : "Kết quả lượt thi của học viên (LT §10.1, F14–F16, F20; không chứa đáp án hay hướng dẫn chấm)",
         "properties" : {
+          "appeal" : {
+            "$ref" : "#/components/schemas/AttemptAppealStatus",
+            "description" : "Trạng thái và điều kiện gửi phúc khảo của lượt thi (R-14)"
+          },
           "attemptId" : {
             "format" : "uuid",
             "type" : "string"
@@ -1132,6 +1265,10 @@
           "endReason" : {
             "enum" : [ "SUBMITTED", "TIME_UP", "CHOICE_TIMEOUT", "FAULT_CLOSED" ],
             "type" : "string"
+          },
+          "essayAiPending" : {
+            "description" : "Còn câu tự luận đang có tác vụ AI chấm nháp chạy nền (R-8)",
+            "type" : "boolean"
           },
           "evaluation" : {
             "$ref" : "#/components/schemas/AttemptEvaluation",
@@ -1194,6 +1331,10 @@
           },
           "practiceScoring" : {
             "type" : "string"
+          },
+          "preliminary" : {
+            "$ref" : "#/components/schemas/AttemptPreliminaryResult",
+            "description" : "Điểm sơ bộ của AI cho các câu tự luận còn chờ chấm (R-3)"
           },
           "rawMaxScore" : {
             "type" : "number"
@@ -1476,6 +1617,9 @@
           "id" : {
             "type" : "string"
           },
+          "max" : {
+            "type" : "number"
+          },
           "points" : {
             "type" : "number"
           }
@@ -1601,6 +1745,9 @@
           },
           "pointsMax" : {
             "type" : "number"
+          },
+          "preliminary" : {
+            "$ref" : "#/components/schemas/AttemptPreliminaryItem"
           },
           "questionType" : {
             "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "CLOZE", "QUESTION_SET", "TRUE_FALSE", "MATCHING", "ESSAY" ],
@@ -3569,30 +3716,6 @@
         },
         "type" : "object"
       },
-      "OmittedEssayGroup" : {
-        "description" : "Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1)",
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
-          }
-        },
-        "required" : [ "name" ],
-        "type" : "object"
-      },
-      "OmittedGroupView" : {
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
-          }
-        },
-        "type" : "object"
-      },
       "OpenAttemptView" : {
         "properties" : {
           "attemptId" : {
@@ -4158,6 +4281,44 @@
             "description" : "Danh sách phần tử của trang hiện tại",
             "items" : {
               "$ref" : "#/components/schemas/ProductCard"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "Chỉ số trang (bắt đầu từ 0)",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "description" : "Kích thước trang",
+            "example" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalItems" : {
+            "description" : "Tổng số phần tử",
+            "example" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "description" : "Tổng số trang",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ],
+        "type" : "object"
+      },
+      "PageResponseStudentNotificationView" : {
+        "description" : "Kết quả phân trang",
+        "properties" : {
+          "items" : {
+            "description" : "Danh sách phần tử của trang hiện tại",
+            "items" : {
+              "$ref" : "#/components/schemas/StudentNotificationView"
             },
             "type" : "array"
           },
@@ -5769,13 +5930,6 @@
             "description" : "Mục tiêu",
             "type" : "string"
           },
-          "omittedEssayGroups" : {
-            "description" : "Nhóm tự luận tạm bỏ qua; rỗng nếu không có",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedEssayGroup"
-            },
-            "type" : "array"
-          },
           "parts" : {
             "description" : "Các phần theo thứ tự làm bài",
             "items" : {
@@ -5812,7 +5966,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "omittedEssayGroups", "parts", "price", "scoring", "versionNo" ],
+        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "parts", "price", "scoring", "versionNo" ],
         "type" : "object"
       },
       "ProductGoneResponse" : {
@@ -6502,6 +6656,36 @@
         },
         "type" : "object"
       },
+      "StudentNotificationView" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ESSAY_GRADED", "ESSAY_REGRADED", "APPEAL_APPROVED", "APPEAL_REJECTED" ],
+            "type" : "string"
+          },
+          "payload" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          },
+          "readAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptId", "createdAt", "id", "kind" ],
+        "type" : "object"
+      },
       "SubjectAnswerTypes" : {
         "description" : "Các dạng câu và số câu từng dạng của một môn trong một lựa chọn (AD-78): mỗi môn tính riêng, không cộng các môn lại với nhau",
         "properties" : {
@@ -6570,6 +6754,24 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "SubmitAppealRequest" : {
+        "properties" : {
+          "itemIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "reason" : {
+            "maxLength" : 1000,
+            "minLength" : 20,
+            "type" : "string"
+          }
+        },
+        "required" : [ "itemIds", "reason" ],
         "type" : "object"
       },
       "SubmitAttemptRequest" : {
@@ -6706,7 +6908,7 @@
             "type" : "string"
           },
           "shortTitle" : {
-            "description" : "Excerpt of the visible opening message, omitted when unavailable.",
+            "description" : "Excerpt of the visible opening message, absent when unavailable.",
             "maxLength" : 80,
             "type" : "string"
           },
@@ -6754,6 +6956,16 @@
           },
           "type" : "object"
         } ]
+      },
+      "UnreadNotificationCountResponse" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "count" ],
+        "type" : "object"
       },
       "VisibleFile" : {
         "properties" : {
@@ -6905,16 +7117,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7055,16 +7257,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7196,16 +7388,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -7345,16 +7527,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -7496,16 +7668,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7645,16 +7807,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7786,16 +7938,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -7937,16 +8079,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8086,16 +8218,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8234,16 +8356,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -8385,16 +8497,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8523,16 +8625,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -8666,16 +8758,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8804,16 +8886,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -8945,16 +9017,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9147,16 +9209,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9313,16 +9365,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9461,16 +9503,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9608,16 +9640,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9764,16 +9786,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9940,16 +9952,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9963,6 +9965,162 @@
         },
         "summary" : "Lưu nháp câu trả lời theo seq, cờ đánh dấu xem lại và vị trí đang xem",
         "tags" : [ "Attempts" ]
+      }
+    },
+    "/api/v1/me/attempts/{attemptId}/appeals" : {
+      "post" : {
+        "operationId" : "submitAttemptAppeal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "attemptId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Khóa chống gửi lặp bắt buộc khi gửi phúc khảo",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubmitAppealRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppealView"
+                }
+              }
+            },
+            "description" : "Đã tiếp nhận yêu cầu phúc khảo"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lượt thi của học viên"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "REGRADE_ALREADY_OPEN, APPEAL_LIMIT_REACHED hoặc REGRADE_NOT_ALLOWED"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "APPEAL_WINDOW_CLOSED hoặc APPEAL_ITEM_INVALID"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Gửi yêu cầu phúc khảo cho một lượt thi đã chốt điểm",
+        "tags" : [ "My Attempts Results" ]
       }
     },
     "/api/v1/me/attempts/{attemptId}/assets/{assetId}" : {
@@ -10160,16 +10318,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -10334,16 +10482,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -10505,16 +10643,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -10688,16 +10816,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -10860,16 +10978,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11015,16 +11123,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -11207,16 +11305,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11379,16 +11467,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -11571,16 +11649,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11718,16 +11786,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -11873,16 +11931,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12031,16 +12079,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -12187,16 +12225,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12361,16 +12389,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -12492,16 +12510,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12645,16 +12653,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -12786,16 +12784,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12929,16 +12917,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13071,16 +13049,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13212,16 +13180,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -13360,16 +13318,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -13510,16 +13458,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13649,16 +13587,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13672,6 +13600,536 @@
         },
         "summary" : "Thẻ bài thi của tài khoản đang đăng nhập (TM 12)",
         "tags" : [ "My exams" ]
+      }
+    },
+    "/api/v1/me/notifications" : {
+      "get" : {
+        "operationId" : "listMyNotifications",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseStudentNotificationView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Danh sách thông báo của học viên",
+        "tags" : [ "My Notifications" ]
+      }
+    },
+    "/api/v1/me/notifications/read-all" : {
+      "post" : {
+        "operationId" : "markAllMyNotificationsRead",
+        "responses" : {
+          "204" : {
+            "description" : "Đã đánh dấu tất cả đã đọc"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đánh dấu tất cả thông báo là đã đọc",
+        "tags" : [ "My Notifications" ]
+      }
+    },
+    "/api/v1/me/notifications/unread-count" : {
+      "get" : {
+        "operationId" : "getMyUnreadNotificationCount",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadNotificationCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Số thông báo chưa đọc của học viên",
+        "tags" : [ "My Notifications" ]
+      }
+    },
+    "/api/v1/me/notifications/{id}/read" : {
+      "post" : {
+        "operationId" : "markMyNotificationRead",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Đã đánh dấu đã đọc"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy thông báo thuộc học viên"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đánh dấu một thông báo là đã đọc",
+        "tags" : [ "My Notifications" ]
       }
     },
     "/api/v1/me/orders" : {
@@ -13830,16 +14288,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13986,16 +14434,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14151,16 +14589,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -14312,16 +14740,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14475,16 +14893,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -14635,16 +15043,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -14773,16 +15171,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14920,16 +15308,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15082,16 +15460,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "application/json" : {
@@ -15149,9 +15517,6 @@
           },
           "500" : {
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "description" : "Not Implemented"
           },
           "502" : {
             "description" : "Bad Gateway"
@@ -15273,16 +15638,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15429,16 +15784,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -15574,16 +15919,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15724,16 +16059,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15888,16 +16213,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16033,16 +16348,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -16180,16 +16485,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -16344,16 +16639,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16499,16 +16784,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16653,16 +16928,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16798,16 +17063,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -16949,16 +17204,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17134,16 +17379,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17283,16 +17518,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17421,16 +17646,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17629,16 +17844,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17786,16 +17991,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17867,5 +18062,8 @@
   }, {
     "description" : "Bài thi của tài khoản đang đăng nhập",
     "name" : "My exams"
+  }, {
+    "description" : "Thông báo trong ứng dụng cho học viên",
+    "name" : "My Notifications"
   } ]
 }

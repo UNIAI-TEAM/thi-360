@@ -1,0 +1,138 @@
+{
+  "checkFingerprint" : "503c490f8aec60d350826a3bc1bee3b5249e3531b61eca78d9c3add7258d5c26",
+  "examQuotas" : [ ],
+  "overview" : {
+    "maxScore" : "n:3",
+    "parts" : [ {
+      "maxPoints" : "n:3.3",
+      "name" : "Phần I · Đọc hiểu",
+      "questionCount" : "n:11",
+      "questionCountOnPaper" : "n:11",
+      "questionCountRequired" : "n:11",
+      "sections" : [ {
+        "questionCount" : "n:11",
+        "subjectCode" : "VAN"
+      } ]
+    }, {
+      "maxPoints" : null,
+      "name" : "Phần II · Viết",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
+      "sections" : [ {
+        "questionCount" : "n:2",
+        "subjectCode" : "VAN"
+      } ]
+    } ],
+    "questionCount" : "n:13",
+    "referenceMax" : null
+  },
+  "parts" : {
+    "examQuotas" : [ ],
+    "parts" : [ {
+      "id" : "ba5e0000-0000-7000-9000-000000000001",
+      "maxPoints" : "n:3.3",
+      "name" : "Phần I · Đọc hiểu",
+      "options" : [ ],
+      "order" : "n:1",
+      "participation" : {
+        "choose" : null,
+        "mode" : "ALL"
+      },
+      "questionCount" : "n:11",
+      "questionCountOnPaper" : "n:11",
+      "questionCountRequired" : "n:11",
+      "sections" : [ {
+        "blocks" : [ {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childAnswerType" : "SINGLE_CHOICE",
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000003",
+          "name" : "Hai văn bản",
+          "questionCount" : "n:10",
+          "questionType" : "QUESTION_SET",
+          "requiredPointsPerQuestion" : "n:0.3",
+          "setCount" : "n:2",
+          "setSize" : "n:5",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "SPT_VAN_READING",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000004",
+          "name" : "Added row",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:0.3",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "topicQuotas" : [ ]
+        } ],
+        "id" : "ba5e0000-0000-7000-9000-000000000002",
+        "questionCount" : "n:11",
+        "subjectCode" : "VAN",
+        "topicQuotas" : [ ]
+      } ],
+      "subjectPool" : [ ]
+    }, {
+      "id" : "ba5e0000-0000-7000-9000-000000000005",
+      "name" : "Phần II · Viết",
+      "options" : [ ],
+      "order" : "n:2",
+      "participation" : {
+        "choose" : null,
+        "mode" : "ALL"
+      },
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
+      "sections" : [ {
+        "blocks" : [ {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000007",
+          "name" : "Nghị luận xã hội",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "SPT_VAN_ESSAY",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000008",
+          "name" : "Nghị luận văn học",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "SPT_VAN_ESSAY_LIT",
+          "topicQuotas" : [ ]
+        } ],
+        "id" : "ba5e0000-0000-7000-9000-000000000006",
+        "questionCount" : "n:2",
+        "subjectCode" : "VAN",
+        "topicQuotas" : [ ]
+      } ],
+      "subjectPool" : [ ]
+    } ]
+  },
+  "structureHash" : "bc3298ac805a8b1be4127b7dea1feaa11c7abd6903258398428ea5ac35be062f"
+}

@@ -48,7 +48,7 @@ class AiReportSourceAdapter implements AiReportSource {
                       AND created_at < :until
                       AND created_at <= :asOf
                       AND (
-                          (:feature IS NULL AND feature IN ('EXPLANATION', 'STRENGTH_WEAKNESS'))
+                          (:feature IS NULL AND feature IN ('EXPLANATION', 'STRENGTH_WEAKNESS', 'ESSAY_DRAFT'))
                           OR feature = :feature
                       )
                 ),

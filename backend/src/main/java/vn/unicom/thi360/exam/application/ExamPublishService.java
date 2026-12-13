@@ -155,7 +155,6 @@ public class ExamPublishService {
                 : profiles.findById(exam.kindId()).map(ExamKindProfile::getStructureRules).orElse(null);
         String quotas = snapshot.resolvedQuotas(document, selected, rules).toString();
         var extra = snapshot.selectedCombinations(allCombinations, selected);
-        extra.set("omittedGroups", snapshot.omittedGroups(document));
         // The default mode is not stored, so a STANDARD exam's snapshot is unchanged and a snapshot without the key is STANDARD.
         if (!"STANDARD".equals(exam.buildMode())) extra.put("buildMode", exam.buildMode());
         // kindCode is the navigation discriminator of the port; frozen so it never depends on the catalog afterwards.

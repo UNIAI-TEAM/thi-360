@@ -28,7 +28,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjectionService;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.BlockSummary;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
-import vn.unicom.thi360.exam.spi.PublishedExamPort.OmittedGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PathChoice;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
@@ -315,7 +314,7 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
     void answerTypesAreNeverAddedAcrossExclusiveOptions() throws Exception {
         Part p1 = TestExam.withBlocks(TestExam.part("p1", 1, "Toan hoc", "TOAN", 50, 75, 50), List.of(
                 TestExam.block("s-p1", "SINGLE_CHOICE", 35), TestExam.block("s-p1", "SHORT_ANSWER", 15),
-                TestExam.omittedBlock("s-p1", "ESSAY", 1)));
+                TestExam.block("s-p1", "ESSAY", 1)));
         Part p3 = TestExam.withBlocks(TestExam.choicePart("p3", 3, "Khoa hoc hoac Tieng Anh", 50, 60, List.of(
                 TestExam.option("o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa hoc", 2, List.of(25, 25),
                         List.of(TestExam.section("LY", 25), TestExam.section("HOA", 25))),
@@ -327,7 +326,7 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
                 TestExam.optionBlock("o-sci", "sec-LY", "SHORT_ANSWER", 3),
                 TestExam.optionBlock("o-sci", "sec-HOA", "SINGLE_CHOICE", 25),
                 TestExam.optionBlock("o-eng", "sec-ANH", "SINGLE_CHOICE", 40),
-                new BlockSummary("QUESTION_SET", 10, "SINGLE_CHOICE", "o-eng", "sec-ANH", false),
+                new BlockSummary("QUESTION_SET", 10, "SINGLE_CHOICE", "o-eng", "sec-ANH"),
                 TestExam.optionBlock("o-unserved", "sec-VAN", "ESSAY", 5)));
         ServingPath science = TestExam.optionPath("o-sci", 1, 100, 100, 135, "p3", "Khoa hoc hoac Tieng Anh",
                 new PathChoice("p3", "o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa hoc"));
@@ -340,8 +339,8 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
                 .andReturn());
 
         JsonNode parts = detail.path("parts");
-        assertThat(typeRows(parts.get(0).path("answerTypes"))).as("fixed part, omitted essay left out")
-                .containsExactly("SINGLE_CHOICE:35", "SHORT_ANSWER:15");
+        assertThat(typeRows(parts.get(0).path("answerTypes"))).as("fixed part includes active essay")
+                .containsExactly("SINGLE_CHOICE:35", "SHORT_ANSWER:15", "ESSAY:1");
         assertThat(typeRows(parts.get(1).path("answerTypes"))).as("exclusive options are not fixed content").isEmpty();
         JsonNode options = detail.path("choices").get(0).path("options");
         assertThat(options).as("the option no path serves is absent").hasSize(2);
@@ -359,7 +358,8 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
         assertThat(typeRows(eng.path("subjectAnswerTypes").get(0).path("answerTypes")))
                 .as("English alone makes the 50 questions of the path")
                 .containsExactly("SINGLE_CHOICE:40", "QUESTION_SET:10:SINGLE_CHOICE");
-        assertThat(detail.toString()).as("neither the omitted essay nor the unserved option's essay").doesNotContain("ESSAY");
+        assertThat(detail.path("choices").toString()).as("unserved option's essay is excluded").doesNotContain("ESSAY");
+        assertThat(detail.has("omittedEssayGroups")).isFalse();
     }
 
     /** QDA shape: a pool of subject sections; the combination code names its subjects, each with its own types. */
@@ -544,7 +544,6 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
                 TestExam.block("s-p1", "SINGLE_CHOICE", 32),
                 TestExam.block("s-p1", "SHORT_ANSWER", 15),
                 TestExam.setBlock("s-p1", 3, "SINGLE_CHOICE")));
-        exam.omitted.add(new OmittedGroup("Tu luan", new BigDecimal("2.5")));
         sell(exam);
         String ip = newClientIp();
 
@@ -607,12 +606,11 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
         assertThat(code.path("branch").asText()).isEqualTo("KHTN");
         assertThat(code.path("subjects").get(0).path("code").asText()).isEqualTo("TOAN");
         assertThat(code.path("subjects").get(1).path("code").asText()).isEqualTo("LY");
-        // How it is timed and scored, the omitted essay, the benefits.
+        // How it is timed and scored, and the benefits.
         assertThat(detail.path("scoring").path("timing").asText()).isEqualTo("PER_PART");
         assertThat(detail.path("scoring").path("maxScore").decimalValue()).isEqualByComparingTo("150");
         assertThat(detail.path("scoring").path("practiceScoring").asText()).isEqualTo("LINEAR");
-        assertThat(detail.path("omittedEssayGroups").get(0).path("name").asText()).isEqualTo("Tu luan");
-        assertThat(detail.path("omittedEssayGroups").get(0).path("points").decimalValue()).isEqualByComparingTo("2.5");
+        assertThat(detail.has("omittedEssayGroups")).isFalse();
         assertThat(detail.path("benefits").path("aiExplanation").asBoolean()).isTrue();
         assertThat(detail.path("benefits").path("strengthWeakness").asBoolean()).isFalse();
         assertThat(detail.path("benefits").has("practice")).isFalse();
@@ -625,7 +623,6 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
         TestExam exam = exam().withParts(
                 List.of(TestExam.part("p1", 1, "Toan", "TOAN", 50, 75, 50)),
                 List.of(TestExam.path("default", 1, 50, 50, 75, "p1", "Toan")));
-        exam.omitted.add(new OmittedGroup("Tu luan", new BigDecimal("2.5")));
         sell(exam);
         String ip = newClientIp();
 

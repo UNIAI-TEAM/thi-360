@@ -1,4 +1,5 @@
 import { roundScoreForDisplay, SCORE_DISPLAY_DECIMALS, SCORE_DISPLAY_FORMAT } from "@/features/exams/display-number";
+import type { GradingRubricCriterionView } from "./types";
 
 export const SCORE_DECIMALS = SCORE_DISPLAY_DECIMALS;
 export const COMMENT_MAX = 2000;
@@ -6,14 +7,14 @@ export const SCORE_NUMBER_FORMAT = SCORE_DISPLAY_FORMAT;
 
 const SCORE_PATTERN = new RegExp(`^\\d+([.,]\\d{1,${SCORE_DECIMALS}})?$`);
 
-/** Parse decimal score supporting comma or dot ("1,5" or "1.5"); invalid or negative -> NaN. */
+export type ScoreUnit = 0.01 | 0.0001;
+
 export function parseScore(value: string): number {
   const trimmed = value.trim();
   if (!SCORE_PATTERN.test(trimmed)) return Number.NaN;
   return Number(trimmed.replace(",", "."));
 }
 
-/** Round to 4 decimal places so decimal additions like 0.1 + 0.2 stay exact. */
 export function roundScore(value: number): number {
   return roundScoreForDisplay(value);
 }
@@ -22,24 +23,49 @@ export function sumScores(values: ReadonlyArray<number | null | undefined>): num
   return roundScore(values.reduce<number>((total, value) => total + (value ?? 0), 0));
 }
 
-export type ScoreIssue = "invalid" | "tooHigh" | "required";
+/** R-6: step unit is 0.01 when pointsMax is a multiple of 0.01, otherwise 0.0001. */
+export function scoreUnitOf(pointsMax: number): ScoreUnit {
+  if (!Number.isFinite(pointsMax) || pointsMax <= 0) return 0.01;
+  const scaled = Math.round(pointsMax * 10_000);
+  return scaled % 100 === 0 ? 0.01 : 0.0001;
+}
 
-/** Validate a score input against `[0, max]`. Empty is allowed unless `required` is true. */
-export function checkScoreInput(value: string, max: number, required: boolean): ScoreIssue | null {
+export function isMultipleOfUnit(value: number, unit: ScoreUnit): boolean {
+  if (!Number.isFinite(value)) return false;
+  const scaled = Math.round(value * 10_000);
+  if (Math.abs(value * 10_000 - scaled) > 1e-6) return false;
+  return scaled % (unit === 0.01 ? 100 : 1) === 0;
+}
+
+/** Scaled criterion max from the attempt (R-6); falls back to legacy `points` when `max` is absent. */
+export function criterionMaxOf(
+  criterion: Pick<GradingRubricCriterionView, "max" | "points">,
+  fallbackPointsMax: number,
+): number {
+  return criterion.max ?? criterion.points ?? fallbackPointsMax;
+}
+
+export type ScoreIssue = "invalid" | "tooHigh" | "required" | "invalidStep";
+
+export function checkScoreInput(
+  value: string,
+  max: number,
+  required: boolean,
+  unit?: ScoreUnit,
+): ScoreIssue | null {
   if (value.trim() === "") return required ? "required" : null;
   const score = parseScore(value);
   if (!Number.isFinite(score)) return "invalid";
   if (score > max) return "tooHigh";
+  if (unit !== undefined && !isMultipleOfUnit(score, unit)) return "invalidStep";
   return null;
 }
 
-/** Format numeric score using the active locale's decimal separator. */
 export function formatScoreInput(score: number | null | undefined, decimalSeparator: string): string {
   if (score === null || score === undefined || !Number.isFinite(score)) return "";
-  return String(score).replace(".", decimalSeparator);
+  return String(roundScore(score)).replace(".", decimalSeparator);
 }
 
-/** Validate `YYYY-MM-DD` calendar date string. */
 export function isValidCalendarDate(dateStr: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
   if (!match) return false;

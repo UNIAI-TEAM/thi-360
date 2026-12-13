@@ -99,11 +99,11 @@ test("THPTQG Lý: Ma trận độ khó 8/6/4 lưu được và Kiểm tra không
 });
 
 for (const kind of ["HSCA", "VSAT"] as const) {
-  test(`omittedReenableViaApi: ${kind} Văn cho bật lại dòng Viết không bị khóa (uniworkos 1769)`, async ({ context }) => {
+  test(`essayGroupIncludedViaApi: ${kind} Văn có dòng Viết nằm trong đề và bỏ qua khóa cũ khi lưu (R-15)`, async ({ context }) => {
     await loginAdmin(context, "vi");
     const admin = await adminApi();
     const id = await createExam(admin, {
-      code: `${kind}-OMIT-${RUN_ID}`.toUpperCase(),
+      code: `${kind}-ESSAY-${RUN_ID}`.toUpperCase(),
       name: `${kind} Văn ${RUN_ID}`,
       kind,
       scope: "SUBJECT",
@@ -111,19 +111,19 @@ for (const kind of ["HSCA", "VSAT"] as const) {
       durationMinutes: kind === "HSCA" ? 90 : 60,
     });
     const before = await getStructure(admin, id);
-    const writing = allSections(before).flatMap((section) => section.blocks ?? []).find((block) => block.questionType === "ESSAY" && block.omitted === true);
+    const writing = allSections(before).flatMap((section) => section.blocks ?? []).find((block) => block.questionType === "ESSAY");
     expect(writing?.id).toBeTruthy();
-    writing!.omitted = false;
     const put = await admin.api.put(`${ADMIN_URL}/api/v1/admin/exams/${id}/structure`, {
       headers: admin.headers,
       data: { parts: before.parts, examQuotas: before.examQuotas ?? [], expectedRevision: before.revision },
     });
     expect(put.status(), await put.text()).toBe(200);
     const after = await getStructure(admin, id);
-    expect(allSections(after).flatMap((section) => section.blocks ?? []).find((block) => block.id === writing!.id)?.omitted).toBe(false);
+    const savedWriting = allSections(after).flatMap((section) => section.blocks ?? []).find((block) => block.id === writing!.id);
+    expect(savedWriting?.questionType).toBe("ESSAY");
     const check = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${id}/check`, { headers: admin.headers, data: { scope: "EXAM" } });
     expect(check.status(), await check.text()).toBeLessThan(300);
-    expect(collectIssues(await check.json()).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");
+    expect(collectIssues(await check.json()).map((issue) => issue.code)).toContain("MANUAL_GRADING_REQUIRED");
   });
 
   test(`lockedCountViaApi: ${kind} Toán SUBJECT sửa số câu dòng không còn báo khóa (uniworkos 1769)`, async ({ context }) => {
@@ -323,31 +323,17 @@ test("rowPercentWholeSets: 25% của 40 không chia được chùm 4, chặn lư
   await expect(page.locator('[data-form-row-editor] [data-form-field="COUNT"]')).toContainText("10 câu");
 });
 
-test("SP2E Văn: bật lại dòng Viết được lưu mà không có lỗi khóa", async ({ context, page }) => {
+test("SP2E Văn: dòng Viết nằm trong đề, không còn công tắc Tạm bỏ qua (R-15)", async ({ context, page }) => {
   await loginAdmin(context, "vi");
   const admin = await adminApi();
   const id = await createExam(admin, { code: `SP2E-VAN-${RUN_ID}`.toUpperCase(), name: `SP2E Văn ${RUN_ID}`, kind: "SP2E", scope: "SUBJECT", subjectCode: "VAN", durationMinutes: 60 });
   const before = await getStructure(admin, id);
-  const scaleBefore = (await getExam(admin, id)).maxScore;
-  const section = allSections(before).find((item) => item.blocks?.some((block) => block.questionType === "ESSAY" && block.omitted === true))!;
-  const writing = section.blocks!.find((block) => block.questionType === "ESSAY" && block.omitted === true)!;
+  const section = allSections(before).find((item) => item.blocks?.some((block) => block.questionType === "ESSAY"))!;
+  const writing = section.blocks!.find((block) => block.questionType === "ESSAY")!;
   await page.goto(`${ADMIN_URL}/exams/${id}/structure?section=${section.id}`);
   await page.locator(`[data-form-row="${writing.id}"]`).getByRole("button", { name: /^Sửa dòng/ }).click();
-  const toggle = page.getByRole("switch", { name: "Tạm bỏ qua" });
-  await expect(toggle).toBeEnabled();
-  await expect(toggle).toBeChecked();
-  await toggle.click();
-  const [saved] = await Promise.all([
-    page.waitForResponse((item) => item.url().endsWith(`/exams/${id}/structure`) && item.request().method() === "PUT"),
-    page.getByRole("button", { name: "Tiếp tục: Thiết lập điểm", exact: true }).click(),
-  ]);
-  expect(saved.status(), await saved.text()).toBe(200);
-  const after = await getStructure(admin, id);
-  expect(allSections(after).flatMap((item) => item.blocks ?? []).find((block) => block.id === writing.id)?.omitted).toBe(false);
-  // ES-D-10: bật lại dòng Viết không đổi điểm của phần và thang.
-  expect(after.parts.map((part) => part.maxPoints ?? null)).toEqual(before.parts.map((part) => part.maxPoints ?? null));
-  expect((await getExam(admin, id)).maxScore).toBe(scaleBefore);
+  await expect(page.getByRole("switch", { name: "Tạm bỏ qua" })).toHaveCount(0);
   const check = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${id}/check`, { headers: admin.headers, data: { scope: "EXAM" } });
   expect(check.status(), await check.text()).toBeLessThan(300);
-  expect(collectIssues(await check.json()).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");
+  expect(collectIssues(await check.json()).map((issue) => issue.code)).toContain("MANUAL_GRADING_REQUIRED");
 });

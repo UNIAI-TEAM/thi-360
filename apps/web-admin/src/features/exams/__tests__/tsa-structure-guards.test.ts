@@ -43,10 +43,10 @@ describe("sửa dòng giữ trường của TSA", () => {
   });
 });
 
-describe("nghĩa của số ở dòng bỏ qua, chùm khai thiếu và dòng trùng id", () => {
-  it("ma trận của dòng tạm bỏ qua giữ số đã khai", () => {
-    const omitted = block("o", { questionCount: 2, omitted: true });
-    expect(rowMatrixBlock(omitted, blankMatrix(), resolveCounts(section("s", "VAN", [omitted]))).questionCount).toBe(2);
+describe("nghĩa của số ở dòng tự luận, chùm khai thiếu và dòng trùng id", () => {
+  it("ma trận của dòng tự luận giữ số câu đã giải như dòng bình thường", () => {
+    const essay = block("e", { questionType: "ESSAY", questionCount: 2 });
+    expect(rowMatrixBlock(essay, blankMatrix(), resolveCounts(section("s", "VAN", [essay]))).questionCount).toBe(2);
   });
 
   it("chùm khai thiếu cỡ không phải nhóm lấy phần còn lại", () => {

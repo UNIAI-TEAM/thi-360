@@ -618,7 +618,6 @@ class StudentLearningProviderTests {
                     List.of(),
                     List.of(),
                     List.of(),
-                    List.of(),
                     List.of());
             return new ServingExam(examId, "PUBLISHED", version, List.of());
         }

@@ -356,14 +356,15 @@ describe("Thông tin chung: bảng Cấu trúc tổng quan (UNI-2751)", () => {
     expect(backend.app(EXAM_ID).parts[1]!.sections[0]!.blocks[0]!.questionCount).toBe(50);
   }, 30_000);
 
-  it("R1-1: phần mà mọi nhóm đều bỏ qua là dòng chỉ đọc, không lỗi khi tải; sửa Phần I rồi lưu giữ nguyên số câu 0 của Phần II", async () => {
+  it("R1-1 (R-15): phần có nhóm tự luận là dòng chỉnh sửa bình thường, không lỗi khi tải; sửa Phần I rồi lưu giữ nguyên số câu của Phần II", async () => {
     setupExam({ ...sp2eVanExam(), servingVersion: null });
     const user = userEvent.setup();
     open();
     const table = await tableRegion();
     expect(screen.queryByText("Số câu phải là số nguyên dương.")).not.toBeInTheDocument();
-    expect(within(table).queryByRole("textbox", { name: /Part II/ })).not.toBeInTheDocument();
-    expect(within(table).getByText(/Part II Writing/)).toBeInTheDocument();
+    const part2Count = within(table).getByRole("textbox", { name: "Số câu của Part II Writing" });
+    expect(part2Count).toHaveValue("1");
+    expect(part2Count).not.toHaveAttribute("readonly");
     const count = within(table).getByRole("textbox", { name: "Số câu của Part I Reading" });
     await user.clear(count);
     await user.type(count, "28");
@@ -372,8 +373,8 @@ describe("Thông tin chung: bảng Cấu trúc tổng quan (UNI-2751)", () => {
     await waitFor(() => expect(backend.calls("PUT", STRUCTURE_PATH)).toHaveLength(1));
     const body = backend.calls("PUT", STRUCTURE_PATH)[0]!.body as { parts: ExamPart[] };
     expect(body.parts[0]).toMatchObject({ id: "p1", questionCount: 28 });
-    expect(body.parts[1]).toMatchObject({ id: "p2", questionCount: 0 });
-    expect(body.parts[1]!.sections[0]).toMatchObject({ questionCount: 0 });
+    expect(body.parts[1]).toMatchObject({ id: "p2", questionCount: 1 });
+    expect(body.parts[1]!.sections[0]).toMatchObject({ questionCount: 1 });
   }, 30_000);
 
   it("R1-2: V-ACT có hai mục cùng môn SCIENTIFIC_THINKING: ô số câu mang hai tên khác nhau như ở bước 1", async () => {

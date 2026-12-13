@@ -73,7 +73,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
               "sections":[{"id":"s2","subjectCode":"VAN","questionCount":20,
                 "blocks":[{"id":"b2","questionType":"SHORT_ANSWER","questionCount":12},
                           {"id":"b3","questionType":"QUESTION_SET","questionCount":2,"childAnswerType":"SINGLE_CHOICE"},
-                          {"id":"b4","questionType":"ESSAY","questionCount":6,"omitted":true}]}],
+                          {"id":"b4","questionType":"ESSAY","questionCount":6}]}],
               "paths":[{"pathId":"default","questionCount":20,"maxPoints":400,"durationMinutes":30}]}]}
             """;
 
@@ -99,7 +99,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
                 "blocks":[{"id":"b1","questionType":"SINGLE_CHOICE"},
                           {"id":"b2","questionType":"QUESTION_SET","setCount":2,"setSize":4,"childAnswerType":"SINGLE_CHOICE"},
                           {"id":"b3","questionType":"SHORT_ANSWER","questionCount":2},
-                          {"id":"b4","questionType":"ESSAY","questionCount":1,"omitted":true},
+                          {"id":"b4","questionType":"ESSAY","questionCount":1},
                           {"id":"b5","questionType":"ESSAY","questionCount":1}]},
                 {"id":"s1x","subjectCode":"TOAN",
                  "blocks":[{"id":"b6","questionType":"SHORT_ANSWER"},{"id":"b7","questionType":"SINGLE_CHOICE","questionCount":5}]}],
@@ -146,7 +146,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
             """;
 
     private static org.assertj.core.groups.Tuple summary(PublishedExamPort.BlockSummary b) {
-        return tuple(b.questionType(), b.questionCount(), b.childAnswerType(), b.optionId(), b.sectionId(), b.omitted());
+        return tuple(b.questionType(), b.questionCount(), b.childAnswerType(), b.optionId(), b.sectionId());
     }
 
     /** AD-77: the frozen blocks come out as answer types and counts, never the block internals. */
@@ -158,18 +158,18 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         version(exam, 1, "SERVING", "PUBLISHED", config(kindId, "Bai on", 100000), BLOCK_PARTS, "default");
         var parts = port.loadVersion(exam, 1).orElseThrow().parts();
         assertThat(parts.getFirst().blocks()).extracting(PublishedExamPortIT::summary)
-                .containsExactly(tuple("SINGLE_CHOICE", 30, null, null, "s1", false));
+                .containsExactly(tuple("SINGLE_CHOICE", 30, null, null, "s1"));
         assertThat(parts.get(1).blocks()).extracting(PublishedExamPortIT::summary).containsExactly(
-                tuple("SHORT_ANSWER", 12, null, null, "s2", false),
-                tuple("QUESTION_SET", 2, "SINGLE_CHOICE", null, "s2", false),
-                tuple("ESSAY", 6, null, null, "s2", true));
+                tuple("SHORT_ANSWER", 12, null, null, "s2"),
+                tuple("QUESTION_SET", 2, "SINGLE_CHOICE", null, "s2"),
+                tuple("ESSAY", 6, null, null, "s2"));
         ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(mapper.valueToTree(port.loadVersion(exam, 1).orElseThrow()));
     }
 
     /**
      * R1-3: the count comes from the frozen allocation. A fixed set without {@code questionCount} is
-     * {@code setCount * setSize}; the one remainder block takes the section target minus the fixed blocks, an omitted
-     * block is flagged and never counts as fixed; a block whose count cannot be derived is not invented.
+     * {@code setCount * setSize}; the one remainder block takes the section target minus the fixed blocks;
+     * a block whose count cannot be derived is not invented.
      */
     @Test
     void blockCountsAreDerivedFromTheFrozenAllocation() throws Exception {
@@ -179,14 +179,14 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         version(exam, 1, "SERVING", "PUBLISHED", config(kindId, "Bai on", 100000), DERIVED_PARTS, "default");
         var blocks = port.loadVersion(exam, 1).orElseThrow().parts().getFirst().blocks();
         assertThat(blocks).extracting(PublishedExamPortIT::summary).containsExactly(
-                // remainder: 20 - (2 * 4 set + 2 short + 1 visible essay) = 9; the omitted essay is not fixed
-                tuple("SINGLE_CHOICE", 9, null, null, "s1", false),
-                tuple("QUESTION_SET", 8, "SINGLE_CHOICE", null, "s1", false),
-                tuple("SHORT_ANSWER", 2, null, null, "s1", false),
-                tuple("ESSAY", 1, null, null, "s1", true),
-                tuple("ESSAY", 1, null, null, "s1", false),
+                // remainder: 20 - (2 * 4 set + 2 short + 1 essay + 1 essay) = 8
+                tuple("SINGLE_CHOICE", 8, null, null, "s1"),
+                tuple("QUESTION_SET", 8, "SINGLE_CHOICE", null, "s1"),
+                tuple("SHORT_ANSWER", 2, null, null, "s1"),
+                tuple("ESSAY", 1, null, null, "s1"),
+                tuple("ESSAY", 1, null, null, "s1"),
                 // a section with no target: its remainder block has no count to derive and is left out
-                tuple("SINGLE_CHOICE", 5, null, null, "s1x", false));
+                tuple("SINGLE_CHOICE", 5, null, null, "s1x"));
     }
 
     /** AD-78: an option exam (HSA P3) keeps each option's blocks apart, with the option and section they belong to. */
@@ -198,16 +198,16 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         version(exam, 1, "SERVING", "PUBLISHED", config(kindId, "Bai on", 100000), OPTION_PARTS, "default", "o-sci");
         var parts = port.findServing(exam).orElseThrow().version().parts();
         assertThat(parts.getFirst().blocks()).extracting(PublishedExamPortIT::summary).containsExactly(
-                tuple("SINGLE_CHOICE", 35, null, null, "fx", false),
-                tuple("SHORT_ANSWER", 15, null, null, "fx", false));
+                tuple("SINGLE_CHOICE", 35, null, null, "fx"),
+                tuple("SHORT_ANSWER", 15, null, null, "fx"));
         assertThat(parts.get(1).blocks()).extracting(PublishedExamPortIT::summary).containsExactly(
-                tuple("SINGLE_CHOICE", 13, null, "o-sci", "sci-ly", false),
-                tuple("QUESTION_SET", 3, null, "o-sci", "sci-ly", false),
-                tuple("SHORT_ANSWER", 1, null, "o-sci", "sci-ly", false),
-                tuple("SINGLE_CHOICE", 14, null, "o-sci", "sci-su", false),
-                tuple("QUESTION_SET", 3, null, "o-sci", "sci-su", false),
-                tuple("SINGLE_CHOICE", 40, null, "o-eng", "eng", false),
-                tuple("QUESTION_SET", 10, null, "o-eng", "eng", false));
+                tuple("SINGLE_CHOICE", 13, null, "o-sci", "sci-ly"),
+                tuple("QUESTION_SET", 3, null, "o-sci", "sci-ly"),
+                tuple("SHORT_ANSWER", 1, null, "o-sci", "sci-ly"),
+                tuple("SINGLE_CHOICE", 14, null, "o-sci", "sci-su"),
+                tuple("QUESTION_SET", 3, null, "o-sci", "sci-su"),
+                tuple("SINGLE_CHOICE", 40, null, "o-eng", "eng"),
+                tuple("QUESTION_SET", 10, null, "o-eng", "eng"));
     }
 
     /** AD-78: a pool exam carries the candidate sections' blocks with their section, never as fixed content. */
@@ -221,9 +221,9 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         assertThat(part.sections()).isEmpty();
         assertThat(part.subjectPool()).extracting(PublishedExamPort.Section::id).containsExactly("pool-ly", "pool-anh");
         assertThat(part.blocks()).extracting(PublishedExamPortIT::summary).containsExactly(
-                tuple("SINGLE_CHOICE", 22, null, null, "pool-ly", false),
-                tuple("SHORT_ANSWER", 3, null, null, "pool-ly", false),
-                tuple("SINGLE_CHOICE", 50, null, null, "pool-anh", false));
+                tuple("SINGLE_CHOICE", 22, null, null, "pool-ly"),
+                tuple("SHORT_ANSWER", 3, null, null, "pool-ly"),
+                tuple("SINGLE_CHOICE", 50, null, null, "pool-anh"));
     }
 
     /** AD-77: a part with options summarizes the blocks of every option, not just the serving ones. */
@@ -235,9 +235,9 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         version(exam, 1, "SERVING", "PUBLISHED", config(kindId, "Bai on", 100000), MULTI_PATH_PARTS, "o1");
         var part = port.loadVersion(exam, 1).orElseThrow().parts().getFirst();
         assertThat(part.blocks()).extracting(PublishedExamPortIT::summary).containsExactly(
-                tuple("SINGLE_CHOICE", 30, null, "o1", "s1", false),
-                tuple("ESSAY", 4, null, "o2", "s2", false),
-                tuple("SHORT_ANSWER", 26, null, "o2", "s2", false));
+                tuple("SINGLE_CHOICE", 30, null, "o1", "s1"),
+                tuple("ESSAY", 4, null, "o2", "s2"),
+                tuple("SHORT_ANSWER", 26, null, "o2", "s2"));
     }
 
     /** AD-77: a version published before the snapshot carried blocks gets an empty list, not invented data. */
@@ -285,8 +285,6 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         assertThat(part.participationMode()).isEqualTo("ALL");
         assertThat(part.options().getFirst().countsByPick()).containsExactly(17, 16);
         assertThat(version.combinations().getFirst().subjects()).extracting(PublishedExamPort.CombinationSubject::code).containsExactly("TOAN", "LY");
-        assertThat(version.omittedGroups().getFirst().name()).isEqualTo("Tu luan");
-        assertThat(version.omittedGroups().getFirst().points()).isEqualByComparingTo(new BigDecimal("2.5"));
         assertThat(serving.servingPaths()).extracting(PublishedExamPort.ServingPath::pathId).containsExactly("default", "o1");
         assertThat(serving.servingPaths().get(1).choices().getFirst().code()).isEqualTo("ANH");
         assertThat(port.findServing(UUID.randomUUID())).isEmpty();
@@ -346,7 +344,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
 
     /** R1-7: the only "blocks" node anywhere in a port result is {@code parts[*].blocks}, and each element is a summary. */
     private static final java.util.Set<String> BLOCK_SUMMARY_KEYS =
-            java.util.Set.of("questionType", "questionCount", "childAnswerType", "optionId", "sectionId", "omitted");
+            java.util.Set.of("questionType", "questionCount", "childAnswerType", "optionId", "sectionId");
 
     private static int assertBlocksAreOnlyPartSummaries(JsonNode node, String path) {
         int summaries = 0;
@@ -397,7 +395,7 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
             assertThat(block.path("questionType").asText()).isEqualTo("SINGLE_CHOICE");
             assertThat(block.path("questionCount").asInt()).isEqualTo(30);
             assertThat(block.path("sectionId").asText()).isEqualTo("s1");
-            assertThat(block.path("omitted").asBoolean()).isFalse();
+            assertThat(block.has("omitted")).isFalse();
             assertThat(block.path("optionId").isMissingNode() || block.path("optionId").isNull()).isTrue();
         }
         // A version that went through the real publish is clean too.

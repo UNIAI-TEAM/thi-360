@@ -1,6 +1,5 @@
-import { type OverviewRow, omittedRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
-import { countOf, isAllOmittedStructurePart, splitEvenly, sum } from "./matrix";
-import { configuredCount } from "./row-counts";
+import { type OverviewRow, overviewDiff, sectionCompetency } from "./create-exam-overview";
+import { countOf, splitEvenly, sum } from "./matrix";
 import { syncChoicePartCounts, syncDisplaySegments } from "./structure-rules";
 import type { ExamPart, ExamPartOption, ExamSection } from "./types";
 
@@ -8,14 +7,6 @@ export function overviewRowsFromParts(parts: readonly ExamPart[]): OverviewRow[]
   const text = (value: number | null | undefined) => (value == null ? "" : String(value));
   const rows: OverviewRow[] = [];
   parts.forEach((part, index) => {
-    if (isAllOmittedStructurePart(part)) {
-      const omittedCount = part.sections.reduce(
-        (total, section) => total + section.blocks.reduce((sum, block) => sum + (block.omitted ? (configuredCount(block) ?? 0) : 0), 0),
-        0,
-      );
-      rows.push(omittedRow(index, 0, part.sections[0]?.subjectCode ?? "", { name: part.name, questionCount: omittedCount }, 0));
-      return;
-    }
     const sections = part.mode === "FIXED" ? part.sections : [];
     const group = sections.length > 1;
     const base = {

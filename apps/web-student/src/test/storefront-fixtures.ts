@@ -110,7 +110,6 @@ export const FULL_DETAIL: ProductDetail = {
       ],
     },
   ],
-  omittedEssayGroups: [],
   parts: [
     {
       order: 1,

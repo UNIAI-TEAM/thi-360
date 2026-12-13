@@ -22,8 +22,8 @@ beforeEach(() => {
   backend.install();
 });
 
-describe("Màn cấu trúc sau khi tạo SP2E Ngữ văn từ mẫu mặc định (S3-2)", () => {
-  it("phần Viết chỉ có nhóm bỏ qua: không có lỗi cần xử lý nào", async () => {
+describe("Màn cấu trúc sau khi tạo SP2E Ngữ văn từ mẫu mặc định (nhóm tự luận trong đề)", () => {
+  it("phần Viết có nhóm tự luận nằm trong đề như nhóm bình thường: không có lỗi cần xử lý, không có công tắc Tạm bỏ qua", async () => {
     const exam = sp2eVanExam();
     backend.seedExam(exam);
     window.history.replaceState(null, "", `/exams/${exam.id}/structure`);
@@ -32,5 +32,7 @@ describe("Màn cấu trúc sau khi tạo SP2E Ngữ văn từ mẫu mặc địn
     expect(await screen.findByRole("heading", { name: "Lỗi cần xử lý (0)" })).toBeInTheDocument();
     expect(screen.queryByText(/số câu phải là số nguyên dương/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Văn học: các nhóm có/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Tạm bỏ qua" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/tạm bỏ qua/i)).not.toBeInTheDocument();
   });
 });

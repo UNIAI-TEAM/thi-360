@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import vn.unicom.thi360.attempt.api.*;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
+import vn.unicom.thi360.attempt.regrade.RegradeTestSupport;
 import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -59,7 +60,17 @@ class OfficialScoreAndKnowledgeFactsIT extends AbstractAttemptDsIT {
         assertThat(source.revision(m1.id())).contains(m1);
 
         mutableClock.advance(Duration.ofMinutes(2));
-        command(second,essay.getId(),"reopen",new ReopenEssayRequest("Fixture second decision"));
+        RegradeTestSupport.approveStaffRegrade(
+                mockMvc,
+                objectMapper,
+                jdbc,
+                first,
+                second,
+                second,
+                id,
+                essay.getId(),
+                "Fixture second decision",
+                (uid, perm) -> asUser(uid, "grader", perm));
         assertThat(latest(id,mutableClock.instant())).contains(m1);
         mutableClock.advance(Duration.ofMinutes(1));
         var changed = command(second,essay.getId(),"finalize",new FinalizeEssayRequest(null,null,new BigDecimal("12.00"),"Second"));

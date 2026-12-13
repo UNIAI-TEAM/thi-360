@@ -24,6 +24,7 @@ import {
   BarChart3,
   Clock,
   Eye,
+  FileCheck2,
   Info,
   LoaderCircle,
   PenLine,
@@ -35,9 +36,10 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { loadAttemptReview, type AttemptReviewLoader } from "@/features/attempt-review/api";
 import { buildAnalysisHref } from "@/features/practice-analysis/analysis-query";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
@@ -48,6 +50,9 @@ import {
   loadAttemptResult,
   loadExamKindOptions,
   loadSubjectOptions,
+  submitAttemptAppeal,
+  type AttemptAppealStatus,
+  type AttemptAppealSubmitter,
   type AttemptResultLoader,
   type AttemptResultPart,
   type AttemptResultResponse,
@@ -71,7 +76,9 @@ import {
   resolveResultStatusTone,
 } from "./format";
 import { AnimatedScore } from "./animated-score";
+import { AppealDialog } from "./appeal-dialog";
 import { AttemptEvaluationSection } from "./attempt-evaluation-section";
+import { AiPreliminaryBadge, PreliminaryResultSection } from "./preliminary-section";
 import { SegmentBreakdownSection } from "./segment-breakdown-section";
 import { ThinkingSubsections } from "./thinking-subsections";
 import { useAttemptResultQuery } from "./use-attempt-result-query";
@@ -463,18 +470,84 @@ function SubjectBreakdownSection({
   );
 }
 
+function AppealStatusStrip({
+  appeal,
+  locale,
+}: {
+  appeal: AttemptAppealStatus;
+  locale: string;
+}) {
+  const t = useTranslations("result.appeal");
+  const deadlineText = appeal.canSubmit && appeal.windowEndsAt ? formatDateTime(appeal.windowEndsAt) : null;
+  const openState = appeal.openCase?.state;
+  const last = appeal.last;
+
+  let statusContent: React.ReactNode = null;
+  if (openState === "SUBMITTED") {
+    statusContent = <StatusChip tone="warning">{t("status.submitted")}</StatusChip>;
+  } else if (openState === "APPROVED") {
+    statusContent = <StatusChip tone="warning">{t("status.regrading")}</StatusChip>;
+  } else if (last?.state === "RESOLVED") {
+    const scoreText =
+      last.before != null && last.after != null
+        ? t("status.resolvedWithScores", {
+            before: formatScoreValue(last.before, locale),
+            after: formatScoreValue(last.after, locale),
+          })
+        : t("status.resolved");
+    statusContent = (
+      <p className="text-body font-semibold text-success tabular-nums">{scoreText}</p>
+    );
+  } else if (last?.state === "REJECTED") {
+    statusContent = (
+      <p className="text-body font-medium text-danger">
+        {last.rejectReason ? (
+          <>
+            {t("status.rejectedPrefix")}{" "}
+            <span data-exam-content>{last.rejectReason}</span>
+          </>
+        ) : (
+          t("status.rejectedNoReason")
+        )}
+      </p>
+    );
+  }
+
+  const remainingCount = appeal.remaining;
+  if (!statusContent && !deadlineText && remainingCount == null) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-label={t("sectionLabel")}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-subtle px-4 py-3"
+    >
+      {statusContent}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-secondary tabular-nums">
+        {remainingCount != null && <span>{t("remaining", { count: remainingCount })}</span>}
+        {deadlineText && <span>{t("windowEndsAt", { deadline: deadlineText })}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function AttemptResultView({
   attemptId,
   loadCurrentSession = loadSession,
   loadResult = loadAttemptResult,
   loadExamKinds = loadExamKindOptions,
   loadSubjects = loadSubjectOptions,
+  loadReview = loadAttemptReview,
+  submitAppeal = submitAttemptAppeal,
 }: {
   attemptId: string;
   loadCurrentSession?: SessionLoader;
   loadResult?: AttemptResultLoader;
   loadExamKinds?: CatalogOptionsLoader;
   loadSubjects?: CatalogOptionsLoader;
+  loadReview?: AttemptReviewLoader;
+  submitAppeal?: AttemptAppealSubmitter;
 }) {
   const t = useTranslations("result");
   const common = useTranslations("common");
@@ -698,6 +771,7 @@ export function AttemptResultView({
         {isStudent && result && !isNotFound && !isNotFinished && (
           <LoadedResultContent
             attemptId={normalizedAttemptId}
+            userId={userId}
             result={result}
             examKindMap={examKindMap}
             subjectMap={subjectMap}
@@ -705,6 +779,9 @@ export function AttemptResultView({
             gradingTimedOut={gradingTimedOut}
             isRefetching={resultQuery.isFetching}
             onReloadGrading={reloadGrading}
+            loadReview={loadReview}
+            submitAppeal={submitAppeal}
+            onAppealSubmitted={() => void resultQuery.refetch()}
           />
         )}
       </main>
@@ -714,6 +791,7 @@ export function AttemptResultView({
 
 function LoadedResultContent({
   attemptId,
+  userId,
   result,
   examKindMap,
   subjectMap,
@@ -721,8 +799,12 @@ function LoadedResultContent({
   gradingTimedOut,
   isRefetching,
   onReloadGrading,
+  loadReview,
+  submitAppeal,
+  onAppealSubmitted,
 }: {
   attemptId: string;
+  userId: string | null;
   result: AttemptResultResponse;
   examKindMap: ReadonlyMap<string, CatalogOptionResponse>;
   subjectMap: ReadonlyMap<string, CatalogOptionResponse>;
@@ -730,9 +812,13 @@ function LoadedResultContent({
   gradingTimedOut: boolean;
   isRefetching: boolean;
   onReloadGrading: () => void;
+  loadReview: AttemptReviewLoader;
+  submitAppeal: AttemptAppealSubmitter;
+  onAppealSubmitted: () => void;
 }) {
   const t = useTranslations("result");
   const analysisT = useTranslations("analysis");
+  const [appealOpen, setAppealOpen] = useState(false);
 
   const examKindLabel = result.examKindCode
     ? resolveCatalogLabel(result.examKindCode, examKindMap, locale)
@@ -772,6 +858,10 @@ function LoadedResultContent({
     result.compensated === true || result.faultFlag === "SYSTEM_FAULT" || result.endReason === "FAULT_CLOSED";
 
   const reviewHref = `/attempts/${encodeURIComponent(attemptId)}/review`;
+  const hasPreliminary =
+    result.state === "PENDING_REVIEW" &&
+    !result.regrading &&
+    (result.preliminary?.items?.length ?? 0) > 0;
   const canOpenReview =
     result.reviewAvailable === true &&
     (result.state === "SCORED" || result.state === "PENDING_REVIEW");
@@ -985,6 +1075,31 @@ function LoadedResultContent({
                     </span>
                     <span className="text-h1 font-bold text-warning">{t("total.pendingTitle")}</span>
                   </div>
+                  {result.state === "PENDING_REVIEW" &&
+                    !result.regrading &&
+                    result.preliminary?.total != null &&
+                    (() => {
+                      const prelimTotal = result.preliminary.total;
+                      const score = prelimTotal.displayScore ?? prelimTotal.rawScore;
+                      const max = prelimTotal.scaleMax ?? result.scaleMax ?? result.rawMaxScore ?? null;
+                      if (score == null) return null;
+                      return (
+                        <div className="mt-1 flex flex-col gap-1.5 rounded-xl border border-info/40 bg-info-bg px-4 py-3">
+                          <AiPreliminaryBadge className="self-start" />
+                          <p className="text-h3 font-bold text-text tabular-nums">
+                            {max != null
+                              ? t("preliminary.totalWithMax", {
+                                  score: formatScoreValue(score, locale),
+                                  max: formatScoreValue(max, locale),
+                                })
+                              : t("preliminary.totalOnly", {
+                                  score: formatScoreValue(score, locale),
+                                })}
+                          </p>
+                          <p className="text-caption text-text-secondary">{t("preliminary.disclaimer")}</p>
+                        </div>
+                      );
+                    })()}
                   <p className="text-body text-text-secondary">{t("total.pendingDescription")}</p>
                   <p className="text-caption text-text-muted">{t("total.pendingReturnNote")}</p>
                 </>
@@ -1000,6 +1115,8 @@ function LoadedResultContent({
             )}
           </div>
 
+          {result.appeal && <AppealStatusStrip appeal={result.appeal} locale={locale} />}
+
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
             {canOpenReview && (
               <Button
@@ -1009,8 +1126,21 @@ function LoadedResultContent({
               >
                 <Link href={reviewHref}>
                   <Eye aria-hidden />
-                  {result.state === "PENDING_REVIEW" ? t("actions.reviewAutoGraded") : t("actions.reviewFull")}
+                  {result.state === "PENDING_REVIEW" && !hasPreliminary
+                    ? t("actions.reviewAutoGraded")
+                    : t("actions.reviewFull")}
                 </Link>
+              </Button>
+            )}
+            {result.state === "SCORED" && !result.regrading && result.appeal?.canSubmit === true && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={() => setAppealOpen(true)}
+              >
+                <FileCheck2 aria-hidden />
+                {t("appeal.actionButton")}
               </Button>
             )}
             {analysisLink && (
@@ -1032,10 +1162,27 @@ function LoadedResultContent({
               <ListReturnLink listPath="/history">{t("backToHistory")}</ListReturnLink>
             </Button>
             {result.state === "PENDING_REVIEW" && result.reviewAvailable && (
-              <span className="text-body text-text-muted">{t("actions.pendingReviewNote")}</span>
+              <span className="text-body text-text-muted">
+                {hasPreliminary ? t("actions.pendingPreliminaryNote") : t("actions.pendingReviewNote")}
+              </span>
             )}
           </div>
         </section>
+      )}
+
+      <PreliminaryResultSection result={result} locale={locale} />
+
+      {result.appeal?.canSubmit === true && (
+        <AppealDialog
+          open={appealOpen}
+          onOpenChange={setAppealOpen}
+          attemptId={attemptId}
+          userId={userId}
+          locale={locale}
+          loadReview={loadReview}
+          submitAppeal={submitAppeal}
+          onSubmitted={onAppealSubmitted}
+        />
       )}
 
       {(result.state === "SCORED" || result.state === "PENDING_REVIEW") && result.evaluation && (

@@ -562,19 +562,19 @@
     "totalPoints" : "n:24"
   },
   "units" : [ {
-    "fingerprint" : "71293053e96c7e45721ee45644f1659191e4c8a52b4e6be04d55107b4f3f86bf",
+    "fingerprint" : "3bffc989962a95bc8039fbf7fb4399143cf3328ba1fe49589b2c4d64b883d61a",
     "unit" : "[\"HOA\",[\"s-bca-pool-hoa\"]]"
   }, {
-    "fingerprint" : "7ece47dd499e2ccfeff97ecda212ea01ccbb2f4723a6daa6c3fe4c9a3b667b77",
+    "fingerprint" : "27da4b32785c1ecabbd165ed33540cccd895e48ef01dd96b98daa35531557b91",
     "unit" : "[\"LY\",[\"s-bca-pool-ly\"]]"
   }, {
-    "fingerprint" : "09ca9b6c50c02f455eb25db63a7c0270e961f3df361aafb3a69caa95d9af0fdf",
+    "fingerprint" : "5c4f5210f07b402246bbb67e16363f90cecad7f154196ed15000f9c765d98185",
     "unit" : "[\"SU\",[\"s-bca-su\"]]"
   }, {
-    "fingerprint" : "710078cc5260318910ffea995a794cc1b149045d8c582a069a5798db9d0ef4a5",
+    "fingerprint" : "d4a13122616a27cceeb70cb8f0e81c4b0af393a86a9289cb1e6e07450e060875",
     "unit" : "[\"TOAN\",[\"s-bca-toan\"]]"
   }, {
-    "fingerprint" : "a45a69b348b631ba823fa3f7097c678a334b3a6be154be595be697fccaba0b78",
+    "fingerprint" : "73e856ee9c4a990f92bd47729d21b79ebe1f620238f921ecf82db5c05ec38fcc",
     "unit" : "[\"VAN\",[\"s-bca-van\"]]"
   } ]
 }

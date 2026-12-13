@@ -262,38 +262,6 @@ struct PrepareStructureSection: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("prepare.structure.listeningPolicy")
             }
-
-            if let omittedLabel = model.omittedGroupsLabel, !model.omittedGroups.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(omittedLabel)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(palette.textSecondaryColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("prepare.structure.omittedGroupsLabel")
-
-                    ForEach(Array(model.omittedGroups.enumerated()), id: \.offset) { idx, line in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("•")
-                                .font(.footnote)
-                                .foregroundStyle(palette.textMutedColor)
-                                .accessibilityHidden(true)
-                            Text(line)
-                                .font(.footnote)
-                                .foregroundStyle(palette.textMutedColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityIdentifier("prepare.structure.omittedGroup.\(idx)")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(palette.bgPageColor)
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("prepare.structure.omittedGroups")
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("prepare.structure.section")
@@ -905,8 +873,6 @@ struct PrepareStructurePresentation: Equatable {
     let answerFormats: [String]
     let listeningTitle: String?
     let listeningBody: String?
-    let omittedGroupsLabel: String?
-    let omittedGroups: [String]
 }
 
 extension PrepareStructureSection {
@@ -947,13 +913,6 @@ extension PrepareStructureSection {
             listeningTitle = nil
             listeningBody = nil
         }
-        let omittedLines = response.omittedGroups.map { group -> String in
-            let name = group.name ?? ""
-            guard let points = group.points else { return name }
-            let formatted = PrepareFormatting.formatPoints(points, locale: locale)
-            let unit = PrepareStrings.text("prepare.units.points", locale: locale, replacements: ["value": formatted])
-            return "\(name) · \(unit)"
-        }
         return PrepareStructurePresentation(
             title: PrepareStrings.text("prepare.structure.title", locale: locale),
             timingTitle: PrepareStrings.text("prepare.timing.\(timingSegment).title", locale: locale),
@@ -962,9 +921,7 @@ extension PrepareStructureSection {
             answerFormatsLabel: formats.isEmpty ? nil : PrepareStrings.text("prepare.answerFormatsLabel", locale: locale),
             answerFormats: formats,
             listeningTitle: listeningTitle,
-            listeningBody: listeningBody,
-            omittedGroupsLabel: omittedLines.isEmpty ? nil : PrepareStrings.text("prepare.omittedGroupsLabel", locale: locale),
-            omittedGroups: omittedLines
+            listeningBody: listeningBody
         )
     }
 }

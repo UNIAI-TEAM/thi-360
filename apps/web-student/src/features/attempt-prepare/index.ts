@@ -14,7 +14,6 @@ export {
   type ChoiceOptionWithMetrics,
   type ChoiceSubjectView,
   type ListeningPolicyView,
-  type OmittedGroupView,
   type PreparePartView,
   type StartAttemptRequest,
   type StartAttemptResponse,

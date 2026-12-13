@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "86b364fa3127d078ce317cb49b4f707494337207685bc2656d24216f7b00bdc3",
+  "checkFingerprint" : "7e5d23c93b395c7d5f2f404775a0d7c6e10c6c5ac0bac6e9842ccd4a880eb4b4",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:6",
@@ -59,7 +59,6 @@
           "childConditions" : [ ],
           "id" : "b-thptqg-sc",
           "name" : "Trắc nghiệm chọn một",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -104,7 +103,6 @@
               "statements" : "n:4"
             },
             "name" : "Đúng/Sai Khoa học máy tính",
-            "omitted" : false,
             "questionCount" : "n:2",
             "questionType" : "TRUE_FALSE",
             "requiredPointsPerQuestion" : "n:1",
@@ -143,7 +141,6 @@
               "statements" : "n:4"
             },
             "name" : "Đúng/Sai Tin học ứng dụng",
-            "omitted" : false,
             "questionCount" : "n:2",
             "questionType" : "TRUE_FALSE",
             "requiredPointsPerQuestion" : "n:1",
@@ -184,7 +181,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai chung",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:1",
@@ -224,7 +220,6 @@
           "childConditions" : [ ],
           "id" : "b-thptqg-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.5",
@@ -246,5 +241,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "2504e4796ccc43b86d2533d319acd6d5420d36270eb8ff4ef3311ae0a69979a3"
+  "structureHash" : "b71b691a494371961888dae015c6085b661f08f7d7301eb920243442546c90b2"
 }

@@ -33,8 +33,8 @@ class AttemptScopeMatrixIT extends AbstractAttemptDsIT {
 
     @Test
     void informaticsBranchDenominators() throws Exception {
-        // SPT Informatics: CS & ICT each have 22 questions
-        verifyInformaticsBranches("DS-SPT-INFORMATICS", 22);
+        // SPT Informatics: CS & ICT each have 25 questions (22 objective + 3 active essay)
+        verifyInformaticsBranches("DS-SPT-INFORMATICS", 25);
 
         // THPTQG Informatics: CS & ICT each have 28 questions
         verifyInformaticsBranches("DS-THPTQG-INFORMATICS", 28);
@@ -160,9 +160,7 @@ class AttemptScopeMatrixIT extends AbstractAttemptDsIT {
         Set<String> ids = new LinkedHashSet<>();
         for (JsonNode s : sections) {
             for (JsonNode b : s.path("blocks")) {
-                if (!b.path("omitted").asBoolean(false)) {
-                    ids.add(b.path("id").asText());
-                }
+                ids.add(b.path("id").asText());
             }
         }
         return ids;

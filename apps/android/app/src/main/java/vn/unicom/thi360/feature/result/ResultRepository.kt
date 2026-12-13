@@ -9,8 +9,10 @@ import vn.unicom.thi360.core.catalog.CatalogOptionsCache
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.Thi360SessionStack
 import vn.unicom.thi360.core.network.generated.api.MyAttemptsResultsApi
+import vn.unicom.thi360.core.network.generated.model.AppealView
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
+import vn.unicom.thi360.core.network.generated.model.SubmitAppealRequest
 import vn.unicom.thi360.core.network.safeApiCall
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.session.SessionManager
@@ -19,6 +21,11 @@ import vn.unicom.thi360.core.session.SessionState
 interface ResultGateway {
     suspend fun getResult(attemptId: UUID): ApiResult<AttemptResultResponse>
     suspend fun getReview(attemptId: UUID): ApiResult<AttemptReviewResponse>
+    suspend fun submitAppeal(
+        attemptId: UUID,
+        idempotencyKey: String,
+        request: SubmitAppealRequest,
+    ): ApiResult<AppealView>
 }
 
 class OpenApiResultGateway(
@@ -29,6 +36,13 @@ class OpenApiResultGateway(
 
     override suspend fun getReview(attemptId: UUID): ApiResult<AttemptReviewResponse> =
         safeApiCall { api.getReview(attemptId = attemptId, part = null) }
+
+    override suspend fun submitAppeal(
+        attemptId: UUID,
+        idempotencyKey: String,
+        request: SubmitAppealRequest,
+    ): ApiResult<AppealView> =
+        safeApiCall { api.submitAttemptAppeal(attemptId, idempotencyKey, request) }
 }
 
 class ResultRepository(
@@ -61,6 +75,21 @@ class ResultRepository(
         val uuid = ResultFormat.parseAttemptUuidOrNull(attemptId)
             ?: return ApiResult.HttpFailure(statusCode = 404, error = null)
         return gateway.getReview(uuid)
+    }
+
+    suspend fun submitAppeal(
+        attemptId: String,
+        idempotencyKey: String,
+        itemIds: List<UUID>,
+        reason: String,
+    ): ApiResult<AppealView> {
+        val uuid = ResultFormat.parseAttemptUuidOrNull(attemptId)
+            ?: return ApiResult.HttpFailure(statusCode = 404, error = null)
+        return gateway.submitAppeal(
+            attemptId = uuid,
+            idempotencyKey = idempotencyKey,
+            request = SubmitAppealRequest(itemIds = itemIds, reason = reason),
+        )
     }
 
     fun cachedResultIfFresh(

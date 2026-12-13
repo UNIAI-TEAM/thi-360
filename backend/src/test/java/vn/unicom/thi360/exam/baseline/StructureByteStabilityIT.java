@@ -29,22 +29,11 @@ class StructureByteStabilityIT extends AbstractBaselineIT {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("literature")
-    void aLiteratureExamWithAnOmittedRowIsStoredWithTheSameBytes(BaselineCorpus.Case each) throws Exception {
-        String base = LiteratureEdits.omitLastRow(this, each);
+    void aLiteratureExamWithAddedEssayRowIsStoredWithTheSameBytes(BaselineCorpus.Case each) throws Exception {
+        String base = LiteratureEdits.addEssayRow(this, each);
         ObjectNode actual = stored(base, false);
         actual.set("overview", overview(base));
-        verify(BaselineGroup.STRUCTURE, each.id() + "-omitted", actual);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("literature")
-    void aLiteratureExamWithItsRemainderRowOmittedIsStoredWithTheSameBytes(BaselineCorpus.Case each) throws Exception {
-        LiteratureEdits.Remainder edit = LiteratureEdits.omitRemainderRow(this, each);
-        String base = edit.base();
-        ObjectNode actual = stored(base, false);
-        actual.set("overview", overview(base));
-        actual.set("saved", edit.saved());
-        verify(BaselineGroup.STRUCTURE, each.id() + "-remainder-omitted", actual);
+        verify(BaselineGroup.STRUCTURE, each.id() + "-essay-added", actual);
     }
 
     @ParameterizedTest(name = "{0} {1}")

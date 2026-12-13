@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "1f6dd9fcd47ea5c9ee1cdd578c7f2046e3aa3d61a8a551db25e20815768ec2cf",
+  "checkFingerprint" : "3a3100fb5365d260c0af62279a0c5f8ccc2c16c94f1e7cdc2bfd5f573e30d323",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:50",
@@ -38,7 +38,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Từ khác nhóm nghĩa",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -53,7 +52,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Từ sai",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -68,7 +66,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Cặp từ điền chỗ trống",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -83,7 +80,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Một ngữ liệu một câu",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -99,7 +95,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Đọc hiểu",
-          "omitted" : false,
           "questionCount" : "n:25",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -120,5 +115,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "767d5101f54340320db4889f4f784e5d377638aed515f3ae2d6a44e1b3362e9d"
+  "structureHash" : "e8395c2bfd64e3e1aec98f8b6244fa7b8faa83bbd73856a17b9dcd12cb216e96"
 }

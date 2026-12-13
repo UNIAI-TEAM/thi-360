@@ -394,7 +394,6 @@ class AttemptChoiceErrorsIT extends AbstractAttemptDsIT {
                         realHsaVer.listing(),
                         realHsaVer.parts(),
                         realHsaVer.combinations(),
-                        realHsaVer.omittedGroups(),
                         hsaPathsWithoutAnh,
                         realHsaVer.servingPathIds(),
                         realHsaVer.instructions());
@@ -480,7 +479,6 @@ class AttemptChoiceErrorsIT extends AbstractAttemptDsIT {
                         realQdaVer.listing(),
                         realQdaVer.parts(),
                         realQdaVer.combinations(),
-                        realQdaVer.omittedGroups(),
                         qdaPathsWithoutQd02,
                         realQdaVer.servingPathIds(),
                         realQdaVer.instructions());

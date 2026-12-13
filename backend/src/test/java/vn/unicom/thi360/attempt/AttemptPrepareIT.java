@@ -172,34 +172,31 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
             assertChoiceOptionMatchesSinglePath(qdaOpt, qdaServing, qdaOpt.path("code").asText());
         }
 
-        // 3. SPT Informatics with single granted branch -> afterStartChoices filtered to CS, and omittedGroups
+        // 3. SPT Informatics with single granted branch -> afterStartChoices filtered to CS, essay group active in Part II
         GrantOrderResult.Line sptCsLine = grant(userId, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
         MvcResult sptRes = performPrepare(userId, sptCsLine.entitlementId());
         assertThat(sptRes.getResponse().getStatus()).isEqualTo(200);
         JsonNode spt = json(sptRes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(spt);
         assertThat(spt.has("preChoice")).isFalse();
+        assertThat(spt.has("omittedGroups")).isFalse();
         assertThat(spt.path("afterStartChoices")).hasSize(1);
         assertThat(spt.path("afterStartChoices").get(0).path("options")).hasSize(1);
         JsonNode csOpt = spt.path("afterStartChoices").get(0).path("options").get(0);
         assertThat(csOpt.path("code").asText()).isEqualTo("CS");
         ServingExam sptServing = publishedExamPort.findServing(sptCsLine.examId()).orElseThrow();
         assertChoiceOptionMatchesSinglePath(csOpt, sptServing, "CS");
-        assertThat(spt.path("omittedGroups")).isNotEmpty();
-        assertThat(spt.path("parts").get(1).path("questionCount").asInt()).isEqualTo(2);
+        assertThat(spt.path("parts").get(1).path("questionCount").asInt()).isEqualTo(3);
 
-        // 4. VSAT Van with omitted essay group (Viết, 30 pts) -> non-empty omittedGroups and 0-count omitted part
+        // 4. VSAT Van with active essay group (Viết, 30 pts) -> no omittedGroups and 1-question writing part
         GrantOrderResult.Line vsatVanLine = grant(userId, "DS-VSAT-VAN", 2, List.of());
         MvcResult vsatRes = performPrepare(userId, vsatVanLine.entitlementId());
         assertThat(vsatRes.getResponse().getStatus()).isEqualTo(200);
         JsonNode vsat = json(vsatRes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(vsat);
-        assertThat(vsat.path("omittedGroups")).hasSize(1);
-        assertThat(vsat.path("omittedGroups").get(0).path("name").asText()).isNotBlank();
-        assertThat(new BigDecimal(vsat.path("omittedGroups").get(0).path("points").asText()))
-                .isEqualByComparingTo("30");
+        assertThat(vsat.has("omittedGroups")).isFalse();
         assertThat(vsat.path("parts")).hasSize(4);
-        assertThat(vsat.path("parts").get(3).path("questionCount").asInt()).isZero();
+        assertThat(vsat.path("parts").get(3).path("questionCount").asInt()).isEqualTo(1);
     }
 
     @Test
@@ -302,7 +299,7 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
             body.path("answerFormats").forEach(n -> formats.add(n.asText()));
             assertThat(formats).as("answerFormats for %s", nonAudioExamCode).isNotEmpty();
             if ("DS-VSAT-VAN".equals(nonAudioExamCode)) {
-                assertThat(formats).doesNotContain("ESSAY");
+                assertThat(formats).contains("ESSAY");
             }
         }
     }

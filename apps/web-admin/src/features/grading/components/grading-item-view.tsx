@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   cn,
-  ConfirmDialog,
   DetailHeader,
   EmptyState,
   formatDateTime,
@@ -33,7 +32,7 @@ import {
 } from "../api";
 import {
   findFinalizeIssues,
-  gradingDraftSchema,
+  gradingDraftSaveSchema,
   isItemClaimable,
   isItemClaimedByOther,
   isItemFinalized,
@@ -41,14 +40,16 @@ import {
   toFinalizeRequest,
   toItemFormValues,
   toSaveDraftRequest,
+  useAiDraftPrefill,
   type GradingItemFormValues,
 } from "../grading-form";
+import { canManageGrading, canModifyGrading, isPlatformAdminSession } from "../grading-tabs";
 import {
   useClaimGradingItem,
   useFinalizeEssayGrade,
   useGradingExamKinds,
   useGradingItemDetail,
-  useReopenEssayGrade,
+  useRunEssayAiDraft,
   useSaveEssayDraft,
 } from "../queries";
 import { formatDisplayScore } from "@/features/exams/display-number";
@@ -59,6 +60,8 @@ import {
 } from "../scoring";
 import { GRADING_STATUS_TONE, shortAttemptCode } from "../status";
 import type { GradingItemDetailResponse, GradingQueueState } from "../types";
+import { GradingAiDraftPanel } from "./grading-ai-panel";
+import { GradingAssignmentCard } from "./grading-assignment-card";
 import {
   ActiveDraftGradingForm,
   ClaimActionCard,
@@ -68,6 +71,7 @@ import {
   ReadOnlyGradingCard,
 } from "./grading-essay-panels";
 import { resolveExamKindLabel } from "./grading-filters";
+import { RegradeRequestDialog } from "./regrade-request-dialog";
 
 function decimalSeparatorOf(locale: string): string {
   return (
@@ -81,11 +85,6 @@ export interface GradingItemViewProps {
   deps?: Partial<GradingApiDeps>;
 }
 
-/**
- * Anonymous single-item essay grading page `/grading/[itemId]` (LT §9.2, BS §6).
- * Supports claiming/takeover, rubric + total scoring, draft saving with optimistic locking (412),
- * finalizing with confirmation and sum validation, and reopening finalized grades with a reason.
- */
 export function GradingItemView({ itemId, deps }: GradingItemViewProps) {
   const t = useTranslations("grading.detail");
   const tErrors = useTranslations("grading.errors");
@@ -191,7 +190,6 @@ export function GradingItemView({ itemId, deps }: GradingItemViewProps) {
             justFinalized={justFinalized}
             announce={setAnnouncement}
             onFinalized={() => setJustFinalized(true)}
-            onReopened={() => setJustFinalized(false)}
             onRefetchDetail={() => detailQuery.refetch()}
           />
         </div>
@@ -333,7 +331,6 @@ function ItemGradingRightColumn({
   justFinalized,
   announce,
   onFinalized,
-  onReopened,
   onRefetchDetail,
 }: {
   detail: GradingItemDetailResponse;
@@ -341,24 +338,26 @@ function ItemGradingRightColumn({
   justFinalized: boolean;
   announce: (message: string) => void;
   onFinalized: () => void;
-  onReopened: () => void;
   onRefetchDetail: () => Promise<unknown>;
 }) {
   const t = useTranslations("grading.detail");
   const tErrors = useTranslations("grading.errors");
-  const { can } = usePermissions();
+  const { permissions } = usePermissions();
   const sessionState = useSession();
 
   const itemId = detail.itemId ?? "";
-  const canModify = can("GRADING.MODIFY");
+  const platformAdmin = isPlatformAdminSession(sessionState);
+  const canModify = canModifyGrading(permissions, platformAdmin);
+  const canManage = canManageGrading(permissions, platformAdmin);
   const currentUserId = sessionState.status === "ready" ? sessionState.session.id : null;
 
   const claimMutation = useClaimGradingItem(itemId, api);
-  const reopenMutation = useReopenEssayGrade(itemId, api);
+  const runAiMutation = useRunEssayAiDraft(itemId, api);
 
   const [claimAlert, setClaimAlert] = useState<string | null>(null);
-  const [reopenOpen, setReopenOpen] = useState(false);
-  const [reopenError, setReopenError] = useState<string | null>(null);
+  const [runAiError, setRunAiError] = useState<string | null>(null);
+  const [aiPrefill, setAiPrefill] = useState<{ seq: number; gradeId: string | null } | null>(null);
+  const [regradeDialogOpen, setRegradeDialogOpen] = useState(false);
   const [reloadFocusKey, setReloadFocusKey] = useState<string | null>(null);
 
   const finalized = isItemFinalized(detail);
@@ -432,18 +431,29 @@ function ItemGradingRightColumn({
     }
   }
 
-  async function handleReopen(reason: string) {
-    setReopenError(null);
+  async function handleRunAi() {
+    setRunAiError(null);
     try {
-      await reopenMutation.mutateAsync({ reason });
-      onReopened();
-      setReopenOpen(false);
-      const msg = t("reopen.done");
+      await runAiMutation.mutateAsync();
+      const msg = t("aiDraft.runStarted");
       announce(msg);
       notify.success(msg);
     } catch (error) {
-      setReopenError(resolveGradingErrorMessage(error, tErrors));
+      const msg = resolveGradingErrorMessage(error, tErrors);
+      setRunAiError(msg);
+      announce(msg);
+      if (gradingErrorCode(error) === "AI_DRAFT_NOT_RUNNABLE" || getErrorStatus(error) === 409) {
+        void onRefetchDetail();
+      }
     }
+  }
+
+  function handleUseAiDraft() {
+    if (!ownedDraft) return;
+    const gradeId = detail.activeGrade?.id ?? null;
+    setAiPrefill((prev) => ({ seq: (prev?.seq ?? 0) + 1, gradeId }));
+    const msg = t("aiDraft.applied");
+    announce(msg);
   }
 
   let primaryCard;
@@ -453,10 +463,7 @@ function ItemGradingRightColumn({
         detail={detail}
         canModify={canModify}
         focusOnMount={justFinalized || reloadFocusKey === "finalized"}
-        onOpenReopen={() => {
-          setReopenError(null);
-          setReopenOpen(true);
-        }}
+        onOpenRegradeRequest={() => setRegradeDialogOpen(true)}
       />
     );
   } else if (!canModify) {
@@ -468,11 +475,15 @@ function ItemGradingRightColumn({
       />
     );
   } else if (ownedDraft) {
+    const activeGradeId = detail.activeGrade?.id ?? null;
+    const activeAiPrefillSeq =
+      aiPrefill && aiPrefill.gradeId === activeGradeId ? aiPrefill.seq : 0;
     primaryCard = (
       <OwnedDraftFormWorkspace
-        key={`${itemId}-${detail.activeGrade?.id ?? "none"}`}
+        key={`${itemId}-${activeGradeId ?? "none"}`}
         detail={detail}
         api={api}
+        aiPrefillSeq={activeAiPrefillSeq}
         focusOnMount={reloadFocusKey === rightViewKey}
         announce={announce}
         onFinalized={onFinalized}
@@ -504,27 +515,38 @@ function ItemGradingRightColumn({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <GradingAssignmentCard
+        detail={detail}
+        canManage={canManage}
+        finalized={finalized}
+        onRefetchDetail={onRefetchDetail}
+        deps={api}
+      />
+      <GradingAiDraftPanel
+        detail={detail}
+        canModify={canModify}
+        ownedDraft={ownedDraft}
+        finalized={finalized}
+        runningAi={runAiMutation.isPending}
+        runError={runAiError}
+        onRunAi={() => void handleRunAi()}
+        onUseAiDraft={handleUseAiDraft}
+      />
       {primaryCard}
       <GradingHistoryCard
         history={detail.history ?? []}
         pointsMax={detail.pointsMax ?? 0}
+        rubric={detail.rubric ?? []}
       />
-      <ConfirmDialog
-        open={reopenOpen}
-        onOpenChange={(open) => {
-          setReopenOpen(open);
-          if (!open) setReopenError(null);
+      <RegradeRequestDialog
+        open={regradeDialogOpen}
+        onOpenChange={setRegradeDialogOpen}
+        detail={detail}
+        onSubmitted={() => {
+          announce(t("regradeRequest.done"));
+          void onRefetchDetail();
         }}
-        title={t("reopen.title")}
-        description={t("reopen.description")}
-        reasonLabel={t("reopen.reasonLabel")}
-        requireReason
-        confirmLabel={t("reopen.confirm")}
-        cancelLabel={t("reopen.cancel")}
-        tone="danger"
-        loading={reopenMutation.isPending}
-        error={reopenError}
-        onConfirm={(reason) => void handleReopen(reason)}
+        deps={api}
       />
     </div>
   );
@@ -547,6 +569,7 @@ function withSyncedVersion(
 function OwnedDraftFormWorkspace({
   detail,
   api,
+  aiPrefillSeq = 0,
   focusOnMount = false,
   announce,
   onFinalized,
@@ -555,6 +578,7 @@ function OwnedDraftFormWorkspace({
 }: {
   detail: GradingItemDetailResponse;
   api: GradingApiDeps;
+  aiPrefillSeq?: number;
   focusOnMount?: boolean;
   announce: (message: string) => void;
   onFinalized: () => void;
@@ -568,7 +592,8 @@ function OwnedDraftFormWorkspace({
 
   const itemId = detail.itemId ?? "";
   const decimalSeparator = useMemo(() => decimalSeparatorOf(locale), [locale]);
-  const schema = useMemo(() => gradingDraftSchema(detail), [detail]);
+  const schema = useMemo(() => gradingDraftSaveSchema(detail), [detail]);
+  const aiPrefillValues = useAiDraftPrefill(detail, decimalSeparator);
 
   const form = useForm<GradingItemFormValues>({
     resolver: zodResolver(schema),
@@ -578,6 +603,17 @@ function OwnedDraftFormWorkspace({
   });
 
   const { handleSubmit, setError, clearErrors, setFocus, setValue, getValues, reset, formState } = form;
+  const appliedAiSeqRef = useRef(0);
+  useEffect(() => {
+    if (aiPrefillSeq === 0 || aiPrefillSeq === appliedAiSeqRef.current || !aiPrefillValues) return;
+    appliedAiSeqRef.current = aiPrefillSeq;
+    clearErrors();
+    aiPrefillValues.criteria.forEach((value, index) => {
+      setValue(`criteria.${index}`, value, { shouldDirty: true, shouldValidate: false });
+    });
+    setValue("totalPoints", aiPrefillValues.totalPoints, { shouldDirty: true, shouldValidate: false });
+    setValue("comment", aiPrefillValues.comment, { shouldDirty: true, shouldValidate: false });
+  }, [aiPrefillSeq, aiPrefillValues, clearErrors, setValue]);
   const saveDraftMutation = useSaveEssayDraft(itemId, api);
   const finalizeMutation = useFinalizeEssayGrade(itemId, api);
 

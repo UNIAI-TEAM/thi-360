@@ -919,23 +919,6 @@
         }
       }
     },
-    "prepare.omittedGroupsLabel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Essay groups temporarily omitted from automatic generation:"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nhóm tự luận tạm lược khỏi đề tự động:"
-          }
-        }
-      }
-    },
     "prepare.optional" : {
       "extractionState" : "manual",
       "localizations" : {

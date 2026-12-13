@@ -805,7 +805,7 @@ describe("MT giống HSA cho SP2E, SPT, THPTQG, H-SCA (uniworkos 1760, 1761)", (
   it.each([
     ["THPTQG", "TOAN", [wireBlock("tf", { name: "Đúng/Sai", questionType: "TRUE_FALSE", questionCount: 4, requiredPointsPerQuestion: 1 })]],
     ["HSCA", "TOAN", [wireBlock("sc", { name: "Chọn một", questionType: "SINGLE_CHOICE", questionCount: 20 }), wireBlock("mc", { name: "Chọn nhiều", questionType: "MULTIPLE_CHOICE", questionCount: 5 })]],
-    ["SPT", "LY", [wireBlock("sa", { name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: 4 }), wireBlock("es", { name: "Tự luận", questionType: "ESSAY", questionCount: 2, omitted: true })]],
+    ["SPT", "LY", [wireBlock("sa", { name: "Trả lời ngắn", questionType: "SHORT_ANSWER", questionCount: 4 }), wireBlock("es", { name: "Tự luận", questionType: "ESSAY", questionCount: 2 })]],
   ] as const)("%s %s mở MT có MAPID, Khối lớp và Độ khó mở công tắc Áp dụng khi sinh đề như HSA (UNI-1769)", async (kind, subject, blocks) => {
     const user = userEvent.setup();
     await openSection("sec-x", [wirePart([wireSection("sec-x", subject, [...blocks])])], kind);

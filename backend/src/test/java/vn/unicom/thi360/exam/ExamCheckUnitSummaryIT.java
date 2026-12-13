@@ -122,16 +122,16 @@ class ExamCheckUnitSummaryIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void omittedGroupCountsZeroAndDoesNotShiftRemainder() throws Exception {
+    void essayGroupCountsNormallyAndShiftsRemainder() throws Exception {
         UUID id = insertExam(section(50, """
-                {"id":"skipped","questionType":"ESSAY","questionCount":7,"omitted":true},
+                {"id":"essay","questionType":"ESSAY","questionCount":7},
                 {"id":"fixed","questionType":"SINGLE_CHOICE","questionCount":30},
                 {"id":"rest","questionType":"SINGLE_CHOICE","questionCount":null}
                 """));
         mockMvc.perform(get(summaryUrl(id)).with(asUser(Permissions.EXAM_VIEW))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.parts[0].children[0].children[0].allocated").value(0))
+                .andExpect(jsonPath("$.parts[0].children[0].children[0].allocated").value(7))
                 .andExpect(jsonPath("$.parts[0].children[0].children[1].allocated").value(30))
-                .andExpect(jsonPath("$.parts[0].children[0].children[2].allocated").value(20))
+                .andExpect(jsonPath("$.parts[0].children[0].children[2].allocated").value(13))
                 .andExpect(jsonPath("$.parts[0].children[0].allocated").value(50));
     }
 

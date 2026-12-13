@@ -1,8 +1,7 @@
 import type { QuestionType } from "@/features/content/types";
-import { isAllOmittedPart } from "./omitted-part";
 import type { ExamOverviewRow, ExamTemplate, ExamTemplateBlock, ExamTiming, ItemShape, KnowledgeScope } from "./types";
 
-type OverviewRowKind = "part" | "section" | "block" | "omitted";
+type OverviewRowKind = "part" | "section" | "block";
 
 export interface OverviewRow {
   /** Khóa ổn định cho React và cho `onRowChange`: `p:<partId|index>` hoặc `p:<…>/s:<sectionId|subject>`. */
@@ -118,36 +117,6 @@ function sectionRow(part: ExamTemplate["parts"][number], partIndex: number, sect
 }
 
 
-/** Nhóm tạm bỏ qua của môn (SPT Toán: Tự luận): hiện mờ, chỉ đọc, không tính vào tổng và không vào `overview`. */
-export function omittedRow(
-  partIndex: number,
-  sectionIndex: number,
-  subjectCode: string,
-  block: { name: string; questionCount: number | null },
-  blockIndex: number,
-): OverviewRow {
-  return {
-    key: `p:${partIndex}/s:${sectionIndex}/o:${blockIndex}`,
-    parentKey: `p:${partIndex}`,
-    kind: "omitted",
-    label: block.name,
-    subjectCode,
-    questionCount: "",
-    durationMinutes: "",
-    maxPoints: "",
-    base: { questionCount: block.questionCount, durationMinutes: null, maxPoints: null },
-    choice: false,
-    group: false,
-  };
-}
-
-/** Phần của mẫu mà mọi nhóm đều tạm bỏ qua (quy tắc chung ở `isAllOmittedPart`). */
-function isAllOmittedTemplatePart(part: ExamTemplate["parts"][number]): boolean {
-  return isAllOmittedPart(
-    (part.sections ?? []).map((section) => ({ blockCount: section.blocks?.length ?? 0, omittedCount: section.omittedBlocks?.length ?? 0 })),
-  );
-}
-
 export function overviewRowsFromTemplate(
   template: ExamTemplate | undefined | null,
   scope: "FULL" | "PART" | "SUBJECT",
@@ -156,12 +125,6 @@ export function overviewRowsFromTemplate(
   if (!template) return [];
   const rows: OverviewRow[] = [];
   template.parts.forEach((part, index) => {
-    if (isAllOmittedTemplatePart(part)) {
-      // Chỉ đọc như nhóm tạm bỏ qua: không kiểm tra, không vào tổng, không vào `overview`.
-      const omittedCount = (part.sections ?? []).reduce((total, section) => total + (section.omittedBlocks ?? []).reduce((sum, block) => sum + (block.questionCount ?? 0), 0), 0);
-      rows.push(omittedRow(index, 0, part.sections?.[0]?.subjectCode ?? "", { name: part.name, questionCount: omittedCount }, 0));
-      return;
-    }
     const row = partRow(part, index);
     // Bài nhiều phần (UNI-3060): phần thứ i của mẫu ghép là phần thứ i đã chọn.
     if (scope === "PART") row.partCode = partCodes[index] || undefined;
@@ -169,24 +132,12 @@ export function overviewRowsFromTemplate(
     rows.push(row);
     if (sections.length > 1) {
       row.group = true;
-      sections.forEach((section, sectionIndex) => {
+      sections.forEach((_section, sectionIndex) => {
         rows.push(sectionRow(part, index, sectionIndex));
-        (section.omittedBlocks ?? []).forEach((block, blockIndex) =>
-          rows.push(omittedRow(index, sectionIndex, section.subjectCode, block, blockIndex)),
-        );
       });
-    } else {
-      // Một môn: nhóm tạm bỏ qua nằm ngay dưới dòng phần (SPT Toán: Tự luận).
-      // H-SCA, V-SAT: từng dòng lấy câu của mẫu nằm dưới dòng phần, kèm lệnh hỏi và điểm (TaoBaiThiHscaVsat2B).
-      if (template.kind === "HSCA" || template.kind === "VSAT") {
-        sections.forEach((section, sectionIndex) =>
-          (section.blocks ?? []).forEach((block, blockIndex) => rows.push(blockRow(index, sectionIndex, block, blockIndex))),
-        );
-      }
+    } else if (template.kind === "HSCA" || template.kind === "VSAT") {
       sections.forEach((section, sectionIndex) =>
-        (section.omittedBlocks ?? []).forEach((block, blockIndex) =>
-          rows.push(omittedRow(index, sectionIndex, section.subjectCode, block, blockIndex)),
-        ),
+        (section.blocks ?? []).forEach((block, blockIndex) => rows.push(blockRow(index, sectionIndex, block, blockIndex))),
       );
     }
   });
@@ -238,7 +189,7 @@ export function overviewDiff(rows: readonly OverviewRow[], timing?: ExamTiming):
     if (row.partCode) out.partCode = row.partCode;
     if (row.sectionId) out.sectionId = row.sectionId;
     if (row.subjectCode && row.kind === "section") out.subjectCode = row.subjectCode;
-    const count = row.group || row.kind === "omitted" ? null : numberOrNull(row.questionCount);
+    const count = row.group ? null : numberOrNull(row.questionCount);
     if (count !== null && count !== row.base.questionCount) out.questionCount = count;
     if (timing !== "SHARED") {
       const duration = numberOrNull(row.durationMinutes);
@@ -291,12 +242,11 @@ function sumColumn(values: ReadonlyArray<string>): number | null {
 }
 
 export function overviewTotals(rows: readonly OverviewRow[], timing: ExamTiming, sharedDuration: string): OverviewTotals {
-  const counted = rows.filter((row) => row.kind !== "omitted");
-  const parts = counted.filter((row) => row.kind === "part");
-  const blocks = counted.filter((row) => row.block !== undefined);
+  const parts = rows.filter((row) => row.kind === "part");
+  const blocks = rows.filter((row) => row.block !== undefined);
   const blockPoints = blocks.filter((row) => row.block?.points != null);
   return {
-    questions: sumColumn(counted.filter((row) => !row.group).map((row) => row.questionCount)),
+    questions: sumColumn(rows.filter((row) => !row.group).map((row) => row.questionCount)),
     durationMinutes: timing === "SHARED" ? numberOrNull(sharedDuration) : sumColumn(parts.map((row) => row.durationMinutes)),
     maxPoints: sumColumn(parts.map((row) => row.maxPoints)),
     commands: blocks.length > 0 ? blocks.reduce((total, row) => total + (row.block?.commands ?? 0), 0) : null,

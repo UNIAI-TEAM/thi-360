@@ -638,7 +638,6 @@ public class ExamPreviewService {
             boolean sectionManual = false;
             BigDecimal firstBlockPoints = null;
             for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
                 List<QuestionPick> picks = new ArrayList<>();
                 if (block.slots().isEmpty()) {
                     GroupWitness group = witnesses.get(block.id());

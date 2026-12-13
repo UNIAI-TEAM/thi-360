@@ -106,12 +106,12 @@ describe("Danh sách dòng: chỉ số chỉ đọc, tự luận", () => {
     expect(rowOf("no-pts").querySelector("[data-row-figures]")).toBeNull();
   });
 
-  it("essayCases: THPTQG Văn sửa được dòng tự luận đã lược (R-17); BCA Văn một dòng tự luận đặt được quy tắc MAPID của dòng", async () => {
+  it("essayCases: THPTQG Văn sửa được dòng tự luận trong đề (R-17); BCA Văn một dòng tự luận đặt được quy tắc MAPID của dòng", async () => {
     const user = userEvent.setup();
     boot({ kind: "THPTQG", parts: oneSection(thptqgLiteratureSection()) });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
-    expect(screen.queryByText("Tự luận – tạm bỏ qua. Phần này không có ô sửa.")).toBeNull();
+    expect(screen.queryByText(/tạm bỏ qua/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Sửa dòng Tu luan" })).toBeInTheDocument();
     expect(rowNames()).toEqual(["Tu luan"]);
     expect(within(document.querySelector<HTMLElement>("[data-rows-card]")!).getAllByRole("columnheader")).toHaveLength(5);
@@ -195,21 +195,19 @@ describe("Danh sách dòng: khóa theo nguồn (R-7)", () => {
     expect(readOnlyCount()).not.toHaveAttribute("readonly");
   });
 
-  it.each(["HSCA", "VSAT", "SP2E"])("UNI-1769: nhóm Viết %s đã lược vẫn bật tắt Tạm bỏ qua tự do", async (kind) => {
+  it.each(["HSCA", "VSAT", "SP2E"])("nhóm Viết %s nằm trong đề như dòng bình thường, không còn công tắc Tạm bỏ qua (R-15)", async (kind) => {
     const user = userEvent.setup();
-    const writing = wireBlock("write-1", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true, templateGroupCode: "VAN_WRITE" });
-    const writingPart = (): Wire[] => oneSection(wireSection("sec-van", "VAN", [writing], { questionCount: 0 }));
-    const omittedTemplate = wireTemplate(`${kind}_VAN`, { kindCode: kind }, [{ ...writing, id: null }]);
+    const writing = wireBlock("write-1", { name: "Viet", questionType: "ESSAY", questionCount: 1, templateGroupCode: "VAN_WRITE" });
+    const writingPart = (): Wire[] => oneSection(wireSection("sec-van", "VAN", [writing], { questionCount: 1 }));
+    const template = wireTemplate(`${kind}_VAN`, { kindCode: kind }, [{ ...writing, id: null }]);
 
-    boot({ kind, parts: writingPart(), templates: [omittedTemplate], examOverrides: { scope: "SUBJECT", templateCode: `${kind}_VAN` } });
+    boot({ kind, parts: writingPart(), templates: [template], examOverrides: { scope: "SUBJECT", templateCode: `${kind}_VAN` } });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
     await user.click(within(rowOf("write-1")).getByRole("button", { name: /Sửa dòng Viet/ }));
     await screen.findByRole("heading", { name: /Sửa dòng: Viet/ });
-    expect(screen.queryByText("Nhóm đã lược theo mẫu, không bật lại")).toBeNull();
-    const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
-    expect(toggle).toBeEnabled();
-    expect(toggle).toBeChecked();
+    expect(screen.queryByRole("switch", { name: "Tạm bỏ qua" })).toBeNull();
+    expect(screen.queryByText(/tạm bỏ qua/i)).toBeNull();
   });
 });
 

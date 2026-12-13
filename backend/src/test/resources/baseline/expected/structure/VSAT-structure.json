@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "51b47083a9819ba19f3ae3577b05beb6cefe235640ebff72f1e41e7b4545d022",
+  "checkFingerprint" : "143f0c42a54de6c88511915a3e29db4394283049becb66bc31d945a05b1e39ca",
   "examQuotas" : [ {
     "basis" : "PROMPT",
     "buckets" : [ {
@@ -92,7 +92,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai độc lập",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:6",
@@ -119,7 +118,6 @@
           } ],
           "id" : "b-vsat-mixset",
           "name" : "Bài đọc dùng chung",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:6",
@@ -139,7 +137,6 @@
             "rightItems" : "n:6"
           },
           "name" : "Ghép đôi bốn mục",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "MATCHING",
           "requiredPointsPerQuestion" : "n:6",
@@ -153,7 +150,6 @@
           "childConditions" : [ ],
           "id" : "b-vsat-cloze",
           "name" : "Đọc điền một đoạn",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "CLOZE",
           "requiredPointsPerQuestion" : "n:6",
@@ -207,5 +203,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "a9662f23c9f60b62a5bda59c54d668602397dd2e552d74e770f21a958e1c9982"
+  "structureHash" : "d40d79e586830d6cdb22eb5de6fdd0ce68e9bf2b8a77c03418194911ace782fa"
 }

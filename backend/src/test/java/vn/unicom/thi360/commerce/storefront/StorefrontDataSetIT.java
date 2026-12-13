@@ -192,7 +192,6 @@ class StorefrontDataSetIT extends AbstractIntegrationTest {
                 .put("listPriceVnd", price).put("attemptsGranted", 3).put("benefitAiExplanation", true)
                 .put("benefitStrengthWeakness", false);
         config.putArray("combinations");
-        config.putArray("omittedGroups");
         return config;
     }
 

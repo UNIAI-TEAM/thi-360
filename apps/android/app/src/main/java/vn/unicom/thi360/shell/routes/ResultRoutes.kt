@@ -199,7 +199,7 @@ private fun ResultRoute(
                     wasStopped = true
                     controller.onBackground()
                 }
-                Lifecycle.Event.ON_RESUME -> {
+                Lifecycle.Event.ON_START -> {
                     if (wasStopped) {
                         wasStopped = false
                         controller.onForeground()
@@ -227,6 +227,12 @@ private fun ResultRoute(
         onOpenAnalysis = { kindCode, subjectCode ->
             navigator.openAnalysis(kind = kindCode, subjectCode = subjectCode)
         },
+        onOpenAppeal = controller::openAppealSheet,
+        onDismissAppeal = controller::dismissAppealSheet,
+        onRetryLoadAppealItems = controller::retryLoadAppealItems,
+        onToggleAppealItem = controller::toggleAppealItem,
+        onUpdateAppealReason = controller::updateAppealReason,
+        onSubmitAppeal = controller::submitAppeal,
     )
 }
 

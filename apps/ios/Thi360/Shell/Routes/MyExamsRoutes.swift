@@ -70,12 +70,14 @@ private struct MyExamsRouteView: View {
             sessionStore: sessionStore,
             connectivityMonitor: connectivityMonitor
         )
+        let bellModel = sessionStore.map { NotificationBellRegistry.shared.model(sessionStore: $0) }
         MyExamsScreen(
             feed: feed,
             router: activeRouter,
             locale: preferences.locale,
             showsBrandHeader: showsBrandHeader,
-            supportContact: AppEnvironment.current.supportContact
+            supportContact: AppEnvironment.current.supportContact,
+            notificationBellModel: bellModel
         )
     }
 }

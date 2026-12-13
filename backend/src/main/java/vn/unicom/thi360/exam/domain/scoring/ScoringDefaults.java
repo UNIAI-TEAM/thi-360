@@ -67,7 +67,6 @@ public final class ScoringDefaults {
         for (ScoringPositions.Cell cell : ScoringPositions.cells(doc)) {
             tracks.add(new ExamScoringSheet.ReviewTrack(cell.partId(), cell.subjectCode(), cell.questionType(),
                     null, cell.fingerprint(), null));
-            if (cell.omitted()) continue;
 
             ScoringCatalog.ResolvedDefault kindDef = effectiveCatalog.resolve(kindCode, cell.questionType());
             // SP2E Toán nhiều đáp án: kế thừa mặc định chưa đủ bảng điểm của SP2E (người soạn tự nhập),
@@ -86,7 +85,7 @@ public final class ScoringDefaults {
             boolean anyHasPoints = false;
             for (String blockId : cell.blockIds()) {
                 ScoringPositions.Position pos = posByBlock.get(blockId);
-                if (pos == null || pos.omitted()) continue;
+                if (pos == null) continue;
                 QuestionBlock block = pos.block();
                 BigDecimal pts = block.requiredPointsPerQuestion();
                 if (pts == null || pts.signum() <= 0) {

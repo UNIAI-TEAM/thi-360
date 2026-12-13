@@ -299,12 +299,12 @@ class ScoringScenariosTest {
                 + "{\"id\":\"b2\",\"questionType\":\"TRUE_FALSE\",\"questionCount\":2,\"itemShape\":{\"statements\":4},"
                 + "\"requiredPointsPerQuestion\":1},"
                 + "{\"id\":\"b3\",\"questionType\":\"SHORT_ANSWER\",\"questionCount\":4,\"requiredPointsPerQuestion\":0.25},"
-                + "{\"id\":\"b4\",\"questionType\":\"ESSAY\",\"questionCount\":3,\"requiredPointsPerQuestion\":1,\"omitted\":true}");
+                + "{\"id\":\"b4\",\"questionType\":\"ESSAY\",\"questionCount\":3,\"requiredPointsPerQuestion\":1}");
         ExamScoringSheet sptSheet = ScoringDefaults.fromTemplate(source("SPT", "SPT_MATH_2025"), sptDoc, STANDARD);
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(sptDoc, sptSheet, STANDARD,
-                new ScoringEvaluation.Context("SPT", "STANDARD", "SUBJECT", dec("10"), sptSheet));
-        assertThat(eval.units().getFirst().actualTotal()).isEqualByComparingTo("7");
-        assertThat(eval.units().getFirst().targetScale()).isEqualByComparingTo("7");
+                new ScoringEvaluation.Context("SPT", "STANDARD", "SUBJECT", dec("7"), sptSheet));
+        assertThat(eval.units().getFirst().actualTotal()).isEqualByComparingTo("10");
+        assertThat(eval.units().getFirst().targetScale()).isEqualByComparingTo("10");
         assertThat(eval.units().getFirst().scaleMatch()).isTrue();
         assertThat(eval.checks().canCompleteStep3()).isTrue();
     }
@@ -370,21 +370,14 @@ class ScoringScenariosTest {
         assertThat(reconciled.tracks()).extracting(ExamScoringSheet.ReviewTrack::questionType)
                 .containsExactly(QuestionType.SINGLE_CHOICE);
 
-        // Tắt tạm (omitted=true) mọi khối của một loại câu vẫn giữ ghi đè đã lưu; khi bật lại thì áp dụng lại.
-        ExamStructureDocument temporarilyOmitted = doc("{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":10},"
-                + "{\"id\":\"b2\",\"questionType\":\"SHORT_ANSWER\",\"questionCount\":5,\"omitted\":true}");
-        ExamScoringSheet whileOmitted = ScoringSync.reconcile(sheet, temporarilyOmitted);
-        assertThat(whileOmitted.overrides()).hasSize(3);
-        ScoringEvaluation.Result evalOmitted = ScoringEvaluation.evaluate(temporarilyOmitted, whileOmitted, STANDARD,
+        ExamScoringSheet stillActive = ScoringSync.reconcile(sheet, before);
+        assertThat(stillActive.overrides()).hasSize(3);
+        ScoringEvaluation.Result evalActive = ScoringEvaluation.evaluate(before, stillActive, STANDARD,
                 ScoringEvaluation.Context.minimal("THPTQG"));
-        assertThat(evalOmitted.blocking()).isFalse();
-        assertThat(evalOmitted.cells().get(1).cellMax()).isNull();
-
-        ExamScoringSheet reEnabled = ScoringSync.reconcile(whileOmitted, before);
-        ScoringEvaluation.Result evalBack = ScoringEvaluation.evaluate(before, reEnabled, STANDARD,
-                ScoringEvaluation.Context.minimal("THPTQG"));
-        assertThat(evalBack.cells().get(1).isOverridden()).isTrue();
-        assertThat(evalBack.cells().get(1).maxPerQuestion()).isEqualByComparingTo("1");
+        assertThat(evalActive.blocking()).isFalse();
+        assertThat(evalActive.cells().get(1).isOverridden()).isTrue();
+        assertThat(evalActive.cells().get(1).maxPerQuestion()).isEqualByComparingTo("1");
+        assertThat(evalActive.cells().get(1).cellMax()).isEqualByComparingTo("5");
     }
 
     // Mục 7: Câu tự chọn (Tin học 2 Đ/S chung + nhánh CS 2 Đ/S / ICT 2 Đ/S = 4 câu phải làm trên 6 câu in đề).
@@ -568,13 +561,13 @@ class ScoringScenariosTest {
     }
 
     @Test
-    void mirrorSkipsOmittedBlocksPreservingNullAndCustomPoints() {
+    void mirrorAppliesDefaultAndPreservesCustomEssayPoints() {
         ExamStructureDocument doc = new ExamStructureCodec(MAPPER).read("""
-                {"parts":[{"id":"p1","name":"Ngữ văn","order":1,"questionCount":10,"maxPoints":10,"sections":[
-                  {"id":"s1","subjectCode":"VAN","questionCount":10,"blocks":[
+                {"parts":[{"id":"p1","name":"Ngữ văn","order":1,"questionCount":12,"maxPoints":10,"sections":[
+                  {"id":"s1","subjectCode":"VAN","questionCount":12,"blocks":[
                     {"id":"b-active","questionType":"SINGLE_CHOICE","questionCount":10},
-                    {"id":"b-omitted-null","questionType":"ESSAY","questionCount":1,"omitted":true},
-                    {"id":"b-omitted-4","questionType":"ESSAY","questionCount":1,"omitted":true,"requiredPointsPerQuestion":4}
+                    {"id":"b-essay-default","questionType":"ESSAY","questionCount":1},
+                    {"id":"b-essay-4","questionType":"ESSAY","questionCount":1,"requiredPointsPerQuestion":4}
                   ]}
                 ]}]}
                 """);
@@ -586,8 +579,8 @@ class ScoringScenariosTest {
 
         List<vn.unicom.thi360.exam.domain.QuestionBlock> blocks = mirrored.parts().getFirst().sections().getFirst().blocks();
         assertThat(blocks.get(0).requiredPointsPerQuestion()).isEqualByComparingTo("0.2");
-        assertThat(blocks.get(1).requiredPointsPerQuestion()).isNull();
-        assertThat(blocks.get(2).requiredPointsPerQuestion()).isEqualByComparingTo("4");
+        assertThat(blocks.get(1).requiredPointsPerQuestion()).isEqualByComparingTo("1");
+        assertThat(blocks.get(2).requiredPointsPerQuestion()).isEqualByComparingTo("1");
     }
 
     @Test

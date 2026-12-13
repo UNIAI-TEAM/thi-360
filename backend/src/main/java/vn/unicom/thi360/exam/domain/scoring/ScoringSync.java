@@ -75,8 +75,7 @@ public final class ScoringSync {
     public static ExamStructureDocument mirror(ExamStructureDocument doc, ExamScoringSheet sheet,
             ScoringCatalog catalog, ScoringEvaluation.Context ctx) {
         Map<String, BigDecimal> points = ScoringEvaluation.evaluate(doc, sheet, catalog, ctx).pointsByBlock();
-        return mapBlocks(doc, block -> Boolean.TRUE.equals(block.omitted())
-                ? block : withPoints(block, points.get(block.id())));
+        return mapBlocks(doc, block -> withPoints(block, points.get(block.id())));
     }
 
     public static ExamStructureDocument mirror(ExamStructureDocument doc, ExamScoringSheet sheet) {
@@ -90,7 +89,7 @@ public final class ScoringSync {
         return new QuestionBlock(b.id(), b.name(), b.questionType(), b.questionCount(), b.setCount(), b.setSize(),
                 b.knowledgeScope(), b.matrix(), b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 points, b.tagCodes(), b.expectedScoring(), b.shuffleUnits(), b.shuffleEditable(), b.slots(),
-                b.childConditions(), b.itemShape(), b.answerFormats(), b.omitted(), b.topicQuotas(),
+                b.childConditions(), b.itemShape(), b.answerFormats(), b.topicQuotas(),
                 b.positionRange(), b.questionPercent(), b.setCountRange(), b.setSizeRange(), b.positionRow(),
                 b.topicLabel());
     }

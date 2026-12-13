@@ -24,12 +24,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.unicom.thi360.core.network.generated.model.AttemptPreliminaryCriterion
+import vn.unicom.thi360.core.network.generated.model.AttemptPreliminaryItem
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewItem
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewOption
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewPart
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewQuestionBody
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
+import vn.unicom.thi360.core.network.generated.model.EssayAnswer
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
@@ -91,8 +94,70 @@ class ReviewScreenshotTest {
 
     private fun fullSolutionModel() = ReviewMapper.map(ResultTestFixtures.loadReview("full-solution"))
     private fun pendingReviewModel() = ReviewMapper.map(ResultTestFixtures.loadReview("pending-review"))
+    private fun pendingEssayPreliminaryModel(): ReviewModel {
+        val partId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val itemId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        return ReviewMapper.map(
+            AttemptReviewResponse(
+                attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
+                state = AttemptReviewResponse.State.PENDING_REVIEW,
+                parts = listOf(
+                    AttemptReviewPart(
+                        partId = partId,
+                        partCode = "VAN",
+                        partName = "Tự luận Ngữ văn",
+                        ord = 0,
+                        state = "CLOSED",
+                        pendingReview = true,
+                    ),
+                ),
+                items = listOf(
+                    AttemptReviewItem(
+                        itemId = itemId,
+                        partId = partId,
+                        partCode = "VAN",
+                        displayNo = 1,
+                        ord = 1,
+                        questionType = AttemptReviewItem.QuestionType.ESSAY,
+                        content = "<p>Viết đoạn văn nghị luận xã hội trình bày suy nghĩ về tinh thần tự học.</p>",
+                        studentAnswer = EssayAnswer(
+                            html = "<p>Tự học giúp mỗi người chủ động mở rộng tri thức và rèn luyện tư duy độc lập.</p>",
+                            wordCount = 17,
+                        ),
+                        pointsMax = BigDecimal("10"),
+                        outcome = AttemptReviewItem.Outcome.PENDING_REVIEW,
+                        preliminary = AttemptPreliminaryItem(
+                            itemId = itemId,
+                            number = 1,
+                            points = BigDecimal("7.5"),
+                            max = BigDecimal("10"),
+                            criteria = listOf(
+                                AttemptPreliminaryCriterion(
+                                    id = "c1",
+                                    name = "Nội dung và lập luận",
+                                    points = BigDecimal("4.5"),
+                                    max = BigDecimal("6"),
+                                    reason = "Nêu rõ vai trò của tự học và có ví dụ phù hợp.",
+                                ),
+                                AttemptPreliminaryCriterion(
+                                    id = "c2",
+                                    name = "Bố cục và diễn đạt",
+                                    points = BigDecimal("3"),
+                                    max = BigDecimal("4"),
+                                    reason = "Mạch lạc, ít lỗi chính tả.",
+                                ),
+                            ),
+                            summary = "Bài viết bám sát yêu cầu, có thể bổ sung thêm dẫn chứng thực tế.",
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
     private fun scoredHeader() = ResultTestFixtures.loadResult("scored")
     private fun pendingHeader() = ResultTestFixtures.loadResult("pending-review")
+    private fun preliminaryHeader() = ResultTestFixtures.loadResult("preliminary")
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
@@ -118,6 +183,16 @@ class ReviewScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun review_pending_412x915_light() =
         capture("review_pending_412x915_light", ThemeMode.LIGHT, pendingReviewModel(), pendingHeader(), selectedPartIndex = 1)
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun review_essay_preliminary_412x1200_light() =
+        capture("review_essay_preliminary_412x1200_light", ThemeMode.LIGHT, pendingEssayPreliminaryModel(), preliminaryHeader())
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun review_essay_preliminary_412x1200_dark() =
+        capture("review_essay_preliminary_412x1200_dark", ThemeMode.DARK, pendingEssayPreliminaryModel(), preliminaryHeader())
 
     @Test
     @Config(qualifiers = "w840dp-h720dp-xhdpi")

@@ -37,7 +37,6 @@ object PrepareTestTags {
     const val TIMING_BANNER = "prepare_timing_banner"
     const val ANSWER_FORMATS_SECTION = "prepare_answer_formats_section"
     const val LISTENING_POLICY_BANNER = "prepare_listening_policy_banner"
-    const val OMITTED_GROUPS_SECTION = "prepare_omitted_groups_section"
 
     const val AFTER_START_CHOICES_SECTION = "prepare_after_start_choices_section"
     const val INSTRUCTIONS_SECTION = "prepare_instructions_section"

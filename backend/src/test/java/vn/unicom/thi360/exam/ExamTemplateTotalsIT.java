@@ -20,12 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.exam.application.ExamScoringStore;
+import vn.unicom.thi360.exam.domain.scoring.ScoringCatalog;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 @Transactional
 class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private ExamScoringStore scoringStore;
 
     @Test
     void everyStoredTemplateMatchesItsFixture() throws Exception {
@@ -64,8 +68,8 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                         assertThat(path.questions()).as("%s part required count", code)
                                 .isEqualTo(part.path("questionCountRequired").asInt());
                     }
-                    if (part.hasNonNull("maxPoints") && path.points() != null) {
-                        assertThat(path.points()).as("%s part points", code)
+                    if (part.hasNonNull("maxPoints") && path.declaredPoints() != null) {
+                        assertThat(path.declaredPoints()).as("%s part declared points", code)
                                 .isEqualByComparingTo(part.path("maxPoints").decimalValue());
                     }
                 }
@@ -302,8 +306,7 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 assertThat(row.get("duration_minutes")).isEqualTo(150);
                 assertThat((BigDecimal) row.get("max_score")).isEqualByComparingTo("1200");
             } else if ("SP2E".equals(kind)) {
-                String scale = "SP2E_VAN_OLD".equals(code) ? "6"
-                        : "SP2E_VAN_2026".equals(code) ? "5" : "10";
+                String scale = "SP2E_VAN_2026".equals(code) ? "5" : "10";
                 assertThat((BigDecimal) row.get("max_score")).as("%s scale", code).isEqualByComparingTo(scale);
             } else if ("SPT".equals(kind)) {
                 String subject = (String) row.get("subject_code");
@@ -376,20 +379,21 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void sptV1TotalsExcludeOmittedEssayAndLeaveDurationOpen() throws Exception {
-        // Requirement table §2.5, independent of the template builder.
+    void sptV1TotalsIncludeActiveEssayAndLeaveDurationOpen() throws Exception {
+        // Requirement table §2.5 + D-13 (UNI-3254): essay blocks are active and use SPT's ScoringCatalog default (1 pt/q).
+        // Each entry is {totalQuestions, objectiveDeclaredPoints, totalPointsWithDefaultEssay}.
         Map<String, int[]> expected = Map.ofEntries(
-                Map.entry("SPT_MATH_2025", new int[]{22, 7}),
-                Map.entry("SPT_LY_2025", new int[]{19, 7}),
-                Map.entry("SPT_HOA_2025", new int[]{26, 8}),
-                Map.entry("SPT_VAN_2025", new int[]{10, 3}),
-                Map.entry("SPT_ANH_2025", new int[]{32, 8}),
-                Map.entry("SPT_SINH_2025", new int[]{19, 7}),
-                Map.entry("SPT_SU_2025", new int[]{22, 7}),
-                Map.entry("SPT_DIA_2025", new int[]{19, 7}),
-                Map.entry("SPT_ECON_LAW_2025", new int[]{19, 7}),
-                Map.entry("SPT_TECH_INDUSTRY_2025", new int[]{22, 7}),
-                Map.entry("SPT_TECH_AGRICULTURE_2025", new int[]{22, 7}));
+                Map.entry("SPT_MATH_2025", new int[]{25, 7, 10}),
+                Map.entry("SPT_LY_2025", new int[]{21, 7, 9}),
+                Map.entry("SPT_HOA_2025", new int[]{27, 8, 9}),
+                Map.entry("SPT_VAN_2025", new int[]{12, 3, 5}),
+                Map.entry("SPT_ANH_2025", new int[]{33, 8, 9}),
+                Map.entry("SPT_SINH_2025", new int[]{22, 7, 10}),
+                Map.entry("SPT_SU_2025", new int[]{25, 7, 10}),
+                Map.entry("SPT_DIA_2025", new int[]{20, 7, 8}),
+                Map.entry("SPT_ECON_LAW_2025", new int[]{21, 7, 9}),
+                Map.entry("SPT_TECH_INDUSTRY_2025", new int[]{24, 7, 9}),
+                Map.entry("SPT_TECH_AGRICULTURE_2025", new int[]{24, 7, 9}));
         for (var entry : expected.entrySet()) {
             var row = jdbc.queryForMap("select duration_minutes, structure::text as document from exam.exam_template where code = ?", entry.getKey());
             assertThat(row.get("duration_minutes")).as("%s duration", entry.getKey()).isNull();
@@ -398,10 +402,12 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 assertThat(part.path("durationMinutes").isMissingNode() || part.path("durationMinutes").isNull())
                         .as("%s part duration", entry.getKey()).isTrue();
             }
-            Totals actual = totals(parts);
+            Totals actual = totals(parts, "SPT");
             assertThat(actual.questions()).as("%s questions", entry.getKey()).isEqualTo(entry.getValue()[0]);
-            assertThat(actual.points()).as("%s points", entry.getKey())
+            assertThat(actual.declaredPoints()).as("%s objective declared points", entry.getKey())
                     .isEqualByComparingTo(BigDecimal.valueOf(entry.getValue()[1]));
+            assertThat(actual.points()).as("%s total points with D-13 essay default", entry.getKey())
+                    .isEqualByComparingTo(BigDecimal.valueOf(entry.getValue()[2]));
         }
     }
 
@@ -450,7 +456,7 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void pathTotalsEnumerateSubjectPicksAndBranchesWithoutOmittedBlocks() throws Exception {
+    void pathTotalsEnumerateSubjectPicksAndBranchesWithEssayBlocks() throws Exception {
         JsonNode parts = mapper.readTree("""
                 [
                   {"participation":{"mode":"CHOICE","choose":1},"options":[
@@ -463,14 +469,14 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                   {"participation":{"mode":"CHOICE","choose":1},"options":[
                     {"kind":"BRANCH","blocks":[{"questionType":"TRUE_FALSE","questionCount":1,"requiredPointsPerQuestion":1}]},
                     {"kind":"BRANCH","blocks":[{"questionType":"TRUE_FALSE","questionCount":1,"requiredPointsPerQuestion":1}]}
-                  ],"sections":[{"blocks":[{"questionType":"ESSAY","questionCount":1,"omitted":true}]}]}
+                  ],"sections":[{"blocks":[{"questionType":"ESSAY","questionCount":1,"requiredPointsPerQuestion":1}]}]}
                 ]
                 """);
         List<Totals> paths = pathTotals(parts, "HSA");
         assertThat(paths).hasSize(12);
         assertThat(paths).allSatisfy(path -> {
-            assertThat(path.questions()).isEqualTo(4);
-            assertThat(path.points()).isEqualByComparingTo("4");
+            assertThat(path.questions()).isEqualTo(5);
+            assertThat(path.points()).isEqualByComparingTo("5");
         });
     }
 
@@ -491,11 +497,12 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
 
     @Test
     void informaticsTotalsApplyToEachBranch() throws Exception {
-        assertInformaticsBranches("SPT_INFORMATICS_2025", 22, "7", 1);
-        assertInformaticsBranches("THPTQG_INFORMATICS_2025", 28, "10", 2);
+        assertInformaticsBranches("SPT_INFORMATICS_2025", "SPT", 25, "7", "10", 1);
+        assertInformaticsBranches("THPTQG_INFORMATICS_2025", "THPTQG", 28, "10", "10", 2);
     }
 
-    private void assertInformaticsBranches(String code, int questions, String points, int branchTrueFalse)
+    private void assertInformaticsBranches(String code, String kind, int questions, String declaredPoints,
+            String totalPoints, int branchTrueFalse)
             throws Exception {
         String json = jdbc.queryForObject(
                 "select structure::text from exam.exam_template where code = ?", String.class, code);
@@ -511,11 +518,13 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
         assertThat(branches).as("%s branches", code).hasSize(2);
         for (JsonNode branch : branches) {
             var selected = mapper.createArrayNode().add(common).add(branch);
-            Totals actual = totals(selected);
+            Totals actual = totals(selected, kind);
             assertThat(actual.questions()).as("%s %s questions", code, branch.path("code").asText())
                     .isEqualTo(questions);
-            assertThat(actual.points()).as("%s %s points", code, branch.path("code").asText())
-                    .isEqualByComparingTo(points);
+            assertThat(actual.declaredPoints()).as("%s %s declared points", code, branch.path("code").asText())
+                    .isEqualByComparingTo(declaredPoints);
+            assertThat(actual.points()).as("%s %s total points", code, branch.path("code").asText())
+                    .isEqualByComparingTo(totalPoints);
             List<JsonNode> blocks = new ArrayList<>();
             collectBlocks(branch, blocks);
             int trueFalse = blocks.stream().filter(b -> "TRUE_FALSE".equals(b.path("questionType").asText()))
@@ -526,7 +535,7 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void defaultSp2eLiteratureCreatesAnExamWithThirtyQuestionsAndSixPoints() throws Exception {
+    void defaultSp2eLiteratureCreatesAnExamWithThirtyOneQuestionsAndTenPoints() throws Exception {
         var rows = jdbc.queryForList("""
                 select code from exam.exam_template where kind_code = 'SP2E' and scope = 'SUBJECT'
                 and subject_code = 'VAN' and build_mode = 'STANDARD' and is_default
@@ -541,29 +550,29 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         assertThat(exam.path("templateCode").asText()).isEqualTo(rows.getFirst());
         Totals totals = totals(exam.path("parts"));
-        assertThat(totals.questions()).isEqualTo(30);
-        assertThat(totals.points()).isEqualByComparingTo("6");
+        assertThat(totals.questions()).isEqualTo(31);
+        assertThat(totals.points()).isEqualByComparingTo("10");
     }
 
-    private record Totals(int questions, BigDecimal points) { }
+    private record Totals(int questions, BigDecimal declaredPoints, BigDecimal points) { }
 
     private List<Totals> pathTotals(JsonNode parts, String kind) {
-        List<Totals> paths = List.of(new Totals(0, BigDecimal.ZERO));
+        List<Totals> paths = List.of(new Totals(0, BigDecimal.ZERO, BigDecimal.ZERO));
         for (JsonNode part : parts) {
-            Totals common = totals(part.path("sections"));
+            Totals common = totals(part.path("sections"), kind);
             List<Totals> alternatives;
             if (part.hasNonNull("codeSource")) {
                 assertThat(part.path("options")).as("code source cannot also declare options").isEmpty();
                 alternatives = codeSourceTotals(part, kind);
             } else if (!part.path("options").isEmpty()) {
                 List<List<Totals>> options = new ArrayList<>();
-                for (JsonNode option : part.path("options")) options.add(optionTotals(option));
+                for (JsonNode option : part.path("options")) options.add(optionTotals(option, kind));
                 int choose = "CHOICE".equals(part.path("participation").path("mode").asText())
                         ? part.path("participation").path("choose").asInt() : options.size();
                 alternatives = new ArrayList<>();
-                chooseOptions(options, 0, choose, new Totals(0, BigDecimal.ZERO), alternatives);
+                chooseOptions(options, 0, choose, new Totals(0, BigDecimal.ZERO, BigDecimal.ZERO), alternatives);
             } else {
-                alternatives = List.of(new Totals(0, BigDecimal.ZERO));
+                alternatives = List.of(new Totals(0, BigDecimal.ZERO, BigDecimal.ZERO));
             }
             assertThat(alternatives).as("%s part alternatives", kind).isNotEmpty();
             List<Totals> next = new ArrayList<>();
@@ -594,25 +603,29 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 if (subjectCode.equals(candidate.path("subjectCode").asText())) subject = candidate;
             }
             assertThat(subject).as("%s %s subject pool", kind, subjectCode).isNotNull();
-            combinations.merge(row.get("id"), totals(subject), this::add);
+            combinations.merge(row.get("id"), totals(subject, kind), this::add);
         }
         assertThat(combinations).as("%s catalog combinations, branch %s", kind, branch).isNotEmpty();
         return new ArrayList<>(combinations.values());
     }
 
     private List<Totals> optionTotals(JsonNode option) {
-        if (!"SUBJECT_CHOICE".equals(option.path("kind").asText())) return List.of(totals(option));
+        return optionTotals(option, null);
+    }
+
+    private List<Totals> optionTotals(JsonNode option, String kind) {
+        if (!"SUBJECT_CHOICE".equals(option.path("kind").asText())) return List.of(totals(option, kind));
         int choose = option.path("chooseSubjects").asInt();
         JsonNode counts = option.path("countsByPick");
         assertThat(counts.size()).as("subject-choice counts").isEqualTo(choose);
         List<Totals> result = new ArrayList<>();
         chooseSubjects(option.path("sections"), counts, new boolean[option.path("sections").size()],
-                0, new Totals(0, BigDecimal.ZERO), result);
+                0, new Totals(0, BigDecimal.ZERO, BigDecimal.ZERO), result, kind);
         return result;
     }
 
     private void chooseSubjects(JsonNode sections, JsonNode counts, boolean[] used, int position,
-            Totals current, List<Totals> result) {
+            Totals current, List<Totals> result, String kind) {
         if (position == counts.size()) {
             result.add(current);
             return;
@@ -623,21 +636,24 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
             int selected = counts.get(position).asInt();
             List<JsonNode> blocks = new ArrayList<>();
             collectBlocks(section, blocks);
-            Totals configured = totals(section);
+            Totals configured = totals(section, kind);
             assertThat(selected).isBetween(0, configured.questions());
+            BigDecimal declared = configured.declaredPoints();
             BigDecimal points = configured.points();
             if (points != null && selected != configured.questions()) {
                 Set<BigDecimal> rates = new HashSet<>();
                 for (JsonNode block : blocks) {
-                    if (!block.path("omitted").asBoolean() && block.hasNonNull("requiredPointsPerQuestion")) {
+                    if (block.hasNonNull("requiredPointsPerQuestion")) {
                         rates.add(block.path("requiredPointsPerQuestion").decimalValue().stripTrailingZeros());
                     }
                 }
                 assertThat(rates).as("subject-choice reduction requires a uniform point value").hasSize(1);
-                points = rates.iterator().next().multiply(BigDecimal.valueOf(selected));
+                BigDecimal reduced = rates.iterator().next().multiply(BigDecimal.valueOf(selected));
+                declared = reduced;
+                points = reduced;
             }
             used[i] = true;
-            chooseSubjects(sections, counts, used, position + 1, add(current, new Totals(selected, points)), result);
+            chooseSubjects(sections, counts, used, position + 1, add(current, new Totals(selected, declared, points)), result, kind);
             used[i] = false;
         }
     }
@@ -656,16 +672,23 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
 
     private Totals add(Totals left, Totals right) {
         return new Totals(left.questions() + right.questions(),
+                left.declaredPoints() == null || right.declaredPoints() == null ? null
+                        : left.declaredPoints().add(right.declaredPoints()),
                 left.points() == null || right.points() == null ? null : left.points().add(right.points()));
     }
 
     private Totals totals(JsonNode parts) {
+        return totals(parts, null);
+    }
+
+    private Totals totals(JsonNode parts, String kind) {
         List<JsonNode> blocks = new ArrayList<>();
         collectBlocks(parts, blocks);
         int questions = 0;
-        BigDecimal points = BigDecimal.ZERO;
+        BigDecimal declared = BigDecimal.ZERO;
+        BigDecimal effective = BigDecimal.ZERO;
+        ScoringCatalog catalog = kind == null ? null : scoringStore.scoringCatalog();
         for (JsonNode block : blocks) {
-            if (block.path("omitted").asBoolean()) continue;
             assertThat(block.hasNonNull("questionCount")
                     || (block.hasNonNull("setCount") && block.hasNonNull("setSize")))
                     .as("count for %s", block).isTrue();
@@ -676,13 +699,23 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
             int count = block.hasNonNull("questionCount") ? block.path("questionCount").asInt()
                     : block.path("setCount").asInt() * block.path("setSize").asInt();
             questions += count;
-            if (!block.hasNonNull("requiredPointsPerQuestion")) {
-                points = null;
-            } else if (points != null) {
-                points = points.add(block.path("requiredPointsPerQuestion").decimalValue().multiply(BigDecimal.valueOf(count)));
+            if (block.hasNonNull("requiredPointsPerQuestion")) {
+                BigDecimal blockPts = block.path("requiredPointsPerQuestion").decimalValue()
+                        .multiply(BigDecimal.valueOf(count));
+                if (declared != null) declared = declared.add(blockPts);
+                if (effective != null) effective = effective.add(blockPts);
+            } else if ("ESSAY".equals(block.path("questionType").asText()) && catalog != null) {
+                ScoringCatalog.ResolvedDefault resolved = catalog.resolve(kind, QuestionType.ESSAY);
+                BigDecimal defaultPts = resolved == null || resolved.rule() == null ? null
+                        : resolved.rule().maxPerQuestion(null);
+                assertThat(defaultPts).as("ScoringCatalog default ESSAY points for %s", kind).isNotNull();
+                if (effective != null) effective = effective.add(defaultPts.multiply(BigDecimal.valueOf(count)));
+            } else {
+                declared = null;
+                effective = null;
             }
         }
-        return new Totals(questions, points);
+        return new Totals(questions, declared, effective);
     }
 
     private void collectBlocks(JsonNode node, List<JsonNode> blocks) {

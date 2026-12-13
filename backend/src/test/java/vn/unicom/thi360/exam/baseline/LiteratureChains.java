@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.function.Consumer;
 
-/** Three edit chains of a Literature exam through the real product code, each from a new exam of the template. */
+/** Two edit chains of a Literature exam through the real product code, each from a new exam of the template. */
 final class LiteratureChains {
     private final AbstractBaselineIT it;
     private final String base;
@@ -29,19 +29,18 @@ final class LiteratureChains {
         LiteratureChains chain = new LiteratureChains(it, it.createFromTemplate(template), withStored);
         chain.record("new");
         switch (number) {
-            case 1 -> chain.essayOffAndOn();
+            case 1 -> chain.addAndRemoveEssayRow();
             case 2 -> chain.reloadOverAnAddedRow();
-            case 3 -> chain.reloadWhileARowIsOmitted();
             default -> throw new IllegalArgumentException("chain " + number);
         }
         return chain.steps;
     }
 
-    private void essayOffAndOn() throws Exception {
-        switchEssay(true);
-        record("off");
-        switchEssay(false);
-        record("on");
+    private void addAndRemoveEssayRow() throws Exception {
+        edit(structure -> LiteratureEdits.addRow(structure, "ESSAY", 1));
+        record("added");
+        edit(LiteratureEdits::removeLastRow);
+        record("removed");
     }
 
     private void reloadOverAnAddedRow() throws Exception {
@@ -49,20 +48,6 @@ final class LiteratureChains {
         record("added");
         it.reload(base);
         record("reloaded");
-    }
-
-    private void reloadWhileARowIsOmitted() throws Exception {
-        switchEssay(true);
-        record("off");
-        it.reload(base);
-        record("reloaded");
-    }
-
-    private void switchEssay(boolean omitted) throws Exception {
-        edit(structure -> {
-            ObjectNode essay = LiteratureEdits.essay(structure);
-            AbstractBaselineIT.omit(structure, essay, omitted, AbstractBaselineIT.questions(essay));
-        });
     }
 
     private void edit(Consumer<ObjectNode> edit) throws Exception {

@@ -11,8 +11,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -27,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -36,9 +42,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
 import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest;
+import vn.unicom.thi360.attempt.api.EssayCriterionInput;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
+import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
+import vn.unicom.thi360.attempt.api.SubmitAppealRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptPaperAssembler;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
@@ -58,6 +67,7 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.exam.spi.PaperSolverPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
+import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -73,6 +83,8 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
         public static final Set<String> SET = Set.of(
                 "api/attempts-result-200-scored.json",
                 "api/attempts-result-200-pending-review.json",
+                "api/attempts-result-200-preliminary.json",
+                "api/attempts-result-200-appeal.json",
                 "api/attempts-result-200-grading.json",
                 "api/attempts-result-200-grading-error.json",
                 "api/attempts-result-200-regrading.json",
@@ -84,8 +96,12 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 "api/attempts-result-409-attempt-not-finished.json",
                 "api/attempts-review-200-full-solution.json",
                 "api/attempts-review-200-pending-review.json",
+                "api/attempts-review-200-essay-rubric-unit.json",
                 "api/attempts-review-404-attempt-not-found.json",
-                "api/attempts-review-409-review-not-available.json");
+                "api/attempts-review-409-review-not-available.json",
+                "api/attempts-appeals-200.json",
+                "api/attempts-appeals-409-regrade-already-open.json",
+                "api/attempts-appeals-422-appeal-window-closed.json");
 
         private Fixtures() {}
     }
@@ -93,7 +109,16 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
     public static final Set<String> FIXTURES = Fixtures.SET;
 
     private static final Set<String> RESULT_DYNAMIC_FIELDS = Set.of(
-            "attemptId", "officialRevisionId", "examId", "partId", "startedAt", "finishedAt", "gradedAt");
+            "attemptId",
+            "officialRevisionId",
+            "examId",
+            "partId",
+            "itemId",
+            "startedAt",
+            "finishedAt",
+            "gradedAt",
+            "windowEndsAt",
+            "submittedAt");
 
     private static final Set<String> REVIEW_DYNAMIC_FIELDS = Set.of(
             "attemptId",
@@ -122,7 +147,9 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
             "$.items[*].expectedAnswer.trueFalseKeys",
             "$.items[*].expectedAnswer.matchingKeys",
             "$.items[*].attachments[*].id",
-            "$.items[*].attachments[*].downloadUrl");
+            "$.items[*].attachments[*].downloadUrl",
+            "$.items[*].essayFeedback.finalizedAt",
+            "$.items[*].gradingDetail.essayGradeId");
 
     @DynamicPropertySource
     static void dsDatabase(DynamicPropertyRegistry registry) {
@@ -146,12 +173,15 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
 
     private final List<UUID> createdUserIds = new ArrayList<>();
     private MobileFixtureCertifier certifier;
+    private MobileContractSchema mobileSchema;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         AttemptTestFixtures.ensureDsBuilt(context);
         mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
         certifier = new MobileFixtureCertifier(objectMapper);
+        mobileSchema = MobileContractSchema.load(
+                MobileFixtureCertifier.contractsMobileDir().resolve("openapi-mobile.json"), objectMapper);
         reset(paperSolverPort, attemptPaperAssembler, questionSourcePort);
         pinCandidateOrder();
         pinSolverSeed();
@@ -165,6 +195,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
         reset(paperSolverPort, attemptPaperAssembler, questionSourcePort);
         mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
         for (UUID userId : createdUserIds) {
+            jdbc.update("DELETE FROM attempt.student_notification WHERE user_id = ?", userId);
             AttemptTestFixtures.cleanupUser(jdbc, userId);
         }
         createdUserIds.clear();
@@ -369,7 +400,228 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
         certifier.certify("api/attempts-result-200-vact.json", 200,
                 performGetResult(uVact, vactAttempt.getId()), RESULT_DYNAMIC_FIELDS);
 
+        // AC-13: preliminary result, appeal status, appeal submission (200/409/422), and review with scaled rubric max + 0.0001 unit
+        certifyPreliminaryAppealAndUnitFixtures();
+
         certifier.assertCertifiedExactly(FIXTURES);
+    }
+
+    private void certifyPreliminaryAppealAndUnitFixtures() throws Exception {
+        UUID uEssay = createStudent("mc-res-essay");
+        UUID grader = AttemptTestFixtures.createManageAccount(
+                jdbc, "mc-res-grader-" + UUID.randomUUID().toString().substring(0, 6));
+        createdUserIds.add(grader);
+
+        var essayLine = grant(uEssay, "DS-BCA-FULL-MINI", 3);
+        Attempt essayAttempt = startAndAwaitOpen(uEssay, "mc-res-essay-1", essayLine.entitlementId(), null);
+        UUID essaySid = claimSession(uEssay, essayAttempt.getId());
+        List<AttemptPart> essayParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(essayAttempt.getId());
+        AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(essayAttempt.getId()).stream()
+                .filter(i -> i.getQuestionType() == QuestionType.ESSAY)
+                .findFirst()
+                .orElseThrow();
+        AttemptItem scItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(essayAttempt.getId()).stream()
+                .filter(i -> i.getPartId().equals(essayParts.get(1).getId())
+                        && i.getQuestionType() == QuestionType.SINGLE_CHOICE)
+                .findFirst()
+                .orElseThrow();
+        String scCorrect = firstCorrectOptionId(scItem);
+
+        assertThat(performFinishPart(uEssay, essayAttempt.getId(), essayParts.get(0).getId(), essaySid,
+                        new FinishPartRequest(List.of(new FinalAnswerChange(
+                                essayItem.getId(), 1L, new AnswerValue.Essay("<p>Bài viết tự luận có tiêu chí</p>", 6)))))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(performFinishPart(uEssay, essayAttempt.getId(), essayParts.get(1).getId(), essaySid,
+                        new FinishPartRequest(List.of(new FinalAnswerChange(
+                                scItem.getId(), 1L, new AnswerValue.SingleChoice(scCorrect)))))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(uEssay, essayAttempt.getId(), essayParts.get(2).getId(), essaySid, "CA2");
+        assertThat(performSubmit(uEssay, essayAttempt.getId(), "mc-sub-essay-1", essaySid, new SubmitAttemptRequest(List.of()))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        outboxRelay.relayBatch(500);
+
+        ObjectNode origSnap = questionSourcePort
+                .loadVersions(List.of(new VersionKey(essayItem.getQuestionId(), essayItem.getQuestionVersionNo())))
+                .getFirst()
+                .snapshot()
+                .deepCopy();
+        ObjectNode rubricSnap = origSnap.deepCopy();
+        ArrayNode rubricArr = objectMapper.createArrayNode();
+        rubricArr.add(objectMapper.createObjectNode().put("id", "c1").put("description", "Nội dung").put("points", new BigDecimal("1")));
+        rubricArr.add(objectMapper.createObjectNode().put("id", "c2").put("description", "Trình bày").put("points", new BigDecimal("2")));
+        ((ObjectNode) rubricSnap.path("body")).set("rubric", rubricArr);
+
+        try {
+            jdbc.update("UPDATE attempt.attempt_item SET points_max = 0.1250 WHERE id = ?", essayItem.getId());
+            jdbc.update(
+                    "UPDATE questionbank.question_version SET snapshot = ?::jsonb WHERE question_id = ? AND version_no = ?",
+                    objectMapper.writeValueAsString(rubricSnap),
+                    essayItem.getQuestionId(),
+                    essayItem.getQuestionVersionNo());
+
+            // 1. Preliminary result with AI draft READY (0.0417 + 0.0833 = 0.1250, HIGH)
+            String aiDraftJson = """
+                    {
+                      "criteria": [
+                        {"id": "c1", "points": 0.0417, "reason": "Lập luận đầy đủ"},
+                        {"id": "c2", "points": 0.0833, "reason": "Bố cục rõ ràng"}
+                      ],
+                      "points": 0.1250,
+                      "summary": "Bài làm đạt mức tối đa theo tiêu chí.",
+                      "confidence": "HIGH"
+                    }
+                    """;
+            jdbc.update(
+                    """
+                    INSERT INTO attempt.essay_ai_draft
+                        (item_id, auto_decision, auto_decided_at, state, draft, output_id, published_at, version, updated_at)
+                    VALUES (?, 'REQUESTED', ?, 'READY', ?::jsonb, ?, ?, 0, ?)
+                    ON CONFLICT (item_id) DO UPDATE
+                    SET state = EXCLUDED.state,
+                        draft = EXCLUDED.draft,
+                        output_id = EXCLUDED.output_id,
+                        published_at = EXCLUDED.published_at,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    essayItem.getId(),
+                    Timestamp.from(mutableClock.instant()),
+                    aiDraftJson,
+                    Ids.newId(),
+                    Timestamp.from(mutableClock.instant()),
+                    Timestamp.from(mutableClock.instant()));
+
+            certifier.certify("api/attempts-result-200-preliminary.json", 200,
+                    performGetResult(uEssay, essayAttempt.getId()), RESULT_DYNAMIC_FIELDS);
+
+            // 2. Finalize essay with 0.0417 + 0.0833 = 0.1250 -> review shows scaled max & 0.0001 unit, result shows appeal status
+            assertThat(mockMvc.perform(post("/api/v1/admin/grading/items/{id}/claim", essayItem.getId())
+                            .with(asUser(grader, "grader", Permissions.GRADING_MODIFY)))
+                    .andReturn().getResponse().getStatus()).isEqualTo(200);
+            assertThat(mockMvc.perform(post("/api/v1/admin/grading/items/{id}/finalize", essayItem.getId())
+                            .with(asUser(grader, "grader", Permissions.GRADING_MODIFY))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new FinalizeEssayRequest(
+                                    null,
+                                    List.of(
+                                            new EssayCriterionInput("c1", new BigDecimal("0.0417"), "Ý chính rõ"),
+                                            new EssayCriterionInput("c2", new BigDecimal("0.0833"), "Diễn đạt mạch lạc")),
+                                    new BigDecimal("0.1250"),
+                                    "Đạt trọn điểm câu tự luận"))))
+                    .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+            certifyWithSchema("api/attempts-review-200-essay-rubric-unit.json", "getReview", 200,
+                    performGetReview(uEssay, essayAttempt.getId()), REVIEW_DYNAMIC_FIELDS);
+
+            certifier.certify("api/attempts-result-200-appeal.json", 200,
+                    performGetResult(uEssay, essayAttempt.getId()), RESULT_DYNAMIC_FIELDS);
+
+            // 3. Submit appeal 200 and duplicate open appeal 409 REGRADE_ALREADY_OPEN
+            MvcResult appealOk = mockMvc.perform(post("/api/v1/me/attempts/{id}/appeals", essayAttempt.getId())
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                            .header("Idempotency-Key", "mc-appeal-1")
+                            .with(AttemptTestFixtures.asExamUser(uEssay, "learner"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new SubmitAppealRequest(
+                                    List.of(essayItem.getId()),
+                                    "Em xin phúc khảo câu tự luận này để kiểm tra lại điểm từng tiêu chí"))))
+                    .andReturn();
+            certifyWithSchema("api/attempts-appeals-200.json", "submitAttemptAppeal", 200, appealOk, Set.of("submittedAt"));
+
+            MvcResult appealAlreadyOpen = mockMvc.perform(post("/api/v1/me/attempts/{id}/appeals", essayAttempt.getId())
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                            .header("Idempotency-Key", "mc-appeal-2")
+                            .with(AttemptTestFixtures.asExamUser(uEssay, "learner"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new SubmitAppealRequest(
+                                    List.of(essayItem.getId()),
+                                    "Em gửi thêm một yêu cầu phúc khảo nữa khi yêu cầu đầu chưa đóng"))))
+                    .andReturn();
+            certifyWithSchema(
+                    "api/attempts-appeals-409-regrade-already-open.json",
+                    "submitAttemptAppeal",
+                    409,
+                    appealAlreadyOpen,
+                    Set.of("traceId"));
+
+            // 4. Separate attempt past 7-day window -> 422 APPEAL_WINDOW_CLOSED
+            Attempt expiredAttempt = startAndAwaitOpen(uEssay, "mc-res-essay-2", essayLine.entitlementId(), null);
+            UUID expSid = claimSession(uEssay, expiredAttempt.getId());
+            List<AttemptPart> expParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(expiredAttempt.getId());
+            AttemptItem expEssay = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(expiredAttempt.getId()).stream()
+                    .filter(i -> i.getQuestionType() == QuestionType.ESSAY)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(performFinishPart(uEssay, expiredAttempt.getId(), expParts.get(0).getId(), expSid,
+                            new FinishPartRequest(List.of(new FinalAnswerChange(
+                                    expEssay.getId(), 1L, new AnswerValue.Essay("<p>Bài quá hạn phúc khảo</p>", 5)))))
+                            .getResponse().getStatus())
+                    .isEqualTo(200);
+            assertThat(performFinishPart(uEssay, expiredAttempt.getId(), expParts.get(1).getId(), expSid,
+                            new FinishPartRequest(List.of())).getResponse().getStatus())
+                    .isEqualTo(200);
+            confirmChoiceAndAwaitOpen(uEssay, expiredAttempt.getId(), expParts.get(2).getId(), expSid, "CA2");
+            assertThat(performSubmit(uEssay, expiredAttempt.getId(), "mc-sub-essay-2", expSid, new SubmitAttemptRequest(List.of()))
+                            .getResponse().getStatus())
+                    .isEqualTo(200);
+            outboxRelay.relayBatch(500);
+
+            jdbc.update("UPDATE attempt.attempt_item SET points_max = 0.1250 WHERE id = ?", expEssay.getId());
+            assertThat(mockMvc.perform(post("/api/v1/admin/grading/items/{id}/claim", expEssay.getId())
+                            .with(asUser(grader, "grader", Permissions.GRADING_MODIFY)))
+                    .andReturn().getResponse().getStatus()).isEqualTo(200);
+            assertThat(mockMvc.perform(post("/api/v1/admin/grading/items/{id}/finalize", expEssay.getId())
+                            .with(asUser(grader, "grader", Permissions.GRADING_MODIFY))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new FinalizeEssayRequest(
+                                    null,
+                                    List.of(
+                                            new EssayCriterionInput("c1", new BigDecimal("0.0417"), null),
+                                            new EssayCriterionInput("c2", new BigDecimal("0.0833"), null)),
+                                    new BigDecimal("0.1250"),
+                                    "Chấm xong"))))
+                    .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+            mutableClock.advance(Duration.ofDays(8));
+            MvcResult appealClosed = mockMvc.perform(post("/api/v1/me/attempts/{id}/appeals", expiredAttempt.getId())
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                            .header("Idempotency-Key", "mc-appeal-closed")
+                            .with(AttemptTestFixtures.asExamUser(uEssay, "learner"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new SubmitAppealRequest(
+                                    List.of(expEssay.getId()),
+                                    "Em gửi yêu cầu phúc khảo sau khi đã quá hạn 7 ngày kể từ lúc có điểm"))))
+                    .andReturn();
+            certifyWithSchema(
+                    "api/attempts-appeals-422-appeal-window-closed.json",
+                    "submitAttemptAppeal",
+                    422,
+                    appealClosed,
+                    Set.of("traceId"));
+        } finally {
+            jdbc.update(
+                    "UPDATE questionbank.question_version SET snapshot = ?::jsonb WHERE question_id = ? AND version_no = ?",
+                    objectMapper.writeValueAsString(origSnap),
+                    essayItem.getQuestionId(),
+                    essayItem.getQuestionVersionNo());
+        }
+    }
+
+    private void certifyWithSchema(
+            String relativePath, String operationId, int expectedStatus, MvcResult result, Set<String> dynamicFields)
+            throws Exception {
+        int actualStatus = result.getResponse().getStatus();
+        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(actualStatus).as("%s HTTP status (body=%s)", relativePath, body).isEqualTo(expectedStatus);
+        JsonNode payload = objectMapper.readTree(body);
+        List<MobileContractSchema.Violation> violations =
+                mobileSchema.validateResponse(operationId, expectedStatus, payload);
+        assertThat(violations)
+                .as("%s must conform to openapi-mobile.json (%s %d)", relativePath, operationId, expectedStatus)
+                .isEmpty();
+        certifier.certify(relativePath, expectedStatus, result, dynamicFields);
     }
 
     private UUID createStudent(String label) {

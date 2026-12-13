@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "e65eb1d2636a9c577d076eb88d6cb7e16ef7b0dcdaa19f989176a753469b198e",
+  "checkFingerprint" : "3c3ab0861dfb521b74d2326f53a81e14dc6aa8e4a9f2b54c94c1b51fc7456dba",
   "examQuotas" : [ {
     "basis" : "QUESTION",
     "buckets" : [ {
@@ -80,7 +80,6 @@
           "childConditions" : [ ],
           "id" : "b-sp2e-sc",
           "name" : "Một đáp án",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -97,7 +96,6 @@
           },
           "id" : "b-sp2e-mc",
           "name" : "Nhiều đáp án",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "MULTIPLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -143,7 +141,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:0.8",
@@ -183,7 +180,6 @@
           "childConditions" : [ ],
           "id" : "b-sp2e-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.2",
@@ -205,5 +201,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "e0f8b7032a8420abc156b654ec6f437acef740ced5cef5f6389628965ba918bb"
+  "structureHash" : "49bf9fc49e4a0c8d5dcbea61164a83c71e11cfd0715945bc26aa732890eaa47a"
 }

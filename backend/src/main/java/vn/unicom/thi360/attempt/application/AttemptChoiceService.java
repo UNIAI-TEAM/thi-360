@@ -756,7 +756,7 @@ public class AttemptChoiceService {
                             .orElseThrow(
                                     () ->
                                             new IllegalStateException(
-                                                    "Solver omitted requested part: "
+                                                    "Solver did not return requested part: "
                                                             + job.partCode()));
 
             validateSubjectCounts(generatedPart, job.choice());

@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.unicom.thi360.attempt.domain.grading.GradingRound;
 
 /**
  * Manual essay grade claim, draft, or finalized score for an {@link AttemptItem} (LT §4, §9.2, F17).
@@ -63,6 +64,31 @@ public class EssayGrade {
 
     @Column(name = "superseded_by")
     private UUID supersededBy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "round")
+    private GradingRound round;
+
+    @Column(name = "regrade_case_id")
+    private UUID regradeCaseId;
+
+    @Column(name = "sla_start_at")
+    private Instant slaStartAt;
+
+    @Column(name = "due_at")
+    private Instant dueAt;
+
+    @Column(name = "previous_final_id")
+    private UUID previousFinalId;
+
+    @Column(name = "ai_output_id")
+    private UUID aiOutputId;
+
+    @Column(name = "ai_points", precision = 10, scale = 4)
+    private BigDecimal aiPoints;
+
+    @Column(name = "matches_ai")
+    private Boolean matchesAi;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -154,6 +180,30 @@ public class EssayGrade {
                 reopenedReason);
     }
 
+    public EssayGrade transferTo(UUID newId, UUID newHolder, Instant now) {
+        requireActiveDraft("transferTo");
+        return new EssayGrade(
+                newId,
+                this.attemptItemId,
+                newHolder,
+                this.criteria,
+                this.points,
+                this.comment,
+                this.gradingGuideVersion,
+                now,
+                this.reopenedReason);
+    }
+
+    public record FinalizationMetadata(
+            GradingRound round,
+            UUID regradeCaseId,
+            Instant slaStartAt,
+            Instant dueAt,
+            UUID previousFinalId,
+            UUID aiOutputId,
+            BigDecimal aiPoints,
+            Boolean matchesAi) {}
+
     /** Refreshes {@code lastActivityAt} when the current holder re-claims their own active draft. */
     public void touch(Instant now) {
         requireActiveDraft("touch");
@@ -183,6 +233,15 @@ public class EssayGrade {
             BigDecimal points,
             String comment,
             Instant now) {
+        finalizeGrade(criteria, points, comment, null, now);
+    }
+
+    public void finalizeGrade(
+            List<EssayCriterionScore> criteria,
+            BigDecimal points,
+            String comment,
+            FinalizationMetadata metadata,
+            Instant now) {
         requireActiveDraft("finalize");
         Instant activityAt = clampActivityAt(now);
         this.points = Objects.requireNonNull(points, "points must not be null");
@@ -192,6 +251,16 @@ public class EssayGrade {
         this.lastActivityAt = activityAt;
         this.finalizedAt = activityAt;
         this.updatedAt = activityAt;
+        if (metadata != null) {
+            this.round = metadata.round();
+            this.regradeCaseId = metadata.regradeCaseId();
+            this.slaStartAt = metadata.slaStartAt();
+            this.dueAt = metadata.dueAt();
+            this.previousFinalId = metadata.previousFinalId();
+            this.aiOutputId = metadata.aiOutputId();
+            this.aiPoints = metadata.aiPoints();
+            this.matchesAi = metadata.matchesAi();
+        }
     }
 
     private Instant clampActivityAt(Instant now) {
@@ -267,6 +336,38 @@ public class EssayGrade {
 
     public UUID getSupersededBy() {
         return supersededBy;
+    }
+
+    public GradingRound getRound() {
+        return round;
+    }
+
+    public UUID getRegradeCaseId() {
+        return regradeCaseId;
+    }
+
+    public Instant getSlaStartAt() {
+        return slaStartAt;
+    }
+
+    public Instant getDueAt() {
+        return dueAt;
+    }
+
+    public UUID getPreviousFinalId() {
+        return previousFinalId;
+    }
+
+    public UUID getAiOutputId() {
+        return aiOutputId;
+    }
+
+    public BigDecimal getAiPoints() {
+        return aiPoints;
+    }
+
+    public Boolean getMatchesAi() {
+        return matchesAi;
     }
 
     public Long getVersion() {

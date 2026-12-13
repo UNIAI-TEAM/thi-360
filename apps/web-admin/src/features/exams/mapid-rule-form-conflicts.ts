@@ -138,7 +138,7 @@ export function checkMapidRuleConflicts({
   section: ExamSection;
   knowledgeIndex: ReadonlyMap<string, KnowledgeIndexEntry>;
 }): MapidRuleCheckResult {
-  const activeBlockIds = new Set(section.blocks.filter((block) => block.omitted !== true).map((block) => block.id));
+  const activeBlockIds = new Set(section.blocks.map((block) => block.id));
   if (candidate.nodeIds.length === 0) return { kind: "OK" };
   if (candidate.groupId && !activeBlockIds.has(candidate.groupId)) return { kind: "OK" };
   if (candidate.type === "ONLY_IN_GROUP" && !candidate.groupId) return { kind: "OK" };

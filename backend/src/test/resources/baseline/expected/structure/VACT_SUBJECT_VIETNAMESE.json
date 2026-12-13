@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "5fcbf8cceefb90d562655b4dda0979ea77224a46f5710a1c2c91db80fc4250ea",
+  "checkFingerprint" : "4df111a6f5ec255419c76ce038bef16b593943cf748c13cfcff4a062a38d29b7",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:300",
@@ -38,7 +38,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Tiếng Việt",
-          "omitted" : false,
           "questionCount" : "n:30",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -161,5 +160,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "30b58bdb64ba0f6e977c4f81f2e50f6fb6b7f725bfaed734c048a0ed4113bae2"
+  "structureHash" : "ef84b33a83f42d6fbd8387462eeb8475666da806a5fa9b312fce0bbc05cb09e0"
 }

@@ -180,13 +180,13 @@
     "totalPoints" : "n:190"
   },
   "units" : [ {
-    "fingerprint" : "bf3339e84b16d0bf5307193a74bb31d497cf33b0aa7f397a63cde2b19050465a",
+    "fingerprint" : "bdfcd4757a43f6bf0b647f3aac0fc4163fdbc4166284947333898c3c80c72b6e",
     "unit" : "[\"SCIENTIFIC_THINKING\",[\"s-vact-logic\"]]"
   }, {
-    "fingerprint" : "b862d8564049f37cb5976faf06e3ffb7a3a2717ea95bac4ed38385b43ce99267",
+    "fingerprint" : "8e2531f665287a3c7ee337c0e903e8aa98a6ca03d14405f69f85ed7ff3858ae4",
     "unit" : "[\"TOAN\",[\"s-vact-toan\"]]"
   }, {
-    "fingerprint" : "7dd11f73abc1cb5685c6883c8e4f4cc210ba97e6b499dacc2ff398ed992091c3",
+    "fingerprint" : "18d9dad743f9ec5b6af18d15d7eb6842523d6a205c1fda426722c8ff295137b6",
     "unit" : "[\"VIETNAMESE\",[\"s-vact-vn\"]]"
   } ]
 }

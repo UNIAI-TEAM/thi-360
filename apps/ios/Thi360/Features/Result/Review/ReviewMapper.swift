@@ -54,10 +54,10 @@ enum ReviewMapper {
             if item.questionType == .QUESTION_SET {
                 let rawChildren = (childrenByParent[itemId] ?? []).sorted(by: sortByOrdAndDisplay)
                 let allBlankNumbers = rawChildren.map { Int($0.displayNo ?? 0) }
-                let visibleChildren = rawChildren.filter { $0.outcome != .PENDING_REVIEW }
+                let visibleChildren = rawChildren.filter(isVisibleInReview)
 
                 if (!rawChildren.isEmpty && visibleChildren.isEmpty)
-                    || (rawChildren.isEmpty && item.outcome == .PENDING_REVIEW)
+                    || (rawChildren.isEmpty && !isVisibleInReview(item))
                 {
                     continue
                 }
@@ -66,6 +66,7 @@ enum ReviewMapper {
                 var childAnswers: [String: AnswerValue] = [:]
                 var childReviews: [String: ItemReview] = [:]
                 var childCriteriaSections: [ReviewEssayCriteriaSectionModel] = []
+                var childPreliminarySections: [ReviewEssayPreliminarySectionModel] = []
 
                 for child in visibleChildren {
                     let childQuestion = QuestionItemMapper.map(reviewItem: child)
@@ -81,7 +82,15 @@ enum ReviewMapper {
                     )
                     childReviews[childId] = childReview
 
-                    if child.outcome != .BLANK,
+                    if child.outcome == .PENDING_REVIEW, let prelimDto = child.preliminary {
+                        childPreliminarySections.append(
+                            ReviewEssayPreliminarySectionModel(
+                                id: childId,
+                                childDisplayNo: childQuestion.displayNo,
+                                preliminary: AttemptPreliminaryItem(dto: prelimDto)
+                            )
+                        )
+                    } else if child.outcome != .BLANK,
                        let criteria = extractCriteria(from: child.essayFeedback),
                        !criteria.isEmpty
                     {
@@ -110,7 +119,7 @@ enum ReviewMapper {
                     outcome: parentOutcome,
                     earned: item.earnedPoints,
                     max: item.pointsMax ?? 1.0,
-                    solutionHtml: nonEmpty(item.solution),
+                    solutionHtml: parentOutcome == .pendingReview ? nil : nonEmpty(item.solution),
                     detail: [:],
                     essay: nil,
                     children: childReviews
@@ -134,13 +143,14 @@ enum ReviewMapper {
                         childAnswers: childAnswers,
                         mode: .review(parentReview),
                         essayCriteria: childCriteriaSections,
+                        essayPreliminary: childPreliminarySections,
                         blankNumbers: allBlankNumbers
                     )
                 )
                 continue
             }
 
-            if item.outcome == .PENDING_REVIEW {
+            if !isVisibleInReview(item) {
                 continue
             }
 
@@ -157,7 +167,16 @@ enum ReviewMapper {
             let rangeTo = clozeBlankCount > 1 ? (question.displayNo + clozeBlankCount - 1) : nil
 
             var criteriaSections: [ReviewEssayCriteriaSectionModel] = []
-            if outcome != .blank,
+            var preliminarySections: [ReviewEssayPreliminarySectionModel] = []
+            if outcome == .pendingReview, let prelimDto = item.preliminary {
+                preliminarySections.append(
+                    ReviewEssayPreliminarySectionModel(
+                        id: question.id,
+                        childDisplayNo: nil,
+                        preliminary: AttemptPreliminaryItem(dto: prelimDto)
+                    )
+                )
+            } else if outcome != .blank,
                let criteria = extractCriteria(from: item.essayFeedback),
                !criteria.isEmpty
             {
@@ -183,7 +202,8 @@ enum ReviewMapper {
                     studentAnswer: answer,
                     childAnswers: [:],
                     mode: .review(leafReview),
-                    essayCriteria: criteriaSections
+                    essayCriteria: criteriaSections,
+                    essayPreliminary: preliminarySections
                 )
             )
         }
@@ -203,10 +223,15 @@ enum ReviewMapper {
         let outcomes = children.map { child in
             child.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
         }
+        if outcomes.allSatisfy({ $0 == .pendingReview }) { return .pendingReview }
         if outcomes.allSatisfy({ $0 == .correct }) { return .correct }
         if outcomes.allSatisfy({ $0 == .blank }) { return .blank }
         if outcomes.allSatisfy({ $0 == .wrong }) { return .wrong }
         return .partial
+    }
+
+    private static func isVisibleInReview(_ item: Components.Schemas.AttemptReviewItem) -> Bool {
+        item.outcome != .PENDING_REVIEW || item.preliminary != nil
     }
 
     static func explanationEligibleItemIds(in model: ReviewModel) -> Set<String> {
@@ -301,7 +326,7 @@ enum ReviewMapper {
                 ?? item.gradingDetail?.wordCount.map(Int.init)
                 ?? (studentAnswer.map { WordCounter.count(html: $0.essayHtml) })
             let state: EssayGradingState = outcome == .pendingReview ? .pending : .graded
-            let comment = outcome != .blank ? nonEmpty(item.essayFeedback?.comment) : nil
+            let comment = (outcome != .blank && outcome != .pendingReview) ? nonEmpty(item.essayFeedback?.comment) : nil
             essayDetail = EssayReviewDetail(
                 state: state,
                 wordCount: wordCount,
@@ -312,9 +337,9 @@ enum ReviewMapper {
 
         return ItemReview(
             outcome: outcome,
-            earned: item.earnedPoints,
+            earned: outcome == .pendingReview ? nil : item.earnedPoints,
             max: resolvedMax,
-            solutionHtml: nonEmpty(item.solution),
+            solutionHtml: outcome == .pendingReview ? nil : nonEmpty(item.solution),
             detail: detailMap,
             essay: essayDetail,
             children: [:]
@@ -398,6 +423,7 @@ enum ReviewMapper {
                 index: idx + 1,
                 criterionId: id,
                 points: criterion.points,
+                max: criterion.max,
                 comment: nonEmpty(criterion.comment)
             )
         }

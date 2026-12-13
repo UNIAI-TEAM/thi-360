@@ -12,7 +12,9 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +37,7 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewGradingDetail;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewItemView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewMatchingPairResult;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementResult;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
@@ -54,6 +57,7 @@ import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.VactSubsectionBre
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
@@ -145,7 +149,10 @@ class AttemptResultServiceUnitTest {
                 new AttemptQuestionSanitizer(),
                 messages,
                 txManager,
-                new AttemptSegmentResultBuilder());
+                new AttemptSegmentResultBuilder(),
+                mock(EssayAiDraftRepository.class),
+                mock(AttemptAppealStatusQuery.class),
+                Clock.fixed(Instant.parse("2026-12-01T08:00:00Z"), ZoneOffset.UTC));
 
         solutionAssetService = new AttemptSolutionAssetService(
                 accessGate,
@@ -644,7 +651,7 @@ class AttemptResultServiceUnitTest {
                                 new Segment("P1", "Phần I", 1, 1, 1, new BigDecimal("6.00")),
                                 new Segment("P2", "Phần II", 2, 2, 1, new BigDecimal("6.00"))),
                         List.of(), List.of(), List.of(), List.of(), List.of())),
-                List.of(), List.of(), List.of(), List.of(), null);
+                List.of(),List.of(), List.of(), null);
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);

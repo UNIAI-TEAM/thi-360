@@ -7,7 +7,6 @@ export type AfterStartChoiceView = components["schemas"]["AfterStartChoiceView"]
 export type ChoiceOptionView = components["schemas"]["ChoiceOptionView"];
 export type ChoiceSubjectView = components["schemas"]["ChoiceSubjectView"];
 export type ListeningPolicyView = components["schemas"]["ListeningPolicyView"];
-export type OmittedGroupView = components["schemas"]["OmittedGroupView"];
 export type StartAttemptRequest = components["schemas"]["StartAttemptRequest"];
 export type StartAttemptResponse = components["schemas"]["StartAttemptResponse"];
 export type AttemptStateResponse = components["schemas"]["AttemptStateResponse"];
