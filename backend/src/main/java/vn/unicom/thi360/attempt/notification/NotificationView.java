@@ -63,6 +63,19 @@ public sealed interface NotificationView
     }
 
     static NotificationView from(StudentNotification entity) {
+        if (entity.getKind() == StudentNotificationWriter.Kind.ANNOUNCEMENT) {
+            Map<String, Object> payload = entity.getPayload() == null ? Map.of() : entity.getPayload();
+            String title = asString(payload.get("title"));
+            String body = asString(payload.get("body"));
+            ProductLink link = parseLink(payload.get("link"));
+            return new AnnouncementNotification(
+                    entity.getId(),
+                    title,
+                    body,
+                    link,
+                    entity.getCreatedAt(),
+                    entity.getReadAt());
+        }
         return new SystemNotification(
                 entity.getId(),
                 entity.getKind(),
@@ -70,5 +83,26 @@ public sealed interface NotificationView
                 entity.getPayload(),
                 entity.getCreatedAt(),
                 entity.getReadAt());
+    }
+
+    private static String asString(Object raw) {
+        return raw == null ? "" : raw.toString();
+    }
+
+    private static ProductLink parseLink(Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        Object typeObj = map.get("type");
+        Object codeObj = map.get("code");
+        if (typeObj == null || codeObj == null) {
+            return null;
+        }
+        String type = typeObj.toString();
+        String code = codeObj.toString();
+        if (type.isBlank() || code.isBlank()) {
+            return null;
+        }
+        return new ProductLink(type, code);
     }
 }

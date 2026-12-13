@@ -39,7 +39,7 @@ import vn.unicom.thi360.shared.security.SessionAuthzResolver;
 
 class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
-    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 28;
+    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 30;
 
     @Autowired
     private PermissionRepository permissionRepository;
@@ -162,7 +162,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         assertSystemRole(
                 "operations",
                 Access.MANAGE,
-                11,
+                13,
                 Permissions.USER_VIEW,
                 Permissions.USER_MODIFY,
                 Permissions.USER_LEARNING_VIEW,
@@ -173,7 +173,9 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                 Permissions.ORDER_VIEW,
                 Permissions.ORDER_RECOVER,
                 Permissions.ATTEMPT_VIEW,
-                Permissions.ATTEMPT_COMPENSATE);
+                Permissions.ATTEMPT_COMPENSATE,
+                Permissions.ANNOUNCEMENT_VIEW,
+                Permissions.ANNOUNCEMENT_MODIFY);
         assertSystemRole("student", Access.EXAM, 0);
     }
 

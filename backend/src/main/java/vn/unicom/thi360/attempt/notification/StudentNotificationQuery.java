@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,13 +34,19 @@ public class StudentNotificationQuery {
             UPDATE attempt.student_notification
             SET read_at = ?
             WHERE id = ? AND user_id = ? AND read_at IS NULL
-            RETURNING attempt_id, kind
+            RETURNING attempt_id, announcement_id, kind
             """;
 
     private static final String MARK_ALL_READ_SQL = """
             UPDATE attempt.student_notification
             SET read_at = ?
             WHERE user_id = ? AND read_at IS NULL
+            """;
+
+    private static final String MARK_ALL_SYSTEM_READ_SQL = """
+            UPDATE attempt.student_notification
+            SET read_at = ?
+            WHERE user_id = ? AND read_at IS NULL AND kind <> 'ANNOUNCEMENT'
             """;
 
     private final StudentNotificationRepository repository;
@@ -69,8 +76,11 @@ public class StudentNotificationQuery {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Order.desc("id")));
-        return repository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
-                .map(NotificationView::from);
+        Page<StudentNotification> rows = includeAnnouncement
+                ? repository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                : repository.findByUserIdAndKindNotOrderByCreatedAtDesc(
+                        userId, StudentNotificationWriter.Kind.ANNOUNCEMENT, pageable);
+        return rows.map(NotificationView::from);
     }
 
     @Transactional(readOnly = true)
@@ -81,14 +91,19 @@ public class StudentNotificationQuery {
     @Transactional(readOnly = true)
     public long unread(UUID userId, boolean includeAnnouncement) {
         Objects.requireNonNull(userId, "userId must not be null");
-        return repository.countByUserIdAndReadAtIsNull(userId);
+        return includeAnnouncement
+                ? repository.countByUserIdAndReadAtIsNull(userId)
+                : repository.countByUserIdAndReadAtIsNullAndKindNot(
+                        userId, StudentNotificationWriter.Kind.ANNOUNCEMENT);
     }
 
     @Transactional(readOnly = true)
     public NotificationView get(UUID userId, UUID id) {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(id, "id must not be null");
-        throw new NotFoundException("NOT_FOUND", null);
+        return repository.findByIdAndUserId(id, userId)
+                .map(NotificationView::from)
+                .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
     }
 
     @Transactional
@@ -100,6 +115,7 @@ public class StudentNotificationQuery {
                 MARK_READ_SQL,
                 (rs, rowNum) -> new MarkedNotification(
                         rs.getObject("attempt_id", UUID.class),
+                        rs.getObject("announcement_id", UUID.class),
                         rs.getString("kind")),
                 OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
                 id,
@@ -111,12 +127,18 @@ public class StudentNotificationQuery {
             return;
         }
         MarkedNotification row = updated.getFirst();
+        Map<String, Object> after = new LinkedHashMap<>();
+        if (row.attemptId() != null) {
+            after.put("attemptId", row.attemptId().toString());
+        }
+        if (row.announcementId() != null) {
+            after.put("announcementId", row.announcementId().toString());
+        }
+        after.put("kind", row.kind());
+        after.put("readAt", now.toString());
         auditRecorder.record(AuditEvent.builder(AUDIT_MODULE, AUDIT_ACTION_READ)
                 .target(AUDIT_TARGET_TYPE, id.toString(), row.kind())
-                .after(Map.of(
-                        "attemptId", row.attemptId().toString(),
-                        "kind", row.kind(),
-                        "readAt", now.toString()))
+                .after(after)
                 .build());
     }
 
@@ -130,7 +152,7 @@ public class StudentNotificationQuery {
         Objects.requireNonNull(userId, "userId must not be null");
         Instant now = Instant.now(clock);
         int updated = jdbcTemplate.update(
-                MARK_ALL_READ_SQL,
+                includeAnnouncement ? MARK_ALL_READ_SQL : MARK_ALL_SYSTEM_READ_SQL,
                 OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
                 userId);
         if (updated == 0) {
@@ -144,5 +166,5 @@ public class StudentNotificationQuery {
                 .build());
     }
 
-    private record MarkedNotification(UUID attemptId, String kind) {}
+    private record MarkedNotification(UUID attemptId, UUID announcementId, String kind) {}
 }

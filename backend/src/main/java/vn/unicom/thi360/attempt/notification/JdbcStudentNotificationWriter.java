@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.attempt.spi.InsertedNotification;
 import vn.unicom.thi360.attempt.spi.StudentNotificationListener;
 import vn.unicom.thi360.shared.ids.Ids;
 
@@ -23,9 +24,10 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
 
     private static final String INSERT_SQL = """
             INSERT INTO attempt.student_notification
-                (id, user_id, kind, source_key, attempt_id, payload, created_at)
-            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?)
+                (id, user_id, kind, source_key, attempt_id, announcement_id, payload, created_at)
+            VALUES (?, ?, ?, ?, ?, NULL, CAST(? AS jsonb), ?)
             ON CONFLICT (source_key) DO NOTHING
+            RETURNING id
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -50,6 +52,9 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
             UUID userId, Kind kind, String sourceKey, UUID attemptId, Map<String, Object> payload) {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(kind, "kind must not be null");
+        if (kind == Kind.ANNOUNCEMENT) {
+            throw new IllegalArgumentException("Use AnnouncementNotificationSink for ANNOUNCEMENT notifications");
+        }
         if (sourceKey == null || sourceKey.isBlank()) {
             throw new IllegalArgumentException("sourceKey must not be blank");
         }
@@ -57,8 +62,27 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
 
         String json = serializePayload(payload == null ? Map.of() : payload);
         OffsetDateTime now = OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
-        jdbcTemplate.update(INSERT_SQL, Ids.newId(), userId, kind.name(), sourceKey, attemptId, json, now);
-        return Optional.empty();
+        List<UUID> inserted = jdbcTemplate.query(
+                INSERT_SQL,
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                Ids.newId(),
+                userId,
+                kind.name(),
+                sourceKey,
+                attemptId,
+                json,
+                now);
+        if (inserted.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID notificationId = inserted.getFirst();
+        if (!listeners.isEmpty()) {
+            List<InsertedNotification> batch = List.of(new InsertedNotification(notificationId, userId, null));
+            for (StudentNotificationListener listener : listeners) {
+                listener.onInserted(batch);
+            }
+        }
+        return Optional.of(notificationId);
     }
 
     private String serializePayload(Map<String, Object> payload) {

@@ -106,6 +106,51 @@ class Wave3PermissionsTests {
         assertThat(sameText).isEmpty();
     }
 
+    @Test
+    void announcementPermissionsUseBits33And34WithLocalizedLabels() throws IOException {
+        Permission view = Permission.fromCode(Permissions.ANNOUNCEMENT_VIEW);
+        Permission modify = Permission.fromCode(Permissions.ANNOUNCEMENT_MODIFY);
+
+        assertThat(view).isEqualTo(Permission.ANNOUNCEMENT_VIEW);
+        assertThat(view.bitIndex()).isEqualTo(33);
+        assertThat(view.scope()).isEqualTo(Access.MANAGE);
+        assertThat(view.object()).isEqualTo(PermissionObject.ANNOUNCEMENT);
+        assertThat(view.kind()).isEqualTo(Permission.Kind.VIEW);
+        assertThat(view.assignable()).isTrue();
+        assertThat(Permission.findByBit(33)).contains(Permission.ANNOUNCEMENT_VIEW);
+        assertThat(Permission.viewPermissionOf(PermissionObject.ANNOUNCEMENT)).contains(Permission.ANNOUNCEMENT_VIEW);
+
+        assertThat(modify).isEqualTo(Permission.ANNOUNCEMENT_MODIFY);
+        assertThat(modify.bitIndex()).isEqualTo(34);
+        assertThat(modify.scope()).isEqualTo(Access.MANAGE);
+        assertThat(modify.object()).isEqualTo(PermissionObject.ANNOUNCEMENT);
+        assertThat(modify.kind()).isEqualTo(Permission.Kind.MODIFY);
+        assertThat(modify.assignable()).isTrue();
+        assertThat(Permission.findByBit(34)).contains(Permission.ANNOUNCEMENT_MODIFY);
+
+        Set<Permission> normalized = new PermissionSetNormalizer().normalize(EnumSet.of(Permission.ANNOUNCEMENT_MODIFY));
+        assertThat(normalized).containsExactlyInAnyOrder(Permission.ANNOUNCEMENT_VIEW, Permission.ANNOUNCEMENT_MODIFY);
+
+        Properties vi = load("messages_vi.properties");
+        Properties en = load("messages_en.properties");
+        List<String> announcementCodes = List.of(Permissions.ANNOUNCEMENT_VIEW, Permissions.ANNOUNCEMENT_MODIFY);
+        for (Properties bundle : List.of(vi, en)) {
+            assertThat(bundle.getProperty("permission.object.ANNOUNCEMENT")).isNotBlank();
+            for (String code : announcementCodes) {
+                assertThat(bundle.getProperty("permission." + code + ".name")).as(code + " name").isNotBlank();
+                assertThat(bundle.getProperty("permission." + code + ".description"))
+                        .as(code + " description")
+                        .isNotBlank();
+            }
+        }
+        assertThat(vi.getProperty("permission.object.ANNOUNCEMENT"))
+                .isNotEqualTo(en.getProperty("permission.object.ANNOUNCEMENT"));
+        for (String code : announcementCodes) {
+            assertThat(vi.getProperty("permission." + code + ".name"))
+                    .isNotEqualTo(en.getProperty("permission." + code + ".name"));
+        }
+    }
+
     private static Properties load(String resource) throws IOException {
         Properties properties = new Properties();
         try (InputStream in = new ClassPathResource(resource).getInputStream();
