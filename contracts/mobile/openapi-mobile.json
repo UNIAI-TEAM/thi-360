@@ -6158,6 +6158,50 @@
           "type" : "object"
         } ]
       },
+      "RegisterPushDeviceRequest" : {
+        "properties" : {
+          "apnsEnvironment" : {
+            "enum" : [ "development", "production" ],
+            "type" : "string"
+          },
+          "appLocale" : {
+            "enum" : [ "vi", "en" ],
+            "type" : "string"
+          },
+          "appVersion" : {
+            "maxLength" : 32,
+            "type" : "string"
+          },
+          "platform" : {
+            "enum" : [ "IOS", "ANDROID" ],
+            "type" : "string"
+          },
+          "sequence" : {
+            "description" : "Số thứ tự lệnh ghi theo bản cài",
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "token" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "platform", "sequence", "token" ],
+        "type" : "object"
+      },
+      "RegisterPushDeviceResponse" : {
+        "properties" : {
+          "registrationVersion" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "registrationVersion" ],
+        "type" : "object"
+      },
       "RegisterRequest" : {
         "description" : "Yêu cầu đăng ký tài khoản học viên",
         "properties" : {
@@ -15557,6 +15601,301 @@
         "tags" : [ "Profile" ]
       }
     },
+    "/api/v1/me/push-devices/{installationId}" : {
+      "delete" : {
+        "operationId" : "unregisterMyPushDevice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "installationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "registrationVersion",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sequence",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Đã xử lý yêu cầu hủy đăng ký"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải học viên hoặc không phải phiên ứng dụng di động"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Hủy đăng ký thiết bị nhận thông báo đẩy",
+        "tags" : [ "My Push Devices" ]
+      },
+      "put" : {
+        "operationId" : "registerMyPushDevice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "installationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterPushDeviceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RegisterPushDeviceResponse"
+                }
+              }
+            },
+            "description" : "Đăng ký thành công"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập hoặc phiên đã hết hiệu lực"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải học viên hoặc không phải phiên ứng dụng di động"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Yêu cầu cũ, trùng số thứ tự khác nội dung, token đã chuyển bản cài khác hoặc quá hạn xử lý"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đăng ký hoặc cập nhật thiết bị nhận thông báo đẩy",
+        "tags" : [ "My Push Devices" ]
+      }
+    },
     "/api/v1/me/support/files/{id}/content" : {
       "get" : {
         "operationId" : "getMySupportFile",
@@ -18280,6 +18619,9 @@
   }, {
     "description" : "Webhook IPN và trang quay lại VNPAY",
     "name" : "VNPAY callbacks"
+  }, {
+    "description" : "Đăng ký và hủy thiết bị nhận thông báo đẩy của học viên trên ứng dụng di động",
+    "name" : "My Push Devices"
   }, {
     "description" : "Danh mục bài thi cho khách, không cần đăng nhập",
     "name" : "Storefront (public)"

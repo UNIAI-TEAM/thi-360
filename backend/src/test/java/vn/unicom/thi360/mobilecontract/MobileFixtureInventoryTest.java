@@ -84,6 +84,7 @@ class MobileFixtureInventoryTest {
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileNotificationFixturesIT.Fixtures.SET,
+                MobilePushDeviceFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
@@ -328,6 +329,8 @@ class MobileFixtureInventoryTest {
         m.put("me-notifications-unread", "getMyUnreadNotificationCount");
         m.put("me-notifications-read-all", "markAllMyNotificationsRead");
         m.put("me-notifications-read", "markMyNotificationRead");
+        m.put("me-push-devices-put", "registerMyPushDevice");
+        m.put("me-push-devices-delete", "unregisterMyPushDevice");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
@@ -575,6 +578,13 @@ class MobileFixtureInventoryTest {
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
                 "api/me-notifications-read-all-204.json",
+                // UNI-3296 Push Device Registration (6)
+                "api/me-push-devices-delete-204.json",
+                "api/me-push-devices-put-200.json",
+                "api/me-push-devices-put-400-apns-environment.json",
+                "api/me-push-devices-put-400-token.json",
+                "api/me-push-devices-put-403-not-student.json",
+                "api/me-push-devices-put-409-stale.json",
                 // 6.7 Profile, Avatar, Email (17)
                 "api/me-profile-200-avatar-pending-email.json",
                 "api/me-profile-update-200.json",
