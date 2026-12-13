@@ -315,7 +315,7 @@ test.describe("Footer trên màn hình cảm ứng", () => {
   // isMobile: true kích hoạt mobile viewport/pointer: coarse cùng hasTouch trong Chromium headless.
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
 
-  test("footer cảm ứng 390px: vùng chạm liên hệ trên / không chồng và icon danh mục trên /exams/[code] căn giữa chữ", async ({
+  test("footer cảm ứng 390px: vùng chạm liên hệ trên / không chồng và icon thông tin trên /exams/[code] căn giữa chữ", async ({
     page,
     request,
   }) => {
@@ -363,9 +363,10 @@ test.describe("Footer trên màn hình cảm ứng", () => {
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
 
-    const categoryLinks = page.getByRole("contentinfo").locator("li a:has(svg)");
-    await expect(categoryLinks).toHaveCount(5);
-    const measurements = await categoryLinks.evaluateAll((links) =>
+    // UNI-3273: cột Thông tin (4 mục có icon) thay cho cột Danh mục (5 mục).
+    const infoLinks = page.getByRole("contentinfo").locator("li a:has(svg)");
+    await expect(infoLinks).toHaveCount(4);
+    const measurements = await infoLinks.evaluateAll((links) =>
       links.map((link) => {
         const svg = link.querySelector("svg");
         const textNode = [...link.childNodes].find(
@@ -447,7 +448,7 @@ test("FAQ: câu trả lời gập dần khi có chuyển động và mở ngay k
   await expect(answer).toBeHidden();
 });
 
-test("hero, hồ sơ, danh mục và FAQ căn khung thống nhất 1440px (đệm ngang 16/24px); chỉ phần nhấn của hero dùng Lora nghiêng", async ({ page }) => {
+test("hero, hồ sơ, danh mục và FAQ căn khung thống nhất 1440px (đệm ngang 16/24px); phần nhấn của hero dùng Be Vietnam Pro nghiêng", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(WEB_URL);
   await page.evaluate(() => document.fonts.ready);
@@ -465,7 +466,8 @@ test("hero, hồ sơ, danh mục và FAQ căn khung thống nhất 1440px (đệ
   expect(font).toMatch(/be[\s_-]*vietnam[\s_-]*pro/i);
   await expect(hero).toHaveCSS("font-family", font);
   await expect(page.getByRole("tab", { selected: true })).toHaveCSS("font-family", font);
-  await expect(hero.locator("em")).toHaveCSS("font-family", /lora/i);
+  // UNI-3248: toàn bộ web dùng một font Be Vietnam Pro; phần nhấn của hero chỉ nghiêng, không đổi font.
+  await expect(hero.locator("em")).toHaveCSS("font-family", font);
   await expect(hero.locator("em")).toHaveCSS("font-style", "italic");
   for (const width of [320, 600, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });

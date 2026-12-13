@@ -55,6 +55,8 @@ export interface ProfileAvatarCardProps {
   /** Xóa ảnh đại diện sau khi người dùng xác nhận trong hộp thoại. */
   onRemove: () => Promise<void>;
   titleId?: string;
+  /** Bảng màu của thẻ: `surface` mặc định (nền trắng/tối), `primary` cho thẻ học viên trên nền màu chính. */
+  tone?: "surface" | "primary";
   labels: ProfileAvatarCardLabels;
   className?: string;
 }
@@ -69,9 +71,11 @@ export function ProfileAvatarCard({
   onUpload,
   onRemove,
   titleId,
+  tone = "surface",
   labels,
   className,
 }: ProfileAvatarCardProps) {
+  const onPrimary = tone === "primary";
   const generatedId = useId();
   const headingId = titleId ?? `${generatedId}-title`;
   const [error, setError] = useState<ProfileAvatarErrorCode | null>(null);
@@ -126,7 +130,8 @@ export function ProfileAvatarCard({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "flex min-w-0 flex-col items-start gap-3.5 rounded-xl border border-border bg-surface p-6 text-left",
+        "flex min-w-0 flex-col items-start gap-3.5 rounded-xl border border-border p-6 text-left",
+        onPrimary ? "bg-primary-fill text-on-primary" : "bg-surface",
         className,
       )}
     >
@@ -152,8 +157,12 @@ export function ProfileAvatarCard({
         </span>
       )}
       <div className="min-w-0 max-w-full">
-        <div className="text-h2 font-bold wrap-anywhere text-text">{fullName}</div>
-        <div className="text-body wrap-anywhere text-text-secondary">{username}</div>
+        <div className={cn("text-h2 font-bold wrap-anywhere", onPrimary ? "text-on-primary" : "text-text")}>
+          {fullName}
+        </div>
+        <div className={cn("text-body wrap-anywhere", onPrimary ? "text-on-primary" : "text-text-secondary")}>
+          {username}
+        </div>
       </div>
       {meta}
 
@@ -189,7 +198,7 @@ export function ProfileAvatarCard({
           </Button>
         )}
       </div>
-      <p className="text-caption text-text-muted">{labels.hint}</p>
+      <p className={cn("text-caption", onPrimary ? "text-on-primary" : "text-text-muted")}>{labels.hint}</p>
 
       {error && (
         <div
