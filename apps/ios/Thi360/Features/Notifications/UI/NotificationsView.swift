@@ -338,6 +338,7 @@ struct NotificationsView: View {
         case .essayRegraded: statusPalette.infoColor
         case .appealApproved: statusPalette.warningColor
         case .appealRejected: palette.dangerTextColor
+        case .announcement: palette.primaryTextColor
         }
     }
 
@@ -347,6 +348,7 @@ struct NotificationsView: View {
         case .essayRegraded: statusPalette.infoBgColor
         case .appealApproved: statusPalette.warningBgColor
         case .appealRejected: palette.dangerBgColor
+        case .announcement: palette.primaryContainerColor
         }
     }
 }

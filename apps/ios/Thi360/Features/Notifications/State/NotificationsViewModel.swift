@@ -82,7 +82,9 @@ final class NotificationsViewModel {
                 // Keep navigation responsive; unread count resynchronizes on next foreground poll.
             }
         }
-        onOpenAttemptResult(item.attemptId)
+        if case let .system(system) = item {
+            onOpenAttemptResult(system.attemptId)
+        }
     }
 
     func markAllRead() async {

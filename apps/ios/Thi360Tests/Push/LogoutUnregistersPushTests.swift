@@ -1,0 +1,202 @@
+import Foundation
+import OpenAPIURLSession
+import XCTest
+@testable import Thi360
+
+private final class LogoutPushStubURLProtocol: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    private static var handler: ((URLRequest) -> Result<(HTTPURLResponse, Data), Error>)?
+    private static var delaySeconds: TimeInterval = 0
+
+    static func configure(
+        delaySeconds: TimeInterval = 0,
+        handler: @escaping (URLRequest) -> Result<(HTTPURLResponse, Data), Error>
+    ) {
+        lock.lock()
+        self.delaySeconds = delaySeconds
+        self.handler = handler
+        lock.unlock()
+    }
+
+    static func reset() {
+        lock.lock()
+        self.delaySeconds = 0
+        self.handler = nil
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let (currentHandler, currentDelay): (((URLRequest) -> Result<(HTTPURLResponse, Data), Error>)?, TimeInterval) = {
+            Self.lock.lock()
+            defer { Self.lock.unlock() }
+            return (Self.handler, Self.delaySeconds)
+        }()
+
+        let work = { [weak self] in
+            guard let self else { return }
+            guard let currentHandler else {
+                self.client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
+            switch currentHandler(self.request) {
+            case let .success((response, data)):
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                if !data.isEmpty {
+                    self.client?.urlProtocol(self, didLoad: data)
+                }
+                self.client?.urlProtocolDidFinishLoading(self)
+            case let .failure(error):
+                self.client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+
+        if currentDelay > 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + currentDelay, execute: work)
+        } else {
+            work()
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+@MainActor
+final class LogoutUnregistersPushTests: XCTestCase {
+    override func tearDown() {
+        LogoutPushStubURLProtocol.reset()
+        super.tearDown()
+    }
+
+    func testDeleteSentBeforeWipe() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-push-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        installationStore.markPermissionPrompted(deferred: false)
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-logout-1",
+            refreshToken: "refresh-token-logout-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.logout",
+            accountId: "account-logout-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111111",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("draft".utf8),
+            accountId: "account-logout-1",
+            namespace: "drafts",
+            key: "k1"
+        )
+
+        let lock = NSLock()
+        var deleteRequests: [URLRequest] = []
+        var tokenStoreIntactDuringDelete = false
+        var accountDataIntactDuringDelete = false
+
+        LogoutPushStubURLProtocol.configure { request in
+            let url = request.url!
+            let method = request.httpMethod?.uppercased() ?? ""
+            if method == "DELETE", url.path == "/api/v1/me/push-devices/\(originalInstallationId)" {
+                let hasTokens = (try? tokenStore.read()) != nil
+                let hasAccountDir = storeProvider.accountDirectoryExists(for: "account-logout-1")
+                lock.lock()
+                deleteRequests.append(request)
+                tokenStoreIntactDuringDelete = hasTokens
+                accountDataIntactDuringDelete = hasAccountDir
+                lock.unlock()
+                let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
+                return .success((resp, Data()))
+            }
+            if method == "POST", url.path == "/api/v1/auth/mobile/logout" {
+                let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
+                return .success((resp, Data()))
+            }
+            let resp = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!
+            return .success((resp, Data()))
+        }
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [LogoutPushStubURLProtocol.self]
+        let urlSession = URLSession(configuration: sessionConfig)
+        let transport = URLSessionTransport(configuration: .init(session: urlSession))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        await sessionStore.signOut(reason: .none)
+
+        let capturedDeletes: [URLRequest] = {
+            lock.lock()
+            defer { lock.unlock() }
+            return deleteRequests
+        }()
+        XCTAssertEqual(capturedDeletes.count, 1, "Logout must send 1 DELETE /api/v1/me/push-devices/{installationId} before wiping local session")
+        XCTAssertTrue(tokenStoreIntactDuringDelete, "Session tokens must still be present while DELETE is in flight")
+        XCTAssertTrue(accountDataIntactDuringDelete, "Account data must still be present while DELETE is in flight")
+
+        let queryItems = URLComponents(url: try XCTUnwrap(capturedDeletes.first?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(queryItems.first(where: { $0.name == "registrationVersion" })?.value, "1")
+        XCTAssertEqual(queryItems.first(where: { $0.name == "sequence" })?.value, "2")
+        XCTAssertEqual(capturedDeletes.first?.value(forHTTPHeaderField: "Authorization"), "Bearer access-token-logout-1")
+
+        XCTAssertNil(try tokenStore.read(), "Local tokens must be wiped after DELETE completes")
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-logout-1"), "Account data must be wiped after DELETE completes")
+        XCTAssertEqual(installationStore.installationId, originalInstallationId, "Installation ID must survive logout")
+        XCTAssertTrue(installationStore.hasPromptedPushPermission, "Push prompt flag must survive logout")
+    }
+}
