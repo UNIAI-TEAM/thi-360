@@ -372,4 +372,181 @@ describe("DESK offline transport",()=>{
     });
     expect(mismatch).toHaveBeenCalledTimes(1);
   });
+
+  it("checks principal on 403 file headers immediately, preserves same-principal transport errors, and drops stale mid-body reads", async () => {
+    const encoder = new TextEncoder();
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      let cancelled = false;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-b",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "mismatch",
+      });
+      expect(mismatch).toHaveBeenCalledTimes(1);
+      expect(cancelled).toBe(true);
+      expect(src.locked).toBe(false);
+
+      streamController.error(new TypeError("transport"));
+      expect(mismatch).toHaveBeenCalledTimes(1);
+    }
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+      expect(mismatch).not.toHaveBeenCalled();
+
+      const transportError = new TypeError("transport");
+      streamController.error(transportError);
+      await expect(pending).rejects.toBe(transportError);
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      guard.bind("p-b");
+      guard.bind("p-a");
+      streamController.enqueue(encoder.encode(JSON.stringify({ code: "ORIGIN_INVALID" })));
+      streamController.close();
+
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      const exactBody = ('{"code":"ORIGIN_INVALID","detail":"hidden"}').padEnd(16384);
+      let pulls = 0;
+      let cancels = 0;
+      const declaredOversized = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls += 1;
+            controller.enqueue(encoder.encode("x".repeat(16385)));
+            controller.close();
+          },
+          cancel() {
+            cancels += 1;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const responses = [
+        new Response(exactBody, {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+          },
+        }),
+        new Response(declaredOversized, {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+            "content-length": "16385",
+          },
+        }),
+      ];
+      const guard = api.createPrincipalGuard();
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () => {
+          const next = responses.shift();
+          if (!next) throw new Error("Unexpected request");
+          return next;
+        },
+      });
+      c.use(guard.middleware);
+
+      await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+        status: 403,
+        code: "ORIGIN_INVALID",
+      });
+      await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+        status: 403,
+        code: undefined,
+      });
+      expect(pulls).toBe(0);
+      expect(cancels).toBe(1);
+      expect(declaredOversized.locked).toBe(false);
+    }
+  });
 });

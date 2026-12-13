@@ -295,7 +295,38 @@ export function createPrincipalGuard(): PrincipalGuard {
   let currentEpoch = 0;
   const listeners = new Set<() => void>();
   const epochListeners = new Set<() => void>();
-  const inFlightEpochs = new Map<string, number>();
+  // Keyed on per-request options via WeakMap so throwing/short-circuiting middlewares cannot leak entries.
+  const inFlightByOptions = new WeakMap<object, Map<string, number>>();
+  const inFlightFallback = new Map<string, number>();
+
+  const recordInFlight = (options: object | undefined, id: string, epoch: number): void => {
+    if (options && typeof options === "object") {
+      let bucket = inFlightByOptions.get(options);
+      if (!bucket) {
+        bucket = new Map<string, number>();
+        inFlightByOptions.set(options, bucket);
+      }
+      bucket.set(id, epoch);
+      return;
+    }
+    inFlightFallback.set(id, epoch);
+  };
+
+  const takeInFlight = (options: object | undefined, id: string): number | undefined => {
+    if (options && typeof options === "object") {
+      const bucket = inFlightByOptions.get(options);
+      if (!bucket) return undefined;
+      const epoch = bucket.get(id);
+      bucket.delete(id);
+      if (bucket.size === 0) {
+        inFlightByOptions.delete(options);
+      }
+      return epoch;
+    }
+    const epoch = inFlightFallback.get(id);
+    inFlightFallback.delete(id);
+    return epoch;
+  };
 
   const emitMismatch = (): void => {
     for (const listener of [...listeners]) {
@@ -323,15 +354,14 @@ export function createPrincipalGuard(): PrincipalGuard {
   };
 
   const middleware: Middleware = {
-    onRequest({ id }) {
-      inFlightEpochs.set(id, currentEpoch);
+    onRequest({ id, options }) {
+      recordInFlight(options, id, currentEpoch);
     },
-    onError({ id }) {
-      inFlightEpochs.delete(id);
+    onError({ id, options }) {
+      takeInFlight(options, id);
     },
-    onResponse({ id, response }) {
-      const sentEpoch = inFlightEpochs.get(id);
-      inFlightEpochs.delete(id);
+    onResponse({ id, options, response }) {
+      const sentEpoch = takeInFlight(options, id);
 
       if (sentEpoch !== undefined && sentEpoch !== currentEpoch) {
         void response.body?.cancel().catch(() => {});
