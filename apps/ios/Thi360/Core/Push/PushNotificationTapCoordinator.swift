@@ -114,8 +114,9 @@ final class PushNotificationTapCoordinator {
         let generation = activeGeneration
         isResolvingTap = true
 
-        let task = Task { [weak self] in
-            await self?.resolve(
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.resolve(
                 notificationId: tap.notificationId,
                 repository: repository,
                 expectedSessionId: expectedSessionId,
