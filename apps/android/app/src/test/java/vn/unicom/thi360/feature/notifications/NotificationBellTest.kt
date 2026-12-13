@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -332,6 +333,76 @@ class NotificationBellTest {
         vm.onForeground()
         runCurrent()
         assertEquals(3, unreadCalls)
+
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun staleUnreadCountFetchDoesNotOverwriteOptimisticMarkRead() = runTest {
+        val n1 = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000011",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+            kind = StudentNotificationView.Kind.ESSAY_GRADED,
+        )
+        val releaseLoadUnreadFetch = CompletableDeferred<Unit>()
+        val releaseMarkRead = CompletableDeferred<Unit>()
+        var serverUnreadCount = 3L
+        var unreadCallIndex = 0
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> {
+                unreadCallIndex++
+                if (unreadCallIndex == 2) {
+                    releaseLoadUnreadFetch.await()
+                    return ApiResult.Success(UnreadNotificationCountResponse(count = 3L))
+                }
+                return ApiResult.Success(UnreadNotificationCountResponse(count = serverUnreadCount))
+            }
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(PageResponseStudentNotificationView(listOf(n1), page, size, 1L, 1))
+
+            override suspend fun markRead(id: UUID): ApiResult<Unit> {
+                releaseMarkRead.await()
+                serverUnreadCount = 2L
+                return ApiResult.Success(Unit)
+            }
+
+            override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+        )
+
+        vm.refreshUnreadCount()
+        runCurrent()
+        assertEquals(3L, vm.state.value.unreadCount)
+
+        vm.loadNotifications()
+        runCurrent()
+        // List is loaded while loadNotifications()'s trailing unread-count fetch is still suspended.
+        vm.markRead(n1)
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        // Stale unread-count response from loadNotifications() arrives after markRead().
+        releaseLoadUnreadFetch.complete(Unit)
+        runCurrent()
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        // A concurrent refresh while POST /read is still in flight must also not revert to stale 3.
+        vm.refreshUnreadCount()
+        runCurrent()
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        // Once POST /read completes, subsequent server sync applies normally.
+        releaseMarkRead.complete(Unit)
+        runCurrent()
+        serverUnreadCount = 5L
+        vm.refreshUnreadCount()
+        runCurrent()
+        assertEquals(5L, vm.state.value.unreadCount)
 
         vm.close()
     }
