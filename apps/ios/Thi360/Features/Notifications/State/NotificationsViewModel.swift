@@ -65,12 +65,15 @@ final class NotificationsViewModel {
     }
 
     func openNotification(
-        _ item: StudentNotificationItem,
-        onOpenAttemptResult: (String) -> Void
+        _ item: StudentNotification,
+        onOpenAttemptResult: (String) -> Void,
+        onOpenAnnouncement: (AnnouncementNotificationData) -> Void = { _ in }
     ) async {
         actionErrorKey = nil
+        var resolvedItem = item
         if item.isUnread {
             let now = clock.now
+            resolvedItem = item.markedRead(at: now)
             items = items.map { existing in
                 existing.id == item.id ? existing.markedRead(at: now) : existing
             }
@@ -82,8 +85,11 @@ final class NotificationsViewModel {
                 // Keep navigation responsive; unread count resynchronizes on next foreground poll.
             }
         }
-        if case let .system(system) = item {
+        switch resolvedItem {
+        case let .system(system):
             onOpenAttemptResult(system.attemptId)
+        case let .announcement(announcement):
+            onOpenAnnouncement(announcement)
         }
     }
 

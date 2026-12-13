@@ -15,6 +15,8 @@ final class InboundLinkRouter {
 
     private var parsers: [RegisteredParser] = []
     private var pendingLink: PendingLink?
+    private var pendingNotificationTap: PendingNotificationTap?
+    private var notificationTapHandler: (@MainActor (PendingNotificationTap) -> Void)?
 
     private var foregroundHooks: [(id: String, action: @MainActor () async -> Void)] = []
     private var pendingForeground = false
@@ -39,6 +41,23 @@ final class InboundLinkRouter {
     func onForeground(id: String, action: @escaping @MainActor () async -> Void) {
         foregroundHooks.removeAll { $0.id == id }
         foregroundHooks.append((id: id, action: action))
+    }
+
+    func registerNotificationTapHandler(_ handler: @escaping @MainActor (PendingNotificationTap) -> Void) {
+        notificationTapHandler = handler
+        if currentSessionState == .active, let pending = pendingNotificationTap {
+            pendingNotificationTap = nil
+            handler(pending)
+        }
+    }
+
+    func handleNotificationTap(_ tap: PendingNotificationTap) {
+        if currentSessionState == .active, let handler = notificationTapHandler {
+            pendingNotificationTap = nil
+            handler(tap)
+        } else {
+            pendingNotificationTap = tap
+        }
     }
 
     @discardableResult
@@ -113,10 +132,19 @@ final class InboundLinkRouter {
 
     func resetPendingWorkForSignOut() {
         pendingForeground = false
+        pendingNotificationTap = nil
     }
 
     var hasPendingLink: Bool {
         pendingLink != nil
+    }
+
+    var hasPendingNotificationTap: Bool {
+        pendingNotificationTap != nil
+    }
+
+    var currentPendingNotificationTap: PendingNotificationTap? {
+        pendingNotificationTap
     }
 
     private func flushEligibleWork() async {
@@ -125,6 +153,11 @@ final class InboundLinkRouter {
         if let pending = pendingLink {
             pendingLink = nil
             pending.action()
+        }
+
+        if let tap = pendingNotificationTap, let handler = notificationTapHandler {
+            pendingNotificationTap = nil
+            handler(tap)
         }
 
         if pendingForeground {
