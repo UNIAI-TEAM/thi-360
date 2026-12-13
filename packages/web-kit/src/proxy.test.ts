@@ -591,6 +591,178 @@ describe("proxyApiRequest tự làm mới phiên (UNI-2574)", () => {
     expect(await res.json()).toMatchObject({ code: "SESSION_REFRESH_UNAVAILABLE" });
     expect(res.headers.getSetCookie()).toEqual([]);
   });
+
+  it.each([
+    ["network error", () => fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"))],
+    ["timeout", () => fetchMock.mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"))],
+    ["502", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 502 }))],
+  ])("pre-send refresh %s returns 503 without calling upstream", async (_label, setupRefresh) => {
+    setupRefresh();
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "UNAUTHENTICATED" }, { status: 401 }));
+
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3001/api/v1/me", {
+        headers: { cookie: "thi360_rt=rt1; thi360_xsrf=x1" },
+      }),
+      context("v1", "me"),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(callUrl(0)).toBe(`${API}/api/v1/auth/refresh`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "SESSION_REFRESH_UNAVAILABLE" });
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it.each([
+    ["503", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }))],
+    ["network error", () => fetchMock.mockRejectedValueOnce(new Error("ECONNRESET"))],
+    ["timeout", () => fetchMock.mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"))],
+  ])("post-401 refresh %s returns 503 with exactly 1 upstream call and no retry", async (_label, setupRefresh) => {
+    let bodyCancelled = false;
+    const body401 = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"code":"UNAUTHENTICATED"}'));
+      },
+      cancel() {
+        bodyCancelled = true;
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(body401, { status: 401 }));
+    setupRefresh();
+
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3001/api/v1/me", {
+        headers: { cookie: "thi360_at=at1; thi360_rt=rt1; thi360_xsrf=x1" },
+      }),
+      context("v1", "me"),
+    );
+
+    const upstreamCalls = fetchMock.mock.calls.filter(([url]) => !String(url).endsWith("/api/v1/auth/refresh"));
+    expect(upstreamCalls).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "SESSION_REFRESH_UNAVAILABLE" });
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(bodyCancelled).toBe(true);
+  });
+
+  it("pre-send refresh 400 (real rejection) keeps existing 401 path", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("{}", { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ code: "UNAUTHENTICATED" }, { status: 401 }));
+
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3001/api/v1/me", {
+        headers: { cookie: "thi360_rt=rt1; thi360_xsrf=x1" },
+      }),
+      context("v1", "me"),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("proxyApiRequest SSE event stream (UNI-3313)", () => {
+  beforeEach(() => {
+    resetSessionRefreshRegistry();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("streams SSE frames without buffering, survives past 60s timeout, preserves headers/refresh, and aborts upstream on close", async () => {
+    vi.useFakeTimers();
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    let upstreamSignal: AbortSignal | undefined;
+
+    const upstreamBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+        controller.enqueue(encoder.encode("event: ready\ndata: {}\n\n"));
+      },
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(refreshedResponse())
+      .mockImplementationOnce(async (_url, init) => {
+        upstreamSignal = init?.signal ?? undefined;
+        return new Response(upstreamBody, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            "cache-control": "private, no-store",
+            "x-accel-buffering": "no",
+            "thi360-principal": "hmac-tag-1",
+          },
+        });
+      });
+
+    const clientAbort = new AbortController();
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3000/api/v1/me/events", {
+        headers: {
+          accept: "text/event-stream",
+          cookie: "thi360_rt=rt1; thi360_xsrf=x1",
+        },
+        signal: clientAbort.signal,
+      }),
+      context("v1", "me", "events"),
+    );
+
+    expect(res.status).toBe(200);
+    expect(callHeaders(1).get("accept-encoding")).toBe("identity");
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    expect(res.headers.get("x-accel-buffering")).toBe("no");
+    expect(res.headers.get("thi360-principal")).toBe("hmac-tag-1");
+    expect(res.headers.getSetCookie()).toHaveLength(4);
+
+    const reader = res.body!.getReader();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(decoder.decode(first.value)).toBe("event: ready\ndata: {}\n\n");
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    streamController.enqueue(encoder.encode('event: attempt\ndata: {"key":"a1"}\n\n'));
+    const second = await reader.read();
+    expect(decoder.decode(second.value)).toBe('event: attempt\ndata: {"key":"a1"}\n\n');
+
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(upstreamSignal?.aborted).toBe(false);
+    streamController.enqueue(encoder.encode("event: ping\ndata: {}\n\n"));
+    const third = await reader.read();
+    expect(decoder.decode(third.value)).toBe("event: ping\ndata: {}\n\n");
+
+    clientAbort.abort();
+    expect(upstreamSignal?.aborted).toBe(true);
+    await reader.cancel();
+  });
+
+  it("sets accept-encoding: identity for /api/v1/admin/events", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("event: ready\ndata: {}\n\n", {
+        status: 200,
+        headers: { "content-type": "text/event-stream", "thi360-principal": "hmac-admin" },
+      }),
+    );
+
+    const res = await handlers.GET(
+      new NextRequest("http://localhost:3001/api/v1/admin/events", {
+        headers: { accept: "text/event-stream", cookie: "thi360_at=at1; thi360_rt=rt1" },
+      }),
+      context("v1", "admin", "events"),
+    );
+
+    expect(res.status).toBe(200);
+    expect(lastHeaders().get("accept-encoding")).toBe("identity");
+    expect(res.headers.get("thi360-principal")).toBe("hmac-admin");
+    await res.body?.cancel();
+  });
 });
 
 describe("proxyApiRequest byte range (UNI-2698)", () => {
