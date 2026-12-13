@@ -77,6 +77,7 @@ actor PushRegistrationCoordinator {
         let trimmed = hexToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         latestToken = trimmed
+        guard permissionGranted else { return }
         await enqueue { [weak self] in
             await self?.reconcileLocked()
         }
@@ -106,22 +107,53 @@ actor PushRegistrationCoordinator {
             return
         }
 
-        let workTask = Task {
-            await self.enqueue { [weak self] in
-                await self?.executeLogoutUnregisterLocked(for: targetSession)
+        final class RaceState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var resumed = false
+            private var continuation: CheckedContinuation<Void, Never>?
+
+            func setContinuation(_ continuation: CheckedContinuation<Void, Never>) {
+                lock.lock()
+                if resumed {
+                    lock.unlock()
+                    continuation.resume()
+                } else {
+                    self.continuation = continuation
+                    lock.unlock()
+                }
+            }
+
+            func finish() {
+                lock.lock()
+                guard !resumed else {
+                    lock.unlock()
+                    return
+                }
+                resumed = true
+                let cont = continuation
+                continuation = nil
+                lock.unlock()
+                cont?.resume()
             }
         }
 
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await workTask.value
+        let race = RaceState()
+        let workTask = Task { [weak self] in
+            await self?.enqueue { [weak self] in
+                await self?.executeLogoutUnregisterLocked(for: targetSession)
             }
-            group.addTask {
-                try? await Task.sleep(for: timeout)
-            }
-            _ = await group.next()
-            group.cancelAll()
+            race.finish()
         }
+        let timeoutTask = Task {
+            try? await Task.sleep(for: timeout)
+            workTask.cancel()
+            race.finish()
+        }
+
+        await withCheckedContinuation { continuation in
+            race.setContinuation(continuation)
+        }
+        timeoutTask.cancel()
         workTask.cancel()
         clearSessionBoundState(for: targetSession.sessionId)
     }
@@ -130,10 +162,15 @@ actor PushRegistrationCoordinator {
         let previous = queueTail
         let task = Task {
             await previous?.value
+            guard !Task.isCancelled else { return }
             await operation()
         }
         queueTail = task
-        await task.value
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private func reconcileLocked() async {
@@ -159,6 +196,9 @@ actor PushRegistrationCoordinator {
 
         if persisted.pendingUnregister != nil {
             persisted.pendingUnregister = nil
+            if persisted.activeRegistration?.sessionId == session.sessionId {
+                persisted.activeRegistration = nil
+            }
             persistState()
         }
 

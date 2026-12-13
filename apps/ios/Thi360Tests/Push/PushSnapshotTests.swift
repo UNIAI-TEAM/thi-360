@@ -72,7 +72,7 @@ final class PushSnapshotTests: XCTestCase {
     }
 
     func testNotificationsListWithAnnouncementAndBannerSnapshotsLightAndDark() throws {
-        let notifData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
+        let notifData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-with-announcement.json")
         let page = try NotificationPage.decode(from: notifData)
         let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
             initialTokens: AccountTestFactory.sampleTokens()

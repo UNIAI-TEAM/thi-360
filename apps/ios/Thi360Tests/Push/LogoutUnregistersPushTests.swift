@@ -6,21 +6,29 @@ import XCTest
 private final class LogoutPushStubURLProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     private static var handler: ((URLRequest) -> Result<(HTTPURLResponse, Data), Error>)?
-    private static var delaySeconds: TimeInterval = 0
+    private static var delayProvider: ((URLRequest) -> TimeInterval)?
+    private var scheduledWorkItem: DispatchWorkItem?
 
     static func configure(
         delaySeconds: TimeInterval = 0,
+        delayPathContains: String? = nil,
         handler: @escaping (URLRequest) -> Result<(HTTPURLResponse, Data), Error>
     ) {
         lock.lock()
-        self.delaySeconds = delaySeconds
+        self.delayProvider = { request in
+            guard delaySeconds > 0 else { return 0 }
+            if let delayPathContains {
+                return (request.url?.path.contains(delayPathContains) == true) ? delaySeconds : 0
+            }
+            return delaySeconds
+        }
         self.handler = handler
         lock.unlock()
     }
 
     static func reset() {
         lock.lock()
-        self.delaySeconds = 0
+        self.delayProvider = nil
         self.handler = nil
         lock.unlock()
     }
@@ -37,10 +45,10 @@ private final class LogoutPushStubURLProtocol: URLProtocol, @unchecked Sendable 
         let (currentHandler, currentDelay): (((URLRequest) -> Result<(HTTPURLResponse, Data), Error>)?, TimeInterval) = {
             Self.lock.lock()
             defer { Self.lock.unlock() }
-            return (Self.handler, Self.delaySeconds)
+            return (Self.handler, Self.delayProvider?(self.request) ?? 0)
         }()
 
-        let work = { [weak self] in
+        let workItem = DispatchWorkItem { [weak self] in
             guard let self else { return }
             guard let currentHandler else {
                 self.client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -57,15 +65,19 @@ private final class LogoutPushStubURLProtocol: URLProtocol, @unchecked Sendable 
                 self.client?.urlProtocol(self, didFailWithError: error)
             }
         }
+        scheduledWorkItem = workItem
 
         if currentDelay > 0 {
-            DispatchQueue.global().asyncAfter(deadline: .now() + currentDelay, execute: work)
+            DispatchQueue.global().asyncAfter(deadline: .now() + currentDelay, execute: workItem)
         } else {
-            work()
+            workItem.perform()
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        scheduledWorkItem?.cancel()
+        scheduledWorkItem = nil
+    }
 }
 
 @MainActor
@@ -331,7 +343,7 @@ final class LogoutUnregistersPushTests: XCTestCase {
             rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
         )
 
-        LogoutPushStubURLProtocol.configure(delaySeconds: 10) { request in
+        LogoutPushStubURLProtocol.configure(delaySeconds: 10, delayPathContains: "/push-devices/") { request in
             let url = request.url!
             let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
             return .success((resp, Data()))
