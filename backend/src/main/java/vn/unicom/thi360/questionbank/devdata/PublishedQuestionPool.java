@@ -1,5 +1,6 @@
 package vn.unicom.thi360.questionbank.devdata;
 
+import static vn.unicom.thi360.questionbank.spi.QuestionType.ESSAY;
 import static vn.unicom.thi360.questionbank.spi.QuestionType.MATCHING;
 import static vn.unicom.thi360.questionbank.spi.QuestionType.MULTIPLE_CHOICE;
 import static vn.unicom.thi360.questionbank.spi.QuestionType.SHORT_ANSWER;
@@ -57,6 +58,8 @@ final class PublishedQuestionPool {
             PoolSpec.set("SP2E-ANH-DH1", "ANH", 1, 5, "0.2").tags("ANH_DOC_HIEU_1"),
             PoolSpec.set("SP2E-ANH-DH2", "ANH", 1, 8, "0.2").tags("ANH_DOC_HIEU_2"),
             PoolSpec.of("TIN-TF-1", "INFORMATICS", TRUE_FALSE, 10, "1"),
+            // UNI-3254: SPT_INFORMATICS_2025 now draws 3 ESSAY questions per attempt (9 for 3 disjoint attempts; SQL seed has 6).
+            PoolSpec.of("TIN-ESSAY-1", "INFORMATICS", ESSAY, 4, "1"),
             // H-SCA.
             PoolSpec.of("HSCA-TOAN-SC", "TOAN", SINGLE_CHOICE, 40, "0.25"),
             PoolSpec.of("HSCA-HOA-SC", "HOA", SINGLE_CHOICE, 40, "0.25"),
