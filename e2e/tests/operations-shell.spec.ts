@@ -106,6 +106,25 @@ async function checkShell(page: Page, target: "student-work" | "main", locale: L
   const language = banner.getByRole("button", { name: t.language });
   const notifications = target === "student-work" ? banner.getByRole("button", { name: t.notifications }) : null;
   const account = banner.getByRole("button", { name: t.account });
+  // UNI-3291 (#595): học viên đã đăng nhập ở màn < 640px có Sáng/Tối và Ngôn ngữ trong Menu tài khoản, không ở thanh đầu trang.
+  if (target === "student-work" && (page.viewportSize()?.width ?? 1280) < 640) {
+    await expect(theme).toBeHidden();
+    await expect(language).toBeHidden();
+    await notifications!.focus();
+    await page.keyboard.press("Tab");
+    await expect(account).toBeFocused();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: t.theme })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: new RegExp(`^${t.language}: `) })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(account).toBeFocused();
+    if (touch) {
+      for (const control of [notifications!, account]) await expectTouchTarget(control);
+    }
+    await expectFits(page);
+    return;
+  }
   await theme.focus();
   await page.keyboard.press("Tab");
   await expect(language).toBeFocused();
