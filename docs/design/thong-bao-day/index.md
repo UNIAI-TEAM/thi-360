@@ -7,7 +7,7 @@
 
 - Mở trực tiếp từng tệp `.dc.html` trên trình duyệt bất kỳ; thanh nổi góc dưới phải cho chuyển nhanh **Light / Dark** và **VI / EN** (tự ẩn khi truyền `?capture=1`).
 - Tham số URL: `?theme=light|dark&lang=vi|en`.
-- Mỗi màn vẽ đủ trạng thái chính và khối **Trạng thái khác & quy tắc hiển thị** (đang tải, rỗng, lỗi, 403, 404, 409).
+- Mỗi màn vẽ đủ trạng thái chính và khối **Trạng thái khác** (đang tải, rỗng, lỗi, 403, 404, 409).
 - Dữ liệu trên mock đều là dữ liệu mẫu giả (`DE-0001`, `BD-0002`, tài khoản mẫu `*.@example.com`), không có dữ liệu thật và không hiển thị UUID.
 - Mã thật dùng thành phần gốc của `@thi360/ui` (web), Jetpack Compose / Material 3 (Android), SwiftUI (iOS); không chép CSS tĩnh từ mock.
 

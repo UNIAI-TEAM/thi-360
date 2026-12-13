@@ -456,7 +456,8 @@ code, kbd, samp, pre { font-family: inherit; }
   padding: 3px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500;
   color: var(--color-text-muted);
 }
-.seg-mini span.on {
+[data-theme="light"] .seg-mini [data-i18n="valLight"],
+[data-theme="dark"] .seg-mini [data-i18n="valDark"] {
   background: var(--color-surface); color: var(--color-primary-text); font-weight: 600;
   box-shadow: var(--shadow-xs);
 }
@@ -523,7 +524,7 @@ code, kbd, samp, pre { font-family: inherit; }
       <div class="acc-row">
         <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></span>
         <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowTheme"></span></div>
-        <span class="seg-mini"><span class="on" data-i18n="valLight"></span><span data-i18n="valDark"></span></span>
+        <span class="seg-mini"><span data-i18n="valLight"></span><span data-i18n="valDark"></span></span>
       </div>
 
       <div class="acc-row featured">
@@ -537,7 +538,6 @@ code, kbd, samp, pre { font-family: inherit; }
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding: 2px 4px 0;">
         <span class="touch-badge" data-i18n="touchAccRow"></span>
-        <span style="font-size:11.5px; color:var(--color-text-muted);" data-i18n="aboveDeleteNote"></span>
       </div>
 
       <div style="border-top: 1px solid var(--color-border); margin: 4px 0;"></div>
@@ -562,7 +562,6 @@ code, kbd, samp, pre { font-family: inherit; }
         <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowDelete"></span></div>
         <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
       </div>
-      <div style="font-size:11.5px; color:var(--color-text-muted); padding: 4px 4px 0;" data-i18n="platformOrderNote"></div>
     </div>
     
   <nav class="phone-bottom-nav" aria-label="Bottom navigation">
@@ -595,7 +594,7 @@ code, kbd, samp, pre { font-family: inherit; }
     <div class="states-heading" data-i18n="statesHeading"></div>
 
     <div class="state-row-card">
-      <div class="state-label"><span data-i18n="s1Name"></span><span class="chip chip-success" data-i18n="valOn"></span></div>
+      <div class="state-label"><span data-i18n="s1Name"></span></div>
       <div class="acc-row">
         <span style="color:var(--color-primary-text);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
         <div class="acc-row-main">
@@ -608,7 +607,7 @@ code, kbd, samp, pre { font-family: inherit; }
     </div>
 
     <div class="state-row-card">
-      <div class="state-label"><span data-i18n="s2Name"></span><span class="chip chip-neutral" data-i18n="valOff"></span></div>
+      <div class="state-label"><span data-i18n="s2Name"></span></div>
       <div class="acc-row">
         <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
         <div class="acc-row-main">
@@ -621,7 +620,7 @@ code, kbd, samp, pre { font-family: inherit; }
     </div>
 
     <div class="state-row-card">
-      <div class="state-label"><span data-i18n="s3Name"></span><span class="chip chip-warning" data-i18n="valDisabled"></span></div>
+      <div class="state-label"><span data-i18n="s3Name"></span></div>
       <div class="acc-row">
         <span style="color:var(--color-warning);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></span>
         <div class="acc-row-main">
@@ -634,7 +633,7 @@ code, kbd, samp, pre { font-family: inherit; }
     </div>
 
     <div class="state-row-card">
-      <div class="state-label"><span data-i18n="s4Name"></span><span class="chip chip-neutral" data-i18n="valUnavailable"></span></div>
+      <div class="state-label"><span data-i18n="s4Name"></span></div>
       <div class="acc-row" style="opacity:0.75;">
         <span style="color:var(--color-text-muted);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></span>
         <div class="acc-row-main">
@@ -654,7 +653,7 @@ code, kbd, samp, pre { font-family: inherit; }
   <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
 </div>
 <script>
-const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","accTitle":"Tài khoản","profileName":"Trần Minh Anh","emailVerified":"Email đã xác minh","rowProfile":"Hồ sơ","rowOrders":"Đơn của tôi","rowSupport":"Hỗ trợ","secSecurity":"Bảo mật","rowChangePassword":"Đổi mật khẩu","rowBiometric":"Mở khóa sinh trắc học","secDisplay":"Hiển thị","rowLang":"Ngôn ngữ","valLang":"Tiếng Việt","rowTheme":"Giao diện","valLight":"Sáng","valDark":"Tối","rowNotif":"Thông báo","rowNotifSubOn":"Nhận thông báo điểm và tin mới","rowTerms":"Điều khoản sử dụng","rowPrivacy":"Chính sách bảo mật","valOn":"Đang bật","valOff":"Chưa bật","valDisabled":"Đang tắt","valUnavailable":"Không khả dụng","aboveDeleteNote":"Chèn mới; Xóa tài khoản giữ cuối cùng","platformOrderNote":"Giữ nguyên toàn bộ mục và thứ tự vốn có của từng nền tảng (iOS nhóm đầu là Hỗ trợ → Hồ sơ → Đơn của tôi); chỉ chèn thêm dòng Thông báo, giữ Xóa tài khoản ở cuối cùng.","btnLogout":"Đăng xuất","rowDelete":"Xóa tài khoản","statesHeading":"4 trạng thái dòng \"Thông báo\" (R-3 · T9/T10)","s1Name":"1. Đã cấp quyền","touchAccRow":"≥ 48dp / 44pt (cao 56dp)","s1Action":"Chạm mở Cài đặt hệ thống của ứng dụng","s2Name":"2. Đã chọn \"Để sau\"","s2Action":"Chạm để mở hộp xin quyền của hệ điều hành","s3Name":"3. Bị từ chối / Tắt trong Cài đặt","s3Action":"Mở Cài đặt thiết bị để bật lại thông báo","s4Name":"4. Bản build tắt push (thiếu cấu hình Firebase)","s4Action":"Không khả dụng trên bản dựng này"},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","accTitle":"Account","profileName":"Minh Anh Tran","emailVerified":"Email verified","rowProfile":"Profile","rowOrders":"My orders","rowSupport":"Support","secSecurity":"Security","rowChangePassword":"Change password","rowBiometric":"Biometric unlock","secDisplay":"Display","rowLang":"Language","valLang":"English","rowTheme":"Appearance","valLight":"Light","valDark":"Dark","rowNotif":"Notifications","rowNotifSubOn":"Receive score and announcement alerts","rowTerms":"Terms of use","rowPrivacy":"Privacy policy","valOn":"On","valOff":"Not enabled","valDisabled":"Turned off","valUnavailable":"Unavailable","aboveDeleteNote":"Inserted row; Delete account stays last","platformOrderNote":"Preserves every existing section and per-platform order (iOS top group is Support → Profile → My orders); only inserts the Notifications row while keeping Delete account last.","btnLogout":"Log out","rowDelete":"Delete account","statesHeading":"4 states of the \"Notifications\" row (R-3 · T9/T10)","s1Name":"1. Granted","touchAccRow":"≥ 48dp / 44pt (56dp)","s1Action":"Tap to open app notification settings","s2Name":"2. Deferred (\"Later\")","s2Action":"Tap to trigger the OS permission prompt","s3Name":"3. Denied / Turned off in OS Settings","s3Action":"Open device Settings to re-enable notifications","s4Name":"4. Push disabled build (missing Firebase config)","s4Action":"Not available in this build"}};
+const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","accTitle":"Tài khoản","profileName":"Trần Minh Anh","emailVerified":"Email đã xác minh","rowProfile":"Hồ sơ","rowOrders":"Đơn của tôi","rowSupport":"Hỗ trợ","secSecurity":"Bảo mật","rowChangePassword":"Đổi mật khẩu","rowBiometric":"Mở khóa sinh trắc học","secDisplay":"Hiển thị","rowLang":"Ngôn ngữ","valLang":"Tiếng Việt","rowTheme":"Giao diện","valLight":"Sáng","valDark":"Tối","rowNotif":"Thông báo","rowNotifSubOn":"Nhận thông báo điểm và tin mới","rowTerms":"Điều khoản sử dụng","rowPrivacy":"Chính sách bảo mật","valOn":"Đang bật","valOff":"Chưa bật","valDisabled":"Đang tắt","valUnavailable":"Không khả dụng","btnLogout":"Đăng xuất","rowDelete":"Xóa tài khoản","statesHeading":"Trạng thái thông báo","s1Name":"1. Đã cấp quyền","touchAccRow":"≥ 48dp / 44pt (cao 56dp)","s1Action":"Mở cài đặt thông báo","s2Name":"2. Đã chọn \"Để sau\"","s2Action":"Bật thông báo","s3Name":"3. Đã từ chối hoặc tắt","s3Action":"Bật lại trong Cài đặt","s4Name":"4. Phiên bản không hỗ trợ","s4Action":"Không khả dụng trên bản dựng này"},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","accTitle":"Account","profileName":"Minh Anh Tran","emailVerified":"Email verified","rowProfile":"Profile","rowOrders":"My orders","rowSupport":"Support","secSecurity":"Security","rowChangePassword":"Change password","rowBiometric":"Biometric unlock","secDisplay":"Display","rowLang":"Language","valLang":"English","rowTheme":"Appearance","valLight":"Light","valDark":"Dark","rowNotif":"Notifications","rowNotifSubOn":"Receive score and announcement alerts","rowTerms":"Terms of use","rowPrivacy":"Privacy policy","valOn":"On","valOff":"Not enabled","valDisabled":"Turned off","valUnavailable":"Unavailable","btnLogout":"Log out","rowDelete":"Delete account","statesHeading":"Notification settings","s1Name":"1. Granted","touchAccRow":"≥ 48dp / 44pt (56dp)","s1Action":"Open notification settings","s2Name":"2. Deferred (\"Later\")","s2Action":"Enable notifications","s3Name":"3. Denied or turned off","s3Action":"Turn on in Settings","s4Name":"4. Unsupported version","s4Action":"Not available in this build"}};
 const params = new URLSearchParams(location.search);
 let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
 let currentLang = params.get('lang') === 'en' ? 'en' : 'vi';
