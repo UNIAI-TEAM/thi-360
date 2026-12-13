@@ -93,7 +93,7 @@ interface GradingDetailResponse {
   wordCount: number;
   wordLimit: number | null;
   gradingGuide: string | null;
-  rubric: Array<{ id: string; description: string; points: number }>;
+  rubric: Array<{ id: string; description: string; points: number; max?: number | null }>;
   sampleAnswer: string | null;
   activeGrade: {
     gradeId: string;
@@ -525,13 +525,16 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
     const grader = await createCustomAdmin(admin, "GraderFlow", ["GRADING.VIEW", "GRADING.MODIFY"]);
 
     const graderCtx = await browser.newContext();
+    const managerCtx = await browser.newContext();
     const studentCtx = await browser.newContext();
     try {
       await loginStaffContext(graderCtx, grader.username, grader.password, "vi");
+      await loginAdmin(managerCtx, "vi");
       await studentCtx.addCookies(submitted.cookies);
       await studentCtx.addCookies([{ name: "thi360_locale", value: "vi", url: WEB_URL }]);
 
       const graderPage = await graderCtx.newPage();
+      const managerPage = await managerCtx.newPage();
       const studentPage = await studentCtx.newPage();
 
       // Trước khi chấm xong: học viên thấy trạng thái Chờ chấm
@@ -546,23 +549,24 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/grading/items/${submitted.itemId}`);
       expect(detailRes.status()).toBe(200);
       const detail = (await detailRes.json()) as GradingDetailResponse;
-      const toViInput = (value: number): string => String(Number(value.toFixed(2))).replace(".", ",");
+      const toViInput = (value: number): string => String(Number(value.toFixed(4))).replace(".", ",");
       const rubric = detail.rubric ?? [];
+      const criterionMaxes = rubric.map((c) => c.max ?? c.points ?? 0);
       let firstScore: number;
       let secondScore: number;
 
       const pointsInput = graderPage.getByLabel("Tổng điểm câu");
       const commentInput = graderPage.getByLabel("Nhận xét");
       if (rubric.length > 0) {
-        const halfValues = rubric.map((c) => Number(((c.points ?? 0) / 2).toFixed(2)));
-        firstScore = Number(halfValues.reduce((sum, val) => sum + val, 0).toFixed(2));
-        secondScore = Number(rubric.reduce((sum, c) => sum + (c.points ?? 0), 0).toFixed(2));
+        const halfValues = criterionMaxes.map((max) => Math.floor((max / 2) * 100) / 100);
+        firstScore = Number(halfValues.reduce((sum, val) => sum + val, 0).toFixed(4));
+        secondScore = Number(criterionMaxes.reduce((sum, val) => sum + val, 0).toFixed(4));
         for (let i = 0; i < rubric.length; i += 1) {
           await graderPage.getByLabel(new RegExp(`^Tiêu chí ${i + 1}\\.`)).fill(toViInput(halfValues[i]!));
         }
         await pointsInput.fill(toViInput(firstScore));
       } else {
-        firstScore = Number((detail.pointsMax / 2).toFixed(2));
+        firstScore = Math.floor((detail.pointsMax / 2) * 100) / 100;
         secondScore = detail.pointsMax;
         await pointsInput.fill(toViInput(firstScore));
       }
@@ -593,15 +597,37 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       expect(result1.state).toBe("SCORED");
       const scoreBeforeRegrade = result1.displayScore ?? result1.rawScore ?? 0;
 
-      // Mở lại để chấm lại (kiểm tra validation lý do rỗng trước khi nhập lý do hợp lệ)
-      await graderPage.getByRole("button", { name: "Mở lại để chấm lại" }).click();
-      const reopenDialog = graderPage.getByRole("dialog", { name: "Mở lại bản chấm?" });
-      await expect(reopenDialog).toBeVisible();
-      await reopenDialog.getByRole("button", { name: "Xác nhận mở lại" }).click();
-      await expect(reopenDialog.getByLabel(/Lý do mở lại/)).toHaveAttribute("aria-invalid", "true");
+      // Gửi yêu cầu chấm lại (kiểm tra validation lý do rỗng trước khi nhập lý do hợp lệ), rồi quản lý duyệt (UNI-3223)
+      await graderPage.getByRole("button", { name: "Yêu cầu chấm lại" }).click();
+      const regradeDialog = graderPage.getByRole("dialog", { name: "Yêu cầu chấm lại" });
+      await expect(regradeDialog).toBeVisible();
+      await regradeDialog.getByRole("button", { name: "Gửi yêu cầu" }).click();
+      await expect(regradeDialog.getByLabel(/Lý do chấm lại/)).toHaveAttribute("aria-invalid", "true");
 
-      await reopenDialog.getByLabel(/Lý do mở lại/).fill("Can ra soat lai dan chung cua thi sinh");
-      await reopenDialog.getByRole("button", { name: "Xác nhận mở lại" }).click();
+      await regradeDialog.getByLabel(/Lý do chấm lại/).fill("Can ra soat lai dan chung cua thi sinh");
+      await regradeDialog.getByRole("button", { name: "Gửi yêu cầu" }).click();
+      await expect(regradeDialog).toBeHidden({ timeout: 15_000 });
+      await expect(graderPage.getByTestId("regrade-status-banner")).toContainText(
+        "Đang có yêu cầu chấm lại chờ duyệt.",
+      );
+
+      // Quản lý chấm (tài khoản khác người gửi) duyệt yêu cầu ở tab Chờ duyệt và giao lại cho người chấm
+      await managerPage.goto(`${ADMIN_URL}/grading/approvals`);
+      const approvalsTable = managerPage.getByRole("table", { name: "Danh sách yêu cầu chấm lại chờ duyệt" });
+      await expect(approvalsTable).toBeVisible();
+      const approvalRow = approvalsTable.locator("tbody tr").filter({ hasText: `#${submitted.shortCode}` });
+      await expect(approvalRow).toBeVisible();
+      await approvalRow.getByRole("button", { name: "Duyệt" }).click();
+
+      const approveDialog = managerPage.getByRole("dialog", { name: "Duyệt yêu cầu chấm lại" });
+      await expect(approveDialog).toBeVisible();
+      await approveDialog.getByRole("combobox", { name: "Chọn người chấm" }).click();
+      await approveDialog.getByRole("searchbox", { name: "Tìm người chấm theo họ tên hoặc email" }).fill(grader.fullName);
+      await approveDialog.getByRole("option", { name: new RegExp(grader.fullName) }).click();
+      await approveDialog.getByRole("button", { name: "Xác nhận duyệt" }).click();
+      await expect(approveDialog).toBeHidden({ timeout: 15_000 });
+
+      await graderPage.reload();
       await expect(graderPage.getByLabel("Tổng điểm câu")).toBeVisible();
 
       // Học viên thấy trạng thái "Đang chấm lại", vẫn giữ điểm cũ + ghi chú đang chấm lại ở /result và /history
@@ -629,7 +655,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
         for (let i = 0; i < rubric.length; i += 1) {
           await graderPage
             .getByLabel(new RegExp(`^Tiêu chí ${i + 1}\\.`))
-            .fill(toViInput(rubric[i]!.points ?? 0));
+            .fill(toViInput(criterionMaxes[i]!));
         }
       }
       await graderPage.getByLabel("Tổng điểm câu").fill(toViInput(secondScore));
@@ -653,6 +679,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       expect(result2.displayScore ?? result2.rawScore).toBeGreaterThan(scoreBeforeRegrade);
     } finally {
       await graderCtx.close();
+      await managerCtx.close();
       await studentCtx.close();
     }
   });
@@ -687,7 +714,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
       await expect(roPage.getByRole("button", { name: "Nhận câu để chấm" })).toHaveCount(0);
       await expect(roPage.getByRole("button", { name: "Lưu nháp" })).toHaveCount(0);
       await expect(roPage.getByRole("button", { name: "Hoàn tất chấm" })).toHaveCount(0);
-      await expect(roPage.getByRole("button", { name: "Mở lại để chấm lại" })).toHaveCount(0);
+      await expect(roPage.getByRole("button", { name: "Yêu cầu chấm lại" })).toHaveCount(0);
 
       const roHeaders = await staffApiFromContext(roCtx);
       const claim403 = await roCtx.request.post(`${ADMIN_URL}/api/v1/admin/grading/items/${submitted.itemId}/claim`, {
