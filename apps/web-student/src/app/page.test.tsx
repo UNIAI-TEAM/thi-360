@@ -88,7 +88,7 @@ describe("web-student landing page", () => {
     const steps = screen.getByRole("region", { name: "Từ chọn bài đến xem kết quả" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
     expect(within(steps).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams");
-    expect(screen.getByRole("link", { name: /Khám phá bài thi/ })).toHaveAttribute("href", "/exams");
+    for (const link of screen.getAllByRole("link", { name: /Khám phá bài thi/ })) expect(link).toHaveAttribute("href", "/exams");
   });
 
   it("không câu trả lời nào của FAQ là chuỗi giữ chỗ trong ngoặc vuông, ở cả hai ngôn ngữ", async () => {
