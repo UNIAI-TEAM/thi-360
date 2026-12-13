@@ -76,8 +76,11 @@ class PushLogRedactionIT {
                     return ScriptedResponse.okJson(
                             "{\"access_token\":\"" + oauthAccessToken + "\",\"expires_in\":3600}");
                 }
+                if ("/oauth/401".equals(req.path())) {
+                    return ScriptedResponse.statusJson(
+                            401, "{\"error\":\"invalid_client\",\"detail\":\"" + oauthAccessToken + "\"}");
+                }
                 if (req.path().startsWith("/3/device/")) {
-                    // Simulate hostile/verbose provider body echoing token
                     return ScriptedResponse.statusJson(
                             400, "{\"reason\":\"BadDeviceToken\",\"detail\":\"" + apnsToken + "\"}");
                 }
@@ -122,7 +125,6 @@ class PushLogRedactionIT {
                     .join())
                     .isEqualTo(new PushOutcome.TokenInvalid());
 
-            // Corrupt key & service account error paths
             ApnsJwtSigner badApns = new ApnsJwtSigner(
                     new PushProperties.Apns(
                             "KEYID99999",
@@ -142,8 +144,15 @@ class PushLogRedactionIT {
                     clock);
             assertThat(badFcm.prepare()).isEqualTo(ChannelState.CONFIG_ERROR);
 
+            FcmAccessTokenProvider rejectedOAuth = new FcmAccessTokenProvider(
+                    new PushProperties.Fcm(fcmSaPath.toString(), server.baseUrl(), server.baseUrl() + "/oauth/401"),
+                    Duration.ofSeconds(2),
+                    client,
+                    MAPPER,
+                    clock);
+            assertThat(rejectedOAuth.prepare()).isEqualTo(ChannelState.CONFIG_ERROR);
+
             String allLogs = collectLogs(appender);
-            // Must actually log standardized warning with channel, notificationId, HTTP status, and reason
             assertThat(allLogs).contains(apnsNotifId.toString()).contains("BadDeviceToken");
             assertThat(allLogs).contains(fcmNotifId.toString()).contains("INVALID_ARGUMENT");
 

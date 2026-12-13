@@ -99,7 +99,6 @@ class ApnsPushChannelIT {
             assertThat(body.path("aps").path("alert").path("body").asText())
                     .isEqualTo("Đề thi thử ĐGNL — Toán & Ngữ văn 🏆");
 
-            // Production message routes strictly to production host, never sandbox; JWT cached within 50 min.
             clock.advanceSeconds(49 * 60);
             UUID prodNotifId = UUID.randomUUID();
             String prodToken = PushTestFixtures.randomToken();
@@ -114,7 +113,6 @@ class ApnsPushChannelIT {
             assertThat(prodReq.path()).isEqualTo("/3/device/" + prodToken);
             assertThat(prodReq.header("authorization")).isEqualTo(authHeader);
 
-            // After 50 min, JWT rotates cleanly.
             clock.advanceSeconds(2 * 60);
             assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
             channel.send(new PushMessage(
@@ -240,7 +238,6 @@ class ApnsPushChannelIT {
                     new ApnsPushChannel(corrupt, new ApnsJwtSigner(corrupt.apns(), clock), client, MAPPER, clock);
             assertThat(corruptChannel.prepare()).isEqualTo(ChannelState.CONFIG_ERROR);
 
-            // RSA key instead of EC P-256 also yields CONFIG_ERROR.
             Path wrongAlg = tempDir.resolve("rsa-instead-of-ec.p8");
             Files.writeString(wrongAlg, PushTestFixtures.toPkcs8Pem(PushTestFixtures.generateRsaKeyPair().getPrivate()));
             PushProperties wrongProps = new PushProperties(

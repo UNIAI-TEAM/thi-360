@@ -79,7 +79,6 @@ class FcmPushChannelIT {
                     .join();
             assertThat(first).isEqualTo(new PushOutcome.Accepted());
 
-            // Second prepare + send within expires_in - 5 min reuses cached OAuth token.
             clock.advanceSeconds(54 * 60);
             assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
             String prefix = "test-token-";
@@ -126,7 +125,6 @@ class FcmPushChannelIT {
             assertThat(MAPPER.readTree(secondPush.body()).path("message").path("token").asText())
                     .isEqualTo(longToken);
 
-            // Advancing past expires_in - 5 min triggers a fresh OAuth call.
             clock.advanceSeconds(2 * 60);
             assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
             assertThat(oauthCalls.get()).isEqualTo(2);
@@ -210,21 +208,21 @@ class FcmPushChannelIT {
                 if ("/oauth/503".equals(req.path())) {
                     return ScriptedResponse.statusJson(503, "{\"error\":\"temporarily_unavailable\"}");
                 }
+                if ("/oauth/slow".equals(req.path())) {
+                    return ScriptedResponse.delayed(200, "{}", 1500);
+                }
                 return ScriptedResponse.statusJson(404, "{}");
             });
 
-            // 1. Missing file -> NOT_CONFIGURED
             FcmPushChannel missing = channelFor(
                     tempDir.resolve("does-not-exist.json"), server.baseUrl(), null, client, clock);
             assertThat(missing.prepare()).isEqualTo(ChannelState.NOT_CONFIGURED);
 
-            // 2. Corrupt JSON -> CONFIG_ERROR
             Path corrupt = tempDir.resolve("corrupt.json");
             Files.writeString(corrupt, "{not json");
             assertThat(channelFor(corrupt, server.baseUrl(), null, client, clock).prepare())
                     .isEqualTo(ChannelState.CONFIG_ERROR);
 
-            // 3. OAuth 400 -> CONFIG_ERROR
             Path sa400 = PushTestFixtures.writeServiceAccountFile(
                     tempDir.resolve("sa-400.json"),
                     "proj",
@@ -234,7 +232,6 @@ class FcmPushChannelIT {
             assertThat(channelFor(sa400, server.baseUrl(), null, client, clock).prepare())
                     .isEqualTo(ChannelState.CONFIG_ERROR);
 
-            // 4. OAuth 401 -> CONFIG_ERROR
             Path sa401 = PushTestFixtures.writeServiceAccountFile(
                     tempDir.resolve("sa-401.json"),
                     "proj",
@@ -244,7 +241,6 @@ class FcmPushChannelIT {
             assertThat(channelFor(sa401, server.baseUrl(), null, client, clock).prepare())
                     .isEqualTo(ChannelState.CONFIG_ERROR);
 
-            // 5. OAuth 503 -> TEMPORARILY_UNAVAILABLE
             Path sa503 = PushTestFixtures.writeServiceAccountFile(
                     tempDir.resolve("sa-503.json"),
                     "proj",
@@ -254,7 +250,25 @@ class FcmPushChannelIT {
             assertThat(channelFor(sa503, server.baseUrl(), null, client, clock).prepare())
                     .isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
 
-            // 6. OAuth unreachable (closed port) -> TEMPORARILY_UNAVAILABLE
+            Path saTimeout = PushTestFixtures.writeServiceAccountFile(
+                    tempDir.resolve("sa-timeout.json"),
+                    "proj",
+                    "sa@proj.iam.gserviceaccount.com",
+                    server.baseUrl() + "/oauth/slow",
+                    rsa);
+            PushProperties fastTimeout = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(300),
+                    PushProperties.Apns.empty(),
+                    new PushProperties.Fcm(saTimeout.toString(), server.baseUrl(), null));
+            FcmPushChannel timeoutChannel = new FcmPushChannel(
+                    fastTimeout,
+                    new FcmAccessTokenProvider(fastTimeout.fcm(), fastTimeout.requestTimeout(), client, MAPPER, clock),
+                    client,
+                    MAPPER,
+                    clock);
+            assertThat(timeoutChannel.prepare()).isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
+
             int closedPort;
             try (var socket = new java.net.ServerSocket(0)) {
                 closedPort = socket.getLocalPort();

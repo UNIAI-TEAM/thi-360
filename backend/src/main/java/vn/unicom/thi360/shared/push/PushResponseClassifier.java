@@ -1,12 +1,27 @@
 package vn.unicom.thi360.shared.push;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import vn.unicom.thi360.shared.push.PushChannel.Platform;
+import vn.unicom.thi360.shared.push.PushOutcome.FailureReason;
 
 public final class PushResponseClassifier {
+
+    private static final Set<String> APNS_410_TOKEN_INVALID_REASONS = Set.of("Unregistered", "ExpiredToken");
+    private static final Set<String> APNS_400_CONFIG_REASONS =
+            Set.of("BadTopic", "DeviceTokenNotForTopic", "TopicDisallowed", "MissingTopic");
+    private static final Pattern SAFE_REASON_PATTERN = Pattern.compile("^[A-Za-z0-9_]{1,64}$");
 
     public record ParsedError(String reason, List<String> badRequestFields) {
         public ParsedError {
@@ -21,13 +36,75 @@ public final class PushResponseClassifier {
     private PushResponseClassifier() {}
 
     public static PushOutcome classify(
-            PushChannel.Platform platform,
+            Platform platform,
             int httpStatus,
             String reason,
             List<String> badRequestFields,
             String retryAfterHeader,
             Instant now) {
+        Objects.requireNonNull(platform, "platform");
+        if (httpStatus >= 200 && httpStatus < 300) {
+            return new PushOutcome.Accepted();
+        }
+        if (httpStatus == 429 || (httpStatus >= 500 && httpStatus < 600)) {
+            return new PushOutcome.Retry(parseRetryAfter(retryAfterHeader, now));
+        }
+        return switch (platform) {
+            case IOS -> classifyApnsClientError(httpStatus, reason);
+            case ANDROID -> classifyFcmClientError(httpStatus, reason, badRequestFields);
+        };
+    }
+
+    private static PushOutcome classifyApnsClientError(int httpStatus, String reason) {
+        if (httpStatus == 410) {
+            if (reason != null && APNS_410_TOKEN_INVALID_REASONS.contains(reason)) {
+                return new PushOutcome.TokenInvalid();
+            }
+            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
+        }
+        if (httpStatus == 403) {
+            return new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG);
+        }
+        if (httpStatus == 400) {
+            if ("BadDeviceToken".equals(reason)) {
+                return new PushOutcome.TokenInvalid();
+            }
+            if (reason != null
+                    && (APNS_400_CONFIG_REASONS.contains(reason) || reason.startsWith("BadCertificate"))) {
+                return new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG);
+            }
+            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
+        }
+        if (httpStatus >= 400 && httpStatus < 500) {
+            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
+        }
         return PushOutcome.Retry.withoutDelay();
+    }
+
+    private static PushOutcome classifyFcmClientError(
+            int httpStatus, String reason, List<String> badRequestFields) {
+        if ("UNREGISTERED".equals(reason)) {
+            return new PushOutcome.TokenInvalid();
+        }
+        if ("SENDER_ID_MISMATCH".equals(reason) || httpStatus == 401 || httpStatus == 403) {
+            return new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG);
+        }
+        if ("INVALID_ARGUMENT".equals(reason)) {
+            if (isOnlyMessageTokenViolation(badRequestFields)) {
+                return new PushOutcome.TokenInvalid();
+            }
+            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
+        }
+        if (httpStatus >= 400 && httpStatus < 500) {
+            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
+        }
+        return PushOutcome.Retry.withoutDelay();
+    }
+
+    private static boolean isOnlyMessageTokenViolation(List<String> badRequestFields) {
+        return badRequestFields != null
+                && !badRequestFields.isEmpty()
+                && badRequestFields.stream().allMatch("message.token"::equals);
     }
 
     public static PushOutcome classifyTransportError(Throwable failure) {
@@ -35,18 +112,86 @@ public final class PushResponseClassifier {
     }
 
     public static Optional<Duration> parseRetryAfter(String headerValue, Instant now) {
-        return Optional.empty();
+        if (headerValue == null) {
+            return Optional.empty();
+        }
+        String trimmed = headerValue.strip();
+        if (trimmed.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            long seconds = Long.parseLong(trimmed);
+            return seconds >= 0 ? Optional.of(Duration.ofSeconds(seconds)) : Optional.empty();
+        } catch (NumberFormatException ignored) {
+        }
+        if (now == null) {
+            return Optional.empty();
+        }
+        try {
+            Instant target = ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+            Duration delay = Duration.between(now, target);
+            return delay.isNegative() ? Optional.empty() : Optional.of(delay);
+        } catch (DateTimeParseException ignored) {
+            return Optional.empty();
+        }
     }
 
     public static ParsedError parseApnsError(String responseBody, ObjectMapper objectMapper) {
-        return ParsedError.empty();
+        if (responseBody == null || responseBody.isBlank()) {
+            return ParsedError.empty();
+        }
+        try {
+            JsonNode root = objectMapper.readTree(responseBody);
+            String reason = textOrNull(root.get("reason"));
+            return new ParsedError(reason, List.of());
+        } catch (Exception ignored) {
+            return ParsedError.empty();
+        }
     }
 
     public static ParsedError parseFcmError(String responseBody, ObjectMapper objectMapper) {
-        return ParsedError.empty();
+        if (responseBody == null || responseBody.isBlank()) {
+            return ParsedError.empty();
+        }
+        try {
+            JsonNode error = objectMapper.readTree(responseBody).path("error");
+            if (!error.isObject()) {
+                return ParsedError.empty();
+            }
+            String status = textOrNull(error.get("status"));
+            String fcmErrorCode = null;
+            List<String> fields = new ArrayList<>();
+
+            JsonNode details = error.path("details");
+            if (details.isArray()) {
+                for (JsonNode detail : details) {
+                    String code = textOrNull(detail.get("errorCode"));
+                    if (code != null) {
+                        fcmErrorCode = code;
+                    }
+                    JsonNode violations = detail.path("fieldViolations");
+                    if (violations.isArray()) {
+                        for (JsonNode violation : violations) {
+                            String field = textOrNull(violation.get("field"));
+                            fields.add(field == null ? "" : field);
+                        }
+                    }
+                }
+            }
+            return new ParsedError(fcmErrorCode != null ? fcmErrorCode : status, fields);
+        } catch (Exception ignored) {
+            return ParsedError.empty();
+        }
     }
 
     public static String sanitizeReasonForLog(String reason) {
+        if (reason != null && SAFE_REASON_PATTERN.matcher(reason).matches()) {
+            return reason;
+        }
         return "UNKNOWN";
+    }
+
+    private static String textOrNull(JsonNode node) {
+        return node != null && node.isTextual() ? node.asText() : null;
     }
 }
