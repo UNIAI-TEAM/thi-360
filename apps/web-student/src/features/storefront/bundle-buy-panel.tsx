@@ -209,7 +209,6 @@ export function BundleBuyPanel({
               ))}
             </div>
           )}
-          <p className="text-caption text-text-muted">{t("buyNote")}</p>
         </div>
       )}
     </aside>

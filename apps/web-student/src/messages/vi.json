@@ -545,7 +545,6 @@
   "bundle": {
     "badgeWithCount": "Bộ đề · {count, plural, other {# bài}}",
     "buyLabel": "Mua bộ đề",
-    "buyNote": "Trang chi tiết bộ luôn có nút Mua bộ đề, kể cả khi bạn đã có vài bài trong bộ.",
     "checkout": {
       "backToBundle": "Quay lại chi tiết bộ đề",
       "existingNote": "Bài đã có quyền thì lượt mua thêm cộng vào lượt đang có. Quyền lợi theo từng lần cấp.",

@@ -545,7 +545,6 @@
   "bundle": {
     "badgeWithCount": "Exam bundle · {count, plural, one {# exam} other {# exams}}",
     "buyLabel": "Buy bundle",
-    "buyNote": "The bundle detail page always keeps Buy bundle available, even when you already own some exams in it.",
     "checkout": {
       "backToBundle": "Back to bundle",
       "existingNote": "For exams you already own, newly purchased attempts are added to your remaining balance. Benefits apply per grant.",
