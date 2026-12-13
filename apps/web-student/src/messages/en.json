@@ -748,6 +748,7 @@
       "listPrice": "List price",
       "promotion": "Auto promotion (<examContent>{name}</examContent>)",
       "promotionFallback": "Auto promotion",
+      "promotionTitle": "Auto promotion ({name})",
       "title": "Payment summary",
       "totalDue": "Total due",
       "voucherDiscount": "Voucher ({code})"

@@ -1712,7 +1712,7 @@ export function CheckoutView({
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
                       <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
-                      <dd className="text-h3 font-bold text-primary-text">
+                      <dd className="shrink-0 whitespace-nowrap text-h3 font-bold text-primary-text">
                         {storefront("price", { amount: product.price })}
                       </dd>
                     </div>
@@ -1758,14 +1758,17 @@ export function CheckoutView({
                   <dl className="flex flex-col gap-2.5 text-body">
                     <div className="flex items-baseline justify-between gap-2">
                       <dt className="text-text-secondary">{t("summary.listPrice")}</dt>
-                      <dd className="font-medium text-text">
+                      <dd className="shrink-0 whitespace-nowrap font-medium text-text">
                         {storefront("price", { amount: activeQuote.totals.listVnd })}
                       </dd>
                     </div>
 
                     {activeQuote.totals.promotionVnd > 0 && (
                       <div className="flex items-baseline justify-between gap-2 text-primary-text">
-                        <dt>
+                        <dt
+                          className="min-w-0 truncate"
+                          title={singlePromoName ? t("summary.promotionTitle", { name: singlePromoName }) : undefined}
+                        >
                           {singlePromoName
                             ? t.rich("summary.promotion", {
                                 name: singlePromoName,
@@ -1773,7 +1776,7 @@ export function CheckoutView({
                               })
                             : t("summary.promotionFallback")}
                         </dt>
-                        <dd className="font-medium">
+                        <dd className="shrink-0 whitespace-nowrap font-medium">
                           -{storefront("price", { amount: activeQuote.totals.promotionVnd })}
                         </dd>
                       </div>
@@ -1781,8 +1784,8 @@ export function CheckoutView({
 
                     {appliedVoucher && activeQuote.totals.voucherVnd > 0 && (
                       <div className="flex items-baseline justify-between gap-2 text-primary-text">
-                        <dt>{t("summary.voucherDiscount", { code: appliedVoucher.code })}</dt>
-                        <dd className="font-medium">
+                        <dt className="min-w-0 truncate">{t("summary.voucherDiscount", { code: appliedVoucher.code })}</dt>
+                        <dd className="shrink-0 whitespace-nowrap font-medium">
                           -{storefront("price", { amount: activeQuote.totals.voucherVnd })}
                         </dd>
                       </div>
@@ -1790,7 +1793,7 @@ export function CheckoutView({
 
                     <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
                       <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
-                      <dd className="text-h3 font-bold text-primary-text">
+                      <dd className="shrink-0 whitespace-nowrap text-h3 font-bold text-primary-text">
                         {activeQuote.totals.amountDueVnd === 0 && appliedVoucher
                           ? t("summary.freeVoucher")
                           : storefront("price", { amount: activeQuote.totals.amountDueVnd })}
