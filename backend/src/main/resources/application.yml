@@ -38,6 +38,7 @@ spring:
       - support
       - reporting
       - ai
+      - notification
     table: flyway_schema_history
     locations:
       - classpath:db/migration

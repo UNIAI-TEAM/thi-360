@@ -6,13 +6,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.attempt.spi.StudentNotificationListener;
 import vn.unicom.thi360.shared.ids.Ids;
 
 @Service
@@ -28,19 +31,23 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final List<StudentNotificationListener> listeners;
 
     public JdbcStudentNotificationWriter(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            Clock clock) {
+            Clock clock,
+            List<StudentNotificationListener> listeners) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.listeners = listeners == null ? List.of() : List.copyOf(listeners);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(UUID userId, Kind kind, String sourceKey, UUID attemptId, Map<String, Object> payload) {
+    public Optional<UUID> record(
+            UUID userId, Kind kind, String sourceKey, UUID attemptId, Map<String, Object> payload) {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(kind, "kind must not be null");
         if (sourceKey == null || sourceKey.isBlank()) {
@@ -51,6 +58,7 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
         String json = serializePayload(payload == null ? Map.of() : payload);
         OffsetDateTime now = OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
         jdbcTemplate.update(INSERT_SQL, Ids.newId(), userId, kind.name(), sourceKey, attemptId, json, now);
+        return Optional.empty();
     }
 
     private String serializePayload(Map<String, Object> payload) {

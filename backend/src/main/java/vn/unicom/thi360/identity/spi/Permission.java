@@ -275,7 +275,23 @@ public enum Permission {
             32,
             Access.MANAGE,
             "Quản lý chấm tự luận",
-            "Xem toàn bộ hàng chờ, phân công, đổi hạn chấm, duyệt mở chấm lại, xử lý phúc khảo, thống kê và cài đặt chấm");
+            "Xem toàn bộ hàng chờ, phân công, đổi hạn chấm, duyệt mở chấm lại, xử lý phúc khảo, thống kê và cài đặt chấm"),
+    ANNOUNCEMENT_VIEW(
+            PermissionObject.ANNOUNCEMENT,
+            Kind.VIEW,
+            Permissions.ANNOUNCEMENT_VIEW,
+            33,
+            Access.MANAGE,
+            "Xem thông báo đã gửi",
+            "Xem danh sách và chi tiết các lần gửi thông báo tới học viên"),
+    ANNOUNCEMENT_MODIFY(
+            PermissionObject.ANNOUNCEMENT,
+            Kind.MODIFY,
+            Permissions.ANNOUNCEMENT_MODIFY,
+            34,
+            Access.MANAGE,
+            "Gửi thông báo",
+            "Soạn, ước tính người nhận, gửi ngay, hẹn giờ, sửa và hủy thông báo tới học viên");
 
     public enum Kind {
         VIEW,
