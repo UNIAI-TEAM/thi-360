@@ -164,7 +164,7 @@ export function StudentHeader({
                 <span
                   aria-hidden="true"
                   data-cart-count={cart.lineCount}
-                  className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-fill px-1 text-caption leading-none font-bold text-on-primary tabular-nums"
+                  className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-solid px-1 text-caption leading-none font-semibold text-on-danger tabular-nums"
                 >
                   {cart.lineCount}
                 </span>
