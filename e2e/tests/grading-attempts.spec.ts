@@ -382,10 +382,9 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
 
       const table = page.getByRole("table", { name: "Danh sách câu tự luận cần chấm" });
       await expect(table).toBeVisible();
-      const targetRow = table.getByRole("link", {
-        name: new RegExp(`#${submitted.shortCode}.*Câu`),
-      });
+      const targetRow = table.locator(`a[href$="/grading/${submitted.itemId}"]`);
       await expect(targetRow).toBeVisible();
+      await expect(targetRow).toHaveText(new RegExp(`#${submitted.shortCode}.*Câu`));
 
       // Ẩn danh ở danh sách
       await expect(page.locator("main")).not.toContainText(submitted.student.username);
@@ -829,7 +828,12 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
     try {
       const cells = matrixCells();
       const allowLanguage = [/^FA4/i, /^fa4\./i, /^#[0-9A-F]{8}/, /^[0-9A-F]{8}$/];
-      const overflowOpts = { scope: "main", allowAccessibleScroller: true } as const;
+      const overflowOpts = {
+        scope: "main",
+        allowAccessibleScroller: true,
+        // NavTabs (<nav><ul class="... overflow-x-auto">) cuộn ngang chủ đích trên 390px (UNI-3223 thêm 5 tab ở /grading).
+        ignore: "pre,input,textarea,select,.katex-display,nav ul.overflow-x-auto",
+      } as const;
 
       for (const cell of cells) {
         const ctx = await openMatrixContext(matrixBrowser, cell, ADMIN_URL);
@@ -840,7 +844,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
 
           await page.goto(`${ADMIN_URL}/grading`);
           await expect(
-            page.getByRole("link", { name: new RegExp(`#${submitted.shortCode}`) }).first(),
+            page.locator(`a[href$="/grading/${submitted.itemId}"]`).first(),
           ).toBeVisible({ timeout: 20_000 });
           await waitAdminSettled(page);
           await expectMatrixClean(page, "fa4-grading-list", cell, {
@@ -858,7 +862,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
 
           await page.goto(`${ADMIN_URL}/attempts`);
           await expect(
-            page.getByRole("link", { name: new RegExp(submitted.shortCode) }).first(),
+            page.locator(`a[href$="/attempts/${submitted.attemptId}"]`).first(),
           ).toBeVisible({ timeout: 20_000 });
           await waitAdminSettled(page);
           await expectMatrixClean(page, "fa4-attempts-list", cell, {
@@ -866,7 +870,7 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
             elementOverflow: {
               ...overflowOpts,
               // attempt-list-view.tsx:176-177 applies max-w-36 + span.truncate on the learner username cell (tracked as a P2 post-wave UI follow-up under QA's zero-product-code-edits scope; AD-180 3=B specifically named exam-detail-view.tsx:198)
-              ignore: "pre,input,textarea,select,.katex-display,tbody td span.truncate",
+              ignore: "pre,input,textarea,select,.katex-display,nav ul.overflow-x-auto,tbody td span.truncate",
             },
           });
 
