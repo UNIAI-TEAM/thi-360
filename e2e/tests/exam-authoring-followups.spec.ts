@@ -112,10 +112,13 @@ test.describe("giao diện soạn đề 2B", () => {
     await expect(tabs.getByRole("link", { name: "5. Kiểm tra, xem trước và công bố" })).toHaveAttribute("aria-current", "page");
     // Nút đầu trang: hàng tiêu đề của bài có nút Kiểm tra lại.
     await expect(page.locator("header").getByRole("button", { name: "Kiểm tra lại" })).toBeVisible();
-    // Dải tóm tắt: lỗi, cảnh báo, chưa xác nhận, môn đã kiểm tra.
-    const counters = page.getByLabel("Số lượng vấn đề");
-    await expect(counters).toBeVisible();
-    for (const label of ["Lỗi", "Cảnh báo"]) await expect(counters.getByText(label, { exact: true })).toBeVisible();
+    // Dải tóm tắt (UNI-3219): thanh tóm tắt dính gồm các chip bấm được cho lỗi chặn, cảnh báo, môn và đường lựa chọn.
+    const summary = page.getByRole("region", { name: "Tóm tắt kết quả kiểm tra" });
+    await expect(summary).toBeVisible();
+    await expect(summary.getByRole("button", { name: /^\d+ lỗi chặn công bố$/ })).toBeVisible();
+    await expect(summary.getByRole("button", { name: /^\d+ cảnh báo$/ })).toBeVisible();
+    await expect(summary.getByRole("button", { name: /^môn \d+\/\d+$/ })).toBeVisible();
+    await expect(summary.getByRole("button", { name: /^đường lựa chọn \d+\/\d+$/ })).toBeVisible();
   });
 
   test("SinhThu2B: phạm vi dạng thẻ chọn, có đếm ngược và giá trị gốc của câu bị bỏ", async ({ context, page }) => {

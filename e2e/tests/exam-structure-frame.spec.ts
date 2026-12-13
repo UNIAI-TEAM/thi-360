@@ -219,7 +219,7 @@ test("PUT wire giữ nguyên GET đã nạp, chỉ đổi ô đã sửa (HSA FUL
   const cases: Array<{ name: string; data: Record<string, unknown>; hsa: boolean }> = [
     { name: "HSA FULL", data: { kind: "HSA", scope: "FULL" }, hsa: true },
     { name: "H-SCA Anh", data: { kind: "HSCA", scope: "SUBJECT", subjectCode: "ANH", durationMinutes: 60 }, hsa: false },
-    { name: "SPT GDKTPL", data: { kind: "SPT", scope: "SUBJECT", subjectCode: "ECON_LAW" }, hsa: false },
+    { name: "SPT GDKTPL", data: { kind: "SPT", scope: "SUBJECT", subjectCode: "ECON_LAW", durationMinutes: 60 }, hsa: false },
     { name: "QDA FULL", data: { kind: "QDA", scope: "FULL" }, hsa: false },
   ];
 
