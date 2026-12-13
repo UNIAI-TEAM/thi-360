@@ -6,7 +6,7 @@ import { ADMIN_URL } from "../helpers/editor-qa";
 import { captureFilterLayout } from "../helpers/filter-layout";
 
 const start = "2019-04-08", end = "2019-04-10";
-const headers = "people,paidOrders,primary,excess,gross,refund,net";
+const headers = "people,paidOrders,quantity,primary,excess,gross,voucherDiscount,refund,net";
 const api = ADMIN_URL + "/api/v1/admin/reports";
 const idOf = (url: string) => new URL(url).searchParams.get("snapshot");
 
@@ -64,7 +64,7 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
   expect(response.status()).toBe(200);
   const summary = await response.json();
   expect(summary.filter).toMatchObject({group:"COMMERCE",fromDate:start,toDate:end});
-  const values = [1,1,120000,0,120000,50000,cut.net];
+  const values = [1,1,1,120000,0,120000,0,50000,cut.net];
   expect(headers.split(",").map(k => summary.totals[k].value)).toEqual(values);
   await page.getByRole("button", {name:"Export CSV"}).click();
   const modal = page.getByRole("dialog");
@@ -107,13 +107,11 @@ if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across rev
   try {
     await ctx.addCookies([{name:"thi360_locale",value:"en",url:ADMIN_URL}]);
     const page = await ctx.newPage();
+    const opened = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST");
     await page.goto(ADMIN_URL + "/reports");
-    const [opened] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
-      page.getByRole("navigation",{name:"Report group"}).getByRole("link",{name:"Sales and grants"}).click(),
-    ]);
-    expect(opened.status()).toBe(200);
+    expect((await opened).status()).toBe(200);
     await expect(page).toHaveURL(url => url.searchParams.get("group") === "COMMERCE" && !!idOf(url.href));
+    await expect(page.getByRole("navigation",{name:"Report group"}).getByRole("link",{name:"Sales and grants"})).toHaveAttribute("aria-current","page");
     await page.getByLabel("From date").fill(isoToDisplayDate(start));
     await page.getByLabel("Through date").fill(isoToDisplayDate(end));
     await page.getByRole("combobox",{name:"Report detail"}).click();

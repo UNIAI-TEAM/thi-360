@@ -22,6 +22,10 @@ const detailLabels = {
   vi: { cash: "Các khoản tiền gốc", received: "Yêu cầu đã nhận", resolved: "Yêu cầu đã xử lý" },
   en: { cash: "Original cash fields", received: "Received tickets", resolved: "Resolved tickets" },
 } as const;
+const toDisplayDate = (iso: string) => {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
 async function fixture(): Promise<Fixture> {
   const path = process.env.BOARD_BROWSER_FIXTURE;
   if (!path)
@@ -42,7 +46,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
     [320, "vi"],
     [1280, "en"],
   ] as const) {
-    test("missing AI coverage stays with its cut when switching groups at " + width, async ({browser}, info) => {
+    test("AI confirmed-zero coverage stays with its cut when switching groups at " + width, async ({browser}, info) => {
       const f = await fixture();
       const day = f.cases.find(c => c.name === "ticket")!.day;
       const ctx = await browser.newContext({storageState:f.owner, viewport:{width,height:800},
@@ -50,7 +54,10 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
       try {
         await ctx.addCookies([{name:"thi360_locale",value:locale,url:ADMIN_URL}]);
         const page = await ctx.newPage();
+        const initial = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST");
         await page.goto(ADMIN_URL + "/reports");
+        expect((await initial).status()).toBe(200);
+        await expect(page).toHaveURL(url => !!url.searchParams.get("snapshot"));
         const tabs = page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
         const result = page.locator("#report-result");
         const metric = (name: string) => result.getByRole("row")
@@ -70,7 +77,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           const { snapshotId } = await response.json();
           expect(snapshotId).toMatch(/^[0-9a-f-]{36}$/i);
           await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === snapshotId);
-          if (expectedDay) await expect(result).toContainText(expectedDay);
+          if (expectedDay) await expect(result).toContainText(toDisplayDate(expectedDay));
           await expect(result).not.toContainText(snapshotId);
           const saved = await ctx.request.get(ADMIN_URL + "/api/v1/admin/reports/snapshots/" + snapshotId);
           expect(saved.status()).toBe(200);
@@ -84,7 +91,10 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         const select = async (group: "AI" | "SUPPORT" | "EXAM_LEARNING", expectedDay?: string) => {
           const tab = tabOf(group);
           const [response] = await Promise.all([
-            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            page.waitForResponse(r =>
+              new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" &&
+              r.request().method() === "POST" &&
+              r.request().postDataJSON()?.filter?.group === group),
             tab.press("Enter"),
           ]);
           await expect(tab).toHaveAttribute("aria-current", "page");
@@ -94,24 +104,20 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           const submit = page.getByRole("button", { name: /Apply at a new cut|Xem báo cáo/ });
           await expect(submit).toBeEnabled();
           const [response] = await Promise.all([
-            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
+            page.waitForResponse(r =>
+              new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" &&
+              r.request().method() === "POST" &&
+              r.request().postDataJSON()?.filter?.group === group),
             submit.press("Enter"),
           ]);
           return verifySnapshot(response, group, day);
-        };
-        const toDisplayDate = (iso: string) => {
-          const [y, m, d] = iso.split("-");
-          return y && m && d ? `${d}/${m}/${y}` : iso;
         };
         await select("AI");
         await page.getByLabel(/From date|Từ ngày/).fill(toDisplayDate(day));
         await page.getByLabel(/Through date|Đến ngày/).fill(toDisplayDate(day));
         const ai = await apply("AI");
-        expect(ai.totals.tasks.availability).toBe("SOURCE_UNAVAILABLE");
-        expect(ai.totals.tasks.value ?? null).toBeNull();
-        const missing = locale === "vi" ? "Chưa có dữ liệu từ AI" : "No data from the AI source";
-        await expect(metric("tasks")).toContainText(missing);
-        await expect(metric("tasks").locator("strong")).toHaveCount(0);
+        expect(ai.totals.tasks).toMatchObject({availability:"CONFIRMED_ZERO",value:0});
+        await expect(metric("tasks").locator("strong")).toHaveText("0");
         await expect(metric("aiUsers")).toContainText(locale === "vi" ? "Người dùng AI" : "AI users");
         await expect(metric("chargedUnits")).toContainText(locale === "vi" ? "Đơn vị hạn mức đã dùng" : "Quota units used");
         const support = await select("SUPPORT", day);
@@ -123,8 +129,8 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
         await expect(metric("tasks")).toHaveCount(0);
         await page.goBack();
         await expect(page).toHaveURL(url => url.searchParams.get("snapshot") === ai.snapshotId);
-        await expect(metric("tasks")).toContainText(missing);
-        await expect(metric("tasks").locator("strong")).toHaveCount(0);
+        await expect(metric("tasks").locator("strong")).toHaveText("0");
+        await expect(metric("received")).toHaveCount(0);
         const returned = new URL(page.url()).searchParams.get("snapshot");
         expect(returned).toBe(ai.snapshotId);
         const exam = await select("EXAM_LEARNING", day);
@@ -155,22 +161,26 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           ]);
           const page = await ctx.newPage();
           const c = f.cases.find(c => c.name === name)!;
+          const initial = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST");
           await page.goto(ADMIN_URL + "/reports");
+          expect((await initial).status()).toBe(200);
+          await expect(page).toHaveURL(url => !!url.searchParams.get("snapshot"));
           const tabs=page.getByRole("navigation",{name:/Report group|Nhóm báo cáo/});
           const encodedGroup=encodeURIComponent(c.group);
           const groupLink=tabs.locator('a[href*="group='+encodedGroup+'&"], a[href$="group='+encodedGroup+'"]');
-          await groupLink.focus();
-          const [tabLoaded]=await Promise.all([
-            page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" && r.request().method() === "POST"),
-            page.keyboard.press("Enter"),
-          ]);
-          expect(tabLoaded.status()).toBe(200);
+          if (new URL(page.url()).searchParams.get("group") !== c.group) {
+            await groupLink.focus();
+            const [tabLoaded]=await Promise.all([
+              page.waitForResponse(r =>
+                new URL(r.url()).pathname === "/api/v1/admin/reports/snapshots" &&
+                r.request().method() === "POST" &&
+                r.request().postDataJSON()?.filter?.group === c.group),
+              page.keyboard.press("Enter"),
+            ]);
+            expect(tabLoaded.status()).toBe(200);
+          }
           await expect(groupLink).toHaveAttribute("aria-current","page");
           await expect(page).toHaveURL(url => url.searchParams.get("group") === c.group && !!url.searchParams.get("snapshot"));
-          const toDisplayDate = (iso: string) => {
-            const [y, m, d] = iso.split("-");
-            return y && m && d ? `${d}/${m}/${y}` : iso;
-          };
           await page.getByLabel(/From date|Từ ngày/).fill(toDisplayDate(c.day));
           await page.getByLabel(/Through date|Đến ngày/).fill(toDisplayDate(c.day));
           const detail = page.getByRole("combobox", { name: /Report detail|Kiểu báo cáo/ });
@@ -278,7 +288,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
               const marks = Object.fromEntries(Object.entries(summary.watermarks)
                 .filter(([key]) => c.mode === "cash" ? key === "commerce" :
                   key.split(":")[0] === (empty ? "TICKET_RESOLVED" : "TICKET_RECEIVED")));
-              expect(Object.keys(marks)).toHaveLength(c.mode === "cash" ? 1 : 2);
+              expect(Object.keys(marks)).toHaveLength(1);
               expect(meta.watermarks).toEqual(marks);
               await modal.locator("summary").filter({hasText:locale==="vi"?"Mốc dữ liệu từng nguồn":"Source checkpoints"}).click();
               const checkpoints = modal.getByRole("region",{name:locale==="vi"?"Mốc dữ liệu từng nguồn":"Source checkpoints"});

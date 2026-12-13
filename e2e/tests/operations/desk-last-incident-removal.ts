@@ -24,8 +24,8 @@ export async function verifyLastIncidentRemoval(f:{
     const after=open.waitForResponse(r=>r.url()===url && r.status()===404,{timeout:30000});
     const [unlinked,denied]=await Promise.all([f.remove().then(async id=>{await open.bringToFront();return id;}),after]);
     const main=open.getByRole("main");
-    await expect(main.getByRole("alert")).toContainText("Access is unavailable or the record no longer exists.");
-    for (const text of [f.title,f.first,f.second,"No results."]) await expect(main).not.toContainText(text);
+    await expect(main.getByRole("heading",{name:"Page not found"})).toBeVisible();
+    for (const text of [f.title,f.first,f.second,"No tickets are linked to this incident yet."]) await expect(main).not.toContainText(text);
     await main.screenshot({path:f.info.outputPath("last-link-denied-1280.png")});
     // Losing incident membership does not remove the colleague's right to the ticket itself.
     const original=await peer.request.get("/api/v1/admin/support/tickets/"+f.first);
@@ -41,21 +41,22 @@ export async function verifyLastIncidentRemoval(f:{
       try {
         await fresh.goto(route,{waitUntil:"domcontentloaded"});
         await expect.poll(()=>entered).toBe(true);
-        await expect(area.getByRole("status").filter({hasText:"Đang tải"})).toBeVisible();
-        await expect(area.getByText("Không có kết quả.",{exact:true})).toHaveCount(0);
+        await expect(area.getByRole("status",{name:/Đang tải/})).toBeVisible();
+        await expect(area.getByText("Chưa có phiếu nào liên kết với sự cố này.",{exact:true})).toHaveCount(0);
         await area.screenshot({path:f.info.outputPath("last-link-loading-320.png")});
       } finally { release(); }
       const allowed=await response;expect(allowed.status()).toBe(200);
       expect(await allowed.json()).toMatchObject({incident:{incidentId:f.incidentId,title:f.title},ticketIds:[]});
       await expect(area.getByRole("heading",{name:f.title})).toBeVisible();
-      await expect(area.getByText("Không có kết quả.",{exact:true})).toBeVisible();
-      await expect(area.locator('a[href^="/support/"]')).toHaveCount(0);
+      await expect(area.getByText("Chưa có phiếu nào liên kết với sự cố này.",{exact:true})).toBeVisible();
+      await expect(area.getByRole("list",{name:"Phiếu liên kết"})).toHaveCount(0);
+      await expect(area.locator('a[href^="/support/"]:not([href="/support/incidents"])')).toHaveCount(0);
       expect(await fresh.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      const back=area.getByRole("link",{name:"Về hàng chờ",exact:true});
+      const back=area.getByRole("link",{name:"Về danh sách sự cố",exact:true});
       await tabTo(fresh,back,60);
       await area.screenshot({path:f.info.outputPath("last-link-empty-320.png")});
-      await fresh.keyboard.press("Enter");await expect(fresh).toHaveURL(f.origin+"/support");
-      await expect(fresh.getByRole("main").getByRole("heading",{name:"Hàng chờ hỗ trợ"})).toBeVisible();
+      await fresh.keyboard.press("Enter");await expect(fresh).toHaveURL(f.origin+"/support/incidents");
+      await expect(fresh.getByRole("main").getByRole("heading",{name:"Sự cố",exact:true})).toBeVisible();
       await f.info.attach("last-incident-removal",{contentType:"application/json",body:JSON.stringify({
         incidentId:f.incidentId,remainingBefore:[f.first],unlinkTransition:unlinked,creatorStatus:allowed.status(),
         creatorTickets:[],colleagueBefore:200,colleagueAfter:denied.status(),ticketStillReadable:original.status(),
