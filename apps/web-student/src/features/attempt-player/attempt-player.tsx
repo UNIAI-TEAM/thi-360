@@ -869,6 +869,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const tabLockRef = useRef<AttemptTabLock | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const programmaticScrollUntilRef = useRef(0);
+  const cancelScrollRealignRef = useRef<(() => void) | null>(null);
   const pendingRestoreScrollRef = useRef<{ itemId: string; unitIndex: number } | null>(null);
   const activePositionRef = useRef<{ unitIndex: number; partId: string; itemId: string }>({
     unitIndex: 0,
@@ -2099,22 +2100,117 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const scrollQuestionItemIntoView = useCallback(
     (itemId: string, fallbackUnitIndex: number, behaviorOverride?: ScrollBehavior) => {
       if (typeof document === "undefined") return;
-      const headingEl = itemId ? document.getElementById(`${itemId}-title`) : null;
-      const sectionEl = headingEl?.closest("section") ?? headingEl;
-      const unitEl = document.getElementById(`attempt-unit-${fallbackUnitIndex}`);
-      const targetEl = sectionEl ?? unitEl;
-      if (targetEl && typeof targetEl.scrollIntoView === "function") {
-        const reduceMotion =
-          typeof window !== "undefined" &&
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        targetEl.scrollIntoView({
-          behavior: behaviorOverride ?? (reduceMotion ? "auto" : "smooth"),
-          block: "start",
-        });
-      }
+      cancelScrollRealignRef.current?.();
+      cancelScrollRealignRef.current = null;
+
+      const resolveTarget = (): HTMLElement | null => {
+        const headingEl = itemId ? document.getElementById(`${itemId}-title`) : null;
+        const sectionEl = headingEl?.closest("section") ?? headingEl;
+        const unitEl = document.getElementById(`attempt-unit-${fallbackUnitIndex}`);
+        return (sectionEl ?? unitEl) as HTMLElement | null;
+      };
+
+      const targetEl = resolveTarget();
+      if (!targetEl || typeof targetEl.scrollIntoView !== "function") return;
+
+      const reduceMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const initialBehavior = behaviorOverride ?? (reduceMotion ? "auto" : "smooth");
+      targetEl.scrollIntoView({
+        behavior: initialBehavior,
+        block: "start",
+      });
+
+      if (typeof window === "undefined") return;
+
+      // Khi nhảy qua nhiều thẻ dùng content-visibility: auto (unitIndex >= 10, UNI-3249),
+      // các thẻ trung gian nở ra theo chiều cao thật trong lúc cuộn khiến câu đích bị đẩy
+      // xuống dưới anchorY. Căn lại tối đa 2 nhịp sau khi cuộn dừng để câu đích nằm đúng đầu khung.
+      let remainingPasses = 2;
+      let idleTimer: number | null = null;
+      let maxTimer: number | null = null;
+
+      const cleanup = () => {
+        if (idleTimer !== null) {
+          window.clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        if (maxTimer !== null) {
+          window.clearTimeout(maxTimer);
+          maxTimer = null;
+        }
+        window.removeEventListener("scroll", onScrollActivity);
+        window.removeEventListener("scrollend", onScrollEnd);
+        window.removeEventListener("wheel", cleanup);
+        window.removeEventListener("touchstart", cleanup);
+        window.removeEventListener("pointerdown", cleanup);
+        if (cancelScrollRealignRef.current === cleanup) {
+          cancelScrollRealignRef.current = null;
+        }
+      };
+
+      const realignIfDrifted = () => {
+        if (idleTimer !== null) {
+          window.clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        const el = resolveTarget();
+        if (!el) {
+          cleanup();
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          cleanup();
+          return;
+        }
+        const headerRect = headerRef.current?.getBoundingClientRect();
+        const headerBottom = headerRect && headerRect.height > 0 ? headerRect.bottom : 84;
+        const anchorY = headerBottom + 32;
+        const drifted = rect.top > anchorY - 4 || rect.top < headerBottom;
+        if (!drifted || remainingPasses <= 0) {
+          cleanup();
+          return;
+        }
+        remainingPasses -= 1;
+        programmaticScrollUntilRef.current = Date.now() + 450;
+        el.scrollIntoView({ behavior: "auto", block: "start" });
+        if (remainingPasses <= 0) {
+          cleanup();
+          return;
+        }
+        idleTimer = window.setTimeout(realignIfDrifted, 120);
+      };
+
+      const onScrollActivity = () => {
+        programmaticScrollUntilRef.current = Math.max(
+          programmaticScrollUntilRef.current,
+          Date.now() + 250,
+        );
+        if (idleTimer !== null) {
+          window.clearTimeout(idleTimer);
+        }
+        idleTimer = window.setTimeout(realignIfDrifted, 140);
+      };
+
+      const onScrollEnd = () => {
+        realignIfDrifted();
+      };
+
+      cancelScrollRealignRef.current = cleanup;
+      window.addEventListener("scroll", onScrollActivity, { passive: true });
+      window.addEventListener("scrollend", onScrollEnd, { passive: true });
+      window.addEventListener("wheel", cleanup, { passive: true });
+      window.addEventListener("touchstart", cleanup, { passive: true });
+      window.addEventListener("pointerdown", cleanup, { passive: true });
+      idleTimer = window.setTimeout(realignIfDrifted, initialBehavior === "smooth" ? 300 : 120);
+      maxTimer = window.setTimeout(cleanup, 2500);
     },
     [],
   );
+
+  useEffect(() => () => cancelScrollRealignRef.current?.(), []);
 
   // Khôi phục cuộn tới đúng câu đã lưu sau khi tải lại / tiếp quản phiên ở chế độ FREE.
   useEffect(() => {
@@ -2983,7 +3079,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         busyRetryAfterSec={partChoiceState.busySec}
         isSubmitting={partChoiceState.submitting}
         isRetrying={partChoiceState.retrying}
-        readOnly={isSessionLocked}
+        readOnly={isSessionLocked || isSessionClaimPending}
         onConfirmChoice={(optionCode, selectedSubjects) =>
           handleConfirmPartChoice(part.partId, optionCode, selectedSubjects)
         }
