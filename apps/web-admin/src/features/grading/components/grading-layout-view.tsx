@@ -1,19 +1,21 @@
 "use client";
 
 import { Button, Card, EmptyState, NavTab, NavTabs, PageHeader, Skeleton } from "@thi360/ui";
-import { TriangleAlert } from "lucide-react";
+import { Settings, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import {
+  canManageGrading,
   getAllowedGradingTabs,
   gradingTabFromPathname,
   gradingTabHref,
   isPlatformAdminSession,
 } from "../grading-tabs";
+import { GradingSettingsDialog } from "./grading-settings-dialog";
 
 export function GradingLayoutView({ children }: { children: ReactNode }) {
   const t = useTranslations("grading");
@@ -21,8 +23,10 @@ export function GradingLayoutView({ children }: { children: ReactNode }) {
   const sessionState = useSession();
   const { permissions } = usePermissions();
   const pathname = usePathname();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const platformAdmin = isPlatformAdminSession(sessionState);
+  const canManage = canManageGrading(permissions, platformAdmin);
   const allowedTabs = useMemo(
     () => getAllowedGradingTabs(permissions, platformAdmin),
     [permissions, platformAdmin],
@@ -69,7 +73,18 @@ export function GradingLayoutView({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title={t("list.title")} description={t(`tabsDescription.${activeTab}`)} />
+      <PageHeader
+        title={t("list.title")}
+        description={t(`tabsDescription.${activeTab}`)}
+        actions={
+          canManage ? (
+            <Button type="button" variant="secondary" onClick={() => setSettingsOpen(true)}>
+              <Settings aria-hidden />
+              <span>{t("settings.openButton")}</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <NavTabs aria-label={t("tabs.ariaLabel")}>
         {allowedTabs.map((tabKey) => (
@@ -85,6 +100,10 @@ export function GradingLayoutView({ children }: { children: ReactNode }) {
         </div>
       ) : (
         <ForbiddenView />
+      )}
+
+      {canManage && (
+        <GradingSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       )}
     </div>
   );
