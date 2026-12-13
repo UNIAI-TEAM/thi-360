@@ -1,5 +1,6 @@
 import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import { MOBILE_APP } from "@/lib/mobile-app";
 import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 
@@ -23,6 +24,7 @@ describe("web-student tiêu đề trang", () => {
     expect(layout.title).toEqual({ default: "thi360.vn — Luyện thi trực tuyến", template: "%s · thi360.vn" });
     expect(layout.description).toBe(viMessages.metadata.description);
     expect(layout.description).not.toMatch(/HSA ?(và|and|·|&|,) ?QDA/);
+    expect(layout.itunes).toEqual({ appId: MOBILE_APP.iosAppId });
 
     expect((await (await import("./login/page")).generateMetadata()).title).toBe("Đăng nhập");
     expect((await (await import("./change-password/page")).generateMetadata()).title).toBe("Đặt mật khẩu mới");
@@ -32,8 +34,15 @@ describe("web-student tiêu đề trang", () => {
     expect((await (await import("./(student)/account/profile/page")).generateMetadata()).title).toBe("Hồ sơ");
     expect((await (await import("./account/orders/[code]/page")).generateMetadata()).title).toBe("Chi tiết đơn hàng");
     expect((await (await import("./checkout/[code]/page")).generateMetadata()).title).toBe("Xác nhận mua");
+    expect((await (await import("./checkout/[code]/page")).generateMetadata()).itunes).toBeNull();
+    expect((await (await import("./checkout/page")).generateMetadata()).itunes).toBeNull();
     expect((await (await import("./checkout/result/page")).generateMetadata()).title).toBe("Kết quả thanh toán");
+    expect((await (await import("./checkout/result/page")).generateMetadata()).itunes).toBeNull();
     expect((await (await import("./checkout/result/app/page")).generateMetadata()).title).toBe("Kết quả thanh toán");
+    expect((await (await import("./checkout/result/app/page")).generateMetadata()).itunes).toBeNull();
+    expect((await (await import("./cart/page")).generateMetadata()).itunes).toBeNull();
+    expect((await (await import("./attempts/[id]/page")).generateMetadata()).itunes).toBeNull();
+    expect((await (await import("./prepare/[entitlementId]/page")).generateMetadata()).itunes).toBeNull();
     expect((await (await import("./dieu-khoan-giao-dich-chung/page")).generateMetadata()).title).toBe(
       "Điều kiện giao dịch chung",
     );
