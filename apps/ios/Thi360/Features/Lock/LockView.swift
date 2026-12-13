@@ -211,26 +211,45 @@ struct LockView: View {
             .buttonStyle(.pressScale)
             .accessibilityIdentifier("lock.enterPasswordButton")
 
-            HStack(spacing: 4) {
-                Text(AccountStrings.text("lock.notYou", locale: locale))
-                    .font(.subheadline)
-                    .foregroundStyle(palette.textMutedColor)
-                Button {
-                    Task { await viewModel.signInWithOtherAccount() }
-                } label: {
-                    Text(AccountStrings.text("lock.otherAccountButton", locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.primaryTextColor)
-                        .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
-                        .contentShape(Rectangle())
+            // Chữ lớn (Dynamic Type) không vừa một dòng thì xếp hai dòng, không bẻ đôi nút.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    notYouLabel
+                    switchAccountButton
                 }
-                .buttonStyle(.pressScale)
-                .disabled(viewModel.isSigningOut)
-                .accessibilityIdentifier("lock.otherAccountButton")
+                VStack(spacing: 0) {
+                    notYouLabel
+                    switchAccountButton
+                }
             }
         }
         .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: passwordIsPrimary)
+    }
+}
+
+extension LockView {
+    fileprivate var notYouLabel: some View {
+        Text(AccountStrings.text("lock.notYou", locale: locale))
+            .font(.subheadline)
+            .foregroundStyle(palette.textMutedColor)
+            .multilineTextAlignment(.center)
+    }
+
+    fileprivate var switchAccountButton: some View {
+        Button {
+            Task { await viewModel.signInWithOtherAccount() }
+        } label: {
+            Text(AccountStrings.text("lock.otherAccountButton", locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryTextColor)
+                .fixedSize()
+                .frame(minHeight: 44)
+                .padding(.horizontal, 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .disabled(viewModel.isSigningOut)
+        .accessibilityIdentifier("lock.otherAccountButton")
     }
 }
 
