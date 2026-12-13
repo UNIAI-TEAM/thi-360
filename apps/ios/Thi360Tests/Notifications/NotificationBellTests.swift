@@ -216,4 +216,59 @@ final class NotificationBellTests: XCTestCase {
         XCTAssertEqual(sharedBell.unreadCount, 2)
         XCTAssertEqual(sharedBell.badgeText, "2")
     }
+
+    func testSupportsAnnouncementQuerySentOnListUnreadAndReadAllAndAnnouncementOpensAndReadsOnce() async throws {
+        let listData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-with-announcement.json")
+        let unreadData = try ContractFixtureLoader.loadApiFixture("me-notifications-unread-200-with-announcement.json")
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: unreadData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+            transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/00000000-0000-4000-8000-000000000001/read", statusCode: 204)
+            transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/read-all", statusCode: 204)
+        }
+
+        XCTAssertEqual(NotificationBellModel.pollInterval, .seconds(60))
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        await bell.refreshUnreadCountNow()
+        let initialCount = bell.unreadCount
+        XCTAssertGreaterThan(initialCount, 0)
+
+        let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+        await listVM.loadInitial()
+
+        guard case let .loaded(items, _) = listVM.loadState,
+              let annItem = items.first,
+              case .announcement = annItem
+        else {
+            return XCTFail("Expected first item to be ANNOUNCEMENT")
+        }
+
+        var openedAnnouncements: [AnnouncementNotificationData] = []
+        await listVM.openNotification(annItem, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { openedAnnouncements.append($0) })
+        XCTAssertEqual(openedAnnouncements.count, 1)
+        XCTAssertEqual(bell.unreadCount, initialCount - 1)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/00000000-0000-4000-8000-000000000001/read"), 1)
+
+        if case let .loaded(updatedItems, _) = listVM.loadState, let updatedFirst = updatedItems.first {
+            await listVM.openNotification(updatedFirst, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { openedAnnouncements.append($0) })
+        }
+        XCTAssertEqual(openedAnnouncements.count, 2)
+        XCTAssertEqual(bell.unreadCount, initialCount - 1, "Reopening already-read announcement must not decrement badge again")
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/00000000-0000-4000-8000-000000000001/read"), 1, "Reopening already-read announcement must not POST read again")
+
+        await listVM.markAllRead()
+
+        let requests = transport.recordedRequests
+        let listReq = try XCTUnwrap(requests.first { $0.method == .get && $0.path.hasPrefix("/api/v1/me/notifications?") })
+        let unreadReq = try XCTUnwrap(requests.first { $0.method == .get && $0.path.hasPrefix("/api/v1/me/notifications/unread-count") })
+        let readAllReq = try XCTUnwrap(requests.first { $0.method == .post && $0.path.hasPrefix("/api/v1/me/notifications/read-all") })
+        XCTAssertTrue(listReq.path.contains("supports=ANNOUNCEMENT"), "List must send supports=ANNOUNCEMENT: \(listReq.path)")
+        XCTAssertTrue(unreadReq.path.contains("supports=ANNOUNCEMENT"), "Unread-count must send supports=ANNOUNCEMENT: \(unreadReq.path)")
+        XCTAssertTrue(readAllReq.path.contains("supports=ANNOUNCEMENT"), "Read-all must send supports=ANNOUNCEMENT: \(readAllReq.path)")
+    }
 }

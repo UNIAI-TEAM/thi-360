@@ -21,8 +21,13 @@ final class EntitlementsTests: XCTestCase {
 
         XCTAssertEqual(
             Set(plist.keys),
-            ["com.apple.developer.associated-domains"],
-            "Thi360.entitlements must declare only Associated Domains"
+            ["com.apple.developer.associated-domains", "aps-environment"],
+            "Thi360.entitlements must declare only Associated Domains and aps-environment"
+        )
+        XCTAssertEqual(
+            plist["aps-environment"] as? String,
+            "$(THI360_APS_ENVIRONMENT)",
+            "aps-environment must bind to THI360_APS_ENVIRONMENT"
         )
 
         let domains = try XCTUnwrap(plist["com.apple.developer.associated-domains"] as? [String])
@@ -54,6 +59,14 @@ final class EntitlementsTests: XCTestCase {
         XCTAssertTrue(
             projectYAML.contains("CODE_SIGN_ENTITLEMENTS: Thi360/Thi360.entitlements"),
             "project.yml must bind CODE_SIGN_ENTITLEMENTS to Thi360/Thi360.entitlements"
+        )
+        XCTAssertTrue(
+            projectYAML.contains("THI360_APS_ENVIRONMENT: development"),
+            "project.yml must set THI360_APS_ENVIRONMENT to development for Debug configurations"
+        )
+        XCTAssertTrue(
+            projectYAML.contains("THI360_APS_ENVIRONMENT: production"),
+            "project.yml must set THI360_APS_ENVIRONMENT to production for Release configurations"
         )
     }
 

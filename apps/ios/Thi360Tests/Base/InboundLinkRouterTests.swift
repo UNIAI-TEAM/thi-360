@@ -43,4 +43,31 @@ final class InboundLinkRouterTests: XCTestCase {
         XCTAssertEqual(receivedAttempts, ["att-55"])
         XCTAssertEqual(router.path(for: .myExams), [.result(attemptId: "att-55")])
     }
+
+    func testPendingNotificationTapKeepsLatestAcrossLockAndClearsOnSignOut() async {
+        let router = AppRouter()
+        var receivedIds: [String] = []
+        router.inboundLinkRouter.registerNotificationTapHandler { tap in
+            receivedIds.append(tap.notificationId)
+        }
+
+        await router.inboundLinkRouter.notifySessionStateChanged(.locked)
+        router.inboundLinkRouter.handleNotificationTap(PendingNotificationTap(notificationId: "notif-1")!)
+        router.inboundLinkRouter.handleNotificationTap(PendingNotificationTap(notificationId: "notif-2")!)
+        router.inboundLinkRouter.handleNotificationTap(PendingNotificationTap(notificationId: "notif-3")!)
+        XCTAssertTrue(router.inboundLinkRouter.hasPendingNotificationTap)
+        XCTAssertEqual(router.inboundLinkRouter.currentPendingNotificationTap?.notificationId, "notif-3")
+        XCTAssertTrue(receivedIds.isEmpty)
+
+        router.inboundLinkRouter.resetPendingWorkForSignOut()
+        XCTAssertFalse(router.inboundLinkRouter.hasPendingNotificationTap)
+
+        await router.inboundLinkRouter.notifySessionStateChanged(.mustChangePassword)
+        router.inboundLinkRouter.handleNotificationTap(PendingNotificationTap(notificationId: "notif-4")!)
+        XCTAssertTrue(receivedIds.isEmpty)
+
+        await router.inboundLinkRouter.notifySessionStateChanged(.active)
+        XCTAssertFalse(router.inboundLinkRouter.hasPendingNotificationTap)
+        XCTAssertEqual(receivedIds, ["notif-4"])
+    }
 }

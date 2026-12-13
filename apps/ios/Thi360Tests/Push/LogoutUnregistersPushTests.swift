@@ -199,4 +199,177 @@ final class LogoutUnregistersPushTests: XCTestCase {
         XCTAssertEqual(installationStore.installationId, originalInstallationId, "Installation ID must survive logout")
         XCTAssertTrue(installationStore.hasPromptedPushPermission, "Push prompt flag must survive logout")
     }
+
+    func testOfflineDeleteAndLogoutStillWipesLocalSessionWithinBudgetAndPreservesInstallation() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-offline-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        installationStore.markPermissionPrompted(deferred: true)
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-offline-1",
+            refreshToken: "refresh-token-offline-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.offline",
+            accountId: "account-offline-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111112",
+                    apnsEnvironment: .development,
+                    registrationVersion: 2,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("draft".utf8),
+            accountId: "account-offline-1",
+            namespace: "drafts",
+            key: "k1"
+        )
+
+        LogoutPushStubURLProtocol.configure { _ in
+            .failure(URLError(.notConnectedToInternet))
+        }
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [LogoutPushStubURLProtocol.self]
+        let urlSession = URLSession(configuration: sessionConfig)
+        let transport = URLSessionTransport(configuration: .init(session: urlSession))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        await sessionStore.signOut(reason: .none)
+
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+        XCTAssertNil(try tokenStore.read(), "Local tokens must be wiped when offline")
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-offline-1"), "Account data must be wiped when offline")
+        XCTAssertEqual(installationStore.installationId, originalInstallationId)
+        XCTAssertTrue(installationStore.hasPromptedPushPermission)
+    }
+
+    func testSlowDeleteTimesOutAndStillWipesLocalSession() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-timeout-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-slow-1",
+            refreshToken: "refresh-token-slow-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.slow",
+            accountId: "account-slow-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111113",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+
+        LogoutPushStubURLProtocol.configure(delaySeconds: 10) { request in
+            let url = request.url!
+            let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
+            return .success((resp, Data()))
+        }
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [LogoutPushStubURLProtocol.self]
+        let urlSession = URLSession(configuration: sessionConfig)
+        let transport = URLSessionTransport(configuration: .init(session: urlSession))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .milliseconds(300))
+            }
+        )
+
+        let start = Date()
+        await sessionStore.signOut(reason: .none)
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertLessThan(elapsed, 4.0, "Logout must not block indefinitely when DELETE hangs")
+        XCTAssertNil(try tokenStore.read(), "Local tokens must be wiped after timeout")
+        XCTAssertEqual(installationStore.installationId, originalInstallationId)
+    }
 }
