@@ -5,7 +5,7 @@ const api = (process.env.THI360_API_URL ?? "http://localhost:8080").replace(/\/+
 const viewports = [{ width: 320, height: 720 }, { width: 1440, height: 900 }] as const;
 const labels = {
   vi: {
-    language: "Chọn ngôn ngữ", theme: /^Chuyển sang chế độ/, account: "Menu tài khoản",
+    language: "Chọn ngôn ngữ", theme: /^Chuyển sang chế độ/, notifications: /^Thông báo/, account: "Menu tài khoản",
     support: "Hỗ trợ", contact: "Bạn cần hỗ trợ về bài thi?", history: "Lịch sử luyện thi", myOrders: "Đơn của tôi",
     dashboard: "Bảng điều khiển", overview: "Tổng quan vận hành", trail: "Vị trí hiện tại",
     openNav: "Mở menu điều hướng", mainMenu: "Menu chính", orders: "Đơn hàng",
@@ -14,7 +14,7 @@ const labels = {
     period: "Kỳ báo cáo", filters: "Bộ lọc", table: "Bảng danh sách đơn hàng",
   },
   en: {
-    language: "Change language", theme: /^Switch to .* mode$/, account: "Account menu",
+    language: "Change language", theme: /^Switch to .* mode$/, notifications: /^Notifications/, account: "Account menu",
     support: "Support", contact: "Need help with an exam?", history: "Practice history", myOrders: "My orders",
     dashboard: "Dashboard", overview: "Operations overview", trail: "Current location",
     openNav: "Open navigation menu", mainMenu: "Main menu", orders: "Orders",
@@ -104,13 +104,23 @@ async function checkShell(page: Page, target: "student-work" | "main", locale: L
 
   const theme = banner.getByRole("button", { name: t.theme });
   const language = banner.getByRole("button", { name: t.language });
+  const notifications = target === "student-work" ? banner.getByRole("button", { name: t.notifications }) : null;
   const account = banner.getByRole("button", { name: t.account });
   await theme.focus();
   await page.keyboard.press("Tab");
   await expect(language).toBeFocused();
   await expect.poll(() => language.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none")).toBe(true);
+  // UNI-3263 (#590): header học viên đặt chuông thông báo giữa Chọn ngôn ngữ và Menu tài khoản.
+  if (notifications) {
+    await page.keyboard.press("Tab");
+    await expect(notifications).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   await expect(account).toBeFocused();
+  if (notifications) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(notifications).toBeFocused();
+  }
   await page.keyboard.press("Shift+Tab");
   await expect(language).toBeFocused();
   await page.keyboard.press("Enter");
@@ -118,7 +128,9 @@ async function checkShell(page: Page, target: "student-work" | "main", locale: L
   await page.keyboard.press("Escape");
   await expect(language).toBeFocused();
   if (touch) {
-    for (const control of [theme, language, account]) await expectTouchTarget(control);
+    for (const control of [theme, language, ...(notifications ? [notifications] : []), account]) {
+      await expectTouchTarget(control);
+    }
   }
   await expectFits(page);
 }
