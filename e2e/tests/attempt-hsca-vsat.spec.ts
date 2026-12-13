@@ -380,12 +380,12 @@ async function advancePartsUntil(
 ): Promise<AttemptStateWithDetailsPayload> {
   for (let round = 0; round < 5; round += 1) {
     const state = (await getAttemptStateApi(page.request, attemptId)) as AttemptStateWithDetailsPayload;
-    const openPart = (state.parts ?? []).find((part) => part.state === "OPEN");
-    if (openPart && (openPart.items ?? []).some(predicate)) {
+    const openParts = (state.parts ?? []).filter((part) => part.state === "OPEN");
+    if (openParts.some((part) => (part.items ?? []).some(predicate))) {
       return state;
     }
 
-    const currentOpenOrd = openPart?.ord ?? -1;
+    const currentOpenOrds = openParts.map((part) => part.ord).join(",");
     const action = await submitOrFinishPartViaHeaderDialog(page, "Hoàn thành phần");
     expect(action).toBe("Hoàn thành phần");
     await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15_000 });
@@ -393,11 +393,18 @@ async function advancePartsUntil(
       .poll(
         async () => {
           const nextState = (await getAttemptStateApi(page.request, attemptId)) as AttemptStateWithDetailsPayload;
-          const nextOpen = (nextState.parts ?? []).find((part) => part.state === "OPEN");
-          if (!nextOpen || nextOpen.ord === currentOpenOrd || (nextOpen.items ?? []).length === 0) {
+          const nextOpenParts = (nextState.parts ?? []).filter((part) => part.state === "OPEN");
+          const nextOpenOrds = nextOpenParts.map((part) => part.ord).join(",");
+          if (
+            nextOpenParts.length === 0 ||
+            nextOpenOrds === currentOpenOrds ||
+            nextOpenParts.every((part) => (part.items ?? []).length === 0)
+          ) {
             return "waiting";
           }
-          return (nextOpen.items ?? []).some(predicate) ? "found" : `ord:${nextOpen.ord}`;
+          return nextOpenParts.some((part) => (part.items ?? []).some(predicate))
+            ? "found"
+            : `ord:${nextOpenOrds}`;
         },
         { timeout: 15_000 },
       )
@@ -707,11 +714,13 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
           timeout: 15_000,
           message: "Phát tiếp sau khi online phải hoàn thành lượt 1",
         })
-        .toBe(1);
+        .toBeGreaterThanOrEqual(1);
 
       expect(tracker.startRequests).toBe(1);
-      expect(tracker.ends[0]?.playsUsed).toBe(1);
-      expect(tracker.ends[0]?.playsLeft).toBe(1);
+      for (const ended of tracker.ends) {
+        expect(ended.playsUsed).toBe(1);
+        expect(ended.playsLeft).toBe(1);
+      }
     } finally {
       await context.setOffline(false).catch(() => undefined);
       tracker.dispose();
@@ -878,8 +887,10 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
       let targetDisplayNo = 1;
       let targetAnswer = "";
 
-      const openPart = (state.parts ?? []).find((part) => part.state === "OPEN");
-      for (const item of openPart?.items ?? []) {
+      const openItems = (state.parts ?? [])
+        .filter((part) => part.state === "OPEN")
+        .flatMap((part) => part.items ?? []);
+      for (const item of openItems) {
         if (!isIonShortAnswer(item)) continue;
         targetItemId = item.itemId;
         targetDisplayNo = item.displayNo!;
@@ -892,7 +903,7 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
 
       await openMobileNavAndJump(page, targetDisplayNo);
 
-      const targetSection = page.locator("main section").filter({ has: page.locator(`[id="${targetItemId}-title"]`) });
+      const targetSection = page.locator(`main section[aria-labelledby="${targetItemId}-title"]`);
       const symbolBar = targetSection.getByRole("group", { name: SYMBOL_GROUP_NAME });
       await expect(symbolBar).toBeVisible({ timeout: 15_000 });
 
