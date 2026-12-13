@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W-Admin-AnnouncementForm · Thi360</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+:root {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-primary-50: #eaf5ff;
+  --color-primary-100: #cde9ff;
+  --color-primary-200: #a7d5f5;
+  --color-primary-500: #527f9c;
+  --color-primary-600: #386682;
+  --color-primary-700: #1f506b;
+  --color-primary-800: #003b55;
+  --color-primary-900: #00293c;
+  --color-primary-text: #1f506b;
+  --color-primary-fill: #1f506b;
+  --color-primary-fill-hover: #003b55;
+  --color-on-primary: #ffffff;
+  --color-accent-500: #7b5734;
+  --color-on-accent: #ffffff;
+  --color-text: #11181c;
+  --color-text-secondary: #3a3a42;
+  --color-text-muted: #6b6b72;
+  --color-text-placeholder: #6b6b72;
+  --color-page: #f7f8f9;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f2f4;
+  --color-table-head: #fafafb;
+  --color-border: #e8e8ec;
+  --color-border-strong: #d4d4d8;
+  --color-border-primary: #deeaf2;
+  --color-overlay: rgb(17 24 28 / 0.5);
+  --color-success: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #fef2f2;
+  --color-info: #0e7490;
+  --color-info-bg: #ecfeff;
+  --color-neutral: #54545a;
+  --color-neutral-bg: #f1f2f4;
+  --brand-thi: #071940;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 6px 18px rgb(20 20 30 / 0.12);
+  --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.14);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-text: #e6eaed;
+  --color-text-secondary: #c5ccd2;
+  --color-text-muted: #a9b2ba;
+  --color-text-placeholder: #83909a;
+  --color-page: #0f1418;
+  --color-surface: #171d22;
+  --color-subtle: #1e262c;
+  --color-table-head: #1a2126;
+  --color-border: #2a3238;
+  --color-border-strong: #3a444c;
+  --color-border-primary: #30424e;
+  --color-overlay: rgb(0 0 0 / 0.65);
+  --color-primary-fill: #8cb9d8;
+  --color-primary-fill-hover: #a7d5f5;
+  --color-on-primary: #11181c;
+  --color-primary-text: #8cb9d8;
+  --color-primary-50: #00293c;
+  --color-primary-100: #00344c;
+  --color-primary-200: #00405b;
+  --color-primary-600: #6e9bb9;
+  --color-primary-700: #8cb9d8;
+  --color-primary-800: #8cb9d8;
+  --color-primary-900: #a7d5f5;
+  --color-accent-500: #eebd92;
+  --color-on-accent: #472a0a;
+  --color-success: #34d399;
+  --color-success-bg: #0f2a21;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #2b2210;
+  --color-danger: #f87171;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #2e1517;
+  --color-info: #22d3ee;
+  --color-info-bg: #0f2a30;
+  --color-neutral: #a9b2ba;
+  --color-neutral-bg: #1e262c;
+  --brand-thi: #ffffff;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+code, kbd, samp, pre { font-family: inherit; }
+.tabular { font-variant-numeric: tabular-nums; }
+.ic { flex: none; display: inline-block; vertical-align: middle; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; line-height: 24px; letter-spacing: -0.01em; }
+.brand-thi { color: var(--brand-thi); }
+.brand-360 { color: #058afc; }
+.brand-sub { font-size: 12.5px; font-weight: 500; color: var(--color-text-muted); margin-left: 4px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; padding: 0 16px; border-radius: var(--radius-lg);
+  font-family: inherit; font-size: 14px; line-height: 20px; font-weight: 600;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn-sm { height: 36px; padding: 0 12px; font-size: 13px; border-radius: var(--radius-md); }
+.btn-lg { height: 48px; padding: 0 24px; font-size: 15px; border-radius: var(--radius-lg); }
+.btn-primary { background: var(--color-primary-fill); color: var(--color-on-primary); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-secondary); border-color: var(--color-border-strong); }
+.btn-soft { background: var(--color-primary-100); color: var(--color-primary-text); }
+.btn-outline-primary { background: var(--color-surface); color: var(--color-primary-text); border-color: var(--color-primary-200); }
+.btn-danger { background: var(--color-danger-solid); color: var(--color-on-danger); }
+.btn-danger-outline { background: var(--color-surface); color: var(--color-danger); border-color: var(--color-border-strong); }
+.btn-text { background: transparent; color: var(--color-primary-text); padding: 0 10px; }
+.btn-block { width: 100%; }
+.btn-busy { opacity: 0.78; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent; color: var(--color-text-secondary);
+  cursor: pointer; padding: 0; flex: none;
+}
+.icon-btn-bordered { border-color: var(--color-border); background: var(--color-surface); }
+.icon-btn-danger { color: var(--color-danger); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 10px; border-radius: 9999px;
+  font-size: 12.5px; line-height: 18px; font-weight: 500; white-space: nowrap;
+}
+.chip-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex: none; }
+.chip-success { background: var(--color-success-bg); color: var(--color-success); }
+.chip-warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.chip-danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.chip-info { background: var(--color-info-bg); color: var(--color-info); }
+.chip-neutral { background: var(--color-neutral-bg); color: var(--color-neutral); }
+.chip-primary { background: var(--color-primary-50); color: var(--color-primary-text); border: 1px solid var(--color-primary-200); }
+.chip-tag { background: var(--color-neutral-bg); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 9999px;
+  font-size: 13px; font-weight: 500; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text-secondary); white-space: nowrap;
+}
+.filter-chip.active { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+.filter-chip .count { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.card-pad { padding: 20px; }
+.alert {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; border-radius: var(--radius-lg);
+  border: 1px solid transparent; font-size: 13.5px; line-height: 20px;
+}
+.alert-warning { background: var(--color-warning-bg); color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 30%, transparent); }
+.alert-danger { background: var(--color-danger-bg); color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); }
+.alert-info { background: var(--color-info-bg); color: var(--color-info); border-color: color-mix(in srgb, var(--color-info) 30%, transparent); }
+.alert-success { background: var(--color-success-bg); color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 30%, transparent); }
+.alert-body { flex: 1 1 0; min-width: 0; }
+.alert-title { font-weight: 600; display: block; }
+.alert-text { color: var(--color-text); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.req { color: var(--color-danger); }
+.input, .textarea {
+  width: 100%; background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
+  font-family: inherit; font-size: 14px; line-height: 21px; padding: 9px 12px;
+}
+.input { height: 40px; }
+.input-error, .textarea-error { border-color: var(--color-danger); }
+.field-hint { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.field-error { font-size: 12.5px; line-height: 18px; color: var(--color-danger); font-weight: 500; }
+
+.skel {
+  background: var(--color-subtle); border-radius: var(--radius-sm);
+  display: block;
+}
+.spinner {
+  width: 16px; height: 16px; border-radius: 9999px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  display: inline-block; flex: none;
+}
+
+.admin-shell { display: flex; min-height: 100vh; width: 100%; }
+.admin-sidebar {
+  width: 248px; flex: none; background: var(--color-surface);
+  border-right: 1px solid var(--color-border); padding: 14px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sidebar-head { padding: 4px 8px 14px; border-bottom: 1px solid var(--color-border); margin-bottom: 8px; display: flex; align-items: center; }
+.nav-group-label {
+  padding: 12px 10px 4px; font-size: 11.5px; line-height: 16px;
+  font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px;
+  border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  font-size: 14px; font-weight: 500; text-decoration: none; position: relative;
+}
+.nav-item.active {
+  background: var(--color-primary-50); color: var(--color-primary-text); font-weight: 600;
+}
+.nav-item.active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 2px; background: var(--color-primary-text);
+}
+.admin-main-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.admin-topbar {
+  height: 56px; flex: none; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+  padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mobile-menu-btn { display: none; }
+.breadcrumb {
+  display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--color-text-muted);
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.breadcrumb .crumb-current { color: var(--color-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.topbar-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.avatar-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 4px;
+  border-radius: 9999px; border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); font-size: 13px; font-weight: 500;
+}
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 9999px; background: var(--color-primary-50);
+  color: var(--color-primary-text); font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.admin-content { padding: 24px 32px 36px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: var(--color-text); }
+.page-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--color-text-muted); }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500;
+  color: var(--color-text-secondary); text-decoration: none; margin-bottom: 6px;
+}
+.detail-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th {
+  background: var(--color-table-head); color: var(--color-text-muted);
+  font-size: 13px; font-weight: 600; text-align: left; padding: 11px 14px;
+  border-bottom: 1px solid var(--color-border); white-space: nowrap;
+}
+.data-table td {
+  padding: 12px 14px; border-bottom: 1px solid var(--color-border);
+  vertical-align: middle; color: var(--color-text);
+}
+.data-table tr:last-child td { border-bottom: 0; }
+.table-link { color: var(--color-text); font-weight: 600; text-decoration: none; }
+.table-link:hover { color: var(--color-primary-text); }
+.mobile-cards { display: none; }
+.list-card { padding: 14px 16px; border-bottom: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 8px; }
+.list-card:last-child { border-bottom: 0; }
+.list-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.list-card-title { font-size: 14.5px; line-height: 21px; font-weight: 600; color: var(--color-text); }
+.list-card-meta { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.list-card-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.states-section {
+  margin-top: 20px; padding-top: 20px;
+  border-top: 2px dashed var(--color-border-strong);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.states-heading {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-primary-text);
+}
+.states-heading::before {
+  content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--color-primary-600);
+}
+.states-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.state-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.state-label { font-size: 12.5px; font-weight: 600; color: var(--color-text-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.status-box {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 10px; padding: 28px 20px;
+}
+.status-icon {
+  width: 44px; height: 44px; border-radius: var(--radius-lg);
+  display: grid; place-items: center;
+  background: var(--color-subtle); color: var(--color-text-muted);
+}
+.status-icon.danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.status-icon.warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.status-icon.primary { background: var(--color-primary-50); color: var(--color-primary-text); }
+.status-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--color-text); }
+.status-desc { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--color-text-muted); max-width: 360px; }
+
+.mock-toolbar {
+  position: fixed; right: 12px; bottom: 12px; z-index: 999;
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 9999px; background: var(--color-surface);
+  border: 1px solid var(--color-border-strong); box-shadow: var(--shadow-md);
+  font-size: 12px; font-weight: 600; color: var(--color-text);
+}
+.mock-toolbar button {
+  border: 1px solid var(--color-border); background: var(--color-subtle); color: var(--color-text);
+  border-radius: 9999px; height: 26px; padding: 0 10px; font: inherit; cursor: pointer;
+}
+.mock-toolbar button.on { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+[data-capture="1"] .mock-toolbar { display: none !important; }
+
+@media (max-width: 800px) {
+  .admin-sidebar { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .admin-topbar { padding: 0 12px; }
+  .breadcrumb .crumb-parent, .breadcrumb .crumb-sep { display: none; }
+  .avatar-pill .avatar-name { display: none; }
+  .avatar-pill { padding: 0 4px; }
+  .admin-content { padding: 16px 16px 28px; }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-actions { justify-content: flex-start; }
+  .table-wrap { display: none; }
+  .mobile-cards { display: block; }
+  .states-grid { grid-template-columns: 1fr; }
+}
+
+.app-canvas {
+  width: 422px; margin: 0 auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.phone-frame {
+  width: 390px; background: var(--color-page); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: 28px;
+  overflow: hidden; box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column;
+}
+.phone-statusbar {
+  height: 36px; padding: 0 20px; background: var(--color-surface);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; font-weight: 600; color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.phone-statusbar.page-bg { background: var(--color-page); }
+.phone-appbar {
+  min-height: 56px; padding: 4px 8px; background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex; align-items: center; gap: 4px;
+}
+.phone-appbar-title { font-size: 17px; line-height: 24px; font-weight: 600; color: var(--color-text); flex: 1 1 0; min-width: 0; }
+.touch-48 {
+  min-width: 48px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.touch-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; line-height: 15px; font-weight: 600;
+  padding: 2px 7px; border-radius: 9999px;
+  background: var(--color-info-bg); color: var(--color-info);
+  border: 1px dashed color-mix(in srgb, var(--color-info) 50%, transparent);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.phone-bottom-nav {
+  height: 64px; background: var(--color-surface); border-top: 1px solid var(--color-border);
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 4px;
+}
+.phone-nav-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 11px; line-height: 14px; font-weight: 500; color: var(--color-text-muted);
+  min-height: 48px; text-align: center;
+}
+.phone-nav-item.active { color: var(--color-primary-text); font-weight: 600; }
+.phone-nav-pill {
+  padding: 2px 14px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
+}
+.phone-nav-item.active .phone-nav-pill { background: var(--color-primary-50); }
+.phone-home-bar {
+  height: 20px; background: var(--color-surface); display: flex; align-items: center; justify-content: center;
+}
+.phone-home-bar.page-bg { background: var(--color-page); }
+.phone-home-bar::after {
+  content: ""; width: 120px; height: 4px; border-radius: 9999px; background: var(--color-border-strong);
+}
+
+
+.form-stack { display: flex; flex-direction: column; gap: 16px; max-width: 820px; }
+.section-title { margin: 0 0 12px; font-size: 16px; line-height: 24px; font-weight: 700; color: var(--color-text); }
+.radio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.radio-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.radio-card {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.radio-card.selected { border-color: var(--color-primary-600); background: var(--color-primary-50); }
+.radio-dot {
+  width: 18px; height: 18px; border-radius: 9999px; flex: none; margin-top: 2px;
+  border: 2px solid var(--color-border-strong); display: grid; place-items: center;
+}
+.radio-card.selected .radio-dot { border-color: var(--color-primary-fill); }
+.radio-card.selected .radio-dot::after { content: ""; width: 8px; height: 8px; border-radius: 9999px; background: var(--color-primary-fill); }
+.radio-title { font-weight: 600; font-size: 13.5px; color: var(--color-text); display: block; }
+.radio-desc { font-size: 12px; line-height: 17px; color: var(--color-text-muted); display: block; margin-top: 2px; }
+.combo-box {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface);
+  color: var(--color-text-muted); min-width: 0;
+}
+.combo-box > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo-dropdown {
+  margin-top: 6px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
+  background: var(--color-surface); box-shadow: var(--shadow-md); overflow: hidden;
+}
+.combo-option {
+  padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--color-border); font-size: 13.5px;
+}
+.combo-option:last-child { border-bottom: 0; }
+.combo-option.picked { background: var(--color-primary-50); color: var(--color-primary-text); font-weight: 500; }
+.picked-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.picked-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border-radius: 9999px; background: var(--color-primary-50); border: 1px solid var(--color-primary-200);
+  color: var(--color-primary-text); font-size: 12.5px; font-weight: 500; max-width: 100%;
+}
+.dt-wrap { display: flex; align-items: center; gap: 8px; max-width: 280px; }
+.form-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+@media (max-width: 800px) {
+  .radio-grid, .radio-grid-2 { grid-template-columns: 1fr; }
+  .dt-wrap { max-width: 100%; }
+  .form-footer { justify-content: stretch; }
+  .form-footer .btn { flex: 1 1 140px; }
+}
+  
+</style>
+</head>
+<body class="web-body">
+
+<div class="admin-shell">
+  
+  <aside class="admin-sidebar" aria-label="Menu">
+    <div class="sidebar-head"><span class="brand-lockup"><svg width="26" height="26" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    <circle cx="20" cy="20" r="16" stroke="#058AFC" stroke-width="4.2"/>
+    <path d="M13 20.5 18 25.5 28 14.5" stroke="#FB7409" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg><span class="brand-text"><span class="brand-thi">thi</span><span class="brand-360">360</span></span></span><span class="brand-sub" data-i18n="nav.adminBadge"></span></div>
+    
+      <div class="nav-group-label" data-i18n="nav.gOverview"></div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          <span data-i18n="nav.dashboard"></span>
+        </div>
+      
+    
+      <div class="nav-group-label" data-i18n="nav.gUsers"></div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span data-i18n="nav.accounts"></span>
+        </div>
+      
+    
+      <div class="nav-group-label" data-i18n="nav.gContent"></div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+          <span data-i18n="nav.grading"></span>
+        </div>
+      
+    
+      <div class="nav-group-label" data-i18n="nav.gOperations"></div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
+          <span data-i18n="nav.attempts"></span>
+        </div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/></svg>
+          <span data-i18n="nav.support"></span>
+        </div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          <span data-i18n="nav.reports"></span>
+        </div>
+      
+        <div class="nav-item active">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+          <span data-i18n="nav.announcements"></span>
+        </div>
+      
+    
+      <div class="nav-group-label" data-i18n="nav.gSystem"></div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span data-i18n="nav.audit"></span>
+        </div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+          <span data-i18n="nav.rbac"></span>
+        </div>
+      
+        <div class="nav-item ">
+          <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
+          <span data-i18n="nav.appearance"></span>
+        </div>
+      
+    
+  </aside>
+  <div class="admin-main-col">
+    
+  <header class="admin-topbar">
+    <div class="topbar-left">
+      <span class="icon-btn icon-btn-bordered mobile-menu-btn" aria-hidden="true"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg></span>
+      <nav class="breadcrumb" aria-label="Breadcrumb"><span class="crumb-parent" data-i18n="nav.gOperations"></span><span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-parent" data-i18n="nav.announcements"></span><span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-current" data-i18n="crumbNew"></span></nav>
+    </div>
+    <div class="topbar-right">
+      <span class="icon-btn" aria-hidden="true"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></span>
+      <span class="icon-btn" aria-hidden="true"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span>
+      <span class="avatar-pill">
+        <span class="avatar-circle">MA</span>
+        <span class="avatar-name">ops.minh</span>
+      </span>
+    </div>
+  </header>
+    <main class="admin-content">
+      <div>
+        <div class="back-link"><svg class="ic " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-i18n="common.backList"></span></div>
+        <h1 class="page-title" data-i18n="pageTitle"></h1>
+        <p class="page-sub" data-i18n="pageSub"></p>
+      </div>
+
+      <div class="form-stack">
+        <div class="alert alert-warning" role="note">
+          <svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <div class="alert-body">
+            <span class="alert-title" data-i18n="lockScreenWarn"></span>
+          </div>
+        </div>
+
+        <section class="card card-pad" style="display:flex; flex-direction:column; gap:14px;">
+          <h2 class="section-title" data-i18n="secContent"></h2>
+
+          <div class="field">
+            <label class="field-label"><span><span data-i18n="lblTitle"></span> <span class="req">*</span></span><span class="tabular field-hint">36 / 80</span></label>
+            <input class="input" type="text" data-i18n-value="valTitle" readonly>
+            <span class="field-hint" data-i18n="hintTitle"></span>
+          </div>
+
+          <div class="field">
+            <label class="field-label"><span><span data-i18n="lblBody"></span> <span class="req">*</span></span><span class="tabular field-hint">142 / 500</span></label>
+            <textarea class="textarea" rows="4" readonly data-i18n="valBody"></textarea>
+            <span class="field-hint" data-i18n="hintBody"></span>
+          </div>
+
+          <div class="field">
+            <label class="field-label"><span data-i18n="lblLink"></span><span class="field-hint" data-i18n="optional"></span></label>
+            <div class="combo-box"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span data-i18n="searchProductPh"></span></div>
+            <div class="picked-list">
+              <span class="picked-pill"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="tabular" data-i18n="pickedLink"></span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-pad" style="display:flex; flex-direction:column; gap:14px;">
+          <h2 class="section-title" data-i18n="secAudience"></h2>
+          <div class="radio-grid" role="radiogroup">
+            <div class="radio-card">
+              <span class="radio-dot"></span>
+              <div><span class="radio-title" data-i18n="audAll"></span><span class="radio-desc" data-i18n="audAllDesc"></span></div>
+            </div>
+            <div class="radio-card">
+              <span class="radio-dot"></span>
+              <div><span class="radio-title" data-i18n="audBuyers"></span><span class="radio-desc" data-i18n="audBuyersDesc"></span></div>
+            </div>
+            <div class="radio-card selected">
+              <span class="radio-dot"></span>
+              <div><span class="radio-title" data-i18n="audSelected"></span><span class="radio-desc" data-i18n="audSelectedDesc"></span></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label"><span><span data-i18n="lblPickUsers"></span> <span class="req">*</span></span><span class="tabular field-hint">3 / 200</span></label>
+            <div class="combo-box"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span data-i18n="searchUserPh"></span></div>
+            <div class="combo-dropdown">
+              <div class="combo-option picked"><span data-i18n="u1Full"></span><svg class="ic " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+              <div class="combo-option"><span data-i18n="u4Full"></span></div>
+            </div>
+            <div class="picked-list">
+              <span class="picked-pill"><span data-i18n="u1Full"></span><svg class="ic " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+              <span class="picked-pill"><span data-i18n="u2Full"></span><svg class="ic " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+              <span class="picked-pill"><span data-i18n="u3Full"></span><svg class="ic " width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+            </div>
+            <span class="field-hint" data-i18n="buyerVariantNote"></span>
+          </div>
+        </section>
+
+        <section class="card card-pad" style="display:flex; flex-direction:column; gap:14px;">
+          <h2 class="section-title" data-i18n="secTiming"></h2>
+          <div class="radio-grid-2" role="radiogroup">
+            <div class="radio-card">
+              <span class="radio-dot"></span>
+              <div><span class="radio-title" data-i18n="timeNow"></span><span class="radio-desc" data-i18n="timeNowDesc"></span></div>
+            </div>
+            <div class="radio-card selected">
+              <span class="radio-dot"></span>
+              <div><span class="radio-title" data-i18n="timeSched"></span><span class="radio-desc" data-i18n="timeSchedDesc"></span></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label"><span><span data-i18n="lblDateTime"></span> <span class="req">*</span></span></label>
+            <div class="dt-wrap">
+              <div class="combo-box" style="flex:1; color: var(--color-text);"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg><span class="tabular" style="font-weight:500;">20/12/2026 08:00</span></div>
+            </div>
+            <span class="field-hint" data-i18n="hintDateTime"></span>
+          </div>
+        </section>
+
+        <div class="form-footer">
+          <span class="btn btn-secondary" data-i18n="common.cancel"></span>
+          <span class="btn btn-primary"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg><span data-i18n="submitBtn"></span></span>
+        </div>
+      </div>
+
+      <section class="states-section">
+        <div class="states-heading" data-i18n="common.otherStates"></div>
+        <div class="states-grid">
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="stValidation"></span><span class="chip chip-danger" data-i18n="bVal400"></span></div>
+            <div class="card card-pad" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="field">
+                <label class="field-label"><span><span data-i18n="lblTitle"></span> <span class="req">*</span></span><span class="tabular field-error">81 / 80</span></label>
+                <input class="input input-error" type="text" data-i18n-value="errTitleVal" readonly>
+                <span class="field-error" data-i18n="errTitleMsg"></span>
+              </div>
+              <div class="field">
+                <label class="field-label"><span data-i18n="lblDateTime"></span></label>
+                <input class="input input-error tabular" type="text" value="25/01/2027 08:00" readonly>
+                <span class="field-error" data-i18n="errTimingMsg"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="stEdit409"></span><span class="chip chip-warning" data-i18n="tag409"></span></div>
+            <div class="card card-pad" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="alert alert-warning">
+                <svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                <div class="alert-body">
+                  <span class="alert-title" data-i18n="err409Started"></span>
+                  <div style="margin-top:8px;"><span class="btn btn-secondary btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span data-i18n="common.reload"></span></span></div>
+                </div>
+              </div>
+              <div class="alert alert-danger">
+                <svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                <div class="alert-body">
+                  <span class="alert-title" data-i18n="err409Stale"></span>
+                  <div style="margin-top:8px;"><span class="btn btn-secondary btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span data-i18n="common.reload"></span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="stEditLoading"></span><span class="chip chip-neutral" data-i18n="bLoad404"></span></div>
+            <div class="card card-pad" style="display:flex; flex-direction:column; gap:10px;">
+              <span class="skel" style="height:18px; width:55%;"></span>
+              <span class="skel" style="height:40px; width:100%;"></span>
+              <span class="skel" style="height:80px; width:100%;"></span>
+              <div class="alert alert-info" style="margin-top:4px;"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span data-i18n="edit404Note"></span></div>
+            </div>
+          </div>
+
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="stForbidden"></span><span class="chip chip-danger">403</span></div>
+            <div class="card">
+              <div class="status-box">
+                <span class="status-icon danger"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span>
+                <h3 class="status-title" data-i18n="common.forbiddenTitle"></h3>
+                <p class="status-desc" data-i18n="forbiddenDesc"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="mock-toolbar" id="mock-toolbar" role="region" aria-label="Preview controls">
+  <button type="button" id="btn-light" onclick="setTheme('light')">Light</button>
+  <button type="button" id="btn-dark" onclick="setTheme('dark')">Dark</button>
+  <button type="button" id="btn-vi" onclick="setLang('vi')">VI</button>
+  <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
+</div>
+<script>
+const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","crumbNew":"Tạo thông báo","pageTitle":"Tạo thông báo mới","pageSub":"Soạn nội dung, chọn nhóm học viên và thời điểm gửi. Chế độ sửa giữ nguyên biểu mẫu kèm khóa phiên bản.","lockScreenWarn":"Nội dung này hiện trên màn hình khóa điện thoại. Không ghi điểm hay thông tin cá nhân","secContent":"1. Nội dung và liên kết","lblTitle":"Tiêu đề","valTitle":"Lịch mở đề thi thử ĐGNL HSA đợt 2","hintTitle":"Từ 1 đến 80 ký tự (tính theo ký tự Unicode sau khi bỏ khoảng trắng đầu cuối).","lblBody":"Nội dung","valBody":"Hệ thống mở đề thi thử đợt 2 từ 08:00 ngày 20/12/2026.\nThí sinh vào mục Bài thi của tôi để xem hướng dẫn chi tiết.","hintBody":"Từ 1 đến 500 ký tự. Chữ thuần, giữ nguyên xuống dòng, không định dạng HTML.","lblLink":"Liên kết bài thi hoặc bộ đề","optional":"Không bắt buộc","searchProductPh":"Tìm theo mã hoặc tên đề / bộ đề đang bán…","pickedLink":"DE-0001 · Đề thi thử ĐGNL HSA số 1 (Đề thi)","secAudience":"2. Người nhận","audAll":"Tất cả học viên","audAllDesc":"Mọi tài khoản học viên đang hoạt động","audBuyers":"Học viên đã mua sản phẩm","audBuyersDesc":"Chọn một đề hoặc bộ đề (tính cả bộ chứa đề)","audSelected":"Chọn tài khoản","audSelectedDesc":"Tìm theo tên hoặc email, 1–200 học viên","lblPickUsers":"Danh sách tài khoản học viên","searchUserPh":"Tìm học viên theo tên hoặc email…","buyerVariantNote":"Khi chọn \"Học viên đã mua sản phẩm\", ô tìm sản phẩm hiện tại vị trí này (ví dụ: BD-0002 · Bộ đề luyện thi ĐGNL HSA 2026). Không hiển thị ID.","secTiming":"3. Thời điểm gửi","timeNow":"Gửi ngay","timeNowDesc":"Chuyển sang hàng gửi ngay sau khi xác nhận","timeSched":"Hẹn giờ","timeSchedDesc":"Chọn ngày giờ trong vòng 30 ngày tới","lblDateTime":"Ngày và giờ hẹn (DateTimeField)","hintDateTime":"Nhập theo giờ Việt Nam (UTC+7), định dạng dd/MM/yyyy HH:mm. Khoảng hợp lệ do máy chủ xác nhận.","submitBtn":"Tạo thông báo","u1Full":"Lê Hoàng Nam · nam.le@example.com","u2Full":"Phạm Thu Hà · ha.pham@example.com","u3Full":"Trần Minh Anh · minhanh@example.com","u4Full":"Đỗ Gia Huy · huy.do@example.com","tag409":"409 · ĐT 42","bVal400":"400 · Lỗi trường","bLoad404":"Đang tải · 404","stValidation":"Lỗi kiểm tra dữ liệu (400)","errTitleVal":"Tiêu đề vượt quá giới hạn tám mươi ký tự hoặc chỉ gồm các khoảng trắng không hợp lệ…","errTitleMsg":"Tiêu đề phải từ 1 đến 80 ký tự và không chỉ gồm khoảng trắng.","errTimingMsg":"Thời điểm hẹn phải lớn hơn hiện tại và không quá 30 ngày (lỗi từ máy chủ).","stEdit409":"Xung đột khi sửa (409)","err409Started":"Thông báo đã bắt đầu gửi","err409Stale":"Thông báo đã thay đổi, tải lại","stEditLoading":"Đang tải bản sửa & 404","edit404Note":"Mở đường dẫn sửa với mã không tồn tại hiển thị trang 404 Không tìm thấy thông báo.","stForbidden":"Chỉ có quyền VIEW vào /new hoặc /edit","forbiddenDesc":"Cần quyền ANNOUNCEMENT.MODIFY để tạo hoặc sửa thông báo."},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","crumbNew":"New announcement","pageTitle":"Create announcement","pageSub":"Compose content, choose recipients, and set delivery time. Edit mode uses the same form with optimistic version locking.","lockScreenWarn":"This content appears on phone lock screens. Do not include scores or personal information.","secContent":"1. Content & exam link","lblTitle":"Title","valTitle":"HSA Round 2 practice exam schedule","hintTitle":"1 to 80 characters (Unicode code points after trimming leading/trailing whitespace).","lblBody":"Message","valBody":"Round 2 practice exams open at 08:00 on 20/12/2026.\nOpen My Exams to view the detailed instructions.","hintBody":"1 to 500 characters. Plain text with preserved line breaks; HTML markup is not executed.","lblLink":"Linked exam or bundle","optional":"Optional","searchProductPh":"Search on-sale exams or bundles by code or name…","pickedLink":"DE-0001 · HSA Practice Exam #1 (Exam)","secAudience":"2. Recipients","audAll":"All students","audAllDesc":"Every active student account","audBuyers":"Product buyers","audBuyersDesc":"Pick one exam or bundle (includes bundles containing exam)","audSelected":"Selected accounts","audSelectedDesc":"Search by name or email, 1–200 students","lblPickUsers":"Selected student accounts","searchUserPh":"Search students by name or email…","buyerVariantNote":"When \"Product buyers\" is selected, the searchable product picker appears here (e.g. BD-0002 · HSA 2026 Practice Bundle). Raw IDs are never shown.","secTiming":"3. Delivery time","timeNow":"Send now","timeNowDesc":"Queued for immediate delivery after confirmation","timeSched":"Schedule","timeSchedDesc":"Pick a date and time within the next 30 days","lblDateTime":"Scheduled date & time (DateTimeField)","hintDateTime":"Vietnam time (UTC+7), format dd/MM/yyyy HH:mm. Server enforces the valid time window.","submitBtn":"Create announcement","u1Full":"Hoang Nam Le · nam.le@example.com","u2Full":"Thu Ha Pham · ha.pham@example.com","u3Full":"Minh Anh Tran · minhanh@example.com","u4Full":"Gia Huy Do · huy.do@example.com","tag409":"409 · AC-42","bVal400":"400 · Field errors","bLoad404":"Loading · 404","stValidation":"Validation errors (400)","errTitleVal":"A title exceeding the eighty character limit or containing only invalid whitespace…","errTitleMsg":"Title must be 1 to 80 characters and cannot be whitespace only.","errTimingMsg":"Scheduled time must be in the future and within 30 days (server error).","stEdit409":"Edit conflict (409)","err409Started":"This announcement has already started sending","err409Stale":"This announcement has changed, reload it","stEditLoading":"Edit loading & 404","edit404Note":"Opening edit URL for a non-existent announcement shows the 404 Not Found page.","stForbidden":"VIEW-only user opening /new or /edit","forbiddenDesc":"ANNOUNCEMENT.MODIFY permission is required to create or edit announcements."}};
+const params = new URLSearchParams(location.search);
+let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+let currentLang = params.get('lang') === 'en' ? 'en' : 'vi';
+if (params.get('capture') === '1') {
+  document.documentElement.setAttribute('data-capture', '1');
+}
+function applyState() {
+  document.documentElement.setAttribute('data-theme', currentTheme);
+  document.documentElement.setAttribute('lang', currentLang);
+  const dict = I18N[currentLang] || I18N.vi;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key in dict) el.textContent = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key in dict) el.setAttribute('placeholder', dict[key]);
+  });
+  document.querySelectorAll('[data-i18n-value]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-value');
+    if (key in dict) el.value = dict[key];
+  });
+  const bl = document.getElementById('btn-light');
+  const bd = document.getElementById('btn-dark');
+  const bv = document.getElementById('btn-vi');
+  const be = document.getElementById('btn-en');
+  if (bl) bl.classList.toggle('on', currentTheme === 'light');
+  if (bd) bd.classList.toggle('on', currentTheme === 'dark');
+  if (bv) bv.classList.toggle('on', currentLang === 'vi');
+  if (be) be.classList.toggle('on', currentLang === 'en');
+}
+function setTheme(t) { currentTheme = t; applyState(); }
+function setLang(l) { currentLang = l; applyState(); }
+applyState();
+</script>
+</body>
+</html>
