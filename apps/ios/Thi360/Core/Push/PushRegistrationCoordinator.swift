@@ -14,6 +14,12 @@ actor PushRegistrationCoordinator {
     let localeProvider: @Sendable () async -> AppLocale
     let logger: RedactingAppLogger
 
+    private var persisted: PushPersistedState
+    private var currentSession: PushSessionContext?
+    private var permissionGranted: Bool = false
+    private var latestToken: String?
+    private var queueTail: Task<Void, Never>?
+
     init(
         installationStore: any InstallationIdStoring,
         stateStore: any PushStateStoring,
@@ -32,10 +38,374 @@ actor PushRegistrationCoordinator {
         self.appVersionProvider = appVersionProvider
         self.localeProvider = localeProvider
         self.logger = logger
+        let installId = installationStore.installationId
+        self.persisted = stateStore.read(expectedInstallationId: installId)
+            ?? PushPersistedState(installationId: installId)
+    }
+
+    var installationId: String {
+        installationStore.installationId
+    }
+
+    var activeRegistration: ActivePushRegistration? {
+        persisted.activeRegistration
+    }
+
+    var pendingPut: PendingPushPut? {
+        persisted.pendingPut
+    }
+
+    var pendingUnregister: PendingPushUnregister? {
+        persisted.pendingUnregister
+    }
+
+    func updateSession(_ session: PushSessionContext?) async {
+        currentSession = session
+        await enqueue { [weak self] in
+            await self?.reconcileLocked()
+        }
+    }
+
+    func setPermissionGranted(_ granted: Bool) async {
+        permissionGranted = granted
+        await enqueue { [weak self] in
+            await self?.reconcileLocked()
+        }
+    }
+
+    func onDeviceToken(_ hexToken: String) async {
+        let trimmed = hexToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        latestToken = trimmed
+        await enqueue { [weak self] in
+            await self?.reconcileLocked()
+        }
+    }
+
+    func onDeviceTokenData(_ tokenData: Data) async {
+        let hex = tokenData.map { String(format: "%02x", $0) }.joined()
+        await onDeviceToken(hex)
+    }
+
+    func onFailedToRegister(errorDescription: String) {
+        logger.log(.warning, category: "push", message: "apns_register_failed error=\(errorDescription)")
+    }
+
+    func reconcile() async {
+        await enqueue { [weak self] in
+            await self?.reconcileLocked()
+        }
     }
 
     func unregisterForLogout(session: PushSessionContext?, timeout: Duration = .seconds(5)) async {
-        _ = session
-        _ = timeout
+        let targetSession = session ?? currentSession
+        currentSession = nil
+
+        guard let targetSession else {
+            clearSessionBoundState()
+            return
+        }
+
+        let workTask = Task {
+            await self.enqueue { [weak self] in
+                await self?.executeLogoutUnregisterLocked(for: targetSession)
+            }
+        }
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await workTask.value
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
+        workTask.cancel()
+        clearSessionBoundState(for: targetSession.sessionId)
+    }
+
+    private func enqueue(_ operation: @escaping @Sendable () async -> Void) async {
+        let previous = queueTail
+        let task = Task {
+            await previous?.value
+            await operation()
+        }
+        queueTail = task
+        await task.value
+    }
+
+    private func reconcileLocked() async {
+        guard let session = currentSession else { return }
+
+        var dirty = false
+        if let pending = persisted.pendingPut, pending.sessionId != session.sessionId {
+            persisted.pendingPut = nil
+            dirty = true
+        }
+        if let unreg = persisted.pendingUnregister, unreg.sessionId != session.sessionId {
+            persisted.pendingUnregister = nil
+            dirty = true
+        }
+        if dirty {
+            persistState()
+        }
+
+        if !permissionGranted {
+            await handlePermissionDisabledLocked(for: session)
+            return
+        }
+
+        if persisted.pendingUnregister != nil {
+            persisted.pendingUnregister = nil
+            persistState()
+        }
+
+        guard let apsEnv = apsEnvironmentReader.read() else {
+            return
+        }
+        guard let token = latestToken, !token.isEmpty else {
+            return
+        }
+
+        if let pending = persisted.pendingPut, pending.sessionId == session.sessionId {
+            if pending.token == token && pending.apnsEnvironment == apsEnv {
+                await executePutLocked(pending: pending, expectedSessionId: session.sessionId)
+                return
+            }
+        } else if let active = persisted.activeRegistration,
+                  active.sessionId == session.sessionId,
+                  active.token == token,
+                  active.apnsEnvironment == apsEnv
+        {
+            return
+        }
+
+        let seq = installationStore.nextSequence()
+        let locale = await localeProvider()
+        let appVersion = appVersionProvider()
+        let pending = PendingPushPut(
+            sessionId: session.sessionId,
+            accountId: session.accountId,
+            sequence: seq,
+            token: token,
+            apnsEnvironment: apsEnv,
+            appVersion: appVersion,
+            appLocale: locale.rawValue
+        )
+        persisted.pendingPut = pending
+        persistState()
+
+        await executePutLocked(pending: pending, expectedSessionId: session.sessionId)
+    }
+
+    private func handlePermissionDisabledLocked(for session: PushSessionContext) async {
+        var resolvedVersion: Int32? = {
+            if let unreg = persisted.pendingUnregister, unreg.sessionId == session.sessionId, let v = unreg.registrationVersion {
+                return v
+            }
+            if let active = persisted.activeRegistration, active.sessionId == session.sessionId {
+                return active.registrationVersion
+            }
+            return nil
+        }()
+
+        if let pending = persisted.pendingPut, pending.sessionId == session.sessionId {
+            persisted.pendingUnregister = PendingPushUnregister(
+                sessionId: session.sessionId,
+                registrationVersion: resolvedVersion
+            )
+            persistState()
+
+            let replayOutcome = await replayPendingPutForUnregisterLocked(pending: pending)
+            guard currentSession?.sessionId == session.sessionId else { return }
+
+            switch replayOutcome {
+            case let .resolved(version):
+                resolvedVersion = version
+                persisted.pendingPut = nil
+                persisted.pendingUnregister = PendingPushUnregister(
+                    sessionId: session.sessionId,
+                    registrationVersion: version
+                )
+                persistState()
+            case .dropped:
+                persisted.pendingPut = nil
+                persistState()
+            case .transientFailure:
+                return
+            }
+        }
+
+        guard let versionToDelete = resolvedVersion else {
+            if persisted.pendingUnregister?.sessionId == session.sessionId {
+                persisted.pendingUnregister = nil
+                persistState()
+            }
+            return
+        }
+
+        persisted.pendingUnregister = PendingPushUnregister(
+            sessionId: session.sessionId,
+            registrationVersion: versionToDelete
+        )
+        persistState()
+
+        let seq = installationStore.nextSequence()
+        do {
+            let result = try await api.unregister(
+                installationId: installationStore.installationId,
+                registrationVersion: versionToDelete,
+                sequence: seq
+            )
+            switch result {
+            case .unregistered, .rejected:
+                if persisted.pendingUnregister?.sessionId == session.sessionId {
+                    persisted.pendingUnregister = nil
+                }
+                if persisted.activeRegistration?.sessionId == session.sessionId {
+                    persisted.activeRegistration = nil
+                }
+                persistState()
+            }
+        } catch {
+            logger.log(.info, category: "push", message: "push_unregister_deferred_network")
+        }
+    }
+
+    private func executeLogoutUnregisterLocked(for session: PushSessionContext) async {
+        var resolvedVersion: Int32? = {
+            if let unreg = persisted.pendingUnregister, unreg.sessionId == session.sessionId, let v = unreg.registrationVersion {
+                return v
+            }
+            if let active = persisted.activeRegistration, active.sessionId == session.sessionId {
+                return active.registrationVersion
+            }
+            return nil
+        }()
+
+        if let pending = persisted.pendingPut, pending.sessionId == session.sessionId {
+            let replayOutcome = await replayPendingPutForUnregisterLocked(pending: pending)
+            switch replayOutcome {
+            case let .resolved(version):
+                resolvedVersion = version
+            case .dropped, .transientFailure:
+                break
+            }
+        }
+
+        guard let versionToDelete = resolvedVersion else {
+            clearSessionBoundState(for: session.sessionId)
+            return
+        }
+
+        let seq = installationStore.nextSequence()
+        _ = try? await api.unregister(
+            installationId: installationStore.installationId,
+            registrationVersion: versionToDelete,
+            sequence: seq
+        )
+        clearSessionBoundState(for: session.sessionId)
+    }
+
+    private enum ReplayOutcome {
+        case resolved(Int32)
+        case dropped
+        case transientFailure
+    }
+
+    private func replayPendingPutForUnregisterLocked(pending: PendingPushPut) async -> ReplayOutcome {
+        let payload = PushRegisterPayload(
+            sequence: pending.sequence,
+            token: pending.token,
+            apnsEnvironment: pending.apnsEnvironment,
+            appVersion: pending.appVersion,
+            appLocale: pending.appLocale.flatMap(AppLocale.init(rawValue:))
+        )
+        do {
+            let result = try await api.register(
+                installationId: installationStore.installationId,
+                payload: payload
+            )
+            switch result {
+            case let .registered(version):
+                return .resolved(version)
+            case .stale, .rejected:
+                return .dropped
+            }
+        } catch {
+            return .transientFailure
+        }
+    }
+
+    private func executePutLocked(pending: PendingPushPut, expectedSessionId: String) async {
+        let payload = PushRegisterPayload(
+            sequence: pending.sequence,
+            token: pending.token,
+            apnsEnvironment: pending.apnsEnvironment,
+            appVersion: pending.appVersion,
+            appLocale: pending.appLocale.flatMap(AppLocale.init(rawValue:))
+        )
+        do {
+            let result = try await api.register(
+                installationId: installationStore.installationId,
+                payload: payload
+            )
+            guard currentSession?.sessionId == expectedSessionId else {
+                if persisted.pendingPut?.sessionId == expectedSessionId {
+                    persisted.pendingPut = nil
+                    persistState()
+                }
+                return
+            }
+
+            switch result {
+            case let .registered(version):
+                persisted.activeRegistration = ActivePushRegistration(
+                    sessionId: pending.sessionId,
+                    accountId: pending.accountId,
+                    token: pending.token,
+                    apnsEnvironment: pending.apnsEnvironment,
+                    registrationVersion: version,
+                    appVersion: pending.appVersion,
+                    appLocale: pending.appLocale,
+                    sequence: pending.sequence
+                )
+                persisted.pendingPut = nil
+                persistState()
+            case .stale:
+                persisted.pendingPut = nil
+                persistState()
+            case .rejected:
+                persisted.pendingPut = nil
+                persistState()
+            }
+        } catch {
+            logger.log(.info, category: "push", message: "push_register_unknown_outcome_retained")
+        }
+    }
+
+    private func clearSessionBoundState(for sessionId: String? = nil) {
+        if let sessionId {
+            if persisted.activeRegistration?.sessionId == sessionId {
+                persisted.activeRegistration = nil
+            }
+            if persisted.pendingPut?.sessionId == sessionId {
+                persisted.pendingPut = nil
+            }
+            if persisted.pendingUnregister?.sessionId == sessionId {
+                persisted.pendingUnregister = nil
+            }
+        } else {
+            persisted.activeRegistration = nil
+            persisted.pendingPut = nil
+            persisted.pendingUnregister = nil
+        }
+        persistState()
+    }
+
+    private func persistState() {
+        stateStore.write(persisted)
     }
 }

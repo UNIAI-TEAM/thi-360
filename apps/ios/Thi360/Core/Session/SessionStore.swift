@@ -314,6 +314,11 @@ final class SessionStore {
         isSigningOut = true
         defer { isSigningOut = false }
 
+        if reason != .accountDeleted {
+            let pushSession = storedTokens.map(Self.pushSessionContext(from:))
+            await onBeforeSignOut?(pushSession)
+        }
+
         // Run per-account cleanup before clearing tokens so an interrupted logout can resume cleanly on next launch.
         await sessionCleanup.runLogout(accountId: accountId)
 
