@@ -183,7 +183,7 @@ it("displays only the time supplied for the visible edge and clears it on restri
   expect(structural).not.toHaveTextContent("PAYMENT_ORDER");
   const time = recorded!.querySelector("time");
   expect(time).toHaveAttribute("datetime", at);
-  expect(time).toHaveTextContent("03:15:00 02/12/2026");
+  expect(time).toHaveTextContent("02/12/2026 03:15:00");
   expect(time?.textContent).not.toContain("GMT+07:00");
   expect(structural!.querySelector("time")).toBeNull();
   view.rerender(<Branch query={{}} step={vi.fn()} node={{ state: "RESTRICTED" }} />);
