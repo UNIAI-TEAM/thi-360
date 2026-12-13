@@ -328,6 +328,40 @@ describe("CartView", () => {
     confirmSpy.mockRestore();
   });
 
+  it("đổi số lượng: giữ trang và báo giá trước trong lúc báo giá lại, làm mờ tổng tiền và khoá Thanh toán, không hiện khung chờ cả trang", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    let releaseRequote: (() => void) | null = null;
+    const requestQuote = vi.fn<CartQuoteAction>().mockImplementation(async (req) => {
+      if (requestQuote.mock.calls.length > 1) {
+        await new Promise<void>((resolve) => {
+          releaseRequote = resolve;
+        });
+      }
+      return { ...QUOTE_AC7, lines: QUOTE_AC7.lines.map((line) => ({ ...line, quantity: req.lines.find((l) => l.code === line.code)?.quantity ?? line.quantity })) };
+    });
+
+    renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+    );
+    expect(await screen.findByText("De thi thu A")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    await waitFor(() => expect(requestQuote).toHaveBeenCalledTimes(2));
+
+    expect(screen.queryByRole("status", { name: "Đang tải giỏ hàng" })).toBeNull();
+    expect(screen.getByText("De thi thu A")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(document.querySelector('dl[aria-busy="true"]')).toHaveClass("opacity-60");
+
+    releaseRequote!();
+    expect(await screen.findByRole("link", { name: "Thanh toán" })).toBeInTheDocument();
+    expect(document.querySelector('dl[aria-busy="true"]')).toBeNull();
+  });
+
   it("fourStates: đủ bốn trạng thái tải, trống, lỗi có Thử lại, có dữ liệu ở cả vi và en (AC-8, ĐT 10)", async () => {
     const user = userEvent.setup();
 
