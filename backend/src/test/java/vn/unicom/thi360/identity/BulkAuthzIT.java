@@ -659,7 +659,7 @@ class BulkAuthzIT extends AbstractKeycloakIntegrationTest {
                 Permissions.USER_VIEW,
                 Permissions.CATALOG_VIEW,
                 Permissions.CATALOG_MODIFY,
-                // content_admin gồm nhóm question/exam (đợt 2) và grading/attempt (đợt 3, BS 7) nên
+                // content_admin gồm nhóm question/exam (đợt 2) và grading/attempt (đợt 3, BS 7, tự luận UNI-3253) nên
                 // actor phải có đủ bộ quyền của vai trò mới được gán (privilege guard).
                 Permissions.QUESTION_VIEW,
                 Permissions.QUESTION_MODIFY,
@@ -668,6 +668,7 @@ class BulkAuthzIT extends AbstractKeycloakIntegrationTest {
                 Permissions.EXAM_PUBLISH,
                 Permissions.GRADING_VIEW,
                 Permissions.GRADING_MODIFY,
+                Permissions.GRADING_MANAGE,
                 Permissions.ATTEMPT_VIEW);
 
         // 1. Actor A applies bodyOne

@@ -767,7 +767,11 @@ export async function continueToReviewInUi(page: Page, examId: string): Promise<
     runButton.click({ timeout: 30_000 }),
   ]);
   expect(response.status(), await response.text()).toBe(200);
-  return (await response.json()) as CheckResult;
+  const result = (await response.json()) as CheckResult;
+  // Chờ giao diện kết thúc cập nhật sau POST /check (tự thu gọn/mở khối theo kết quả mới, UNI-3219).
+  await expect(page.getByRole("region", { name: "Tóm tắt kết quả kiểm tra" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("header").getByRole("button", { name: "Kiểm tra lại" })).toBeEnabled({ timeout: 30_000 });
+  return result;
 }
 
 /** Mở một bước trong thanh 4 bước (hoặc "Lịch sử phiên bản" trên thanh đầu trang). */
@@ -782,9 +786,19 @@ export async function openEditorTab(page: Page, label: string, url: RegExp): Pro
   await page.waitForURL(url, { timeout: 30_000 });
 }
 
+/** Mở khối "Kết quả theo đường lựa chọn" ở tab Kiểm tra cấu hình nếu đang thu gọn mặc định (UNI-3219). */
+export async function expandPathsSection(root: Page | Locator, timeout = SOLVER_TIMEOUT_MS): Promise<Locator> {
+  const section = root.locator('section[aria-labelledby="review-paths-title"]');
+  await expect(section).toBeVisible({ timeout });
+  const toggle = section.locator('button[aria-expanded="false"]');
+  if (await toggle.isVisible()) await toggle.click();
+  await expect(section.locator('button[aria-expanded="true"]')).toBeVisible({ timeout });
+  return section;
+}
+
 /** Tab Kiểm tra cấu hình: bảng Kết quả theo đường lựa chọn có đủ `total` đường và đúng `valid` đường Hợp lệ. */
 export async function expectValidPaths(page: Page, valid: number, total: number): Promise<void> {
-  const section = page.getByRole("region", { name: "Kết quả theo đường lựa chọn" });
+  const section = await expandPathsSection(page, SOLVER_TIMEOUT_MS);
   const rows = section.locator("tbody tr");
   await expect(rows).toHaveCount(total, { timeout: SOLVER_TIMEOUT_MS });
   await expect(rows.filter({ hasText: "Hợp lệ" })).toHaveCount(valid, { timeout: SOLVER_TIMEOUT_MS });

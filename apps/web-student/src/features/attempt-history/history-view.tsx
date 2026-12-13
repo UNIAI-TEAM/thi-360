@@ -52,7 +52,8 @@ import {
   shouldShowAttemptScore,
 } from "@/features/attempt-result/format";
 import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow";
-import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
+import { loadSession, type SessionLoader } from "@/features/session/api";
+import { useStudentSession } from "@/features/session/use-session";
 import { adminUrl } from "@/lib/env";
 import { useRecordListReturn } from "@/lib/list-return";
 import { touchFieldText } from "@/lib/styles";
@@ -265,11 +266,7 @@ export function AttemptHistoryView({
     router.replace("/history", { scroll: false });
   }, [router]);
 
-  const sessionQuery = useQuery({
-    queryKey: SESSION_QUERY_KEY,
-    queryFn: loadCurrentSession,
-    staleTime: 60_000,
-  });
+  const sessionQuery = useStudentSession(loadCurrentSession);
 
   const userId = sessionQuery.data?.id ?? null;
   const isStudent = sessionQuery.data?.access === "EXAM";

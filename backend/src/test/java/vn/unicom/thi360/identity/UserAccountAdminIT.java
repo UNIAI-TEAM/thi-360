@@ -493,6 +493,7 @@ class UserAccountAdminIT extends AbstractKeycloakIntegrationTest {
                                 Permissions.EXAM_PUBLISH,
                                 Permissions.GRADING_VIEW,
                                 Permissions.GRADING_MODIFY,
+                                Permissions.GRADING_MANAGE,
                                 Permissions.ATTEMPT_VIEW))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

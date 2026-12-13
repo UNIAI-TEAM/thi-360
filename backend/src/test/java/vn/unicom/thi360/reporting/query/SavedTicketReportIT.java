@@ -40,10 +40,20 @@ class SavedTicketReportIT extends SupportHttpFixture {
     @Test void realTransferRoundTripInvalidatesSavedPageAndOldBindingWithUnchangedActorGrants() throws Exception {
         var learner = login(false, ANDROID);
         UUID t = create(learner, ANDROID);
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        String move = "/api/v1/admin/support/tickets/" + t + "/transfers";
+        // Move ticket out of the shared intake queue into a test-private queue pair {a, b}
+        // so batch runs of other SupportHttpFixture tests never leak into this report window.
+        newAccount();
+        staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        jdbc.update("insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'QUEUE',?)",
+                account.getId(), a.toString());
+        var mover = login(true, null);
+        ok(send(mover, null, move, Map.of("expectedVersion", TicketFacts.of(jdbcTemplate, t).ticketVersion(),
+                "destinationQueueId", a, "reason", "isolate fixture queue")));
         var initial = TicketFacts.of(jdbcTemplate, t);
         newAccount();
-        staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT");
-        UUID b = UUID.randomUUID();
+        staff(a, "SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT");
         jdbc.update("insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'QUEUE',?),('APP',?,'METRIC','SUPPORT')",
                 account.getId(), b.toString(), account.getId());
         var web = login(true, null);
@@ -68,8 +78,7 @@ class SavedTicketReportIT extends SupportHttpFixture {
         assertEquals(1, tickets.page(binding, null, 1).total());
         tickets.requireReady(binding);
         ok(read(web, jobs + job));
-        String move = "/api/v1/admin/support/tickets/" + t + "/transfers";
-        for (UUID target : List.of(b, QUEUE)) {
+        for (UUID target : List.of(b, a)) {
             long ver = TicketFacts.of(jdbcTemplate, t).ticketVersion();
             ok(send(web, null, move, Map.of("expectedVersion", ver, "destinationQueueId", target, "reason", "fixture transfer")));
             var denied = mapper.readTree(read(web, page).andExpect(status().isForbidden()).andReturn().getResponse().getContentAsByteArray());
@@ -89,8 +98,9 @@ class SavedTicketReportIT extends SupportHttpFixture {
     }
 
     @Test void confirmedEmptyResolvedCellIsDistinctFromAggregateOnly() throws Exception {
+        UUID isolatedQueue = UUID.randomUUID();
         newAccount();
-        staff(QUEUE, "REPORT.VIEW", "SUPPORT.VIEW");
+        staff(isolatedQueue, "REPORT.VIEW", "SUPPORT.VIEW");
         jdbc.update(
                 "insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'METRIC','SUPPORT')",
                 account.getId());
@@ -107,7 +117,7 @@ class SavedTicketReportIT extends SupportHttpFixture {
         var legacy = ok(send(web, null, root, Map.of("filterVersion", 1, "filter", f))).required("snapshotId").asText();
         read(web, root + "/" + legacy + "/tickets").andExpect(status().isForbidden());
         newAccount();
-        staff(QUEUE, "REPORT.VIEW", "REPORT.EXPORT");
+        staff(isolatedQueue, "REPORT.VIEW", "REPORT.EXPORT");
         jdbc.update(
                 "insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'METRIC','SUPPORT')",
                 account.getId());

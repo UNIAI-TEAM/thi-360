@@ -69,7 +69,7 @@ if (process.env.DESK_BROWSER_CASE) test("group two learners' tickets, then remov
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.screenshot({path:info.outputPath("incident-320.png")});
     const foreign=await other.newPage(); await foreign.goto(path);
-    await expect(foreign.getByRole("alert").filter({hasText:"Không còn quyền đọc"})).toBeVisible();
+    await expect(foreign.getByRole("heading",{name:"Không tìm thấy trang"})).toBeVisible();
     expect((await other.request.get(api+"/incidents/"+incidentId)).status()).toBe(404);
     for (const secret of [first,second,title]) await expect(foreign.locator("main")).not.toContainText(secret);
     const removed=await action(second,"Gỡ liên kết sự cố",reasons[2]!,incidentId);

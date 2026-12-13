@@ -4,7 +4,10 @@ import androidx.compose.runtime.Immutable
 import java.io.Closeable
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -61,6 +64,9 @@ class NotificationBellViewModel(
     private var listJob: Job? = null
     private var loadMoreJob: Job? = null
     private var markAllJob: Job? = null
+    private val mutationJobs = Collections.synchronizedSet(mutableSetOf<Job>())
+    private val unreadMutationVersion = AtomicLong(0L)
+    private val inFlightMutations = AtomicInteger(0)
     private var isForeground: Boolean = true
     private var pollingActive: Boolean = false
 
@@ -110,6 +116,7 @@ class NotificationBellViewModel(
     fun loadNotifications() {
         listJob?.cancel()
         loadMoreJob?.cancel()
+        val loadVersion = unreadMutationVersion.get()
         _state.update { it.copy(listState = LoadState.Loading, isLoadingMore = false) }
         listJob = scope.launch {
             if (!connectivityMonitor.online.value) {
@@ -134,7 +141,7 @@ class NotificationBellViewModel(
                         )
                     }
                     _state.update { it.copy(listState = nextListState) }
-                    fetchUnreadCountOnce()
+                    fetchUnreadCountOnce(expectedVersion = loadVersion)
                 }
 
                 is ApiResult.HttpFailure -> {
@@ -194,20 +201,30 @@ class NotificationBellViewModel(
     fun markRead(notification: StudentNotificationView) {
         if (notification.readAt != null) return
         val markedAt = nowProvider()
+        unreadMutationVersion.incrementAndGet()
+        inFlightMutations.incrementAndGet()
         markLocalRead(notification.id, markedAt)
-        scope.launch {
+        val job = scope.launch {
             repository.markRead(notification.id)
+        }
+        mutationJobs.add(job)
+        job.invokeOnCompletion {
+            inFlightMutations.decrementAndGet()
+            mutationJobs.remove(job)
         }
     }
 
     fun markAllRead() {
         if (_state.value.isMarkingAllRead || !_state.value.hasUnread) return
         if (!connectivityMonitor.online.value) return
+        unreadMutationVersion.incrementAndGet()
+        inFlightMutations.incrementAndGet()
         _state.update { it.copy(isMarkingAllRead = true) }
-        markAllJob = scope.launch {
+        val job = scope.launch {
             try {
                 when (repository.markAllRead()) {
                     is ApiResult.Success -> {
+                        unreadMutationVersion.incrementAndGet()
                         val markedAt = nowProvider()
                         _state.update { current ->
                             val updatedList = when (val load = current.listState) {
@@ -238,27 +255,41 @@ class NotificationBellViewModel(
                 throw cancelled
             }
         }
+        markAllJob = job
+        job.invokeOnCompletion {
+            inFlightMutations.decrementAndGet()
+        }
     }
 
     fun resetForAccountChange() {
+        unreadMutationVersion.incrementAndGet()
         stopUnreadPolling()
         listJob?.cancel()
         loadMoreJob?.cancel()
         markAllJob?.cancel()
+        cancelMutationJobs()
         _state.value = NotificationBellState()
     }
 
-    private suspend fun fetchUnreadCountOnce() {
+    private suspend fun fetchUnreadCountOnce(expectedVersion: Long = unreadMutationVersion.get()) {
         if (!connectivityMonitor.online.value) return
+        if (inFlightMutations.get() > 0 || unreadMutationVersion.get() != expectedVersion) return
         when (val outcome = repository.unreadCount()) {
             is ApiResult.Success -> {
-                _state.update { it.copy(unreadCount = outcome.data.count.coerceAtLeast(0L)) }
+                if (inFlightMutations.get() == 0 && unreadMutationVersion.get() == expectedVersion) {
+                    _state.update { it.copy(unreadCount = outcome.data.count.coerceAtLeast(0L)) }
+                }
             }
 
             is ApiResult.HttpFailure,
             is ApiResult.NetworkFailure,
             -> Unit
         }
+    }
+
+    private fun cancelMutationJobs() {
+        val snapshot = synchronized(mutationJobs) { mutationJobs.toList() }
+        snapshot.forEach { it.cancel() }
     }
 
     private fun markLocalRead(id: UUID, markedAt: OffsetDateTime) {
@@ -285,6 +316,7 @@ class NotificationBellViewModel(
         listJob?.cancel()
         loadMoreJob?.cancel()
         markAllJob?.cancel()
+        cancelMutationJobs()
     }
 
     companion object {

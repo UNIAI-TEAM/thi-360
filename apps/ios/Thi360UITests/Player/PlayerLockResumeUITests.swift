@@ -68,7 +68,7 @@ final class PlayerLockResumeUITests: XCTestCase {
         XCTAssertTrue(unlockBtn.waitForExistence(timeout: 10), "Lock screen must appear before player after timeout")
         XCTAssertFalse(examTitle.exists, "Exam questions must NOT be visible behind lock screen")
 
-        unlockBtn.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         PortalBiometricUITestHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         PortalBiometricUITestHelper.waitForBiometricMatch(until: examTitle, timeout: 10)
         XCTAssertTrue(examTitle.exists)
@@ -83,7 +83,7 @@ final class PlayerLockResumeUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3.5)
         app.activate()
         XCTAssertTrue(unlockBtn.waitForExistence(timeout: 10))
-        unlockBtn.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         PortalBiometricUITestHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
 
         let closedHeading = app.staticTexts["player.closed.heading"].firstMatch

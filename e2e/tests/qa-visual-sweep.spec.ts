@@ -269,7 +269,12 @@ test.describe("AC-19 quét trực quan 12 màn hình x 8 ô ma trận", () => {
     test.setTimeout(600_000);
 
     const matrixBrowser = await launchMatrixBrowser();
-    const adminOverflow = { scope: "main", allowAccessibleScroller: true } as const;
+    const adminOverflow = {
+      scope: "main",
+      allowAccessibleScroller: true,
+      // NavTabs (<nav><ul class="... overflow-x-auto">) cuộn ngang chủ đích trên 390px (UNI-3223 thêm 5 tab ở /grading).
+      ignore: "pre,input,textarea,select,.katex-display,nav ul.overflow-x-auto",
+    } as const;
 
     try {
       for (const cell of matrixCells()) {
@@ -396,7 +401,7 @@ test.describe("AC-19 quét trực quan 12 màn hình x 8 ô ma trận", () => {
               elementOverflow: {
                 ...adminOverflow,
                 // attempt-list-view.tsx:176-177 applies max-w-36 + span.truncate on the learner username cell (tracked as a P2 post-wave UI follow-up under QA's zero-product-code-edits scope; AD-180 3=B specifically named exam-detail-view.tsx:198)
-                ignore: "pre,input,textarea,select,.katex-display,tbody td span.truncate",
+                ignore: "pre,input,textarea,select,.katex-display,nav ul.overflow-x-auto,tbody td span.truncate",
               },
             });
           } finally {

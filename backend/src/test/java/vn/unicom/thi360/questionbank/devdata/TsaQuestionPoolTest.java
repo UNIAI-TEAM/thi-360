@@ -166,7 +166,7 @@ class TsaQuestionPoolTest {
                 .containsExactly("TOAN", "ANH", "HOA", "VAN", "VIETNAMESE", "SCIENTIFIC_THINKING",
                         "INFORMATICS", "LY", "SINH");
         assertThat(ordered).extracting(w -> w.questions)
-                .containsExactly(373, 207, 94, 92, 70, 34, 10, 9, 9);
+                .containsExactly(373, 207, 94, 92, 70, 34, 14, 9, 9);
     }
 
     private static void addSubjectChunks(

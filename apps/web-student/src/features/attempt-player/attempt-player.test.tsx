@@ -3259,4 +3259,173 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
       ),
     );
   });
+
+  it("khóa chọn phần trong lúc đang nhận phiên sửa rồi mở khóa ngay khi nhận xong (UNI-3283)", async () => {
+    const user = userEvent.setup();
+    type ClaimResult = Awaited<ReturnType<typeof attemptApi.claimEditSession>>;
+    let resolveClaim!: (value: ClaimResult) => void;
+    const claimEditSessionFn = vi.fn(
+      () =>
+        new Promise<ClaimResult>((resolve) => {
+          resolveClaim = resolve;
+        }),
+    );
+    const confirmPartChoiceFn = vi.fn(async () => ({
+      attemptId: "att-claim-race",
+      attemptState: "IN_PROGRESS" as const,
+      generationTries: 1,
+      partId: "part-choice",
+      partCode: "SCIENCE",
+      state: "GENERATING" as const,
+      serverNow: "2026-11-21T10:00:02Z",
+    }));
+
+    const awaitingState: AttemptStateResponse = {
+      attemptId: "att-claim-race",
+      state: "IN_PROGRESS",
+      navigationMode: "SEQUENTIAL",
+      timing: "PER_PART",
+      examName: "Đề QDA Khoa học",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "part-choice",
+          partCode: "SCIENCE",
+          partName: "Khoa học",
+          state: "AWAITING_CHOICE",
+          choiceDeadlineAt: "2026-11-21T10:15:00Z",
+          items: [],
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-claim-race"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn: vi.fn(async () => awaitingState),
+          claimEditSessionFn,
+          confirmPartChoiceFn,
+          loadAfterStartChoicesFn: vi.fn(async () => [
+            {
+              ord: 1,
+              partCode: "SCIENCE",
+              partName: "Khoa học",
+              options: [{ code: "QĐ01", name: "Tổ hợp QĐ01" }],
+            },
+          ]),
+        })}
+      />,
+    );
+
+    const confirmBtn = await screen.findByRole("button", { name: "Xác nhận chọn phần 3" });
+    expect(confirmBtn).toBeDisabled();
+
+    resolveClaim({
+      conflict: false,
+      sessionId: "sess-ready",
+      serverNow: "2026-11-21T10:00:01Z",
+    });
+
+    await waitFor(() => expect(confirmBtn).toBeEnabled());
+    await user.click(confirmBtn);
+    await waitFor(() =>
+      expect(confirmPartChoiceFn).toHaveBeenCalledWith(
+        "att-claim-race",
+        "part-choice",
+        "sess-ready",
+        expect.any(String),
+        { optionCode: "QĐ01" },
+      ),
+    );
+  });
+
+  it("căn chỉnh lại bằng behavior auto sau scrollend khi câu đích trôi xuống dưới anchorY (UNI-3283)", async () => {
+    const user = userEvent.setup();
+    const scrollCalls: Array<{ id: string; behavior: ScrollBehavior | undefined }> = [];
+    const scrollSpy = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+        const opts = typeof arg === "object" && arg !== null ? arg : undefined;
+        scrollCalls.push({
+          id: this.getAttribute("aria-labelledby") ?? this.id,
+          behavior: opts?.behavior,
+        });
+      });
+
+    try {
+      const state: AttemptStateResponse = {
+        attemptId: "att-scroll-realign",
+        state: "IN_PROGRESS",
+        navigationMode: "SEQUENTIAL",
+        timing: "PER_PART",
+        examName: "Đề TSA dài",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          {
+            ord: 1,
+            partId: "part-1",
+            partCode: "P1",
+            partName: "Phần 1",
+            state: "OPEN",
+            deadlineAt: "2026-11-21T11:00:00Z",
+            items: Array.from({ length: 15 }, (_, idx) =>
+              makeOpenMcqItem(`q-${idx + 1}`, idx + 1, `Câu số ${idx + 1}`),
+            ),
+          },
+        ],
+      };
+
+      renderWithProviders(
+        <AttemptPlayer
+          attemptId="att-scroll-realign"
+          userId="user-1"
+          deps={makeBaseDeps({
+            loadAttemptStateFn: vi.fn(async () => state),
+          })}
+        />,
+      );
+
+      expect(await screen.findByText("Câu số 15")).toBeInTheDocument();
+      const targetHeading = document.getElementById("q-15-title");
+      const targetSection = targetHeading?.closest("section") as HTMLElement | null;
+      expect(targetSection).not.toBeNull();
+
+      let currentTop = 420;
+      vi.spyOn(targetSection!, "getBoundingClientRect").mockImplementation(
+        () =>
+          ({
+            top: currentTop,
+            bottom: currentTop + 220,
+            left: 0,
+            right: 600,
+            width: 600,
+            height: 220,
+            x: 0,
+            y: currentTop,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      );
+
+      scrollCalls.length = 0;
+      const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
+      await user.click(within(navAside).getByRole("button", { name: /^15,/ }));
+      expect(scrollCalls).toHaveLength(1);
+      expect(scrollCalls[0]).toEqual({ id: "q-15-title", behavior: "smooth" });
+
+      // Giả lập cuộn kết thúc nhưng thẻ câu 15 vẫn bị đẩy xuống dưới anchorY (420px)
+      window.dispatchEvent(new Event("scrollend"));
+      expect(scrollCalls).toHaveLength(2);
+      expect(scrollCalls[1]).toEqual({ id: "q-15-title", behavior: "auto" });
+
+      // Sau khi căn lại đúng vị trí (104px), không cuộn thừa nữa
+      currentTop = 104;
+      window.dispatchEvent(new Event("scrollend"));
+      expect(scrollCalls).toHaveLength(2);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
 });

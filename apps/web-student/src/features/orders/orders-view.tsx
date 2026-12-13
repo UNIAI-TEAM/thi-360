@@ -29,7 +29,8 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
+import { loadSession, type SessionLoader } from "@/features/session/api";
+import { useStudentSession } from "@/features/session/use-session";
 import { adminUrl } from "@/lib/env";
 import { useRecordListReturn } from "@/lib/list-return";
 import { coarseTextHitArea } from "@/lib/styles";
@@ -187,11 +188,7 @@ export function OrdersView({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const pendingCancelFocusRef = useRef<string | null>(null);
 
-  const sessionQuery = useQuery({
-    queryKey: SESSION_QUERY_KEY,
-    queryFn: loadCurrentSession,
-    staleTime: 60_000,
-  });
+  const sessionQuery = useStudentSession(loadCurrentSession);
 
   const userId = sessionQuery.data?.id ?? null;
   const isStudent = sessionQuery.data?.access === "EXAM";

@@ -91,14 +91,6 @@
   white-space: nowrap;
 }
 
-/* Reserve space at the bottom of the page only while the fixed bottom banner is visible
-   on narrow viewports, so footer/bottom controls never get obscured and above-the-fold layout stays at 0 CLS. */
-@media (max-width: 47.99rem) {
-  :global(html[data-mobile-app-banner="visible"]) :global(body) {
-    padding-bottom: calc(4.3125rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 @media (min-width: 48rem) {
   .banner {
     display: none;

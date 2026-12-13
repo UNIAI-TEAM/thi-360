@@ -176,7 +176,7 @@ export function ExpandablePanel({
       data-animated={animated ? "true" : "false"}
       data-settled={phase === "open" ? "true" : "false"}
       className={cn(
-        isClosed ? "hidden" : "grid motion-safe:transition-[grid-template-rows,opacity]",
+        isClosed ? "hidden" : "grid grid-cols-1 motion-safe:transition-[grid-template-rows,opacity]",
         !isClosed &&
           (isExpanded
             ? cn(
@@ -188,7 +188,7 @@ export function ExpandablePanel({
         containerClassName,
       )}
     >
-      <div role="none" className={cn("min-h-0", (isAnimating || isClosed) && "overflow-hidden", clipClassName)}>
+      <div role="none" className={cn("min-h-0 min-w-0", (isAnimating || isClosed) && "overflow-hidden", clipClassName)}>
         {shouldRenderChildren &&
           (className ? <div className={className}>{renderedContent}</div> : renderedContent)}
       </div>

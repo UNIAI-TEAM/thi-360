@@ -80,7 +80,7 @@ class FaultAttemptsBrowserIT extends ExhaustedGenerationFixture {
         var child = command.start();
         try {
             assertThat(child.waitFor(5, TimeUnit.MINUTES)).as("browser timeout: %s", box.getFileName()).isTrue();
-            assertThat(child.exitValue()).as("browser log: %s", box.getFileName()).isZero();
+            assertThat(child.exitValue()).as("browser log %s:%n%s", box.getFileName(), browserLogTail(box)).isZero();
             assertThat(Files.isRegularFile(box.resolve("asserted.json"))).as("browser reached the last assertion").isTrue();
             for (var f : List.of(a,b)) {
                 var closed = attemptRepository.findById(f.attempt()).orElseThrow();
@@ -98,6 +98,16 @@ class FaultAttemptsBrowserIT extends ExhaustedGenerationFixture {
                 child.descendants().forEach(ProcessHandle::destroyForcibly);
                 child.destroyForcibly();
             }
+        }
+    }
+
+    /** Last lines of the Playwright output, so a CI failure shows the browser step that broke. */
+    private static String browserLogTail(Path box) {
+        try {
+            var lines = Files.readAllLines(box.resolve("browser.log"));
+            return String.join(System.lineSeparator(), lines.subList(Math.max(0, lines.size() - 80), lines.size()));
+        } catch (java.io.IOException e) {
+            return "(browser.log unreadable: " + e.getMessage() + ")";
         }
     }
 }

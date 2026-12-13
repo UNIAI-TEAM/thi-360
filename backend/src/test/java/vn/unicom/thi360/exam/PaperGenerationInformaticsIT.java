@@ -14,8 +14,13 @@ import vn.unicom.thi360.exam.spi.PaperSolverPort.Selection;
 class PaperGenerationInformaticsIT extends PaperGenerationBaseIT {
 
     @Test
-    void sptEachBranchGeneratesTwentyTwo() throws Exception {
-        verifyBranches(publishTemplate("SPT", "SUBJECT", null, "INFORMATICS", null), 22);
+    void sptEachBranchGeneratesTwentyFive() throws Exception {
+        java.util.UUID examId = createFromTemplate("SPT", "SUBJECT", null, "INFORMATICS", null);
+        // UNI-3254 (D-13): SPT_INFORMATICS_2025 now includes 3 active ESSAY questions in Part II (default 1 pt each -> Part II 5 pts, exam 10 pts).
+        jdbc.update("UPDATE exam.exam SET max_score = 10 WHERE id = ?", examId);
+        jdbc.update("UPDATE exam.exam_structure SET parts = jsonb_set(parts, '{parts,1,maxPoints}', '5'::jsonb) WHERE exam_id = ?", examId);
+        entities.clear();
+        verifyBranches(checkAndPublish(examId), 25);
     }
 
     @Test

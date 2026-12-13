@@ -151,3 +151,12 @@ body {
     white-space: nowrap;
   }
 }
+
+/* Banner app trên điện thoại (components/mobile-app-banner): chừa chỗ ở đáy trang khi banner cố định đang hiện
+   ở màn hẹp, để footer và nút cuối trang không bị che, CLS vẫn 0. Đặt ở đây vì CSS module không cho selector
+   chỉ gồm :global (lỗi "not pure" làm trang hỏng khi chạy dev). */
+@media (max-width: 47.99rem) {
+  html[data-mobile-app-banner="visible"] body {
+    padding-bottom: calc(4.3125rem + env(safe-area-inset-bottom, 0px));
+  }
+}

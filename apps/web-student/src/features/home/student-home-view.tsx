@@ -1,12 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Button, EmptyState, Skeleton } from "@thi360/ui";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { MyExamsLoader } from "@/features/my-exams/api";
 import { MyExamsView } from "@/features/my-exams/my-exams-view";
-import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
+import { loadSession, type SessionLoader } from "@/features/session/api";
+import { useStudentSession } from "@/features/session/use-session";
 import { adminUrl } from "@/lib/env";
 
 export function StudentHomeView({
@@ -19,11 +19,7 @@ export function StudentHomeView({
   const t = useTranslations("home");
   const common = useTranslations("common");
 
-  const sessionQuery = useQuery({
-    queryKey: SESSION_QUERY_KEY,
-    queryFn: loadCurrentSession,
-    staleTime: 60_000,
-  });
+  const sessionQuery = useStudentSession(loadCurrentSession);
 
   return (
     <>

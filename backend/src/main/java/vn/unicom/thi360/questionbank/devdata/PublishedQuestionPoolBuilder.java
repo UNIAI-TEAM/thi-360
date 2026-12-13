@@ -342,6 +342,7 @@ public class PublishedQuestionPoolBuilder {
             case TRUE_FALSE -> trueFalse(spec.statements);
             case MATCHING -> matching(spec.matchingSide, points);
             case CLOZE -> cloze("DS", spec.blanks, points);
+            case ESSAY -> new QuestionBody.EssayBody(QuestionType.ESSAY, "<p>Grading guide</p>", List.of(), null, 500);
             default -> throw new IllegalArgumentException("Unsupported sample type " + type);
         };
     }

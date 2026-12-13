@@ -194,6 +194,7 @@ function AvatarCard({
   return (
     <ProfileAvatarCard
       titleId="profile-avatar-title"
+      tone="primary"
       className="workspace-id"
       fullName={profile.fullName}
       username={profile.username}

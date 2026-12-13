@@ -106,7 +106,7 @@ final class VerifyEmailUITests: XCTestCase {
 
         let unlockButton = app.buttons["lock.unlockBiometricButton"].firstMatch
         XCTAssertTrue(unlockButton.waitForExistence(timeout: 8))
-        unlockButton.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         PortalBiometricUITestHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         PortalBiometricUITestHelper.waitForBiometricMatch(until: codeField, timeout: 10)
         XCTAssertTrue(codeField.exists)

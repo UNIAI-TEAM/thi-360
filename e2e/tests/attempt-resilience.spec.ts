@@ -328,7 +328,7 @@ test.describe("Độ bền lượt thi, đồng hồ, ngoại tuyến & bảo v�
     await waitForSavedStatus(page2);
   });
 
-  test("AC-23: beforeunload chỉ chặn khi có thay đổi chưa lưu, hết chặn sau khi Đã lưu", async ({
+  test("AC-23: không bật popup beforeunload của trình duyệt kể cả khi còn thay đổi chưa lưu, vẫn đồng bộ về Đã lưu khi nối lại (UNI-3181)", async ({
     context,
     page,
   }) => {
@@ -373,12 +373,20 @@ test.describe("Độ bền lượt thi, đồng hồ, ngoại tuyến & bảo v�
     });
 
     await answerCurrentUnit(page);
+    await expect
+      .poll(async () => {
+        const idb = await readAttemptDraftsIdb(page);
+        return idb.itemDrafts.some((record) => record.attemptId === attemptId && record.dirtyAnswer);
+      })
+      .toBe(true);
+
+    // UNI-3181: màn làm bài không bật popup beforeunload gốc của trình duyệt ngay cả khi còn thay đổi chưa lưu (nháp giữ ở IndexedDB).
     const dirtyPrevented = await page.evaluate(() => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
       return event.defaultPrevented;
     });
-    expect(dirtyPrevented).toBe(true);
+    expect(dirtyPrevented).toBe(false);
 
     blockPut = false;
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
