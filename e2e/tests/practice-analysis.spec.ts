@@ -39,6 +39,8 @@ interface PromptPayload {
   locale?: string;
   range?: string;
   scopeLabel?: { code?: string };
+  requiresNotEnoughDataNote?: boolean;
+  requiresTrend?: boolean;
   focusTargets?: Array<{
     targetKind?: string;
     targetId?: string;
@@ -48,6 +50,13 @@ interface PromptPayload {
     sampleAttemptCount?: number;
     correctCount?: number;
     partialCount?: number;
+    practicePlan?: {
+      kind?: string;
+      questionCount?: number | null;
+      levelCode?: string | null;
+      levelName?: string | null;
+      questionTypes?: Array<{ code?: string; name?: string }>;
+    } | null;
   }>;
   strengthTargets?: Array<{
     targetKind?: string;
@@ -423,6 +432,18 @@ function buildValidCommentaryReply(_rawBody: string, parsed: ChatCompletionParse
       selfCheck: isEn
         ? "Check whether the step count equals n minus 1."
         : "Tự kiểm tra số bước công sai có đúng bằng n trừ 1 hay không.",
+      ...(t.practicePlan
+        ? {
+            practicePlan:
+              t.practicePlan.questionCount != null
+                ? isEn
+                  ? `Practice ${t.practicePlan.questionCount} more questions in this topic.`
+                  : `Luyện thêm ${t.practicePlan.questionCount} câu mới ở chủ đề này.`
+                : isEn
+                  ? "Review the core concepts of this topic."
+                  : "Ôn lại kiến thức trọng tâm của chủ đề này.",
+          }
+        : {}),
     };
   });
 
@@ -450,7 +471,8 @@ function buildValidCommentaryReply(_rawBody: string, parsed: ChatCompletionParse
       : "Tổng hợp nhận xét luyện thi theo phạm vi đang chọn.",
     priorities,
     strengths,
-    ...(priorities.length === 0 && payload.scopeLabel?.code === "NOT_ENOUGH"
+    ...(payload.requiresNotEnoughDataNote ||
+    (priorities.length === 0 && payload.scopeLabel?.code === "NOT_ENOUGH")
       ? {
           notEnoughData: {
             whatIsMissing: isEn
@@ -460,6 +482,13 @@ function buildValidCommentaryReply(_rawBody: string, parsed: ChatCompletionParse
               ? "Complete another practice exam in this scope."
               : "Làm thêm một đề luyện tập trong phạm vi này.",
           },
+        }
+      : {}),
+    ...(payload.requiresTrend
+      ? {
+          trend: isEn
+            ? "Recent attempts show the current practice trend."
+            : "Xu hướng kết quả được ghi nhận qua các lượt làm gần đây.",
         }
       : {}),
   });
@@ -875,6 +904,19 @@ test.describe("Web học viên: CR1-T4 (UNI-3156) mức năng lực, khối mớ
             ? [{ id: "ek-hsa", code: "HSA", nameVi: "HSA", nameEn: "HSA", displayOrder: 1, value: 1 }]
             : [{ id: "00000000-0000-7000-8200-000000000201", code: "TOAN", nameVi: "Toán học", nameEn: "Mathematics", displayOrder: 1, value: 1 }];
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(options) });
+      }
+      if (p === "/api/v1/me/notifications/unread-count") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ count: 0 }) });
+      }
+      if (p === "/api/v1/me/notifications") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+        });
+      }
+      if (p.startsWith("/api/v1/me/")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
       }
       return route.continue();
     });
