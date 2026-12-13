@@ -184,4 +184,56 @@ describe("DESK offline transport",()=>{
     await expect(api.getSupportDeskAiSource(c,id)).rejects.toMatchObject({status:403});
     await expect(api.getSupportDeskAiSource(c,id)).rejects.toThrow(TypeError);
   });
+
+  it("preserves 403 error code to distinguish ORIGIN_INVALID from resource 403 while hiding detail", async () => {
+    const { c } = fixture(
+      json(
+        { code: "ORIGIN_INVALID", message: "Secret origin mismatch", traceId: "tr-1", fieldErrors: [] },
+        403,
+      ),
+      json(
+        { code: "SUPPORT_TICKET_FORBIDDEN", message: "Secret queue scope", traceId: "tr-2", fieldErrors: [] },
+        403,
+      ),
+      json(
+        { code: "NOT_FOUND", message: "Hidden record", traceId: "tr-3", fieldErrors: [] },
+        404,
+      ),
+    );
+
+    let originErr: unknown;
+    try {
+      await api.getSupportDeskTicket(c, id);
+    } catch (error) {
+      originErr = error;
+    }
+    expect(originErr).toBeInstanceOf(api.DeskHttpError);
+    expect(originErr).toMatchObject({
+      status: 403,
+      code: "ORIGIN_INVALID",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect("detail" in (originErr as object)).toBe(false);
+
+    let resourceErr: unknown;
+    try {
+      await api.getSupportDeskTicket(c, id);
+    } catch (error) {
+      resourceErr = error;
+    }
+    expect(resourceErr).toBeInstanceOf(api.DeskHttpError);
+    expect(resourceErr).toMatchObject({
+      status: 403,
+      code: "SUPPORT_TICKET_FORBIDDEN",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect((originErr as api.DeskHttpError).code).not.toBe((resourceErr as api.DeskHttpError).code);
+    expect("detail" in (resourceErr as object)).toBe(false);
+
+    await expect(api.getSupportDeskTicket(c, id)).rejects.toMatchObject({
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Support desk request failed (HTTP 404)",
+    });
+  });
 });

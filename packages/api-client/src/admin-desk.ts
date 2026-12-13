@@ -4,14 +4,8 @@ type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]
 const init = { cache: "no-store", redirect: "error" } as const;
 const filePath = "/api/v1/admin/support/files/{id}/content";
 const maxFile = 10 * 1024 * 1024;
-const conflicts = ["VERSION_CONFLICT", "SUPPORT_TICKET_RESOLVED", "SUPPORT_INTENT_CONFLICT",
-  "SUPPORT_ALREADY_ASSIGNED", "SUPPORT_ALREADY_LINKED", "SUPPORT_NOT_IN_PROGRESS", "SUPPORT_FILE_LIMIT",
-  "SUPPORT_VERSION_CONFLICT", "SUPPORT_INCIDENT_REVISION_CONFLICT", "SUPPORT_INCIDENT_CLOSED",
-  "SUPPORT_INCIDENT_CONFIRMED_REQUIRES_DETAILS", "SUPPORT_INCIDENT_ALREADY_CONFIRMED",
-  "SUPPORT_INCIDENT_INCOMPLETE_FOR_CONFIRMATION", "SUPPORT_INCIDENT_NOT_CONFIRMED",
-  "SUPPORT_INCIDENT_STATUS_UNCHANGED"] as const;
 export class DeskHttpError extends Error {
-  constructor(readonly status: number, readonly code?: (typeof conflicts)[number]) {
+  constructor(readonly status: number, readonly code?: string) {
     super("Support desk request failed (HTTP " + status + ")");
     this.name = "DeskHttpError";
   }
@@ -19,7 +13,16 @@ export class DeskHttpError extends Error {
 function check(r: { response: Response; error?: unknown }, expected: number) {
   if (r.response.status === expected && !r.response.redirected) return;
   const e = r.error;
-  const code = r.response.status === 409 && typeof e === "object" && e !== null && "code" in e ? conflicts.find(v => v === e.code) : undefined;
+  const code =
+    r.response.status >= 400 &&
+    r.response.status < 500 &&
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    typeof e.code === "string" &&
+    e.code.length > 0
+      ? e.code
+      : undefined;
   throw new DeskHttpError(r.response.status, code);
 }
 function data<T>(r: {response: Response; data?: T; error?: unknown}) {
