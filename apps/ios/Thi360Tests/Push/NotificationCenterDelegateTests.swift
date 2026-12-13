@@ -50,7 +50,6 @@ final class NotificationCenterDelegateTests: XCTestCase {
         XCTAssertEqual(foregroundRefreshCalls, 1)
         XCTAssertEqual(bell.unreadCount, 2, "Foreground push must refresh unread count immediately")
 
-        // Poll cadence stays at 60s even after mid-interval foreground push refresh.
         await clock.advance(by: .seconds(60))
         await clock.waitForWaiter()
         XCTAssertEqual(bell.unreadCount, 3)

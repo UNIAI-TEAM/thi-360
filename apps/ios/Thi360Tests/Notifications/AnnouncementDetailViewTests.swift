@@ -9,7 +9,6 @@ final class AnnouncementDetailViewTests: XCTestCase {
         let createdAt = Date(timeIntervalSince1970: 1_797_152_700)
         let trickyBody = "Dòng 1: <b>không chạy HTML</b>\nDòng 2: giữ nguyên xuống dòng."
 
-        // EXAM link with special characters (/, space, #, ?).
         let examLink = AnnouncementLink(type: .exam, code: "DE/01 #2?x=1")
         let baseURL = URL(string: "https://student.thi360.test")!
         XCTAssertEqual(
@@ -62,7 +61,6 @@ final class AnnouncementDetailViewTests: XCTestCase {
         XCTAssertEqual(openedURLs.map(\.absoluteString), ["https://student.thi360.test/exams/DE%2F01%20%232%3Fx%3D1"])
         XCTAssertNil(examSink.nodes["announcement.detail.browserError"])
 
-        // When browser fails to open, show warning error.
         openShouldSucceed = false
         XCTAssertTrue(examSink.performAction(for: "announcement.detail.viewExamButton"))
         try await Task.sleep(for: .milliseconds(80))
@@ -71,7 +69,6 @@ final class AnnouncementDetailViewTests: XCTestCase {
             "Không mở được liên kết. Hãy kiểm tra trình duyệt mặc định."
         )
 
-        // BUNDLE link in English.
         let annWithBundle = AnnouncementNotificationData(
             id: "ann-2",
             title: "Bundle update",
@@ -99,7 +96,6 @@ final class AnnouncementDetailViewTests: XCTestCase {
         XCTAssertEqual(bundleSink.nodes["announcement.detail.linkCard"]?.label, "Bundle · BD/02 #3")
         XCTAssertEqual(bundleSink.nodes["announcement.detail.viewExamButton"]?.label, "View exam")
 
-        // No link -> hides link card and button.
         let annNoLink = AnnouncementNotificationData(
             id: "ann-3",
             title: "Maintenance",

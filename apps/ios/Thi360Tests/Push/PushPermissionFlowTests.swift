@@ -118,7 +118,6 @@ final class PushPermissionFlowTests: XCTestCase {
             apsEnvironmentReader: envReader
         )
 
-        // Locked, mustChangePassword, biometric prompt -> never overlap prime screen.
         await controller.evaluateOnEligibleSession(sessionState: .locked, isBiometricPromptActive: false)
         XCTAssertFalse(controller.isPresentingPrime)
 
@@ -128,11 +127,9 @@ final class PushPermissionFlowTests: XCTestCase {
         await controller.evaluateOnEligibleSession(sessionState: .active, isBiometricPromptActive: true)
         XCTAssertFalse(controller.isPresentingPrime)
 
-        // Eligible active session -> prime screen shown once.
         await controller.evaluateOnEligibleSession(sessionState: .active, isBiometricPromptActive: false)
         XCTAssertTrue(controller.isPresentingPrime)
 
-        // Tap "Để sau" -> deferred, never auto-prompts again even on relaunch / account switch.
         controller.deferFromPrime()
         XCTAssertFalse(controller.isPresentingPrime)
         XCTAssertEqual(controller.permissionState, .deferred)
@@ -147,7 +144,6 @@ final class PushPermissionFlowTests: XCTestCase {
         XCTAssertFalse(relaunched.isPresentingPrime, "Must never auto-prompt again after Defer")
         XCTAssertEqual(relaunched.permissionState, .deferred)
 
-        // Enable from Account row while Deferred -> calls OS requestAuthorization and registers for APNs.
         var openedSettings = false
         await relaunched.handleAccountRowTap(openSettings: { openedSettings = true })
         XCTAssertFalse(openedSettings)
@@ -210,14 +206,12 @@ final class PushPermissionFlowTests: XCTestCase {
         await controller.handleForegroundReturn(sessionState: .active, isBiometricPromptActive: false)
         XCTAssertEqual(api.putCount, 0)
 
-        // User enables notifications in iOS Settings and returns to foreground -> registers + PUT.
         adapter.setStatus(.authorized)
         await controller.handleForegroundReturn(sessionState: .active, isBiometricPromptActive: false)
         XCTAssertEqual(controller.permissionState, .granted)
         XCTAssertEqual(adapter.registerRemoteCalls, 1)
         XCTAssertEqual(api.putCount, 1)
 
-        // User disables notifications in iOS Settings and returns to foreground -> DELETE.
         adapter.setStatus(.denied)
         await controller.handleForegroundReturn(sessionState: .active, isBiometricPromptActive: false)
         XCTAssertEqual(controller.permissionState, .denied)

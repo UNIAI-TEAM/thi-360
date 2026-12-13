@@ -203,7 +203,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
 
         let envReader = BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
 
-        // Token arrives before session -> buffered, then PUT after login.
         let coord1 = PushRegistrationCoordinator(installationStore: install, stateStore: state, api: api, apsEnvironmentReader: envReader)
         await coord1.setPermissionGranted(true)
         await coord1.onDeviceToken(token1)
@@ -212,26 +211,22 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
         await coord1.updateSession(PushSessionContext(sessionId: "sid:A1", accountId: "acc-A"))
         XCTAssertEqual(api.puts.count, 1)
 
-        // Cold start with same session and same token -> no PUT.
         let coord2 = PushRegistrationCoordinator(installationStore: install, stateStore: state, api: api, apsEnvironmentReader: envReader)
         await coord2.setPermissionGranted(true)
         await coord2.updateSession(PushSessionContext(sessionId: "sid:A1", accountId: "acc-A"))
         await coord2.onDeviceToken(token1)
         XCTAssertEqual(api.puts.count, 1, "Cold start with same session+token must not PUT again")
 
-        // Token changes via didRegister -> PUT.
         await coord2.onDeviceToken(token2)
         XCTAssertEqual(api.puts.count, 2)
         XCTAssertEqual(api.puts[1].payload.token, token2)
         XCTAssertEqual(api.puts[1].payload.sequence, 2)
 
-        // Session recovery after refresh failure (new sid, same token) -> PUT.
         await coord2.updateSession(PushSessionContext(sessionId: "sid:A2", accountId: "acc-A"))
         XCTAssertEqual(api.puts.count, 3)
         XCTAssertEqual(api.puts[2].payload.token, token2)
         XCTAssertEqual(api.puts[2].payload.sequence, 3)
 
-        // Account switch A -> B on same installation -> PUT with same installationId.
         await coord2.updateSession(PushSessionContext(sessionId: "sid:B1", accountId: "acc-B"))
         XCTAssertEqual(api.puts.count, 4)
         XCTAssertEqual(api.puts[3].installationId, install.installationId)
@@ -273,14 +268,12 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
         let pendingAfterLoss = await coord.pendingPut
         XCTAssertEqual(pendingAfterLoss?.sequence, 1)
 
-        // Retry replays exact same sequence 1 -> server returns 409 stale -> dropped, no automatic retry.
         await coord.reconcile()
         XCTAssertEqual(api.puts.count, 2)
         XCTAssertEqual(api.puts[1].payload.sequence, 1)
         let pendingAfterStale = await coord.pendingPut
         XCTAssertNil(pendingAfterStale)
 
-        // Next foreground reconcile sees no registration for this session -> sends new sequence 2.
         await coord.reconcile()
         XCTAssertEqual(api.puts.count, 3)
         XCTAssertEqual(api.puts[2].payload.sequence, 2)
@@ -310,12 +303,10 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
         await coord.onDeviceToken(token)
         XCTAssertEqual(api.puts.last?.payload.sequence, 1)
 
-        // Permission turned off -> DELETE uses sequence 2 and times out.
         await coord.setPermissionGranted(false)
         XCTAssertEqual(api.deletes.count, 1)
         XCTAssertEqual(api.deletes[0].sequence, 2)
 
-        // Re-enabled -> PUT must use sequence 3, never reusing DELETE's 2.
         await coord.onDeviceToken("test-token-77777777-7777-4777-8777-777777777778")
         await coord.setPermissionGranted(true)
         XCTAssertEqual(api.puts.last?.payload.sequence, 3)
@@ -364,7 +355,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
         let taskB = Task {
             await coord.updateSession(PushSessionContext(sessionId: "sid:B", accountId: "acc-B"))
         }
-        // Release A; A's response must be discarded and B's PUT runs serially afterward.
         await gate.release()
         await taskA.value
         await taskB.value
@@ -376,7 +366,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
     }
 
     func testLostFirstPutAndLostTokenChangePutReplayBeforeDeleteEvenAfterAgeLimitAndAcrossRelaunch() async {
-        // Case 1: First PUT(1) lost response -> permission disabled -> delayed replay (>10s exempt) returns v1 -> DELETE(v1, seq 2).
         do {
             let dir = makeTempDir()
             defer { try? FileManager.default.removeItem(at: dir) }
@@ -411,7 +400,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             await coord.onDeviceToken(token)
             XCTAssertEqual(api.puts.count, 1)
 
-            // Simulate app kill + relaunch with same session, permission turned off while app was closed.
             let relaunched = PushRegistrationCoordinator(
                 installationStore: InstallationIdStore(directoryURL: dir),
                 stateStore: state,
@@ -430,7 +418,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             XCTAssertFalse(serverActive)
         }
 
-        // Case 2: Active v1, token-change PUT(2) creates v2 on server but loses response -> permission off -> replay PUT(2) -> v2 -> DELETE(v2, seq 3).
         do {
             let dir = makeTempDir()
             defer { try? FileManager.default.removeItem(at: dir) }
@@ -483,7 +470,6 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             XCTAssertFalse(serverActive)
         }
 
-        // Case 3: Relaunch with stored pending PUT for sid A when current session is sid B -> drops A, sends fresh PUT for B.
         do {
             let dir = makeTempDir()
             defer { try? FileManager.default.removeItem(at: dir) }

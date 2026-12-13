@@ -108,7 +108,7 @@ final class PushAccessibilityTests: XCTestCase {
             if case .announcement = $0 { return true }
             return false
         }))
-        let rowNode = try XCTUnwrap(sink.nodes["notifications.row.\(announcementItem.id)"])
+        let rowNode = try XCTUnwrap(sink.nodes["notifications.item.\(announcementItem.id)"])
         XCTAssertFalse(rowNode.label.isEmpty)
         XCTAssertGreaterThanOrEqual(rowNode.frame.height, 44, "Notification row height must be >= 44pt")
     }
