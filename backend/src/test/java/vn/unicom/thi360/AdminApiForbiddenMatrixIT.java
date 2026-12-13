@@ -30,8 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,7 +84,6 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
     private static final Logger log = LoggerFactory.getLogger(AdminApiForbiddenMatrixIT.class);
 
     private static final String ADMIN_PREFIX = "/api/v1/admin";
-    private static final Pattern PATH_VARIABLE = Pattern.compile("\\{([^}:/]+)(?::[^}]*)?}");
 
     /**
      * Admin mappings that need authentication only (no {@code @RequirePermission}). Empty on purpose:
@@ -354,10 +351,38 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
     }
 
     private String expandPath(Endpoint endpoint, MethodParameter[] parameters) {
-        Matcher matcher = PATH_VARIABLE.matcher(endpoint.pattern());
+        String pattern = endpoint.pattern();
         StringBuilder url = new StringBuilder();
-        while (matcher.find()) {
-            String variable = matcher.group(1);
+        int i = 0;
+        while (i < pattern.length()) {
+            char ch = pattern.charAt(i);
+            if (ch != '{') {
+                url.append(ch);
+                i++;
+                continue;
+            }
+            // Spring URI templates may carry regex constraints with nested braces like {id:[0-9a-fA-F-]{36}}.
+            int depth = 1;
+            int j = i + 1;
+            while (j < pattern.length() && depth > 0) {
+                char c = pattern.charAt(j);
+                if (c == '\\' && j + 1 < pattern.length()) {
+                    j += 2;
+                    continue;
+                }
+                if (c == '{') {
+                    depth++;
+                } else if (c == '}') {
+                    depth--;
+                }
+                j++;
+            }
+            assertThat(depth)
+                    .as("%s: unclosed path variable in pattern", endpoint.key())
+                    .isZero();
+            String inner = pattern.substring(i + 1, j - 1);
+            int colon = inner.indexOf(':');
+            String variable = colon >= 0 ? inner.substring(0, colon) : inner;
             MethodParameter owner = null;
             for (MethodParameter parameter : parameters) {
                 PathVariable pathVariable = parameter.getParameterAnnotation(PathVariable.class);
@@ -372,9 +397,9 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
             assertThat(owner)
                     .as("%s: no @PathVariable parameter for {%s}", endpoint.key(), variable)
                     .isNotNull();
-            matcher.appendReplacement(url, Matcher.quoteReplacement(scalarSample(owner.getParameterType())));
+            url.append(scalarSample(owner.getParameterType()));
+            i = j;
         }
-        matcher.appendTail(url);
         return url.toString();
     }
 
