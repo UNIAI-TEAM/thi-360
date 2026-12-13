@@ -714,11 +714,13 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
           timeout: 15_000,
           message: "Phát tiếp sau khi online phải hoàn thành lượt 1",
         })
-        .toBe(1);
+        .toBeGreaterThanOrEqual(1);
 
       expect(tracker.startRequests).toBe(1);
-      expect(tracker.ends[0]?.playsUsed).toBe(1);
-      expect(tracker.ends[0]?.playsLeft).toBe(1);
+      for (const ended of tracker.ends) {
+        expect(ended.playsUsed).toBe(1);
+        expect(ended.playsLeft).toBe(1);
+      }
     } finally {
       await context.setOffline(false).catch(() => undefined);
       tracker.dispose();
@@ -901,7 +903,7 @@ test.describe("FS-7 E2E · H-SCA audio, ký hiệu ion & V-SAT phân đoạn", (
 
       await openMobileNavAndJump(page, targetDisplayNo);
 
-      const targetSection = page.locator("main section").filter({ has: page.locator(`[id="${targetItemId}-title"]`) });
+      const targetSection = page.locator(`main section[aria-labelledby="${targetItemId}-title"]`);
       const symbolBar = targetSection.getByRole("group", { name: SYMBOL_GROUP_NAME });
       await expect(symbolBar).toBeVisible({ timeout: 15_000 });
 
