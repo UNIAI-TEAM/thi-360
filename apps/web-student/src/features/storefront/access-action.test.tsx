@@ -191,8 +191,11 @@ describe("AccessAction · bảng nút TM 11.3", () => {
     expect(links[3]).toHaveAttribute("href", CHECKOUT);
     expect(links[3]).toHaveClass("border-primary-200", "w-full");
     expect(links[3]).not.toHaveClass("flex-1");
-    expect(links[2]!.parentElement).toBe(links[3]!.parentElement);
+    expect(links[3]!.parentElement!.parentElement).toBe(links[2]!.parentElement);
     expect(links[2]!.parentElement).toHaveClass("grid");
+    const cartBtn = screen.getByRole("button", { name: "Thêm vào giỏ" });
+    expect(cartBtn.parentElement).toBe(links[3]!.parentElement);
+    expect(cartBtn).toHaveClass("min-h-11", "min-w-11");
 
     const chip = screen.getByText("Đã mua · Còn 3 lượt");
     expect(chip).toHaveAttribute("data-tone", "success");
@@ -240,7 +243,35 @@ describe("AccessAction · bảng nút TM 11.3", () => {
     expect(screen.getByText("Đã mua · Còn 4 lượt")).toHaveAttribute("data-tone", "success");
     expect(screen.getByRole("link", { name: "Vào bài thi" })).toHaveAttribute("href", "/prepare/ent-1");
     expect(screen.queryByRole("link", { name: "Mua thêm lượt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm vào giỏ" })).toBeNull();
     expect(screen.getByText(/DH261208ABCD/)).toBeInTheDocument();
+  });
+
+  it("UNI-3291: thẻ sản phẩm hiện nút icon Thêm vào giỏ cạnh nút mua cho khách/NONE/EXHAUSTED/CAN_START/IN_PROGRESS và ẩn cho CHECKING/admin/loading/error", () => {
+    for (const view of [
+      { kind: "guest" } as AccessView,
+      ready({ state: "NONE" }),
+      ready({ state: "EXHAUSTED" }),
+      ready({ state: "CAN_START", attemptsLeft: 2, entitlementId: "ent-1" }),
+      ready({ state: "IN_PROGRESS", attemptsLeft: 1, activeAttemptId: "att-1" }),
+    ]) {
+      const rendered = renderAction(view, "card");
+      const btn = screen.getByRole("button", { name: "Thêm vào giỏ" });
+      expect(btn).toHaveClass("min-h-11", "min-w-11");
+      rendered.unmount();
+    }
+
+    for (const view of [
+      ready({ state: "CHECKING", pendingOrderCode: "DH1" }),
+      ready({ state: "IN_PROGRESS", activeAttemptId: "att-1", hasPendingFulfillment: true, pendingOrderCode: "DH2" }),
+      { kind: "admin" } as AccessView,
+      { kind: "loading" } as AccessView,
+      { kind: "error" } as AccessView,
+    ]) {
+      const rendered = renderAction(view, "card");
+      expect(screen.queryByRole("button", { name: "Thêm vào giỏ" })).toBeNull();
+      rendered.unmount();
+    }
   });
 
   it("thẻ đã mua giao diện tiếng Anh: đúng số ít/số nhiều, không lẫn tiếng Việt ngoài nội dung đề", () => {
@@ -254,6 +285,7 @@ describe("AccessAction · bảng nút TM 11.3", () => {
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/exams/HSA-FULL-01");
     expect(screen.getByRole("link", { name: "Start exam" })).toHaveAttribute("href", "/prepare/ent-1");
     expect(screen.getByRole("link", { name: "Buy more attempts" })).toHaveAttribute("href", CHECKOUT);
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeInTheDocument();
     const clone = single.container.cloneNode(true) as HTMLElement;
     clone.querySelectorAll("[data-exam-content]").forEach((node) => node.remove());
     expect(clone.textContent).not.toMatch(/[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i);

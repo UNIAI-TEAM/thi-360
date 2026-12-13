@@ -190,4 +190,26 @@ describe("cart-store", () => {
     );
     expect(readCart("acc-legacy")).toEqual(emptyCart("acc-legacy"));
   });
+
+  it("UNI-3291: thêm với số lượng > 1, cộng dồn giữ mã thế hệ và kẹp tối đa 10/dòng", () => {
+    let state = emptyCart("acc-qty");
+    const first = addLineToCart(state, "EXAM-Q", { quantity: 3, generateId: () => "gen-q" });
+    state = first.state;
+    expect(first.result).toEqual({ kind: "added", code: "EXAM-Q", quantity: 3 });
+    expect(state.lines[0]).toEqual({ code: "EXAM-Q", quantity: 3, generation: "gen-q" });
+
+    const second = addLineToCart(state, "EXAM-Q", { quantity: 4, generateId: () => "gen-other" });
+    state = second.state;
+    expect(second.result).toEqual({ kind: "incremented", code: "EXAM-Q", quantity: 7 });
+    expect(state.lines[0]).toEqual({ code: "EXAM-Q", quantity: 7, generation: "gen-q" });
+
+    const capped = addLineToCart(state, "EXAM-Q", { quantity: 5 });
+    state = capped.state;
+    expect(capped.result).toEqual({ kind: "incremented", code: "EXAM-Q", quantity: 10, capped: true });
+    expect(state.lines[0]).toEqual({ code: "EXAM-Q", quantity: 10, generation: "gen-q" });
+
+    const alreadyMax = addLineToCart(state, "EXAM-Q", { quantity: 2 });
+    expect(alreadyMax.result).toEqual({ kind: "maxQuantity", code: "EXAM-Q", quantity: 10 });
+    expect(alreadyMax.state).toBe(state);
+  });
 });

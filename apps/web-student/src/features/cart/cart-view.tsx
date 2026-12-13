@@ -188,11 +188,26 @@ function StudentCartBody({
     }
   }
 
-  // Only reuse a previous quote when it matches the exact current lines snapshot; never display removed lines or stale totals.
+  // Trong lúc báo giá lại sau khi đổi số lượng hoặc xoá dòng, giữ trang và báo giá trước (bỏ các dòng đã xoá) thay vì
+  // hiện khung chờ cả trang; tổng tiền được làm mờ và nút Thanh toán khoá cho tới khi có báo giá mới (CartSummary isUpdating).
+  // Thêm dòng mới chưa có trong báo giá trước thì vẫn chờ báo giá mới.
+  const previousQuoteForCurrentLines = useMemo(() => {
+    if (!lastValidQuote) return null;
+    const currentCodes = new Set(lines.map((line) => line.code.toLowerCase()));
+    const previousLines = lastValidQuote.quote.lines;
+    const previousCodes = new Set(previousLines.map((line) => line.code.toLowerCase()));
+    for (const code of currentCodes) {
+      if (!previousCodes.has(code)) return null;
+    }
+    if (lastValidQuote.linesKey === currentLinesKey) return lastValidQuote.quote;
+    return { ...lastValidQuote.quote, lines: previousLines.filter((line) => currentCodes.has(line.code.toLowerCase())) };
+  }, [currentLinesKey, lastValidQuote, lines]);
   const sameLinesFallback =
     lastValidQuote && lastValidQuote.linesKey === currentLinesKey ? lastValidQuote.quote : null;
   const hasValidCurrentQuote = Boolean(quoteQuery.data && !quoteQuery.isError);
-  const activeQuote = quoteQuery.data ?? (isRateLimitedVoucherError || quoteQuery.isFetching ? sameLinesFallback : null);
+  const activeQuote =
+    quoteQuery.data ??
+    (isRateLimitedVoucherError ? sameLinesFallback : quoteQuery.isFetching ? previousQuoteForCurrentLines : null);
 
   const priceChangeState = useMemo(() => {
     if (!quoteQuery.data || quoteQuery.isError || !acknowledged) {
@@ -294,11 +309,10 @@ function StudentCartBody({
       ) : (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <section aria-label={t("lineListLabel")} className="flex min-w-0 flex-col gap-4">
-            {quoteQuery.isFetching && (
-              <p role="status" className="text-caption text-text-muted">
-                {t("updatingQuote")}
-              </p>
-            )}
+            {/* Chỉ cho trình đọc màn hình: không chèn dòng chữ làm danh sách nhảy mỗi lần báo giá lại; tổng tiền mờ đi thay thế. */}
+            <p role="status" className="sr-only">
+              {quoteQuery.isFetching ? t("updatingQuote") : ""}
+            </p>
             <ul role="list" className="flex flex-col gap-3">
               {activeQuote.lines.map((quoteLine) => {
                 const cartLine = lines.find(

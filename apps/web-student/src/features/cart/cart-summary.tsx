@@ -212,7 +212,10 @@ export function CartSummary({
           {t("summaryTitle")}
         </h2>
 
-        <dl className="flex flex-col gap-2.5 text-body tabular-nums">
+        <dl
+          aria-busy={isUpdating || undefined}
+          className={`flex flex-col gap-2.5 text-body tabular-nums transition-opacity duration-(--duration-fast) motion-reduce:transition-none ${isUpdating ? "opacity-60" : ""}`}
+        >
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-text-secondary">{t("listTotal")}</dt>
             <dd className="font-medium text-text">

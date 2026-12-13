@@ -1,6 +1,7 @@
 import {
-  addLineToCart,
   type AddCartItemResult,
+  type AddLineArg,
+  addLineToCart,
   type CartState,
   notifyCartListeners,
   readCart,
@@ -58,9 +59,9 @@ export async function mutateCart<TResult = void>(
 export async function addToCart(
   accountId: string,
   code: string,
-  generateId?: () => string,
+  generateIdOrOptions?: AddLineArg,
 ): Promise<CartMutationResult<AddCartItemResult>> {
-  return mutateCart(accountId, (current) => addLineToCart(current, code, generateId));
+  return mutateCart(accountId, (current) => addLineToCart(current, code, generateIdOrOptions));
 }
 
 export async function updateCartQuantity(

@@ -1,12 +1,14 @@
+import { Toaster, toast } from "@thi360/ui";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
-import { readCart } from "@/features/cart/cart-store";
+import { CART_MAX_LINES, CART_MAX_QUANTITY, readCart } from "@/features/cart/cart-store";
 import type { CartQuote } from "@/features/cart/use-cart-quote";
 import type { OrderDetail } from "@/features/orders/api";
+import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
-import { FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
+import { accessRow, FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type { CreateOrderResponse } from "../api";
 import { settleCheckout } from "../checkout-session";
 import { CheckoutView } from "../checkout-view";
@@ -59,6 +61,12 @@ function makeQuoteForC(quantity: number): CartQuote {
 
 describe("Buy Now checkout (AC-1 · ĐT 12)", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    toast.dismiss();
+  });
+
+  afterEach(() => {
+    toast.dismiss();
     window.localStorage.clear();
   });
 
@@ -145,5 +153,143 @@ describe("Buy Now checkout (AC-1 · ĐT 12)", () => {
       { code: "EXAM-A", quantity: 1, generation: "gen-a" },
       { code: "EXAM-B", quantity: 2, generation: "gen-b" },
     ]);
+  });
+
+  it("UNI-3291: nút Chọn thêm bài thi khác ở trang Xác nhận mua cộng dồn đúng số lượng đang chọn, hiện toast kèm Xem giỏ và chuyển tới /exams", async () => {
+    const user = userEvent.setup();
+    await addToCart(STUDENT_SESSION.id, "EXAM-C", { quantity: 2, generateId: () => "gen-c" });
+    const navigate = vi.fn();
+
+    renderWithProviders(
+      <>
+        <CheckoutView
+          code="EXAM-C"
+          initialProduct={{
+            status: "ok",
+            product: {
+              ...FULL_DETAIL,
+              code: "EXAM-C",
+              name: "Đề thi C",
+              versionNo: 2,
+              attemptsGranted: 2,
+              listPrice: 150_000,
+              price: 150_000,
+            },
+          }}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadAccess={async () => ({ kind: "rows", rows: [] })}
+          requestQuote={async (req) => makeQuoteForC(req.lines[0]!.quantity)}
+          navigate={navigate}
+        />
+        <Toaster />
+      </>,
+    );
+
+    const increaseBtn = await screen.findByRole("button", { name: "Tăng số lượng Đề thi C" });
+    await user.click(increaseBtn);
+    await user.click(increaseBtn);
+    await waitFor(() => expect(screen.getByText("6 lượt thi")).toBeInTheDocument());
+
+    const addCartBtn = screen.getByRole("button", { name: "Chọn thêm bài thi khác" });
+    await user.click(addCartBtn);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/exams"));
+    expect(readCart(STUDENT_SESSION.id).lines).toEqual([
+      { code: "EXAM-C", quantity: 5, generation: "gen-c" },
+    ]);
+    expect(await screen.findByText("Đã tăng số lượng trong giỏ lên 5.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Xem giỏ" })).toHaveAttribute("href", "/cart");
+  });
+
+  it("UNI-3291: tôn trọng giới hạn 10/dòng và 20 dòng trên trang Xác nhận mua; không hiện nút ở chế độ giỏ hoặc khi đơn đang kiểm tra", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+
+    // Đã có 10 đơn vị -> báo "Tối đa 10" và không chuyển trang.
+    await addToCart(STUDENT_SESSION.id, "EXAM-C", { quantity: CART_MAX_QUANTITY, generateId: () => "gen-max" });
+    const maxQtyView = renderWithProviders(
+      <>
+        <CheckoutView
+          code="EXAM-C"
+          initialProduct={{
+            status: "ok",
+            product: { ...FULL_DETAIL, code: "EXAM-C", name: "Đề thi C", versionNo: 2 },
+          }}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadAccess={async () => ({ kind: "rows", rows: [] })}
+          requestQuote={async (req) => makeQuoteForC(req.lines[0]!.quantity)}
+          navigate={navigate}
+        />
+        <Toaster />
+      </>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Chọn thêm bài thi khác" }));
+    expect(await screen.findByText("Tối đa 10")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    maxQtyView.unmount();
+
+    // Đã có 20 dòng khác -> báo "Giỏ tối đa 20 sản phẩm" và không chuyển trang.
+    window.localStorage.clear();
+    toast.dismiss();
+    for (let i = 1; i <= CART_MAX_LINES; i += 1) {
+      await addToCart(STUDENT_SESSION.id, `OTHER-${i}`);
+    }
+    const maxLinesView = renderWithProviders(
+      <>
+        <CheckoutView
+          code="EXAM-C"
+          initialProduct={{
+            status: "ok",
+            product: { ...FULL_DETAIL, code: "EXAM-C", name: "Đề thi C", versionNo: 2 },
+          }}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadAccess={async () => ({ kind: "rows", rows: [] })}
+          requestQuote={async (req) => makeQuoteForC(req.lines[0]!.quantity)}
+          navigate={navigate}
+        />
+        <Toaster />
+      </>,
+      { locale: "en", messages: enMessages },
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Add more exams" }));
+    expect(await screen.findByText("Cart supports up to 20 products")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    maxLinesView.unmount();
+
+    // Đang kiểm tra đơn (CHECKING) -> ẩn nút Chọn thêm bài thi khác.
+    const checkingView = renderWithProviders(
+      <CheckoutView
+        code="EXAM-C"
+        initialProduct={{
+          status: "ok",
+          product: { ...FULL_DETAIL, code: "EXAM-C", name: "Đề thi C", versionNo: 2 },
+        }}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAccess={async () => ({
+          kind: "rows",
+          rows: [accessRow({ code: "EXAM-C", state: "CHECKING", pendingOrderCode: "DH-CHK" })],
+        })}
+        requestQuote={async (req) => makeQuoteForC(req.lines[0]!.quantity)}
+        navigate={navigate}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Chọn thêm bài thi khác" })).toBeNull();
+    checkingView.unmount();
+
+    // Chế độ giỏ (/checkout) -> không có nút Chọn thêm bài thi khác.
+    const cartModeView = renderWithProviders(
+      <CheckoutView
+        mode="cart"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async () => makeQuoteForC(1)}
+        navigate={navigate}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chọn thêm bài thi khác" })).toBeNull();
+    cartModeView.unmount();
   });
 });

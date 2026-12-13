@@ -143,7 +143,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
         ],
       });
       await tab3.reload();
-      await expect(tab3.getByText("1 sản phẩm · 3 đơn vị")).toBeVisible();
+      await expect(tab3.getByText("1 bài thi · số lượng 3")).toBeVisible();
 
       await holdCartLock(tab3, accountId);
 
@@ -168,10 +168,10 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
           settled: [orderX],
           checkoutSessions: [],
         });
-      await expect(tab3.getByText("1 sản phẩm · 2 đơn vị")).toBeVisible();
+      await expect(tab3.getByText("1 bài thi · số lượng 2")).toBeVisible();
 
       await tab3.getByRole("button", { name: new RegExp(`Tăng số lượng`) }).click();
-      await expect(tab3.getByText("1 sản phẩm · 3 đơn vị")).toBeVisible();
+      await expect(tab3.getByText("1 bài thi · số lượng 3")).toBeVisible();
 
       await tab2.reload();
       await expect(tab2.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
@@ -184,7 +184,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
         settled: [orderX],
         checkoutSessions: [],
       });
-      await expect(tab3.getByText("1 sản phẩm · 3 đơn vị")).toBeVisible();
+      await expect(tab3.getByText("1 bài thi · số lượng 3")).toBeVisible();
     } finally {
       await context.close();
     }
@@ -236,7 +236,7 @@ test.describe("T11 AC-10 · Dọn giỏ đa tab thật qua Web Locks và storage
         ],
       });
       await tabObserver.reload();
-      await expect(tabObserver.getByText("2 sản phẩm · 2 đơn vị")).toBeVisible();
+      await expect(tabObserver.getByText("2 bài thi · số lượng 2")).toBeVisible();
 
       await holdCartLock(tabObserver, accountId);
 

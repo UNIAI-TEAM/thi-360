@@ -545,7 +545,6 @@
   "bundle": {
     "badgeWithCount": "Exam bundle · {count, plural, one {# exam} other {# exams}}",
     "buyLabel": "Buy bundle",
-    "buyNote": "The bundle detail page always keeps Buy bundle available, even when you already own some exams in it.",
     "checkout": {
       "backToBundle": "Back to bundle",
       "existingNote": "For exams you already own, newly purchased attempts are added to your remaining balance. Benefits apply per grant.",
@@ -739,6 +738,7 @@
     "resultPageTitle": "Payment result",
     "subtitle": "Review your account, exam details, and payment breakdown before continuing.",
     "summary": {
+      "addMoreExams": "Add more exams",
       "ctaFree": "Apply voucher & get exam",
       "ctaFreeNoVoucher": "Get free exam",
       "ctaVnpay": "Pay with VNPAY",
@@ -748,6 +748,7 @@
       "listPrice": "List price",
       "promotion": "Auto promotion (<examContent>{name}</examContent>)",
       "promotionFallback": "Auto promotion",
+      "promotionTitle": "Auto promotion ({name})",
       "title": "Payment summary",
       "totalDue": "Total due",
       "voucherDiscount": "Voucher ({code})"
@@ -777,7 +778,7 @@
     "cart": {
       "backToCart": "Back to cart",
       "subtitle": "Review your cart items, discounts, and receiving account before paying.",
-      "sectionTitle": "Items in order ({lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}})",
+      "sectionTitle": "Items in order ({lines, plural, one {# exam} other {# exams}} · quantity {units})",
       "emptyDescription": "Add exams or bundles to your cart before checking out.",
       "goToCart": "Go to cart",
       "grantNotice": "Once completed, all exams in this order will be granted to account {username}.",
@@ -1567,7 +1568,7 @@
         "lineTotal": "Line total",
         "returned": "Returned"
       },
-      "attemptsPerUnit": "{count, plural, one {# attempt/unit} other {# attempts/unit}}",
+      "attemptsPerUnit": "{count, plural, one {# attempt/purchase} other {# attempts/purchase}}",
       "returnedValue": "Returned {returned}/{total}",
       "bundleItemsLabel": "Includes {count, plural, one {# exam} other {# exams}}"
     }
@@ -2596,7 +2597,7 @@
   },
   "cart": {
     "pageTitle": "Cart",
-    "subtitle": "{lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}}",
+    "subtitle": "{lines, plural, one {# exam} other {# exams}} · quantity {units}",
     "headerLabel": "Cart",
     "headerLabelWithCount": "{count, plural, one {Cart (# item)} other {Cart (# items)}}",
     "loading": "Loading cart",
@@ -2617,12 +2618,16 @@
     "viewCart": "View cart",
     "maxQuantity": "Maximum 10",
     "maxLines": "Cart supports up to 20 products",
+    "pendingAddAdmin": "Admin accounts cannot add items to the cart.",
+    "pendingAddUnavailable": "This product is no longer available and could not be added to your cart.",
+    "pendingAddOrderChecking": "You have a pending order for this product, so it cannot be added to your cart yet.",
+    "pendingAddFailed": "Could not add this item to your cart. Please try again.",
     "lineListLabel": "Products in cart",
     "productTypes": {
       "EXAM": "Exam",
       "BUNDLE": "Bundle"
     },
-    "attemptsPerUnit": "{count, plural, one {# attempt per unit} other {# attempts per unit}}",
+    "attemptsPerUnit": "{count, plural, one {# attempt per purchase} other {# attempts per purchase}}",
     "free": "Free",
     "unitGroup": "{count} × {price}",
     "linePromoDiscount": "Promotion saves {amount}",

@@ -55,9 +55,26 @@ export type CartState = z.infer<typeof cartStateSchema>;
 
 export type AddCartItemResult =
   | { kind: "added"; code: string; quantity: number }
-  | { kind: "incremented"; code: string; quantity: number }
+  | { kind: "incremented"; code: string; quantity: number; capped?: boolean }
   | { kind: "maxQuantity"; code: string; quantity: number }
   | { kind: "maxLines" };
+
+export interface AddLineOptions {
+  quantity?: number;
+  generateId?: () => string;
+}
+
+export type AddLineArg = (() => string) | AddLineOptions;
+
+function resolveAddLineOptions(arg?: AddLineArg): { quantity: number; generateId: () => string } {
+  if (typeof arg === "function") {
+    return { quantity: 1, generateId: arg };
+  }
+  const rawQty = arg?.quantity ?? 1;
+  const normalized = Number.isFinite(rawQty) ? Math.trunc(rawQty) : 1;
+  const quantity = Math.min(CART_MAX_QUANTITY, Math.max(CART_MIN_QUANTITY, normalized));
+  return { quantity, generateId: arg?.generateId ?? randomUuid };
+}
 
 export function cartStorageKey(accountId: string): string {
   return `${CART_STORAGE_PREFIX}${accountId}`;
@@ -189,8 +206,9 @@ export function subscribeCart(accountId: string | null, listener: () => void): (
 export function addLineToCart(
   state: CartState,
   code: string,
-  generateId: () => string = randomUuid,
+  generateIdOrOptions: AddLineArg = randomUuid,
 ): { state: CartState; result: AddCartItemResult } {
+  const { quantity: delta, generateId } = resolveAddLineOptions(generateIdOrOptions);
   const trimmed = code.trim();
   const targetKey = normalizeCode(trimmed);
   const existingIndex = state.lines.findIndex((line) => normalizeCode(line.code) === targetKey);
@@ -203,13 +221,20 @@ export function addLineToCart(
         result: { kind: "maxQuantity", code: existing.code, quantity: existing.quantity },
       };
     }
-    const nextQuantity = existing.quantity + 1;
+    const sum = existing.quantity + delta;
+    const nextQuantity = Math.min(CART_MAX_QUANTITY, sum);
+    const capped = sum > CART_MAX_QUANTITY;
     const nextLines = state.lines.map((line, index) =>
       index === existingIndex ? { ...line, quantity: nextQuantity } : line,
     );
     return {
       state: { ...state, lines: nextLines },
-      result: { kind: "incremented", code: existing.code, quantity: nextQuantity },
+      result: {
+        kind: "incremented",
+        code: existing.code,
+        quantity: nextQuantity,
+        ...(capped ? { capped: true } : {}),
+      },
     };
   }
 
@@ -219,12 +244,12 @@ export function addLineToCart(
 
   const nextLine: CartLine = {
     code: trimmed,
-    quantity: 1,
+    quantity: delta,
     generation: generateId(),
   };
   return {
     state: { ...state, lines: [...state.lines, nextLine] },
-    result: { kind: "added", code: nextLine.code, quantity: 1 },
+    result: { kind: "added", code: nextLine.code, quantity: delta },
   };
 }
 
