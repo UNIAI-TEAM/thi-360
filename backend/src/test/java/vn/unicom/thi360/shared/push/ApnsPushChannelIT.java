@@ -447,6 +447,74 @@ class ApnsPushChannelIT {
         }
     }
 
+    @Test
+    void preservesRetryAfterWhen200ResponseBodyHangsAfterHeaders(@TempDir Path tempDir) throws Exception {
+        KeyPair keyPair = PushTestFixtures.generateEcP256KeyPair();
+        Path p8 = PushTestFixtures.writeEcP256KeyFile(tempDir.resolve("apns-200-retry-hang.p8"), keyPair);
+        StepClock clock = new StepClock(START);
+
+        try (EmbeddedH2cServer sandbox = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            PushProperties properties = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    new PushProperties.Apns(
+                            "KEYID12345",
+                            "TEAMID6789",
+                            p8.toString(),
+                            "vn.unicom.thi360",
+                            sandbox.baseUrl(),
+                            sandbox.baseUrl()),
+                    PushProperties.Fcm.empty());
+
+            ApnsPushChannel channel =
+                    new ApnsPushChannel(properties, new ApnsJwtSigner(properties.apns(), clock), client, MAPPER, clock);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+
+            PushMessage msg = new PushMessage(
+                    PushTestFixtures.randomToken(), "development", UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+
+            sandbox.setHandler(
+                    req -> ScriptedResponse.delayedBody(200, Map.of("Retry-After", "120"), "{\"ok\":true}", 2500));
+            long startSeconds = System.nanoTime();
+            PushOutcome outcomeSeconds = channel.send(msg).join();
+            long elapsedSecondsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startSeconds);
+            assertThat(outcomeSeconds).isEqualTo(PushOutcome.Retry.after(Duration.ofSeconds(120)));
+            assertThat(elapsedSecondsMs).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(1);
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(
+                    200, Map.of("Retry-After", "Sun, 13 Dec 2026 10:03:00 GMT"), "{\"ok\":true}", 2500));
+            long startDate = System.nanoTime();
+            PushOutcome outcomeDate = channel.send(msg).join();
+            long elapsedDateMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startDate);
+            assertThat(outcomeDate).isEqualTo(PushOutcome.Retry.after(Duration.ofMinutes(3)));
+            assertThat(elapsedDateMs).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(2);
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(200, "{\"ok\":true}", 2500));
+            long startNoHeader = System.nanoTime();
+            PushOutcome outcomeNoHeader = channel.send(msg).join();
+            long elapsedNoHeaderMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNoHeader);
+            assertThat(outcomeNoHeader).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedNoHeaderMs).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(3);
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(
+                    200, Map.of("Retry-After", "not-a-date"), "{\"ok\":true}", 2500));
+            long startInvalid = System.nanoTime();
+            PushOutcome outcomeInvalid = channel.send(msg).join();
+            long elapsedInvalidMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startInvalid);
+            assertThat(outcomeInvalid).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedInvalidMs).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(4);
+
+            sandbox.setHandler(req -> ScriptedResponse.statusJson(200, Map.of("Retry-After", "120"), "{\"ok\":true}"));
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+            assertThat(sandbox.requests()).hasSize(5);
+        }
+    }
+
     private static HttpClient newHttpClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_2)

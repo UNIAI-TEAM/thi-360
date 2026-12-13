@@ -45,6 +45,7 @@ class PushResponseClassifierTest {
     private static Stream<Arguments> apnsCases() {
         return Stream.of(
                 Arguments.of(200, null, null, new PushOutcome.Accepted()),
+                Arguments.of(200, null, "120", new PushOutcome.Accepted()),
                 Arguments.of(204, null, null, new PushOutcome.Accepted()),
                 Arguments.of(301, null, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(301, null, "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
@@ -100,6 +101,7 @@ class PushResponseClassifierTest {
     private static Stream<Arguments> fcmCases() {
         return Stream.of(
                 Arguments.of(200, null, List.of(), null, new PushOutcome.Accepted()),
+                Arguments.of(200, null, List.of(), "120", new PushOutcome.Accepted()),
                 Arguments.of(301, null, List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(301, null, List.of(), "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(307, null, List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
@@ -199,8 +201,22 @@ class PushResponseClassifierTest {
     private static Stream<Arguments> incompleteResponseCases() {
         return Stream.of(
                 Arguments.of(Platform.IOS, 200, null, PushOutcome.Retry.withoutDelay()),
-                Arguments.of(Platform.IOS, 204, "120", PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.IOS, 200, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
+                Arguments.of(
+                        Platform.IOS,
+                        200,
+                        "Sun, 13 Dec 2026 10:02:30 GMT",
+                        PushOutcome.Retry.after(Duration.ofSeconds(150))),
+                Arguments.of(Platform.IOS, 200, "not-a-date", PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.IOS, 204, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
                 Arguments.of(Platform.ANDROID, 200, null, PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.ANDROID, 200, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
+                Arguments.of(
+                        Platform.ANDROID,
+                        200,
+                        "Sun, 13 Dec 2026 10:02:30 GMT",
+                        PushOutcome.Retry.after(Duration.ofSeconds(150))),
+                Arguments.of(Platform.ANDROID, 200, "-10", PushOutcome.Retry.withoutDelay()),
                 Arguments.of(Platform.IOS, 503, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
                 Arguments.of(Platform.ANDROID, 503, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
                 Arguments.of(

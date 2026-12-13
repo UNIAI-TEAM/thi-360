@@ -162,7 +162,7 @@ public final class PushResponseClassifier {
             Platform platform, int httpStatus, String retryAfterHeader, Instant now) {
         Objects.requireNonNull(platform, "platform");
         if (httpStatus >= 200 && httpStatus < 300) {
-            return PushOutcome.Retry.withoutDelay();
+            return new PushOutcome.Retry(parseRetryAfter(retryAfterHeader, now));
         }
         return classify(platform, httpStatus, null, List.of(), retryAfterHeader, now);
     }

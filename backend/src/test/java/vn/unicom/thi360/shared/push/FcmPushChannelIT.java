@@ -552,6 +552,97 @@ class FcmPushChannelIT {
     }
 
     @Test
+    void preservesRetryAfterWhen200ResponseBodyHangsAfterHeaders(@TempDir Path tempDir) throws Exception {
+        KeyPair rsa = PushTestFixtures.generateRsaKeyPair();
+        StepClock clock = new StepClock(START);
+        AtomicInteger pushCalls = new AtomicInteger();
+
+        try (EmbeddedH2cServer server = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            server.setHandler(req -> {
+                if ("/oauth/token".equals(req.path())) {
+                    return ScriptedResponse.okJson(
+                            "{\"access_token\":\"fake-oauth-200-retry-hang\",\"expires_in\":3600,\"token_type\":\"Bearer\"}");
+                }
+                int seq = pushCalls.incrementAndGet();
+                if (seq == 1) {
+                    return ScriptedResponse.delayedBody(
+                            200, Map.of("Retry-After", "120"), "{\"name\":\"projects/p/messages/1\"}", 2500);
+                }
+                if (seq == 2) {
+                    return ScriptedResponse.delayedBody(
+                            200,
+                            Map.of("Retry-After", "Sun, 13 Dec 2026 10:04:00 GMT"),
+                            "{\"name\":\"projects/p/messages/2\"}",
+                            2500);
+                }
+                if (seq == 3) {
+                    return ScriptedResponse.delayedBody(200, "{\"name\":\"projects/p/messages/3\"}", 2500);
+                }
+                if (seq == 4) {
+                    return ScriptedResponse.delayedBody(
+                            200, Map.of("Retry-After", "not-a-date"), "{\"name\":\"projects/p/messages/4\"}", 2500);
+                }
+                return ScriptedResponse.statusJson(
+                        200, Map.of("Retry-After", "120"), "{\"name\":\"projects/p/messages/5\"}");
+            });
+
+            Path sa = PushTestFixtures.writeServiceAccountFile(
+                    tempDir.resolve("sa-200-retry-hang.json"),
+                    "thi360-200-retry-hang",
+                    "retry200@thi360-200-retry-hang.iam.gserviceaccount.com",
+                    server.baseUrl() + "/oauth/token",
+                    rsa);
+            PushProperties props = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    PushProperties.Apns.empty(),
+                    new PushProperties.Fcm(sa.toString(), server.baseUrl(), null));
+            FcmPushChannel channel = new FcmPushChannel(
+                    props,
+                    new FcmAccessTokenProvider(props.fcm(), props.requestTimeout(), client, MAPPER, clock),
+                    client,
+                    MAPPER,
+                    clock);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+
+            PushMessage msg =
+                    new PushMessage(PushTestFixtures.randomToken(), null, UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+
+            long startSeconds = System.nanoTime();
+            PushOutcome outcomeSeconds = channel.send(msg).join();
+            long elapsedSecondsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startSeconds);
+            assertThat(outcomeSeconds).isEqualTo(PushOutcome.Retry.after(Duration.ofSeconds(120)));
+            assertThat(elapsedSecondsMs).isLessThan(1500L);
+            assertThat(pushCalls.get()).isEqualTo(1);
+
+            long startDate = System.nanoTime();
+            PushOutcome outcomeDate = channel.send(msg).join();
+            long elapsedDateMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startDate);
+            assertThat(outcomeDate).isEqualTo(PushOutcome.Retry.after(Duration.ofMinutes(4)));
+            assertThat(elapsedDateMs).isLessThan(1500L);
+            assertThat(pushCalls.get()).isEqualTo(2);
+
+            long startNoHeader = System.nanoTime();
+            PushOutcome outcomeNoHeader = channel.send(msg).join();
+            long elapsedNoHeaderMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNoHeader);
+            assertThat(outcomeNoHeader).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedNoHeaderMs).isLessThan(1500L);
+            assertThat(pushCalls.get()).isEqualTo(3);
+
+            long startInvalid = System.nanoTime();
+            PushOutcome outcomeInvalid = channel.send(msg).join();
+            long elapsedInvalidMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startInvalid);
+            assertThat(outcomeInvalid).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedInvalidMs).isLessThan(1500L);
+            assertThat(pushCalls.get()).isEqualTo(4);
+
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+            assertThat(pushCalls.get()).isEqualTo(5);
+        }
+    }
+
+    @Test
     void keepsUnexpiredTokenWhenOAuthRefreshFailsTemporarilyUntilRealExpiry(@TempDir Path tempDir) throws Exception {
         KeyPair rsa = PushTestFixtures.generateRsaKeyPair();
         StepClock clock = new StepClock(START);
@@ -606,13 +697,13 @@ class FcmPushChannelIT {
             assertThat(oauthCalls.get()).isEqualTo(1);
 
             clock.advanceSeconds(56 * 60);
-            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
             assertThat(oauthCalls.get()).isEqualTo(2);
             assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
 
             clock.advanceSeconds(60);
             long timeoutStart = System.nanoTime();
-            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
             assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timeoutStart)).isLessThan(1500L);
             assertThat(oauthCalls.get()).isEqualTo(3);
             assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
@@ -631,6 +722,8 @@ class FcmPushChannelIT {
                     .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
             assertThat(channel.prepare()).isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
             assertThat(oauthCalls.get()).isEqualTo(6);
+            assertThat(channel.send(msg).join()).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(pushCalls.get()).isEqualTo(4);
 
             List<CapturedRequest> pushReqs = server.requests().stream()
                     .filter(r -> r.path().endsWith("/messages:send"))

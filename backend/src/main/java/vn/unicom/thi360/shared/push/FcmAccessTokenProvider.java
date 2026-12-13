@@ -215,10 +215,9 @@ public class FcmAccessTokenProvider {
 
     private ChannelState handleTransientOAuthFailure() {
         Instant now = clock.instant();
-        if (published instanceof AccessTokenResult.Ready current && isUsable(current, now)) {
-            return ChannelState.READY;
+        if (!(published instanceof AccessTokenResult.Ready current && isUsable(current, now))) {
+            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
         }
-        published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
         return ChannelState.TEMPORARILY_UNAVAILABLE;
     }
 
