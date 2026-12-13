@@ -33,6 +33,8 @@ describe("ExpandablePanel", () => {
     expect(panel).toHaveAttribute("data-animated", "false");
     expect(panel).toHaveAttribute("data-settled", "true");
     expect(panel.className).not.toContain("starting:grid-rows-[0fr]");
+    expect(panel.className).toContain("grid-cols-1");
+    expect(panel.firstElementChild?.className).toContain("min-w-0");
     expect(screen.getByText("Advanced filters")).toBeVisible();
   });
 

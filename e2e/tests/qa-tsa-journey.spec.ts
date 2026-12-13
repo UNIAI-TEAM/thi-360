@@ -23,6 +23,7 @@ import {
   collectIssues,
   continueToReviewInUi,
   examCode,
+  expandPathsSection,
   expectWellFormedPaper,
   getExam,
   getStructure,
@@ -648,7 +649,8 @@ test.describe.serial("QA1 AC-2: hành trình TSA trên máy chủ thật (admin 
 
       const check = await continueToReviewInUi(page, hoaId);
       expect(check.status).toBe("VALID");
-      await expect(page.getByText("13 câu · 20 phút", { exact: true }).first()).toBeVisible();
+      const pathsSection = await expandPathsSection(page);
+      await expect(pathsSection.getByText("13 câu · 20 phút", { exact: true }).first()).toBeVisible();
 
       const previewPanel = await openPreviewTab(page);
       const { result } = await clickAndCapturePreview(
@@ -713,7 +715,8 @@ test.describe.serial("QA1 AC-2: hành trình TSA trên máy chủ thật (admin 
       await page.goto(`${ADMIN_URL}/exams/${fullId}/review`);
       const check = await continueToReviewInUi(page, fullId);
       expect(check.status).toBe("VALID");
-      await expect(page.getByText("99 câu · 145 phút", { exact: true }).first()).toBeVisible();
+      const pathsSection = await expandPathsSection(page);
+      await expect(pathsSection.getByText("99 câu · 145 phút", { exact: true }).first()).toBeVisible();
 
       const previewPanel = await openPreviewTab(page);
       const { result } = await clickAndCapturePreview(
@@ -846,7 +849,8 @@ test.describe.serial("QA1 AC-2: hành trình TSA trên máy chủ thật (admin 
       await page.goto(`${ADMIN_URL}/exams/${math10Id}/review`);
       const check = await continueToReviewInUi(page, math10Id);
       expect(check.status).toBe("VALID");
-      await expect(page.getByText("10 câu · 30 phút", { exact: true }).first()).toBeVisible();
+      const pathsSection = await expandPathsSection(page);
+      await expect(pathsSection.getByText("10 câu · 30 phút", { exact: true }).first()).toBeVisible();
 
       const previewPanel = await openPreviewTab(page);
       const { result: preview } = await clickAndCapturePreview(
