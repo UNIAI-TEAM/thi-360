@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type * as SessionApi from "@/features/session/api";
 import type { Loaded, StorefrontFilters } from "@/features/storefront/types";
+import { MOBILE_APP } from "@/lib/mobile-app";
 import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
@@ -61,6 +62,7 @@ describe("web-student landing page", () => {
       "Chọn bài thi",
       "Vì sao luyện thi tại đây?",
       "Từ chọn bài đến xem kết quả",
+      "Luyện thi mọi lúc trên ứng dụng Thi360",
       "Câu hỏi thường gặp",
       "Bạn cần hỗ trợ về bài thi?",
     ]) {
@@ -88,7 +90,23 @@ describe("web-student landing page", () => {
     const steps = screen.getByRole("region", { name: "Từ chọn bài đến xem kết quả" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
     expect(within(steps).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams");
-    expect(screen.getByRole("link", { name: /Khám phá bài thi/ })).toHaveAttribute("href", "/exams");
+    expect(within(screen.getByRole("main")).getByRole("link", { name: /Khám phá bài thi/ })).toHaveAttribute(
+      "href",
+      "/exams",
+    );
+
+    const appSection = screen.getByRole("region", { name: "Luyện thi mọi lúc trên ứng dụng Thi360" });
+    expect(within(appSection).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(appSection).getByRole("link", { name: "Tải về trên App Store" })).toHaveAttribute(
+      "href",
+      MOBILE_APP.appStoreUrl,
+    );
+    expect(within(appSection).getByRole("link", { name: "Tải nội dung trên Google Play" })).toHaveAttribute(
+      "href",
+      MOBILE_APP.googlePlayUrl,
+    );
+    expect(appSection.querySelector('img[src="/app-preview-light.webp"]')).toBeInTheDocument();
+    expect(appSection.querySelector('img[src="/app-preview-dark.webp"]')).toBeInTheDocument();
   });
 
   it("không câu trả lời nào của FAQ là chuỗi giữ chỗ trong ngoặc vuông, ở cả hai ngôn ngữ", async () => {
