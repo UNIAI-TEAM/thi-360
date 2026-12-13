@@ -61,7 +61,7 @@ class ExamPublishedTotalsIT extends AbstractIntegrationTest {
 
 
     @Test
-    void sptInformaticsPublishesBothTwentyTwoQuestionSevenPointPaths() throws Exception {
+    void sptInformaticsPublishesBothTwentyFiveQuestionTenPointPaths() throws Exception {
         UUID subject = jdbc.queryForObject("SELECT id FROM catalog.catalog_item WHERE group_id=(SELECT id FROM catalog.catalog_group WHERE code='SUBJECT') AND code='INFORMATICS'", UUID.class);
         for (int i = 0; i < 25; i++) question(subject, "SINGLE_CHOICE", "0.25", """
                 {"type":"SINGLE_CHOICE","options":[{"id":"a","content":"A","correct":true},{"id":"b","content":"B","correct":false}]}
@@ -70,13 +70,17 @@ class ExamPublishedTotalsIT extends AbstractIntegrationTest {
                 {"type":"TRUE_FALSE","scoringMethod":"COUNT_TABLE","scoreTable":[0.1,0.25,0.5,1],
                  "statements":[{"answer":true},{"answer":false},{"answer":true},{"answer":false}]}
                 """);
+        for (int i = 0; i < 3; i++) question(subject, "ESSAY", "1", """
+                {"type":"ESSAY","gradingGuide":"<p>Guide</p>","rubric":[],"wordLimit":500}
+                """);
         String create = "{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"INFORMATICS\",\"name\":\"SPT\",\"code\":\"S-" + UUID.randomUUID().toString().substring(0, 8) + "\",\"durationMinutes\":60}";
         JsonNode exam = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(create))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         String base = "/api/v1/admin/exams/" + exam.path("id").asText();
-        jdbc.update("UPDATE exam.exam SET timing='PER_PART', duration_minutes=NULL WHERE id=?::uuid", exam.path("id").asText());
-        jdbc.update("UPDATE exam.exam_structure SET parts=jsonb_set(jsonb_set(parts,'{parts,0,durationMinutes}','10'::jsonb),'{parts,1,durationMinutes}','20'::jsonb) WHERE exam_id=?::uuid", exam.path("id").asText());
+        // UNI-3254 (D-13): SPT_INFORMATICS_2025 now includes 3 active ESSAY questions in Part II (default 1 pt each -> Part II 5 pts, exam 10 pts).
+        jdbc.update("UPDATE exam.exam SET timing='PER_PART', duration_minutes=NULL, max_score=10 WHERE id=?::uuid", exam.path("id").asText());
+        jdbc.update("UPDATE exam.exam_structure SET parts=jsonb_set(jsonb_set(jsonb_set(parts,'{parts,0,durationMinutes}','10'::jsonb),'{parts,1,durationMinutes}','20'::jsonb),'{parts,1,maxPoints}','5'::jsonb) WHERE exam_id=?::uuid", exam.path("id").asText());
         entityManager.clear();
         JsonNode checked = mapper.readTree(mockMvc.perform(post(base + "/check").with(asUser(Permissions.EXAM_MODIFY)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -102,8 +106,8 @@ class ExamPublishedTotalsIT extends AbstractIntegrationTest {
             assertThat(path.path("questionCount").asInt()).isEqualTo(20);
             assertThat(path.path("maxPoints").decimalValue()).isEqualByComparingTo("5");
             assertThat(path.path("durationMinutes").asInt()).isEqualTo(10);
-            assertThat(other.path("questionCount").asInt()).isEqualTo(2);
-            assertThat(other.path("maxPoints").decimalValue()).isEqualByComparingTo("2");
+            assertThat(other.path("questionCount").asInt()).isEqualTo(5);
+            assertThat(other.path("maxPoints").decimalValue()).isEqualByComparingTo("5");
             assertThat(other.path("durationMinutes").asInt()).isEqualTo(20);
         }
     }

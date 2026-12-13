@@ -59,8 +59,8 @@ abstract class PaperGenerationBaseIT extends AbstractIntegrationTest {
     }
     // ---- publishing -----------------------------------------------------------------------------------------
 
-    /** Create an exam from the default 2B template, check it and publish every valid path. */
-    protected Published publishTemplate(String kind, String scope, String partCode, String subjectCode,
+    /** Create an exam from the default 2B template without checking or publishing yet. */
+    protected UUID createFromTemplate(String kind, String scope, String partCode, String subjectCode,
             String buildMode) throws Exception {
         var request = mapper.createObjectNode().put("kind", kind).put("scope", scope)
                 .put("name", "EX-2 " + kind + " " + scope)
@@ -72,7 +72,13 @@ abstract class PaperGenerationBaseIT extends AbstractIntegrationTest {
         JsonNode exam = json(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(request.toString()), 201);
-        return checkAndPublish(UUID.fromString(exam.path("id").asText()));
+        return UUID.fromString(exam.path("id").asText());
+    }
+
+    /** Create an exam from the default 2B template, check it and publish every valid path. */
+    protected Published publishTemplate(String kind, String scope, String partCode, String subjectCode,
+            String buildMode) throws Exception {
+        return checkAndPublish(createFromTemplate(kind, scope, partCode, subjectCode, buildMode));
     }
 
     /**

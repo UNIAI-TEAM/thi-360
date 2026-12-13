@@ -971,7 +971,7 @@
     "knowledgeInherited" : true,
     "tagItemIds" : null,
     "competencyItemIds" : null,
-    "requiredPoints" : null,
+    "requiredPoints" : "1",
     "combinationItemId" : null
   } ],
   "THPTQG" : [ {
