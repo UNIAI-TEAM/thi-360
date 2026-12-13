@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A-NotificationDetail · Thi360</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+:root {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-primary-50: #eaf5ff;
+  --color-primary-100: #cde9ff;
+  --color-primary-200: #a7d5f5;
+  --color-primary-500: #527f9c;
+  --color-primary-600: #386682;
+  --color-primary-700: #1f506b;
+  --color-primary-800: #003b55;
+  --color-primary-900: #00293c;
+  --color-primary-text: #1f506b;
+  --color-primary-fill: #1f506b;
+  --color-primary-fill-hover: #003b55;
+  --color-on-primary: #ffffff;
+  --color-accent-500: #7b5734;
+  --color-on-accent: #ffffff;
+  --color-text: #11181c;
+  --color-text-secondary: #3a3a42;
+  --color-text-muted: #6b6b72;
+  --color-text-placeholder: #6b6b72;
+  --color-page: #f7f8f9;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f2f4;
+  --color-table-head: #fafafb;
+  --color-border: #e8e8ec;
+  --color-border-strong: #d4d4d8;
+  --color-border-primary: #deeaf2;
+  --color-overlay: rgb(17 24 28 / 0.5);
+  --color-success: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #fef2f2;
+  --color-info: #0e7490;
+  --color-info-bg: #ecfeff;
+  --color-neutral: #54545a;
+  --color-neutral-bg: #f1f2f4;
+  --brand-thi: #071940;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 6px 18px rgb(20 20 30 / 0.12);
+  --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.14);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-text: #e6eaed;
+  --color-text-secondary: #c5ccd2;
+  --color-text-muted: #a9b2ba;
+  --color-text-placeholder: #83909a;
+  --color-page: #0f1418;
+  --color-surface: #171d22;
+  --color-subtle: #1e262c;
+  --color-table-head: #1a2126;
+  --color-border: #2a3238;
+  --color-border-strong: #3a444c;
+  --color-border-primary: #30424e;
+  --color-overlay: rgb(0 0 0 / 0.65);
+  --color-primary-fill: #8cb9d8;
+  --color-primary-fill-hover: #a7d5f5;
+  --color-on-primary: #11181c;
+  --color-primary-text: #8cb9d8;
+  --color-primary-50: #00293c;
+  --color-primary-100: #00344c;
+  --color-primary-200: #00405b;
+  --color-primary-600: #6e9bb9;
+  --color-primary-700: #8cb9d8;
+  --color-primary-800: #8cb9d8;
+  --color-primary-900: #a7d5f5;
+  --color-accent-500: #eebd92;
+  --color-on-accent: #472a0a;
+  --color-success: #34d399;
+  --color-success-bg: #0f2a21;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #2b2210;
+  --color-danger: #f87171;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #2e1517;
+  --color-info: #22d3ee;
+  --color-info-bg: #0f2a30;
+  --color-neutral: #a9b2ba;
+  --color-neutral-bg: #1e262c;
+  --brand-thi: #ffffff;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+code, kbd, samp, pre { font-family: inherit; }
+.tabular { font-variant-numeric: tabular-nums; }
+.ic { flex: none; display: inline-block; vertical-align: middle; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; line-height: 24px; letter-spacing: -0.01em; }
+.brand-thi { color: var(--brand-thi); }
+.brand-360 { color: #058afc; }
+.brand-sub { font-size: 12.5px; font-weight: 500; color: var(--color-text-muted); margin-left: 4px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; padding: 0 16px; border-radius: var(--radius-lg);
+  font-family: inherit; font-size: 14px; line-height: 20px; font-weight: 600;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn-sm { height: 36px; padding: 0 12px; font-size: 13px; border-radius: var(--radius-md); }
+.btn-lg { height: 48px; padding: 0 24px; font-size: 15px; border-radius: var(--radius-lg); }
+.btn-primary { background: var(--color-primary-fill); color: var(--color-on-primary); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-secondary); border-color: var(--color-border-strong); }
+.btn-soft { background: var(--color-primary-100); color: var(--color-primary-text); }
+.btn-outline-primary { background: var(--color-surface); color: var(--color-primary-text); border-color: var(--color-primary-200); }
+.btn-danger { background: var(--color-danger-solid); color: var(--color-on-danger); }
+.btn-danger-outline { background: var(--color-surface); color: var(--color-danger); border-color: var(--color-border-strong); }
+.btn-text { background: transparent; color: var(--color-primary-text); padding: 0 10px; }
+.btn-block { width: 100%; }
+.btn-busy { opacity: 0.78; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent; color: var(--color-text-secondary);
+  cursor: pointer; padding: 0; flex: none;
+}
+.icon-btn-bordered { border-color: var(--color-border); background: var(--color-surface); }
+.icon-btn-danger { color: var(--color-danger); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 10px; border-radius: 9999px;
+  font-size: 12.5px; line-height: 18px; font-weight: 500; white-space: nowrap;
+}
+.chip-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex: none; }
+.chip-success { background: var(--color-success-bg); color: var(--color-success); }
+.chip-warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.chip-danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.chip-info { background: var(--color-info-bg); color: var(--color-info); }
+.chip-neutral { background: var(--color-neutral-bg); color: var(--color-neutral); }
+.chip-primary { background: var(--color-primary-50); color: var(--color-primary-text); border: 1px solid var(--color-primary-200); }
+.chip-tag { background: var(--color-neutral-bg); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 9999px;
+  font-size: 13px; font-weight: 500; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text-secondary); white-space: nowrap;
+}
+.filter-chip.active { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+.filter-chip .count { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.card-pad { padding: 20px; }
+.alert {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; border-radius: var(--radius-lg);
+  border: 1px solid transparent; font-size: 13.5px; line-height: 20px;
+}
+.alert-warning { background: var(--color-warning-bg); color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 30%, transparent); }
+.alert-danger { background: var(--color-danger-bg); color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); }
+.alert-info { background: var(--color-info-bg); color: var(--color-info); border-color: color-mix(in srgb, var(--color-info) 30%, transparent); }
+.alert-success { background: var(--color-success-bg); color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 30%, transparent); }
+.alert-body { flex: 1 1 0; min-width: 0; }
+.alert-title { font-weight: 600; display: block; }
+.alert-text { color: var(--color-text); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.req { color: var(--color-danger); }
+.input, .textarea {
+  width: 100%; background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
+  font-family: inherit; font-size: 14px; line-height: 21px; padding: 9px 12px;
+}
+.input { height: 40px; }
+.input-error, .textarea-error { border-color: var(--color-danger); }
+.field-hint { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.field-error { font-size: 12.5px; line-height: 18px; color: var(--color-danger); font-weight: 500; }
+
+.skel {
+  background: var(--color-subtle); border-radius: var(--radius-sm);
+  display: block;
+}
+.spinner {
+  width: 16px; height: 16px; border-radius: 9999px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  display: inline-block; flex: none;
+}
+
+.admin-shell { display: flex; min-height: 100vh; width: 100%; }
+.admin-sidebar {
+  width: 248px; flex: none; background: var(--color-surface);
+  border-right: 1px solid var(--color-border); padding: 14px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sidebar-head { padding: 4px 8px 14px; border-bottom: 1px solid var(--color-border); margin-bottom: 8px; display: flex; align-items: center; }
+.nav-group-label {
+  padding: 12px 10px 4px; font-size: 11.5px; line-height: 16px;
+  font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px;
+  border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  font-size: 14px; font-weight: 500; text-decoration: none; position: relative;
+}
+.nav-item.active {
+  background: var(--color-primary-50); color: var(--color-primary-text); font-weight: 600;
+}
+.nav-item.active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 2px; background: var(--color-primary-text);
+}
+.admin-main-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.admin-topbar {
+  height: 56px; flex: none; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+  padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mobile-menu-btn { display: none; }
+.breadcrumb {
+  display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--color-text-muted);
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.breadcrumb .crumb-current { color: var(--color-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.topbar-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.avatar-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 4px;
+  border-radius: 9999px; border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); font-size: 13px; font-weight: 500;
+}
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 9999px; background: var(--color-primary-50);
+  color: var(--color-primary-text); font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.admin-content { padding: 24px 32px 36px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: var(--color-text); }
+.page-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--color-text-muted); }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500;
+  color: var(--color-text-secondary); text-decoration: none; margin-bottom: 6px;
+}
+.detail-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th {
+  background: var(--color-table-head); color: var(--color-text-muted);
+  font-size: 13px; font-weight: 600; text-align: left; padding: 11px 14px;
+  border-bottom: 1px solid var(--color-border); white-space: nowrap;
+}
+.data-table td {
+  padding: 12px 14px; border-bottom: 1px solid var(--color-border);
+  vertical-align: middle; color: var(--color-text);
+}
+.data-table tr:last-child td { border-bottom: 0; }
+.table-link { color: var(--color-text); font-weight: 600; text-decoration: none; }
+.table-link:hover { color: var(--color-primary-text); }
+.mobile-cards { display: none; }
+.list-card { padding: 14px 16px; border-bottom: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 8px; }
+.list-card:last-child { border-bottom: 0; }
+.list-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.list-card-title { font-size: 14.5px; line-height: 21px; font-weight: 600; color: var(--color-text); }
+.list-card-meta { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.list-card-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.states-section {
+  margin-top: 20px; padding-top: 20px;
+  border-top: 2px dashed var(--color-border-strong);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.states-heading {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-primary-text);
+}
+.states-heading::before {
+  content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--color-primary-600);
+}
+.states-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.state-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.state-label { font-size: 12.5px; font-weight: 600; color: var(--color-text-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.status-box {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 10px; padding: 28px 20px;
+}
+.status-icon {
+  width: 44px; height: 44px; border-radius: var(--radius-lg);
+  display: grid; place-items: center;
+  background: var(--color-subtle); color: var(--color-text-muted);
+}
+.status-icon.danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.status-icon.warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.status-icon.primary { background: var(--color-primary-50); color: var(--color-primary-text); }
+.status-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--color-text); }
+.status-desc { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--color-text-muted); max-width: 360px; }
+
+.mock-toolbar {
+  position: fixed; right: 12px; bottom: 12px; z-index: 999;
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 9999px; background: var(--color-surface);
+  border: 1px solid var(--color-border-strong); box-shadow: var(--shadow-md);
+  font-size: 12px; font-weight: 600; color: var(--color-text);
+}
+.mock-toolbar button {
+  border: 1px solid var(--color-border); background: var(--color-subtle); color: var(--color-text);
+  border-radius: 9999px; height: 26px; padding: 0 10px; font: inherit; cursor: pointer;
+}
+.mock-toolbar button.on { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+[data-capture="1"] .mock-toolbar { display: none !important; }
+
+@media (max-width: 800px) {
+  .admin-sidebar { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .admin-topbar { padding: 0 12px; }
+  .breadcrumb .crumb-parent, .breadcrumb .crumb-sep { display: none; }
+  .avatar-pill .avatar-name { display: none; }
+  .avatar-pill { padding: 0 4px; }
+  .admin-content { padding: 16px 16px 28px; }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-actions { justify-content: flex-start; }
+  .table-wrap { display: none; }
+  .mobile-cards { display: block; }
+  .states-grid { grid-template-columns: 1fr; }
+}
+
+.app-canvas {
+  width: 422px; margin: 0 auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.phone-frame {
+  width: 390px; background: var(--color-page); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: 28px;
+  overflow: hidden; box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column;
+}
+.phone-statusbar {
+  height: 36px; padding: 0 20px; background: var(--color-surface);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; font-weight: 600; color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.phone-statusbar.page-bg { background: var(--color-page); }
+.phone-appbar {
+  min-height: 56px; padding: 4px 8px; background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex; align-items: center; gap: 4px;
+}
+.phone-appbar-title { font-size: 17px; line-height: 24px; font-weight: 600; color: var(--color-text); flex: 1 1 0; min-width: 0; }
+.touch-48 {
+  min-width: 48px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.touch-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; line-height: 15px; font-weight: 600;
+  padding: 2px 7px; border-radius: 9999px;
+  background: var(--color-info-bg); color: var(--color-info);
+  border: 1px dashed color-mix(in srgb, var(--color-info) 50%, transparent);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.phone-bottom-nav {
+  height: 64px; background: var(--color-surface); border-top: 1px solid var(--color-border);
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 4px;
+}
+.phone-nav-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 11px; line-height: 14px; font-weight: 500; color: var(--color-text-muted);
+  min-height: 48px; text-align: center;
+}
+.phone-nav-item.active { color: var(--color-primary-text); font-weight: 600; }
+.phone-nav-pill {
+  padding: 2px 14px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
+}
+.phone-nav-item.active .phone-nav-pill { background: var(--color-primary-50); }
+.phone-home-bar {
+  height: 20px; background: var(--color-surface); display: flex; align-items: center; justify-content: center;
+}
+.phone-home-bar.page-bg { background: var(--color-page); }
+.phone-home-bar::after {
+  content: ""; width: 120px; height: 4px; border-radius: 9999px; background: var(--color-border-strong);
+}
+
+
+.detail-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 540px; }
+.ann-card {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl); padding: 18px; display: flex; flex-direction: column; gap: 12px;
+}
+.ann-tag {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 9999px;
+  font-size: 12px; font-weight: 600; background: var(--color-primary-50); color: var(--color-primary-text);
+  width: fit-content;
+}
+.ann-title { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; color: var(--color-text); }
+.ann-time { font-size: 12.5px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.ann-content { white-space: pre-line; margin: 0; font-size: 14.5px; line-height: 22px; color: var(--color-text); }
+.linked-preview {
+  padding: 12px; border-radius: var(--radius-lg); background: var(--color-subtle);
+  border: 1px solid var(--color-border); display: flex; align-items: center; gap: 10px;
+}
+.linked-ic {
+  width: 36px; height: 36px; border-radius: var(--radius-md);
+  background: var(--color-primary-50); color: var(--color-primary-text);
+  display: grid; place-items: center; flex: none;
+}
+.detail-footer {
+  padding: 12px 16px 16px; background: var(--color-surface);
+  border-top: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 6px;
+}
+  
+</style>
+</head>
+<body class="app-body">
+
+<div class="app-canvas">
+  <div class="phone-frame">
+    <div class="phone-statusbar "><span>09:41</span><span style="display:inline-flex; gap:6px; align-items:center; font-size:11px;">5G · 92%</span></div>
+    <div class="phone-appbar">
+      <button type="button" class="touch-48" style="border:0; background:transparent; color:var(--color-text); padding:0;" data-i18n-aria="backAria"><svg class="ic " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+      <span class="phone-appbar-title" data-i18n="barTitle"></span>
+    </div>
+
+    <div class="detail-body">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span class="touch-badge" data-i18n="touchBack"></span>
+        <span style="font-size:11.5px; color:var(--color-text-muted);" data-i18n="a11yBack"></span>
+      </div>
+      <article class="ann-card">
+        <span class="ann-tag" data-i18n="annTag"></span>
+        <h1 class="ann-title" data-i18n="annTitle"></h1>
+        <span class="ann-time">13/12/2026 09:05</span>
+        <div style="border-top: 1px solid var(--color-border);"></div>
+        <p class="ann-content" data-i18n="annBody"></p>
+
+        <div class="linked-preview">
+          <span class="linked-ic"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:12px; color:var(--color-text-muted);" data-i18n="linkedLabel"></div>
+            <div style="font-size:13.5px; font-weight:600; color:var(--color-text);" class="tabular" data-i18n="linkedName"></div>
+          </div>
+        </div>
+      </article>
+
+      <div style="font-size:12px; color:var(--color-text-muted); padding: 0 4px;" data-i18n="readOnceNote"></div>
+    </div>
+
+    <div class="detail-footer">
+      <span class="btn btn-primary btn-lg btn-block" style="border-radius: 24px;">
+        <span data-i18n="viewExamBtn"></span><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+      </span>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="touch-badge" data-i18n="touchCta"></span>
+        <span style="font-size:11px; color:var(--color-text-muted);" class="tabular">/exams/DE-0001</span>
+      </div>
+    </div>
+    <div class="phone-home-bar"></div>
+  </div>
+
+  <section class="states-section" style="margin-top:0;">
+    <div class="states-heading" data-i18n="common.otherStates"></div>
+
+    <div class="state-panel">
+      <div class="state-label"><span data-i18n="stBundleLink"></span><span class="chip chip-info">BUNDLE · BD-0002</span></div>
+      <div class="card card-pad" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="linked-preview">
+          <span class="linked-ic"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:12px; color:var(--color-text-muted);" data-i18n="linkedLabel"></div>
+            <div style="font-size:13.5px; font-weight:600; color:var(--color-text);" class="tabular" data-i18n="bundleLinkedName"></div>
+          </div>
+        </div>
+        <span class="btn btn-primary btn-block" style="min-height:48px; border-radius:24px;"><span data-i18n="viewExamBtn"></span><svg class="ic " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span>
+        <span style="font-size:11.5px; color:var(--color-text-muted);" class="tabular">/exams/BD-0002</span>
+      </div>
+    </div>
+
+    <div class="state-panel">
+      <div class="state-label"><span data-i18n="stNoLink"></span><span class="chip chip-neutral" data-i18n="bNoLink"></span></div>
+      <div class="card card-pad" style="display:flex; flex-direction:column; gap:8px;">
+        <span class="ann-tag" data-i18n="annTag"></span>
+        <strong style="font-size:15px;" data-i18n="noLinkTitle"></strong>
+        <p class="ann-content" style="font-size:13.5px; color:var(--color-text-secondary);" data-i18n="noLinkBody"></p>
+        <span style="font-size:12px; color:var(--color-text-muted);" data-i18n="noLinkHint"></span>
+      </div>
+    </div>
+
+    <div class="state-panel">
+      <div class="state-label"><span data-i18n="stLoading"></span><span class="chip chip-neutral" data-i18n="bLoading"></span></div>
+      <div class="card" style="padding:20px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+        <span class="spinner" style="width:22px; height:22px; color:var(--color-primary-fill);"></span>
+        <span style="font-size:13.5px; color:var(--color-text-muted);" data-i18n="loadingTxt"></span>
+      </div>
+    </div>
+
+    <div class="state-panel">
+      <div class="state-label"><span data-i18n="stTimeout"></span><span class="chip chip-danger" data-i18n="tagTimeout"></span></div>
+      <div class="card card-pad" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="alert alert-danger">
+          <svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></svg>
+          <div class="alert-body">
+            <span class="alert-title" data-i18n="timeoutTitle"></span>
+            <span class="alert-text" style="font-size:13px;" data-i18n="timeoutDesc"></span>
+          </div>
+        </div>
+        <span class="btn btn-secondary btn-block" style="min-height:48px; border-radius:24px;"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span data-i18n="common.retry"></span></span>
+        <span class="touch-badge" style="width:fit-content;" data-i18n="touchRetry"></span>
+      </div>
+    </div>
+
+    <div class="state-panel">
+      <div class="state-label"><span data-i18n="stBrowserErr"></span><span class="chip chip-warning" data-i18n="tagBrowser"></span></div>
+      <div class="alert alert-warning">
+        <svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span style="font-size:13px;" data-i18n="browserErrTxt"></span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="mock-toolbar" id="mock-toolbar" role="region" aria-label="Preview controls">
+  <button type="button" id="btn-light" onclick="setTheme('light')">Light</button>
+  <button type="button" id="btn-dark" onclick="setTheme('dark')">Dark</button>
+  <button type="button" id="btn-vi" onclick="setLang('vi')">VI</button>
+  <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
+</div>
+<script>
+const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","barTitle":"Chi tiết thông báo","backAria":"Quay lại","annTag":"Thông báo","annTitle":"Lịch mở đề thi thử ĐGNL HSA đợt 2","annBody":"Hệ thống mở đề thi thử đợt 2 từ 08:00 ngày 20/12/2026.\nThí sinh nhấn nút Xem bài thi bên dưới để xem chi tiết.\n\nLưu ý: nội dung hiển thị chữ thuần, ví dụ <b>khung giờ</b> hiện nguyên văn.","linkedLabel":"Liên kết bài thi (mở trên trình duyệt)","linkedName":"Đề thi · DE-0001","stBundleLink":"Biến thể liên kết Bộ đề (BUNDLE)","bundleLinkedName":"Bộ đề · BD-0002","readOnceNote":"Đánh dấu đã đọc một lần khi mở thành công (mở lại không giảm thêm số chưa đọc).","viewExamBtn":"Xem bài thi","stNoLink":"Thông báo không có liên kết","noLinkTitle":"Thông báo bảo trì định kỳ","noLinkBody":"Hệ thống bảo trì từ 02:00 đến 02:15 ngày 15/12/2026.","noLinkHint":"Không có link → ẩn khối liên kết và ẩn nút \"Xem bài thi\".","stLoading":"Đang tải khi bấm từ push","loadingTxt":"Đang tải thông báo…","stTimeout":"Lỗi mạng / quá thời gian khi mở push","tagTimeout":"ĐT 28 · Quá thời gian","tagBrowser":"ĐT 32","touchBack":"Nút quay lại ≥ 48dp / 44pt","a11yBack":"Nhãn đọc: \"Quay lại\"","touchCta":"Vùng chạm ≥ 48dp / 44pt","touchRetry":"Nút thử lại ≥ 48dp / 44pt","bNoLink":"Không liên kết","bLoading":"Đang tải","timeoutTitle":"Không tải được thông báo","timeoutDesc":"Giữ nguyên màn hiện tại, không điều hướng và không đánh dấu đã đọc. Bấm Thử lại để gọi lại GET.","stBrowserErr":"Không mở được trình duyệt","browserErrTxt":"Không thể mở liên kết bài thi trên trình duyệt của thiết bị này."},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","barTitle":"Notification details","backAria":"Back","annTag":"Announcement","annTitle":"HSA Round 2 practice exam schedule","annBody":"Round 2 practice exams open at 08:00 on 20/12/2026.\nTap View exam below to see details.\n\nNote: plain text is shown verbatim, e.g. <b>time slot</b> is not executed as HTML.","linkedLabel":"Linked exam (opens in external browser)","linkedName":"Exam · DE-0001","stBundleLink":"Bundle link variant (BUNDLE)","bundleLinkedName":"Bundle · BD-0002","readOnceNote":"Marked as read once upon opening (re-opening does not call read again).","viewExamBtn":"View exam","stNoLink":"Announcement without exam link","noLinkTitle":"Scheduled maintenance notice","noLinkBody":"System maintenance runs from 02:00 to 02:15 on 15/12/2026.","noLinkHint":"No link → linked block and \"View exam\" button are omitted.","stLoading":"Loading after push tap","loadingTxt":"Loading notification…","stTimeout":"Network / timeout error on push tap","tagTimeout":"AC-28 · Timeout","tagBrowser":"AC-32","touchBack":"Back button ≥ 48dp / 44pt","a11yBack":"Spoken label: \"Back\"","touchCta":"Touch target ≥ 48dp / 44pt","touchRetry":"Retry button ≥ 48dp / 44pt","bNoLink":"No link","bLoading":"Loading","timeoutTitle":"Unable to load notification","timeoutDesc":"Keeps current screen without navigating or marking read. Tap Retry to re-run GET.","stBrowserErr":"Cannot open external browser","browserErrTxt":"Unable to open the exam link in a browser on this device."}};
+const params = new URLSearchParams(location.search);
+let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+let currentLang = params.get('lang') === 'en' ? 'en' : 'vi';
+if (params.get('capture') === '1') {
+  document.documentElement.setAttribute('data-capture', '1');
+}
+function applyState() {
+  document.documentElement.setAttribute('data-theme', currentTheme);
+  document.documentElement.setAttribute('lang', currentLang);
+  const dict = I18N[currentLang] || I18N.vi;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key in dict) el.textContent = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key in dict) el.setAttribute('placeholder', dict[key]);
+  });
+  document.querySelectorAll('[data-i18n-value]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-value');
+    if (key in dict) el.value = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria');
+    if (key in dict) el.setAttribute('aria-label', dict[key]);
+  });
+  document.querySelectorAll('[data-count-of]').forEach((el) => {
+    const srcKey = el.getAttribute('data-count-of');
+    const maxLen = el.getAttribute('data-count-max');
+    if (srcKey in dict) {
+      const len = Array.from(String(dict[srcKey]).trim()).length;
+      el.textContent = len + ' / ' + maxLen;
+    }
+  });
+  const bl = document.getElementById('btn-light');
+  const bd = document.getElementById('btn-dark');
+  const bv = document.getElementById('btn-vi');
+  const be = document.getElementById('btn-en');
+  if (bl) bl.classList.toggle('on', currentTheme === 'light');
+  if (bd) bd.classList.toggle('on', currentTheme === 'dark');
+  if (bv) bv.classList.toggle('on', currentLang === 'vi');
+  if (be) be.classList.toggle('on', currentLang === 'en');
+}
+function setTheme(t) { currentTheme = t; applyState(); }
+function setLang(l) { currentLang = l; applyState(); }
+applyState();
+</script>
+</body>
+</html>
