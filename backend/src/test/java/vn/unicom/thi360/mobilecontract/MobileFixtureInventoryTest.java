@@ -324,6 +324,7 @@ class MobileFixtureInventoryTest {
         m.put("attempts-review", "getReview");
         m.put("attempts-appeals", "submitAttemptAppeal");
         m.put("me-notifications-list", "listMyNotifications");
+        m.put("me-notifications-get", "getMyNotification");
         m.put("me-notifications-unread", "getMyUnreadNotificationCount");
         m.put("me-notifications-read-all", "markAllMyNotificationsRead");
         m.put("me-notifications-read", "markMyNotificationRead");
@@ -562,10 +563,15 @@ class MobileFixtureInventoryTest {
                 "api/attempts-appeals-200.json",
                 "api/attempts-appeals-409-regrade-already-open.json",
                 "api/attempts-appeals-422-appeal-window-closed.json",
-                // UNI-3259 Student Notifications (6)
+                // UNI-3259 + UNI-3295 Student Notifications (11)
                 "api/me-notifications-list-200.json",
                 "api/me-notifications-list-200-empty.json",
+                "api/me-notifications-list-200-with-announcement.json",
+                "api/me-notifications-get-200-system.json",
+                "api/me-notifications-get-200-announcement.json",
+                "api/me-notifications-get-404-not-found.json",
                 "api/me-notifications-unread-200.json",
+                "api/me-notifications-unread-200-with-announcement.json",
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
                 "api/me-notifications-read-all-204.json",
