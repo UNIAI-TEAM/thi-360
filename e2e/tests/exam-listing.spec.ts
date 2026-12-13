@@ -380,13 +380,21 @@ test.describe("FA-1: cảnh báo chấm tay và công bố trên bài BCA FULL c
 
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/review`);
     // Chưa có kết quả kiểm tra đã lưu thì chạy một lần (không đổi dữ liệu của bài).
-    const heading = page.getByRole("heading", { name: "Có câu chấm tay" });
+    const summary = page.getByRole("region", { name: "Tóm tắt kết quả kiểm tra" });
     const run = page.getByRole("button", { name: /^Kiểm tra( cấu hình)?$/ });
-    await expect(heading.or(run)).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
+    await expect(summary.or(run)).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
     if (await run.isVisible()) await run.click();
-    await expect(heading).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
+    await expect(summary).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
 
-    const section = page.locator("section", { has: heading });
+    // UNI-3219: khối "Cảnh báo · không chặn công bố" (gồm bảng "Có câu chấm tay") mặc định thu gọn một dòng.
+    const warningsSection = page.getByTestId("findings-warnings");
+    await expect(warningsSection).toBeVisible();
+    const warningsToggle = warningsSection.locator('button[aria-expanded="false"]');
+    if (await warningsToggle.isVisible()) await warningsToggle.click();
+
+    const section = warningsSection.getByRole("region", { name: "Có câu chấm tay" });
+    await expect(section).toBeVisible();
+    await expect(section.getByRole("heading", { name: "Có câu chấm tay" })).toBeVisible();
     await expect(section.getByText("Cảnh báo · không chặn công bố")).toBeVisible();
     await expect(section.getByText("Bài có câu tự luận. Điểm tổng hiện sau khi người chấm chấm xong.")).toBeVisible();
     const table = section.getByRole("table", { name: "Phần, môn và khối có câu tự luận" });
@@ -396,14 +404,15 @@ test.describe("FA-1: cảnh báo chấm tay và công bố trên bài BCA FULL c
     await expect(rows.first()).toContainText("Ngữ văn");
     await expect(rows.first().getByRole("link", { name: /Mở khối .* ở Cấu trúc và ma trận/ })).toHaveAttribute("href", /\/structure\?block=/);
 
-    // Vị trí: sau tóm tắt lỗi và cảnh báo, trước nhóm Thông tin bán và kết quả theo đường lựa chọn.
+    // Vị trí (UNI-3219): bên trong khối Cảnh báo · không chặn công bố, trước nhóm Thông tin bán và kết quả theo đường lựa chọn.
     const y = async (name: string | RegExp) => (await page.getByRole("heading", { name }).first().boundingBox())!.y;
-    expect(await y("Lỗi và cảnh báo")).toBeLessThan(await y("Có câu chấm tay"));
+    expect(await y("Cảnh báo · không chặn công bố")).toBeLessThan(await y("Có câu chấm tay"));
     expect(await y("Có câu chấm tay")).toBeLessThan(await y(/^Thông tin bán$/));
     expect(await y(/^Thông tin bán$/)).toBeLessThan(await y("Kết quả theo đường lựa chọn"));
 
-    // Cảnh báo không chặn: banner tổng không báo lỗi chặn công bố.
-    await expect(page.getByText(/Chưa công bố được: .* lỗi chặn công bố\./)).toHaveCount(0);
+    // Cảnh báo không chặn: thanh tóm tắt báo công bố được và không có lý do chặn công bố.
+    await expect(summary.getByText("Công bố được. Không có lỗi chặn.")).toBeVisible();
+    await expect(page.getByTestId("publish-blocked-reason")).toHaveCount(0);
   });
 
   test("công bố khi có cảnh báo chấm tay: bản sao FA1- của bài BCA FULL công bố được", async ({ context, page }) => {

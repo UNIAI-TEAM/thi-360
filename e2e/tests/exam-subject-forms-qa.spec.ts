@@ -457,10 +457,12 @@ test("Sau FU #155: GET /exam-templates khớp BCA REFERENCE, REVIEW UUID + Bài 
   }
 
   // AC-55: SPT với mã `ECON_LAW` mở MT (UNI-1760) và lưu qua PUT/GET giữ nguyên `subjectCode: "ECON_LAW"`.
+  // UNI-3246: bài mới SPT (trừ Tiếng Anh/tự chọn nhiều phần) mặc định FREE + SHARED nên cần durationMinutes dương.
   const sptId = await createApiExam(admin, {
     kind: "SPT",
     scope: "SUBJECT",
     subjectCode: "ECON_LAW",
+    durationMinutes: 60,
     code: examCode("CR5-SPT-ECONLAW"),
     name: `CR5 SPT ECON_LAW ${RUN_ID}`,
   });

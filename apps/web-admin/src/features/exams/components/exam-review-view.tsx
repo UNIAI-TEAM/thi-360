@@ -285,10 +285,10 @@ export function ExamReviewView({ examId }: { examId: string }) {
           toolbarRef={toolbarRef}
           testId="review-toolbar"
           step="review"
-          innerClassName="py-2"
+          innerClassName="px-3 py-2 sm:px-5"
           start={
             <TabsList aria-label={t("tabs.label")}>
-              <TabsTrigger value="check" className="gap-1.5">
+              <TabsTrigger value="check" className="gap-1.5 px-2.5 sm:px-4">
                 <span>{t("tabs.check")}</span>
                 {totalBlockingErrors > 0 && (
                   <>
@@ -303,7 +303,9 @@ export function ExamReviewView({ examId }: { examId: string }) {
                   </>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="preview">{t("tabs.preview")}</TabsTrigger>
+              <TabsTrigger value="preview" className="px-2.5 sm:px-4">
+                {t("tabs.preview")}
+              </TabsTrigger>
             </TabsList>
           }
           footer={renderPublishReason()}
