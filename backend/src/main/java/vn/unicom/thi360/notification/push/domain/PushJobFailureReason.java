@@ -1,0 +1,14 @@
+package vn.unicom.thi360.notification.push.domain;
+
+public enum PushJobFailureReason {
+    REGISTRATION_CHANGED,
+    REGISTRATION_INACTIVE,
+    SESSION_ENDED,
+    ACCOUNT_INACTIVE,
+    TOKEN_INVALID,
+    CHANNEL_CONFIG,
+    CHANNEL_DISABLED,
+    PAYLOAD_REJECTED,
+    RETRIES_EXHAUSTED,
+    DEADLINE_EXCEEDED
+}

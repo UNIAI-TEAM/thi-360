@@ -306,6 +306,15 @@ thi360:
       service-account-path: ${THI360_PUSH_FCM_SERVICE_ACCOUNT_PATH:}
       base-url: ${THI360_PUSH_FCM_BASE_URL:https://fcm.googleapis.com}
       token-uri-override: ${THI360_PUSH_FCM_TOKEN_URI:}
+    worker:
+      scheduling-enabled: ${THI360_PUSH_WORKER_SCHEDULING_ENABLED:true}
+      poll-delay: ${THI360_PUSH_WORKER_POLL_DELAY:PT2S}
+      max-in-flight: ${THI360_PUSH_WORKER_MAX_IN_FLIGHT:64}
+      lease-duration: ${THI360_PUSH_WORKER_LEASE_DURATION:PT30S}
+      send-safety-margin: ${THI360_PUSH_WORKER_SEND_SAFETY_MARGIN:PT15S}
+      record-retry-safety-margin: ${THI360_PUSH_WORKER_RECORD_RETRY_SAFETY_MARGIN:PT5S}
+      io-timeout: ${THI360_PUSH_WORKER_IO_TIMEOUT:PT10S}
+      job-ttl: ${THI360_PUSH_WORKER_JOB_TTL:PT1H}
 ---
 spring:
   config:
