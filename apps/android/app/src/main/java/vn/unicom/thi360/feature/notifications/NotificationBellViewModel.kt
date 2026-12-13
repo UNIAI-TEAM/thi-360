@@ -19,14 +19,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ConnectivityMonitor
-import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
 
 @Immutable
 data class NotificationListData(
-    val items: List<StudentNotificationView>,
+    val items: List<NotificationItem>,
     val page: Int,
     val totalPages: Int,
     val totalItems: Long,
@@ -198,7 +197,7 @@ class NotificationBellViewModel(
         }
     }
 
-    fun markRead(notification: StudentNotificationView) {
+    fun markRead(notification: NotificationItem) {
         if (notification.readAt != null) return
         val markedAt = nowProvider()
         unreadMutationVersion.incrementAndGet()
@@ -231,7 +230,7 @@ class NotificationBellViewModel(
                                 is LoadState.Loaded -> LoadState.Loaded(
                                     load.value.copy(
                                         items = load.value.items.map { item ->
-                                            if (item.readAt == null) item.copy(readAt = markedAt) else item
+                                            if (item.readAt == null) item.withReadAt(markedAt) else item
                                         },
                                     ),
                                 )
@@ -298,7 +297,7 @@ class NotificationBellViewModel(
                 is LoadState.Loaded -> LoadState.Loaded(
                     load.value.copy(
                         items = load.value.items.map { item ->
-                            if (item.id == id && item.readAt == null) item.copy(readAt = markedAt) else item
+                            if (item.id == id && item.readAt == null) item.withReadAt(markedAt) else item
                         },
                     ),
                 )

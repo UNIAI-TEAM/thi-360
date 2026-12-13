@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import vn.unicom.thi360.R
-import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
@@ -60,7 +59,7 @@ fun NotificationsScreen(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onMarkAllRead: () -> Unit,
-    onNotificationClick: (StudentNotificationView) -> Unit,
+    onNotificationClick: (NotificationItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Thi360Theme.colors
@@ -279,85 +278,93 @@ fun NotificationsScreen(
 
 @Composable
 private fun NotificationItemCard(
-    notification: StudentNotificationView,
+    notification: NotificationItem,
     onClick: () -> Unit,
 ) {
     val colors = Thi360Theme.colors
     val locale = LocalAppLocale.current
     val isUnread = notification.readAt == null
-    val parsed = NotificationFormat.parsePayload(notification)
-    val examName = parsed.examName ?: stringResource(R.string.notifications_defaultExamName)
-
-    val title = when (notification.kind) {
-        StudentNotificationView.Kind.ESSAY_GRADED ->
-            stringResource(R.string.notifications_essayGraded_title)
-        StudentNotificationView.Kind.ESSAY_REGRADED -> if (parsed.isAppeal) {
-            stringResource(R.string.notifications_essayRegraded_appealTitle)
-        } else {
-            stringResource(R.string.notifications_essayRegraded_title)
+    val title: String
+    val body: String
+    when (notification) {
+        is NotificationItem.Announcement -> {
+            title = notification.title
+            body = notification.body
         }
-        StudentNotificationView.Kind.APPEAL_APPROVED ->
-            stringResource(R.string.notifications_appealApproved_title)
-        StudentNotificationView.Kind.APPEAL_REJECTED ->
-            stringResource(R.string.notifications_appealRejected_title)
-    }
-
-    val body = when (notification.kind) {
-        StudentNotificationView.Kind.ESSAY_GRADED -> {
-            val score = parsed.score
-            val scaleMax = parsed.scaleMax
-            if (score != null && scaleMax != null) {
-                stringResource(
-                    R.string.notifications_essayGraded_body,
-                    examName,
-                    ResultFormat.formatScore(score, locale),
-                    ResultFormat.formatScore(scaleMax, locale),
-                )
-            } else {
-                stringResource(R.string.notifications_essayGraded_bodyNoScore, examName)
+        is NotificationItem.System -> {
+            val parsed = NotificationFormat.parsePayload(notification)
+            val examName = parsed.examName ?: stringResource(R.string.notifications_defaultExamName)
+            title = when (notification.kind) {
+                NotificationItem.SystemKind.ESSAY_GRADED ->
+                    stringResource(R.string.notifications_essayGraded_title)
+                NotificationItem.SystemKind.ESSAY_REGRADED -> if (parsed.isAppeal) {
+                    stringResource(R.string.notifications_essayRegraded_appealTitle)
+                } else {
+                    stringResource(R.string.notifications_essayRegraded_title)
+                }
+                NotificationItem.SystemKind.APPEAL_APPROVED ->
+                    stringResource(R.string.notifications_appealApproved_title)
+                NotificationItem.SystemKind.APPEAL_REJECTED ->
+                    stringResource(R.string.notifications_appealRejected_title)
             }
-        }
-        StudentNotificationView.Kind.ESSAY_REGRADED -> {
-            val before = parsed.before
-            val after = parsed.after
-            val scaleMax = parsed.scaleMax
-            when {
-                before != null && after != null && scaleMax != null -> stringResource(
-                    R.string.notifications_essayRegraded_bodyWithScale,
-                    examName,
-                    ResultFormat.formatScore(before, locale),
-                    ResultFormat.formatScore(after, locale),
-                    ResultFormat.formatScore(scaleMax, locale),
-                )
-                before != null && after != null -> stringResource(
-                    R.string.notifications_essayRegraded_body,
-                    examName,
-                    ResultFormat.formatScore(before, locale),
-                    ResultFormat.formatScore(after, locale),
-                )
-                else -> stringResource(R.string.notifications_essayRegraded_bodyNoScore, examName)
-            }
-        }
-        StudentNotificationView.Kind.APPEAL_APPROVED -> {
-            if (parsed.itemNumbers.isNotEmpty()) {
-                stringResource(
-                    R.string.notifications_appealApproved_body,
-                    examName,
-                    parsed.itemNumbers.joinToString(", "),
-                )
-            } else {
-                stringResource(R.string.notifications_appealApproved_bodyNoItems, examName)
-            }
-        }
-        StudentNotificationView.Kind.APPEAL_REJECTED -> {
-            if (parsed.rejectReason != null) {
-                stringResource(
-                    R.string.notifications_appealRejected_body,
-                    examName,
-                    parsed.rejectReason,
-                )
-            } else {
-                stringResource(R.string.notifications_appealRejected_bodyNoReason, examName)
+            body = when (notification.kind) {
+                NotificationItem.SystemKind.ESSAY_GRADED -> {
+                    val score = parsed.score
+                    val scaleMax = parsed.scaleMax
+                    if (score != null && scaleMax != null) {
+                        stringResource(
+                            R.string.notifications_essayGraded_body,
+                            examName,
+                            ResultFormat.formatScore(score, locale),
+                            ResultFormat.formatScore(scaleMax, locale),
+                        )
+                    } else {
+                        stringResource(R.string.notifications_essayGraded_bodyNoScore, examName)
+                    }
+                }
+                NotificationItem.SystemKind.ESSAY_REGRADED -> {
+                    val before = parsed.before
+                    val after = parsed.after
+                    val scaleMax = parsed.scaleMax
+                    when {
+                        before != null && after != null && scaleMax != null -> stringResource(
+                            R.string.notifications_essayRegraded_bodyWithScale,
+                            examName,
+                            ResultFormat.formatScore(before, locale),
+                            ResultFormat.formatScore(after, locale),
+                            ResultFormat.formatScore(scaleMax, locale),
+                        )
+                        before != null && after != null -> stringResource(
+                            R.string.notifications_essayRegraded_body,
+                            examName,
+                            ResultFormat.formatScore(before, locale),
+                            ResultFormat.formatScore(after, locale),
+                        )
+                        else -> stringResource(R.string.notifications_essayRegraded_bodyNoScore, examName)
+                    }
+                }
+                NotificationItem.SystemKind.APPEAL_APPROVED -> {
+                    if (parsed.itemNumbers.isNotEmpty()) {
+                        stringResource(
+                            R.string.notifications_appealApproved_body,
+                            examName,
+                            parsed.itemNumbers.joinToString(", "),
+                        )
+                    } else {
+                        stringResource(R.string.notifications_appealApproved_bodyNoItems, examName)
+                    }
+                }
+                NotificationItem.SystemKind.APPEAL_REJECTED -> {
+                    if (parsed.rejectReason != null) {
+                        stringResource(
+                            R.string.notifications_appealRejected_body,
+                            examName,
+                            parsed.rejectReason,
+                        )
+                    } else {
+                        stringResource(R.string.notifications_appealRejected_bodyNoReason, examName)
+                    }
+                }
             }
         }
     }

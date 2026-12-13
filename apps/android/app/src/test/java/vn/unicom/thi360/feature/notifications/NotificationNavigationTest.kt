@@ -27,7 +27,6 @@ import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
-import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
@@ -71,10 +70,10 @@ class NotificationNavigationTest {
     @Test
     fun myExamsHeaderBellOpensNotificationsRouteAndTappingItemOpensResultAndDecrementsBadge() {
         val targetAttemptId = ResultTestFixtures.ATTEMPT_UUID_1
-        val n1 = StudentNotificationView(
+        val n1 = NotificationItem.System(
             id = UUID.fromString("00000000-0000-7000-8000-000000000701"),
             attemptId = UUID.fromString(targetAttemptId),
-            kind = StudentNotificationView.Kind.ESSAY_GRADED,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
             payload = mapOf(
                 "examName" to JsonPrimitive("BCA đầy đủ"),
                 "score" to JsonPrimitive(8.5),
@@ -83,18 +82,18 @@ class NotificationNavigationTest {
             createdAt = OffsetDateTime.parse("2026-12-12T08:00:00Z"),
             readAt = null,
         )
-        val n2 = StudentNotificationView(
+        val n2 = NotificationItem.System(
             id = UUID.fromString("00000000-0000-7000-8000-000000000702"),
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_2),
-            kind = StudentNotificationView.Kind.APPEAL_APPROVED,
+            kind = NotificationItem.SystemKind.APPEAL_APPROVED,
             payload = mapOf("examName" to JsonPrimitive("Đề tự luận 2")),
             createdAt = OffsetDateTime.parse("2026-12-12T07:30:00Z"),
             readAt = null,
         )
-        val n3 = StudentNotificationView(
+        val n3 = NotificationItem.System(
             id = UUID.fromString("00000000-0000-7000-8000-000000000703"),
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_3),
-            kind = StudentNotificationView.Kind.APPEAL_REJECTED,
+            kind = NotificationItem.SystemKind.APPEAL_REJECTED,
             payload = mapOf(
                 "examName" to JsonPrimitive("Đề tự luận 3"),
                 "rejectReason" to JsonPrimitive("Đã đúng biểu điểm"),

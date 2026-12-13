@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
-import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
 import vn.unicom.thi360.core.network.generated.model.UnreadNotificationCountResponse
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -66,14 +65,14 @@ class NotificationBellTest {
     private fun sampleNotification(
         id: String,
         attemptId: String,
-        kind: StudentNotificationView.Kind,
+        kind: NotificationItem.SystemKind,
         readAt: OffsetDateTime? = null,
         payload: Map<String, kotlinx.serialization.json.JsonElement> = mapOf(
             "examName" to JsonPrimitive("BCA đầy đủ"),
             "score" to JsonPrimitive(7.5),
             "scaleMax" to JsonPrimitive(10),
         ),
-    ) = StudentNotificationView(
+    ) = NotificationItem.System(
         id = UUID.fromString(id),
         attemptId = UUID.fromString(attemptId),
         kind = kind,
@@ -87,12 +86,12 @@ class NotificationBellTest {
         val n1 = sampleNotification(
             id = "00000000-0000-7000-8000-000000000001",
             attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
-            kind = StudentNotificationView.Kind.ESSAY_GRADED,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
         )
         val n2 = sampleNotification(
             id = "00000000-0000-7000-8000-000000000002",
             attemptId = ResultTestFixtures.ATTEMPT_UUID_2,
-            kind = StudentNotificationView.Kind.ESSAY_REGRADED,
+            kind = NotificationItem.SystemKind.ESSAY_REGRADED,
             payload = mapOf(
                 "examName" to JsonPrimitive("BCA đầy đủ"),
                 "before" to JsonPrimitive(7),
@@ -104,7 +103,7 @@ class NotificationBellTest {
         val n3 = sampleNotification(
             id = "00000000-0000-7000-8000-000000000003",
             attemptId = ResultTestFixtures.ATTEMPT_UUID_3,
-            kind = StudentNotificationView.Kind.APPEAL_APPROVED,
+            kind = NotificationItem.SystemKind.APPEAL_APPROVED,
             payload = mapOf(
                 "examName" to JsonPrimitive("BCA đầy đủ"),
                 "itemNumbers" to JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))),
@@ -155,7 +154,9 @@ class NotificationBellTest {
                         onMarkAllRead = vm::markAllRead,
                         onNotificationClick = { item ->
                             vm.markRead(item)
-                            openedAttemptId = item.attemptId.toString()
+                            if (item is NotificationItem.System) {
+                                openedAttemptId = item.attemptId.toString()
+                            }
                             showList = false
                         },
                     )
@@ -228,7 +229,7 @@ class NotificationBellTest {
         val rejected = sampleNotification(
             id = "00000000-0000-7000-8000-000000000004",
             attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
-            kind = StudentNotificationView.Kind.APPEAL_REJECTED,
+            kind = NotificationItem.SystemKind.APPEAL_REJECTED,
             payload = mapOf(
                 "examName" to JsonPrimitive("BCA đầy đủ"),
                 "rejectReason" to JsonPrimitive("Điểm chấm đã phù hợp với hướng dẫn chấm"),
@@ -343,7 +344,7 @@ class NotificationBellTest {
         val n1 = sampleNotification(
             id = "00000000-0000-7000-8000-000000000011",
             attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
-            kind = StudentNotificationView.Kind.ESSAY_GRADED,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
         )
         val releaseLoadUnreadFetch = CompletableDeferred<Unit>()
         val releaseMarkRead = CompletableDeferred<Unit>()

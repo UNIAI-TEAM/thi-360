@@ -182,6 +182,13 @@ val generateMobileOpenApiClient = tasks.register<GenerateTask>("generateMobileOp
             "JsonElement" to "kotlinx.serialization.json.JsonElement",
         ),
     )
+    schemaMappings.set(
+        mapOf(
+            "StudentNotificationView" to "vn.unicom.thi360.feature.notifications.NotificationItem",
+            "SystemNotificationView" to "vn.unicom.thi360.feature.notifications.NotificationItem.System",
+            "AnnouncementNotificationView" to "vn.unicom.thi360.feature.notifications.NotificationItem.Announcement",
+        ),
+    )
 }
 
 val copyLegalContent = tasks.register<Sync>("copyLegalContent") {

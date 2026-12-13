@@ -579,12 +579,12 @@ class ContractFixturesTest {
         assertEquals(0, emptyNotifPage.items.size)
         assertEquals(
             setOf(
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_GRADED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_REGRADED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_APPROVED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_REJECTED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.ESSAY_GRADED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.ESSAY_REGRADED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.APPEAL_APPROVED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.APPEAL_REJECTED,
             ),
-            notifPage.items.map { it.kind }.toSet(),
+            notifPage.items.map { (it as vn.unicom.thi360.feature.notifications.NotificationItem.System).kind }.toSet(),
         )
 
         val unreadEntry = ContractFixtureIndex.find("getMyUnreadNotificationCount", 200, null)

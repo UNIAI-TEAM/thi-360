@@ -1,6 +1,7 @@
 package vn.unicom.thi360.core.session
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,14 @@ class SessionManager(
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val sessionCleanup: SessionCleanup? = null,
     private val accountIdResolver: (suspend () -> String?)? = null,
+    beforeLogout: (suspend () -> Unit)? = null,
 ) : TokenRefresher {
+
+    private val beforeLogoutHook = AtomicReference<((suspend () -> Unit)?)>(beforeLogout)
+
+    fun setBeforeLogoutHook(hook: (suspend () -> Unit)?) {
+        beforeLogoutHook.set(hook)
+    }
 
     private data class InFlightRefresh(
         val refreshToken: String,

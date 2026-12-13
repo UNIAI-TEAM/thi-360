@@ -43,6 +43,7 @@ import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
 import vn.unicom.thi360.feature.myexams.resolveGreetingName
 import vn.unicom.thi360.feature.notifications.NotificationBellViewModel
+import vn.unicom.thi360.feature.notifications.NotificationItem
 import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.feature.notifications.NotificationsScreen
 import vn.unicom.thi360.shell.Destination
@@ -280,7 +281,9 @@ private fun NotificationsRoute(
         onMarkAllRead = notificationsVm::markAllRead,
         onNotificationClick = { notification ->
             notificationsVm.markRead(notification)
-            navigator.openResult(notification.attemptId.toString())
+            if (notification is NotificationItem.System) {
+                navigator.openResult(notification.attemptId.toString())
+            }
         },
     )
 }
