@@ -3,9 +3,11 @@ package vn.unicom.thi360.shared.security;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -413,6 +415,10 @@ public class SessionStore {
                 .isPresent();
     }
 
+    public Set<SessionRef> liveSessions(Collection<SessionRef> refs) {
+        return Set.of();
+    }
+
     public void deleteSession(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return;
@@ -517,6 +523,17 @@ public class SessionStore {
     }
     private static String userRevocationGenKey(UUID userId) {
         return USER_REVOCATION_GEN_PREFIX + userId;
+    }
+
+    public record SessionRef(
+            String sessionId,
+            UUID userId,
+            Realm realm
+    ) {
+        public SessionRef {
+            Objects.requireNonNull(userId, "userId must not be null");
+            Objects.requireNonNull(realm, "realm must not be null");
+        }
     }
 
     public record SessionCreateResult(

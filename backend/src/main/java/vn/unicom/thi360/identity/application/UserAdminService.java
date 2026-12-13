@@ -83,6 +83,8 @@ import vn.unicom.thi360.identity.infrastructure.RoleRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserIdentityRepository;
 import vn.unicom.thi360.identity.infrastructure.UserRoleRepository;
+import vn.unicom.thi360.identity.push.application.PushDeviceService;
+import vn.unicom.thi360.identity.push.domain.PushDeviceInactiveReason;
 import vn.unicom.thi360.identity.spi.AccountDeletionGuard;
 import vn.unicom.thi360.identity.spi.ActiveAttemptChecker;
 import vn.unicom.thi360.identity.spi.ClassMembershipPort;
@@ -157,6 +159,7 @@ public class UserAdminService {
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
     private final AppMessages messages;
+    private final PushDeviceService pushDeviceService;
 
     public UserAdminService(
             UserAccountRepository userAccountRepository,
@@ -182,7 +185,8 @@ public class UserAdminService {
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            AppMessages messages) {
+            AppMessages messages,
+            PushDeviceService pushDeviceService) {
         this.userAccountRepository = userAccountRepository;
         this.userIdentityRepository = userIdentityRepository;
         this.roleRepository = roleRepository;
@@ -211,6 +215,7 @@ public class UserAdminService {
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
         this.messages = messages;
+        this.pushDeviceService = Objects.requireNonNull(pushDeviceService, "pushDeviceService must not be null");
     }
     @Transactional(readOnly = true)
     public PageResponse<UserSummaryResponse> listUsers(
@@ -865,6 +870,7 @@ public class UserAdminService {
 
                 user.deactivate(trimmedReason, now, actor.id());
                 user = userAccountRepository.saveAndFlush(user);
+                pushDeviceService.invalidateAllForUser(userId, PushDeviceInactiveReason.ACCOUNT_LOCKED);
 
                 Map<String, Object> before = new LinkedHashMap<>();
                 Map<String, Object> after = new LinkedHashMap<>();
@@ -1178,6 +1184,7 @@ public class UserAdminService {
                         restoreKcEnabledOnRollback[0] = oldStatus == UserStatus.ACTIVE;
                         user.deactivate(trimmedReason, now, actor.id());
                         user = userAccountRepository.saveAndFlush(user);
+                        pushDeviceService.invalidateAllForUser(uid, PushDeviceInactiveReason.ACCOUNT_LOCKED);
                         Map<String, Object> before = new LinkedHashMap<>();
                         Map<String, Object> after = new LinkedHashMap<>();
                         if (oldStatus != UserStatus.INACTIVE) {
@@ -1281,6 +1288,7 @@ public class UserAdminService {
         UUID userId = user.getId();
         user.softDelete(reason, now, actorId);
         UserAccount saved = userAccountRepository.saveAndFlush(user);
+        pushDeviceService.invalidateAllForUser(userId, PushDeviceInactiveReason.ACCOUNT_DELETED);
         sessionStore.deleteAllSessions(userId);
         authzSnapshotService.evict(userId);
         outboxPublisher.publish(
