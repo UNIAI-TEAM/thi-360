@@ -1,15 +1,19 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import {
+  loadMyNotifications,
+  loadUnreadNotificationCount,
+  markAllNotificationsRead,
   UNREAD_COUNT_POLL_INTERVAL_MS,
+  type AnnouncementNotificationView,
   type PageResponseStudentNotificationView,
   type StudentNotificationView,
 } from "./api";
-import { formatUnreadBadgeCount } from "./format";
+import { buildAnnouncementLinkHref, formatUnreadBadgeCount } from "./format";
 import { NotificationBell } from "./notification-bell";
 
 const mockLinkNavigate = vi.fn<(href: string) => void>();
@@ -38,6 +42,13 @@ function setVisibility(state: DocumentVisibilityState) {
     value: state,
   });
   document.dispatchEvent(new Event("visibilitychange"));
+}
+
+function getFooterCloseButton(dialog: HTMLElement, label: string): HTMLElement {
+  const buttons = within(dialog).getAllByRole("button", { name: label });
+  const footerButton = buttons.find((button) => button.textContent?.trim() === label);
+  expect(footerButton).toBeDefined();
+  return footerButton!;
 }
 
 const SAMPLE_ITEMS: StudentNotificationView[] = [
@@ -389,5 +400,336 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     await user.click(screen.getByRole("button", { name: "Notifications (1 unread)" }));
     expect(await screen.findByText("Mark all as read")).toBeInTheDocument();
     expect(screen.getByText("Appeal result ready")).toBeInTheDocument();
+  });
+
+  it("AC-1 (ĐT 30, D-13): mọi lời gọi chuông gửi supports=ANNOUNCEMENT; hằng poll 60.000 và hook dùng mặc định", async () => {
+    expect(UNREAD_COUNT_POLL_INTERVAL_MS).toBe(60_000);
+
+    const fixtureListResponse = {
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          kind: "ANNOUNCEMENT",
+          title: "Lịch thi thử đợt mới",
+          body: "Đề thi thử BCA đã mở đăng ký trên hệ thống.",
+          link: { type: "EXAM", code: "BCA-MINI-01" },
+          createdAt: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000005",
+          kind: "ESSAY_GRADED",
+          attemptId: "00000000-0000-4000-8000-000000000015",
+          payload: { examName: "BCA đầy đủ (thu nhỏ)", score: 7, scaleMax: 47.75 },
+          createdAt: "2026-01-01T00:00:00Z",
+          readAt: null,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalItems: 2,
+      totalPages: 1,
+    };
+
+    const requests: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      requests.push({ url, method });
+
+      if (url.includes("/api/v1/me/notifications/unread-count")) {
+        return new Response(JSON.stringify({ count: 5 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/api/v1/me/notifications/read-all")) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/api/v1/me/notifications")) {
+        return new Response(JSON.stringify(fixtureListResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const unread = await loadUnreadNotificationCount();
+    expect(unread).toEqual({ count: 5 });
+
+    const page = await loadMyNotifications(0, 20);
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0]?.kind).toBe("ANNOUNCEMENT");
+    expect(page.items[1]?.kind).toBe("ESSAY_GRADED");
+
+    await markAllNotificationsRead();
+
+    expect(requests).toHaveLength(3);
+    const unreadUrl = new URL(requests[0]!.url, "http://localhost");
+    expect(unreadUrl.pathname).toBe("/api/v1/me/notifications/unread-count");
+    expect(unreadUrl.searchParams.getAll("supports")).toEqual(["ANNOUNCEMENT"]);
+
+    const listUrl = new URL(requests[1]!.url, "http://localhost");
+    expect(listUrl.pathname).toBe("/api/v1/me/notifications");
+    expect(listUrl.searchParams.get("page")).toBe("0");
+    expect(listUrl.searchParams.get("size")).toBe("20");
+    expect(listUrl.searchParams.getAll("supports")).toEqual(["ANNOUNCEMENT"]);
+
+    const readAllUrl = new URL(requests[2]!.url, "http://localhost");
+    expect(requests[2]!.method).toBe("POST");
+    expect(readAllUrl.pathname).toBe("/api/v1/me/notifications/read-all");
+    expect(readAllUrl.searchParams.getAll("supports")).toEqual(["ANNOUNCEMENT"]);
+
+    requests.length = 0;
+    fetchMock.mockClear();
+
+    vi.useFakeTimers();
+    const view = renderWithProviders(<NotificationBell userId="u-default-poll" />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(requests).toHaveLength(1);
+    expect(new URL(requests[0]!.url, "http://localhost").searchParams.getAll("supports")).toEqual([
+      "ANNOUNCEMENT",
+    ]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(59_970);
+    });
+    expect(requests).toHaveLength(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(requests).toHaveLength(2);
+    view.unmount();
+  });
+
+  it("AC-2 (ĐT 31, chèn markup): dòng ANNOUNCEMENT có nhãn, tiêu đề, đoạn đầu 2 dòng, thời gian; hộp giữ xuống dòng và hiển thị <b>x</b> nguyên văn", async () => {
+    const user = userEvent.setup();
+    const announcement: AnnouncementNotificationView = {
+      id: "ann-xss",
+      kind: "ANNOUNCEMENT",
+      title: "<b>Thông báo</b> lịch thi mới",
+      body: "Dòng một mở thi lúc 08:00.\nDòng hai chứa <b>x</b> và <script>alert(1)</script> nguyên văn.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-ac2"
+        loadUnreadCount={async () => ({ count: 1 })}
+        loadNotifications={async () => makePage([announcement])}
+        markRead={async () => undefined}
+      />,
+    );
+
+    await screen.findByTestId("notification-unread-badge");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+
+    const row = await screen.findByRole("menuitem", { name: /<b>Thông báo<\/b> lịch thi mới/ });
+    expect(within(row).getByText("Thông báo")).toBeInTheDocument();
+    expect(within(row).getByText("<b>Thông báo</b> lịch thi mới")).toBeInTheDocument();
+    const excerpt = within(row).getByText(/Dòng một mở thi lúc 08:00\./);
+    expect(excerpt).toHaveClass("line-clamp-2");
+    expect(within(row).getByText("13/12/2026 09:05")).toBeInTheDocument();
+    expect(row.querySelector("b")).toBeNull();
+    expect(row.querySelector("script")).toBeNull();
+
+    await user.click(row);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Thông báo")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "<b>Thông báo</b> lịch thi mới" })).toBeInTheDocument();
+    expect(within(dialog).getByText("13/12/2026 09:05")).toBeInTheDocument();
+
+    const bodyParagraph = within(dialog).getByText(/Dòng hai chứa <b>x<\/b>/);
+    expect(bodyParagraph).toHaveClass("whitespace-pre-line");
+    expect(bodyParagraph.textContent).toBe(announcement.body);
+    expect(dialog.querySelector("b")).toBeNull();
+    expect(dialog.querySelector("script")).toBeNull();
+
+    await user.click(getFooterCloseButton(dialog, "Đóng"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("AC-3 (ĐT 32, mã hoá): có link EXAM hoặc BUNDLE (chứa /, khoảng trắng, #) trỏ URL mã hoá; không link thì ẩn nút", async () => {
+    expect(buildAnnouncementLinkHref({ type: "EXAM", code: "DE 01/A#1" })).toBe("/exams/DE%2001%2FA%231");
+    expect(buildAnnouncementLinkHref({ type: "BUNDLE", code: "BD 02/B#2" })).toBe("/exams/BD%2002%2FB%232");
+    expect(buildAnnouncementLinkHref(null)).toBeNull();
+
+    const user = userEvent.setup();
+    const items: StudentNotificationView[] = [
+      {
+        id: "ann-exam",
+        kind: "ANNOUNCEMENT",
+        title: "Đề có ký tự đặc biệt",
+        body: "Chi tiết đề thi",
+        link: { type: "EXAM", code: "DE 01/A#1" },
+        createdAt: "2026-12-13T02:05:00Z",
+        readAt: "2026-12-13T03:00:00Z",
+      },
+      {
+        id: "ann-bundle",
+        kind: "ANNOUNCEMENT",
+        title: "Bộ đề có ký tự đặc biệt",
+        body: "Chi tiết bộ đề",
+        link: { type: "BUNDLE", code: "BD 02/B#2" },
+        createdAt: "2026-12-12T09:40:00Z",
+        readAt: "2026-12-12T10:00:00Z",
+      },
+      {
+        id: "ann-nolink",
+        kind: "ANNOUNCEMENT",
+        title: "Thông báo bảo trì",
+        body: "Hệ thống bảo trì 15 phút.",
+        link: null,
+        createdAt: "2026-12-11T09:00:00Z",
+        readAt: "2026-12-11T10:00:00Z",
+      },
+    ];
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-ac3"
+        loadUnreadCount={async () => ({ count: 0 })}
+        loadNotifications={async () => makePage(items)}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Thông báo" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Đề có ký tự đặc biệt/ }));
+    const examDialog = await screen.findByRole("dialog");
+    const examLink = within(examDialog).getByRole("link", { name: "Xem bài thi" });
+    expect(examLink).toHaveAttribute("href", "/exams/DE%2001%2FA%231");
+    await user.click(examLink);
+    expect(mockLinkNavigate).toHaveBeenCalledWith("/exams/DE%2001%2FA%231");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Thông báo" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Bộ đề có ký tự đặc biệt/ }));
+    const bundleDialog = await screen.findByRole("dialog");
+    const bundleLink = within(bundleDialog).getByRole("link", { name: "Xem bài thi" });
+    expect(bundleLink).toHaveAttribute("href", "/exams/BD%2002%2FB%232");
+    await user.click(getFooterCloseButton(bundleDialog, "Đóng"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Thông báo" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Thông báo bảo trì/ }));
+    const noLinkDialog = await screen.findByRole("dialog");
+    expect(within(noLinkDialog).queryByRole("link", { name: "Xem bài thi" })).not.toBeInTheDocument();
+    expect(getFooterCloseButton(noLinkDialog, "Đóng")).toBeInTheDocument();
+  });
+
+  it("AC-4 (ĐT 26, đọc không lặp): mở tin chưa đọc gọi read một lần, số chưa đọc giảm một; mở lại không gọi lại", async () => {
+    const user = userEvent.setup();
+    const markRead = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
+    const unreadAnnouncement: AnnouncementNotificationView = {
+      id: "ann-unread-1",
+      kind: "ANNOUNCEMENT",
+      title: "Lịch mở đề đợt 2",
+      body: "Nội dung chi tiết thông báo.",
+      link: { type: "EXAM", code: "DS-HSA-FULL" },
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+    const alreadyReadAnnouncement: AnnouncementNotificationView = {
+      id: "ann-read-2",
+      kind: "ANNOUNCEMENT",
+      title: "Tin đã đọc trước đó",
+      body: "Nội dung đã đọc.",
+      link: null,
+      createdAt: "2026-12-12T09:40:00Z",
+      readAt: "2026-12-12T10:00:00Z",
+    };
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-ac4"
+        loadUnreadCount={async () => ({ count: 2 })}
+        loadNotifications={async () => makePage([unreadAnnouncement, alreadyReadAnnouncement, SAMPLE_ITEMS[2]!])}
+        markRead={markRead}
+      />,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Lịch mở đề đợt 2/ }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(markRead).toHaveBeenCalledTimes(1);
+    expect(markRead).toHaveBeenCalledWith("ann-unread-1");
+    await waitFor(() => {
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    });
+
+    await user.click(getFooterCloseButton(screen.getByRole("dialog"), "Đóng"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Lịch mở đề đợt 2/ }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(markRead).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+
+    await user.click(getFooterCloseButton(screen.getByRole("dialog"), "Đóng"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Tin đã đọc trước đó/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(markRead).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+  });
+
+  it("tiếng Anh cho thông báo admin: nhãn, hộp chi tiết và nút Xem bài thi không trộn tiếng Việt", async () => {
+    const user = userEvent.setup();
+    const announcement: AnnouncementNotificationView = {
+      id: "ann-en",
+      kind: "ANNOUNCEMENT",
+      title: "HSA Round 2 schedule",
+      body: "Round 2 opens at 08:00.",
+      link: { type: "EXAM", code: "DE-0001" },
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: "2026-12-13T03:00:00Z",
+    };
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-en-ann"
+        loadUnreadCount={async () => ({ count: 0 })}
+        loadNotifications={async () => makePage([announcement])}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Notifications" }));
+    const row = await screen.findByRole("menuitem", { name: /HSA Round 2 schedule/ });
+    expect(within(row).getByText("Announcement")).toBeInTheDocument();
+    expect(within(row).queryByText("Thông báo")).not.toBeInTheDocument();
+
+    await user.click(row);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Announcement")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "View exam" })).toHaveAttribute(
+      "href",
+      "/exams/DE-0001",
+    );
+    expect(getFooterCloseButton(dialog, "Close")).toBeInTheDocument();
   });
 });

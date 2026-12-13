@@ -1339,9 +1339,14 @@
     "title": "Không tìm thấy trang"
   },
   "notifications": {
+    "announcementBadge": "Thông báo",
     "bellAria": "Thông báo",
     "bellAriaUnread": "Thông báo ({count} chưa đọc)",
-    "emptyDescription": "Khi có điểm tự luận hoặc kết quả phúc khảo, thông báo sẽ hiện tại đây.",
+    "detail": {
+      "close": "Đóng",
+      "viewExam": "Xem bài thi"
+    },
+    "emptyDescription": "Điểm, kết quả phúc khảo và tin mới sẽ hiện ở đây.",
     "emptyTitle": "Chưa có thông báo nào",
     "errorTitle": "Không tải được thông báo",
     "fallbackExamName": "Bài thi",

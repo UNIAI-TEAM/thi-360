@@ -2,6 +2,13 @@
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,10 +18,10 @@ import {
   cn,
   formatDateTime,
 } from "@thi360/ui";
-import { Bell, CheckCheck, LoaderCircle, TriangleAlert } from "lucide-react";
+import { ArrowRight, Bell, CheckCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   loadMyNotifications,
   loadUnreadNotificationCount,
@@ -23,6 +30,7 @@ import {
   NOTIFICATIONS_LIST_QUERY_KEY,
   NOTIFICATIONS_PAGE_SIZE,
   NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY,
+  type AnnouncementNotificationView,
   type MarkAllNotificationsReadFn,
   type MarkNotificationReadFn,
   type NotificationsListLoader,
@@ -31,7 +39,11 @@ import {
   type UnreadCountLoader,
   type UnreadNotificationCountResponse,
 } from "./api";
-import { formatNotificationCopy, formatUnreadBadgeCount } from "./format";
+import {
+  buildAnnouncementLinkHref,
+  formatNotificationCopy,
+  formatUnreadBadgeCount,
+} from "./format";
 import { useUnreadCount } from "./use-unread-count";
 
 export interface NotificationBellProps {
@@ -55,6 +67,12 @@ export function NotificationBell({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [selectedState, setSelectedState] = useState<{
+    userId: string;
+    item: AnnouncementNotificationView;
+  } | null>(null);
+  const markedReadKeysRef = useRef<Set<string>>(new Set());
+  const selectedAnnouncement = selectedState?.userId === userId ? selectedState.item : null;
 
   const { count } = useUnreadCount({
     userId,
@@ -82,7 +100,10 @@ export function NotificationBell({
     count > 0 ? t("bellAriaUnread", { count: badgeText ?? String(count) }) : t("bellAria");
 
   function handleSelectNotification(item: StudentNotificationView) {
-    if (item.readAt == null) {
+    const readKey = `${userId}:${item.id}`;
+    const alreadyRead = item.readAt != null || markedReadKeysRef.current.has(readKey);
+    if (!alreadyRead) {
+      markedReadKeysRef.current.add(readKey);
       const readTimestamp = new Date().toISOString();
       queryClient.setQueryData<UnreadNotificationCountResponse>(
         NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
@@ -104,10 +125,17 @@ export function NotificationBell({
         },
       );
       void markRead(item.id).catch(() => {
+        markedReadKeysRef.current.delete(readKey);
         void queryClient.invalidateQueries({
           queryKey: NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
         });
+        void queryClient.invalidateQueries({
+          queryKey: NOTIFICATIONS_LIST_QUERY_KEY(userId),
+        });
       });
+    }
+    if (item.kind === "ANNOUNCEMENT") {
+      setSelectedState({ userId, item });
     }
     setOpen(false);
   }
@@ -149,9 +177,16 @@ export function NotificationBell({
   const isLoading = listQuery.isLoading && !listQuery.data;
   const isError = listQuery.isError && !listQuery.data;
   const isEmpty = !isLoading && !isError && items.length === 0;
+  const announcementCreatedText = selectedAnnouncement
+    ? formatDateTime(selectedAnnouncement.createdAt)
+    : null;
+  const announcementLinkHref = selectedAnnouncement
+    ? buildAnnouncementLinkHref(selectedAnnouncement.link)
+    : null;
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
       <div className="relative inline-flex shrink-0">
         <DropdownMenuTrigger asChild>
           <IconButton
@@ -245,6 +280,47 @@ export function NotificationBell({
                   t(key as never, values as never),
                 );
                 const createdText = formatDateTime(item.createdAt);
+                if (item.kind === "ANNOUNCEMENT") {
+                  return (
+                    <DropdownMenuItem
+                      key={item.id}
+                      onSelect={() => handleSelectNotification(item)}
+                      className={cn(
+                        "h-auto min-h-14 cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 whitespace-normal",
+                        unread && "bg-primary-50/70",
+                      )}
+                    >
+                      <span className="inline-flex h-5 w-fit items-center rounded-full bg-primary-100 px-2 text-caption leading-none font-semibold text-primary-text">
+                        {t("announcementBadge")}
+                      </span>
+                      <div className="flex w-full items-start justify-between gap-2">
+                        <span
+                          className={cn(
+                            "text-label wrap-break-word text-text",
+                            unread ? "font-semibold" : "font-medium",
+                          )}
+                        >
+                          {copy.title}
+                        </span>
+                        {unread && (
+                          <span
+                            aria-hidden
+                            className="mt-1.5 size-2 shrink-0 rounded-full bg-primary-fill"
+                          />
+                        )}
+                      </div>
+                      <p className="line-clamp-2 w-full text-caption wrap-break-word text-text-secondary">
+                        {copy.body}
+                      </p>
+                      {createdText && (
+                        <span className="text-caption text-text-muted tabular-nums">
+                          {createdText}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  );
+                }
+
                 const href = `/attempts/${encodeURIComponent(item.attemptId)}/result`;
                 return (
                   <DropdownMenuItem
@@ -307,6 +383,59 @@ export function NotificationBell({
           )}
         </div>
       </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenu>
+
+      <Dialog
+        open={selectedAnnouncement != null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setSelectedState(null);
+          }
+        }}
+      >
+        {selectedAnnouncement && (
+          <DialogContent closeLabel={t("detail.close")}>
+            <DialogHeader>
+              <span className="inline-flex h-5 w-fit items-center rounded-full bg-primary-100 px-2 text-caption leading-none font-semibold text-primary-text">
+                {t("announcementBadge")}
+              </span>
+              <DialogTitle className="wrap-break-word">
+                {selectedAnnouncement.title}
+              </DialogTitle>
+              {announcementCreatedText ? (
+                <DialogDescription className="text-caption text-text-muted tabular-nums">
+                  {announcementCreatedText}
+                </DialogDescription>
+              ) : (
+                <DialogDescription className="sr-only">
+                  {t("announcementBadge")}
+                </DialogDescription>
+              )}
+            </DialogHeader>
+            <div className="border-t border-border pt-3">
+              <p className="text-body wrap-break-word whitespace-pre-line text-text">
+                {selectedAnnouncement.body}
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setSelectedState(null)}>
+                {t("detail.close")}
+              </Button>
+              {announcementLinkHref && (
+                <Button asChild variant="primary">
+                  <Link
+                    href={announcementLinkHref}
+                    onClick={() => setSelectedState(null)}
+                  >
+                    <span>{t("detail.viewExam")}</span>
+                    <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
   );
 }

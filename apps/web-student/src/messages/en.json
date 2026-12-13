@@ -1339,9 +1339,14 @@
     "title": "Page not found"
   },
   "notifications": {
+    "announcementBadge": "Announcement",
     "bellAria": "Notifications",
     "bellAriaUnread": "Notifications ({count} unread)",
-    "emptyDescription": "Notifications for essay scores and appeal updates will appear here.",
+    "detail": {
+      "close": "Close",
+      "viewExam": "View exam"
+    },
+    "emptyDescription": "Scores, appeal results and updates will appear here.",
     "emptyTitle": "No notifications yet",
     "errorTitle": "Unable to load notifications",
     "fallbackExamName": "Exam",
