@@ -31,6 +31,9 @@ enum Motion {
     /// One-shot score count-up on ResultView open (≤ 600 ms, ease-out).
     static let scoreCountUpDuration: Double = 0.55
 
+    /// Lock screen error shake: one 400 ms linear pass (skipped under Reduce Motion by the caller).
+    static let errorShakeDuration: Double = 0.40
+
     // MARK: - Scale & visual feedback constants (spec §3)
 
     static let buttonPressScale: CGFloat = 0.97
@@ -82,6 +85,10 @@ enum Motion {
 
     static var scoreCountUp: Animation {
         easeOut(duration: scoreCountUpDuration)
+    }
+
+    static var errorShake: Animation {
+        .linear(duration: errorShakeDuration)
     }
 
     // MARK: - Reduce Motion helpers (spec §5)

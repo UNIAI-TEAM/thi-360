@@ -113,7 +113,7 @@ final class PrivacyShieldPortalRoutesUITests: XCTestCase {
         XCTAssertTrue(unlockButton.waitForExistence(timeout: 8))
         XCTAssertFalse(examTitle.exists, "Attempt content must never be visible behind lock screen")
 
-        unlockButton.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         PortalBiometricUITestHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         PortalBiometricUITestHelper.waitForBiometricMatch(until: examTitle, timeout: 10)
         XCTAssertTrue(examTitle.exists)

@@ -120,7 +120,7 @@ final class AudioLifecycleUITests: XCTestCase {
 
         let unlockButton = app.buttons["lock.unlockBiometricButton"].firstMatch
         XCTAssertTrue(unlockButton.waitForExistence(timeout: 12), "Returning past lock timeout must present Lock screen")
-        unlockButton.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         SimulatorBiometricHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         waitForBiometricMatch(until: playButton, timeout: 12)
 

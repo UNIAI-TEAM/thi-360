@@ -74,7 +74,7 @@ struct LockView: View {
         }
         .onChange(of: viewModel.errorMessageKey) { _, _ in
             guard viewModel.isErrorEmphasized, !reduceMotion else { return }
-            withAnimation(.linear(duration: 0.4)) { shakeCount += 1 }
+            withAnimation(Motion.errorShake) { shakeCount += 1 }
         }
     }
 

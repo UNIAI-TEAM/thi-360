@@ -75,7 +75,7 @@ final class LockOnPortalRoutesUITests: XCTestCase {
         XCTAssertFalse(usernameValue.exists, "Portal route content must be hidden while locked")
         XCTAssertFalse(phoneField.exists, "Portal draft field must be hidden while locked")
 
-        unlockButton.tap()
+        // Màn khóa tự hỏi Face ID / Touch ID (UNI-3288); bấm thêm sẽ chạm vào hộp sinh trắc đang mở.
         PortalBiometricUITestHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         PortalBiometricUITestHelper.waitForBiometricMatch(until: usernameValue, timeout: 10)
 

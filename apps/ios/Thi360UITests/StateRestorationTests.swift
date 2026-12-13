@@ -26,6 +26,8 @@ final class StateRestorationTests: XCTestCase {
         XCTAssertTrue(textField.waitForExistence(timeout: 5), "Probe text field should exist on Account screen")
 
         textField.tap()
+        // Gõ trước khi bàn phím hiện xong làm rơi ký tự trên máy CI (chỉ còn "Th").
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3.0)
         let sampleText = "Thi360 state check"
         textField.typeText(sampleText)
         XCTAssertEqual(textField.value as? String, sampleText)
