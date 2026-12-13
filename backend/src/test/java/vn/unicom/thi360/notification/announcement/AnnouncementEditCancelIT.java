@@ -117,7 +117,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.selectedUsers[0].userId").value(student.toString()))
                 .andExpect(jsonPath("$.timing.mode").value("NOW"));
 
-        // Stale version even with invalid past scheduledAt -> 409 ANNOUNCEMENT_STALE (checked BEFORE dynamic 400)
         UpdateAnnouncementRequest staleWithBadTime = new UpdateAnnouncementRequest(
                 "Stale",
                 "Body",
@@ -144,7 +143,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_STALE"))
                 .andExpect(jsonPath("$.message").value("This announcement has changed, reload it"));
 
-        // Discontinued product on edit -> 400
         fixtures.updateStorefrontPriceAndVersion(exam2.examId(), 150_000L, 1, "DISCONTINUED");
         UpdateAnnouncementRequest discontinuedLinkEdit = new UpdateAnnouncementRequest(
                 "Tieu de 3",
@@ -160,7 +158,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'link')]").isNotEmpty());
 
-        // Cancel with stale version -> 409 ANNOUNCEMENT_STALE
         mockMvc.perform(post("/api/v1/admin/announcements/" + id + "/cancel")
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -168,7 +165,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_STALE"));
 
-        // Cancel with current version -> 200 CANCELLED, v2
         mockMvc.perform(post("/api/v1/admin/announcements/" + id + "/cancel")
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -208,7 +204,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 new AnnouncementTimingRequest(TimingMode.SCHEDULED, AnnouncementTestSupport.DEFAULT_NOW.minusSeconds(10)),
                 0);
 
-        // SENDING -> 409 ANNOUNCEMENT_ALREADY_STARTED (vi & en)
         mockMvc.perform(put("/api/v1/admin/announcements/" + sendingId)
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
                         .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
@@ -227,7 +222,6 @@ class AnnouncementEditCancelIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_ALREADY_STARTED"))
                 .andExpect(jsonPath("$.message").value("This announcement has already started sending"));
 
-        // SENT -> 409 ANNOUNCEMENT_ALREADY_STARTED
         mockMvc.perform(put("/api/v1/admin/announcements/" + sentId)
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)

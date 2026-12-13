@@ -128,10 +128,8 @@ class AudienceResolverIT extends AbstractIntegrationTest {
 
         Instant paidAt = AnnouncementTestSupport.DEFAULT_NOW.minusSeconds(3600);
 
-        // A: mua X lẻ
         fixtures.insertStubOrder(userA, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
 
-        // B: mua bộ Y chứa X
         var bundleLine = OrderLineSnapshot.bundle(
                 bundleY, 1, bundleCode, "Bundle Y " + bundleCode, 1, 1,
                 List.of(new OrderUnitSnapshot(180_000L, null, 0L, 0L)),
@@ -139,15 +137,12 @@ class AudienceResolverIT extends AbstractIntegrationTest {
                 Map.of());
         fixtures.insertCartOrder(userB, OrderState.FULFILLED, PaymentMethod.VNPAY, paidAt, List.of(bundleLine), null);
 
-        // C: mua X, hoàn toàn bộ (COMPLETED)
         var orderC = fixtures.insertStubOrder(userC, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderC.id(), fixtures.lineIdsOf(orderC.id()).getFirst(), "COMPLETED", 1);
 
-        // D: đơn chưa trả
         fixtures.insertStubOrder(userD, examX, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, 100_000L, paidAt.plusSeconds(900), null);
 
-        // E: có X qua lớp học (không mua)
         UUID classId = fixtures.createClassRoom();
         fixtures.addClassMember(classId, userE.id());
         jdbc.update("""
@@ -157,10 +152,8 @@ class AudienceResolverIT extends AbstractIntegrationTest {
                 VALUES (?, ?, ?, 'CLASS', ?, 2, 0, 0, 0, now(), now(), 0)
                 """, UUID.randomUUID(), userE.id(), examX.examId(), classId);
 
-        // F: mua X bị khoá
         fixtures.insertStubOrder(userF, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
 
-        // G: mua X và dùng hết lượt
         var orderG = fixtures.insertStubOrder(userG, examX, OrderState.PAID, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         fixtures.insertStubPayment(orderG, 1, 100_000L, PaymentState.SUCCEEDED);
         assertThat(fulfillmentService.fulfill(orderG.id())).isTrue();
@@ -171,17 +164,14 @@ class AudienceResolverIT extends AbstractIntegrationTest {
         entitlementPort.reserve(userG.id(), entG, attemptG);
         entitlementPort.confirmUse(attemptG);
 
-        // H: admin có đơn mua X
         fixtures.insertStubOrder(userH, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
 
-        // I: voucher 100%
         var voucher100 = fixtures.createVoucher(
                 "V100", DiscountType.PERCENT, 100L, null, 10, 2, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL);
         var orderI = fixtures.insertOrder(userI, OrderSnapshot.freeByVoucher(examX, voucher100, OrderState.PAID, paidAt));
         assertThat(fulfillmentService.fulfill(orderI.id())).isTrue();
 
-        // J: mua 2 hoàn 1 COMPLETED
         var qty2Line = new OrderLineSnapshot(
                 ProductType.EXAM, examX.examId(), examX.versionNo(), null, null,
                 examX.code(), examX.name(), List.of(), Map.of(), 2, 1,
@@ -193,17 +183,14 @@ class AudienceResolverIT extends AbstractIntegrationTest {
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderJ.id(), fixtures.lineIdsOf(orderJ.id()).getFirst(), "COMPLETED", 1);
 
-        // K: trả lại PROCESSING
         var orderK = fixtures.insertStubOrder(userK, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderK.id(), fixtures.lineIdsOf(orderK.id()).getFirst(), "PROCESSING", 1);
 
-        // L: trả lại WAITING_MANUAL
         var orderL = fixtures.insertStubOrder(userL, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderL.id(), fixtures.lineIdsOf(orderL.id()).getFirst(), "WAITING_MANUAL", 1);
 
-        // M: trả lại CANCELLED và REVERSED (hai đơn khác nhau)
         var orderM1 = fixtures.insertStubOrder(userM, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderM1.id(), fixtures.lineIdsOf(orderM1.id()).getFirst(), "CANCELLED", 1);
@@ -211,13 +198,11 @@ class AudienceResolverIT extends AbstractIntegrationTest {
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderM2.id(), fixtures.lineIdsOf(orderM2.id()).getFirst(), "REVERSED", 1);
 
-        // N: hai đơn (một hoàn hết, một chưa hoàn)
         var orderN1 = fixtures.insertStubOrder(userN, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt);
         AnnouncementTestSupport.insertLineReturn(
                 jdbc, transactionManager, orderN1.id(), fixtures.lineIdsOf(orderN1.id()).getFirst(), "COMPLETED", 1);
         fixtures.insertStubOrder(userN, examX, OrderState.FULFILLED, PaymentMethod.VNPAY, 100_000L, null, paidAt.plusSeconds(120));
 
-        // O: mua 2 hoàn 1 + 1 ở hai yêu cầu COMPLETED
         var orderO = fixtures.insertCartOrder(userO, OrderState.FULFILLED, PaymentMethod.VNPAY, paidAt, List.of(qty2Line), null);
         UUID lineO = fixtures.lineIdsOf(orderO.id()).getFirst();
         AnnouncementTestSupport.insertLineReturn(jdbc, transactionManager, orderO.id(), lineO, "COMPLETED", 1);

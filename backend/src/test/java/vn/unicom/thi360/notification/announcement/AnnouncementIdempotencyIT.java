@@ -114,7 +114,6 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
         UUID id = UUID.fromString(objectMapper.readTree(createdRes.getResponse().getContentAsString()).path("id").asText());
         createdAnnouncements.add(id);
 
-        // Edit announcement -> version 1
         UpdateAnnouncementRequest editRequest = new UpdateAnnouncementRequest(
                 "Tieu de da sua",
                 "Noi dung da sua",
@@ -129,7 +128,6 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
 
-        // Cancel announcement -> version 2, status CANCELLED
         mockMvc.perform(post("/api/v1/admin/announcements/" + id + "/cancel")
                         .with(asUser(actorId, "creator1", Permissions.ANNOUNCEMENT_MODIFY, Permissions.ANNOUNCEMENT_VIEW))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -138,12 +136,10 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
-        // Advance time past original scheduledAt, lock student1, discontinue linked exam
         mutableClock.advance(Duration.ofHours(5));
         jdbc.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", student1);
         fixtures.updateStorefrontPriceAndVersion(exam.examId(), 100_000L, 1, "DISCONTINUED");
 
-        // Replay with reversed userIds + surrounding Unicode spaces -> same canonical digest
         AnnouncementRequest replayRequest = new AnnouncementRequest(
                 "\u00A0Tieu de goc\u3000",
                 "\u3000Noi dung goc\u00A0",
@@ -168,7 +164,6 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                 "%" + id + "%");
         assertThat(createAuditCount).isEqualTo(1);
 
-        // Same key with different body -> 409 IDEMPOTENCY_KEY_REUSED
         AnnouncementRequest differentBody = new AnnouncementRequest(
                 "Tieu de khac",
                 "Noi dung goc",
@@ -183,7 +178,6 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
 
-        // Different creator with same key -> succeeds with new announcement
         UUID otherActorId = UUID.randomUUID();
         MvcResult otherCreatorRes = mockMvc.perform(post("/api/v1/admin/announcements")
                         .with(asUser(otherActorId, "creator2", Permissions.ANNOUNCEMENT_MODIFY))
@@ -256,7 +250,6 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                     Integer.class, actorId, sameKey);
             assertThat(rowCount).isEqualTo(1);
 
-            // Different body concurrently on same key
             String diffKey = "idem-conc-diff-" + UUID.randomUUID();
             CountDownLatch readyDiff = new CountDownLatch(2);
             CountDownLatch goDiff = new CountDownLatch(1);

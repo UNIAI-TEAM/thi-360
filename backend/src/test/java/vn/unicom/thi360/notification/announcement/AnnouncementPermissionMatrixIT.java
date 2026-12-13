@@ -92,10 +92,8 @@ class AnnouncementPermissionMatrixIT extends AbstractIntegrationTest {
         EstimateAudienceRequest estimateReq = new EstimateAudienceRequest(
                 new AnnouncementAudienceRequest(AudienceType.ALL_STUDENTS, null, null));
 
-        // Seed one announcement as platform admin so VIEW / edit / cancel have a target
         UUID seedId = createAs(asPlatformAdmin(), validCreate);
 
-        // 1. No permission (and student): all 8 endpoints -> 403
         for (RequestPostProcessor unauthorized : List.of(asUser(Permissions.USER_VIEW), asStudent())) {
             mockMvc.perform(get("/api/v1/admin/announcements").with(unauthorized))
                     .andExpect(status().isForbidden());
@@ -128,7 +126,6 @@ class AnnouncementPermissionMatrixIT extends AbstractIntegrationTest {
                     .andExpect(status().isForbidden());
         }
 
-        // 2. VIEW only: list/detail -> 200; other 6 -> 403
         RequestPostProcessor viewOnly = asUser(Permissions.ANNOUNCEMENT_VIEW);
         mockMvc.perform(get("/api/v1/admin/announcements").with(viewOnly))
                 .andExpect(status().isOk());
@@ -160,7 +157,6 @@ class AnnouncementPermissionMatrixIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/announcements/product-options").with(viewOnly))
                 .andExpect(status().isForbidden());
 
-        // 3. MODIFY (without USER.VIEW or EXAM.VIEW): all 6 MODIFY endpoints -> 2xx; with VIEW also list/detail -> 200
         RequestPostProcessor modifyOnly = asUser(Permissions.ANNOUNCEMENT_MODIFY);
         UUID modId = createAs(modifyOnly, validCreate);
         mockMvc.perform(put("/api/v1/admin/announcements/" + modId)
@@ -179,7 +175,6 @@ class AnnouncementPermissionMatrixIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(estimateReq)))
                 .andExpect(status().isOk());
 
-        // Options endpoints filter strictly active students & on-sale products without USER.VIEW / EXAM.VIEW
         String tag = "Opt" + UUID.randomUUID().toString().substring(0, 6);
         UUID activeStu = trackUser(AnnouncementTestSupport.insertUser(jdbc, tag + " Active", tag + ".a@opt.test", 2, false));
         UUID lockedStu = trackUser(AnnouncementTestSupport.insertUser(jdbc, tag + " Locked", tag + ".l@opt.test", 3, false));
@@ -213,7 +208,6 @@ class AnnouncementPermissionMatrixIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/announcements/" + modId).with(modifyAndView))
                 .andExpect(status().isOk());
 
-        // 4. Platform admin bypasses all gates across all 8 endpoints -> 2xx
         RequestPostProcessor platformAdmin = asPlatformAdmin();
         mockMvc.perform(get("/api/v1/admin/announcements").with(platformAdmin))
                 .andExpect(status().isOk());

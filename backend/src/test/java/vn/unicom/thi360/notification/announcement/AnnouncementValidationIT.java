@@ -90,29 +90,24 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
         int initialAnnouncements = countAnnouncements();
         int initialAudits = countAnnouncementAudits();
 
-        // Title: null, empty, Unicode spaces (U+00A0, U+3000), 81 code points
         assertBadField(req(null, "Body", null, allStudents(), nowTiming()), "title");
         assertBadField(req("\u00A0\u3000  ", "Body", null, allStudents(), nowTiming()), "title");
         assertBadField(req("🎉".repeat(81), "Body", null, allStudents(), nowTiming()), "title");
 
-        // Body: null, Unicode spaces, 501 code points
         assertBadField(req("Title", null, null, allStudents(), nowTiming()), "body");
         assertBadField(req("Title", "\u00A0\u3000", null, allStudents(), nowTiming()), "body");
         assertBadField(req("Title", "a".repeat(501), null, allStudents(), nowTiming()), "body");
 
-        // Timing: <= now (past and exact now), > now + 30 days
         assertBadField(req("Title", "Body", null, allStudents(), scheduled(now.minusSeconds(1))), "timing.scheduledAt");
         assertBadField(req("Title", "Body", null, allStudents(), scheduled(now)), "timing.scheduledAt");
         assertBadField(req("Title", "Body", null, allStudents(), scheduled(now.plus(Duration.ofDays(30)).plusSeconds(1))),
                 "timing.scheduledAt");
 
-        // Link product: missing or discontinued
         assertBadField(req("Title", "Body", new AnnouncementProductRef(SaleProduct.Type.EXAM, UUID.randomUUID()),
                 allStudents(), nowTiming()), "link");
         assertBadField(req("Title", "Body", new AnnouncementProductRef(SaleProduct.Type.EXAM, discontinuedExam.examId()),
                 allStudents(), nowTiming()), "link");
 
-        // Audience BUYERS product: missing or discontinued
         assertBadField(req("Title", "Body", null,
                 new AnnouncementAudienceRequest(AudienceType.BUYERS,
                         new AnnouncementProductRef(SaleProduct.Type.EXAM, UUID.randomUUID()), null),
@@ -122,7 +117,6 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                         new AnnouncementProductRef(SaleProduct.Type.EXAM, discontinuedExam.examId()), null),
                 nowTiming()), "audience.product");
 
-        // Audience SELECTED: empty, 201, duplicate, admin, locked, soft-deleted
         assertBadField(req("Title", "Body", null,
                 new AnnouncementAudienceRequest(AudienceType.SELECTED, null, List.of()), nowTiming()), "audience.userIds");
 
@@ -145,7 +139,6 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                 new AnnouncementAudienceRequest(AudienceType.SELECTED, null, List.of(activeStudent, deletedStudent)),
                 nowTiming()), "audience.userIds");
 
-        // Conflicting audience types at once
         assertBadField(req("Title", "Body", null,
                 new AnnouncementAudienceRequest(
                         AudienceType.ALL_STUDENTS,
@@ -178,7 +171,6 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                     jdbc, "Stu " + i, "stu" + i + "." + UUID.randomUUID().toString().substring(0, 6) + "@val.test", 2, false)));
         }
 
-        // 80 emoji title + 500 chars body with newline + exact 30 days + 1 selected user
         String body500 = "Dong 1\n" + "x".repeat(493);
         UUID id1 = createAndTrack(req(
                 "\u00A0" + "🎉".repeat(80) + "\u3000",
@@ -188,7 +180,6 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                 scheduled(now.plus(Duration.ofDays(30)))));
         assertThat(id1).isNotNull();
 
-        // 200 selected users + NOW timing
         UUID id2 = createAndTrack(req(
                 "Thong bao 200",
                 "Noi dung gui ngay",

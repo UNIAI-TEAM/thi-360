@@ -1,5 +1,6 @@
 package vn.unicom.thi360.notification.announcement.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.UUID;
 import vn.unicom.thi360.notification.announcement.domain.AnnouncementStatus;
 import vn.unicom.thi360.notification.announcement.domain.AudienceType;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Chi tiết một lần gửi thông báo")
 public record AnnouncementDetail(
         @Schema(description = "Mã lần gửi", requiredMode = Schema.RequiredMode.REQUIRED)

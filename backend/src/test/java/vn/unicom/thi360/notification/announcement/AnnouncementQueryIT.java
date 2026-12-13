@@ -145,7 +145,6 @@ class AnnouncementQueryIT extends AbstractIntegrationTest {
         JsonNode page0 = objectMapper.readTree(page0Raw);
         assertThat(page0.path("items").get(19).path("id").asText()).isEqualTo(insertedOrder.get(5).toString());
 
-        // Filter by SENT -> 5 items, recipientCountIsEstimate = false, recipientCount = 42
         mockMvc.perform(get("/api/v1/admin/announcements")
                         .with(asUser(Permissions.ANNOUNCEMENT_VIEW))
                         .param("status", "SENT")
@@ -182,7 +181,6 @@ class AnnouncementQueryIT extends AbstractIntegrationTest {
         UUID id = UUID.fromString(objectMapper.readTree(createRaw).path("id").asText());
         createdAnnouncements.add(id);
 
-        // Switch timing to NOW via edit
         mockMvc.perform(put("/api/v1/admin/announcements/" + id)
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -195,11 +193,9 @@ class AnnouncementQueryIT extends AbstractIntegrationTest {
                                 0))))
                 .andExpect(status().isOk());
 
-        // Update student's email -> detail must display NEW email
         jdbc.update("UPDATE identity.user_account SET email = 'new@q.test', email_normalized = 'new@q.test' WHERE id = ?",
                 student);
 
-        // Insert 4 recipients with notification_id: 3 have push jobs (3 ACCEPTED, 2 PENDING, 1 FAILED), 1 has 0 push jobs
         UUID r1 = UUID.randomUUID();
         UUID r2 = UUID.randomUUID();
         UUID r3 = UUID.randomUUID();
@@ -238,13 +234,11 @@ class AnnouncementQueryIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.push.failed").value(1))
                 .andExpect(jsonPath("$.push.recipientsWithoutDevice").value(1));
 
-        // 404 for non-existent id
         mockMvc.perform(get("/api/v1/admin/announcements/" + UUID.randomUUID())
                         .with(asUser(Permissions.ANNOUNCEMENT_VIEW)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
-        // BUYERS announcement keeps audienceProduct current name via findAny even after discontinued
         var buyerExam = fixtures.insertOnSaleProduct("HSA", 120_000L, 1);
         String buyersRaw = mockMvc.perform(post("/api/v1/admin/announcements")
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY, Permissions.ANNOUNCEMENT_VIEW))
