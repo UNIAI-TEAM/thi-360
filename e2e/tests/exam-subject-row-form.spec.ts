@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { ADMIN_URL, adminApi, loginAdmin, RUN_ID } from "./helpers/editor-qa";
-import { allSections, collectIssues, getExam, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
+import { allSections, collectIssues, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 
