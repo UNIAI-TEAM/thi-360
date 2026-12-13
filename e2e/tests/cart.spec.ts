@@ -116,7 +116,7 @@ test.describe("T10 · Giỏ hàng trên trình duyệt, Web Locks và đồng b�
       await page.getByRole("link", { name: "Xem giỏ" }).click();
       await expect(page).toHaveURL(`${WEB_URL}/cart`);
       await expect(page.getByRole("heading", { level: 1, name: "Giỏ hàng" })).toBeVisible();
-      await expect(page.getByText("2 sản phẩm · 3 đơn vị")).toBeVisible();
+      await expect(page.getByText("2 bài thi · số lượng 3")).toBeVisible();
     } finally {
       await context.close();
     }
@@ -304,7 +304,7 @@ test.describe("T10 · Giỏ hàng trên trình duyệt, Web Locks và đồng b�
       await expect(page.getByRole("link", { name: "Xem giỏ" })).toHaveAttribute("href", "/cart");
       await page.getByRole("link", { name: "Xem giỏ" }).click();
       await expect(page).toHaveURL(`${WEB_URL}/cart`);
-      await expect(page.getByText("1 sản phẩm · 4 đơn vị")).toBeVisible();
+      await expect(page.getByText("1 bài thi · số lượng 4")).toBeVisible();
     } finally {
       await context.close();
     }

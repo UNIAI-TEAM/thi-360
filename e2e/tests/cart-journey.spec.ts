@@ -374,11 +374,11 @@ test.describe("QA AC-6 · Hành trình giỏ hàng xuyên suốt", () => {
         await page.getByRole("link", { name: "Xem giỏ" }).click();
         await expect(page).toHaveURL(`${WEB_URL}/cart`);
         await expect(page.getByRole("heading", { level: 1, name: "Giỏ hàng" })).toBeVisible();
-        await expect(page.getByText("2 sản phẩm · 3 đơn vị")).toBeVisible();
+        await expect(page.getByText("2 bài thi · số lượng 3")).toBeVisible();
 
         await page.getByRole("link", { name: "Thanh toán" }).click();
         await expect(page).toHaveURL(/\/checkout\?from=cart/);
-        await expect(page.getByText("Sản phẩm trong đơn (2 sản phẩm · 3 đơn vị)")).toBeVisible();
+        await expect(page.getByText("Sản phẩm trong đơn (2 bài thi · số lượng 3)")).toBeVisible();
 
         await page.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
         await page.waitForURL(/\/mock-vnpay/);
