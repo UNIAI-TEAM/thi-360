@@ -83,8 +83,7 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
         jdbc.update("insert into questionbank.question_knowledge(question_id,knowledge_item_id,is_primary) values (?,?,true)", question, leaf.id());
         UUID exam = UUID.randomUUID();
         jdbc.update("insert into exam.exam(id,code,code_normalized,name,scope,timing,kind_item_id,has_unpublished_changes) values (?,?,?,'Usage exam','FULL','SHARED','00000000-0000-7000-8200-000000000101',true)", exam, exam.toString(), exam.toString());
-        // The options are BRANCH (chosen before the attempt starts): E24 does not apply, so the partial publications
-        // below stay partial. A SUBJECT_CHOICE option would require every valid path in each publish (BS 8).
+        // UNI-3180: every choice part (including BRANCH) resolves after start, so /publish requires all valid paths together (E24).
         String json = """
                 {"parts":[{"id":"p","name":"Part","participation":{"mode":"CHOICE","choose":1},"sections":[
                   {"id":"s","subjectCode":"TEST","knowledgeScope":{"nodeIds":["%s"]},
@@ -129,7 +128,7 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
             assertThat(response.path(field).toString()).contains("inherited", "choice-b", "draft-b", "Science")
                     .doesNotContain("wrong-type");
         }
-        // A partial publication preserves the old snapshot even when the working structure is removed.
+        // A serving version preserves the old snapshot even when the working structure moves to another subject.
         UUID witness = UUID.randomUUID();
         jdbc.update("insert into questionbank.question(id,code,type,status,subject_item_id,current_version_no,points) values (?,?,'SINGLE_CHOICE','READY',?,1,1)", witness, "WITNESS-" + witness, subject);
         jdbc.update("insert into questionbank.question_version(question_id,version_no,snapshot) values (?,1,'{}'::jsonb)", witness);
@@ -144,7 +143,13 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
         jdbc.update("update exam.exam_structure set parts=?::jsonb,structure_hash='test2' where exam_id=?", json.replace("TEST", "OTHER"), exam);
         jdbc.update("update exam.exam_block_ref set subject_item_id=? where exam_id=? and version_no is null", replacementSubject, exam);
         jdbc.update("update exam.exam set has_unpublished_changes=true where id=?", exam);
-        publish(exam, replacementSubject, replacementWitness, List.of("choice"));
+        // UNI-3180: publishing only a subset of valid paths on a choice exam is rejected with PUBLISH_ALL_PATHS_REQUIRED.
+        preparePublish(exam, replacementSubject, replacementWitness, List.of("choice"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PUBLISH_ALL_PATHS_REQUIRED"));
+        // When a serving version only serves a subset of paths, reverse lookup reports only those serving paths.
+        jdbc.update("update exam.exam_version set serving_path_ids = array['draft-option'] where exam_id = ? and version_no = 1", exam);
+        entityManager.clear();
         for (String endpoint : List.of("usage", "retire-impact")) {
             var response = mapper.readTree(mockMvc.perform(get("/api/v1/admin/questions/" + question + "/" + endpoint)
                     .with(asUser(Permissions.QUESTION_VIEW))).andExpect(status().isOk())
@@ -152,7 +157,7 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
             String field = endpoint.equals("usage") ? "sourceBlocks" : "affectedBlocks";
             assertThat(response.path(field).toString()).contains("inherited", "draft-b").doesNotContain("choice-b");
         }
-        publish(exam, replacementSubject, replacementWitness, List.of("draft-option"));
+        publish(exam, replacementSubject, replacementWitness, List.of("choice", "draft-option"));
         jdbc.update("update exam.exam set has_unpublished_changes=true where id=?", exam);
         entityManager.clear();
         mockMvc.perform(get("/api/v1/admin/exams/" + exam + "/versions").with(asUser(Permissions.EXAM_VIEW)))
@@ -457,6 +462,12 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
     }
 
     private void publish(UUID exam, UUID subject, UUID witness, List<String> selected) throws Exception {
+        preparePublish(exam, subject, witness, selected).andExpect(status().isOk());
+        entityManager.clear();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions preparePublish(
+            UUID exam, UUID subject, UUID witness, List<String> selected) throws Exception {
         entityManager.clear();
         var examEntity = exams.findById(exam).orElseThrow();
         var profile = profiles.findById(examEntity.getKindItemId()).orElseThrow();
@@ -477,11 +488,9 @@ class ExamQuestionUsageIT extends AbstractIntegrationTest {
         ExamListingFixture.fill(jdbc, exam);
         var request = mapper.createObjectNode().put("expectedRevision", examEntity.getRevision());
         request.set("pathIds", mapper.valueToTree(selected));
-        mockMvc.perform(post("/api/v1/admin/exams/" + exam + "/publish")
+        return mockMvc.perform(post("/api/v1/admin/exams/" + exam + "/publish")
                 .with(asUser(Permissions.EXAM_PUBLISH)).header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
-                .andExpect(status().isOk());
-        entityManager.clear();
+                .contentType(MediaType.APPLICATION_JSON).content(request.toString()));
     }
 
     @Test
