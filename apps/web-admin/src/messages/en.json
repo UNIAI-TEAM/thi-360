@@ -9192,15 +9192,13 @@
       "queue": "Queue",
       "approvals": "Approvals",
       "appeals": "Appeals",
-      "stats": "Statistics",
-      "settings": "Settings"
+      "stats": "Statistics"
     },
     "tabsDescription": {
       "queue": "Anonymous essay grading queue by question item. Learners are identified only by attempt code.",
       "approvals": "Approve or reject staff requests to reopen finalized essay grades for regrading.",
       "appeals": "Review anonymous learner appeal requests, ordered oldest first.",
-      "stats": "Backlog, grading turnaround time, on-time rate, AI draft metrics, and appeals.",
-      "settings": "Configure the default working days used to calculate essay grading deadlines."
+      "stats": "Backlog, grading turnaround time, on-time rate, AI draft metrics, and appeals."
     },
     "regradeDecision": {
       "staff": {
@@ -9399,6 +9397,7 @@
       }
     },
     "settings": {
+      "openButton": "Settings",
       "title": "Default essay grading deadline",
       "description": "Set the default number of working days (Monday to Friday) used for newly created grading deadlines.",
       "loading": "Loading essay grading settings…",
@@ -9407,6 +9406,8 @@
       "workingDaysLabel": "Default working days",
       "workingDaysHint": "Enter an integer between {min} and {max}. Applies only to deadlines created after saving.",
       "workingDaysUnit": "working days",
+      "cancel": "Cancel",
+      "close": "Close",
       "save": "Save settings",
       "saved": "Saved essay grading deadline settings.",
       "validation": {

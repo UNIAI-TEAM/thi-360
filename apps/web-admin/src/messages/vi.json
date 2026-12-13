@@ -9192,15 +9192,13 @@
       "queue": "Hàng chờ",
       "approvals": "Chờ duyệt",
       "appeals": "Phúc khảo",
-      "stats": "Thống kê",
-      "settings": "Cài đặt"
+      "stats": "Thống kê"
     },
     "tabsDescription": {
       "queue": "Hàng chờ chấm câu tự luận ẩn danh theo từng câu. Học viên được xác định bằng mã lượt thi.",
       "approvals": "Duyệt hoặc từ chối yêu cầu mở chấm lại do người chấm gửi lên.",
       "appeals": "Xử lý yêu cầu phúc khảo ẩn danh của học viên, ưu tiên yêu cầu gửi sớm hơn.",
-      "stats": "Thống kê tồn đọng, thời gian chấm, tỷ lệ đúng hạn, AI chấm nháp và phúc khảo.",
-      "settings": "Cấu hình số ngày làm việc mặc định để tính hạn chấm tự luận."
+      "stats": "Thống kê tồn đọng, thời gian chấm, tỷ lệ đúng hạn, AI chấm nháp và phúc khảo."
     },
     "regradeDecision": {
       "staff": {
@@ -9399,6 +9397,7 @@
       }
     },
     "settings": {
+      "openButton": "Cài đặt",
       "title": "Hạn chấm tự luận mặc định",
       "description": "Thay đổi số ngày làm việc (Thứ Hai đến Thứ Sáu) để tính hạn chấm cho các câu mới phát sinh.",
       "loading": "Đang tải cài đặt chấm tự luận…",
@@ -9407,6 +9406,8 @@
       "workingDaysLabel": "Số ngày làm việc mặc định",
       "workingDaysHint": "Nhập số nguyên từ {min} đến {max}. Chỉ áp dụng cho hạn tạo sau khi lưu.",
       "workingDaysUnit": "ngày làm việc",
+      "cancel": "Hủy",
+      "close": "Đóng",
       "save": "Lưu cài đặt",
       "saved": "Đã lưu cài đặt hạn chấm tự luận.",
       "validation": {
