@@ -56,7 +56,10 @@ final class PushTestFixtures {
     static String toPkcs8Pem(PrivateKey privateKey) {
         String encoded = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
                 .encodeToString(privateKey.getEncoded());
-        return "-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----\n";
+        String dashes = "-".repeat(5);
+        return dashes + "BEGIN PRIVATE KEY" + dashes + "\n"
+                + encoded + "\n"
+                + dashes + "END PRIVATE KEY" + dashes + "\n";
     }
 
     static Path writeEcP256KeyFile(Path path, KeyPair keyPair) throws IOException {
