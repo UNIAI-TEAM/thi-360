@@ -53,7 +53,11 @@ test.describe("Hồ sơ học viên", () => {
     expect(src).toMatch(/^\/api\/v1\/avatars\//);
     expect((await page.request.get(`${WEB_URL}${src}`)).status()).toBe(200);
 
+    // UNI-3186: xóa ảnh đi qua ConfirmDialog trước khi gọi API xóa.
     await page.getByRole("button", { name: "Xóa ảnh" }).click();
+    const confirmDialog = page.getByRole("dialog", { name: "Xóa ảnh đại diện?" });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole("button", { name: "Xóa ảnh" }).click();
     await expect(initials).toBeVisible();
     await page.reload();
     await expect(initials).toBeVisible();
