@@ -8,6 +8,7 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +38,8 @@ class PushConfigurationTest {
                 assertThat(props.fcm().baseUrl()).isEqualTo("https://fcm.googleapis.com");
                 assertThat(props.connectTimeout()).isEqualTo(Duration.ofSeconds(5));
                 assertThat(props.requestTimeout()).isEqualTo(Duration.ofSeconds(10));
+                assertThat(context.getBean("pushHttpClient", HttpClient.class).followRedirects())
+                        .isEqualTo(HttpClient.Redirect.NEVER);
 
                 ApnsPushChannel apns = context.getBean(ApnsPushChannel.class);
                 FcmPushChannel fcm = context.getBean(FcmPushChannel.class);

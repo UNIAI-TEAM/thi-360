@@ -46,6 +46,11 @@ class PushResponseClassifierTest {
         return Stream.of(
                 Arguments.of(200, null, null, new PushOutcome.Accepted()),
                 Arguments.of(204, null, null, new PushOutcome.Accepted()),
+                Arguments.of(301, null, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(301, null, "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(307, null, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(307, null, "120", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(307, "Unregistered", "30", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(410, "Unregistered", null, new PushOutcome.TokenInvalid()),
                 Arguments.of(410, "ExpiredToken", null, new PushOutcome.TokenInvalid()),
                 Arguments.of(410, "OtherReason", null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)),
@@ -95,7 +100,35 @@ class PushResponseClassifierTest {
     private static Stream<Arguments> fcmCases() {
         return Stream.of(
                 Arguments.of(200, null, List.of(), null, new PushOutcome.Accepted()),
+                Arguments.of(301, null, List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(301, null, List.of(), "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(307, null, List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(307, null, List.of(), "120", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(
+                        307,
+                        "UNREGISTERED",
+                        List.of(),
+                        "30",
+                        new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(404, "UNREGISTERED", List.of(), null, new PushOutcome.TokenInvalid()),
+                Arguments.of(
+                        400, "UNREGISTERED", List.of(), null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)),
+                Arguments.of(
+                        401, "UNREGISTERED", List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(
+                        403, "UNREGISTERED", List.of(), null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(
+                        401,
+                        "INVALID_ARGUMENT",
+                        List.of("message.token"),
+                        null,
+                        new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(
+                        403,
+                        "INVALID_ARGUMENT",
+                        List.of("message.token"),
+                        null,
+                        new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
                 Arguments.of(
                         400, "INVALID_ARGUMENT", List.of("message.token"), null, new PushOutcome.TokenInvalid()),
                 Arguments.of(
@@ -246,14 +279,52 @@ class PushResponseClassifierTest {
         assertThat(PushResponseClassifier.classify(
                         Platform.ANDROID, 404, unregistered.reason(), unregistered.badRequestFields(), null, NOW))
                 .isEqualTo(new PushOutcome.TokenInvalid());
+        assertThat(PushResponseClassifier.classify(
+                        Platform.ANDROID, 401, unregistered.reason(), unregistered.badRequestFields(), null, NOW))
+                .isEqualTo(new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG));
+        assertThat(PushResponseClassifier.classify(
+                        Platform.ANDROID, 403, unregistered.reason(), unregistered.badRequestFields(), null, NOW))
+                .isEqualTo(new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG));
+        assertThat(PushResponseClassifier.classify(
+                        Platform.ANDROID, 401, fcm.reason(), fcm.badRequestFields(), null, NOW))
+                .isEqualTo(new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG));
+        assertThat(PushResponseClassifier.classify(
+                        Platform.ANDROID, 403, fcm.reason(), fcm.badRequestFields(), null, NOW))
+                .isEqualTo(new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG));
     }
 
     @Test
-    void sanitizesUnsafeReasonsForLog() {
-        assertThat(PushResponseClassifier.sanitizeReasonForLog("BadDeviceToken")).isEqualTo("BadDeviceToken");
-        assertThat(PushResponseClassifier.sanitizeReasonForLog("SENDER_ID_MISMATCH")).isEqualTo("SENDER_ID_MISMATCH");
-        assertThat(PushResponseClassifier.sanitizeReasonForLog("test-token-12345678")).isEqualTo("UNKNOWN");
-        assertThat(PushResponseClassifier.sanitizeReasonForLog("Invalid token secret")).isEqualTo("UNKNOWN");
-        assertThat(PushResponseClassifier.sanitizeReasonForLog(null)).isEqualTo("UNKNOWN");
+    void sanitizesReasonsUsingPerPlatformAllowlistOnly() {
+        String hex64Token = "0123456789abcdef".repeat(4);
+        String underscoreToken = "test_token_1234567890abcdef";
+
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, "BadDeviceToken"))
+                .isEqualTo("BadDeviceToken");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, "Unregistered"))
+                .isEqualTo("Unregistered");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, "SENDER_ID_MISMATCH"))
+                .isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, hex64Token)).isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, underscoreToken)).isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, "test-token-12345678"))
+                .isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, null)).isEqualTo("UNKNOWN");
+
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, "SENDER_ID_MISMATCH"))
+                .isEqualTo("SENDER_ID_MISMATCH");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, "INVALID_ARGUMENT"))
+                .isEqualTo("INVALID_ARGUMENT");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, "UNREGISTERED"))
+                .isEqualTo("UNREGISTERED");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, "BadDeviceToken"))
+                .isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, hex64Token)).isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, underscoreToken)).isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, "Invalid token secret"))
+                .isEqualTo("UNKNOWN");
+        assertThat(PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, null)).isEqualTo("UNKNOWN");
+
+        var parsedWithTokenReason = new PushResponseClassifier.ParsedError(hex64Token, List.of("message.token"));
+        assertThat(parsedWithTokenReason.toString()).doesNotContain(hex64Token);
     }
 }

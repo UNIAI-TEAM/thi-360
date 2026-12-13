@@ -88,10 +88,6 @@ final class PushTestFixtures {
             this.current = new AtomicReference<>(initial);
         }
 
-        void set(Instant instant) {
-            current.set(instant);
-        }
-
         void advanceSeconds(long seconds) {
             current.updateAndGet(now -> now.plusSeconds(seconds));
         }
@@ -117,26 +113,37 @@ final class PushTestFixtures {
         String header(String name) {
             return headers.get(name.toLowerCase(Locale.ROOT));
         }
+
+        @Override
+        public String toString() {
+            return "CapturedRequest[protocol=" + protocol + ", method=" + method + "]";
+        }
     }
 
-    record ScriptedResponse(int status, Map<String, String> headers, String body, long delayMillis) {
+    record ScriptedResponse(
+            int status, Map<String, String> headers, String body, long delayMillis, long bodyDelayMillis) {
         static ScriptedResponse okJson(String body) {
-            return new ScriptedResponse(200, Map.of("Content-Type", "application/json"), body, 0);
+            return new ScriptedResponse(200, Map.of("Content-Type", "application/json"), body, 0, 0);
         }
 
         static ScriptedResponse statusJson(int status, String body) {
-            return new ScriptedResponse(status, Map.of("Content-Type", "application/json"), body, 0);
+            return new ScriptedResponse(status, Map.of("Content-Type", "application/json"), body, 0, 0);
         }
 
         static ScriptedResponse statusJson(int status, Map<String, String> extraHeaders, String body) {
             Map<String, String> headers = new LinkedHashMap<>();
             headers.put("Content-Type", "application/json");
             headers.putAll(extraHeaders);
-            return new ScriptedResponse(status, headers, body, 0);
+            return new ScriptedResponse(status, headers, body, 0, 0);
         }
 
         static ScriptedResponse delayed(int status, String body, long delayMillis) {
-            return new ScriptedResponse(status, Map.of("Content-Type", "application/json"), body, delayMillis);
+            return new ScriptedResponse(status, Map.of("Content-Type", "application/json"), body, delayMillis, 0);
+        }
+
+        static ScriptedResponse delayedBody(int status, String body, long bodyDelayMillis) {
+            return new ScriptedResponse(
+                    status, Map.of("Content-Type", "application/json"), body, 0, bodyDelayMillis);
         }
     }
 
@@ -189,7 +196,30 @@ final class PushTestFixtures {
                     byte[] bytes = scripted.body() == null
                             ? new byte[0]
                             : scripted.body().getBytes(StandardCharsets.UTF_8);
-                    resp.getOutputStream().write(bytes);
+                    if (scripted.bodyDelayMillis() > 0) {
+                        resp.flushBuffer();
+                        if (bytes.length > 1) {
+                            resp.getOutputStream().write(bytes, 0, 1);
+                            resp.flushBuffer();
+                        }
+                        try {
+                            Thread.sleep(scripted.bodyDelayMillis());
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        try {
+                            if (bytes.length > 1) {
+                                resp.getOutputStream().write(bytes, 1, bytes.length - 1);
+                            } else if (bytes.length == 1) {
+                                resp.getOutputStream().write(bytes);
+                            }
+                            resp.flushBuffer();
+                        } catch (IOException ignored) {
+                        }
+                    } else {
+                        resp.getOutputStream().write(bytes);
+                    }
                 }
             });
             context.addServletMappingDecoded("/*", "mockPush");
@@ -207,10 +237,6 @@ final class PushTestFixtures {
 
         List<CapturedRequest> requests() {
             return List.copyOf(requests);
-        }
-
-        void clearRequests() {
-            requests.clear();
         }
 
         @Override

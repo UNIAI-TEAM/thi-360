@@ -23,6 +23,7 @@ public class PushConfiguration {
     HttpClient pushHttpClient(PushProperties properties) {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_2)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(properties.connectTimeout())
                 .build();
     }

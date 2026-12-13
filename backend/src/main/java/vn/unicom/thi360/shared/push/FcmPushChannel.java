@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vn.unicom.thi360.shared.push.PushOutcome.FailureReason;
@@ -53,7 +55,7 @@ public class FcmPushChannel implements PushChannel {
 
     @Override
     public CompletableFuture<PushOutcome> send(PushMessage message) {
-        FcmAccessTokenProvider.AccessTokenResult tokenResult = tokenProvider.getAccessToken();
+        FcmAccessTokenProvider.AccessTokenResult tokenResult = tokenProvider.currentToken();
         if (tokenResult instanceof FcmAccessTokenProvider.AccessTokenResult.Unavailable unavailable) {
             return CompletableFuture.completedFuture(toOutcome(unavailable.state()));
         }
@@ -78,13 +80,22 @@ public class FcmPushChannel implements PushChannel {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                 .build();
 
-        return httpClient
-                .sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .handle((response, error) -> handleResponse(message, response, error));
+        // HttpRequest.timeout only covers response headers on JDK 21; bound total header+body time explicitly.
+        CompletableFuture<HttpResponse<String>> httpFuture =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return httpFuture
+                .copy()
+                .orTimeout(Math.max(1L, properties.requestTimeout().toMillis()), TimeUnit.MILLISECONDS)
+                .handle((response, error) -> {
+                    if (error != null && !httpFuture.isDone()) {
+                        httpFuture.cancel(true);
+                    }
+                    return handleResponse(message, ready.generation(), response, error);
+                });
     }
 
     private PushOutcome handleResponse(
-            PushMessage message, HttpResponse<String> response, Throwable error) {
+            PushMessage message, long credentialGeneration, HttpResponse<String> response, Throwable error) {
         if (error != null) {
             log.warn(
                     "Push delivery transport failure: channel=ANDROID notificationId={} error={}",
@@ -97,7 +108,7 @@ public class FcmPushChannel implements PushChannel {
             return new PushOutcome.Accepted();
         }
         if (status == 401) {
-            tokenProvider.invalidateCachedToken();
+            tokenProvider.markRefreshNeeded(credentialGeneration);
         }
         PushResponseClassifier.ParsedError parsed =
                 PushResponseClassifier.parseFcmError(response.body(), objectMapper);
@@ -108,7 +119,7 @@ public class FcmPushChannel implements PushChannel {
                 "Push delivery rejected: channel=ANDROID notificationId={} httpStatus={} reason={}",
                 message.notificationId(),
                 status,
-                PushResponseClassifier.sanitizeReasonForLog(parsed.reason()));
+                PushResponseClassifier.sanitizeReasonForLog(Platform.ANDROID, parsed.reason()));
         return outcome;
     }
 
@@ -147,6 +158,8 @@ public class FcmPushChannel implements PushChannel {
 
     private static String transportCategory(Throwable error) {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-        return cause instanceof HttpTimeoutException ? "TIMEOUT" : cause.getClass().getSimpleName();
+        return (cause instanceof HttpTimeoutException || cause instanceof TimeoutException)
+                ? "TIMEOUT"
+                : cause.getClass().getSimpleName();
     }
 }

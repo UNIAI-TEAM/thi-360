@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.interfaces.RSAPrivateKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +43,8 @@ class PushLogRedactionIT {
 
         String apnsToken = PushTestFixtures.randomToken();
         String fcmToken = PushTestFixtures.randomToken();
+        String apnsHex64TokenInReason = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        String fcmTokenInReason = "fake_secret_token_9988776655443322";
         String oauthAccessToken = "secret-oauth-access-token-" + UUID.randomUUID();
         String sensitiveTitle = "Tiêu đề bí mật " + UUID.randomUUID();
         String sensitiveBody = "Nội dung bí mật " + UUID.randomUUID();
@@ -80,9 +83,19 @@ class PushLogRedactionIT {
                     return ScriptedResponse.statusJson(
                             401, "{\"error\":\"invalid_client\",\"detail\":\"" + oauthAccessToken + "\"}");
                 }
+                if (req.path().startsWith("/3/device/" + apnsHex64TokenInReason)) {
+                    return ScriptedResponse.statusJson(400, "{\"reason\":\"" + apnsHex64TokenInReason + "\"}");
+                }
                 if (req.path().startsWith("/3/device/")) {
                     return ScriptedResponse.statusJson(
                             400, "{\"reason\":\"BadDeviceToken\",\"detail\":\"" + apnsToken + "\"}");
+                }
+                if (req.body().contains(fcmTokenInReason)) {
+                    return ScriptedResponse.statusJson(
+                            400,
+                            "{\"error\":{\"code\":400,\"message\":\"Rejected\",\"status\":\"" + fcmTokenInReason
+                                    + "\",\"details\":[{\"@type\":\"type.googleapis.com/google.firebase.fcm.v1.FcmError\",\"errorCode\":\""
+                                    + fcmTokenInReason + "\"}]}}");
                 }
                 return ScriptedResponse.statusJson(
                         400,
@@ -102,28 +115,70 @@ class PushLogRedactionIT {
                             server.baseUrl()),
                     new PushProperties.Fcm(fcmSaPath.toString(), server.baseUrl(), null));
 
-            ApnsPushChannel apns = new ApnsPushChannel(
-                    properties, new ApnsJwtSigner(properties.apns(), clock), client, MAPPER, clock);
-            FcmPushChannel fcm = new FcmPushChannel(
-                    properties,
-                    new FcmAccessTokenProvider(properties.fcm(), properties.requestTimeout(), client, MAPPER, clock),
-                    client,
-                    MAPPER,
-                    clock);
+            ApnsJwtSigner apnsSigner = new ApnsJwtSigner(properties.apns(), clock);
+            FcmAccessTokenProvider fcmProvider = new FcmAccessTokenProvider(
+                    properties.fcm(), properties.requestTimeout(), client, MAPPER, clock);
+            ApnsPushChannel apns = new ApnsPushChannel(properties, apnsSigner, client, MAPPER, clock);
+            FcmPushChannel fcm = new FcmPushChannel(properties, fcmProvider, client, MAPPER, clock);
 
             UUID apnsNotifId = UUID.randomUUID();
+            UUID apnsUnknownReasonNotifId = UUID.randomUUID();
             UUID fcmNotifId = UUID.randomUUID();
+            UUID fcmUnknownReasonNotifId = UUID.randomUUID();
+
+            PushMessage apnsMessage = new PushMessage(
+                    apnsToken, "development", apnsNotifId, "ANNOUNCEMENT", sensitiveTitle, sensitiveBody);
             assertThat(apns.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(apns.send(apnsMessage).join()).isEqualTo(new PushOutcome.TokenInvalid());
             assertThat(apns.send(new PushMessage(
-                            apnsToken, "development", apnsNotifId, "ANNOUNCEMENT", sensitiveTitle, sensitiveBody))
+                            apnsHex64TokenInReason,
+                            "development",
+                            apnsUnknownReasonNotifId,
+                            "ANNOUNCEMENT",
+                            sensitiveTitle,
+                            sensitiveBody))
                     .join())
-                    .isEqualTo(new PushOutcome.TokenInvalid());
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.PAYLOAD_REJECTED));
 
             assertThat(fcm.prepare()).isEqualTo(ChannelState.READY);
             assertThat(fcm.send(new PushMessage(
                             fcmToken, null, fcmNotifId, "ANNOUNCEMENT", sensitiveTitle, sensitiveBody))
                     .join())
                     .isEqualTo(new PushOutcome.TokenInvalid());
+            assertThat(fcm.send(new PushMessage(
+                            fcmTokenInReason, null, fcmUnknownReasonNotifId, "ANNOUNCEMENT", sensitiveTitle, sensitiveBody))
+                    .join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.PAYLOAD_REJECTED));
+
+            ApnsJwtSigner.TokenResult.Signed signed = (ApnsJwtSigner.TokenResult.Signed) apnsSigner.currentToken();
+            assertThat(signed.toString()).doesNotContain(signed.jwt()).doesNotContain("eyJhbGci");
+
+            FcmAccessTokenProvider.AccessTokenResult.Ready ready =
+                    (FcmAccessTokenProvider.AccessTokenResult.Ready) fcmProvider.currentToken();
+            assertThat(ready.toString()).doesNotContain(oauthAccessToken).doesNotContain("thi360-redact-proj");
+
+            FcmAccessTokenProvider.ServiceAccount serviceAccount = new FcmAccessTokenProvider.ServiceAccount(
+                    "thi360-redact-proj",
+                    "redact@thi360-redact-proj.iam.gserviceaccount.com",
+                    "test-key-id-01",
+                    (RSAPrivateKey) rsa.getPrivate(),
+                    server.baseUrl() + "/oauth/token");
+            assertThat(serviceAccount.toString())
+                    .doesNotContain("thi360-redact-proj")
+                    .doesNotContain("redact@thi360-redact-proj.iam.gserviceaccount.com")
+                    .doesNotContain("test-key-id-01")
+                    .doesNotContain(((RSAPrivateKey) rsa.getPrivate()).getModulus().toString(16))
+                    .doesNotContain(((RSAPrivateKey) rsa.getPrivate()).getPrivateExponent().toString(16));
+
+            assertThat(apnsMessage.toString())
+                    .doesNotContain(apnsToken)
+                    .doesNotContain(sensitiveTitle)
+                    .doesNotContain(sensitiveBody);
+            assertThat(properties.apns().toString())
+                    .doesNotContain("KEYID99999")
+                    .doesNotContain("TEAMID8888")
+                    .doesNotContain(apnsKeyPath.toString());
+            assertThat(properties.fcm().toString()).doesNotContain(fcmSaPath.toString());
 
             ApnsJwtSigner badApns = new ApnsJwtSigner(
                     new PushProperties.Apns(
@@ -153,14 +208,19 @@ class PushLogRedactionIT {
             assertThat(rejectedOAuth.prepare()).isEqualTo(ChannelState.CONFIG_ERROR);
 
             String allLogs = collectLogs(appender);
-            assertThat(allLogs).contains(apnsNotifId.toString()).contains("BadDeviceToken");
-            assertThat(allLogs).contains(fcmNotifId.toString()).contains("INVALID_ARGUMENT");
+            assertThat(allLogs)
+                    .contains("notificationId=" + apnsNotifId + " httpStatus=400 reason=BadDeviceToken")
+                    .contains("notificationId=" + apnsUnknownReasonNotifId + " httpStatus=400 reason=UNKNOWN")
+                    .contains("notificationId=" + fcmNotifId + " httpStatus=400 reason=INVALID_ARGUMENT")
+                    .contains("notificationId=" + fcmUnknownReasonNotifId + " httpStatus=400 reason=UNKNOWN");
 
             String ecKeyBodyLine = ecPem.lines().skip(1).findFirst().orElseThrow();
             String rsaKeyBodyLine = rsaPem.lines().skip(1).findFirst().orElseThrow();
             List<String> forbidden = List.of(
                     apnsToken,
                     fcmToken,
+                    apnsHex64TokenInReason,
+                    fcmTokenInReason,
                     oauthAccessToken,
                     sensitiveTitle,
                     sensitiveBody,

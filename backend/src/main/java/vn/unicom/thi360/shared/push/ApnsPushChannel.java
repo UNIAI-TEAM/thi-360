@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vn.unicom.thi360.shared.push.PushOutcome.FailureReason;
@@ -62,11 +64,11 @@ public class ApnsPushChannel implements PushChannel {
             return CompletableFuture.completedFuture(new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED));
         }
 
-        ApnsJwtSigner.TokenResult tokenResult = jwtSigner.getToken();
+        ApnsJwtSigner.TokenResult tokenResult = jwtSigner.currentToken();
         if (tokenResult instanceof ApnsJwtSigner.TokenResult.Unavailable unavailable) {
             return CompletableFuture.completedFuture(toOutcome(unavailable.state()));
         }
-        String jwt = ((ApnsJwtSigner.TokenResult.Signed) tokenResult).jwt();
+        ApnsJwtSigner.TokenResult.Signed signed = (ApnsJwtSigner.TokenResult.Signed) tokenResult;
 
         byte[] payload;
         try {
@@ -82,7 +84,7 @@ public class ApnsPushChannel implements PushChannel {
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .version(HttpClient.Version.HTTP_2)
                 .timeout(properties.requestTimeout())
-                .header("authorization", "bearer " + jwt)
+                .header("authorization", "bearer " + signed.jwt())
                 .header("apns-push-type", "alert")
                 .header("apns-topic", properties.apns().topic())
                 .header("apns-priority", "10")
@@ -91,13 +93,22 @@ public class ApnsPushChannel implements PushChannel {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                 .build();
 
-        return httpClient
-                .sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .handle((response, error) -> handleResponse(message, response, error));
+        // HttpRequest.timeout only covers response headers on JDK 21; bound total header+body time explicitly.
+        CompletableFuture<HttpResponse<String>> httpFuture =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return httpFuture
+                .copy()
+                .orTimeout(Math.max(1L, properties.requestTimeout().toMillis()), TimeUnit.MILLISECONDS)
+                .handle((response, error) -> {
+                    if (error != null && !httpFuture.isDone()) {
+                        httpFuture.cancel(true);
+                    }
+                    return handleResponse(message, signed.generation(), response, error);
+                });
     }
 
     private PushOutcome handleResponse(
-            PushMessage message, HttpResponse<String> response, Throwable error) {
+            PushMessage message, long credentialGeneration, HttpResponse<String> response, Throwable error) {
         if (error != null) {
             log.warn(
                     "Push delivery transport failure: channel=IOS notificationId={} error={}",
@@ -110,7 +121,7 @@ public class ApnsPushChannel implements PushChannel {
             return new PushOutcome.Accepted();
         }
         if (status == 403) {
-            jwtSigner.invalidateCachedToken();
+            jwtSigner.markRefreshNeeded(credentialGeneration);
         }
         PushResponseClassifier.ParsedError parsed =
                 PushResponseClassifier.parseApnsError(response.body(), objectMapper);
@@ -121,7 +132,7 @@ public class ApnsPushChannel implements PushChannel {
                 "Push delivery rejected: channel=IOS notificationId={} httpStatus={} reason={}",
                 message.notificationId(),
                 status,
-                PushResponseClassifier.sanitizeReasonForLog(parsed.reason()));
+                PushResponseClassifier.sanitizeReasonForLog(Platform.IOS, parsed.reason()));
         return outcome;
     }
 
@@ -160,7 +171,9 @@ public class ApnsPushChannel implements PushChannel {
 
     private static String transportCategory(Throwable error) {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-        return cause instanceof HttpTimeoutException ? "TIMEOUT" : cause.getClass().getSimpleName();
+        return (cause instanceof HttpTimeoutException || cause instanceof TimeoutException)
+                ? "TIMEOUT"
+                : cause.getClass().getSimpleName();
     }
 
     // Encodes only characters outside RFC 3986 path-segment pchar so valid device tokens pass unchanged

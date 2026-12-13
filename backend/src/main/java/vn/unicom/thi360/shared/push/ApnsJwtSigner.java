@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,16 +31,22 @@ public class ApnsJwtSigner {
     private static final Duration CACHE_TTL = Duration.ofMinutes(50);
 
     sealed interface TokenResult permits TokenResult.Signed, TokenResult.Unavailable {
-        record Signed(String jwt) implements TokenResult {}
+        record Signed(String jwt, long generation, Instant issuedAt) implements TokenResult {
+            @Override
+            public String toString() {
+                return "Signed[state=READY, generation=" + generation + "]";
+            }
+        }
 
         record Unavailable(ChannelState state) implements TokenResult {}
     }
 
     private final PushProperties.Apns config;
     private final Clock clock;
+    private final AtomicLong refreshRequestedGeneration = new AtomicLong(0);
+    private volatile TokenResult published = new TokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
     private ECPrivateKey cachedKey;
-    private String cachedJwt;
-    private Instant cachedIssuedAt;
+    private long lastGeneration;
 
     public ApnsJwtSigner(PushProperties.Apns config, Clock clock) {
         this.config = config;
@@ -57,23 +64,17 @@ public class ApnsJwtSigner {
         }
     }
 
-    public ChannelState prepare() {
-        return switch (getToken()) {
-            case TokenResult.Signed ignored -> ChannelState.READY;
-            case TokenResult.Unavailable unavailable -> unavailable.state();
-        };
-    }
-
-    synchronized TokenResult getToken() {
+    public synchronized ChannelState prepare() {
         Instant now = clock.instant();
-        if (cachedJwt != null
-                && cachedIssuedAt != null
-                && !now.isBefore(cachedIssuedAt)
-                && now.isBefore(cachedIssuedAt.plus(CACHE_TTL))) {
-            return new TokenResult.Signed(cachedJwt);
+        if (published instanceof TokenResult.Signed current
+                && current.generation() > refreshRequestedGeneration.get()
+                && !now.isBefore(current.issuedAt())
+                && now.isBefore(current.issuedAt().plus(CACHE_TTL))) {
+            return ChannelState.READY;
         }
         if (!isConfigured()) {
-            return new TokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
+            published = new TokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
+            return ChannelState.NOT_CONFIGURED;
         }
         ECPrivateKey key = cachedKey;
         if (key == null) {
@@ -82,7 +83,8 @@ public class ApnsJwtSigner {
                 cachedKey = key;
             } catch (IOException | GeneralSecurityException | IllegalArgumentException ex) {
                 log.warn("Push channel {} configuration error: reason=key_load_failed", PushChannel.Platform.IOS);
-                return new TokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                published = new TokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                return ChannelState.CONFIG_ERROR;
             }
         }
         try {
@@ -95,19 +97,22 @@ public class ApnsJwtSigner {
                     .build();
             SignedJWT jwt = new SignedJWT(header, claims);
             jwt.sign(new ECDSASigner(key));
-            String serialized = jwt.serialize();
-            cachedJwt = serialized;
-            cachedIssuedAt = now;
-            return new TokenResult.Signed(serialized);
+            long generation = ++lastGeneration;
+            published = new TokenResult.Signed(jwt.serialize(), generation, now);
+            return ChannelState.READY;
         } catch (JOSEException | IllegalArgumentException ex) {
             log.warn("Push channel {} configuration error: reason=jwt_sign_failed", PushChannel.Platform.IOS);
-            return new TokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            published = new TokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            return ChannelState.CONFIG_ERROR;
         }
     }
 
-    synchronized void invalidateCachedToken() {
-        cachedJwt = null;
-        cachedIssuedAt = null;
+    TokenResult currentToken() {
+        return published;
+    }
+
+    void markRefreshNeeded(long generation) {
+        refreshRequestedGeneration.accumulateAndGet(generation, Math::max);
     }
 
     private static ECPrivateKey loadPrivateKey(Path path) throws IOException, GeneralSecurityException {

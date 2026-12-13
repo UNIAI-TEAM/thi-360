@@ -4,14 +4,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.net.URLDecoder;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,17 +43,27 @@ class FcmPushChannelIT {
     void sendsFcmV1PayloadWithUtf8EmojiCachesOAuthTokenAndPreserves4096CharToken(@TempDir Path tempDir)
             throws Exception {
         KeyPair rsa = PushTestFixtures.generateRsaKeyPair();
+        RSAPublicKey rsaPublicKey = (RSAPublicKey) rsa.getPublic();
         StepClock clock = new StepClock(START);
         AtomicInteger oauthCalls = new AtomicInteger();
         AtomicInteger pushCalls = new AtomicInteger();
+        List<String> oauthVerificationErrors = new CopyOnWriteArrayList<>();
+        String clientEmail = "firebase-test@thi360-test-proj.iam.gserviceaccount.com";
 
         try (EmbeddedH2cServer server = new EmbeddedH2cServer();
                 HttpClient client = newHttpClient()) {
+            String tokenUri = server.baseUrl() + "/oauth/token";
             server.setHandler(req -> {
                 if ("/oauth/token".equals(req.path())) {
-                    oauthCalls.incrementAndGet();
+                    int callNum = oauthCalls.incrementAndGet();
+                    String error = verifyOAuthRequest(req, rsaPublicKey, clientEmail, tokenUri);
+                    if (error != null) {
+                        oauthVerificationErrors.add(error);
+                        return ScriptedResponse.statusJson(400, "{\"error\":\"invalid_grant\"}");
+                    }
                     return ScriptedResponse.okJson(
-                            "{\"access_token\":\"fake-oauth-access-token\",\"expires_in\":3600,\"token_type\":\"Bearer\"}");
+                            "{\"access_token\":\"fake-oauth-access-token-" + callNum
+                                    + "\",\"expires_in\":3600,\"token_type\":\"Bearer\"}");
                 }
                 if ("/v1/projects/thi360-test-proj/messages:send".equals(req.path())) {
                     pushCalls.incrementAndGet();
@@ -49,11 +73,7 @@ class FcmPushChannelIT {
             });
 
             Path sa = PushTestFixtures.writeServiceAccountFile(
-                    tempDir.resolve("sa.json"),
-                    "thi360-test-proj",
-                    "firebase-test@thi360-test-proj.iam.gserviceaccount.com",
-                    server.baseUrl() + "/oauth/token",
-                    rsa);
+                    tempDir.resolve("sa.json"), "thi360-test-proj", clientEmail, tokenUri, rsa);
 
             PushProperties properties = new PushProperties(
                     Duration.ofSeconds(2),
@@ -91,11 +111,23 @@ class FcmPushChannelIT {
             assertThat(oauthCalls.get()).isEqualTo(1);
             assertThat(pushCalls.get()).isEqualTo(2);
 
-            CapturedRequest firstPush = server.requests().stream()
+            clock.advanceSeconds(2 * 60);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(oauthCalls.get()).isEqualTo(2);
+            PushOutcome third = channel.send(new PushMessage(
+                            token, null, UUID.randomUUID(), "ANNOUNCEMENT", "Sau làm mới", "Nội dung mới"))
+                    .join();
+            assertThat(third).isEqualTo(new PushOutcome.Accepted());
+            assertThat(pushCalls.get()).isEqualTo(3);
+            assertThat(oauthVerificationErrors).isEmpty();
+
+            List<CapturedRequest> pushRequests = server.requests().stream()
                     .filter(r -> r.path().endsWith("/messages:send"))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(firstPush.header("authorization")).isEqualTo("Bearer fake-oauth-access-token");
+                    .toList();
+            assertThat(pushRequests).hasSize(3);
+
+            CapturedRequest firstPush = pushRequests.get(0);
+            assertThat(firstPush.header("authorization")).isEqualTo("Bearer fake-oauth-access-token-1");
 
             JsonNode root = MAPPER.readTree(firstPush.body());
             JsonNode msg = root.path("message");
@@ -117,17 +149,13 @@ class FcmPushChannelIT {
             assertThat(msg.path("android").has("collapse_key")).isFalse();
             assertThat(msg.path("android").has("ttl")).isFalse();
 
-            CapturedRequest secondPush = server.requests().stream()
-                    .filter(r -> r.path().endsWith("/messages:send"))
-                    .skip(1)
-                    .findFirst()
-                    .orElseThrow();
+            CapturedRequest secondPush = pushRequests.get(1);
+            assertThat(secondPush.header("authorization")).isEqualTo("Bearer fake-oauth-access-token-1");
             assertThat(MAPPER.readTree(secondPush.body()).path("message").path("token").asText())
                     .isEqualTo(longToken);
 
-            clock.advanceSeconds(2 * 60);
-            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
-            assertThat(oauthCalls.get()).isEqualTo(2);
+            CapturedRequest thirdPush = pushRequests.get(2);
+            assertThat(thirdPush.header("authorization")).isEqualTo("Bearer fake-oauth-access-token-2");
         }
     }
 
@@ -286,6 +314,246 @@ class FcmPushChannelIT {
         }
     }
 
+    @Test
+    void sendNeverCallsOAuthSynchronouslyAndLate401RefreshesOnlyMatchingGeneration(@TempDir Path tempDir)
+            throws Exception {
+        KeyPair rsa = PushTestFixtures.generateRsaKeyPair();
+        StepClock clock = new StepClock(START);
+        AtomicInteger oauthCalls = new AtomicInteger();
+        AtomicInteger pushSeq = new AtomicInteger();
+        CountDownLatch slowPushArrived = new CountDownLatch(1);
+        CountDownLatch releaseSlow401 = new CountDownLatch(1);
+
+        try (EmbeddedH2cServer server = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            server.setHandler(req -> {
+                if ("/oauth/token".equals(req.path())) {
+                    int n = oauthCalls.incrementAndGet();
+                    return ScriptedResponse.okJson(
+                            "{\"access_token\":\"fake-oauth-gen-" + n + "\",\"expires_in\":3600}");
+                }
+                int n = pushSeq.incrementAndGet();
+                if (n == 1) {
+                    slowPushArrived.countDown();
+                    try {
+                        releaseSlow401.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return ScriptedResponse.statusJson(401, "{\"error\":{\"code\":401,\"status\":\"UNAUTHENTICATED\"}}");
+                }
+                if (n == 2 || n == 5) {
+                    return ScriptedResponse.statusJson(401, "{\"error\":{\"code\":401,\"status\":\"UNAUTHENTICATED\"}}");
+                }
+                return ScriptedResponse.okJson("{\"name\":\"projects/thi360-gen/messages/" + n + "\"}");
+            });
+
+            Path sa = PushTestFixtures.writeServiceAccountFile(
+                    tempDir.resolve("sa-gen.json"),
+                    "thi360-gen",
+                    "gen@thi360-gen.iam.gserviceaccount.com",
+                    server.baseUrl() + "/oauth/token",
+                    rsa);
+            PushProperties properties = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofSeconds(5),
+                    PushProperties.Apns.empty(),
+                    new PushProperties.Fcm(sa.toString(), server.baseUrl(), null));
+            FcmAccessTokenProvider provider = new FcmAccessTokenProvider(
+                    properties.fcm(), properties.requestTimeout(), client, MAPPER, clock);
+            FcmPushChannel channel = new FcmPushChannel(properties, provider, client, MAPPER, clock);
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(oauthCalls.get()).isEqualTo(1);
+
+            clock.advanceSeconds(56 * 60);
+
+            PushMessage msg =
+                    new PushMessage(PushTestFixtures.randomToken(), null, UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+            CompletableFuture<PushOutcome> late401Future = channel.send(msg);
+            assertThat(slowPushArrived.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(channel.send(msg).join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+            assertThat(oauthCalls.get()).isEqualTo(1);
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(oauthCalls.get()).isEqualTo(2);
+
+            releaseSlow401.countDown();
+            assertThat(late401Future.join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(oauthCalls.get()).isEqualTo(2);
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+
+            assertThat(channel.send(msg).join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(oauthCalls.get()).isEqualTo(3);
+
+            List<CapturedRequest> pushReqs = server.requests().stream()
+                    .filter(r -> r.path().endsWith("/messages:send"))
+                    .toList();
+            assertThat(pushReqs).hasSize(5);
+            assertThat(pushReqs.get(0).header("authorization")).isEqualTo("Bearer fake-oauth-gen-1");
+            assertThat(pushReqs.get(1).header("authorization")).isEqualTo("Bearer fake-oauth-gen-1");
+            assertThat(pushReqs.get(2).header("authorization")).isEqualTo("Bearer fake-oauth-gen-1");
+            assertThat(pushReqs.get(3).header("authorization")).isEqualTo("Bearer fake-oauth-gen-2");
+            assertThat(pushReqs.get(4).header("authorization")).isEqualTo("Bearer fake-oauth-gen-2");
+        }
+    }
+
+    @Test
+    void returnsRetryAndTemporarilyUnavailableWithinTimeoutWhenBodyHangsAfterHeaders(@TempDir Path tempDir)
+            throws Exception {
+        KeyPair rsa = PushTestFixtures.generateRsaKeyPair();
+        StepClock clock = new StepClock(START);
+        AtomicInteger pushCalls = new AtomicInteger();
+        AtomicInteger hangingOAuthCalls = new AtomicInteger();
+
+        try (EmbeddedH2cServer server = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            server.setHandler(req -> {
+                if ("/oauth/token".equals(req.path())) {
+                    return ScriptedResponse.okJson(
+                            "{\"access_token\":\"fake-oauth-ok\",\"expires_in\":3600,\"token_type\":\"Bearer\"}");
+                }
+                if ("/oauth/hang-body".equals(req.path())) {
+                    hangingOAuthCalls.incrementAndGet();
+                    return ScriptedResponse.delayedBody(
+                            200, "{\"access_token\":\"late\",\"expires_in\":3600}", 2500);
+                }
+                if (req.path().endsWith("/messages:send")) {
+                    pushCalls.incrementAndGet();
+                    return ScriptedResponse.delayedBody(200, "{\"name\":\"projects/p/messages/1\"}", 2500);
+                }
+                return ScriptedResponse.statusJson(404, "{}");
+            });
+
+            Path sa = PushTestFixtures.writeServiceAccountFile(
+                    tempDir.resolve("sa-hang-push.json"),
+                    "thi360-hang",
+                    "hang@thi360-hang.iam.gserviceaccount.com",
+                    server.baseUrl() + "/oauth/token",
+                    rsa);
+            PushProperties pushProps = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    PushProperties.Apns.empty(),
+                    new PushProperties.Fcm(sa.toString(), server.baseUrl(), null));
+            FcmPushChannel pushChannel = new FcmPushChannel(
+                    pushProps,
+                    new FcmAccessTokenProvider(pushProps.fcm(), pushProps.requestTimeout(), client, MAPPER, clock),
+                    client,
+                    MAPPER,
+                    clock);
+            assertThat(pushChannel.prepare()).isEqualTo(ChannelState.READY);
+
+            PushMessage msg =
+                    new PushMessage(PushTestFixtures.randomToken(), null, UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+            long pushStart = System.nanoTime();
+            PushOutcome pushOutcome = pushChannel.send(msg).join();
+            long pushElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - pushStart);
+            assertThat(pushOutcome).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(pushElapsedMs).isLessThan(1500L);
+            assertThat(pushCalls.get()).isEqualTo(1);
+
+            PushProperties oauthProps = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    PushProperties.Apns.empty(),
+                    new PushProperties.Fcm(sa.toString(), server.baseUrl(), server.baseUrl() + "/oauth/hang-body"));
+            FcmPushChannel oauthChannel = new FcmPushChannel(
+                    oauthProps,
+                    new FcmAccessTokenProvider(oauthProps.fcm(), oauthProps.requestTimeout(), client, MAPPER, clock),
+                    client,
+                    MAPPER,
+                    clock);
+            long oauthStart = System.nanoTime();
+            ChannelState state = oauthChannel.prepare();
+            long oauthElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - oauthStart);
+            assertThat(state).isEqualTo(ChannelState.TEMPORARILY_UNAVAILABLE);
+            assertThat(oauthElapsedMs).isLessThan(1500L);
+            assertThat(hangingOAuthCalls.get()).isEqualTo(1);
+            assertThat(pushCalls.get()).isEqualTo(1);
+        }
+    }
+
+    private static String verifyOAuthRequest(
+            CapturedRequest req, RSAPublicKey publicKey, String expectedIssuer, String expectedAudience) {
+        try {
+            if (!"POST".equals(req.method())) {
+                return "expected POST but got " + req.method();
+            }
+            String contentType = req.header("content-type");
+            if (contentType == null || !contentType.startsWith("application/x-www-form-urlencoded")) {
+                return "unexpected content-type: " + contentType;
+            }
+            Map<String, String> form = parseForm(req.body());
+            if (!"urn:ietf:params:oauth:grant-type:jwt-bearer".equals(form.get("grant_type"))) {
+                return "unexpected grant_type: " + form.get("grant_type");
+            }
+            String assertion = form.get("assertion");
+            if (assertion == null || assertion.isBlank()) {
+                return "missing assertion";
+            }
+            SignedJWT jwt = SignedJWT.parse(assertion);
+            if (!JWSAlgorithm.RS256.equals(jwt.getHeader().getAlgorithm())) {
+                return "unexpected alg: " + jwt.getHeader().getAlgorithm();
+            }
+            if (!JOSEObjectType.JWT.equals(jwt.getHeader().getType())) {
+                return "unexpected typ: " + jwt.getHeader().getType();
+            }
+            if (!"test-key-id-01".equals(jwt.getHeader().getKeyID())) {
+                return "unexpected kid: " + jwt.getHeader().getKeyID();
+            }
+            if (!jwt.verify(new RSASSAVerifier(publicKey))) {
+                return "RS256 signature verification failed";
+            }
+            JWTClaimsSet claims = jwt.getJWTClaimsSet();
+            if (!expectedIssuer.equals(claims.getIssuer()) || !expectedIssuer.equals(claims.getSubject())) {
+                return "unexpected iss/sub";
+            }
+            if (!List.of(expectedAudience).equals(claims.getAudience())) {
+                return "unexpected audience: " + claims.getAudience();
+            }
+            if (!"https://www.googleapis.com/auth/firebase.messaging".equals(claims.getStringClaim("scope"))) {
+                return "unexpected scope: " + claims.getStringClaim("scope");
+            }
+            if (claims.getIssueTime() == null || claims.getExpirationTime() == null) {
+                return "missing iat/exp";
+            }
+            long lifetimeSeconds = Duration.between(
+                            claims.getIssueTime().toInstant(), claims.getExpirationTime().toInstant())
+                    .toSeconds();
+            if (lifetimeSeconds != 3600L) {
+                return "unexpected lifetime: " + lifetimeSeconds;
+            }
+            return null;
+        } catch (Exception ex) {
+            return ex.getClass().getSimpleName() + ": " + ex.getMessage();
+        }
+    }
+
+    private static Map<String, String> parseForm(String body) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (body == null || body.isEmpty()) {
+            return map;
+        }
+        for (String pair : body.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) {
+                String k = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8);
+                String v = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                map.put(k, v);
+            }
+        }
+        return map;
+    }
+
     private static FcmPushChannel channelFor(
             Path saPath, String baseUrl, String tokenUriOverride, HttpClient client, StepClock clock) {
         PushProperties properties = new PushProperties(
@@ -304,6 +572,7 @@ class FcmPushChannelIT {
     private static HttpClient newHttpClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_2)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(Duration.ofSeconds(2))
                 .build();
     }

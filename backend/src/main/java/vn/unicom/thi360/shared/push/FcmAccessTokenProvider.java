@@ -29,6 +29,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,24 +47,40 @@ public class FcmAccessTokenProvider {
     private static final long DEFAULT_EXPIRES_IN_SECONDS = 3600L;
 
     sealed interface AccessTokenResult permits AccessTokenResult.Ready, AccessTokenResult.Unavailable {
-        record Ready(String projectId, String accessToken) implements AccessTokenResult {}
+        record Ready(
+                String projectId,
+                String accessToken,
+                long generation,
+                Instant issuedAt,
+                Instant refreshAt)
+                implements AccessTokenResult {
+            @Override
+            public String toString() {
+                return "Ready[state=READY, generation=" + generation + "]";
+            }
+        }
 
         record Unavailable(ChannelState state) implements AccessTokenResult {}
     }
 
-    private record ServiceAccount(
-            String projectId, String clientEmail, String privateKeyId, RSAPrivateKey privateKey, String tokenUri) {}
+    record ServiceAccount(
+            String projectId, String clientEmail, String privateKeyId, RSAPrivateKey privateKey, String tokenUri) {
+        @Override
+        public String toString() {
+            return "ServiceAccount[loaded=true]";
+        }
+    }
 
     private final PushProperties.Fcm config;
     private final Duration requestTimeout;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final AtomicLong refreshRequestedGeneration = new AtomicLong(0);
+    private volatile AccessTokenResult published = new AccessTokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
 
     private ServiceAccount cachedAccount;
-    private String cachedAccessToken;
-    private Instant cachedIssuedAt;
-    private Instant cachedRefreshAt;
+    private long lastGeneration;
 
     public FcmAccessTokenProvider(
             PushProperties.Fcm config,
@@ -85,25 +106,17 @@ public class FcmAccessTokenProvider {
         }
     }
 
-    public ChannelState prepare() {
-        return switch (getAccessToken()) {
-            case AccessTokenResult.Ready ignored -> ChannelState.READY;
-            case AccessTokenResult.Unavailable unavailable -> unavailable.state();
-        };
-    }
-
-    synchronized AccessTokenResult getAccessToken() {
+    public synchronized ChannelState prepare() {
         Instant now = clock.instant();
-        if (cachedAccount != null
-                && cachedAccessToken != null
-                && cachedIssuedAt != null
-                && cachedRefreshAt != null
-                && !now.isBefore(cachedIssuedAt)
-                && now.isBefore(cachedRefreshAt)) {
-            return new AccessTokenResult.Ready(cachedAccount.projectId(), cachedAccessToken);
+        if (published instanceof AccessTokenResult.Ready current
+                && current.generation() > refreshRequestedGeneration.get()
+                && !now.isBefore(current.issuedAt())
+                && now.isBefore(current.refreshAt())) {
+            return ChannelState.READY;
         }
         if (!isConfigured()) {
-            return new AccessTokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
+            published = new AccessTokenResult.Unavailable(ChannelState.NOT_CONFIGURED);
+            return ChannelState.NOT_CONFIGURED;
         }
 
         ServiceAccount account = cachedAccount;
@@ -115,7 +128,8 @@ public class FcmAccessTokenProvider {
                 log.warn(
                         "Push channel {} configuration error: reason=service_account_invalid",
                         PushChannel.Platform.ANDROID);
-                return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                return ChannelState.CONFIG_ERROR;
             }
         }
 
@@ -124,7 +138,8 @@ public class FcmAccessTokenProvider {
             assertion = signAssertion(account, now);
         } catch (JOSEException | IllegalArgumentException ex) {
             log.warn("Push channel {} configuration error: reason=oauth_jwt_sign_failed", PushChannel.Platform.ANDROID);
-            return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            return ChannelState.CONFIG_ERROR;
         }
 
         String form = "grant_type="
@@ -141,51 +156,67 @@ public class FcmAccessTokenProvider {
                     .build();
         } catch (IllegalArgumentException ex) {
             log.warn("Push channel {} configuration error: reason=oauth_uri_invalid", PushChannel.Platform.ANDROID);
-            return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            return ChannelState.CONFIG_ERROR;
         }
 
+        // HttpRequest.timeout only covers response headers on JDK 21; bound total header+body time explicitly.
+        CompletableFuture<HttpResponse<String>> future =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         HttpResponse<String> response;
         try {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        } catch (HttpTimeoutException ex) {
+            response = future.get(Math.max(1L, requestTimeout.toMillis()), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
             log.warn("Push channel {} OAuth unavailable: reason=timeout", PushChannel.Platform.ANDROID);
-            return new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
-        } catch (IOException ex) {
-            log.warn(
-                    "Push channel {} OAuth unavailable: reason={}",
-                    PushChannel.Platform.ANDROID,
-                    ex.getClass().getSimpleName());
-            return new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            return ChannelState.TEMPORARILY_UNAVAILABLE;
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+            if (cause instanceof HttpTimeoutException || cause instanceof TimeoutException) {
+                log.warn("Push channel {} OAuth unavailable: reason=timeout", PushChannel.Platform.ANDROID);
+            } else {
+                log.warn(
+                        "Push channel {} OAuth unavailable: reason={}",
+                        PushChannel.Platform.ANDROID,
+                        cause.getClass().getSimpleName());
+            }
+            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            return ChannelState.TEMPORARILY_UNAVAILABLE;
         } catch (InterruptedException ex) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             log.warn("Push channel {} OAuth unavailable: reason=interrupted", PushChannel.Platform.ANDROID);
-            return new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            return ChannelState.TEMPORARILY_UNAVAILABLE;
         }
 
         int status = response.statusCode();
         if (status >= 200 && status < 300) {
-            return parseAndCacheToken(account, response.body(), now);
+            return parseAndPublishToken(account, response.body(), now);
         }
         if (status == 429 || (status >= 500 && status < 600)) {
             log.warn("Push channel {} OAuth unavailable: httpStatus={}", PushChannel.Platform.ANDROID, status);
-            return new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+            return ChannelState.TEMPORARILY_UNAVAILABLE;
         }
-        if (status >= 400 && status < 500) {
-            log.warn("Push channel {} configuration error: reason=oauth_rejected httpStatus={}",
-                    PushChannel.Platform.ANDROID, status);
-            return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
-        }
-        log.warn("Push channel {} OAuth unavailable: httpStatus={}", PushChannel.Platform.ANDROID, status);
-        return new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+        log.warn(
+                "Push channel {} configuration error: reason=oauth_rejected httpStatus={}",
+                PushChannel.Platform.ANDROID,
+                status);
+        published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+        return ChannelState.CONFIG_ERROR;
     }
 
-    synchronized void invalidateCachedToken() {
-        cachedAccessToken = null;
-        cachedIssuedAt = null;
-        cachedRefreshAt = null;
+    AccessTokenResult currentToken() {
+        return published;
     }
 
-    private AccessTokenResult parseAndCacheToken(ServiceAccount account, String body, Instant now) {
+    void markRefreshNeeded(long generation) {
+        refreshRequestedGeneration.accumulateAndGet(generation, Math::max);
+    }
+
+    private ChannelState parseAndPublishToken(ServiceAccount account, String body, Instant now) {
         try {
             JsonNode root = objectMapper.readTree(body);
             String token = textOrNull(root.get("access_token"));
@@ -193,7 +224,8 @@ public class FcmAccessTokenProvider {
                 log.warn(
                         "Push channel {} configuration error: reason=oauth_response_invalid",
                         PushChannel.Platform.ANDROID);
-                return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+                return ChannelState.CONFIG_ERROR;
             }
             long expiresIn = root.path("expires_in").asLong(DEFAULT_EXPIRES_IN_SECONDS);
             if (expiresIn <= 0) {
@@ -203,15 +235,15 @@ public class FcmAccessTokenProvider {
                     ? now.plusSeconds(expiresIn).minus(REFRESH_MARGIN)
                     : now.plusSeconds(Math.max(1L, expiresIn / 2));
 
-            cachedAccessToken = token;
-            cachedIssuedAt = now;
-            cachedRefreshAt = refreshAt;
-            return new AccessTokenResult.Ready(account.projectId(), token);
+            long generation = ++lastGeneration;
+            published = new AccessTokenResult.Ready(account.projectId(), token, generation, now, refreshAt);
+            return ChannelState.READY;
         } catch (Exception ex) {
             log.warn(
                     "Push channel {} configuration error: reason=oauth_response_invalid",
                     PushChannel.Platform.ANDROID);
-            return new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            published = new AccessTokenResult.Unavailable(ChannelState.CONFIG_ERROR);
+            return ChannelState.CONFIG_ERROR;
         }
     }
 

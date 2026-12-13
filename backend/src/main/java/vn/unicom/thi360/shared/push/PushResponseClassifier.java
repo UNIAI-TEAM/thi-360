@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import vn.unicom.thi360.shared.push.PushChannel.Platform;
 import vn.unicom.thi360.shared.push.PushOutcome.FailureReason;
 
@@ -21,7 +20,56 @@ public final class PushResponseClassifier {
     private static final Set<String> APNS_410_TOKEN_INVALID_REASONS = Set.of("Unregistered", "ExpiredToken");
     private static final Set<String> APNS_400_CONFIG_REASONS =
             Set.of("BadTopic", "DeviceTokenNotForTopic", "TopicDisallowed", "MissingTopic");
-    private static final Pattern SAFE_REASON_PATTERN = Pattern.compile("^[A-Za-z0-9_]{1,64}$");
+    private static final Set<String> APNS_KNOWN_REASONS = Set.of(
+            "BadCollapseId",
+            "BadDeviceToken",
+            "BadExpirationDate",
+            "BadMessageId",
+            "BadPriority",
+            "BadTopic",
+            "DeviceTokenNotForTopic",
+            "DuplicateHeaders",
+            "IdleTimeout",
+            "InvalidPushType",
+            "MissingDeviceToken",
+            "MissingTopic",
+            "PayloadEmpty",
+            "TopicDisallowed",
+            "BadCertificate",
+            "BadCertificateEnvironment",
+            "ExpiredProviderToken",
+            "Forbidden",
+            "InvalidProviderToken",
+            "MissingProviderToken",
+            "Unregistered",
+            "ExpiredToken",
+            "BadPath",
+            "MethodNotAllowed",
+            "PayloadTooLarge",
+            "TooManyProviderTokenUpdates",
+            "TooManyRequests",
+            "InternalServerError",
+            "ServiceUnavailable",
+            "Shutdown");
+    private static final Set<String> FCM_KNOWN_REASONS = Set.of(
+            "UNSPECIFIED_ERROR",
+            "INVALID_ARGUMENT",
+            "UNREGISTERED",
+            "SENDER_ID_MISMATCH",
+            "QUOTA_EXCEEDED",
+            "UNAVAILABLE",
+            "INTERNAL",
+            "THIRD_PARTY_AUTH_ERROR",
+            "PERMISSION_DENIED",
+            "UNAUTHENTICATED",
+            "NOT_FOUND",
+            "RESOURCE_EXHAUSTED",
+            "DEADLINE_EXCEEDED",
+            "FAILED_PRECONDITION",
+            "ABORTED",
+            "OUT_OF_RANGE",
+            "UNIMPLEMENTED",
+            "DATA_LOSS");
 
     public record ParsedError(String reason, List<String> badRequestFields) {
         public ParsedError {
@@ -30,6 +78,12 @@ public final class PushResponseClassifier {
 
         public static ParsedError empty() {
             return new ParsedError(null, List.of());
+        }
+
+        @Override
+        public String toString() {
+            return "ParsedError[hasReason=" + (reason != null)
+                    + ", badRequestFieldCount=" + badRequestFields.size() + "]";
         }
     }
 
@@ -48,6 +102,9 @@ public final class PushResponseClassifier {
         }
         if (httpStatus == 429 || (httpStatus >= 500 && httpStatus < 600)) {
             return new PushOutcome.Retry(parseRetryAfter(retryAfterHeader, now));
+        }
+        if (httpStatus < 400 || httpStatus >= 600) {
+            return new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG);
         }
         return switch (platform) {
             case IOS -> classifyApnsClientError(httpStatus, reason);
@@ -75,30 +132,24 @@ public final class PushResponseClassifier {
             }
             return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
         }
-        if (httpStatus >= 400 && httpStatus < 500) {
-            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
-        }
-        return PushOutcome.Retry.withoutDelay();
+        return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
     }
 
     private static PushOutcome classifyFcmClientError(
             int httpStatus, String reason, List<String> badRequestFields) {
-        if ("UNREGISTERED".equals(reason)) {
-            return new PushOutcome.TokenInvalid();
-        }
-        if ("SENDER_ID_MISMATCH".equals(reason) || httpStatus == 401 || httpStatus == 403) {
+        if (httpStatus == 401 || httpStatus == 403 || "SENDER_ID_MISMATCH".equals(reason)) {
             return new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG);
         }
-        if ("INVALID_ARGUMENT".equals(reason)) {
+        if (httpStatus == 404 && "UNREGISTERED".equals(reason)) {
+            return new PushOutcome.TokenInvalid();
+        }
+        if (httpStatus == 400 && "INVALID_ARGUMENT".equals(reason)) {
             if (isOnlyMessageTokenViolation(badRequestFields)) {
                 return new PushOutcome.TokenInvalid();
             }
             return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
         }
-        if (httpStatus >= 400 && httpStatus < 500) {
-            return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
-        }
-        return PushOutcome.Retry.withoutDelay();
+        return new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED);
     }
 
     private static boolean isOnlyMessageTokenViolation(List<String> badRequestFields) {
@@ -184,11 +235,16 @@ public final class PushResponseClassifier {
         }
     }
 
-    public static String sanitizeReasonForLog(String reason) {
-        if (reason != null && SAFE_REASON_PATTERN.matcher(reason).matches()) {
-            return reason;
+    public static String sanitizeReasonForLog(Platform platform, String reason) {
+        Objects.requireNonNull(platform, "platform");
+        if (reason == null) {
+            return "UNKNOWN";
         }
-        return "UNKNOWN";
+        Set<String> allowed = switch (platform) {
+            case IOS -> APNS_KNOWN_REASONS;
+            case ANDROID -> FCM_KNOWN_REASONS;
+        };
+        return allowed.contains(reason) ? reason : "UNKNOWN";
     }
 
     private static String textOrNull(JsonNode node) {

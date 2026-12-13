@@ -16,6 +16,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import vn.unicom.thi360.shared.push.PushTestFixtures.CapturedRequest;
@@ -259,9 +263,140 @@ class ApnsPushChannelIT {
         }
     }
 
+    @Test
+    void sendNeverSignsSynchronouslyAndLate403RefreshesOnlyMatchingGeneration(@TempDir Path tempDir) throws Exception {
+        KeyPair keyPair = PushTestFixtures.generateEcP256KeyPair();
+        Path p8 = PushTestFixtures.writeEcP256KeyFile(tempDir.resolve("apns-gen.p8"), keyPair);
+        StepClock clock = new StepClock(START);
+        CountDownLatch slowRequestArrived = new CountDownLatch(1);
+        CountDownLatch releaseSlow403 = new CountDownLatch(1);
+        AtomicInteger callSeq = new AtomicInteger();
+
+        try (EmbeddedH2cServer sandbox = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            sandbox.setHandler(req -> {
+                int n = callSeq.incrementAndGet();
+                if (n == 1) {
+                    slowRequestArrived.countDown();
+                    try {
+                        releaseSlow403.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return ScriptedResponse.statusJson(403, "{\"reason\":\"ExpiredProviderToken\"}");
+                }
+                if (n == 2) {
+                    return ScriptedResponse.statusJson(403, "{\"reason\":\"ExpiredProviderToken\"}");
+                }
+                if (n == 5) {
+                    return ScriptedResponse.statusJson(403, "{\"reason\":\"ExpiredProviderToken\"}");
+                }
+                return ScriptedResponse.okJson("{}");
+            });
+
+            PushProperties properties = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofSeconds(5),
+                    new PushProperties.Apns(
+                            "KEYID12345",
+                            "TEAMID6789",
+                            p8.toString(),
+                            "vn.unicom.thi360",
+                            sandbox.baseUrl(),
+                            sandbox.baseUrl()),
+                    PushProperties.Fcm.empty());
+
+            ApnsJwtSigner signer = new ApnsJwtSigner(properties.apns(), clock);
+            ApnsPushChannel channel = new ApnsPushChannel(properties, signer, client, MAPPER, clock);
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            ApnsJwtSigner.TokenResult.Signed gen1 = (ApnsJwtSigner.TokenResult.Signed) signer.currentToken();
+            assertThat(gen1.generation()).isEqualTo(1L);
+
+            clock.advanceSeconds(51 * 60);
+
+            PushMessage msg = new PushMessage(
+                    PushTestFixtures.randomToken(), "development", UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+            CompletableFuture<PushOutcome> late403Future = channel.send(msg);
+            assertThat(slowRequestArrived.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(channel.send(msg).join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+            assertThat(((ApnsJwtSigner.TokenResult.Signed) signer.currentToken()).generation()).isEqualTo(1L);
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            ApnsJwtSigner.TokenResult.Signed gen2 = (ApnsJwtSigner.TokenResult.Signed) signer.currentToken();
+            assertThat(gen2.generation()).isEqualTo(2L);
+            assertThat(gen2.jwt()).isNotEqualTo(gen1.jwt());
+
+            releaseSlow403.countDown();
+            assertThat(late403Future.join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            assertThat(((ApnsJwtSigner.TokenResult.Signed) signer.currentToken()).generation()).isEqualTo(2L);
+            assertThat(channel.send(msg).join()).isEqualTo(new PushOutcome.Accepted());
+
+            assertThat(channel.send(msg).join())
+                    .isEqualTo(new PushOutcome.Failed(PushOutcome.FailureReason.CHANNEL_CONFIG));
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+            ApnsJwtSigner.TokenResult.Signed gen3 = (ApnsJwtSigner.TokenResult.Signed) signer.currentToken();
+            assertThat(gen3.generation()).isEqualTo(3L);
+            assertThat(gen3.jwt()).isNotEqualTo(gen2.jwt());
+
+            var reqs = sandbox.requests();
+            assertThat(reqs).hasSize(5);
+            assertThat(reqs.get(0).header("authorization")).isEqualTo("bearer " + gen1.jwt());
+            assertThat(reqs.get(1).header("authorization")).isEqualTo("bearer " + gen1.jwt());
+            assertThat(reqs.get(2).header("authorization")).isEqualTo("bearer " + gen1.jwt());
+            assertThat(reqs.get(3).header("authorization")).isEqualTo("bearer " + gen2.jwt());
+            assertThat(reqs.get(4).header("authorization")).isEqualTo("bearer " + gen2.jwt());
+        }
+    }
+
+    @Test
+    void returnsRetryWithinTimeoutWhenResponseBodyHangsAfterHeaders(@TempDir Path tempDir) throws Exception {
+        KeyPair keyPair = PushTestFixtures.generateEcP256KeyPair();
+        Path p8 = PushTestFixtures.writeEcP256KeyFile(tempDir.resolve("apns-body-hang.p8"), keyPair);
+        StepClock clock = new StepClock(START);
+
+        try (EmbeddedH2cServer sandbox = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(200, "{\"ok\":true}", 2500));
+
+            PushProperties properties = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    new PushProperties.Apns(
+                            "KEYID12345",
+                            "TEAMID6789",
+                            p8.toString(),
+                            "vn.unicom.thi360",
+                            sandbox.baseUrl(),
+                            sandbox.baseUrl()),
+                    PushProperties.Fcm.empty());
+
+            ApnsPushChannel channel =
+                    new ApnsPushChannel(properties, new ApnsJwtSigner(properties.apns(), clock), client, MAPPER, clock);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+
+            PushMessage msg = new PushMessage(
+                    PushTestFixtures.randomToken(), "development", UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+            long startNanos = System.nanoTime();
+            PushOutcome outcome = channel.send(msg).join();
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+            assertThat(outcome).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedMillis).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(1);
+        }
+    }
+
     private static HttpClient newHttpClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_2)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(Duration.ofSeconds(2))
                 .build();
     }
