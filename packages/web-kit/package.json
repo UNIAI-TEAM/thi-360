@@ -10,6 +10,7 @@
     "./i18n": "./src/i18n/pick-name.ts",
     "./preferences": "./src/preferences.ts",
     "./proxy": "./src/proxy.ts",
+    "./realtime": "./src/realtime/index.ts",
     "./redirect": "./src/redirect.ts",
     "./session": "./src/navigation-session.ts"
   },
@@ -20,14 +21,17 @@
   },
   "peerDependencies": {
     "next": ">=16",
-    "openapi-fetch": ">=0.13.0"
+    "openapi-fetch": ">=0.13.0",
+    "react": "^19"
   },
   "devDependencies": {
     "@thi360/config": "workspace:*",
     "@types/node": "^22",
+    "@types/react": "^19",
     "eslint": "^9",
     "next": "16.2.6",
     "openapi-fetch": "^0.13.8",
+    "react": "19.2.4",
     "typescript": "^5",
     "typescript-eslint": "^8",
     "vitest": "^5.1.0"
