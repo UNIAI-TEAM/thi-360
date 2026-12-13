@@ -672,6 +672,18 @@ function applyState() {
     const key = el.getAttribute('data-i18n-value');
     if (key in dict) el.value = dict[key];
   });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria');
+    if (key in dict) el.setAttribute('aria-label', dict[key]);
+  });
+  document.querySelectorAll('[data-count-of]').forEach((el) => {
+    const srcKey = el.getAttribute('data-count-of');
+    const maxLen = el.getAttribute('data-count-max');
+    if (srcKey in dict) {
+      const len = Array.from(String(dict[srcKey]).trim()).length;
+      el.textContent = len + ' / ' + maxLen;
+    }
+  });
   const bl = document.getElementById('btn-light');
   const bd = document.getElementById('btn-dark');
   const bv = document.getElementById('btn-vi');

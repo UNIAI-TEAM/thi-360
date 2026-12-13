@@ -440,10 +440,13 @@ code, kbd, samp, pre { font-family: inherit; }
   border: 1px solid var(--color-primary-200); color: var(--color-primary-text);
   font-size: 13.5px; font-weight: 600; flex-wrap: wrap;
 }
+.detail-header-main { min-width: 0; flex: 1 1 320px; }
+.kpi-unit { font-size: 12px; font-weight: 500; color: var(--color-text-muted); }
 @media (max-width: 960px) {
   .detail-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
+  .detail-header-main { flex: 0 0 auto; width: 100%; }
   .kpi-push { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
   
@@ -545,7 +548,7 @@ code, kbd, samp, pre { font-family: inherit; }
       <div>
         <div class="back-link"><svg class="ic " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-i18n="common.backList"></span></div>
         <div class="page-header">
-          <div style="min-width:0; flex: 1 1 320px;">
+          <div class="detail-header-main">
             <div class="detail-title-row">
               <h1 class="page-title" data-i18n="annTitle"></h1>
               <span class="chip chip-success"><span class="chip-dot"></span><span data-i18n="stSent"></span></span>
@@ -587,29 +590,29 @@ code, kbd, samp, pre { font-family: inherit; }
             <div class="kpi-top">
               <div class="kpi-tile">
                 <span class="kpi-label" data-i18n="mFinalRecipients"></span>
-                <span class="kpi-val">842</span>
+                <span class="kpi-val">25 <span class="kpi-unit" data-i18n="unitUsers"></span></span>
               </div>
               <div class="kpi-tile">
                 <span class="kpi-label" data-i18n="mBellCreated"></span>
-                <span class="kpi-val">842</span>
+                <span class="kpi-val">25 <span class="kpi-unit" data-i18n="unitItems"></span></span>
               </div>
             </div>
             <div class="kpi-push">
               <div class="kpi-tile success">
                 <span class="kpi-label" data-i18n="mAccepted"></span>
-                <span class="kpi-val">718</span>
+                <span class="kpi-val">24 <span class="kpi-unit" data-i18n="unitJobs"></span></span>
               </div>
               <div class="kpi-tile info">
                 <span class="kpi-label" data-i18n="mPending"></span>
-                <span class="kpi-val">12</span>
+                <span class="kpi-val">1 <span class="kpi-unit" data-i18n="unitJob"></span></span>
               </div>
               <div class="kpi-tile danger">
                 <span class="kpi-label" data-i18n="mFailed"></span>
-                <span class="kpi-val">24</span>
+                <span class="kpi-val">3 <span class="kpi-unit" data-i18n="unitJobs"></span></span>
               </div>
               <div class="kpi-tile">
                 <span class="kpi-label" data-i18n="mNoDevice"></span>
-                <span class="kpi-val">140</span>
+                <span class="kpi-val">4 <span class="kpi-unit" data-i18n="unitUsers"></span></span>
               </div>
             </div>
             <p style="margin:10px 0 0; font-size:12.5px; color: var(--color-text-muted);" data-i18n="metricsNote"></p>
@@ -623,7 +626,6 @@ code, kbd, samp, pre { font-family: inherit; }
               <div class="meta-row"><dt class="meta-dt" data-i18n="kMode"></dt><dd class="meta-dd" data-i18n="vMode"></dd></div>
               <div class="meta-row"><dt class="meta-dt" data-i18n="kScheduled"></dt><dd class="meta-dd">13/12/2026 09:00</dd></div>
               <div class="meta-row"><dt class="meta-dt" data-i18n="kStarted"></dt><dd class="meta-dd">13/12/2026 09:00</dd></div>
-              <div class="meta-row"><dt class="meta-dt" data-i18n="kFinished"></dt><dd class="meta-dd">13/12/2026 09:01</dd></div>
               <div class="meta-row"><dt class="meta-dt" data-i18n="kAuthor"></dt><dd class="meta-dd" data-i18n="authorName"></dd></div>
               <div class="meta-row"><dt class="meta-dt" data-i18n="kVersion"></dt><dd class="meta-dd">#2</dd></div>
             </dl>
@@ -683,12 +685,37 @@ code, kbd, samp, pre { font-family: inherit; }
           </div>
 
           <div class="state-panel">
-            <div class="state-label"><span data-i18n="st404"></span><span class="chip chip-danger" data-i18n="b404"></span></div>
+            <div class="state-label"><span data-i18n="stLoading"></span><span class="chip chip-neutral" data-i18n="bLoading"></span></div>
+            <div class="card card-pad" style="display:flex; flex-direction:column; gap:10px;">
+              <span class="skel" style="height:22px; width:65%;"></span>
+              <span class="skel" style="height:14px; width:42%;"></span>
+              <span class="skel" style="height:68px; width:100%;"></span>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <span class="skel" style="height:48px;"></span>
+                <span class="skel" style="height:48px;"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="stError"></span><span class="chip chip-danger" data-i18n="bError"></span></div>
+            <div class="card">
+              <div class="status-box" style="padding: 20px;">
+                <span class="status-icon danger"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+                <h3 class="status-title" data-i18n="detailErrTitle"></h3>
+                <p class="status-desc" data-i18n="detailErrDesc"></p>
+                <span class="btn btn-secondary btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span data-i18n="common.retry"></span></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="state-panel">
+            <div class="state-label"><span data-i18n="st404"></span><span class="chip chip-danger">404</span></div>
             <div class="card">
               <div class="status-box" style="padding: 20px;">
                 <span class="status-icon danger"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span>
                 <h3 class="status-title" data-i18n="common.notFoundTitle"></h3>
-                <p class="status-desc" data-i18n="common.notFoundDesc"></p>
+                <p class="status-desc" data-i18n="notFoundSharedDesc"></p>
                 <span class="btn btn-secondary btn-sm" data-i18n="common.backList"></span>
               </div>
             </div>
@@ -706,7 +733,7 @@ code, kbd, samp, pre { font-family: inherit; }
   <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
 </div>
 <script>
-const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","crumbDetail":"Chi tiết thông báo","annTitle":"Lịch mở đề thi thử ĐGNL HSA đợt 2","stSent":"Đã gửi","stScheduled":"Đã hẹn","stSending":"Đang gửi","stCancelled":"Đã hủy","stFailed":"Thất bại","headerMeta":"Tạo bởi Nguyễn Minh Anh · 13/12/2026 08:30 · Phiên bản #2","authorName":"Nguyễn Minh Anh","u1Name":"Lê Hoàng Nam","u2Name":"Phạm Thu Hà","u3Name":"Trần Minh Anh","tag409":"409 · ĐT 42","bLifecycle":"Đang gửi · Đã hủy · Thất bại","b404":"404 · Đang tải · Lỗi","actionsLockedNote":"Chỉ sửa/hủy khi trạng thái Đã hẹn","secContent":"Nội dung thông báo","annBody":"Hệ thống mở đề thi thử đợt 2 từ 08:00 ngày 20/12/2026.\nThí sinh vào mục Bài thi của tôi để xem hướng dẫn chi tiết.","lblLinked":"Liên kết bài thi","linkedProduct":"DE-0001 · Đề thi thử ĐGNL HSA số 1 (Đề thi)","secAudience":"Người nhận","audSelected":"Chọn tài khoản (25)","moreUsersNote":"và 22 tài khoản học viên khác (chỉ hiện tên và email, không hiển thị ID). Với kiểu Đã mua sản phẩm sẽ hiện mã và tên sản phẩm lọc.","secMetrics":"Số liệu gửi thông báo & push","mFinalRecipients":"Người nhận đã chốt","mBellCreated":"Thông báo đã tạo ở chuông","mAccepted":"Nhà cung cấp đã nhận","mPending":"Đang chờ gửi","mFailed":"Thất bại cuối","mNoDevice":"Không có thiết bị","metricsNote":"Số liệu push tính theo từng việc (mỗi học viên có thể có nhiều thiết bị). Sau hạn 1 giờ: Đã nhận + Đang chờ + Thất bại cuối = tổng việc.","secSchedule":"Thông tin lịch gửi","kMode":"Chế độ","vMode":"Hẹn giờ","kScheduled":"Giờ hẹn (VN)","kStarted":"Bắt đầu gửi","kFinished":"Hoàn tất","kAuthor":"Người tạo","kVersion":"Phiên bản","stScheduledHead":"Đầu trang khi Đã hẹn (có quyền MODIFY)","editBtn":"Sửa","cancelBtn":"Hủy lịch gửi","schedNote":"Hiển thị \"Người nhận dự kiến\" và hai nút Sửa / Hủy lịch gửi. Tài khoản chỉ có VIEW sẽ không thấy hai nút này.","stOtherLifecycle":"Trạng thái Đang gửi / Đã hủy / Thất bại","sendingNote":"Đang ghi chuông theo lô (500/842) — nút Sửa/Hủy đã ẩn.","cancelledNote":"Hủy bởi Trần Quốc Bảo lúc 13/12/2026 08:45.","failedNote":"Lỗi xử lý hệ thống — giữ nguyên số dòng đã ghi.","st409":"Xung đột 409 khi bấm Sửa hoặc Hủy","err409Started":"Thông báo đã bắt đầu gửi","err409Stale":"Thông báo đã thay đổi, tải lại","st404":"Không tìm thấy (404)"},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","crumbDetail":"Announcement details","annTitle":"HSA Round 2 practice exam schedule","stSent":"Sent","stScheduled":"Scheduled","stSending":"Sending","stCancelled":"Cancelled","stFailed":"Failed","headerMeta":"Created by Minh Anh Nguyen · 13/12/2026 08:30 · Version #2","authorName":"Minh Anh Nguyen","u1Name":"Hoang Nam Le","u2Name":"Thu Ha Pham","u3Name":"Minh Anh Tran","tag409":"409 · AC-42","bLifecycle":"Sending · Cancelled · Failed","b404":"404 · Loading · Error","actionsLockedNote":"Edit/Cancel only available while Scheduled","secContent":"Announcement content","annBody":"Round 2 practice exams open at 08:00 on 20/12/2026.\nOpen My Exams to view the detailed instructions.","lblLinked":"Linked exam","linkedProduct":"DE-0001 · HSA Practice Exam #1 (Exam)","secAudience":"Audience","audSelected":"Selected accounts (25)","moreUsersNote":"and 22 more student accounts (name and email only, no raw IDs). Product buyers mode displays the filtered product code and name.","secMetrics":"Delivery & push metrics","mFinalRecipients":"Finalized recipients","mBellCreated":"Bell notifications created","mAccepted":"Accepted by provider","mPending":"Pending delivery","mFailed":"Final failed","mNoDevice":"Without device","metricsNote":"Push counts are per delivery job (a student may have multiple active devices). After the 1-hour deadline: Accepted + Pending + Failed = total jobs.","secSchedule":"Schedule metadata","kMode":"Mode","vMode":"Scheduled","kScheduled":"Scheduled (VN)","kStarted":"Started at","kFinished":"Finished at","kAuthor":"Created by","kVersion":"Version","stScheduledHead":"Header while Scheduled (with MODIFY)","editBtn":"Edit","cancelBtn":"Cancel schedule","schedNote":"Displays \"Estimated recipients\" and Edit / Cancel buttons. VIEW-only users do not see these action buttons.","stOtherLifecycle":"Sending / Cancelled / Failed states","sendingNote":"Delivering in batches (500/842) — Edit/Cancel hidden.","cancelledNote":"Cancelled by Quoc Bao Tran on 13/12/2026 08:45.","failedNote":"System failure — already written bell items are preserved.","st409":"409 conflicts on Edit or Cancel","err409Started":"This announcement has already started sending","err409Stale":"This announcement has changed, reload it","st404":"Not found (404)"}};
+const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","crumbDetail":"Chi tiết thông báo","annTitle":"Lịch mở đề thi thử ĐGNL HSA đợt 2","stSent":"Đã gửi","stScheduled":"Đã hẹn","stSending":"Đang gửi","stCancelled":"Đã hủy","stFailed":"Thất bại","headerMeta":"Tạo bởi Nguyễn Minh Anh · Phiên bản #2","authorName":"Nguyễn Minh Anh","u1Name":"Lê Hoàng Nam","u2Name":"Phạm Thu Hà","u3Name":"Trần Minh Anh","tag409":"409 · ĐT 42","bLifecycle":"Đang gửi · Đã hủy · Thất bại","bLoading":"Đang tải","bError":"Lỗi","unitUsers":"người","unitItems":"tin","unitJobs":"việc","unitJob":"việc","actionsLockedNote":"Chỉ sửa/hủy khi trạng thái Đã hẹn","secContent":"Nội dung thông báo","annBody":"Hệ thống mở đề thi thử đợt 2 từ 08:00 ngày 20/12/2026.\nThí sinh vào mục Bài thi của tôi để xem hướng dẫn chi tiết.","lblLinked":"Liên kết bài thi","linkedProduct":"DE-0001 · Đề thi thử ĐGNL HSA số 1 (Đề thi)","secAudience":"Người nhận","audSelected":"Chọn tài khoản (25)","moreUsersNote":"và 22 tài khoản học viên khác (chỉ hiện tên và email, không hiển thị ID). Với kiểu Đã mua sản phẩm sẽ hiện mã và tên sản phẩm lọc.","secMetrics":"Số liệu gửi thông báo & push","mFinalRecipients":"Người nhận đã chốt","mBellCreated":"Thông báo đã tạo ở chuông","mAccepted":"Nhà cung cấp đã nhận","mPending":"Đang chờ gửi","mFailed":"Thất bại cuối","mNoDevice":"Không có thiết bị","metricsNote":"25 người chốt (21 người có thiết bị tạo 28 việc push: 24 đã nhận + 1 đang chờ + 3 thất bại cuối; 4 người không có thiết bị). Đơn vị người tách bạch với đơn vị việc.","secSchedule":"Thông tin lịch gửi","kMode":"Chế độ","vMode":"Hẹn giờ","kScheduled":"Giờ hẹn (VN)","kStarted":"Bắt đầu gửi","kAuthor":"Người tạo","kVersion":"Phiên bản","stScheduledHead":"Đầu trang khi Đã hẹn (có quyền MODIFY)","editBtn":"Sửa","cancelBtn":"Hủy lịch gửi","schedNote":"Hiển thị \"Người nhận dự kiến\" và hai nút Sửa / Hủy lịch gửi. Tài khoản chỉ có VIEW sẽ không thấy hai nút này.","stOtherLifecycle":"Trạng thái Đang gửi / Đã hủy / Thất bại","sendingNote":"Đang ghi chuông theo lô (15/25 người) — nút Sửa/Hủy đã ẩn.","cancelledNote":"Giờ hẹn 15/12/2026 10:00 — đã hủy trước khi bắt đầu, không gửi tin nào.","failedNote":"Lỗi xử lý hệ thống — giữ nguyên số dòng đã ghi.","st409":"Xung đột 409 khi bấm Sửa hoặc Hủy","err409Started":"Thông báo đã bắt đầu gửi","err409Stale":"Thông báo đã thay đổi, tải lại","stLoading":"Đang tải chi tiết","stError":"Lỗi tải chi tiết","detailErrTitle":"Không tải được chi tiết thông báo","detailErrDesc":"Đã xảy ra lỗi kết nối máy chủ. Vui lòng thử lại.","st404":"Không tìm thấy (404)","notFoundSharedDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ (dùng chung cho màn Chi tiết và Sửa)."},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","crumbDetail":"Announcement details","annTitle":"HSA Round 2 practice exam schedule","stSent":"Sent","stScheduled":"Scheduled","stSending":"Sending","stCancelled":"Cancelled","stFailed":"Failed","headerMeta":"Created by Minh Anh Nguyen · Version #2","authorName":"Minh Anh Nguyen","u1Name":"Hoang Nam Le","u2Name":"Thu Ha Pham","u3Name":"Minh Anh Tran","tag409":"409 · AC-42","bLifecycle":"Sending · Cancelled · Failed","bLoading":"Loading","bError":"Error","unitUsers":"users","unitItems":"items","unitJobs":"jobs","unitJob":"job","actionsLockedNote":"Edit/Cancel only available while Scheduled","secContent":"Announcement content","annBody":"Round 2 practice exams open at 08:00 on 20/12/2026.\nOpen My Exams to view the detailed instructions.","lblLinked":"Linked exam","linkedProduct":"DE-0001 · HSA Practice Exam #1 (Exam)","secAudience":"Audience","audSelected":"Selected accounts (25)","moreUsersNote":"and 22 more student accounts (name and email only, no raw IDs). Product buyers mode displays the filtered product code and name.","secMetrics":"Delivery & push metrics","mFinalRecipients":"Finalized recipients","mBellCreated":"Bell notifications created","mAccepted":"Accepted by provider","mPending":"Pending delivery","mFailed":"Final failed","mNoDevice":"Without device","metricsNote":"25 finalized users (21 users with devices generated 28 push jobs: 24 accepted + 1 pending + 3 failed; 4 users without devices). User counts and job counts are distinct units.","secSchedule":"Schedule metadata","kMode":"Mode","vMode":"Scheduled","kScheduled":"Scheduled (VN)","kStarted":"Started at","kAuthor":"Created by","kVersion":"Version","stScheduledHead":"Header while Scheduled (with MODIFY)","editBtn":"Edit","cancelBtn":"Cancel schedule","schedNote":"Displays \"Estimated recipients\" and Edit / Cancel buttons. VIEW-only users do not see these action buttons.","stOtherLifecycle":"Sending / Cancelled / Failed states","sendingNote":"Delivering in batches (15/25 users) — Edit/Cancel hidden.","cancelledNote":"Scheduled 15/12/2026 10:00 — cancelled before delivery started; no notifications sent.","failedNote":"System failure — already written bell items are preserved.","st409":"409 conflicts on Edit or Cancel","err409Started":"This announcement has already started sending","err409Stale":"This announcement has changed, reload it","stLoading":"Loading detail","stError":"Failed to load detail","detailErrTitle":"Could not load announcement details","detailErrDesc":"A server connection error occurred. Please try again.","st404":"Not found (404)","notFoundSharedDesc":"This announcement does not exist or the link is invalid (shared across Detail and Edit pages)."}};
 const params = new URLSearchParams(location.search);
 let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
 let currentLang = params.get('lang') === 'en' ? 'en' : 'vi';
@@ -728,6 +755,18 @@ function applyState() {
   document.querySelectorAll('[data-i18n-value]').forEach((el) => {
     const key = el.getAttribute('data-i18n-value');
     if (key in dict) el.value = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria');
+    if (key in dict) el.setAttribute('aria-label', dict[key]);
+  });
+  document.querySelectorAll('[data-count-of]').forEach((el) => {
+    const srcKey = el.getAttribute('data-count-of');
+    const maxLen = el.getAttribute('data-count-max');
+    if (srcKey in dict) {
+      const len = Array.from(String(dict[srcKey]).trim()).length;
+      el.textContent = len + ' / ' + maxLen;
+    }
   });
   const bl = document.getElementById('btn-light');
   const bd = document.getElementById('btn-dark');
