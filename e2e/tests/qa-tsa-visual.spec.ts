@@ -29,7 +29,7 @@ import {
   type MatrixCell,
   type MatrixLang,
 } from "./helpers/visual-matrix";
-import { SCENARIO_TIMEOUT_MS, SOLVER_TIMEOUT_MS, allSections, getStructure, publishApi, type CheckResult } from "./helpers/wave-2b";
+import { SCENARIO_TIMEOUT_MS, SOLVER_TIMEOUT_MS, allSections, expandPathsSection, getStructure, publishApi, type CheckResult } from "./helpers/wave-2b";
 import { ensureExamScoring } from "./helpers/exam-scoring";
 
 const SHOTS_DIR = path.resolve(process.cwd(), "test-results", "qa-tsa-visual");
@@ -1358,7 +1358,7 @@ test.describe("QA1 · Ma trận hình TSA (AC-4)", () => {
       await expect(page.getByRole("tab", { name: tabName })).toBeVisible({ timeout: 25_000 });
       const activePanel = page.locator('[role="tabpanel"][data-state="active"]');
       await expect(activePanel.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 25_000 });
-      const pathsSection = activePanel.locator('section[aria-labelledby="review-paths-title"]');
+      const pathsSection = await expandPathsSection(activePanel, 25_000);
       const pathsView = cell.width < 640 ? pathsSection.locator('ul[role="list"]') : pathsSection.locator("table");
       await expect(pathsView).toBeVisible({ timeout: 25_000 });
       await waitForSettled(page);

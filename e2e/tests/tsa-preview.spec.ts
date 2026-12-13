@@ -19,6 +19,7 @@ import {
   clickAndCapturePreview,
   continueToReviewInUi,
   createReadyQuestions,
+  expandPathsSection,
   expectWellFormedPaper,
   getStructure,
   openPreviewTab,
@@ -70,8 +71,8 @@ interface ViMessages {
       paths: {
         sub: string;
       };
-      findings: {
-        structureValidListingBlocked: string;
+      publishBlocked: {
+        listing: string;
       };
       listing: {
         issue: {
@@ -552,8 +553,12 @@ test.describe("TSA xem trước & bước 4 (T17)", () => {
       await page.goto(`${ADMIN_URL}/exams/${fullExamId}/review`);
       await continueToReviewInUi(page, fullExamId);
 
-      const listingPrefix = MSG.exams.review.findings.structureValidListingBlocked.split("{")[0]!;
-      await expect(page.getByText(new RegExp(`^${listingPrefix}`))).toBeVisible();
+      // UNI-3219: lý do chặn công bố khi cấu trúc hợp lệ nhưng Thông tin bán có lỗi nằm ở liên kết dưới nút Công bố.
+      const [listingBefore, listingAfter] = MSG.exams.review.publishBlocked.listing.split("{count, number}");
+      const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      await expect(page.getByTestId("publish-blocked-reason")).toHaveText(
+        new RegExp(`^${escapeRegex(listingBefore!)}\\d+${escapeRegex(listingAfter ?? "")}$`),
+      );
       const publishBtn = page.getByRole("button", { name: MSG.exams.review.publishFirst, exact: true });
       await expect(publishBtn).toBeDisabled();
 
@@ -609,10 +614,11 @@ test.describe("TSA xem trước & bước 4 (T17)", () => {
     await loginAdmin(context, "vi");
     await page.goto(`${ADMIN_URL}/exams/${exam39Id}/review`);
     await continueToReviewInUi(page, exam39Id);
+    const pathsSection = await expandPathsSection(page);
     const expectedPathSub = MSG.exams.review.paths.sub
       .replace("{questions, number}", "99")
       .replace("{minutes, number}", "145");
-    await expect(page.getByText(expectedPathSub, { exact: true })).toBeVisible();
+    await expect(pathsSection.getByText(expectedPathSub, { exact: true })).toBeVisible();
 
     const panel = await openPreviewTab(page);
     const { result } = await clickAndCapturePreview(
