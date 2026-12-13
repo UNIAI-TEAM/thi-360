@@ -1,5 +1,5 @@
 import type { ApiClient, components, operations } from "./index";
-import { PRINCIPAL_HEADER_NAME } from "./principal";
+import { PRINCIPAL_HEADER_NAME, createStreamReaderOwner } from "./principal";
 type S = components["schemas"];
 type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]["query"]>;
 const init = { cache: "no-store", redirect: "error" } as const;
@@ -122,60 +122,21 @@ function createBoundedErrorCodeStream(
   maxBytes: number,
   skipBody: boolean,
 ): ReadableStream<Uint8Array> {
-  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const owner = createStreamReaderOwner(source);
   let cancelled = false;
-  let cancelPromise: Promise<void> | null = null;
-
-  const releaseReader = (expected?: ReadableStreamDefaultReader<Uint8Array>): void => {
-    const active = reader;
-    if (!active || (expected !== undefined && active !== expected)) {
-      return;
-    }
-    reader = null;
-    try {
-      active.releaseLock();
-    } catch {
-      // already released
-    }
-  };
-
-  const cancelSource = (reason?: unknown): Promise<void> => {
-    if (cancelPromise) return cancelPromise;
-    cancelPromise = (async () => {
-      const active = reader;
-      if (active) {
-        reader = null;
-        try {
-          await active.cancel(reason);
-        } catch {
-          // stream already closed or errored
-        } finally {
-          try {
-            active.releaseLock();
-          } catch {
-            // already released
-          }
-        }
-      } else if (!source.locked) {
-        await source.cancel(reason).catch(() => {});
-      }
-    })();
-    return cancelPromise;
-  };
 
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         if (cancelled) return;
         if (skipBody) {
-          await cancelSource();
+          await owner.cancel();
           if (!cancelled) {
             controller.close();
           }
           return;
         }
-        const active = source.getReader();
-        reader = active;
+        const active = owner.getReader();
         const chunks: Uint8Array[] = [];
         let total = 0;
         for (;;) {
@@ -184,7 +145,7 @@ function createBoundedErrorCodeStream(
             chunk = await active.read();
           } catch (error) {
             if (cancelled) return;
-            releaseReader(active);
+            owner.release(active);
             controller.error(error);
             return;
           }
@@ -192,7 +153,7 @@ function createBoundedErrorCodeStream(
           if (chunk.done) break;
           total += chunk.value.byteLength;
           if (total > maxBytes) {
-            await cancelSource();
+            await owner.cancel();
             if (!cancelled) {
               controller.close();
             }
@@ -200,7 +161,7 @@ function createBoundedErrorCodeStream(
           }
           chunks.push(chunk.value);
         }
-        releaseReader(active);
+        owner.release(active);
         if (total > 0) {
           const combined = new Uint8Array(total);
           let offset = 0;
@@ -229,7 +190,7 @@ function createBoundedErrorCodeStream(
       },
       async cancel(reason) {
         cancelled = true;
-        await cancelSource(reason);
+        await owner.cancel(reason);
       },
     },
     { highWaterMark: 0 },

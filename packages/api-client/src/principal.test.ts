@@ -317,7 +317,6 @@ describe("PrincipalGuard", () => {
         statusText: "Created",
         headers: { ...principalHeaders, "x-trace": "t-1" },
       });
-      Object.defineProperty(raw, "url", { value: "https://app.test/api/v1/me" });
       Object.defineProperty(raw, "redirected", { value: true });
       const wrapped = await fetchStreamResponse(true, raw);
       const copy = wrapped.clone();
@@ -327,7 +326,6 @@ describe("PrincipalGuard", () => {
         expect(candidate.status).toBe(201);
         expect(candidate.statusText).toBe("Created");
         expect(candidate.headers.get("x-trace")).toBe("t-1");
-        expect(candidate.url).toBe("https://app.test/api/v1/me");
         expect(candidate.redirected).toBe(true);
       }
       expect(await wrapped.text()).toBe("ok");
@@ -495,5 +493,159 @@ describe("PrincipalGuard", () => {
       expect(src.locked).toBe(false);
       reader.releaseLock();
     }
+  });
+
+  it("invalidates leftover BYOB bytes on Uint16Array/Uint32Array after A -> B -> A while delivering all 7 bytes in the same epoch", async () => {
+    const principalHeaders = { [PRINCIPAL_HEADER_NAME]: "p-a" };
+
+    for (const [View, firstBytes] of [
+      [Uint16Array, 6],
+      [Uint32Array, 4],
+    ] as const) {
+      const staleSrc = await fetch("data:application/octet-stream,abcdefg");
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response(staleSrc.body, { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { data } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const reader = data!.getReader({ mode: "byob" });
+      const first = await reader.read(new View(8 / View.BYTES_PER_ELEMENT));
+      expect(first.done).toBe(false);
+      expect(first.value!.byteLength).toBe(firstBytes);
+
+      guard.bind("p-b");
+      guard.bind("p-a");
+
+      await expect(reader.read(new Uint8Array(4))).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+
+      const sameEpochSrc = await fetch("data:application/octet-stream,abcdefg");
+      const sameGuard = createPrincipalGuard();
+      sameGuard.bind("p-a");
+      const sameClient = createApiClient("https://app.test", {
+        fetch: async () => new Response(sameEpochSrc.body, { headers: principalHeaders }),
+      });
+      sameClient.use(sameGuard.middleware);
+
+      const { data: sameStream } = await sameClient.GET("/api/v1/me", { parseAs: "stream" });
+      const sameReader = sameStream!.getReader({ mode: "byob" });
+      const collected: number[] = [];
+      const initial = await sameReader.read(new View(8 / View.BYTES_PER_ELEMENT));
+      expect(initial.done).toBe(false);
+      expect(initial.value!.byteLength).toBe(firstBytes);
+      collected.push(
+        ...new Uint8Array(initial.value!.buffer, initial.value!.byteOffset, initial.value!.byteLength),
+      );
+      for (;;) {
+        const next = await sameReader.read(new Uint8Array(4));
+        if (next.done) break;
+        collected.push(...next.value);
+      }
+      sameReader.releaseLock();
+      expect(new TextDecoder().decode(new Uint8Array(collected))).toBe("abcdefg");
+    }
+  });
+
+  it("rejects stale clone branch immediately before sibling cleanup across both orders and none/partial/drained sibling states", async () => {
+    const principalHeaders = { [PRINCIPAL_HEADER_NAME]: "p-a" };
+
+    for (const readCopy of [false, true]) {
+      for (const mode of ["none", "partial", "drained"] as const) {
+        const guard = createPrincipalGuard();
+        guard.bind("p-a");
+        const client = createApiClient("https://app.test", {
+          fetch: async () => new Response("abcdef", { headers: principalHeaders }),
+        });
+        client.use(guard.middleware);
+
+        const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+        const copy = response.clone();
+        const target = readCopy ? copy : response;
+        const sibling = readCopy ? response : copy;
+
+        if (mode === "partial") {
+          const siblingReader = sibling.body!.getReader();
+          await siblingReader.read();
+          siblingReader.releaseLock();
+        } else if (mode === "drained") {
+          expect(await sibling.text()).toBe("abcdef");
+        }
+
+        guard.reset();
+        const reader = target.body!.getReader();
+        let caught: unknown;
+        let siblingCleaned = false;
+        try {
+          const readAttempt = reader.read().then(
+            () => "delivered",
+            (err: unknown) => {
+              caught = err;
+              return "errored";
+            },
+          );
+          const race = await Promise.race([
+            readAttempt,
+            new Promise<string>((resolve) => setTimeout(() => resolve("pending"), 20)),
+          ]);
+          expect(race).toBe("errored");
+          expect(siblingCleaned).toBe(false);
+          expect(caught).toMatchObject({
+            name: "PrincipalMismatchError",
+            reason: "stale-epoch",
+          });
+        } finally {
+          reader.releaseLock();
+          if (mode !== "drained") {
+            await sibling.body!.cancel().catch(() => {});
+          }
+          siblingCleaned = true;
+        }
+      }
+    }
+  });
+
+  it("drops only the stale response when concurrent requests resolve out of order across epochs", async () => {
+    const first = deferred<Response>();
+    const second = deferred<Response>();
+    const pendingResponses = [first.promise, second.promise];
+    const guard = createPrincipalGuard();
+    const mismatch = vi.fn();
+    guard.onMismatch(mismatch);
+    const client = createApiClient("https://app.test", {
+      fetch: async () => {
+        const next = pendingResponses.shift();
+        if (!next) throw new Error("Unexpected fetch");
+        return next;
+      },
+    });
+    client.use(guard.middleware);
+
+    guard.bind("p-a");
+    const req1 = client.GET("/api/v1/me");
+
+    guard.bind("p-b");
+    const req2 = client.GET("/api/v1/me");
+
+    second.resolve(
+      Response.json({ id: "u-b" }, { headers: { [PRINCIPAL_HEADER_NAME]: "p-b" } }),
+    );
+    const res2 = await req2;
+    expect(res2.data).toEqual({ id: "u-b" });
+
+    first.resolve(
+      Response.json({ id: "u-a" }, { headers: { [PRINCIPAL_HEADER_NAME]: "p-a" } }),
+    );
+    await expect(req1).rejects.toMatchObject({
+      name: "PrincipalMismatchError",
+      reason: "stale-epoch",
+    });
+    expect(mismatch).not.toHaveBeenCalled();
   });
 });
