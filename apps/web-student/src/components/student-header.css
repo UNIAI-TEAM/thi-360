@@ -24,7 +24,10 @@
   .workspace-nav a svg { width: 1.25rem; height: 1.25rem; }
   .workspace-nav [aria-current="page"]::after { inset: 0 0 auto; width: 1.75rem; height: 3px; margin-inline: auto; }
 }
+/* Màn điện thoại: học viên đã đăng nhập thấy logo và công cụ trên một dòng (Sáng/Tối, Ngôn ngữ nằm trong menu tài khoản);
+   khách và tài khoản quản trị (không có thanh điều hướng) vẫn được xuống dòng. */
 @media (max-width: 42rem) {
-  .workspace-head-inner { flex-wrap: wrap; gap: .25rem; padding-block: .25rem; }
+  .workspace-head-inner { gap: .25rem; padding-block: .25rem; }
+  .workspace-head:not(:has(.workspace-nav)) .workspace-head-inner { flex-wrap: wrap; }
   .workspace-head .workspace-tools { gap: .25rem; }
 }

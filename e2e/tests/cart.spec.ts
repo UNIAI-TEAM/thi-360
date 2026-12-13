@@ -227,12 +227,9 @@ test.describe("T10 · Giỏ hàng trên trình duyệt, Web Locks và đồng b�
     try {
       const page = await context.newPage();
 
-      // 1) Khách: thanh đầu trang hiện biểu tượng giỏ trỏ tới /login?callbackUrl=%2Fcart; thẻ có nút Thêm vào giỏ.
+      // 1) Khách: thanh đầu trang không có biểu tượng giỏ; thẻ có nút Thêm vào giỏ.
       await page.goto(`${WEB_URL}/exams`);
-      await expect(page.getByRole("banner").getByRole("link", { name: "Giỏ hàng" })).toHaveAttribute(
-        "href",
-        "/login?callbackUrl=%2Fcart",
-      );
+      await expect(page.getByRole("banner").getByRole("link", { name: /Giỏ hàng/ })).toHaveCount(0);
 
       const cardA = page.locator("article", { hasText: examA.name }).first();
       await expect(cardA).toBeVisible();

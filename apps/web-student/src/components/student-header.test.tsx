@@ -366,12 +366,10 @@ describe("StudentHeader", () => {
     window.localStorage.clear();
   });
 
-  it("học viên thấy biểu tượng giỏ hàng dẫn tới /cart kèm số dòng cập nhật live; khách thấy biểu tượng giỏ dẫn tới /login?callbackUrl=%2Fcart; quản trị viên không thấy", async () => {
+  it("học viên thấy biểu tượng giỏ hàng dẫn tới /cart kèm số dòng cập nhật live; khách và quản trị viên không thấy", async () => {
     nav.pathname = "/home";
     const guestView = renderWithProviders(<StudentHeader account={{ kind: "guest" }} />);
-    const guestCartLink = within(screen.getByRole("banner")).getByRole("link", { name: "Giỏ hàng" });
-    expect(guestCartLink).toHaveAttribute("href", "/login?callbackUrl=%2Fcart");
-    expect(guestCartLink.querySelector("[data-cart-count]")).toBeNull();
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: /Giỏ hàng/ })).toBeNull();
     guestView.unmount();
 
     const adminView = renderWithProviders(
