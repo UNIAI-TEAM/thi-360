@@ -1849,7 +1849,6 @@ export function CheckoutView({
                         viewer="student"
                         accountId={acknowledgedSession?.id ?? null}
                         label={t("summary.addMoreExams")}
-                        guestReturnPath="/exams"
                         disabled={
                           submitting ||
                           accessUnavailable ||

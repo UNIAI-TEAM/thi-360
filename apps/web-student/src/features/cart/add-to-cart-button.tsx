@@ -21,8 +21,6 @@ export interface AddToCartButtonProps {
   accountId?: string | null;
   /** Nhãn tuỳ chỉnh thay cho "Thêm vào giỏ" (vd. "Chọn thêm bài thi khác" ở trang Xác nhận mua). */
   label?: string;
-  /** Đích quay về sau khi khách đăng nhập xong thay cho trang hiện tại (vd. `/exams` từ trang Xác nhận mua). */
-  guestReturnPath?: string;
   disabled?: boolean;
   onAdded?: () => void;
   navigate?: (url: string) => void;
@@ -37,7 +35,6 @@ export function AddToCartButton({
   viewer,
   accountId: accountIdProp,
   label,
-  guestReturnPath,
   disabled = false,
   onAdded,
   navigate = (url: string) => window.location.assign(url),
@@ -67,14 +64,8 @@ export function AddToCartButton({
   const buttonLabel = label ?? t("addToCart");
 
   function redirectGuestToLogin() {
-    const pathname =
-      guestReturnPath ?? (typeof window !== "undefined" ? window.location.pathname : "/");
-    const search =
-      guestReturnPath !== undefined
-        ? ""
-        : typeof window !== "undefined"
-          ? window.location.search
-          : "";
+    const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
+    const search = typeof window !== "undefined" ? window.location.search : "";
     navigate(buildGuestAddToCartLoginUrl(pathname, search, code, quantity));
   }
 

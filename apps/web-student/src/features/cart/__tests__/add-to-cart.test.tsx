@@ -184,26 +184,6 @@ describe("Thêm vào giỏ trên BuyPanel và BundleBuyPanel (AC-1, AC-2)", () =
     expect(cb.searchParams.get("addQty")).toBe("2");
     expect(cb.searchParams.get("addToken")).toBeTruthy();
 
-    // Khi truyền guestReturnPath="/exams" (luồng Xác nhận mua), khách sau đăng nhập về đúng /exams.
-    navigate.mockClear();
-    const customReturnView = renderWithProviders(
-      <AddToCartButton
-        code="HSA-FULL-01"
-        quantity={3}
-        label="Chọn thêm bài thi khác"
-        guestReturnPath="/exams"
-        viewer="guest"
-        navigate={navigate}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: "Chọn thêm bài thi khác" }));
-    const customTarget = new URL(navigate.mock.calls[0]![0] as string, "http://localhost:3000");
-    const customCb = new URL(customTarget.searchParams.get("callbackUrl")!, "http://localhost:3000");
-    expect(customCb.pathname).toBe("/exams");
-    expect(customCb.searchParams.get("kind")).toBeNull();
-    expect(customCb.searchParams.get("addToCart")).toBe("HSA-FULL-01");
-    expect(customCb.searchParams.get("addQty")).toBe("3");
-    customReturnView.unmount();
     window.history.replaceState(null, "", "/");
   });
 });
