@@ -212,4 +212,143 @@ describe("openEventStream", () => {
     expect(await opening).toEqual({ kind: "mismatch" });
     expect(mismatch).not.toHaveBeenCalled();
   });
+
+  it.each(["abort", "close", "epoch"] as const)(
+    "stops emitting buffered same-chunk frames after first frame on %s",
+    async (action) => {
+      let upstreamSignal: AbortSignal | undefined;
+      let bodyCancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode("event: ready\ndata: {}\n\nevent: ping\ndata: {}\n\n"),
+          );
+        },
+        cancel() {
+          bodyCancelled = true;
+        },
+      });
+      const client = createApiClient("https://app.test", {
+        fetch: async (request) => {
+          upstreamSignal = request.signal;
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+              [PRINCIPAL_HEADER_NAME]: "p-a",
+            },
+          });
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      client.use(guard.middleware);
+
+      const external = new AbortController();
+      const removeListenerSpy = vi.spyOn(external.signal, "removeEventListener");
+      const opened = await openEventStream(client, "/api/v1/me/events", {
+        signal: external.signal,
+        guard,
+      });
+      expect(opened.kind).toBe("open");
+      if (opened.kind !== "open") return;
+
+      const iterator = opened.frames[Symbol.asyncIterator]();
+      expect(await iterator.next()).toEqual({ done: false, value: { event: "ready", key: null } });
+
+      if (action === "abort") {
+        external.abort();
+      } else if (action === "close") {
+        opened.close();
+      } else {
+        guard.bind("p-a");
+      }
+
+      expect(await iterator.next()).toEqual({ done: true, value: undefined });
+      expect(upstreamSignal?.aborted).toBe(true);
+      expect(bodyCancelled).toBe(true);
+      expect(body.locked).toBe(false);
+      expect(removeListenerSpy).toHaveBeenCalled();
+      opened.close();
+    },
+  );
+
+  it("aborts while awaiting next chunk, releasing reader and external signal listener", async () => {
+    let upstreamSignal: AbortSignal | undefined;
+    let bodyCancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("event: ready\ndata: {}\n\n"));
+      },
+      cancel() {
+        bodyCancelled = true;
+      },
+    });
+    const client = createApiClient("https://app.test", {
+      fetch: async (request) => {
+        upstreamSignal = request.signal;
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            [PRINCIPAL_HEADER_NAME]: "p-a",
+          },
+        });
+      },
+    });
+    const guard = createPrincipalGuard();
+    guard.bind("p-a");
+    client.use(guard.middleware);
+
+    const external = new AbortController();
+    const removeListenerSpy = vi.spyOn(external.signal, "removeEventListener");
+    const opened = await openEventStream(client, "/api/v1/me/events", {
+      signal: external.signal,
+      guard,
+    });
+    expect(opened.kind).toBe("open");
+    if (opened.kind !== "open") return;
+
+    const iterator = opened.frames[Symbol.asyncIterator]();
+    expect(await iterator.next()).toEqual({ done: false, value: { event: "ready", key: null } });
+
+    const pendingNext = iterator.next();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    external.abort();
+
+    expect(await pendingNext).toEqual({ done: true, value: undefined });
+    expect(upstreamSignal?.aborted).toBe(true);
+    expect(bodyCancelled).toBe(true);
+    expect(body.locked).toBe(false);
+    expect(removeListenerSpy).toHaveBeenCalled();
+  });
+
+  it("forwards external signal while awaiting response headers", async () => {
+    let requestSignal: AbortSignal | undefined;
+    const client = createApiClient("https://app.test", {
+      fetch: (request) =>
+        new Promise<Response>((_, reject) => {
+          requestSignal = request.signal;
+          request.signal.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        }),
+    });
+    const guard = createPrincipalGuard();
+    guard.bind("p-a");
+    client.use(guard.middleware);
+
+    const external = new AbortController();
+    const opening = openEventStream(client, "/api/v1/me/events", {
+      signal: external.signal,
+      guard,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    external.abort();
+
+    await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    expect(requestSignal?.aborted).toBe(true);
+  });
 });

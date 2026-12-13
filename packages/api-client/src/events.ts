@@ -3,6 +3,7 @@ import {
   type PrincipalGuard,
   PrincipalMismatchError,
   notifyPrincipalMismatch,
+  onPrincipalEpochChange,
   readPrincipalHeader,
 } from "./principal";
 
@@ -159,8 +160,13 @@ export async function openEventStream(
   const openEpoch = guard?.epoch() ?? null;
   const controller = new AbortController();
 
+  let closeStream: ((reason?: unknown) => void) | null = null;
   const onExternalAbort = (): void => {
-    controller.abort(signal?.reason);
+    if (closeStream) {
+      closeStream(signal?.reason);
+    } else {
+      controller.abort(signal?.reason);
+    }
   };
   let signalAttached = false;
   if (signal) {
@@ -233,43 +239,84 @@ export async function openEventStream(
   const body = response.body;
   let closed = false;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let cancelPromise: Promise<void> | null = null;
+  let unsubEpoch: (() => void) | null = null;
 
-  const close = (): void => {
-    if (closed) return;
-    closed = true;
-    detachSignal();
-    controller.abort();
-    if (activeReader) {
-      void activeReader.cancel().catch(() => {});
-    } else {
-      void body.cancel().catch(() => {});
+  const isStopped = (): boolean =>
+    closed ||
+    controller.signal.aborted ||
+    Boolean(signal?.aborted) ||
+    (guard !== undefined && guard.epoch() !== openEpoch);
+
+  const detachEpoch = (): void => {
+    if (unsubEpoch) {
+      unsubEpoch();
+      unsubEpoch = null;
     }
   };
 
+  const close = (reason?: unknown): void => {
+    if (closed) return;
+    closed = true;
+    detachSignal();
+    detachEpoch();
+    if (!controller.signal.aborted) {
+      controller.abort(reason);
+    }
+    if (activeReader) {
+      const reader = activeReader;
+      activeReader = null;
+      cancelPromise = reader
+        .cancel()
+        .catch(() => {})
+        .finally(() => {
+          try {
+            reader.releaseLock();
+          } catch {
+            // already released
+          }
+        });
+    } else if (!body.locked) {
+      cancelPromise = body.cancel().catch(() => {});
+    }
+  };
+
+  closeStream = close;
+  if (guard) {
+    unsubEpoch = onPrincipalEpochChange(guard, () => close());
+  }
+  if (isStopped()) {
+    close(signal?.reason);
+  }
+
   async function* readFrames(): AsyncGenerator<SseFrame> {
+    if (isStopped()) {
+      close(signal?.reason);
+      return;
+    }
     const decoder = new TextDecoder("utf-8");
     const feed = createSseLineParser();
     const reader = body.getReader();
     activeReader = reader;
 
     try {
-      while (!closed) {
-        if (guard && guard.epoch() !== openEpoch) {
-          break;
-        }
+      while (!isStopped()) {
         let chunk: ReadableStreamReadResult<Uint8Array>;
         try {
           chunk = await reader.read();
         } catch (readError) {
-          if (closed || controller.signal.aborted) {
+          if (isStopped() || readError instanceof PrincipalMismatchError) {
             break;
           }
           throw readError;
         }
+        if (isStopped()) {
+          break;
+        }
         if (chunk.done) {
           const tail = decoder.decode();
           for (const frame of feed(tail)) {
-            if (closed || (guard && guard.epoch() !== openEpoch)) {
+            if (isStopped()) {
               return;
             }
             yield frame;
@@ -278,22 +325,31 @@ export async function openEventStream(
         }
         const text = decoder.decode(chunk.value, { stream: true });
         for (const frame of feed(text)) {
-          if (closed || (guard && guard.epoch() !== openEpoch)) {
+          if (isStopped()) {
             return;
           }
           yield frame;
         }
       }
     } finally {
-      closed = true;
-      detachSignal();
-      activeReader = null;
-      try {
-        await reader.cancel();
-      } catch {
-        // stream already closed
+      if (activeReader === reader) {
+        activeReader = null;
       }
-      reader.releaseLock();
+      close();
+      if (cancelPromise) {
+        await cancelPromise;
+      } else {
+        try {
+          await reader.cancel();
+        } catch {
+          // stream already closed
+        }
+      }
+      try {
+        reader.releaseLock();
+      } catch {
+        // already released
+      }
     }
   }
 
@@ -301,6 +357,6 @@ export async function openEventStream(
     kind: "open",
     principal,
     frames: readFrames(),
-    close,
+    close: () => close(),
   };
 }
