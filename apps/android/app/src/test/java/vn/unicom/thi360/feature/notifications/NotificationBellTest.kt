@@ -302,6 +302,9 @@ class NotificationBellTest {
             override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
                 ApiResult.Success(PageResponseStudentNotificationView(emptyList(), page, size, 0L, 0))
 
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                error("unused")
+
             override suspend fun markRead(id: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
 
             override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
@@ -363,6 +366,9 @@ class NotificationBellTest {
             override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
                 ApiResult.Success(PageResponseStudentNotificationView(listOf(n1), page, size, 1L, 1))
 
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                ApiResult.Success(n1)
+
             override suspend fun markRead(id: UUID): ApiResult<Unit> {
                 releaseMarkRead.await()
                 serverUnreadCount = 2L
@@ -405,6 +411,121 @@ class NotificationBellTest {
         runCurrent()
         assertEquals(5L, vm.state.value.unreadCount)
 
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun defaultPollIntervalIs60SecondsAndForegroundPushDoesNotDisturbPollCadence() = runTest {
+        assertEquals(60_000L, NotificationBellViewModel.DEFAULT_POLL_INTERVAL_MILLIS)
+        var unreadCalls = 0
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> {
+                unreadCalls++
+                return ApiResult.Success(UnreadNotificationCountResponse(count = unreadCalls.toLong()))
+            }
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(PageResponseStudentNotificationView(emptyList(), page, size, 0L, 0))
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> = error("unused")
+            override suspend fun markRead(id: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+        )
+
+        vm.startUnreadPolling()
+        runCurrent()
+        assertEquals(1, unreadCalls)
+
+        advanceTimeBy(20_000L)
+        runCurrent()
+        vm.refreshUnreadCount()
+        runCurrent()
+        assertEquals(2, unreadCalls)
+
+        advanceTimeBy(39_999L)
+        runCurrent()
+        assertEquals(2, unreadCalls)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(3, unreadCalls)
+
+        vm.close()
+    }
+
+    @Test
+    fun supportsAnnouncementSentOnAllThreeEndpointsAndAnnouncementRowReadOnce() {
+        val ann = NotificationItem.Announcement(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000888"),
+            title = "Lịch thi thử đợt 2",
+            body = "Đề thi thử đợt 2 mở lúc 08:00 ngày 20/12/2026.",
+            createdAt = OffsetDateTime.parse("2026-12-13T02:05:00Z"),
+        )
+        val pageJson = ResultTestFixtures.json.encodeToString(
+            PageResponseStudentNotificationView.serializer(),
+            PageResponseStudentNotificationView(listOf(ann), 0, 20, 1L, 1),
+        )
+        server.respondJson("GET", "/api/v1/me/notifications/unread-count", 200, """{"count":1}""")
+        server.respondJson("GET", "/api/v1/me/notifications", 200, pageJson)
+        server.respondEmpty("POST", "/api/v1/me/notifications/${ann.id}/read", 204)
+        server.respondEmpty("POST", "/api/v1/me/notifications/read-all", 204)
+
+        val stack = ResultTestFixtures.createSignedInStack(server = server)
+        val repo = NotificationRepository.fromSessionStack(stack)
+        val vm = NotificationBellViewModel(
+            repository = repo,
+            connectivityMonitor = connectivity,
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO),
+        )
+
+        composeRule.setContent {
+            val state by vm.state.collectAsStateWithLifecycle()
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                NotificationsScreen(
+                    uiState = state,
+                    onBack = {},
+                    onRetry = vm::loadNotifications,
+                    onLoadMore = vm::loadMore,
+                    onMarkAllRead = vm::markAllRead,
+                    onNotificationClick = { vm.markRead(it) },
+                )
+            }
+        }
+
+        vm.refreshUnreadCount()
+        vm.loadNotifications()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.itemCard(ann.id.toString())))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.announcementBadge(ann.id.toString()), useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Lịch thi thử đợt 2", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Đề thi thử đợt 2 mở lúc 08:00 ngày 20/12/2026.", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(NotificationTestTags.itemCard(ann.id.toString())).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(NotificationTestTags.itemCard(ann.id.toString())).performClick()
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("POST", "/api/v1/me/notifications/${ann.id}/read") == 1
+        }
+        assertEquals(0L, vm.state.value.unreadCount)
+        assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/${ann.id}/read"))
+
+        val unreadReq = server.requests("GET", "/api/v1/me/notifications/unread-count").first()
+        assertEquals(listOf("ANNOUNCEMENT"), unreadReq.requestUrl?.queryParameterValues("supports"))
+        val listReq = server.requests("GET", "/api/v1/me/notifications").first()
+        assertEquals(listOf("ANNOUNCEMENT"), listReq.requestUrl?.queryParameterValues("supports"))
+
+        kotlinx.coroutines.runBlocking { repo.markAllRead() }
+        val readAllReq = server.requests("POST", "/api/v1/me/notifications/read-all").first()
+        assertEquals(listOf("ANNOUNCEMENT"), readAllReq.requestUrl?.queryParameterValues("supports"))
         vm.close()
     }
 }

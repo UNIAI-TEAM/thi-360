@@ -497,6 +497,13 @@ class SessionManager(
                 stored
             }
             val accountId = snapshot?.accountId ?: _currentAccountId.value.orEmpty()
+            if (snapshot != null && reason != SignOutReason.AccountDeleted) {
+                beforeLogoutHook.get()?.let { hook ->
+                    withContext(NonCancellable) {
+                        runCatching { hook() }
+                    }
+                }
+            }
             if (sessionCleanup != null) {
                 withContext(NonCancellable) {
                     sessionCleanup.onLogout(accountId)

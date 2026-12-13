@@ -1,21 +1,35 @@
 package vn.unicom.thi360.shell
 
+import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,8 +64,10 @@ import androidx.navigation.compose.rememberNavController
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import java.time.Clock
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.biometric.BiometricAuthenticator
 import vn.unicom.thi360.core.biometric.BiometricController
@@ -59,9 +78,15 @@ import vn.unicom.thi360.core.biometric.applyRecentsPrivacy
 import vn.unicom.thi360.core.brand.BrandMark
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.legal.LegalRepository
+import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
+import vn.unicom.thi360.core.push.AccountNotificationRowState
+import vn.unicom.thi360.core.push.PushPrimeScreen
+import vn.unicom.thi360.core.push.PushRuntime
+import vn.unicom.thi360.core.push.PushTestTags
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.session.SessionManager
@@ -71,6 +96,8 @@ import vn.unicom.thi360.core.theme.BrandPalette
 import vn.unicom.thi360.core.theme.Thi360Motion
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadState
+import vn.unicom.thi360.core.ui.Thi360OutlinedButton
+import vn.unicom.thi360.core.ui.Thi360TextButton
 import vn.unicom.thi360.feature.account.AccountDeletionGateway
 import vn.unicom.thi360.feature.account.AccountDetailPane
 import vn.unicom.thi360.feature.account.AccountProfileGateway
@@ -90,10 +117,14 @@ import vn.unicom.thi360.feature.account.rememberSessionProfileDraftStore
 import vn.unicom.thi360.feature.lock.BiometricEnablePromptScreen
 import vn.unicom.thi360.feature.lock.LockHost
 import vn.unicom.thi360.feature.lock.LockTestTags
+import vn.unicom.thi360.feature.login.LoginIcons
 import vn.unicom.thi360.feature.login.LoginRoutes
 import vn.unicom.thi360.feature.login.LoginScreen
 import vn.unicom.thi360.feature.login.OfflineSessionBanner
 import vn.unicom.thi360.feature.login.RoleNoticeScreen
+import vn.unicom.thi360.feature.notifications.ExternalBrowserOpener
+import vn.unicom.thi360.feature.notifications.NotificationItem
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.feature.password.ChangePasswordDraftViewModel
 import vn.unicom.thi360.feature.password.InvalidResetLinkScreen
 import vn.unicom.thi360.feature.password.NewPasswordMode
@@ -107,6 +138,8 @@ import vn.unicom.thi360.feature.register.RegistrationFlowScreen
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.shell.routes.InboundLinkRouter
+import vn.unicom.thi360.shell.routes.LocalExternalBrowserOpenerOverride
+import vn.unicom.thi360.shell.routes.LocalNotificationsViewModelOverride
 import vn.unicom.thi360.shell.routes.analysisGraph
 import vn.unicom.thi360.shell.routes.attemptGraph
 import vn.unicom.thi360.shell.routes.authLegalGraph
@@ -167,6 +200,9 @@ fun AppRoot(
     avatarPreparer: AvatarImagePreparer? = null,
     onAnnounceCooldown: ((String) -> Unit)? = null,
     sessionCleanup: SessionCleanup? = null,
+    pushRuntime: PushRuntime? = null,
+    pushPermissionRequester: (((Boolean) -> Unit) -> Unit)? = null,
+    externalBrowserOpener: ExternalBrowserOpener? = null,
 ) {
     if (startDestination != null && sessionManager == null && initialIntent == null) {
         Thi360App(
@@ -233,6 +269,13 @@ fun AppRoot(
     }
     val activeLegalRepository = remember(legalRepository, app, context) {
         legalRepository ?: app?.legalRepository ?: LegalRepository.create(context)
+    }
+    val activePushRuntime = remember(pushRuntime, app) {
+        pushRuntime ?: app?.pushRuntime
+    }
+
+    LaunchedEffect(pushRuntime, activeSessionManager) {
+        pushRuntime?.attachToSessionManager(activeSessionManager)
     }
 
     SideEffect {
@@ -335,6 +378,10 @@ fun AppRoot(
         legalRepository = activeLegalRepository,
         navigator = navigator,
         myExamsExtraRoutes = myExamsExtraRoutes,
+        inboundLinkRouter = activeLinkRouter,
+        pushRuntime = activePushRuntime,
+        pushPermissionRequester = pushPermissionRequester,
+        externalBrowserOpener = externalBrowserOpener,
     )
 }
 
@@ -377,6 +424,10 @@ internal fun AppSessionContent(
     legalRepository: LegalRepository? = null,
     navigator: AppNavigator? = null,
     myExamsExtraRoutes: NavGraphBuilder.() -> Unit = {},
+    inboundLinkRouter: InboundLinkRouter? = null,
+    pushRuntime: PushRuntime? = null,
+    pushPermissionRequester: (((Boolean) -> Unit) -> Unit)? = null,
+    externalBrowserOpener: ExternalBrowserOpener? = null,
 ) {
     val context = LocalContext.current
     val latestSelectLocale by rememberUpdatedState(onSelectLocale)
@@ -393,6 +444,57 @@ internal fun AppSessionContent(
     val shouldPromptEnable by (biometricController?.shouldPromptEnable
         ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
+    val shouldShowPushPrime by (pushRuntime?.permissionController?.shouldShowPrimePrompt
+        ?: remember { MutableStateFlow(false) })
+        .collectAsStateWithLifecycle()
+    val accountNotificationRowState by (pushRuntime?.permissionController?.accountRowState
+        ?: remember { MutableStateFlow(AccountNotificationRowState.Unavailable) })
+        .collectAsStateWithLifecycle()
+
+    val hasActivityResultRegistry = LocalActivityResultRegistryOwner.current != null
+    val osPermissionLauncher = if (pushPermissionRequester == null && hasActivityResultRegistry) {
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            coroutineScope.launch {
+                pushRuntime?.onOsPermissionResult(granted)
+            }
+        }
+    } else {
+        null
+    }
+    val triggerOsNotificationPermission: () -> Unit = {
+        if (pushPermissionRequester != null) {
+            pushPermissionRequester { granted ->
+                coroutineScope.launch {
+                    pushRuntime?.onOsPermissionResult(granted)
+                }
+            }
+        } else {
+            osPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(pushRuntime, sessionState, sessionGeneration) {
+        if (sessionState is SessionState.Active) {
+            pushRuntime?.onSessionActivated()
+        }
+    }
+
+    DisposableEffect(inboundLinkRouter, pushRuntime) {
+        if (inboundLinkRouter == null || pushRuntime == null) {
+            onDispose {}
+        } else {
+            val registration = inboundLinkRouter.onForeground {
+                coroutineScope.launch {
+                    pushRuntime.onColdStartOrForeground()
+                }
+            }
+            onDispose {
+                registration.close()
+            }
+        }
+    }
 
     val shellSaveableStateHolder = rememberSaveableStateHolder()
     var savedShellNavState by rememberSaveable(sessionGeneration) { mutableStateOf<Bundle?>(null) }
@@ -757,6 +859,30 @@ internal fun AppSessionContent(
         return
     }
 
+    if (shouldShowPushPrime && pushRuntime != null) {
+        Thi360Theme(
+            preferences = preferences,
+            brandPalette = brandPalette,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Thi360Theme.colors.bgPage)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                PushPrimeScreen(
+                    onEnableClick = {
+                        pushRuntime.permissionController.onPrimeEnableClicked(triggerOsNotificationPermission)
+                    },
+                    onLaterClick = {
+                        pushRuntime.permissionController.onPrimeLaterClicked()
+                    },
+                )
+            }
+        }
+        return
+    }
+
     key(sessionGeneration) {
         shellSaveableStateHolder.SaveableStateProvider("shell_$sessionGeneration") {
         val shellGraphVersion = LocalShellGraphVersion.current
@@ -864,13 +990,106 @@ internal fun AppSessionContent(
                     showSinglePaneChangePassword = showSinglePaneChangePassword,
                     onShowSinglePaneChangePassword = { showSinglePaneChangePassword = it },
                     legalRepository = legalRepository,
+                    notificationRowState = accountNotificationRowState,
+                    onNotificationsRowClick = {
+                        pushRuntime?.permissionController?.onAccountRowClicked(triggerOsNotificationPermission)
+                    },
                 )
             }
         }
 
         val isOffline = activeState.isOffline
+        val activeShellNavigator = remember(shellNavController, navigator) {
+            navigator ?: AppNavigator(shellNavController)
+        }
+        val app = remember(context) { context.applicationContext as? Thi360Application }
+        val notificationsOverride = LocalNotificationsViewModelOverride.current
+        val pendingNotificationTap by (inboundLinkRouter?.pendingNotificationTap
+            ?: remember { MutableStateFlow(null) })
+            .collectAsStateWithLifecycle()
+        var tapErrorNotificationId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
+        var inFlightTapId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
+        var tapRetryCounter by remember(sessionGeneration) { mutableIntStateOf(0) }
 
-        CompositionLocalProvider(LocalProfileDependencies provides resolvedProfileDependencies) {
+        LaunchedEffect(pushRuntime, sessionGeneration, notificationsOverride) {
+            val runtime = pushRuntime ?: return@LaunchedEffect
+            runtime.foregroundPushEvents.collect {
+                val vm = notificationsOverride ?: NotificationSessionMemory.forSession(
+                    sessionStack = AppSessionContainer.get(context),
+                    connectivityMonitor = app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true),
+                    sessionCleanup = sessionCleanup,
+                ).viewModel
+                vm.refreshUnreadCount()
+            }
+        }
+
+        LaunchedEffect(pendingNotificationTap, sessionGeneration) {
+            if (sessionManager.sessionGeneration.value != sessionGeneration) return@LaunchedEffect
+            val tap = pendingNotificationTap ?: return@LaunchedEffect
+            val router = inboundLinkRouter ?: return@LaunchedEffect
+            if (!router.consumePendingNotificationTap(tap.notificationId)) return@LaunchedEffect
+            tapErrorNotificationId = null
+            inFlightTapId = tap.notificationId
+            tapRetryCounter++
+        }
+
+        LaunchedEffect(inFlightTapId, tapRetryCounter) {
+            val targetId = inFlightTapId ?: return@LaunchedEffect
+            val capturedGeneration = sessionGeneration
+            if (sessionManager.sessionGeneration.value != capturedGeneration) return@LaunchedEffect
+
+            val stack = AppSessionContainer.get(context)
+            val memory = NotificationSessionMemory.forSession(
+                sessionStack = stack,
+                connectivityMonitor = app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true),
+                sessionCleanup = sessionCleanup,
+            )
+            val vm = notificationsOverride ?: memory.viewModel
+            val result = memory.repository.getById(targetId)
+
+            if (sessionManager.sessionGeneration.value != capturedGeneration ||
+                sessionManager.state.value !is SessionState.Active
+            ) {
+                return@LaunchedEffect
+            }
+            if (inFlightTapId == targetId) {
+                inFlightTapId = null
+            }
+
+            when (result) {
+                is ApiResult.Success -> {
+                    tapErrorNotificationId = null
+                    val item = result.data
+                    vm.markRead(item)
+                    when (item) {
+                        is NotificationItem.System -> activeShellNavigator.openResult(item.attemptId.toString())
+                        is NotificationItem.Announcement -> {
+                            memory.cacheAnnouncement(item)
+                            activeShellNavigator.openAnnouncementDetail(item.id.toString())
+                        }
+                    }
+                }
+
+                is ApiResult.HttpFailure -> {
+                    if (result.statusCode == 404) {
+                        tapErrorNotificationId = null
+                        memory.triggerUnavailableBanner()
+                        activeShellNavigator.openNotifications()
+                    } else {
+                        tapErrorNotificationId = targetId
+                    }
+                }
+
+                is ApiResult.NetworkFailure -> {
+                    tapErrorNotificationId = targetId
+                }
+            }
+        }
+
+        CompositionLocalProvider(
+            LocalProfileDependencies provides resolvedProfileDependencies,
+            LocalExternalBrowserOpenerOverride provides (externalBrowserOpener ?: LocalExternalBrowserOpenerOverride.current),
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (isOffline) {
@@ -910,8 +1129,26 @@ internal fun AppSessionContent(
                             accountContent = resolvedAccountContent,
                             extraDestinations = extraDestinations,
                             myExamsExtraRoutes = myExamsExtraRoutes,
-                            navigator = navigator,
+                            navigator = activeShellNavigator,
                             legalRepository = legalRepository,
+                        )
+                    }
+                }
+
+                tapErrorNotificationId?.let { failedId ->
+                    Thi360Theme(
+                        preferences = preferences,
+                        brandPalette = brandPalette,
+                    ) {
+                        PushTapErrorDialog(
+                            onRetry = {
+                                tapErrorNotificationId = null
+                                inFlightTapId = failedId
+                                tapRetryCounter++
+                            },
+                            onDismiss = {
+                                tapErrorNotificationId = null
+                            },
                         )
                     }
                 }
@@ -923,6 +1160,69 @@ internal fun AppSessionContent(
         }
         }
     }
+}
+
+@Composable
+private fun PushTapErrorDialog(
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
+        modifier = Modifier.testTag(PushTestTags.TAP_ERROR_DIALOG),
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = LoginIcons.AlertCircle,
+                    contentDescription = null,
+                    tint = colors.dangerText,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.push_tap_error_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                )
+            }
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.push_tap_error_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        },
+        confirmButton = {
+            Thi360OutlinedButton(
+                onClick = onRetry,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(PushTestTags.TAP_ERROR_RETRY_BUTTON),
+            ) {
+                Text(text = stringResource(R.string.push_tap_error_retry))
+            }
+        },
+        dismissButton = {
+            Thi360TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(PushTestTags.TAP_ERROR_CLOSE_BUTTON),
+            ) {
+                Text(
+                    text = stringResource(R.string.push_tap_error_close),
+                    color = colors.textSecondary,
+                )
+            }
+        },
+    )
 }
 
 @Composable

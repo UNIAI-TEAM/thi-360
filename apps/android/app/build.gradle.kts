@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.awt.AlphaComposite
 import java.awt.Graphics2D
 import java.awt.RenderingHints
@@ -37,6 +38,107 @@ val richTextContractsDir = rootProject.file("../../contracts/mobile/rich-text")
 val richTextSamplesFile = rootProject.file("../../docs/specs/fixtures/rich-text-samples.json")
 val richTextAndroidTestAssetsDir = layout.buildDirectory.dir("generated/richcontent/androidTestAssets")
 
+private data class FirebaseBuildConfigValues(
+    val enabled: Boolean,
+    val projectId: String = "",
+    val applicationId: String = "",
+    val apiKey: String = "",
+    val gcmSenderId: String = "",
+    val logLine: String,
+)
+
+private fun quoteBuildConfigString(raw: String): String {
+    val escaped = buildString(raw.length + 2) {
+        append('"')
+        for (ch in raw) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+        append('"')
+    }
+    return escaped
+}
+
+private fun resolveFirebaseBuildConfig(
+    rawPath: String?,
+    expectedPackageName: String,
+): FirebaseBuildConfigValues {
+    val trimmed = rawPath?.trim().orEmpty()
+    if (trimmed.isEmpty()) {
+        return FirebaseBuildConfigValues(
+            enabled = false,
+            logLine = "thi360.push: disabled (missing-config)",
+        )
+    }
+    val file = File(trimmed)
+    if (!file.isFile) {
+        return FirebaseBuildConfigValues(
+            enabled = false,
+            logLine = "thi360.push: disabled (missing-file)",
+        )
+    }
+    return try {
+        val root = JsonSlurper().parse(file) as? Map<*, *>
+            ?: return FirebaseBuildConfigValues(
+                enabled = false,
+                logLine = "thi360.push: disabled (parse-error)",
+            )
+        val projectInfo = root["project_info"] as? Map<*, *>
+        val projectId = (projectInfo?.get("project_id") as? String)?.trim().orEmpty()
+        val gcmSenderId = (projectInfo?.get("project_number") as? String)?.trim().orEmpty()
+        val clients = root["client"] as? List<*>
+        val matchingClient = clients
+            ?.mapNotNull { it as? Map<*, *> }
+            ?.firstOrNull { client ->
+                val clientInfo = client["client_info"] as? Map<*, *>
+                val androidInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+                (androidInfo?.get("package_name") as? String)?.trim() == expectedPackageName
+            }
+        val clientInfo = matchingClient?.get("client_info") as? Map<*, *>
+        val applicationId = (clientInfo?.get("mobilesdk_app_id") as? String)?.trim().orEmpty()
+        val apiKeys = matchingClient?.get("api_key") as? List<*>
+        val apiKey = apiKeys
+            ?.mapNotNull { it as? Map<*, *> }
+            ?.firstNotNullOfOrNull { (it["current_key"] as? String)?.trim()?.takeIf(String::isNotEmpty) }
+            .orEmpty()
+        if (projectId.isEmpty() || applicationId.isEmpty() || apiKey.isEmpty()) {
+            FirebaseBuildConfigValues(
+                enabled = false,
+                logLine = "thi360.push: disabled (parse-error)",
+            )
+        } else {
+            FirebaseBuildConfigValues(
+                enabled = true,
+                projectId = projectId,
+                applicationId = applicationId,
+                apiKey = apiKey,
+                gcmSenderId = gcmSenderId,
+                logLine = "thi360.push: enabled",
+            )
+        }
+    } catch (_: Throwable) {
+        FirebaseBuildConfigValues(
+            enabled = false,
+            logLine = "thi360.push: disabled (parse-error)",
+        )
+    }
+}
+
+private val firebaseConfigPath: String? = providers.gradleProperty("thi360.googleServicesJson").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("THI360_GOOGLE_SERVICES_JSON").orNull?.takeIf { it.isNotBlank() }
+private val firebaseBuildConfig = resolveFirebaseBuildConfig(
+    rawPath = firebaseConfigPath,
+    expectedPackageName = "vn.unicom.thi360",
+)
+logger.lifecycle(firebaseBuildConfig.logLine)
+
 android {
     namespace = "vn.unicom.thi360"
     compileSdk {
@@ -51,6 +153,12 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("boolean", "PUSH_ENABLED", firebaseBuildConfig.enabled.toString())
+        buildConfigField("String", "FIREBASE_PROJECT_ID", quoteBuildConfigString(firebaseBuildConfig.projectId))
+        buildConfigField("String", "FIREBASE_APPLICATION_ID", quoteBuildConfigString(firebaseBuildConfig.applicationId))
+        buildConfigField("String", "FIREBASE_API_KEY", quoteBuildConfigString(firebaseBuildConfig.apiKey))
+        buildConfigField("String", "FIREBASE_GCM_SENDER_ID", quoteBuildConfigString(firebaseBuildConfig.gcmSenderId))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -464,6 +572,8 @@ dependencies {
     // AND-RICH: Pinned RaTeX LaTeX engine (0.1.16) and Jsoup HTML tree parser.
     implementation(libs.ratex.android)
     implementation(libs.jsoup)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

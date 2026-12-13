@@ -196,4 +196,90 @@ class NotificationNavigationTest {
         }
         composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("2")
     }
+
+    @Test
+    fun tappingAnnouncementInListOpensDetailAndReopeningSendsOnlyOneReadPost() {
+        val ann = NotificationItem.Announcement(
+            id = UUID.fromString("00000000-0000-7000-8000-000000000799"),
+            title = "Thông báo lịch mở đề mới",
+            body = "Đề thi thử đợt 2 mở lúc 08:00.\nChúc bạn thi tốt.",
+            link = vn.unicom.thi360.core.network.generated.model.AnnouncementNotificationLink(
+                type = vn.unicom.thi360.core.network.generated.model.AnnouncementNotificationLink.Type.EXAM,
+                code = "DE-0001",
+            ),
+            createdAt = OffsetDateTime.parse("2026-12-13T02:05:00Z"),
+            readAt = null,
+        )
+        val pageJson = ResultTestFixtures.json.encodeToString(
+            PageResponseStudentNotificationView.serializer(),
+            PageResponseStudentNotificationView(listOf(ann), 0, 20, 1L, 1),
+        )
+        val unreadCount = AtomicLong(1L)
+
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
+        server.respondDynamic("GET", "/api/v1/me/notifications/unread-count") {
+            ContractFakeServer.jsonResponse(200, """{"count":${unreadCount.get()}}""")
+        }
+        server.respondJson("GET", "/api/v1/me/notifications", 200, pageJson)
+        server.respondDynamic("POST", "/api/v1/me/notifications/${ann.id}/read") {
+            unreadCount.set(0L)
+            okhttp3.mockwebserver.MockResponse().setResponseCode(204)
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access", "refresh", 300, 604800, false, "hv01", "acc-ann-1"),
+            ),
+            localeProvider = { AppLocale.VI },
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        composeRule.setContent {
+            val navController = rememberNavController()
+            AppRoot(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                onSelectLocale = {},
+                onSelectThemeMode = {},
+                navController = navController,
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+            )
+        }
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("1")
+
+        composeRule.onNodeWithTag(NotificationTestTags.BELL_BUTTON).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.itemCard(ann.id.toString())))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag(NotificationTestTags.itemCard(ann.id.toString())).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.DETAIL_VIEW_EXAM_BUTTON).assertIsDisplayed()
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("POST", "/api/v1/me/notifications/${ann.id}/read") == 1
+        }
+
+        composeRule.onNodeWithTag(NotificationTestTags.DETAIL_BACK_BUTTON).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.itemCard(ann.id.toString())))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(NotificationTestTags.itemCard(ann.id.toString())).performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/${ann.id}/read"))
+    }
 }

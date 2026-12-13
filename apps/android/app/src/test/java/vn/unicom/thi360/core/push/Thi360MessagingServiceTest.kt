@@ -1,0 +1,130 @@
+package vn.unicom.thi360.core.push
+
+import android.app.NotificationManager
+import android.content.Context
+import androidx.core.app.NotificationCompat
+import androidx.test.core.app.ApplicationProvider
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import vn.unicom.thi360.R
+import vn.unicom.thi360.Thi360Application
+
+@RunWith(RobolectricTestRunner::class)
+class Thi360MessagingServiceTest {
+
+    private lateinit var app: Thi360Application
+    private lateinit var notificationManager: NotificationManager
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        notificationManager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        notificationManager.cancelAll()
+        PushNotificationChannel.ensureCreated(app)
+    }
+
+    @Test
+    fun foregroundMessageReplacesExistingSdkNotificationWithSameTagAndIdZero() {
+        val id1 = UUID.randomUUID().toString()
+        val sdkBanner = NotificationCompat.Builder(app, PushNotificationChannel.CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Old SDK title")
+            .setContentText("Old SDK body")
+            .build()
+        notificationManager.notify(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO, sdkBanner)
+
+        val refreshCalls = AtomicInteger(0)
+        val handler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+        )
+
+        handler.handleMessage(
+            notificationId = id1,
+            kind = "ESSAY_GRADED",
+            title = "Đã có điểm bài tự luận",
+            body = "Đề thi thử ĐGNL HSA số 1",
+        )
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals("Same (notificationId, 0) must replace existing SDK banner", 1, shadowNm.size())
+        val active = shadowNm.getNotification(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(active)
+        assertEquals("Đã có điểm bài tự luận", active.extras.getCharSequence(NotificationCompat.EXTRA_TITLE))
+        assertEquals("Đề thi thử ĐGNL HSA số 1", active.extras.getCharSequence(NotificationCompat.EXTRA_TEXT))
+        assertEquals(1, refreshCalls.get())
+    }
+
+    @Test
+    fun distinctNotificationIdsProduceSeparateNotificationsWithDistinctPendingIntentExtras() {
+        val id1 = UUID.randomUUID().toString()
+        val id2 = UUID.randomUUID().toString()
+        val refreshCalls = AtomicInteger(0)
+        val handler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+        )
+
+        handler.handleMessage(
+            notificationId = id1,
+            kind = "ESSAY_GRADED",
+            title = "Tiêu đề 1",
+            body = "Nội dung 1",
+        )
+        handler.handleMessage(
+            notificationId = id2,
+            kind = "ANNOUNCEMENT",
+            title = "Tiêu đề 2",
+            body = "Nội dung 2",
+        )
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(2, shadowNm.size())
+
+        val n1 = shadowNm.getNotification(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        val n2 = shadowNm.getNotification(id2, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(n1)
+        assertNotNull(n2)
+
+        val intent1 = Shadows.shadowOf(n1.contentIntent).savedIntent
+        val intent2 = Shadows.shadowOf(n2.contentIntent).savedIntent
+        assertEquals(id1, intent1.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertEquals("ESSAY_GRADED", intent1.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND))
+        assertEquals(id2, intent2.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertEquals("ANNOUNCEMENT", intent2.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND))
+        assertEquals(2, refreshCalls.get())
+    }
+
+    @Test
+    fun blockedBannerStillRefreshesUnreadCountImmediately() {
+        val id1 = UUID.randomUUID().toString()
+        val refreshCalls = AtomicInteger(0)
+        val handler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { false },
+        )
+
+        handler.handleMessage(
+            notificationId = id1,
+            kind = "ANNOUNCEMENT",
+            title = "Tin mới",
+            body = "Nội dung",
+        )
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(0, shadowNm.size())
+        assertNull(shadowNm.getNotification(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO))
+        assertEquals("Unread count must refresh even when banner is blocked", 1, refreshCalls.get())
+    }
+}

@@ -99,11 +99,12 @@ class ManifestTest {
             declaredPermissions += element.getAttribute("android:name")
         }
         assertEquals(
-            "AndroidManifest.xml must only declare INTERNET, ACCESS_NETWORK_STATE, and CAMERA",
+            "AndroidManifest.xml must only declare INTERNET, ACCESS_NETWORK_STATE, CAMERA, and POST_NOTIFICATIONS",
             setOf(
                 Manifest.permission.INTERNET,
                 Manifest.permission.ACCESS_NETWORK_STATE,
                 Manifest.permission.CAMERA,
+                Manifest.permission.POST_NOTIFICATIONS,
             ),
             declaredPermissions,
         )

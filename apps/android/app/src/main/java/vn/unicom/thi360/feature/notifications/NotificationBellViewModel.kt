@@ -64,6 +64,7 @@ class NotificationBellViewModel(
     private var loadMoreJob: Job? = null
     private var markAllJob: Job? = null
     private val mutationJobs = Collections.synchronizedSet(mutableSetOf<Job>())
+    private val markedReadIds = Collections.synchronizedSet(mutableSetOf<UUID>())
     private val unreadMutationVersion = AtomicLong(0L)
     private val inFlightMutations = AtomicInteger(0)
     private var isForeground: Boolean = true
@@ -199,6 +200,7 @@ class NotificationBellViewModel(
 
     fun markRead(notification: NotificationItem) {
         if (notification.readAt != null) return
+        if (!markedReadIds.add(notification.id)) return
         val markedAt = nowProvider()
         unreadMutationVersion.incrementAndGet()
         inFlightMutations.incrementAndGet()
@@ -267,6 +269,7 @@ class NotificationBellViewModel(
         loadMoreJob?.cancel()
         markAllJob?.cancel()
         cancelMutationJobs()
+        markedReadIds.clear()
         _state.value = NotificationBellState()
     }
 

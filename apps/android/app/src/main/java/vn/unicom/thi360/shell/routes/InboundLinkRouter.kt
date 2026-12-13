@@ -4,14 +4,21 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import vn.unicom.thi360.core.push.PushNotificationChannel
 import vn.unicom.thi360.core.session.SessionState
+import vn.unicom.thi360.core.session.SignOutReason
 import vn.unicom.thi360.feature.recovery.ResetLink
 import vn.unicom.thi360.feature.recovery.ResetLinkIntentResult
 import vn.unicom.thi360.shell.ActiveResetOverlay
+
+data class PendingNotificationTap(
+    val notificationId: UUID,
+)
 
 fun interface InboundLinkParser {
     fun parse(uri: Uri): (() -> Unit)?
@@ -35,6 +42,9 @@ class InboundLinkRouter(
 
     private val _activeResetOverlay = MutableStateFlow<ActiveResetOverlay?>(null)
     internal val activeResetOverlay: StateFlow<ActiveResetOverlay?> = _activeResetOverlay.asStateFlow()
+
+    private val _pendingNotificationTap = MutableStateFlow<PendingNotificationTap?>(null)
+    val pendingNotificationTap: StateFlow<PendingNotificationTap?> = _pendingNotificationTap.asStateFlow()
 
     init {
         register(
@@ -77,8 +87,39 @@ class InboundLinkRouter(
         clearConsumedResetIntent(activity)
     }
 
+    fun enqueueNotificationTap(notificationId: UUID) {
+        synchronized(lock) {
+            _pendingNotificationTap.value = PendingNotificationTap(notificationId)
+        }
+    }
+
+    fun consumePendingNotificationTap(notificationId: UUID): Boolean =
+        synchronized(lock) {
+            if (_pendingNotificationTap.value?.notificationId == notificationId) {
+                _pendingNotificationTap.value = null
+                true
+            } else {
+                false
+            }
+        }
+
+    fun clearPendingNotificationTap() {
+        synchronized(lock) {
+            _pendingNotificationTap.value = null
+        }
+    }
+
     fun handleIntent(intent: Intent?, activity: ComponentActivity? = null): Boolean {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) {
+        if (intent == null) {
+            return false
+        }
+        val tappedNotificationId = PushNotificationChannel.extractNotificationId(intent)
+        if (tappedNotificationId != null) {
+            enqueueNotificationTap(tappedNotificationId)
+            clearConsumedNotificationExtras(activity, intent)
+            return true
+        }
+        if (intent.action != Intent.ACTION_VIEW) {
             return false
         }
         val uri = intent.data ?: return false
@@ -139,6 +180,11 @@ class InboundLinkRouter(
                 }
                 is SessionState.SignedOut -> {
                     foregroundPending = false
+                    if (state.reason == SignOutReason.UserInitiated ||
+                        state.reason == SignOutReason.AccountDeleted
+                    ) {
+                        _pendingNotificationTap.value = null
+                    }
                 }
                 is SessionState.Locked, is SessionState.MustChangePassword -> Unit
             }
@@ -178,6 +224,15 @@ class InboundLinkRouter(
             return
         }
         clearConsumedIntent(activity, current)
+    }
+
+    private fun clearConsumedNotificationExtras(activity: ComponentActivity?, intent: Intent) {
+        intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID)
+        intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND)
+        if (activity != null && activity.intent === intent) {
+            activity.intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID)
+            activity.intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND)
+        }
     }
 
     private fun clearConsumedIntent(activity: ComponentActivity?, intent: Intent) {

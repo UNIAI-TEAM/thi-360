@@ -40,6 +40,15 @@
   - Công thức vẽ bằng **RaTeX** (`RaTeXFormulaEngine`); phiên bản ghim khai báo ở `apps/android/gradle/libs.versions.toml` (không ghi lặp số phiên bản trong tài liệu) và khóa ở `apps/android/app/gradle.lockfile`, kiểm bởi `FormulaEnginePinTest`.
   - Trên JVM không nạp được thư viện gốc của RaTeX nên các test JVM dùng `SourceBoxFormulaEngine` thế chỗ; lượt kiểm vẽ công thức thật trên toàn bộ bộ mẫu `contracts/mobile/rich-text/formulas.json` chạy trên máy ảo bằng `FormulaCorpusInstrumentedTest`. Căn lề trang bộ nhớ 16 KB của các tệp `.so` RaTeX được kiểm tĩnh trong CI (`.github/workflows/android.yml`, task `check16KbAlignment` ở `apps/android/app/build.gradle.kts`) và chạy lượt kiểm tệp công thức trên ảnh máy ảo ARM64 trang bộ nhớ 16 KB theo ĐT 723.
 
+## Cấu hình thông báo đẩy (FCM)
+
+App không dùng plugin `google-services` và không lưu tệp `google-services.json` trong repo. Khi không cấp cấu hình, bản build vẫn thành công với push ở trạng thái tắt (`BuildConfig.PUSH_ENABLED = false`).
+
+Để bật FCM khi build cục bộ hoặc CI, truyền đường dẫn tuyệt đối tới tệp JSON cấu hình Firebase nằm ngoài repo bằng một trong hai cách (không commit tệp hoặc giá trị):
+
+- Biến môi trường: `THI360_GOOGLE_SERVICES_JSON=/duong/dan/toi/google-services.json`
+- Tham số Gradle: `-Pthi360.googleServicesJson=/duong/dan/toi/google-services.json`
+
 ## Kho khóa debug dùng chung
 
 Tệp `apps/android/keystores/debug.keystore` là kho khóa **debug dùng chung** cho mọi máy lập trình và CI (không phải khóa phát hành), nhằm giữ cùng vân tay chứng chỉ cho xác minh Android App Links (`/.well-known/assetlinks.json`):

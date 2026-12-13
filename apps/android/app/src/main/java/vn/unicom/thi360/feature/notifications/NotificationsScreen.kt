@@ -31,12 +31,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.theme.LocalAppLocale
@@ -49,6 +52,7 @@ import vn.unicom.thi360.core.ui.ShellWidth
 import vn.unicom.thi360.core.ui.Thi360IconButton
 import vn.unicom.thi360.core.ui.Thi360OutlinedButton
 import vn.unicom.thi360.core.ui.Thi360TextButton
+import vn.unicom.thi360.feature.login.LoginIcons
 import vn.unicom.thi360.feature.result.ResultFormat
 import vn.unicom.thi360.feature.result.ResultIcons
 
@@ -61,8 +65,10 @@ fun NotificationsScreen(
     onMarkAllRead: () -> Unit,
     onNotificationClick: (NotificationItem) -> Unit,
     modifier: Modifier = Modifier,
+    unavailableMessage: String? = null,
 ) {
     val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
     val shellWidth = LocalShellWidth.current
     val horizontalPadding = when (shellWidth) {
         ShellWidth.Narrow -> 16.dp
@@ -130,6 +136,45 @@ fun NotificationsScreen(
                     }
                 }
                 HorizontalDivider(color = colors.border)
+            }
+        }
+
+        if (!unavailableMessage.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = statusColors.warningBg,
+                    border = BorderStroke(1.dp, statusColors.warning.copy(alpha = 0.3f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 760.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                        .testTag(NotificationTestTags.UNAVAILABLE_BANNER),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LoginIcons.AlertCircle,
+                            contentDescription = null,
+                            tint = statusColors.warning,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = unavailableMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColors.warning,
+                        )
+                    }
+                }
             }
         }
 
@@ -372,6 +417,15 @@ private fun NotificationItemCard(
     val timestampText = ResultFormat.formatDateTime(notification.createdAt)
     val cardId = notification.id.toString()
 
+    if (notification is NotificationItem.Announcement) {
+        AnnouncementItemCard(
+            notification = notification,
+            timestampText = timestampText,
+            onClick = onClick,
+        )
+        return
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (isUnread) colors.primaryContainer.copy(alpha = 0.35f) else colors.bgSurface,
@@ -420,6 +474,101 @@ private fun NotificationItemCard(
                 if (!timestampText.isNullOrBlank()) {
                     Text(
                         text = timestampText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementItemCard(
+    notification: NotificationItem.Announcement,
+    timestampText: String?,
+    onClick: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    val isUnread = notification.readAt == null
+    val cardId = notification.id.toString()
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isUnread) colors.primaryContainer.copy(alpha = 0.35f) else colors.bgSurface,
+        border = BorderStroke(
+            width = if (isUnread) 1.5.dp else 1.dp,
+            color = if (isUnread) colors.primaryFill.copy(alpha = 0.5f) else colors.border,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(NotificationTestTags.itemCard(cardId)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.primaryContainer,
+                    modifier = Modifier.testTag(NotificationTestTags.announcementBadge(cardId)),
+                ) {
+                    Text(
+                        text = stringResource(R.string.notifications_announcement_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                if (isUnread) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(colors.primaryFill)
+                            .testTag(NotificationTestTags.unreadDot(cardId)),
+                    )
+                }
+            }
+            Text(
+                text = notification.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (isUnread) FontWeight.Bold else FontWeight.SemiBold,
+                color = colors.text,
+            )
+            Text(
+                text = notification.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!timestampText.isNullOrBlank()) {
+                    Text(
+                        text = timestampText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                    )
+                }
+                if (isUnread) {
+                    Text(
+                        text = stringResource(R.string.notifications_unread),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                     )
