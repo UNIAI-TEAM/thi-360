@@ -379,12 +379,21 @@ test.describe("FA-1: cảnh báo chấm tay và công bố trên bài BCA FULL c
     const exam = await dsBcaFull(api);
 
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/review`);
-    // Chưa có kết quả kiểm tra đã lưu thì chạy một lần (không đổi dữ liệu của bài).
+    // Chưa có kết quả kiểm tra đã lưu, hoặc kết quả đã cũ (do ca trước trong cùng shard thêm câu/danh mục), thì chạy kiểm tra lại (không đổi dữ liệu của bài).
     const summary = page.getByRole("region", { name: "Tóm tắt kết quả kiểm tra" });
     const run = page.getByRole("button", { name: /^Kiểm tra( cấu hình)?$/ });
     await expect(summary.or(run)).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
-    if (await run.isVisible()) await run.click();
-    await expect(summary).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
+    if (await run.isVisible()) {
+      await run.click();
+      await expect(summary).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
+    } else if (await summary.getByRole("button", { name: "Cần kiểm tra lại" }).isVisible()) {
+      const [rechecked] = await Promise.all([
+        page.waitForResponse((res) => res.url().endsWith(`/exams/${exam.id}/check`) && res.request().method() === "POST", { timeout: SOLVER_TIMEOUT_MS }),
+        page.getByRole("button", { name: "Kiểm tra lại", exact: true }).click(),
+      ]);
+      expect(rechecked.status(), await rechecked.text()).toBe(200);
+      await expect(summary.getByRole("button", { name: "Cần kiểm tra lại" })).toHaveCount(0, { timeout: SOLVER_TIMEOUT_MS });
+    }
 
     // UNI-3219: khối "Cảnh báo · không chặn công bố" (gồm bảng "Có câu chấm tay") mặc định thu gọn một dòng.
     const warningsSection = page.getByTestId("findings-warnings");
