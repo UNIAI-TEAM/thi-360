@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SITE_CONTACT } from "@/lib/contact";
 import { coarseTextHitArea } from "@/lib/styles";
+import { AppStoreBadges } from "./app-store-badges";
 import styles from "./public-footer.module.css";
 
 function MoitBadge({ href, label }: { href: string; label: string }) {
@@ -85,6 +86,10 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
             <p key={key}>{t(`support.${key}`)} <a href={`tel:${SITE_CONTACT.supportPhoneTel}`} className={coarseTextHitArea}>{SITE_CONTACT.supportPhone}</a></p>
           ))}
           <p>{t("support.hoursLabel")} {t("support.hoursValue")}</p>
+          <div className={styles.appDownload}>
+            <p className={styles.appTitle}>{t("app.title")}</p>
+            <AppStoreBadges size="sm" />
+          </div>
         </div>
       </div>
       <div className={styles.bottom}>
