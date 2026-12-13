@@ -9,6 +9,8 @@ import { BuyPanel } from "@/features/storefront/buy-panel";
 import type { ExamAccessResult } from "@/features/storefront/exam-access";
 import { renderWithProviders } from "@/test/render";
 import { accessRow, ADMIN_SESSION, FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
+import enMessages from "@/messages/en.json";
+import { AddToCartButton } from "../add-to-cart-button";
 import { addLineToCart, CART_MAX_LINES, CART_MAX_QUANTITY, emptyCart, readCart, writeCart } from "../cart-store";
 
 const mocks = vi.hoisted(() => ({
@@ -146,5 +148,42 @@ describe("Thêm vào giỏ trên BuyPanel và BundleBuyPanel (AC-1, AC-2)", () =
     renderWithProviders(<BuyPanel product={FULL_DETAIL} />);
     await screen.findByText(/không có nút mua hay vào bài thi/);
     expect(screen.queryByRole("button", { name: "Thêm vào giỏ" })).toBeNull();
+  });
+
+  it("UNI-3291: khách chưa đăng nhập vẫn thấy nút Thêm vào giỏ ở BuyPanel và BundleBuyPanel; bấm chuyển tới /login mang callbackUrl tự thêm", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    mocks.session.current = null;
+
+    const buyPanelView = renderWithProviders(<BuyPanel product={FULL_DETAIL} />);
+    expect(await screen.findByRole("button", { name: "Thêm vào giỏ" })).toBeInTheDocument();
+    buyPanelView.unmount();
+
+    const bundle = { ...FULL_DETAIL, code: "BO-HSA-01", productType: "BUNDLE" as const, format: "BUNDLE" as const };
+    const bundleView = renderWithProviders(<BundleBuyPanel product={bundle} />);
+    expect(await screen.findByRole("button", { name: "Thêm vào giỏ" })).toBeInTheDocument();
+    bundleView.unmount();
+
+    window.history.replaceState(null, "", "/exams?kind=HSA");
+    renderWithProviders(
+      <AddToCartButton code="HSA-FULL-01" quantity={2} iconOnly viewer="guest" navigate={navigate} />,
+      { locale: "en", messages: enMessages },
+    );
+    const iconBtn = screen.getByRole("button", { name: "Add to cart" });
+    expect(iconBtn).toHaveClass("min-h-11", "min-w-11");
+    await user.click(iconBtn);
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    const target = new URL(navigate.mock.calls[0]![0] as string, "http://localhost:3000");
+    expect(target.pathname).toBe("/login");
+    const callbackUrl = target.searchParams.get("callbackUrl")!;
+    const cb = new URL(callbackUrl, "http://localhost:3000");
+    expect(cb.pathname).toBe("/exams");
+    expect(cb.searchParams.get("kind")).toBe("HSA");
+    expect(cb.searchParams.get("addToCart")).toBe("HSA-FULL-01");
+    expect(cb.searchParams.get("addQty")).toBe("2");
+    expect(cb.searchParams.get("addToken")).toBeTruthy();
+
+    window.history.replaceState(null, "", "/");
   });
 });

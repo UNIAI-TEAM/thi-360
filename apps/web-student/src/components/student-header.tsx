@@ -73,6 +73,8 @@ export function StudentHeader({
   const activeKey = activeNavKey(pathname);
   const exploreActive = pathname === "/exams";
   const cartActive = pathname === "/cart";
+  // Icon công cụ trên thanh đầu trang không viền (người dùng 2026-12-13).
+  const headerIconClass = "border-transparent bg-transparent";
   return (
     <header className={cn("border-b border-border bg-surface", marketing ? "sticky top-0 z-30" : "workspace-head")}>
       {skipHref && <a href={skipHref} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
@@ -151,9 +153,9 @@ export function StudentHeader({
                   : cartT("headerLabel")
               }
               className={cn(
-                "relative inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
+                "relative inline-flex size-9 items-center justify-center rounded-full text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
                 cartActive &&
-                  "border-primary-600 bg-primary-50 text-primary-text ring-2 ring-primary-text ring-offset-2 ring-offset-surface",
+                  "bg-primary-50 text-primary-text ring-2 ring-primary-text ring-offset-2 ring-offset-surface",
                 focusRing,
               )}
             >
@@ -169,9 +171,10 @@ export function StudentHeader({
               )}
             </Link>
           )}
-          <div className={cn("flex items-center", marketing || account.kind === "guest" ? "gap-0.5 sm:gap-2" : "gap-2")}>
-            <ThemeToggle className={marketing ? "border-transparent bg-transparent" : undefined} />
-            <LocaleSwitcher className={marketing ? "border-transparent bg-transparent" : undefined} />
+          {/* Đã đăng nhập: dưới sm, Sáng/Tối và Ngôn ngữ nằm trong menu tài khoản để thanh đầu trang gọn một dòng. */}
+          <div className={cn("items-center gap-0.5 sm:gap-2", account.kind === "user" ? "hidden sm:flex" : "flex")}>
+            <ThemeToggle className={headerIconClass} />
+            <LocaleSwitcher className={headerIconClass} />
           </div>
           {studentNav && <NotificationBell userId={account.session.id} />}
           {account.kind === "loading" && <StudentUserMenuPlaceholder />}

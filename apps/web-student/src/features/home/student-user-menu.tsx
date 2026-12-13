@@ -11,9 +11,11 @@ import {
   notify,
   Skeleton,
   UserAvatar,
+  useUiPreferences,
+  useUiStrings,
 } from "@thi360/ui";
 import { initialsOf } from "@thi360/web-kit/client";
-import { ChevronDown, Headset, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronDown, Headset, KeyRound, Languages, LogOut, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { CHANGE_PASSWORD_MENU_SOURCE } from "@/features/auth/change-password-view";
@@ -42,6 +44,9 @@ export function StudentUserMenu({
   const t = useTranslations("userMenu");
   const support = useTranslations("support");
   const home = useTranslations("home");
+  const prefs = useUiPreferences();
+  const uiStrings = useUiStrings();
+  const otherLocale = prefs?.locale === "en" ? "vi" : "en";
 
   async function onLogout() {
     try {
@@ -58,7 +63,7 @@ export function StudentUserMenu({
       <DropdownMenuTrigger
         aria-label={t("trigger")}
         className={cn(
-          "group flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface p-1 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong motion-reduce:transition-none sm:pr-2.5 sm:pl-1.5",
+          "group flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full p-1 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle motion-reduce:transition-none sm:pr-2.5 sm:pl-1.5",
           focusRing,
         )}
       >
@@ -73,7 +78,10 @@ export function StudentUserMenu({
           className="hidden size-4 text-text-muted transition-transform duration-(--duration-fast) ease-(--ease-out) group-data-[state=open]:rotate-180 motion-reduce:transition-none sm:block"
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent aria-label={t("menuLabel")} className="w-60">
+      <DropdownMenuContent
+        aria-label={t("menuLabel")}
+        className="max-h-[calc(var(--radix-dropdown-menu-content-available-height)-0.5rem)] w-60"
+      >
         <div className="mb-1.5 border-b border-border px-3 pt-2 pb-2.5">
           <div className="font-semibold text-text">{session.fullName.trim() || session.username}</div>
           <div className="text-caption text-text-muted">
@@ -108,6 +116,28 @@ export function StudentUserMenu({
             {t("changePassword")}
           </Link>
         </DropdownMenuItem>
+        {prefs && (
+          // Dưới sm thanh đầu trang ẩn nút Sáng/Tối và Ngôn ngữ, nên đưa hai cài đặt này vào đây.
+          <div className="sm:hidden">
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                prefs.setTheme(prefs.theme === "dark" ? "light" : "dark");
+              }}
+            >
+              {prefs.theme === "dark" ? <Sun aria-hidden /> : <Moon aria-hidden />}
+              {prefs.theme === "dark" ? uiStrings.themeToggle.switchToLight : uiStrings.themeToggle.switchToDark}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              aria-label={`${uiStrings.localeSwitcher.label}: ${uiStrings.localeSwitcher.options[otherLocale]}`}
+              onSelect={() => prefs.setLocale(otherLocale)}
+            >
+              <Languages aria-hidden />
+              <span lang={otherLocale}>{uiStrings.localeSwitcher.options[otherLocale]}</span>
+            </DropdownMenuItem>
+          </div>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive onSelect={() => void onLogout()}>
           <LogOut aria-hidden />

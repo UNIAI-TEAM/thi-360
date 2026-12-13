@@ -47,8 +47,13 @@ export function BuyPanel({ product }: { product: ProductDetail }) {
         view={view}
         onReload={access.reload}
       />
-      {view.kind === "ready" && view.row.state !== "CHECKING" && !view.row.hasPendingFulfillment && (
-        <AddToCartButton code={product.code} size="xl" />
+      {(view.kind === "guest" ||
+        (view.kind === "ready" && view.row.state !== "CHECKING" && !view.row.hasPendingFulfillment)) && (
+        <AddToCartButton
+          code={product.code}
+          size="xl"
+          viewer={view.kind === "guest" ? "guest" : "student"}
+        />
       )}
       {view.kind === "guest" && (
         <p className="text-field-label text-text-muted">

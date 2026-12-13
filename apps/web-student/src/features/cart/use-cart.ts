@@ -20,7 +20,7 @@ export interface UseCartResult {
   lines: CartLine[];
   lineCount: number;
   totalUnits: number;
-  addItem: (code: string) => Promise<AddCartItemResult | null>;
+  addItem: (code: string, quantity?: number) => Promise<AddCartItemResult | null>;
   updateQuantity: (code: string, quantity: number) => Promise<CartState>;
   removeItem: (code: string) => Promise<CartState>;
 }
@@ -36,9 +36,9 @@ export function useCartForAccount(accountId: string | null): UseCartResult {
   const cart = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const addItem = useCallback(
-    async (code: string): Promise<AddCartItemResult | null> => {
+    async (code: string, quantity = 1): Promise<AddCartItemResult | null> => {
       if (!accountId) return null;
-      const { result } = await addToCart(accountId, code);
+      const { result } = await addToCart(accountId, code, { quantity });
       return result;
     },
     [accountId],
@@ -77,9 +77,13 @@ export function useCartForAccount(accountId: string | null): UseCartResult {
 export function useCart(loadCurrentSession?: OptionalSessionLoader) {
   const session = useOptionalSession(loadCurrentSession);
   const accountId = session.data?.access === "EXAM" ? session.data.id : null;
+  const isGuest = !session.isLoading && !session.isError && session.data === null;
+  const isAdmin = Boolean(session.data && session.data.access !== "EXAM");
   const cartState = useCartForAccount(accountId);
   return {
     ...cartState,
     isSessionLoading: session.isLoading,
+    isGuest,
+    isAdmin,
   };
 }

@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as Ui from "@thi360/ui";
+import { UiPreferencesProvider } from "@thi360/ui";
 import type * as SessionApi from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { renderWithProviders } from "@/test/render";
@@ -45,6 +46,28 @@ async function openMenu() {
 }
 
 describe("StudentUserMenu", () => {
+  it("màn nhỏ: Sáng/Tối và Ngôn ngữ nằm trong menu tài khoản (ẩn từ sm), đổi qua bộ tùy chọn chung", async () => {
+    const onThemeChange = vi.fn();
+    const onLocaleChange = vi.fn();
+    renderWithProviders(
+      <UiPreferencesProvider initialTheme="light" locale="vi" onThemeChange={onThemeChange} onLocaleChange={onLocaleChange}>
+        <StudentUserMenu session={STUDENT} navigate={mocks.navigate} />
+      </UiPreferencesProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Menu tài khoản" }));
+
+    const themeItem = screen.getByRole("menuitem", { name: "Chuyển sang chế độ tối" });
+    expect(themeItem.closest(".sm\\:hidden")).not.toBeNull();
+    await user.click(themeItem);
+    expect(onThemeChange).toHaveBeenCalledWith("dark");
+    expect(screen.getByRole("menuitem", { name: "Chuyển sang chế độ sáng" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Chọn ngôn ngữ: English" }));
+    expect(onLocaleChange).toHaveBeenCalledWith("en");
+    document.documentElement.removeAttribute("data-theme");
+  });
+
   it("Hồ sơ đứng đầu menu (UNI-3149); Hỗ trợ mở liên hệ công khai; không có Trang học viên", async () => {
     await openMenu();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Hồ sơ", "Hỗ trợ", "Đổi mật khẩu", "Đăng xuất"]);
