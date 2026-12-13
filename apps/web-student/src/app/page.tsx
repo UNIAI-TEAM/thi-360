@@ -16,6 +16,7 @@ import {
   SupportSection,
   WhySection,
 } from "@/features/storefront/landing-sections";
+import { MobileAppSection } from "@/features/storefront/mobile-app-section";
 import { loadFiltersOnServer, loadProductsOnServer } from "@/features/storefront/server-api";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -48,6 +49,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       <CatalogSection products={products} />
       <WhySection />
       <StepsSection />
+      <MobileAppSection />
       <FaqSection />
       <SupportSection />
     </PublicShell>

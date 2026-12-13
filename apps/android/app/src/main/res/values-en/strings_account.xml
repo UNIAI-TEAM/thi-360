@@ -41,14 +41,16 @@
     <string name="biometric_os_prompt_unlock_subtitle">Scan your fingerprint or face to continue</string>
     <string name="biometric_os_prompt_cancel">Cancel</string>
 
-    <string name="lock_body">The app is locked. Scan your fingerprint or face to continue.</string>
+    <string name="lock_body">Tap to unlock with your fingerprint or face.</string>
     <string name="lock_action_unlock">Unlock</string>
     <string name="lock_action_unlocking">Unlocking…</string>
-    <string name="lock_action_password">Enter password</string>
-    <string name="lock_action_other_account">Sign in with another account</string>
+    <string name="lock_action_password">Use password</string>
+    <string name="lock_action_other_account">Switch account</string>
+    <string name="lock_greeting">Welcome back</string>
+    <string name="lock_not_you">Not you?</string>
     <string name="lock_fallback_back">Back to lock screen</string>
-    <string name="lock_error_failed">Could not recognize your fingerprint or face. Try again or enter your password.</string>
-    <string name="lock_error_cancelled">Biometric verification was cancelled. Try again or enter your password.</string>
+    <string name="lock_error_failed">Couldn\'t recognise you. Tap to try again or use your password.</string>
+    <string name="lock_error_cancelled">Cancelled. Tap to try again.</string>
     <string name="lock_error_lockout">Fingerprint or face unlock is temporarily locked. Enter your password to continue.</string>
     <string name="lock_error_key_invalidated">Biometrics on this device changed. Enter your password to continue and re-enable it in Account.</string>
 </resources>

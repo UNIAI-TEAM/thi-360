@@ -32,6 +32,63 @@ final class LockPasswordFallbackTests: XCTestCase {
         }
     }
 
+    func testAutoPromptAsksBiometricsOnceUntilUnlocked() async {
+        let stack = AccountTestFactory.makeStack(
+            initialTokens: AccountTestFactory.sampleTokens(username: "locked.student"),
+            capability: .faceIDAvailable,
+            initialEnrolled: true
+        ) { _ in
+            MockClientTransport.emptyResponse(statusCode: 200)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+        stack.sessionStore.unlockSession()
+        stack.sessionStore.lockSession()
+        XCTAssertEqual(stack.sessionStore.state, .locked)
+
+        let lockVM = LockViewModel(
+            sessionStore: stack.sessionStore,
+            biometricManager: stack.biometricManager
+        )
+
+        stack.secretStore.nextReadOutcomeOverride = .cancelled
+        await lockVM.autoPromptIfNeeded(locale: .vi)
+        XCTAssertTrue(lockVM.hasAutoPrompted)
+        XCTAssertEqual(lockVM.errorMessageKey, "lock.error.cancelled")
+        XCTAssertFalse(lockVM.isErrorEmphasized, "Cancelling is a calm retry state, not a red error")
+
+        // A second appearance (e.g. back from the password screen) must not ask again; the next read would succeed.
+        await lockVM.autoPromptIfNeeded(locale: .vi)
+        XCTAssertEqual(stack.sessionStore.state, .locked)
+        XCTAssertEqual(lockVM.errorMessageKey, "lock.error.cancelled")
+
+        await lockVM.unlockWithBiometrics(locale: .vi)
+        XCTAssertEqual(stack.sessionStore.state, .active)
+        XCTAssertFalse(lockVM.hasAutoPrompted, "Unlocking re-arms the auto prompt for the next lock")
+    }
+
+    func testAutoPromptSkipsWhenPasswordIsRequired() async {
+        let stack = AccountTestFactory.makeStack(
+            initialTokens: AccountTestFactory.sampleTokens(username: "locked.student"),
+            capability: .faceIDAvailable,
+            initialEnrolled: true
+        ) { _ in
+            MockClientTransport.emptyResponse(statusCode: 200)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+        stack.sessionStore.unlockSession()
+        stack.sessionStore.lockSession()
+        XCTAssertEqual(stack.sessionStore.state, .locked)
+
+        let lockVM = LockViewModel(
+            sessionStore: stack.sessionStore,
+            biometricManager: stack.biometricManager
+        )
+        lockVM.openPasswordFallback()
+        await lockVM.autoPromptIfNeeded(locale: .vi)
+        XCTAssertFalse(lockVM.hasAutoPrompted)
+        XCTAssertEqual(stack.sessionStore.state, .locked)
+    }
+
     func testEnterPasswordPrefillsUsernameAndBackPreservesLockedSession() async throws {
         let invalidCredsFixture = try ContractFixtureLoader.loadAuthFixture("login-401-invalid-credentials.json")
         let stack = AccountTestFactory.makeStack(

@@ -41,14 +41,16 @@
     <string name="biometric_os_prompt_unlock_subtitle">Quét vân tay hoặc khuôn mặt để tiếp tục</string>
     <string name="biometric_os_prompt_cancel">Hủy</string>
 
-    <string name="lock_body">Ứng dụng đã khóa. Quét vân tay hoặc khuôn mặt để tiếp tục.</string>
+    <string name="lock_body">Chạm để mở khóa bằng vân tay hoặc khuôn mặt.</string>
     <string name="lock_action_unlock">Mở khóa</string>
     <string name="lock_action_unlocking">Đang mở khóa…</string>
-    <string name="lock_action_password">Nhập mật khẩu</string>
-    <string name="lock_action_other_account">Đăng nhập bằng tài khoản khác</string>
+    <string name="lock_action_password">Dùng mật khẩu</string>
+    <string name="lock_action_other_account">Đổi tài khoản</string>
+    <string name="lock_greeting">Chào mừng trở lại</string>
+    <string name="lock_not_you">Không phải bạn?</string>
     <string name="lock_fallback_back">Quay lại màn khóa</string>
-    <string name="lock_error_failed">Không nhận diện được vân tay hoặc khuôn mặt. Vui lòng thử lại hoặc nhập mật khẩu.</string>
-    <string name="lock_error_cancelled">Đã hủy xác thực sinh trắc học. Bạn có thể thử lại hoặc nhập mật khẩu.</string>
+    <string name="lock_error_failed">Không nhận ra bạn. Chạm để thử lại hoặc dùng mật khẩu.</string>
+    <string name="lock_error_cancelled">Đã hủy. Chạm để thử lại.</string>
     <string name="lock_error_lockout">Xác thực vân tay hoặc khuôn mặt đang bị tạm khóa. Vui lòng nhập mật khẩu để tiếp tục.</string>
     <string name="lock_error_key_invalidated">Bộ sinh trắc học trên máy đã thay đổi. Vui lòng nhập mật khẩu để tiếp tục và bật lại trong mục Tài khoản.</string>
 </resources>

@@ -75,6 +75,9 @@ interface BiometricAvailabilityChecker {
 }
 
 interface BiometricAuthenticator {
+    /** Màn khóa tự mở hộp xác thực một lần khi hiện; bộ giả trong test để tắt. */
+    val promptsAutomaticallyOnLock: Boolean get() = false
+
     suspend fun authenticate(
         mode: BiometricPromptMode,
         cipher: Cipher?,

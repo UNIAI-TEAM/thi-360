@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { SITE_CONTACT } from "@/lib/contact";
+import { MOBILE_APP } from "@/lib/mobile-app";
 import { coarseTextHitArea } from "@/lib/styles";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
@@ -56,6 +57,29 @@ describe("PublicFooter", () => {
     const badgeLink = screen.getByRole("link", { name: "Đã thông báo Bộ Công Thương" });
     expect(badgeLink).toHaveAttribute("href", SITE_CONTACT.moitRegistration);
     expect(badgeLink).toHaveAttribute("target", "_blank");
+  });
+
+  it("renders official App Store and Google Play badges with exact store links in both languages", () => {
+    const viView = renderWithProviders(<PublicFooter />);
+    const viAppStore = screen.getByRole("link", { name: "Tải về trên App Store" });
+    const viGooglePlay = screen.getByRole("link", { name: "Tải nội dung trên Google Play" });
+    expect(viAppStore).toHaveAttribute("href", MOBILE_APP.appStoreUrl);
+    expect(viAppStore).toHaveAttribute("target", "_blank");
+    expect(viAppStore.getAttribute("rel")).toContain("noopener");
+    expect(viGooglePlay).toHaveAttribute("href", MOBILE_APP.googlePlayUrl);
+    expect(viGooglePlay).toHaveAttribute("target", "_blank");
+    expect(viGooglePlay.getAttribute("rel")).toContain("noopener");
+    viView.unmount();
+
+    renderWithProviders(<PublicFooter variant="landing" />, { locale: "en", messages: enMessages });
+    expect(screen.getByRole("link", { name: "Download on the App Store" })).toHaveAttribute(
+      "href",
+      MOBILE_APP.appStoreUrl,
+    );
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toHaveAttribute(
+      "href",
+      MOBILE_APP.googlePlayUrl,
+    );
   });
 
   it("renders localized labels in English without Vietnamese text", () => {

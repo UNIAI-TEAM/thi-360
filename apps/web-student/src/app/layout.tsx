@@ -13,6 +13,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
+import { MobileAppBanner } from "@/components/mobile-app-banner";
+import { MOBILE_APP } from "@/lib/mobile-app";
 import { PreferencesProvider } from "@/providers/preferences-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
@@ -31,6 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // riêng (trang landing) dùng `default`.
     title: { default: t("title"), template: t("titleTemplate", { title: "%s" }) },
     description: t("description"),
+    itunes: { appId: MOBILE_APP.iosAppId },
   };
 }
 
@@ -82,7 +85,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
           <PreferencesProvider locale={uiLocale} initialTheme={themeMode} cookieDomain={cookieDomain}>
-            <QueryProvider>{children}</QueryProvider>
+            <QueryProvider>
+              {children}
+              <MobileAppBanner />
+            </QueryProvider>
           </PreferencesProvider>
         </NextIntlClientProvider>
       </body>

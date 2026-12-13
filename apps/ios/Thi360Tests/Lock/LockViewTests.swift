@@ -64,8 +64,8 @@ final class LockViewTests: XCTestCase {
         )
         XCTAssertEqual(lockVM.lockedUsername, "minhanh.tran")
         XCTAssertEqual(lockVM.unlockButtonTitle(locale: .vi), "Mở khóa bằng Face ID")
-        XCTAssertEqual(AccountStrings.text("lock.enterPasswordButton", locale: .vi), "Nhập mật khẩu")
-        XCTAssertEqual(AccountStrings.text("lock.otherAccountButton", locale: .vi), "Đăng nhập bằng tài khoản khác")
+        XCTAssertEqual(AccountStrings.text("lock.enterPasswordButton", locale: .vi), "Dùng mật khẩu")
+        XCTAssertEqual(AccountStrings.text("lock.otherAccountButton", locale: .vi), "Đổi tài khoản")
 
         // Render and capture Lock screen + Biometric Enable snapshots.
         let lockView = LockView(viewModel: lockVM, preferences: stack.preferences, displayName: "Trần Minh Anh")
@@ -159,7 +159,7 @@ final class LockViewTests: XCTestCase {
 
         XCTAssertEqual(faceLockVM.unlockButtonTitle(locale: .vi), "Mở khóa bằng Face ID")
         XCTAssertEqual(faceLockVM.unlockButtonTitle(locale: .en), "Unlock with Face ID")
-        XCTAssertEqual(faceLockVM.subtitleText(locale: .vi), "Ứng dụng đã khóa. Dùng Face ID để tiếp tục.")
+        XCTAssertEqual(faceLockVM.subtitleText(locale: .vi), "Chạm để mở khóa bằng Face ID")
         XCTAssertEqual(faceAccountVM.biometricTitle(locale: .vi), "Mở khóa bằng Face ID")
         XCTAssertEqual(faceAccountVM.biometricTitle(locale: .en), "Unlock with Face ID")
 
@@ -175,7 +175,7 @@ final class LockViewTests: XCTestCase {
 
         XCTAssertEqual(touchLockVM.unlockButtonTitle(locale: .vi), "Mở khóa bằng Touch ID")
         XCTAssertEqual(touchLockVM.unlockButtonTitle(locale: .en), "Unlock with Touch ID")
-        XCTAssertEqual(touchLockVM.subtitleText(locale: .vi), "Ứng dụng đã khóa. Dùng Touch ID để tiếp tục.")
+        XCTAssertEqual(touchLockVM.subtitleText(locale: .vi), "Chạm để mở khóa bằng Touch ID")
         XCTAssertEqual(touchAccountVM.biometricTitle(locale: .vi), "Mở khóa bằng Touch ID")
         XCTAssertEqual(touchAccountVM.biometricTitle(locale: .en), "Unlock with Touch ID")
     }

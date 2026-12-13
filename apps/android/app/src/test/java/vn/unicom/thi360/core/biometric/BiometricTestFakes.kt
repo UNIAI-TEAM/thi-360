@@ -71,6 +71,7 @@ internal class FakeBiometricVault(
 
 internal class FakeBiometricAuthenticator(
     var nextResult: BiometricPromptResult = BiometricPromptResult.Success(null),
+    override val promptsAutomaticallyOnLock: Boolean = false,
 ) : BiometricAuthenticator {
     val calls = mutableListOf<BiometricPromptMode>()
 

@@ -8,6 +8,8 @@ final class LockViewModel {
     private(set) var isAuthenticating: Bool = false
     private(set) var requiresPasswordAfterInvalidation: Bool = false
     private(set) var isSigningOut: Bool = false
+    /// Mỗi lần khóa chỉ tự hỏi Face ID một lần; hủy hoặc lỗi thì chờ người dùng chạm.
+    private(set) var hasAutoPrompted: Bool = false
     var isShowingPasswordFallback: Bool = false
 
     let sessionStore: SessionStore
@@ -23,6 +25,15 @@ final class LockViewModel {
 
     var biometricKind: BiometricKind {
         biometricManager.capability.kind
+    }
+
+    var canUseBiometrics: Bool {
+        !requiresPasswordAfterInvalidation && biometricManager.capability.isAvailable
+    }
+
+    /// Lỗi cần tô đỏ; hủy xác thực chỉ là trạng thái chờ chạm lại.
+    var isErrorEmphasized: Bool {
+        errorMessageKey != nil && errorMessageKey != "lock.error.cancelled"
     }
 
     var lockedUsername: String {
@@ -43,7 +54,7 @@ final class LockViewModel {
     }
 
     func subtitleText(locale: AppLocale) -> String {
-        if requiresPasswordAfterInvalidation || !biometricManager.capability.isAvailable {
+        if !canUseBiometrics {
             return AccountStrings.text("lock.subtitlePasswordRequired", locale: locale)
         }
         return AccountStrings.text(
@@ -91,6 +102,12 @@ final class LockViewModel {
         }
     }
 
+    func autoPromptIfNeeded(locale: AppLocale) async {
+        guard !hasAutoPrompted, canUseBiometrics, !isShowingPasswordFallback else { return }
+        hasAutoPrompted = true
+        await unlockWithBiometrics(locale: locale)
+    }
+
     func checkInvalidationOnAppear() {
         if biometricManager.detectAndHandleInvalidationIfNeeded() {
             requiresPasswordAfterInvalidation = true
@@ -118,6 +135,7 @@ final class LockViewModel {
 
     func reset() {
         errorMessageKey = nil
+        hasAutoPrompted = false
         requiresPasswordAfterInvalidation = false
         isShowingPasswordFallback = false
     }

@@ -1,7 +1,6 @@
 package vn.unicom.thi360.core.biometric
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -132,7 +131,7 @@ class BiometricInvalidationStateTest {
 
         assertTrue(stack.sessionManager.state.value is SessionState.Locked)
         composeRule.onNodeWithTag(LockTestTags.LOCK_ERROR_BANNER).assertIsDisplayed()
-        composeRule.onNodeWithTag(LockTestTags.UNLOCK_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LockTestTags.UNLOCK_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(LockTestTags.ENTER_PASSWORD_BUTTON).assertIsDisplayed()
 
         server.respondAuthFixture("POST", "/api/v1/auth/mobile/login", 200, "login-200.json")

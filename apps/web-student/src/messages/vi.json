@@ -835,6 +835,9 @@
     "upstreamUnavailable": "Không kết nối được tới máy chủ. Hãy thử lại sau."
   },
   "footer": {
+    "app": {
+      "title": "Tải ứng dụng Thi360"
+    },
     "bottom": {
       "copyright": "© 2026 Thi360 – All Rights Reserved.",
       "privacy": "Bảo mật",
@@ -1108,6 +1111,26 @@
       "kindsLabel": "Các kỳ thi",
       "title": "Luyện thi trực tuyến <em>theo đúng cấu trúc đề</em>"
     },
+    "mobileApp": {
+      "description": "Làm bài, xem kết quả và theo dõi tiến bộ ngay trên điện thoại — đồng bộ cùng tài khoản thi360.vn của bạn.",
+      "eyebrow": "Ứng dụng di động",
+      "items": {
+        "analysis": {
+          "description": "Xem điểm, lời giải từng câu, điểm mạnh và chủ đề cần ưu tiên ôn ngay sau khi chấm.",
+          "title": "Xem kết quả và phân tích luyện thi"
+        },
+        "notifications": {
+          "description": "Cập nhật ngay khi có điểm tự luận và kết quả phúc khảo.",
+          "title": "Nhận thông báo kịp thời"
+        },
+        "practice": {
+          "description": "Mở đề đã mua, tự động lưu đáp án và tiếp tục làm bài trên iOS hoặc Android.",
+          "title": "Làm bài gọn trên điện thoại"
+        }
+      },
+      "screenshotAlt": "Màn hình lịch sử luyện thi trên ứng dụng di động Thi360",
+      "title": "Luyện thi mọi lúc trên ứng dụng Thi360"
+    },
     "steps": {
       "cta": "Chọn bài thi",
       "items": {
@@ -1293,6 +1316,21 @@
     "description": "Luyện thi trực tuyến theo đúng cấu trúc đề các kỳ thi đánh giá năng lực, tuyển sinh và tốt nghiệp THPT",
     "title": "thi360.vn — Luyện thi trực tuyến",
     "titleTemplate": "{title} · thi360.vn"
+  },
+  "mobileApp": {
+    "badges": {
+      "appStoreAlt": "Tải về trên App Store",
+      "googlePlayAlt": "Tải nội dung trên Google Play",
+      "groupLabel": "Tải ứng dụng Thi360"
+    },
+    "banner": {
+      "dismiss": "Đóng thông báo tải ứng dụng",
+      "open": "Tải app",
+      "regionLabel": "Gợi ý tải ứng dụng Thi360",
+      "subtitleAndroid": "Miễn phí trên Google Play",
+      "subtitleIos": "Miễn phí trên App Store",
+      "title": "Ứng dụng Thi360"
+    }
   },
   "notFound": {
     "description": "Trang bạn mở không tồn tại hoặc đã được chuyển đi.",
