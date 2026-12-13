@@ -66,11 +66,6 @@ public class StudentNotificationQuery {
     }
 
     @Transactional(readOnly = true)
-    public Page<NotificationView> list(UUID userId, int page, int size) {
-        return list(userId, page, size, false);
-    }
-
-    @Transactional(readOnly = true)
     public Page<NotificationView> list(UUID userId, int page, int size, boolean includeAnnouncement) {
         Objects.requireNonNull(userId, "userId must not be null");
         int safePage = Math.max(0, page);
@@ -81,11 +76,6 @@ public class StudentNotificationQuery {
                 : repository.findByUserIdAndKindNotOrderByCreatedAtDesc(
                         userId, StudentNotificationWriter.Kind.ANNOUNCEMENT, pageable);
         return rows.map(NotificationView::from);
-    }
-
-    @Transactional(readOnly = true)
-    public long unread(UUID userId) {
-        return unread(userId, false);
     }
 
     @Transactional(readOnly = true)

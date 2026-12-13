@@ -1,9 +1,11 @@
 package vn.unicom.thi360.attempt.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(name = "AnnouncementNotificationView")
 public record AnnouncementNotificationView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,

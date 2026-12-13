@@ -8,19 +8,16 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.spi.NotificationPushContentPort;
 import vn.unicom.thi360.attempt.spi.PushContent;
-import vn.unicom.thi360.attempt.spi.StudentNotificationListener;
 import vn.unicom.thi360.shared.ids.Ids;
 
 class NotificationPushContentPortIT extends AbstractIntegrationTest {
 
     @Autowired private NotificationPushContentPort pushContentPort;
-    @Autowired private ObjectProvider<StudentNotificationListener> listeners;
     @Autowired private JdbcTemplate jdbc;
 
     private final List<UUID> userIds = new ArrayList<>();
@@ -35,8 +32,6 @@ class NotificationPushContentPortIT extends AbstractIntegrationTest {
 
     @Test
     void returnsOnlySafeFieldsWithoutSensitiveScoresOrRejectReason() {
-        assertThat(listeners.orderedStream().toList()).isEmpty();
-
         UUID student = Ids.newId();
         userIds.add(student);
         UUID gradedId = Ids.newId();

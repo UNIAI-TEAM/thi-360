@@ -22,6 +22,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.mobilecontract.MobileContractSchema;
+import vn.unicom.thi360.mobilecontract.MobileFixtureCertifier;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
@@ -92,7 +94,7 @@ class MeNotificationGetIT extends AbstractIntegrationTest {
         assertThat(annJson.path("body").asText()).isEqualTo("Bắt đầu 20h tối nay");
         assertThat(annJson.path("link").path("type").asText()).isEqualTo("BUNDLE");
         assertThat(annJson.path("link").path("code").asText()).isEqualTo("BO-01");
-        assertThat(annJson.path("readAt").isNull()).isTrue();
+        assertThat(annJson.has("readAt")).isFalse();
         assertThat(annJson.has("attemptId")).isFalse();
         assertThat(annJson.has("payload")).isFalse();
 
@@ -103,7 +105,13 @@ class MeNotificationGetIT extends AbstractIntegrationTest {
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8));
         assertThat(annNoLinkJson.path("kind").asText()).isEqualTo("ANNOUNCEMENT");
-        assertThat(annNoLinkJson.path("link").isNull()).isTrue();
+        assertThat(annNoLinkJson.has("link")).isFalse();
+        assertThat(annNoLinkJson.has("readAt")).isFalse();
+
+        MobileContractSchema mobileSchema = MobileContractSchema.load(
+                MobileFixtureCertifier.contractsMobileDir().resolve("openapi-mobile.json"), objectMapper);
+        assertThat(mobileSchema.validateResponse("getMyNotification", 200, annJson)).isEmpty();
+        assertThat(mobileSchema.validateResponse("getMyNotification", 200, annNoLinkJson)).isEmpty();
 
         assertThat(readAtOf(sysId)).isNull();
         assertThat(readAtOf(annWithLinkId)).isNull();
@@ -176,6 +184,18 @@ class MeNotificationGetIT extends AbstractIntegrationTest {
         assertThat(after.path("kind").asText()).isEqualTo("ANNOUNCEMENT");
         assertThat(after.has("attemptId")).isFalse();
         assertThat(after.path("readAt").asText()).isNotBlank();
+
+        JsonNode readAnnJson = readJson(mockMvc.perform(get("/api/v1/me/notifications/{id}", notifId)
+                        .with(asLearner(student)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8));
+        assertThat(readAnnJson.path("readAt").asText()).isNotBlank();
+        assertThat(readAnnJson.has("link")).isFalse();
+        MobileContractSchema mobileSchema = MobileContractSchema.load(
+                MobileFixtureCertifier.contractsMobileDir().resolve("openapi-mobile.json"), objectMapper);
+        assertThat(mobileSchema.validateResponse("getMyNotification", 200, readAnnJson)).isEmpty();
     }
 
     private UUID insertSystemRow(UUID userId, String kind, UUID attemptId, String payloadJson, Instant createdAt) {

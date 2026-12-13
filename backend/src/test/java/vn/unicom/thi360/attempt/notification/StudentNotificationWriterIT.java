@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -186,5 +187,39 @@ class StudentNotificationWriterIT extends AbstractIntegrationTest {
                 Integer.class,
                 inserted.orElseThrow());
         assertThat(count).isEqualTo(1);
+    }
+
+    @Test
+    void springContextWithNoListenerBeansWiresWriterAndRecordsNormally() {
+        UUID userId = Ids.newId();
+        UUID attemptId = Ids.newId();
+        userIds.add(userId);
+        String sourceKey = "NO_LISTENER_CTX:" + attemptId;
+
+        try (AnnotationConfigApplicationContext isolatedContext = new AnnotationConfigApplicationContext()) {
+            isolatedContext.registerBean(JdbcTemplate.class, () -> jdbc);
+            isolatedContext.registerBean(ObjectMapper.class, () -> objectMapper);
+            isolatedContext.registerBean(Clock.class, () -> clock);
+            isolatedContext.register(JdbcStudentNotificationWriter.class);
+            isolatedContext.refresh();
+
+            assertThat(isolatedContext.getBeansOfType(StudentNotificationListener.class)).isEmpty();
+            StudentNotificationWriter isolatedWriter = isolatedContext.getBean(StudentNotificationWriter.class);
+
+            Optional<UUID> inserted = new TransactionTemplate(transactionManager)
+                    .execute(status -> isolatedWriter.record(
+                            userId,
+                            Kind.ESSAY_GRADED,
+                            sourceKey,
+                            attemptId,
+                            Map.of("examName", "Đề context không listener")));
+
+            assertThat(inserted).isPresent();
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM attempt.student_notification WHERE id = ?",
+                    Integer.class,
+                    inserted.orElseThrow());
+            assertThat(count).isEqualTo(1);
+        }
     }
 }
