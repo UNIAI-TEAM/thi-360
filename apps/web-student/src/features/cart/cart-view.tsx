@@ -309,11 +309,10 @@ function StudentCartBody({
       ) : (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <section aria-label={t("lineListLabel")} className="flex min-w-0 flex-col gap-4">
-            {quoteQuery.isFetching && (
-              <p role="status" className="text-caption text-text-muted">
-                {t("updatingQuote")}
-              </p>
-            )}
+            {/* Chỉ cho trình đọc màn hình: không chèn dòng chữ làm danh sách nhảy mỗi lần báo giá lại; tổng tiền mờ đi thay thế. */}
+            <p role="status" className="sr-only">
+              {quoteQuery.isFetching ? t("updatingQuote") : ""}
+            </p>
             <ul role="list" className="flex flex-col gap-3">
               {activeQuote.lines.map((quoteLine) => {
                 const cartLine = lines.find(

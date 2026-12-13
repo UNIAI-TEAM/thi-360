@@ -778,7 +778,7 @@
     "cart": {
       "backToCart": "Quay lại giỏ hàng",
       "subtitle": "Kiểm tra danh sách sản phẩm trong giỏ, ưu đãi và tài khoản nhận bài trước khi thanh toán.",
-      "sectionTitle": "Sản phẩm trong đơn ({lines} sản phẩm · {units} đơn vị)",
+      "sectionTitle": "Sản phẩm trong đơn ({lines} bài thi · số lượng {units})",
       "emptyDescription": "Hãy thêm bài thi hoặc bộ đề vào giỏ hàng trước khi thanh toán.",
       "goToCart": "Xem giỏ hàng",
       "grantNotice": "Sau khi hoàn tất, các bài thi trong đơn sẽ được cấp cho tài khoản {username}.",
@@ -1568,7 +1568,7 @@
         "lineTotal": "Thành tiền",
         "returned": "Đã trả"
       },
-      "attemptsPerUnit": "{count, plural, other {# lượt/đơn vị}}",
+      "attemptsPerUnit": "{count, plural, other {# lượt/lần mua}}",
       "returnedValue": "Đã trả {returned}/{total}",
       "bundleItemsLabel": "Gồm {count} bài thi"
     }
@@ -2597,7 +2597,7 @@
   },
   "cart": {
     "pageTitle": "Giỏ hàng",
-    "subtitle": "{lines, plural, other {# sản phẩm}} · {units, plural, other {# đơn vị}}",
+    "subtitle": "{lines, plural, other {# bài thi}} · số lượng {units}",
     "headerLabel": "Giỏ hàng",
     "headerLabelWithCount": "{count, plural, other {Giỏ hàng (# sản phẩm)}}",
     "loading": "Đang tải giỏ hàng",
@@ -2627,7 +2627,7 @@
       "EXAM": "Đề thi",
       "BUNDLE": "Bộ đề"
     },
-    "attemptsPerUnit": "{count, plural, other {# lượt mỗi đơn vị}}",
+    "attemptsPerUnit": "{count, plural, other {# lượt thi mỗi lần mua}}",
     "free": "Miễn phí",
     "unitGroup": "{count} × {price}",
     "linePromoDiscount": "Khuyến mãi giảm {amount}",

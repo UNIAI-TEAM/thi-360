@@ -778,7 +778,7 @@
     "cart": {
       "backToCart": "Back to cart",
       "subtitle": "Review your cart items, discounts, and receiving account before paying.",
-      "sectionTitle": "Items in order ({lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}})",
+      "sectionTitle": "Items in order ({lines, plural, one {# exam} other {# exams}} · quantity {units})",
       "emptyDescription": "Add exams or bundles to your cart before checking out.",
       "goToCart": "Go to cart",
       "grantNotice": "Once completed, all exams in this order will be granted to account {username}.",
@@ -1568,7 +1568,7 @@
         "lineTotal": "Line total",
         "returned": "Returned"
       },
-      "attemptsPerUnit": "{count, plural, one {# attempt/unit} other {# attempts/unit}}",
+      "attemptsPerUnit": "{count, plural, one {# attempt/purchase} other {# attempts/purchase}}",
       "returnedValue": "Returned {returned}/{total}",
       "bundleItemsLabel": "Includes {count, plural, one {# exam} other {# exams}}"
     }
@@ -2597,7 +2597,7 @@
   },
   "cart": {
     "pageTitle": "Cart",
-    "subtitle": "{lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}}",
+    "subtitle": "{lines, plural, one {# exam} other {# exams}} · quantity {units}",
     "headerLabel": "Cart",
     "headerLabelWithCount": "{count, plural, one {Cart (# item)} other {Cart (# items)}}",
     "loading": "Loading cart",
@@ -2627,7 +2627,7 @@
       "EXAM": "Exam",
       "BUNDLE": "Bundle"
     },
-    "attemptsPerUnit": "{count, plural, one {# attempt per unit} other {# attempts per unit}}",
+    "attemptsPerUnit": "{count, plural, one {# attempt per purchase} other {# attempts per purchase}}",
     "free": "Free",
     "unitGroup": "{count} × {price}",
     "linePromoDiscount": "Promotion saves {amount}",
