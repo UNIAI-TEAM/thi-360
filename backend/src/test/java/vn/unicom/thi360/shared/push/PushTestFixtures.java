@@ -145,6 +145,14 @@ final class PushTestFixtures {
             return new ScriptedResponse(
                     status, Map.of("Content-Type", "application/json"), body, 0, bodyDelayMillis);
         }
+
+        static ScriptedResponse delayedBody(
+                int status, Map<String, String> extraHeaders, String body, long bodyDelayMillis) {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Content-Type", "application/json");
+            headers.putAll(extraHeaders);
+            return new ScriptedResponse(status, headers, body, 0, bodyDelayMillis);
+        }
     }
 
     static final class EmbeddedH2cServer implements AutoCloseable {

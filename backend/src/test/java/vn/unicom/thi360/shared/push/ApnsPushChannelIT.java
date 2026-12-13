@@ -393,6 +393,60 @@ class ApnsPushChannelIT {
         }
     }
 
+    @Test
+    void preservesRetryAfterWhenResponseBodyHangsAfterHeaders(@TempDir Path tempDir) throws Exception {
+        KeyPair keyPair = PushTestFixtures.generateEcP256KeyPair();
+        Path p8 = PushTestFixtures.writeEcP256KeyFile(tempDir.resolve("apns-retry-hang.p8"), keyPair);
+        StepClock clock = new StepClock(START);
+
+        try (EmbeddedH2cServer sandbox = new EmbeddedH2cServer();
+                HttpClient client = newHttpClient()) {
+            PushProperties properties = new PushProperties(
+                    Duration.ofSeconds(2),
+                    Duration.ofMillis(350),
+                    new PushProperties.Apns(
+                            "KEYID12345",
+                            "TEAMID6789",
+                            p8.toString(),
+                            "vn.unicom.thi360",
+                            sandbox.baseUrl(),
+                            sandbox.baseUrl()),
+                    PushProperties.Fcm.empty());
+
+            ApnsPushChannel channel =
+                    new ApnsPushChannel(properties, new ApnsJwtSigner(properties.apns(), clock), client, MAPPER, clock);
+            assertThat(channel.prepare()).isEqualTo(ChannelState.READY);
+
+            PushMessage msg = new PushMessage(
+                    PushTestFixtures.randomToken(), "development", UUID.randomUUID(), "ANNOUNCEMENT", "T", "B");
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(503, Map.of("Retry-After", "120"), "{}", 2500));
+            long start503 = System.nanoTime();
+            PushOutcome outcome503 = channel.send(msg).join();
+            long elapsed503Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start503);
+            assertThat(outcome503).isEqualTo(PushOutcome.Retry.after(Duration.ofSeconds(120)));
+            assertThat(elapsed503Ms).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(1);
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(
+                    429, Map.of("Retry-After", "Sun, 13 Dec 2026 10:03:00 GMT"), "{}", 2500));
+            long start429 = System.nanoTime();
+            PushOutcome outcome429 = channel.send(msg).join();
+            long elapsed429Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start429);
+            assertThat(outcome429).isEqualTo(PushOutcome.Retry.after(Duration.ofMinutes(3)));
+            assertThat(elapsed429Ms).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(2);
+
+            sandbox.setHandler(req -> ScriptedResponse.delayedBody(503, "{}", 2500));
+            long startNoHeader = System.nanoTime();
+            PushOutcome outcomeNoHeader = channel.send(msg).join();
+            long elapsedNoHeaderMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNoHeader);
+            assertThat(outcomeNoHeader).isEqualTo(PushOutcome.Retry.withoutDelay());
+            assertThat(elapsedNoHeaderMs).isLessThan(1500L);
+            assertThat(sandbox.requests()).hasSize(3);
+        }
+    }
+
     private static HttpClient newHttpClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_2)

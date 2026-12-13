@@ -158,6 +158,15 @@ public final class PushResponseClassifier {
                 && badRequestFields.stream().allMatch("message.token"::equals);
     }
 
+    public static PushOutcome classifyIncompleteResponse(
+            Platform platform, int httpStatus, String retryAfterHeader, Instant now) {
+        Objects.requireNonNull(platform, "platform");
+        if (httpStatus >= 200 && httpStatus < 300) {
+            return PushOutcome.Retry.withoutDelay();
+        }
+        return classify(platform, httpStatus, null, List.of(), retryAfterHeader, now);
+    }
+
     public static PushOutcome classifyTransportError(Throwable failure) {
         return PushOutcome.Retry.withoutDelay();
     }

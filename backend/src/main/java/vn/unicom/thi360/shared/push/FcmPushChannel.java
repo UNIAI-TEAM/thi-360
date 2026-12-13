@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vn.unicom.thi360.shared.push.PushOutcome.FailureReason;
@@ -80,9 +81,13 @@ public class FcmPushChannel implements PushChannel {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                 .build();
 
-        // HttpRequest.timeout only covers response headers on JDK 21; bound total header+body time explicitly.
-        CompletableFuture<HttpResponse<String>> httpFuture =
-                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        AtomicReference<HttpResponse.ResponseInfo> responseInfoHolder = new AtomicReference<>();
+        // HttpRequest.timeout only covers response headers on JDK 21; bound total header+body time explicitly
+        // and capture ResponseInfo on header arrival so Retry-After survives a body read timeout.
+        CompletableFuture<HttpResponse<String>> httpFuture = httpClient.sendAsync(request, responseInfo -> {
+            responseInfoHolder.set(responseInfo);
+            return HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+        });
         return httpFuture
                 .copy()
                 .orTimeout(Math.max(1L, properties.requestTimeout().toMillis()), TimeUnit.MILLISECONDS)
@@ -90,13 +95,31 @@ public class FcmPushChannel implements PushChannel {
                     if (error != null && !httpFuture.isDone()) {
                         httpFuture.cancel(true);
                     }
-                    return handleResponse(message, ready.generation(), response, error);
+                    return handleResponse(message, ready.generation(), response, responseInfoHolder.get(), error);
                 });
     }
 
     private PushOutcome handleResponse(
-            PushMessage message, long credentialGeneration, HttpResponse<String> response, Throwable error) {
+            PushMessage message,
+            long credentialGeneration,
+            HttpResponse<String> response,
+            HttpResponse.ResponseInfo receivedInfo,
+            Throwable error) {
         if (error != null) {
+            if (receivedInfo != null) {
+                int status = receivedInfo.statusCode();
+                if (status == 401) {
+                    tokenProvider.markRefreshNeeded(credentialGeneration);
+                }
+                String retryAfter = receivedInfo.headers().firstValue("retry-after").orElse(null);
+                log.warn(
+                        "Push delivery transport failure: channel=ANDROID notificationId={} httpStatus={} error={}",
+                        message.notificationId(),
+                        status,
+                        transportCategory(error));
+                return PushResponseClassifier.classifyIncompleteResponse(
+                        Platform.ANDROID, status, retryAfter, clock.instant());
+            }
             log.warn(
                     "Push delivery transport failure: channel=ANDROID notificationId={} error={}",
                     message.notificationId(),

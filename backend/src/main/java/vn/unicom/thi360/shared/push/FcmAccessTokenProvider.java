@@ -52,7 +52,8 @@ public class FcmAccessTokenProvider {
                 String accessToken,
                 long generation,
                 Instant issuedAt,
-                Instant refreshAt)
+                Instant refreshAt,
+                Instant expiresAt)
                 implements AccessTokenResult {
             @Override
             public String toString() {
@@ -169,8 +170,7 @@ public class FcmAccessTokenProvider {
         } catch (TimeoutException ex) {
             future.cancel(true);
             log.warn("Push channel {} OAuth unavailable: reason=timeout", PushChannel.Platform.ANDROID);
-            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
-            return ChannelState.TEMPORARILY_UNAVAILABLE;
+            return handleTransientOAuthFailure();
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
             if (cause instanceof HttpTimeoutException || cause instanceof TimeoutException) {
@@ -181,14 +181,12 @@ public class FcmAccessTokenProvider {
                         PushChannel.Platform.ANDROID,
                         cause.getClass().getSimpleName());
             }
-            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
-            return ChannelState.TEMPORARILY_UNAVAILABLE;
+            return handleTransientOAuthFailure();
         } catch (InterruptedException ex) {
             future.cancel(true);
             Thread.currentThread().interrupt();
             log.warn("Push channel {} OAuth unavailable: reason=interrupted", PushChannel.Platform.ANDROID);
-            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
-            return ChannelState.TEMPORARILY_UNAVAILABLE;
+            return handleTransientOAuthFailure();
         }
 
         int status = response.statusCode();
@@ -197,8 +195,7 @@ public class FcmAccessTokenProvider {
         }
         if (status == 429 || (status >= 500 && status < 600)) {
             log.warn("Push channel {} OAuth unavailable: httpStatus={}", PushChannel.Platform.ANDROID, status);
-            published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
-            return ChannelState.TEMPORARILY_UNAVAILABLE;
+            return handleTransientOAuthFailure();
         }
         log.warn(
                 "Push channel {} configuration error: reason=oauth_rejected httpStatus={}",
@@ -216,6 +213,21 @@ public class FcmAccessTokenProvider {
         refreshRequestedGeneration.accumulateAndGet(generation, Math::max);
     }
 
+    private ChannelState handleTransientOAuthFailure() {
+        Instant now = clock.instant();
+        if (published instanceof AccessTokenResult.Ready current && isUsable(current, now)) {
+            return ChannelState.READY;
+        }
+        published = new AccessTokenResult.Unavailable(ChannelState.TEMPORARILY_UNAVAILABLE);
+        return ChannelState.TEMPORARILY_UNAVAILABLE;
+    }
+
+    private boolean isUsable(AccessTokenResult.Ready current, Instant now) {
+        return current.generation() > refreshRequestedGeneration.get()
+                && !now.isBefore(current.issuedAt())
+                && now.isBefore(current.expiresAt());
+    }
+
     private ChannelState parseAndPublishToken(ServiceAccount account, String body, Instant now) {
         try {
             JsonNode root = objectMapper.readTree(body);
@@ -231,12 +243,13 @@ public class FcmAccessTokenProvider {
             if (expiresIn <= 0) {
                 expiresIn = DEFAULT_EXPIRES_IN_SECONDS;
             }
+            Instant expiresAt = now.plusSeconds(expiresIn);
             Instant refreshAt = expiresIn > REFRESH_MARGIN.toSeconds()
-                    ? now.plusSeconds(expiresIn).minus(REFRESH_MARGIN)
+                    ? expiresAt.minus(REFRESH_MARGIN)
                     : now.plusSeconds(Math.max(1L, expiresIn / 2));
 
             long generation = ++lastGeneration;
-            published = new AccessTokenResult.Ready(account.projectId(), token, generation, now, refreshAt);
+            published = new AccessTokenResult.Ready(account.projectId(), token, generation, now, refreshAt, expiresAt);
             return ChannelState.READY;
         } catch (Exception ex) {
             log.warn(

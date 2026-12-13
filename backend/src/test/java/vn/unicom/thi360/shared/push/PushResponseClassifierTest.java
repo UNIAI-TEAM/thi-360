@@ -189,6 +189,44 @@ class PushResponseClassifierTest {
     }
 
     @ParameterizedTest
+    @MethodSource("incompleteResponseCases")
+    void classifiesIncompleteResponsesUsingReceivedStatusAndRetryAfter(
+            Platform platform, int status, String retryAfter, PushOutcome expected) {
+        assertThat(PushResponseClassifier.classifyIncompleteResponse(platform, status, retryAfter, NOW))
+                .isEqualTo(expected);
+    }
+
+    private static Stream<Arguments> incompleteResponseCases() {
+        return Stream.of(
+                Arguments.of(Platform.IOS, 200, null, PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.IOS, 204, "120", PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.ANDROID, 200, null, PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.IOS, 503, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
+                Arguments.of(Platform.ANDROID, 503, "120", PushOutcome.Retry.after(Duration.ofSeconds(120))),
+                Arguments.of(
+                        Platform.IOS,
+                        429,
+                        "Sun, 13 Dec 2026 10:02:30 GMT",
+                        PushOutcome.Retry.after(Duration.ofSeconds(150))),
+                Arguments.of(
+                        Platform.ANDROID,
+                        429,
+                        "Sun, 13 Dec 2026 10:02:30 GMT",
+                        PushOutcome.Retry.after(Duration.ofSeconds(150))),
+                Arguments.of(Platform.IOS, 503, null, PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.ANDROID, 503, "-5", PushOutcome.Retry.withoutDelay()),
+                Arguments.of(Platform.IOS, 307, "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(Platform.ANDROID, 301, "60", new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(Platform.IOS, 403, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(Platform.ANDROID, 401, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(Platform.ANDROID, 403, null, new PushOutcome.Failed(FailureReason.CHANNEL_CONFIG)),
+                Arguments.of(Platform.IOS, 410, null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)),
+                Arguments.of(Platform.ANDROID, 404, null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)),
+                Arguments.of(Platform.IOS, 400, null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)),
+                Arguments.of(Platform.ANDROID, 400, null, new PushOutcome.Failed(FailureReason.PAYLOAD_REJECTED)));
+    }
+
+    @ParameterizedTest
     @MethodSource("transportErrors")
     void classifiesTransportFailuresAsRetry(Throwable error) {
         assertThat(PushResponseClassifier.classifyTransportError(error))
