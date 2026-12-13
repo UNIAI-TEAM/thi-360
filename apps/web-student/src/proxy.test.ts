@@ -383,4 +383,67 @@ describe("web-student proxy.ts tự làm mới phiên khi thi360_ctx hết hạn
     expect(response.status).toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["503", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }))],
+    ["lỗi mạng", () => fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"))],
+    ["hết giờ", () => fetchMock.mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"))],
+  ])(
+    "trang cần phiên /home khi làm mới lỗi tạm (%s): trả 503 không xóa cookie, lượt sau phục hồi vào trang",
+    async (_label, setup) => {
+      setup();
+
+      const unavailable = await proxy(
+        new NextRequest("http://localhost:3000/home", {
+          headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+        }),
+      );
+      expect(unavailable.status).toBe(503);
+      expect(unavailable.headers.get("location")).toBeNull();
+      expect(unavailable.headers.getSetCookie()).toEqual([]);
+
+      fetchMock.mockResolvedValueOnce(await refreshedResponse("EXAM"));
+      const recovered = await proxy(
+        new NextRequest("http://localhost:3000/home", {
+          headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+        }),
+      );
+      expect(recovered.status).toBe(200);
+      expect(recovered.headers.get("location")).toBeNull();
+      expect(recovered.headers.getSetCookie()).toHaveLength(4);
+    },
+  );
+
+  it("trang cần phiên /home khi refresh token bị từ chối thật (401): về /login kèm lệnh xóa cookie", async () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "thi360_rt=; Path=/; Max-Age=0; HttpOnly");
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401, headers }));
+
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/home", {
+        headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+      }),
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/login?callbackUrl=http%3A%2F%2Flocalhost%3A3000%2Fhome",
+    );
+    expect(response.headers.getSetCookie()).toEqual(["thi360_rt=; Path=/; Max-Age=0; HttpOnly"]);
+  });
+
+  it.each(["/login", "/register"])(
+    "%s giữ nguyên 200 khi refresh lỗi tạm và không xóa cookie",
+    async (path) => {
+      fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }));
+
+      const response = await proxy(
+        new NextRequest(`http://localhost:3000${path}`, {
+          headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.getSetCookie()).toEqual([]);
+    },
+  );
 });
