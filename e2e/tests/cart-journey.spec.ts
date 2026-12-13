@@ -427,18 +427,18 @@ test.describe("QA AC-6 · Hành trình giỏ hàng xuyên suốt", () => {
         await expect(linesTable.getByText(exam2.code)).toBeVisible();
 
         const line1Row = linesTable.getByRole("row").filter({ hasText: exam1.code });
-        await line1Row.getByRole("button", { name: /Trả lại đơn vị/ }).click();
+        await line1Row.getByRole("button", { name: /Trả lại theo số lượng/ }).click();
 
         const dialog = page.getByRole("dialog");
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByText("Có thể trả tối đa 2 đơn vị")).toBeVisible();
+        await expect(dialog.getByText("Có thể trả tối đa 2")).toBeVisible();
 
         await dialog.getByLabel(/Lý do trả lại/).fill("QA-B E2E tra lai 1 don vi dong 1");
-        await dialog.getByRole("button", { name: "Xác nhận trả lại đơn vị" }).click();
+        await dialog.getByRole("button", { name: "Xác nhận trả lại" }).click();
         await expect(dialog).toHaveCount(0);
 
         await expect(line1Row.getByText("Đã trả 1/2")).toBeVisible();
-        const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
+        const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại theo số lượng" });
         await expect(returnsTable.getByText("Hoàn tất")).toBeVisible();
 
         const detailRes = await adminCtx.request.get(
