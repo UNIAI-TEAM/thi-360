@@ -1,9 +1,11 @@
 import type { ApiClient, components, operations } from "./index";
+import { PRINCIPAL_HEADER_NAME } from "./principal";
 type S = components["schemas"];
 type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]["query"]>;
 const init = { cache: "no-store", redirect: "error" } as const;
 const filePath = "/api/v1/admin/support/files/{id}/content";
 const maxFile = 10 * 1024 * 1024;
+const maxErrorEnvelope = 16 * 1024;
 export class DeskHttpError extends Error {
   constructor(readonly status: number, readonly code?: string) {
     super("Support desk request failed (HTTP " + status + ")");
@@ -115,14 +117,84 @@ function applied(r: S["Applied"]) {
   if (!r.transitionId || r.version == null) throw new TypeError("Invalid workflow acknowledgement");
   return {transitionId: r.transitionId, version: version(r.version)};
 }
+async function readBoundedErrorCode(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<string | undefined> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) return undefined;
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder("utf-8").decode(combined));
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "code" in parsed &&
+      typeof parsed.code === "string" &&
+      parsed.code.length > 0
+    ) {
+      return parsed.code;
+    }
+  } catch {
+    // Non-JSON rejection body carries no API error code.
+  }
+  return undefined;
+}
 const guarded = new WeakSet<ApiClient>();
 function guardFile(c: ApiClient) {
   if (guarded.has(c)) return;
-  c.use({ async onResponse({schemaPath, options, response}) {
-    if (schemaPath !== filePath || options.parseAs !== "stream" || response.ok || !response.body) return;
-    await response.body.cancel();
-    return new Response(null, {status: response.status});
-  } });
+  // Runs before earlier response middlewares (including PrincipalGuard): keep Thi360-Principal
+  // and only the bounded 4xx error code, stripping details, Location, and unbounded payloads.
+  c.use({
+    async onResponse({ schemaPath, options, response }) {
+      if (schemaPath !== filePath || options.parseAs !== "stream" || response.ok) return;
+      const headers = new Headers();
+      const principal = response.headers.get(PRINCIPAL_HEADER_NAME);
+      if (principal !== null) {
+        headers.set(PRINCIPAL_HEADER_NAME, principal);
+      }
+      let code: string | undefined;
+      if (response.body) {
+        const rawLength = response.headers.get("content-length");
+        const declaredLength = rawLength && /^\d+$/.test(rawLength) ? Number(rawLength) : null;
+        if (
+          response.status >= 400 &&
+          response.status < 500 &&
+          (declaredLength === null || declaredLength <= maxErrorEnvelope)
+        ) {
+          code = await readBoundedErrorCode(response.body, maxErrorEnvelope);
+        } else {
+          await response.body.cancel();
+        }
+      }
+      if (code !== undefined) {
+        headers.set("content-type", "application/json");
+        return new Response(JSON.stringify({ code }), { status: response.status, headers });
+      }
+      return new Response(null, { status: response.status, headers });
+    },
+  });
   guarded.add(c);
 }
 export async function getDeskSupportFile(c: ApiClient, id: string): Promise<Blob> {
