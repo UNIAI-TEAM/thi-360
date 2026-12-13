@@ -465,7 +465,8 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             await coord.setPermissionGranted(true)
             await coord.updateSession(PushSessionContext(sessionId: "sid:1", accountId: "acc-1"))
             await coord.onDeviceToken(token1)
-            XCTAssertEqual(await coord.activeRegistration?.registrationVersion, 1)
+            let reg1 = await coord.activeRegistration
+            XCTAssertEqual(reg1?.registrationVersion, 1)
 
             await coord.onDeviceToken(token2)
             XCTAssertEqual(api.puts.count, 2)

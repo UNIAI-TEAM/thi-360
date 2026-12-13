@@ -82,6 +82,7 @@ final class PushSnapshotTests: XCTestCase {
         let vm = NotificationsViewModel(repository: repo, bellModel: bellModel)
         vm.setStateForTesting(loadState: .loaded(value: page.items, stale: false), hasMorePages: false)
 
+        let bannerMessage = NotificationsStrings.text("notifications.unavailableBanner", locale: .vi)
         let light = try capture(
             name: "notifications-push-unavailable-light",
             style: .light,
@@ -92,9 +93,9 @@ final class PushSnapshotTests: XCTestCase {
                 NotificationsView(
                     viewModel: vm,
                     locale: .vi,
-                    showsUnavailableBanner: true,
                     onOpenAttemptResult: { _ in },
                     onOpenAnnouncement: { _ in },
+                    unavailableBannerMessage: bannerMessage,
                     autoLoadOnAppear: false
                 )
             }
@@ -109,9 +110,9 @@ final class PushSnapshotTests: XCTestCase {
                 NotificationsView(
                     viewModel: vm,
                     locale: .vi,
-                    showsUnavailableBanner: true,
                     onOpenAttemptResult: { _ in },
                     onOpenAnnouncement: { _ in },
+                    unavailableBannerMessage: bannerMessage,
                     autoLoadOnAppear: false
                 )
             }
