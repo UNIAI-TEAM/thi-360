@@ -34,11 +34,18 @@ async function startAttemptAndHandleEntryChoice(page: Page, entitlementId: strin
   const fieldset = page.locator("main fieldset[data-attempt-question-fieldset]");
   await expect(confirmChoiceBtn.or(fieldset).first()).toBeVisible({ timeout: 45_000 });
 
+  const initialState = await getAttemptStateApi(page.request, attemptId);
+  const hasEntryChoice = initialState.parts.some((p) => p.state === "AWAITING_CHOICE");
+  if (hasEntryChoice) {
+    await expect(confirmChoiceBtn).toBeVisible({ timeout: 25_000 });
+  }
+
   if ((await confirmChoiceBtn.count()) > 0 && (await confirmChoiceBtn.isVisible())) {
-    const radios = page.locator('main input[type="radio"]');
+    const choiceCard = page.locator("main section").filter({ has: confirmChoiceBtn }).first();
+    const radios = choiceCard.locator('input[type="radio"]');
     if ((await radios.count()) > 0) {
       if (preferredChoice) {
-        const targetRadio = page.getByRole("radio", { name: preferredChoice }).first();
+        const targetRadio = choiceCard.getByRole("radio", { name: preferredChoice }).first();
         if ((await targetRadio.count()) > 0) {
           await targetRadio.check();
         } else {
@@ -48,18 +55,21 @@ async function startAttemptAndHandleEntryChoice(page: Page, entitlementId: strin
         await radios.first().check();
       }
     }
-    const checkboxes = page.locator(
-      'main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])',
+    const checkboxes = choiceCard.locator(
+      'input[type="checkbox"]:not(:disabled), button[role="checkbox"]:not([disabled])',
     );
     const checkboxCount = Math.min(3, await checkboxes.count());
     for (let idx = 0; idx < checkboxCount; idx += 1) {
       await checkboxes.nth(idx).check();
     }
-    await expect(confirmChoiceBtn).toBeEnabled({ timeout: 10_000 });
+    await expect(confirmChoiceBtn).toBeEnabled({ timeout: 15_000 });
     await confirmChoiceBtn.click();
+    await expect(confirmChoiceBtn).toBeHidden({ timeout: 45_000 });
+    await expect(page.getByText("Đang chuẩn bị bộ câu hỏi cho phần thi")).toBeHidden({ timeout: 45_000 });
   }
 
   await expect(fieldset).toBeVisible({ timeout: 45_000 });
+  await expect(fieldset).not.toHaveAttribute("disabled", "", { timeout: 25_000 });
   return attemptId;
 }
 
@@ -175,17 +185,20 @@ async function completeAttemptToScored(
       const fieldset = page.locator("main fieldset[data-attempt-question-fieldset]");
       await expect(confirmChoiceBtn.or(fieldset).first()).toBeVisible({ timeout: 25_000 });
       if ((await confirmChoiceBtn.count()) > 0 && (await confirmChoiceBtn.isVisible())) {
-        const radio = page.locator('main input[type="radio"]').first();
+        const choiceCard = page.locator("main section").filter({ has: confirmChoiceBtn }).first();
+        const radio = choiceCard.locator('input[type="radio"]').first();
         if ((await radio.count()) > 0) await radio.check();
-        const checkboxes = page.locator(
-          'main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])',
+        const checkboxes = choiceCard.locator(
+          'input[type="checkbox"]:not(:disabled), button[role="checkbox"]:not([disabled])',
         );
         const checkboxCount = Math.min(3, await checkboxes.count());
         for (let idx = 0; idx < checkboxCount; idx += 1) {
           await checkboxes.nth(idx).check();
         }
-        await expect(confirmChoiceBtn).toBeEnabled({ timeout: 10_000 });
+        await expect(confirmChoiceBtn).toBeEnabled({ timeout: 15_000 });
         await confirmChoiceBtn.click();
+        await expect(confirmChoiceBtn).toBeHidden({ timeout: 45_000 });
+        await expect(page.getByText("Đang chuẩn bị bộ câu hỏi cho phần thi")).toBeHidden({ timeout: 45_000 });
       }
       await expect(fieldset).toBeVisible({ timeout: 25_000 });
       continue;
