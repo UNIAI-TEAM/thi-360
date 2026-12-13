@@ -70,7 +70,7 @@ public final class PushDeviceTestSupport {
 
     public static TestStudent createStudentInDb(JdbcTemplate jdbc, String prefix, String preferredLocale) {
         UUID id = Ids.newId();
-        String suffix = id.toString().substring(0, 8);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
         String username = prefix + "." + suffix;
         String code = "ST" + suffix.toUpperCase();
         String email = username + "@thi360.test";

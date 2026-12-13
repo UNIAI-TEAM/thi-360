@@ -2,8 +2,6 @@ package vn.unicom.thi360.identity.push;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
@@ -15,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.JWTParser;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +47,6 @@ import vn.unicom.thi360.identity.spi.Delivery;
 import vn.unicom.thi360.identity.spi.Delivery.UndeliverableReason;
 import vn.unicom.thi360.identity.spi.PushDeviceDirectory;
 import vn.unicom.thi360.identity.spi.RegistrationRef;
-import vn.unicom.thi360.shared.security.LoginChannel;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.SessionStore;
 import vn.unicom.thi360.shared.security.SessionStore.SessionData;
@@ -84,7 +80,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         TestStudent studentEn = createKeycloakStudent("push-sess-en", "en");
         TestStudent studentVi = createKeycloakStudent("push-sess-vi", "vi");
 
-        // Real mobile login -> register -> real /auth/mobile/logout -> LOGOUT
         JsonNode loginRes = mobileLogin(studentEn.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
         String accessToken = loginRes.required("accessToken").asText();
         String refreshToken = loginRes.required("refreshToken").asText();
@@ -102,13 +97,11 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         DeviceRow regBeforeLogout = PushDeviceTestSupport.findByInstallationId(jdbc, instLogout).orElseThrow();
         assertThat(regBeforeLogout.sessionId()).isEqualTo(sidLogin);
 
-        // Deliverable returns token & user's preferred_locale ("en")
         Map<RegistrationRef, Delivery> liveResolved = pushDeviceDirectory.resolveForSend(
                 List.of(new RegistrationRef(regBeforeLogout.id(), 1)));
         assertThat(liveResolved.get(new RegistrationRef(regBeforeLogout.id(), 1)))
                 .isEqualTo(new Delivery.Deliverable(tokenLogout, Delivery.Platform.IOS, "development", "en"));
 
-        // Default locale ("vi") for studentVi
         String sidVi = PushDeviceTestSupport.createMobileSession(sessionStore, studentVi.id());
         UUID instVi = UUID.randomUUID();
         String tokenVi = PushDeviceTestSupport.mockToken();
@@ -122,7 +115,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .get(new RegistrationRef(rowVi.id(), 1)))
                 .isEqualTo(new Delivery.Deliverable(tokenVi, Delivery.Platform.ANDROID, null, "vi"));
 
-        // Real mobile logout marks device inactive LOGOUT
         mockMvc.perform(post("/api/v1/auth/mobile/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
@@ -132,7 +124,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         assertThat(afterLogout.active()).isFalse();
         assertThat(afterLogout.inactiveReason()).isEqualTo("LOGOUT");
 
-        // Expired Redis session: resolveForSend is read-only, then invalidateIfSessionEnded deactivates with audit
         String sidExpire = PushDeviceTestSupport.createMobileSession(sessionStore, studentEn.id());
         UUID instExpire = UUID.randomUUID();
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", instExpire)
@@ -148,7 +139,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         Map<RegistrationRef, Delivery> resolvedDead = pushDeviceDirectory.resolveForSend(List.of(expireRef));
         assertThat(resolvedDead.get(expireRef))
                 .isEqualTo(new Delivery.Undeliverable(UndeliverableReason.SESSION_ENDED));
-        // Still active before post-commit cleanup
         assertThat(PushDeviceTestSupport.findById(jdbc, expireRow.id()).orElseThrow().active()).isTrue();
 
         pushDeviceDirectory.invalidateIfSessionEnded(List.of(expireRef));
@@ -183,12 +173,10 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         DeviceRow row1 = PushDeviceTestSupport.findByInstallationId(jdbc, inst1).orElseThrow();
         RegistrationRef staleRef = new RegistrationRef(row1.id(), 1);
 
-        // Session 1 dies, resolveForSend sees SESSION_ENDED
         sessionStore.deleteSession(sid1);
         assertThat(pushDeviceDirectory.resolveForSend(List.of(staleRef)).get(staleRef))
                 .isEqualTo(new Delivery.Undeliverable(UndeliverableReason.SESSION_ENDED));
 
-        // New session PUT commits before invalidateIfSessionEnded runs -> bumps to v2
         String sid2 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", inst1)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -197,14 +185,12 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(2));
 
-        // Post-commit cleanup for v1 skips because row is now v2 with sid2
         pushDeviceDirectory.invalidateIfSessionEnded(List.of(staleRef));
         DeviceRow afterSkipVersion = PushDeviceTestSupport.findById(jdbc, row1.id()).orElseThrow();
         assertThat(afterSkipVersion.active()).isTrue();
         assertThat(afterSkipVersion.registrationVersion()).isEqualTo(2);
         assertThat(afterSkipVersion.sessionId()).isEqualTo(sid2);
 
-        // Live session re-check: session still alive -> invalidateIfSessionEnded skips
         pushDeviceDirectory.invalidateIfSessionEnded(List.of(new RegistrationRef(row1.id(), 2)));
         assertThat(PushDeviceTestSupport.findById(jdbc, row1.id()).orElseThrow().active()).isTrue();
     }
@@ -218,7 +204,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         String orphanHashSid = PushDeviceTestSupport.createMobileSession(sessionStore, userA.id());
         String otherUserSid = PushDeviceTestSupport.createMobileSession(sessionStore, userB.id());
 
-        // Remove orphanHashSid from user-sess ZSET while keeping sess:<sid> hash intact
         redisTemplate.opsForZSet().remove("user-sess:" + userA.id(), orphanHashSid);
 
         SessionRef refLive = new SessionRef(liveSid, userA.id(), Realm.APP);
@@ -234,7 +219,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
             throws Exception {
         TestStudent student = createKeycloakStudent("push-sess-rot", "vi");
 
-        // (a) Real mobile refresh (confirmActive path when Keycloak keeps same sid)
         JsonNode loginRes = mobileLogin(student.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
         String accessToken = loginRes.required("accessToken").asText();
         String refreshToken = loginRes.required("refreshToken").asText();
@@ -267,7 +251,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
             assertThat(afterRealRefresh.sessionId()).isEqualTo(initialSid);
         }
 
-        // (b) Controlled sid rotation: commit branch
         String oldSid1 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
         String newSid1 = "mob-sid-rot1-" + UUID.randomUUID();
         UUID instRot1 = UUID.randomUUID();
@@ -285,7 +268,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         doAnswer(inv -> {
             boolean ok = (boolean) inv.callRealMethod();
             assertThat(ok).isTrue();
-            // Right after Lua succeeds, before DB commit: Redis already dropped oldSid1 and holds newSid1
             assertThat(sessionStore.existsForUser(oldSid1, student.id(), Realm.APP)).isFalse();
             assertThat(sessionStore.existsForUser(newSid1, student.id(), Realm.APP)).isTrue();
             checkedBeforeCommit.set(true);
@@ -301,7 +283,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .get(new RegistrationRef(rotRow1.id(), 1)))
                 .isEqualTo(new Delivery.Deliverable(tokenRot1, Delivery.Platform.ANDROID, null, "vi"));
 
-        // (b2) Controlled sid rotation: forced rollback after Lua succeeds
         reset(sessionStore);
         String oldSid2 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
         String newSid2 = "mob-sid-rot2-" + UUID.randomUUID();
@@ -332,7 +313,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 student.id(), oldSid2, newSid2, () -> sessionStore.refreshSession(data2, newSid2, gen2)))
                 .isInstanceOf(IllegalStateException.class);
 
-        // Redis has newSid2; DB rolled back to oldSid2 -> resolveForSend returns SESSION_ENDED
         assertThat(sessionStore.existsForUser(oldSid2, student.id(), Realm.APP)).isFalse();
         assertThat(sessionStore.existsForUser(newSid2, student.id(), Realm.APP)).isTrue();
         assertThat(PushDeviceTestSupport.findById(jdbc, rotRow2.id()).orElseThrow().sessionId()).isEqualTo(oldSid2);
@@ -340,7 +320,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .get(new RegistrationRef(rotRow2.id(), 1)))
                 .isEqualTo(new Delivery.Undeliverable(UndeliverableReason.SESSION_ENDED));
 
-        // Client recovers with new session and PUTs with higher sequence -> active with newSid2
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", instRot2)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "ANDROID", tokenRot2, null, "1.0.1", "vi"))
@@ -349,7 +328,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(jsonPath("$.registrationVersion").value(2));
         assertThat(PushDeviceTestSupport.findById(jdbc, rotRow2.id()).orElseThrow().sessionId()).isEqualTo(newSid2);
 
-        // (d) Lua returns false -> rollback, row keeps oldSid
         reset(sessionStore);
         String oldSid3 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
         String newSid3 = "mob-sid-rot3-" + UUID.randomUUID();
@@ -406,7 +384,6 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
             Future<Boolean> rotFuture = pool.submit(() -> pushDeviceService.rotateSession(
                     student.id(), oldSid, newSid, () -> sessionStore.refreshSession(data, newSid, gen)));
 
-            // Give rotate thread a moment to block on user advisory lock before releasing PUT
             Thread.sleep(150);
             assertThat(rotFuture.isDone()).isFalse();
 

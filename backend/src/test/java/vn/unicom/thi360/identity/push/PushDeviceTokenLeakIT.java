@@ -62,7 +62,6 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
         UUID i2 = UUID.randomUUID();
         List<String> responses = new ArrayList<>();
 
-        // 200 register
         MvcResult r1 = mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", tokenSecret, "development", "1.0.1", "vi"))
@@ -71,7 +70,6 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
                 .andReturn();
         responses.add(r1.getResponse().getContentAsString());
 
-        // 409 stale
         MvcResult r2 = mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", tokenSecret, "production", "1.0.1", "vi"))
@@ -80,7 +78,6 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
                 .andReturn();
         responses.add(r2.getResponse().getContentAsString());
 
-        // 400 validation error with oversized token
         MvcResult r3 = mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "ANDROID", invalidLongToken, null, "1.0.1", "vi"))
@@ -89,7 +86,6 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
                 .andReturn();
         responses.add(r3.getResponse().getContentAsString());
 
-        // Move token to I2 (TOKEN_MOVED audit)
         MvcResult r4 = mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", tokenSecret, "development", "1.0.1", "vi"))
@@ -100,10 +96,8 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
 
         DeviceRow row2 = PushDeviceTestSupport.findByInstallationId(jdbc, i2).orElseThrow();
 
-        // Invalidate rejected token
         pushDeviceDirectory.invalidateRejectedToken(new RegistrationRef(row2.id(), 1));
 
-        // Unregister
         MvcResult r5 = mockMvc.perform(delete("/api/v1/me/push-devices/{id}", i2)
                         .param("registrationVersion", "1")
                         .param("sequence", "2")
@@ -112,7 +106,6 @@ class PushDeviceTokenLeakIT extends AbstractIntegrationTest {
                 .andReturn();
         responses.add(r5.getResponse().getContentAsString());
 
-        // Relay audit events to audit.audit_event
         outboxRelay.relayBatch();
 
         List<String> outboxPayloads = jdbc.queryForList(

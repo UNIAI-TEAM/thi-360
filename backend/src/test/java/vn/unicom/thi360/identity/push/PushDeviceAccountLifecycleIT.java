@@ -102,7 +102,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
         assertThat(row.active()).as("dòng inactive ACCOUNT_LOCKED").isFalse();
         assertThat(row.inactiveReason()).as("dòng inactive ACCOUNT_LOCKED").isEqualTo("ACCOUNT_LOCKED");
 
-        // Unlock does NOT re-enable the device
         mockMvc.perform(post("/api/v1/admin/users/{id}/activate", student.id())
                         .with(asUser(Permissions.USER_MODIFY)))
                 .andExpect(status().isOk());
@@ -114,7 +113,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
 
     @Test
     void bulkLockAdminDeleteSelfDeleteAndLockRollbackBehaveAtomically() throws Exception {
-        // 1. Bulk lock
         TestStudent bulkStudent = createKeycloakStudent("push-life-bulk");
         String bulkSid = PushDeviceTestSupport.createMobileSession(sessionStore, bulkStudent.id());
         UUID bulkInst = UUID.randomUUID();
@@ -137,7 +135,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
         assertThat(afterBulk.active()).isFalse();
         assertThat(afterBulk.inactiveReason()).isEqualTo("ACCOUNT_LOCKED");
 
-        // 2. Admin delete
         TestStudent delStudent = createKeycloakStudent("push-life-admdel");
         String delSid = PushDeviceTestSupport.createMobileSession(sessionStore, delStudent.id());
         UUID delInst = UUID.randomUUID();
@@ -154,7 +151,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
         assertThat(afterAdmDel.active()).isFalse();
         assertThat(afterAdmDel.inactiveReason()).isEqualTo("ACCOUNT_DELETED");
 
-        // 3. Self-deletion
         TestStudent selfStudent = createKeycloakStudent("push-life-selfdel");
         String selfSid = PushDeviceTestSupport.createMobileSession(sessionStore, selfStudent.id());
         UUID selfInst = UUID.randomUUID();
@@ -173,7 +169,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
         assertThat(afterSelfDel.active()).isFalse();
         assertThat(afterSelfDel.inactiveReason()).isEqualTo("ACCOUNT_DELETED");
 
-        // 4. Lock rollback keeps device active
         TestStudent rbStudent = createKeycloakStudent("push-life-rb");
         String rbSid = PushDeviceTestSupport.createMobileSession(sessionStore, rbStudent.id());
         UUID rbInst = UUID.randomUUID();
@@ -195,7 +190,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
 
     @Test
     void concurrentLogoutAndPutBothOrdersNeverLeaveActiveRowForRevokedSession() throws Exception {
-        // Order 1: PUT passes session check under user lock -> logout runs -> PUT commits -> logout invalidates
         TestStudent s1 = createKeycloakStudent("push-life-lo1");
         JsonNode login1 = mobileLogin(s1.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
         String access1 = login1.required("accessToken").asText();
@@ -244,7 +238,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
             pool.shutdownNow();
         }
 
-        // Order 2: logout deletes Redis session first, then PUT runs -> PUT returns 401, no active row
         reset(sessionStore);
         TestStudent s2 = createKeycloakStudent("push-life-lo2");
         JsonNode login2 = mobileLogin(s2.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
@@ -270,12 +263,10 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
 
     @Test
     void concurrentPutNewInstallationAndAccountLockOrDeleteHaveNoDeadlockInBothOrders() throws Exception {
-        // Order A (PUT first, holds FOR SHARE + user lock) with single lock, bulk lock, and self-delete
         verifyPutAheadOfLifecycle("single-lock");
         verifyPutAheadOfLifecycle("bulk-lock");
         verifyPutAheadOfLifecycle("self-delete");
 
-        // Order B (lock holds FOR UPDATE on user_account first -> PUT waits -> 401, no active row)
         reset(sessionStore, pushDeviceLocks, pushDeviceService);
         TestStudent student = createKeycloakStudent("push-life-ordb");
         String sid = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
@@ -343,7 +334,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", token, null, "1.0.1", "vi")))
                 .andExpect(status().isOk());
 
-        // B takes over installation
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", sharedInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "ANDROID", token, null, "1.0.1", "vi"))
@@ -351,7 +341,6 @@ class PushDeviceAccountLifecycleIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(2));
 
-        // A logs out
         mockMvc.perform(post("/api/v1/auth/mobile/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshA))))

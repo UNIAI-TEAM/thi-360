@@ -48,7 +48,6 @@ class PushDeviceDirectoryIT extends AbstractIntegrationTest {
         String token1 = PushDeviceTestSupport.mockToken();
         String token2 = PushDeviceTestSupport.mockToken();
 
-        // Register v1 then rotate token to v2
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", installationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", token1, "development", "1.0.1", "vi"))
@@ -65,13 +64,11 @@ class PushDeviceDirectoryIT extends AbstractIntegrationTest {
 
         DeviceRow v2 = PushDeviceTestSupport.findByInstallationId(jdbc, installationId).orElseThrow();
 
-        // Rejecting stale v1 does not touch active v2
         pushDeviceDirectory.invalidateRejectedToken(new RegistrationRef(v2.id(), 1));
         DeviceRow afterStaleReject = PushDeviceTestSupport.findById(jdbc, v2.id()).orElseThrow();
         assertThat(afterStaleReject.active()).isTrue();
         assertThat(afterStaleReject.registrationVersion()).isEqualTo(2);
 
-        // Rejecting matching v2 marks TOKEN_INVALID
         pushDeviceDirectory.invalidateRejectedToken(new RegistrationRef(v2.id(), 2));
         DeviceRow afterMatchReject = PushDeviceTestSupport.findById(jdbc, v2.id()).orElseThrow();
         assertThat(afterMatchReject.active()).isFalse();
@@ -134,7 +131,6 @@ class PushDeviceDirectoryIT extends AbstractIntegrationTest {
         assertThat(resolved.get(refGood)).isEqualTo(new Delivery.Deliverable(
                 goodToken, Delivery.Platform.IOS, "production", "en"));
 
-        // resolveForSend is read-only: dead session row remains active until invalidateIfSessionEnded
         assertThat(PushDeviceTestSupport.findById(jdbc, deadSessionRowId).orElseThrow().active()).isTrue();
     }
 

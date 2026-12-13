@@ -175,7 +175,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
         String sidA = PushDeviceTestSupport.createMobileSession(sessionStore, userA.id());
         String sidB = PushDeviceTestSupport.createMobileSession(sessionStore, userB.id());
 
-        // 1. First PUT of old installation I1 (no row yet) held before global lock > 10s while I2 takes X
         UUID i1 = UUID.randomUUID();
         UUID i2 = UUID.randomUUID();
         String tokenX = PushDeviceTestSupport.mockToken();
@@ -202,7 +201,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             assertThat(i1BeforeLock.await(10, TimeUnit.SECONDS)).isTrue();
             mutableClock.advance(Duration.ofSeconds(11));
 
-            // I2 commits X while I1 is held
             mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
@@ -223,7 +221,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             pool.shutdownNow();
         }
 
-        // 2. Replay exempt from P-16 (> 10s still returns 200 v1 without touching timestamps)
         reset(pushDeviceLocks);
         DeviceRow i2BeforeReplay = PushDeviceTestSupport.findByInstallationId(jdbc, i2).orElseThrow();
         CountDownLatch replayBeforeLock = new CountDownLatch(1);
@@ -261,7 +258,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             pool2.shutdownNow();
         }
 
-        // 3. Exact 10s boundary still succeeds; DELETE held > 10s still deactivates (DT 9)
         reset(pushDeviceLocks);
         freezableBaseClock.freeze(Instant.parse("2026-12-13T12:00:00Z"));
         mutableClock.reset();
@@ -294,7 +290,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             pool3.shutdownNow();
         }
 
-        // DELETE held > 10s before user lock still deactivates
         reset(pushDeviceLocks);
         CountDownLatch delBeforeLock = new CountDownLatch(1);
         CountDownLatch releaseDel = new CountDownLatch(1);
@@ -374,14 +369,12 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             int holderPid = i2BackendPid.get();
             assertThat(holderPid).isPositive();
 
-            // I1 passes PushRequestReceivedFilter while age < 10s, then blocks on global advisory lock held by I2
             Future<MvcResult> f1 = pool.submit(() -> mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
                             .with(PushDeviceTestSupport.asMobileStudent(userA.id(), userA.username(), sidA)))
                     .andReturn());
 
-            // Confirm via pg_blocking_pids that a backend is actively blocked by I2's backend PID
             boolean observedBlocked = false;
             long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (System.nanoTime() < deadlineNanos) {
@@ -409,7 +402,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             }
             assertThat(observedBlocked).as("pg_blocking_pids của backend I1 phải chứa backend I2").isTrue();
 
-            // Advance clock past 10s while I1 is waiting on the lock, then let I2 commit
             mutableClock.advance(Duration.ofSeconds(11));
             releaseI2Commit.countDown();
 
@@ -433,7 +425,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
         String sidA = PushDeviceTestSupport.createMobileSession(sessionStore, userA.id());
         String sidB = PushDeviceTestSupport.createMobileSession(sessionStore, userB.id());
 
-        // 1. Cross-swap: A(I1, X) requests Y while B(I2, Y) requests X
         UUID i1 = UUID.randomUUID();
         UUID i2 = UUID.randomUUID();
         String tokenX = PushDeviceTestSupport.mockToken();
@@ -481,7 +472,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             assertThat(r2.token()).isEqualTo(tokenX);
             assertThat(r2.registrationVersion()).isEqualTo(2);
 
-            // 2. Two concurrent PUTs on the same brand-new installation -> 1 row
             reset(pushDeviceLocks);
             UUID iNew = UUID.randomUUID();
             String tokenNew = PushDeviceTestSupport.mockToken();
@@ -508,7 +498,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                     "SELECT COUNT(*) FROM identity.push_device WHERE installation_id = ?", Integer.class, iNew);
             assertThat(countNew).isEqualTo(1);
 
-            // 3. Token move while worker resolveForSend holds FOR SHARE on both I1 and I2
             reset(pushDeviceLocks);
             CountDownLatch workerHoldingShare = new CountDownLatch(1);
             CountDownLatch releaseWorker = new CountDownLatch(1);
@@ -532,7 +521,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
 
             assertThat(workerHoldingShare.await(10, TimeUnit.SECONDS)).isTrue();
 
-            // I2 (holding X) requests Y (held by I1) while worker holds FOR SHARE on both rows
             Future<Integer> movePut = pool.submit(() -> mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(PushDeviceTestSupport.putBody(objectMapper, 3L, "ANDROID", tokenY, null, "1.0.1", "vi"))
@@ -557,14 +545,12 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
 
     @Test
     void tokenMovedInvariant2x2MatrixAndRecoveryAndLatePutFromPreviousOwner() throws Exception {
-        // 2x2 matrix: (deleteCommitted = false | true) x (i2LoggedOut = false | true)
         for (boolean deleteCommitted : List.of(false, true)) {
             for (boolean i2LoggedOut : List.of(false, true)) {
                 verifyTokenMovedCell(deleteCommitted, i2LoggedOut);
             }
         }
 
-        // Contrast without transfer to I2 (DELETE committed -> PUT(7, X) reactivates I1)
         reset(pushDeviceLocks);
         TestStudent userA = createStudent("push-cc-ct");
         String sidA = PushDeviceTestSupport.createMobileSession(sessionStore, userA.id());
@@ -587,7 +573,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(2));
 
-        // AC-8(e): A's delayed PUT(seq 5) arrives after B logged in on same installation with PUT(seq 6) -> 409
         TestStudent userB = createStudent("push-cc-8eb");
         String sidB = PushDeviceTestSupport.createMobileSession(sessionStore, userB.id());
         UUID sharedInst = UUID.randomUUID();
@@ -601,7 +586,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(1));
 
-        // Delayed PUT from A (session A still live!) with older sequence 5 -> 409 PUSH_DEVICE_STALE
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", sharedInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 5L, "ANDROID", tokenA, null, "1.0.1", "vi"))
@@ -629,7 +613,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
         String tokenX = PushDeviceTestSupport.mockToken();
         String tokenY = PushDeviceTestSupport.mockToken();
 
-        // I1 of A holds X (v1, seq 5)
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 5L, "ANDROID", tokenX, null, "1.0.1", "vi"))
@@ -644,7 +627,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                     .andExpect(status().isNoContent());
         }
 
-        // Hold I1's PUT(7, X) before global lock (within 10s so age is NOT the rejection reason)
         CountDownLatch i1Paused = new CountDownLatch(1);
         CountDownLatch releaseI1 = new CountDownLatch(1);
         AtomicBoolean pausedOnce = new AtomicBoolean(false);
@@ -666,7 +648,6 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
 
             assertThat(i1Paused.await(10, TimeUnit.SECONDS)).isTrue();
 
-            // I2 of B takes X -> I1 becomes TOKEN_MOVED in both branches
             mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
@@ -698,14 +679,12 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             assertThat(i2After.inactiveReason()).isEqualTo(i2BeforeRelease.inactiveReason());
             assertThat(pushDeviceDirectory.activeTargets(List.of(userA.id()))).isEmpty();
 
-            // Logout and account lock do NOT overwrite TOKEN_MOVED marker on inactive row
             pushDeviceService.invalidateBySession(userA.id(), sidA);
             new TransactionTemplate(transactionManager).executeWithoutResult(st ->
                     pushDeviceService.invalidateAllForUser(userA.id(), PushDeviceInactiveReason.ACCOUNT_LOCKED));
             assertThat(PushDeviceTestSupport.findByInstallationId(jdbc, i1).orElseThrow().inactiveReason())
                     .isEqualTo("TOKEN_MOVED");
 
-            // I1 can register a DIFFERENT token Y afterwards -> 200
             mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(PushDeviceTestSupport.putBody(objectMapper, 8L, "ANDROID", tokenY, null, "1.0.1", "vi"))

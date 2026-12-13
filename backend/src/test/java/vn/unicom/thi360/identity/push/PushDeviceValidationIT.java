@@ -39,7 +39,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
         String webSid = PushDeviceTestSupport.createWebSession(sessionStore, student.id());
         String invalidBody = PushDeviceTestSupport.putBody(objectMapper, 0L, "WEB", "", null, null, null);
 
-        // 1. Unauthenticated -> 401
         mockMvc.perform(put("/api/v1/me/push-devices/not-a-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidBody))
@@ -47,7 +46,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
         mockMvc.perform(delete("/api/v1/me/push-devices/not-a-uuid"))
                 .andExpect(status().isUnauthorized());
 
-        // 2. Admin (MANAGE) -> 403 (not 400, not 401)
         mockMvc.perform(put("/api/v1/me/push-devices/not-a-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidBody)
@@ -57,7 +55,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                         .with(asRole("system_admin")))
                 .andExpect(status().isForbidden());
 
-        // 3. Platform admin -> 403 (not 401, not 400)
         mockMvc.perform(put("/api/v1/me/push-devices/not-a-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidBody)
@@ -67,7 +64,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                         .with(asPlatformAdmin()))
                 .andExpect(status().isForbidden());
 
-        // 4. Web student session -> 403 PUSH_MOBILE_ONLY (not 400)
         mockMvc.perform(put("/api/v1/me/push-devices/not-a-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidBody)
@@ -89,7 +85,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
         UUID validInst = UUID.randomUUID();
         String validToken = PushDeviceTestSupport.mockToken();
 
-        // Invalid installationId
         mockMvc.perform(put("/api/v1/me/push-devices/bad-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", validToken, null, "1.0.1", "vi"))
@@ -97,7 +92,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("installationId")));
 
-        // Blank token
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", "   ", null, "1.0.1", "vi"))
@@ -105,7 +99,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("token")));
 
-        // Token > 4096 chars
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", "a".repeat(4097), null, "1.0.1", "vi"))
@@ -113,7 +106,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("token")));
 
-        // Unknown / WEB platform
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "WEB", validToken, null, "1.0.1", "vi"))
@@ -121,7 +113,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("platform")));
 
-        // iOS missing apnsEnvironment
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", validToken, null, "1.0.1", "vi"))
@@ -129,7 +120,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("apnsEnvironment")));
 
-        // Android with apnsEnvironment
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", validToken, "production", "1.0.1", "vi"))
@@ -137,7 +127,6 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("apnsEnvironment")));
 
-        // Missing or zero sequence on PUT
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", validInst)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 0L, "ANDROID", validToken, null, "1.0.1", "vi"))
@@ -145,14 +134,12 @@ class PushDeviceValidationIT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("sequence")));
 
-        // DELETE missing sequence -> 400 fieldErrors sequence
         mockMvc.perform(delete("/api/v1/me/push-devices/{id}", validInst)
                         .param("registrationVersion", "1")
                         .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), sid)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("sequence")));
 
-        // DELETE missing / invalid registrationVersion & zero sequence -> 400
         mockMvc.perform(delete("/api/v1/me/push-devices/bad-uuid")
                         .param("registrationVersion", "0")
                         .param("sequence", "0")

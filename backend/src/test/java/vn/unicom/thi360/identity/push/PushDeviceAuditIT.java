@@ -51,7 +51,6 @@ class PushDeviceAuditIT extends AbstractIntegrationTest {
         String token1 = PushDeviceTestSupport.mockToken();
         String token2 = PushDeviceTestSupport.mockToken();
 
-        // 1. Register v1 -> PUSH_DEVICE_REGISTERED
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", installationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "IOS", token1, "development", "1.0.1", "vi"))
@@ -67,7 +66,6 @@ class PushDeviceAuditIT extends AbstractIntegrationTest {
         assertThat(audits1.getFirst().path("after").path("platform").asText()).isEqualTo("IOS");
         assertThat(audits1.getFirst().path("after").path("registrationVersion").asInt()).isEqualTo(1);
 
-        // Same-registration metadata refresh (version unchanged) -> NO extra PUSH_DEVICE_REGISTERED audit
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", installationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "IOS", token1, "development", "1.0.2", "en"))
@@ -75,7 +73,6 @@ class PushDeviceAuditIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(findAuditPayloadsForTarget(v1.id())).hasSize(1);
 
-        // 2. Unregister -> PUSH_DEVICE_UNREGISTERED
         mockMvc.perform(delete("/api/v1/me/push-devices/{id}", installationId)
                         .param("registrationVersion", "1")
                         .param("sequence", "3")
@@ -87,14 +84,12 @@ class PushDeviceAuditIT extends AbstractIntegrationTest {
         assertThat(audits2.get(1).path("action").asText()).isEqualTo("PUSH_DEVICE_UNREGISTERED");
         assertThat(audits2.get(1).path("after").path("reason").asText()).isEqualTo("UNREGISTERED");
 
-        // 3. Re-register v2 with token2 -> PUSH_DEVICE_REGISTERED
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", installationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PushDeviceTestSupport.putBody(objectMapper, 4L, "IOS", token2, "development", "1.0.2", "en"))
                         .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), sid)))
                 .andExpect(status().isOk());
 
-        // 4. Rollback during invalidateAllForUser leaves NO audit and keeps row active
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
             pushDeviceService.invalidateAllForUser(student.id(), PushDeviceInactiveReason.ACCOUNT_LOCKED);
@@ -104,7 +99,6 @@ class PushDeviceAuditIT extends AbstractIntegrationTest {
         assertThat(PushDeviceTestSupport.findById(jdbc, v1.id()).orElseThrow().active()).isTrue();
         assertThat(findAuditPayloadsForTarget(v1.id())).hasSize(3);
 
-        // 5. Token invalidation -> PUSH_DEVICE_INVALIDATED
         pushDeviceDirectory.invalidateRejectedToken(new RegistrationRef(v1.id(), 2));
         List<JsonNode> audits4 = findAuditPayloadsForTarget(v1.id());
         assertThat(audits4).hasSize(4);

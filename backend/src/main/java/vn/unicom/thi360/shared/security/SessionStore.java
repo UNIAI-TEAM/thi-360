@@ -1,14 +1,18 @@
 package vn.unicom.thi360.shared.security;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.redis.connection.ReturnType;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -342,21 +346,7 @@ public class SessionStore {
                 List.of(sessionKey(sessionId)),
                 sessionId,
                 USER_SESSIONS_PREFIX);
-        if (values == null || values.size() < 3
-                || values.get(0) == null || values.get(1) == null || values.get(2) == null) {
-            return Optional.empty();
-        }
-        try {
-            LoginChannel channel = values.size() >= 4 ? parseChannel(values.get(3)) : LoginChannel.WEB;
-            return Optional.of(new SessionData(
-                    sessionId,
-                    UUID.fromString(String.valueOf(values.get(0))),
-                    Realm.valueOf(String.valueOf(values.get(1))),
-                    Instant.ofEpochMilli(Long.parseLong(String.valueOf(values.get(2)))),
-                    channel));
-        } catch (RuntimeException ex) {
-            return Optional.empty();
-        }
+        return parseSessionValues(sessionId, values);
     }
 
     public Optional<SessionWithAuthz> findSessionWithAuthz(String sessionId, String authzKey) {
@@ -416,7 +406,82 @@ public class SessionStore {
     }
 
     public Set<SessionRef> liveSessions(Collection<SessionRef> refs) {
-        return Set.of();
+        if (refs == null || refs.isEmpty()) {
+            return Set.of();
+        }
+        List<SessionRef> distinct = new ArrayList<>();
+        Set<SessionRef> seen = new LinkedHashSet<>();
+        for (SessionRef ref : refs) {
+            if (ref != null && ref.sessionId() != null && !ref.sessionId().isBlank() && seen.add(ref)) {
+                distinct.add(ref);
+            }
+        }
+        if (distinct.isEmpty()) {
+            return Set.of();
+        }
+        byte[] scriptBytes = FIND_SESSION_SCRIPT.getScriptAsString().getBytes(StandardCharsets.UTF_8);
+        byte[] userSessionsPrefixBytes = USER_SESSIONS_PREFIX.getBytes(StandardCharsets.UTF_8);
+        List<Object> rawResults = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (SessionRef ref : distinct) {
+                connection.scriptingCommands().eval(
+                        scriptBytes,
+                        ReturnType.MULTI,
+                        1,
+                        sessionKey(ref.sessionId()).getBytes(StandardCharsets.UTF_8),
+                        ref.sessionId().getBytes(StandardCharsets.UTF_8),
+                        userSessionsPrefixBytes);
+            }
+            return null;
+        });
+        if (rawResults == null || rawResults.isEmpty()) {
+            return Set.of();
+        }
+        Set<SessionRef> live = new LinkedHashSet<>();
+        int count = Math.min(distinct.size(), rawResults.size());
+        for (int i = 0; i < count; i++) {
+            SessionRef ref = distinct.get(i);
+            Object item = rawResults.get(i);
+            if (item instanceof List<?> values) {
+                parseSessionValues(ref.sessionId(), values)
+                        .filter(data -> ref.userId().equals(data.userId()) && ref.realm() == data.realm())
+                        .ifPresent(data -> live.add(ref));
+            }
+        }
+        return Set.copyOf(live);
+    }
+
+    private static Optional<SessionData> parseSessionValues(String sessionId, List<?> values) {
+        if (values == null || values.size() < 3
+                || values.get(0) == null || values.get(1) == null || values.get(2) == null) {
+            return Optional.empty();
+        }
+        try {
+            String userIdRaw = asUtf8String(values.get(0));
+            String realmRaw = asUtf8String(values.get(1));
+            String createdAtRaw = asUtf8String(values.get(2));
+            if (userIdRaw == null || realmRaw == null || createdAtRaw == null) {
+                return Optional.empty();
+            }
+            LoginChannel channel = values.size() >= 4 ? parseChannel(asUtf8String(values.get(3))) : LoginChannel.WEB;
+            return Optional.of(new SessionData(
+                    sessionId,
+                    UUID.fromString(userIdRaw),
+                    Realm.valueOf(realmRaw),
+                    Instant.ofEpochMilli(Long.parseLong(createdAtRaw)),
+                    channel));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private static String asUtf8String(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof byte[] bytes) {
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+        return String.valueOf(value);
     }
 
     public void deleteSession(String sessionId) {
