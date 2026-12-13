@@ -95,4 +95,29 @@ describe("ProfileAvatarCard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onRemove).toHaveBeenCalledTimes(2);
   });
+
+  it("renders on-primary ink for fullName, username, and hint when tone is primary", () => {
+    render(
+      <ProfileAvatarCard
+        fullName="Nguyễn Văn An"
+        username="hocvien01"
+        avatarUrl={null}
+        initials="NA"
+        tone="primary"
+        onUpload={vi.fn()}
+        onRemove={vi.fn()}
+        labels={labels}
+      />,
+    );
+
+    const name = screen.getByText("Nguyễn Văn An");
+    const username = screen.getByText("hocvien01");
+    const hint = screen.getByText(labels.hint);
+    expect(name).toHaveClass("text-on-primary");
+    expect(username).toHaveClass("text-on-primary");
+    expect(hint).toHaveClass("text-on-primary");
+    expect(name).not.toHaveClass("text-text");
+    expect(username).not.toHaveClass("text-text-secondary");
+    expect(hint).not.toHaveClass("text-text-muted");
+  });
 });
