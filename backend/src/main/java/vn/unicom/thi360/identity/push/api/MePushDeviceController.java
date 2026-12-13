@@ -81,7 +81,7 @@ public class MePushDeviceController {
             String installationIdRaw,
             @RequestBody RegisterPushDeviceRequest request,
             HttpServletRequest httpRequest) {
-        MobileStudentCaller caller = requireMobileStudent();
+        MobileStudentCaller caller = requireMobileStudent(currentUserProvider, messages);
         ValidatedRegisterInput input = validateRegister(installationIdRaw, request);
         Instant receivedAt = resolveReceivedAt(httpRequest);
         int version = pushDeviceService.register(new PushDeviceService.RegisterCommand(
@@ -118,7 +118,7 @@ public class MePushDeviceController {
             @RequestParam(value = "sequence", required = false)
             @Parameter(required = true, schema = @Schema(type = "integer", format = "int64", minimum = "1"))
             String sequenceRaw) {
-        MobileStudentCaller caller = requireMobileStudent();
+        MobileStudentCaller caller = requireMobileStudent(currentUserProvider, messages);
         ValidatedUnregisterInput input = validateUnregister(installationIdRaw, registrationVersionRaw, sequenceRaw);
         pushDeviceService.unregister(
                 caller.userId(),
@@ -127,7 +127,7 @@ public class MePushDeviceController {
                 input.sequence());
     }
 
-    private MobileStudentCaller requireMobileStudent() {
+    static MobileStudentCaller requireMobileStudent(CurrentUserProvider currentUserProvider, AppMessages messages) {
         CurrentUser user = currentUserProvider.requireCurrentUser();
         if (user.realm() != Realm.APP || user.access() != Access.EXAM) {
             throw new ForbiddenException("APP_STUDENT_ONLY", null);
@@ -210,13 +210,13 @@ public class MePushDeviceController {
 
         String appVersion = request == null ? null : request.appVersion();
         if (appVersion != null) {
-            if (appVersion.isBlank()) {
-                appVersion = null;
-            } else if (appVersion.codePointCount(0, appVersion.length()) > MAX_APP_VERSION_CODE_POINTS) {
+            if (appVersion.codePointCount(0, appVersion.length()) > MAX_APP_VERSION_CODE_POINTS) {
                 errors.add(new FieldError(
                         "appVersion",
                         "SIZE",
                         messages.get("push.device.appVersion.size")));
+            } else if (appVersion.isBlank()) {
+                appVersion = null;
             }
         }
 
@@ -283,11 +283,12 @@ public class MePushDeviceController {
     }
 
     private static UUID parseUuid(String value) {
-        if (value == null || value.isBlank()) {
+        if (value == null || value.length() != 36) {
             return null;
         }
         try {
-            return UUID.fromString(value.trim());
+            UUID parsed = UUID.fromString(value);
+            return parsed.toString().equalsIgnoreCase(value) ? parsed : null;
         } catch (IllegalArgumentException ex) {
             return null;
         }
@@ -328,7 +329,7 @@ public class MePushDeviceController {
         }
     }
 
-    private record MobileStudentCaller(UUID userId, String sessionId) {}
+    record MobileStudentCaller(UUID userId, String sessionId) {}
 
     private record ValidatedRegisterInput(
             UUID installationId,

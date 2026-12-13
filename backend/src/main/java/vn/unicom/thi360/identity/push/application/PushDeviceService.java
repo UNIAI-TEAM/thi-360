@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -289,8 +290,27 @@ public class PushDeviceService {
         if (userId == null || sessionId == null || sessionId.isBlank()) {
             return;
         }
+        doInvalidateBySessions(userId, List.of(sessionId));
+    }
+
+    @Transactional
+    public void invalidateBySessions(UUID userId, Collection<String> sessionIds) {
+        if (userId == null || sessionIds == null || sessionIds.isEmpty()) {
+            return;
+        }
+        List<String> validSids = sessionIds.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .distinct()
+                .toList();
+        if (validSids.isEmpty()) {
+            return;
+        }
+        doInvalidateBySessions(userId, validSids);
+    }
+
+    private void doInvalidateBySessions(UUID userId, List<String> validSids) {
         locks.lockUser(userId);
-        List<PushDevice> activeRows = repository.lockActiveByUserAndSessionOrderedById(userId, sessionId);
+        List<PushDevice> activeRows = repository.lockActiveByUserAndSessionsOrderedById(userId, validSids);
         if (activeRows.isEmpty()) {
             return;
         }

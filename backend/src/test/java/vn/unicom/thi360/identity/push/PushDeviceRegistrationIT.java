@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -299,6 +300,35 @@ class PushDeviceRegistrationIT extends AbstractIntegrationTest {
                         .with(PushDeviceTestSupport.asMobileStudent(studentA.id(), studentA.username(), sidA)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("token"));
+
+        UUID upperInst = UUID.randomUUID();
+        String upperInstStr = upperInst.toString().toUpperCase(Locale.ROOT);
+        String version32 = "v".repeat(32);
+        mockMvc.perform(put("/api/v1/me/push-devices/{installationId}", upperInstStr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 1L, "ANDROID", PushDeviceTestSupport.mockToken(), null, version32, "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(studentA.id(), studentA.username(), sidA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationVersion").value(1));
+        DeviceRow upperRow = PushDeviceTestSupport.findByInstallationId(jdbc, upperInst).orElseThrow();
+        assertThat(upperRow.appVersion()).isEqualTo(version32);
+
+        mockMvc.perform(put("/api/v1/me/push-devices/{installationId}", upperInstStr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 2L, "ANDROID", upperRow.token(), null, " ".repeat(32), "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(studentA.id(), studentA.username(), sidA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationVersion").value(1));
+        assertThat(PushDeviceTestSupport.findByInstallationId(jdbc, upperInst).orElseThrow().appVersion()).isNull();
+
+        mockMvc.perform(delete("/api/v1/me/push-devices/{installationId}", upperInstStr)
+                        .param("registrationVersion", "1")
+                        .param("sequence", "3")
+                        .with(PushDeviceTestSupport.asMobileStudent(studentA.id(), studentA.username(), sidA)))
+                .andExpect(status().isNoContent());
+        assertThat(PushDeviceTestSupport.findByInstallationId(jdbc, upperInst).orElseThrow().active()).isFalse();
     }
 
     private static String randomIncompressibleToken(int length) {

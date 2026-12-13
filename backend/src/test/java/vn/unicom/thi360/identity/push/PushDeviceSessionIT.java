@@ -2,6 +2,8 @@ package vn.unicom.thi360.identity.push;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
@@ -13,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.JWTParser;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,12 +27,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -42,6 +48,8 @@ import vn.unicom.thi360.identity.infrastructure.UserIdentityRepository;
 import vn.unicom.thi360.identity.push.PushDeviceTestSupport.DeviceRow;
 import vn.unicom.thi360.identity.push.PushDeviceTestSupport.TestStudent;
 import vn.unicom.thi360.identity.push.application.PushDeviceService;
+import vn.unicom.thi360.identity.push.domain.PushDeviceInactiveReason;
+import vn.unicom.thi360.identity.push.infrastructure.PushDeviceJdbcRepository;
 import vn.unicom.thi360.identity.push.infrastructure.PushDeviceLocks;
 import vn.unicom.thi360.identity.spi.Delivery;
 import vn.unicom.thi360.identity.spi.Delivery.UndeliverableReason;
@@ -51,10 +59,12 @@ import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.SessionStore;
 import vn.unicom.thi360.shared.security.SessionStore.SessionData;
 import vn.unicom.thi360.shared.security.SessionStore.SessionRef;
+import vn.unicom.thi360.shared.security.TwoIssuerJwtDecoder;
 
 class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private DataSource dataSource;
     @Autowired private StringRedisTemplate redisTemplate;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private KeycloakIdentityClient keycloakClient;
@@ -66,12 +76,14 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
 
     @MockitoSpyBean private SessionStore sessionStore;
     @MockitoSpyBean private PushDeviceLocks pushDeviceLocks;
+    @MockitoSpyBean private PushDeviceJdbcRepository pushDeviceJdbcRepository;
+    @MockitoSpyBean private TwoIssuerJwtDecoder twoIssuerJwtDecoder;
 
     private final List<UUID> createdUserIds = new ArrayList<>();
 
     @AfterEach
     void tearDown() {
-        reset(sessionStore, pushDeviceLocks);
+        reset(sessionStore, pushDeviceLocks, pushDeviceJdbcRepository, twoIssuerJwtDecoder);
         PushDeviceTestSupport.cleanupUsers(jdbc, sessionStore, keycloakClient, createdUserIds);
     }
 
@@ -233,6 +245,8 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(1));
 
+        DeviceRow beforeRealRefresh = PushDeviceTestSupport.findByInstallationId(jdbc, instReal).orElseThrow();
+
         MvcResult refreshMvc = mockMvc.perform(post("/api/v1/auth/mobile/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
@@ -242,14 +256,15 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
         String refreshedSid = JWTParser.parse(refreshedJson.required("accessToken").asText())
                 .getJWTClaimsSet().getStringClaim("sid");
 
+        assertThat(refreshedSid)
+                .as("refresh thật qua confirmActive phải giữ nguyên sid")
+                .isEqualTo(initialSid);
         DeviceRow afterRealRefresh = PushDeviceTestSupport.findByInstallationId(jdbc, instReal).orElseThrow();
         assertThat(afterRealRefresh.active()).isTrue();
         assertThat(afterRealRefresh.registrationVersion()).isEqualTo(1);
-        assertThat(afterRealRefresh.sessionId()).isEqualTo(refreshedSid);
+        assertThat(afterRealRefresh.sessionId()).isEqualTo(initialSid);
+        assertThat(afterRealRefresh.updatedAt()).isEqualTo(beforeRealRefresh.updatedAt());
         assertThat(sessionStore.existsForUser(refreshedSid, student.id(), Realm.APP)).isTrue();
-        if (initialSid.equals(refreshedSid)) {
-            assertThat(afterRealRefresh.sessionId()).isEqualTo(initialSid);
-        }
 
         String oldSid1 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
         String newSid1 = "mob-sid-rot1-" + UUID.randomUUID();
@@ -320,13 +335,24 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
                 .get(new RegistrationRef(rotRow2.id(), 1)))
                 .isEqualTo(new Delivery.Undeliverable(UndeliverableReason.SESSION_ENDED));
 
+        JsonNode reloginRes = mobileLogin(student.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
+        String recoveredAccessToken = reloginRes.required("accessToken").asText();
+        String recoveredSid = JWTParser.parse(recoveredAccessToken).getJWTClaimsSet().getStringClaim("sid");
+        assertThat(recoveredSid).isNotBlank().isNotEqualTo(oldSid2).isNotEqualTo(newSid2);
+
         mockMvc.perform(put("/api/v1/me/push-devices/{id}", instRot2)
+                        .header("Authorization", "Bearer " + recoveredAccessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "ANDROID", tokenRot2, null, "1.0.1", "vi"))
-                        .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), newSid2)))
+                        .content(PushDeviceTestSupport.putBody(objectMapper, 2L, "ANDROID", tokenRot2, null, "1.0.1", "vi")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationVersion").value(2));
-        assertThat(PushDeviceTestSupport.findById(jdbc, rotRow2.id()).orElseThrow().sessionId()).isEqualTo(newSid2);
+        DeviceRow recoveredRow = PushDeviceTestSupport.findById(jdbc, rotRow2.id()).orElseThrow();
+        assertThat(recoveredRow.active()).isTrue();
+        assertThat(recoveredRow.sessionId()).isEqualTo(recoveredSid);
+        assertThat(recoveredRow.registrationVersion()).isEqualTo(2);
+        assertThat(pushDeviceDirectory.resolveForSend(List.of(new RegistrationRef(rotRow2.id(), 2)))
+                .get(new RegistrationRef(rotRow2.id(), 2)))
+                .isEqualTo(new Delivery.Deliverable(tokenRot2, Delivery.Platform.ANDROID, null, "vi"));
 
         reset(sessionStore);
         String oldSid3 = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
@@ -345,6 +371,145 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
     }
 
     @Test
+    void mobileLogoutWithTwoSidsInvalidatesAtomicallyAndRollsBackAllGroupsOnFailure() throws Exception {
+        TestStudent student = createKeycloakStudent("push-sess-2sid", "vi");
+
+        JsonNode loginFail = mobileLogin(student.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
+        String oldSidFail = JWTParser.parse(loginFail.required("accessToken").asText())
+                .getJWTClaimsSet().getStringClaim("sid");
+        String refreshFail = loginFail.required("refreshToken").asText();
+        String newSidFail = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
+
+        UUID instFail1 = UUID.randomUUID();
+        UUID instFail2 = UUID.randomUUID();
+        mockMvc.perform(put("/api/v1/me/push-devices/{id}", instFail1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 1L, "ANDROID", PushDeviceTestSupport.mockToken(), null, "1.0.1", "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), oldSidFail)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/me/push-devices/{id}", instFail2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 1L, "IOS", PushDeviceTestSupport.mockToken(), "development", "1.0.1", "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), newSidFail)))
+                .andExpect(status().isOk());
+
+        DeviceRow rowFail1 = PushDeviceTestSupport.findByInstallationId(jdbc, instFail1).orElseThrow();
+        DeviceRow rowFail2 = PushDeviceTestSupport.findByInstallationId(jdbc, instFail2).orElseThrow();
+
+        doAnswer(inv -> {
+            Jwt realJwt = (Jwt) inv.callRealMethod();
+            return Jwt.withTokenValue(realJwt.getTokenValue())
+                    .headers(h -> h.putAll(realJwt.getHeaders()))
+                    .claims(c -> {
+                        c.putAll(realJwt.getClaims());
+                        c.put("sid", newSidFail);
+                    })
+                    .issuedAt(realJwt.getIssuedAt())
+                    .expiresAt(realJwt.getExpiresAt())
+                    .build();
+        }).when(twoIssuerJwtDecoder).decode(anyString());
+
+        AtomicInteger markCalls = new AtomicInteger(0);
+        doAnswer(inv -> {
+            if (markCalls.incrementAndGet() == 2) {
+                throw new IllegalStateException("forced-second-group-failure");
+            }
+            return inv.callRealMethod();
+        }).when(pushDeviceJdbcRepository).markInactive(any(), eq(PushDeviceInactiveReason.LOGOUT), any());
+
+        mockMvc.perform(post("/api/v1/auth/mobile/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshFail))))
+                .andExpect(status().isInternalServerError());
+
+        assertThat(markCalls.get()).isEqualTo(2);
+        DeviceRow afterRb1 = PushDeviceTestSupport.findById(jdbc, rowFail1.id()).orElseThrow();
+        DeviceRow afterRb2 = PushDeviceTestSupport.findById(jdbc, rowFail2.id()).orElseThrow();
+        assertThat(afterRb1.active()).isTrue();
+        assertThat(afterRb1.inactiveReason()).isNull();
+        assertThat(afterRb2.active()).isTrue();
+        assertThat(afterRb2.inactiveReason()).isNull();
+
+        Integer rollbackAuditCount = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM shared.outbox_event
+                WHERE topic = 'audit'
+                  AND payload->>'action' = 'PUSH_DEVICE_INVALIDATED'
+                  AND payload->>'targetId' IN (?, ?)
+                """,
+                Integer.class,
+                rowFail1.id().toString(),
+                rowFail2.id().toString());
+        assertThat(rollbackAuditCount).isZero();
+
+        reset(twoIssuerJwtDecoder, pushDeviceJdbcRepository);
+
+        JsonNode loginOk = mobileLogin(student.username(), PushDeviceTestSupport.DEFAULT_PASSWORD);
+        String oldSidOk = JWTParser.parse(loginOk.required("accessToken").asText())
+                .getJWTClaimsSet().getStringClaim("sid");
+        String refreshOk = loginOk.required("refreshToken").asText();
+        String newSidOk = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
+
+        UUID instOk1 = UUID.randomUUID();
+        UUID instOk2 = UUID.randomUUID();
+        mockMvc.perform(put("/api/v1/me/push-devices/{id}", instOk1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 1L, "ANDROID", PushDeviceTestSupport.mockToken(), null, "1.0.1", "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), oldSidOk)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/me/push-devices/{id}", instOk2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PushDeviceTestSupport.putBody(
+                                objectMapper, 1L, "IOS", PushDeviceTestSupport.mockToken(), "development", "1.0.1", "vi"))
+                        .with(PushDeviceTestSupport.asMobileStudent(student.id(), student.username(), newSidOk)))
+                .andExpect(status().isOk());
+
+        DeviceRow rowOk1 = PushDeviceTestSupport.findByInstallationId(jdbc, instOk1).orElseThrow();
+        DeviceRow rowOk2 = PushDeviceTestSupport.findByInstallationId(jdbc, instOk2).orElseThrow();
+
+        doAnswer(inv -> {
+            Jwt realJwt = (Jwt) inv.callRealMethod();
+            return Jwt.withTokenValue(realJwt.getTokenValue())
+                    .headers(h -> h.putAll(realJwt.getHeaders()))
+                    .claims(c -> {
+                        c.putAll(realJwt.getClaims());
+                        c.put("sid", newSidOk);
+                    })
+                    .issuedAt(realJwt.getIssuedAt())
+                    .expiresAt(realJwt.getExpiresAt())
+                    .build();
+        }).when(twoIssuerJwtDecoder).decode(anyString());
+
+        mockMvc.perform(post("/api/v1/auth/mobile/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshOk))))
+                .andExpect(status().isNoContent());
+
+        DeviceRow afterOk1 = PushDeviceTestSupport.findById(jdbc, rowOk1.id()).orElseThrow();
+        DeviceRow afterOk2 = PushDeviceTestSupport.findById(jdbc, rowOk2.id()).orElseThrow();
+        assertThat(afterOk1.active()).isFalse();
+        assertThat(afterOk1.inactiveReason()).isEqualTo("LOGOUT");
+        assertThat(afterOk2.active()).isFalse();
+        assertThat(afterOk2.inactiveReason()).isEqualTo("LOGOUT");
+
+        Integer okAuditCount = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM shared.outbox_event
+                WHERE topic = 'audit'
+                  AND payload->>'action' = 'PUSH_DEVICE_INVALIDATED'
+                  AND payload->'after'->>'reason' = 'LOGOUT'
+                  AND payload->>'targetId' IN (?, ?)
+                """,
+                Integer.class,
+                rowOk1.id().toString(),
+                rowOk2.id().toString());
+        assertThat(okAuditCount).isEqualTo(2);
+    }
+
+    @Test
     void rotateSessionWaitsForPutHoldingUserLockThenUpdatesNewRow() throws Exception {
         TestStudent student = createKeycloakStudent("push-sess-wait", "vi");
         String oldSid = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
@@ -354,15 +519,25 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
 
         CountDownLatch putHoldingUserLock = new CountDownLatch(1);
         CountDownLatch releasePut = new CountDownLatch(1);
-        AtomicBoolean pausedOnce = new AtomicBoolean(false);
+        CountDownLatch rotEnteringUserLock = new CountDownLatch(1);
+        AtomicInteger putPid = new AtomicInteger(-1);
+        AtomicInteger rotPid = new AtomicInteger(-1);
+        AtomicInteger callSeq = new AtomicInteger(0);
 
         doAnswer(inv -> {
-            inv.callRealMethod();
-            if (pausedOnce.compareAndSet(false, true)) {
+            int seq = callSeq.incrementAndGet();
+            if (seq == 1) {
+                inv.callRealMethod();
+                putPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
                 putHoldingUserLock.countDown();
                 assertThat(releasePut.await(10, TimeUnit.SECONDS)).isTrue();
+                return null;
             }
-            return null;
+            if (seq == 2) {
+                rotPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
+                rotEnteringUserLock.countDown();
+            }
+            return inv.callRealMethod();
         }).when(pushDeviceLocks).lockUser(eq(student.id()));
 
         SessionData data = sessionStore.findSession(oldSid).orElseThrow();
@@ -380,11 +555,17 @@ class PushDeviceSessionIT extends AbstractKeycloakIntegrationTest {
             });
 
             assertThat(putHoldingUserLock.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(putPid.get()).isPositive();
 
             Future<Boolean> rotFuture = pool.submit(() -> pushDeviceService.rotateSession(
                     student.id(), oldSid, newSid, () -> sessionStore.refreshSession(data, newSid, gen)));
 
-            Thread.sleep(150);
+            assertThat(rotEnteringUserLock.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(rotPid.get()).isPositive().isNotEqualTo(putPid.get());
+            assertThat(PushDeviceTestSupport.awaitLockWait(
+                            jdbc, rotPid.get(), putPid.get(), Duration.ofSeconds(10)))
+                    .as("rotateSession phải đang chờ khoá user do PUT giữ")
+                    .isTrue();
             assertThat(rotFuture.isDone()).isFalse();
 
             releasePut.countDown();

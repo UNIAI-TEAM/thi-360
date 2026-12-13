@@ -94,6 +94,25 @@ public class PushDeviceJdbcRepository {
                 sessionId);
     }
 
+    public List<PushDevice> lockActiveByUserAndSessionsOrderedById(UUID userId, Collection<String> sessionIds) {
+        if (sessionIds.isEmpty()) {
+            return List.of();
+        }
+        String[] sidArray = sessionIds.toArray(String[]::new);
+        return jdbcTemplate.query(
+                con -> {
+                    PreparedStatement ps = con.prepareStatement(
+                            "SELECT " + SELECT_COLUMNS
+                                    + " FROM identity.push_device"
+                                    + " WHERE user_id = ? AND session_id = ANY(?) AND active = true"
+                                    + " ORDER BY id ASC FOR UPDATE");
+                    ps.setObject(1, userId);
+                    ps.setArray(2, con.createArrayOf("text", sidArray));
+                    return ps;
+                },
+                (rs, rowNum) -> mapDevice(rs));
+    }
+
     public List<PushDevice> lockActiveByUserOrderedById(UUID userId) {
         return jdbcTemplate.query(
                 "SELECT " + SELECT_COLUMNS

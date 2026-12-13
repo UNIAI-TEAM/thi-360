@@ -9,14 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.sql.Array;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,6 +103,7 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
     }
 
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private DataSource dataSource;
     @Autowired private SessionStore sessionStore;
     @Autowired private PushDeviceDirectory pushDeviceDirectory;
     @Autowired private PushDeviceService pushDeviceService;
@@ -137,31 +138,61 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                 UUID i2 = UUID.randomUUID();
                 String tokenX = PushDeviceTestSupport.mockToken();
                 CyclicBarrier barrier = new CyclicBarrier(2);
+                ThreadLocal<UUID> currentInstall = new ThreadLocal<>();
+                List<UUID> lockOrder = Collections.synchronizedList(new ArrayList<>());
                 reset(pushDeviceLocks);
                 doAnswer(inv -> {
                     barrier.await(10, TimeUnit.SECONDS);
-                    return inv.callRealMethod();
+                    inv.callRealMethod();
+                    lockOrder.add(currentInstall.get());
+                    return null;
                 }).when(pushDeviceLocks).lockPutGlobal();
 
-                Future<Integer> f1 = pool.submit(() -> mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
-                                .with(PushDeviceTestSupport.asMobileStudent(userA.id(), userA.username(), sidA)))
-                        .andReturn().getResponse().getStatus());
-                Future<Integer> f2 = pool.submit(() -> mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(PushDeviceTestSupport.putBody(objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
-                                .with(PushDeviceTestSupport.asMobileStudent(userB.id(), userB.username(), sidB)))
-                        .andReturn().getResponse().getStatus());
+                Future<Integer> f1 = pool.submit(() -> {
+                    currentInstall.set(i1);
+                    try {
+                        return mockMvc.perform(put("/api/v1/me/push-devices/{id}", i1)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(PushDeviceTestSupport.putBody(
+                                                objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
+                                        .with(PushDeviceTestSupport.asMobileStudent(
+                                                userA.id(), userA.username(), sidA)))
+                                .andReturn().getResponse().getStatus();
+                    } finally {
+                        currentInstall.remove();
+                    }
+                });
+                Future<Integer> f2 = pool.submit(() -> {
+                    currentInstall.set(i2);
+                    try {
+                        return mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(PushDeviceTestSupport.putBody(
+                                                objectMapper, 1L, "ANDROID", tokenX, null, "1.0.1", "vi"))
+                                        .with(PushDeviceTestSupport.asMobileStudent(
+                                                userB.id(), userB.username(), sidB)))
+                                .andReturn().getResponse().getStatus();
+                    } finally {
+                        currentInstall.remove();
+                    }
+                });
 
                 assertThat(f1.get(10, TimeUnit.SECONDS)).isEqualTo(200);
                 assertThat(f2.get(10, TimeUnit.SECONDS)).isEqualTo(200);
 
-                DeviceRow r1 = PushDeviceTestSupport.findByInstallationId(jdbc, i1).orElseThrow();
-                DeviceRow r2 = PushDeviceTestSupport.findByInstallationId(jdbc, i2).orElseThrow();
-                assertThat(List.of(r1, r2).stream().filter(DeviceRow::active).count()).isEqualTo(1);
-                DeviceRow inactive = r1.active() ? r2 : r1;
-                assertThat(inactive.inactiveReason()).isEqualTo("TOKEN_MOVED");
+                assertThat(lockOrder).hasSize(2);
+                UUID firstInst = lockOrder.get(0);
+                UUID secondInst = lockOrder.get(1);
+                UUID expectedWinnerUser = secondInst.equals(i1) ? userA.id() : userB.id();
+
+                DeviceRow firstRow = PushDeviceTestSupport.findByInstallationId(jdbc, firstInst).orElseThrow();
+                DeviceRow secondRow = PushDeviceTestSupport.findByInstallationId(jdbc, secondInst).orElseThrow();
+                assertThat(firstRow.active()).isFalse();
+                assertThat(firstRow.inactiveReason()).isEqualTo("TOKEN_MOVED");
+                assertThat(secondRow.active()).isTrue();
+                assertThat(secondRow.inactiveReason()).isNull();
+                assertThat(secondRow.userId()).isEqualTo(expectedWinnerUser);
+                assertThat(secondRow.token()).isEqualTo(tokenX);
             }
         } finally {
             pool.shutdownNow();
@@ -333,17 +364,19 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
 
         CountDownLatch i2ReadyBeforeCommit = new CountDownLatch(1);
         CountDownLatch releaseI2Commit = new CountDownLatch(1);
+        CountDownLatch i1EnteringLock = new CountDownLatch(1);
         AtomicInteger i2BackendPid = new AtomicInteger(-1);
-        AtomicBoolean hookedI2 = new AtomicBoolean(false);
+        AtomicInteger i1BackendPid = new AtomicInteger(-1);
+        AtomicInteger lockCallSeq = new AtomicInteger(0);
 
         doAnswer(inv -> {
-            inv.callRealMethod();
-            if (hookedI2.compareAndSet(false, true)) {
+            int seq = lockCallSeq.incrementAndGet();
+            if (seq == 1) {
+                inv.callRealMethod();
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
-                        Integer pid = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-                        i2BackendPid.set(pid == null ? -1 : pid);
+                        i2BackendPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
                         i2ReadyBeforeCommit.countDown();
                         try {
                             assertThat(releaseI2Commit.await(10, TimeUnit.SECONDS)).isTrue();
@@ -353,8 +386,13 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                         }
                     }
                 });
+                return null;
             }
-            return null;
+            if (seq == 2) {
+                i1BackendPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
+                i1EnteringLock.countDown();
+            }
+            return inv.callRealMethod();
         }).when(pushDeviceLocks).lockPutGlobal();
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -375,32 +413,15 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                             .with(PushDeviceTestSupport.asMobileStudent(userA.id(), userA.username(), sidA)))
                     .andReturn());
 
-            boolean observedBlocked = false;
-            long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (System.nanoTime() < deadlineNanos) {
-                List<List<Integer>> blockers = jdbc.query(
-                        """
-                        SELECT pg_blocking_pids(pid)
-                        FROM pg_stat_activity
-                        WHERE pid <> ?
-                          AND cardinality(pg_blocking_pids(pid)) > 0
-                        """,
-                        (rs, rowNum) -> {
-                            Array arr = rs.getArray(1);
-                            if (arr == null) {
-                                return List.of();
-                            }
-                            Integer[] ints = (Integer[]) arr.getArray();
-                            return Arrays.asList(ints);
-                        },
-                        holderPid);
-                if (blockers.stream().anyMatch(list -> list.contains(holderPid))) {
-                    observedBlocked = true;
-                    break;
-                }
-                Thread.sleep(25);
-            }
-            assertThat(observedBlocked).as("pg_blocking_pids của backend I1 phải chứa backend I2").isTrue();
+            assertThat(i1EnteringLock.await(10, TimeUnit.SECONDS)).isTrue();
+            int waiterPid = i1BackendPid.get();
+            assertThat(waiterPid).isPositive().isNotEqualTo(holderPid);
+
+            boolean observedBlocked = PushDeviceTestSupport.awaitLockWait(
+                    jdbc, waiterPid, holderPid, Duration.ofSeconds(10));
+            assertThat(observedBlocked)
+                    .as("backend I1 (pid=%s) phải đang chờ khoá do backend I2 (pid=%s) giữ", waiterPid, holderPid)
+                    .isTrue();
 
             mutableClock.advance(Duration.ofSeconds(11));
             releaseI2Commit.countDown();
@@ -501,13 +522,24 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             reset(pushDeviceLocks);
             CountDownLatch workerHoldingShare = new CountDownLatch(1);
             CountDownLatch releaseWorker = new CountDownLatch(1);
+            CountDownLatch putAcquiredGlobal = new CountDownLatch(1);
+            AtomicInteger workerPid = new AtomicInteger(-1);
+            AtomicInteger putPid = new AtomicInteger(-1);
             RegistrationRef ref1 = new RegistrationRef(r1.id(), r1.registrationVersion());
             RegistrationRef ref2 = new RegistrationRef(r2.id(), r2.registrationVersion());
+
+            doAnswer(inv -> {
+                inv.callRealMethod();
+                putPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
+                putAcquiredGlobal.countDown();
+                return null;
+            }).when(pushDeviceLocks).lockPutGlobal();
 
             Future<Map<RegistrationRef, Delivery>> workerFuture = pool.submit(() -> {
                 TransactionTemplate tx = new TransactionTemplate(transactionManager);
                 return tx.execute(status -> {
                     Map<RegistrationRef, Delivery> map = pushDeviceDirectory.resolveForSend(List.of(ref1, ref2));
+                    workerPid.set(PushDeviceTestSupport.currentBackendPid(dataSource));
                     workerHoldingShare.countDown();
                     try {
                         assertThat(releaseWorker.await(10, TimeUnit.SECONDS)).isTrue();
@@ -520,6 +552,7 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
             });
 
             assertThat(workerHoldingShare.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(workerPid.get()).isPositive();
 
             Future<Integer> movePut = pool.submit(() -> mockMvc.perform(put("/api/v1/me/push-devices/{id}", i2)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -527,7 +560,12 @@ class PushDeviceConcurrencyIT extends AbstractIntegrationTest {
                             .with(PushDeviceTestSupport.asMobileStudent(userB.id(), userB.username(), sidB)))
                     .andReturn().getResponse().getStatus());
 
-            Thread.sleep(150);
+            assertThat(putAcquiredGlobal.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(putPid.get()).isPositive().isNotEqualTo(workerPid.get());
+            assertThat(PushDeviceTestSupport.awaitLockWait(
+                            jdbc, putPid.get(), workerPid.get(), Duration.ofSeconds(10)))
+                    .as("PUT đổi token phải đang chờ FOR SHARE của worker")
+                    .isTrue();
             releaseWorker.countDown();
 
             assertThat(workerFuture.get(10, TimeUnit.SECONDS)).containsKeys(ref1, ref2);

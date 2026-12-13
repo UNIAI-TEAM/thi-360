@@ -1,15 +1,25 @@
 package vn.unicom.thi360.identity.push;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Array;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.identity.domain.IdentityProvider;
@@ -290,6 +300,50 @@ public final class PushDeviceTestSupport {
             map.put("appLocale", appLocale);
         }
         return objectMapper.writeValueAsString(map);
+    }
+
+    public static int currentBackendPid(DataSource dataSource) {
+        Connection con = DataSourceUtils.getConnection(dataSource);
+        try (PreparedStatement ps = con.prepareStatement("SELECT pg_backend_pid()");
+                ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                throw new IllegalStateException("pg_backend_pid returned no rows");
+            }
+            return rs.getInt(1);
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Failed to read pg_backend_pid", ex);
+        } finally {
+            DataSourceUtils.releaseConnection(con, dataSource);
+        }
+    }
+
+    public static boolean awaitLockWait(
+            JdbcTemplate observerJdbc, int waiterPid, int holderPid, Duration timeout)
+            throws InterruptedException {
+        long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadlineNanos) {
+            List<Boolean> matched = observerJdbc.query(
+                    """
+                    SELECT wait_event_type, pg_blocking_pids(pid) AS blockers
+                    FROM pg_stat_activity
+                    WHERE pid = ?
+                    """,
+                    (rs, rowNum) -> {
+                        String waitEventType = rs.getString("wait_event_type");
+                        Array arr = rs.getArray("blockers");
+                        if (!"Lock".equals(waitEventType) || arr == null) {
+                            return false;
+                        }
+                        Integer[] blockers = (Integer[]) arr.getArray();
+                        return Arrays.asList(blockers).contains(holderPid);
+                    },
+                    waiterPid);
+            if (matched.stream().anyMatch(Boolean::booleanValue)) {
+                return true;
+            }
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        return false;
     }
 
     public static void cleanupUsers(
