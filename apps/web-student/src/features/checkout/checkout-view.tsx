@@ -29,6 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { AddToCartButton } from "@/features/cart/add-to-cart-button";
 import {
   type CartLinePriceChange,
   CartLineSummary,
@@ -1837,6 +1838,28 @@ export function CheckoutView({
                         : t("summary.ctaFreeNoVoucher")
                       : t("summary.ctaVnpay")}
                   </Button>
+                  {!isCartMode &&
+                    !isBlockedByChecking &&
+                    !isBuyNowUnavailable &&
+                    !hasBlockedLine && (
+                      <AddToCartButton
+                        code={buyNowCode}
+                        quantity={buyNowQuantity}
+                        size="lg"
+                        viewer="student"
+                        accountId={acknowledgedSession?.id ?? null}
+                        label={t("summary.addMoreExams")}
+                        guestReturnPath="/exams"
+                        disabled={
+                          submitting ||
+                          accessUnavailable ||
+                          isProductVersionPending ||
+                          Boolean(accountChanged) ||
+                          !acknowledgedSession
+                        }
+                        onAdded={() => navigate("/exams")}
+                      />
+                    )}
                 </>
               ) : null}
             </section>

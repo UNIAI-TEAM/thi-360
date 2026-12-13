@@ -150,6 +150,7 @@ Tiêu đề trang ở web admin dùng 22 / 30, đậm 700.
 - Icon lucide 16–18px đặt trước chữ; mũi tên đặt sau chữ.
 - Đang xử lý (`loading`): hiện spinner, khóa nút, giữ nguyên chiều rộng **và giữ nguyên tên nút** (trình đọc màn hình đọc "đang xử lý" qua `aria-busy`, không đổi chữ).
 - Vùng bấm tối thiểu 44×44px trên màn cảm ứng (`pointer-coarse:`), mở rộng bằng phần tử giả, không đổi kích thước nhìn thấy.
+- **Nút icon-only thêm vào giỏ trên thẻ sản phẩm (`AddToCartButton iconOnly`, UNI-3291):** dùng biến thể `outline` đặt ngang cạnh nút mua (`grid-cols-[minmax(0,1fr)_auto]`), kích thước tối thiểu `44×44px` (`min-h-11 min-w-11 px-0`), icon `ShoppingCart`, luôn có `aria-label` và `title` song ngữ ("Thêm vào giỏ" / "Add to cart").
 
 ### 5.2 Ô nhập, chọn
 

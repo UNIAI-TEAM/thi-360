@@ -739,6 +739,7 @@
     "resultPageTitle": "Kết quả thanh toán",
     "subtitle": "Kiểm tra thông tin tài khoản, bài thi và chi tiết thanh toán trước khi tiếp tục.",
     "summary": {
+      "addMoreExams": "Chọn thêm bài thi khác",
       "ctaFree": "Dùng voucher và nhận bài thi",
       "ctaFreeNoVoucher": "Nhận bài thi miễn phí",
       "ctaVnpay": "Thanh toán qua VNPAY",
@@ -2617,6 +2618,10 @@
     "viewCart": "Xem giỏ",
     "maxQuantity": "Tối đa 10",
     "maxLines": "Giỏ tối đa 20 sản phẩm",
+    "pendingAddAdmin": "Tài khoản quản trị không thể thêm sản phẩm vào giỏ hàng.",
+    "pendingAddUnavailable": "Sản phẩm hiện không còn bán nên chưa thể thêm vào giỏ hàng.",
+    "pendingAddOrderChecking": "Bạn đang có đơn hàng đang xử lý cho sản phẩm này nên chưa thể thêm vào giỏ.",
+    "pendingAddFailed": "Chưa thể thêm sản phẩm vào giỏ hàng. Vui lòng thử lại.",
     "lineListLabel": "Danh sách sản phẩm trong giỏ",
     "productTypes": {
       "EXAM": "Đề thi",

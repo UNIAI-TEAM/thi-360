@@ -128,6 +128,7 @@ export function BundleBuyPanel({
               {t("buyLabel")}
             </Link>
           </Button>
+          <AddToCartButton code={product.code} size="xl" viewer="guest" />
           <p className="text-field-label text-text-muted">
             {detail("guestHint")}{" "}
             <Link
@@ -150,7 +151,9 @@ export function BundleBuyPanel({
               {t("buyLabel")}
             </Link>
           </Button>
-          <AddToCartButton code={product.code} size="xl" />
+          {view.row.state !== "CHECKING" && !view.row.hasPendingFulfillment && (
+            <AddToCartButton code={product.code} size="xl" viewer="student" />
+          )}
           {ownedItems.length > 0 && (
             <div
               role="status"

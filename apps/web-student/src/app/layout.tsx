@@ -12,8 +12,9 @@ import { Be_Vietnam_Pro } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { MobileAppBanner } from "@/components/mobile-app-banner";
+import { PendingCartAddHandler } from "@/features/cart/pending-cart-add-handler";
 import { MOBILE_APP } from "@/lib/mobile-app";
 import { PreferencesProvider } from "@/providers/preferences-provider";
 import { QueryProvider } from "@/providers/query-provider";
@@ -87,6 +88,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <PreferencesProvider locale={uiLocale} initialTheme={themeMode} cookieDomain={cookieDomain}>
             <QueryProvider>
               {children}
+              <Suspense fallback={null}>
+                <PendingCartAddHandler />
+              </Suspense>
               <MobileAppBanner />
             </QueryProvider>
           </PreferencesProvider>

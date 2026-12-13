@@ -739,6 +739,7 @@
     "resultPageTitle": "Payment result",
     "subtitle": "Review your account, exam details, and payment breakdown before continuing.",
     "summary": {
+      "addMoreExams": "Add more exams",
       "ctaFree": "Apply voucher & get exam",
       "ctaFreeNoVoucher": "Get free exam",
       "ctaVnpay": "Pay with VNPAY",
@@ -2617,6 +2618,10 @@
     "viewCart": "View cart",
     "maxQuantity": "Maximum 10",
     "maxLines": "Cart supports up to 20 products",
+    "pendingAddAdmin": "Admin accounts cannot add items to the cart.",
+    "pendingAddUnavailable": "This product is no longer available and could not be added to your cart.",
+    "pendingAddOrderChecking": "You have a pending order for this product, so it cannot be added to your cart yet.",
+    "pendingAddFailed": "Could not add this item to your cart. Please try again.",
     "lineListLabel": "Products in cart",
     "productTypes": {
       "EXAM": "Exam",

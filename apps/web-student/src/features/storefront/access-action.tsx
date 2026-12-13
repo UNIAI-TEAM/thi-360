@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { AddToCartButton } from "@/features/cart/add-to-cart-button";
 import type { AccessView, ExamAccessRow } from "./exam-access";
 
 export interface AccessProduct {
@@ -87,7 +88,17 @@ export function AccessAction({
   );
   const wrapper = isCard ? "motion-safe:animate-content-in flex flex-col gap-2" : "motion-safe:animate-content-in flex flex-col gap-3";
   const cardRow = "grid grid-cols-[repeat(auto-fit,minmax(min(9.75rem,100%),1fr))] gap-2";
+  const cardBuyWithCart = "grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2";
   const grow = "w-full";
+  const cardCartButton = (viewer: "student" | "guest", roundedClass?: string) => (
+    <AddToCartButton
+      code={product.code}
+      size="md"
+      iconOnly
+      viewer={viewer}
+      className={roundedClass}
+    />
+  );
   if (view.kind === "loading") {
     return (
       <div role="status" aria-busy="true" aria-label={t("loading")}>
@@ -118,7 +129,17 @@ export function AccessAction({
   if (view.kind === "admin") {
     return !isCard ? <p className="text-field-label text-text-muted">{t("adminNote")}</p> : null;
   }
-  if (view.kind === "guest") return buy(withCallbackUrl("/login", checkout));
+  if (view.kind === "guest") {
+    const buyButton = buy(withCallbackUrl("/login", checkout));
+    return isCard ? (
+      <div className={cardBuyWithCart}>
+        {buyButton}
+        {cardCartButton("guest", "rounded-sm")}
+      </div>
+    ) : (
+      buyButton
+    );
+  }
 
   const { row } = view;
   const buyMore = !row.hasPendingFulfillment && (
@@ -130,6 +151,12 @@ export function AccessAction({
     >
       <Link href={checkout} prefetch={false}>{t("buyMore")}</Link>
     </Button>
+  );
+  const cardBuyMoreWithCart = buyMore && (
+    <div className={cardBuyWithCart}>
+      {buyMore}
+      {cardCartButton("student")}
+    </div>
   );
   // Còn lượt mà đơn mua thêm đang kẹt (TM 10.2): không đề nghị thanh toán lại, ghi mã đơn đang kiểm tra.
   const pendingNote = row.hasPendingFulfillment && (
@@ -161,7 +188,7 @@ export function AccessAction({
           {isCard ? (
             <div className={cardRow}>
               {continueButton}
-              {buyMore}
+              {cardBuyMoreWithCart}
             </div>
           ) : (
             <>
@@ -192,7 +219,7 @@ export function AccessAction({
           {isCard ? (
             <div className={cardRow}>
               {enterButton}
-              {buyMore}
+              {cardBuyMoreWithCart}
             </div>
           ) : (
             <>
@@ -205,7 +232,12 @@ export function AccessAction({
       );
     }
     case "EXHAUSTED":
-      return isCard ? buy(checkout) : (
+      return isCard ? (
+        <div className={cardBuyWithCart}>
+          {buy(checkout)}
+          {cardCartButton("student", "rounded-sm")}
+        </div>
+      ) : (
         <div className={wrapper}>
           <p className="w-full text-field-label text-text-secondary">{t("exhaustedNote")}</p>
           {buy(checkout, t("buyAgain"))}
@@ -231,6 +263,13 @@ export function AccessAction({
         </div>
       );
     case "NONE":
-      return buy(checkout);
+      return isCard ? (
+        <div className={cardBuyWithCart}>
+          {buy(checkout)}
+          {cardCartButton("student", "rounded-sm")}
+        </div>
+      ) : (
+        buy(checkout)
+      );
   }
 }

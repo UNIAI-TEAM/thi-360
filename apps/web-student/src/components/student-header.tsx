@@ -63,6 +63,7 @@ export function StudentHeader({
   const here = pathname && pathname !== "/" ? pathname : null;
   const isLanding = variant === "landing";
   const studentNav = account.kind === "user" && account.session.access === "EXAM";
+  const showCart = studentNav || account.kind === "guest";
   const cart = useCartForAccount(studentNav ? account.session.id : null);
   const marketing = isLanding && !studentNav;
   const skipHref = isLanding ? "#landing-main" : skipTo;
@@ -141,24 +142,25 @@ export function StudentHeader({
               </Link>
             </Button>
           )}
-          {studentNav && (
+          {showCart && (
             <Link
-              href="/cart"
-              aria-current={cartActive ? "page" : undefined}
+              href={studentNav ? "/cart" : withCallbackUrl("/login", "/cart")}
+              aria-current={studentNav && cartActive ? "page" : undefined}
               aria-label={
-                cart.lineCount > 0
+                studentNav && cart.lineCount > 0
                   ? cartT("headerLabelWithCount", { count: cart.lineCount })
                   : cartT("headerLabel")
               }
               className={cn(
-                "relative inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
-                cartActive &&
+                "relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
+                studentNav &&
+                  cartActive &&
                   "border-primary-600 bg-primary-50 text-primary-text ring-2 ring-primary-text ring-offset-2 ring-offset-surface",
                 focusRing,
               )}
             >
               <ShoppingCart aria-hidden className="size-4.5" />
-              {cart.lineCount > 0 && (
+              {studentNav && cart.lineCount > 0 && (
                 <span
                   aria-hidden="true"
                   data-cart-count={cart.lineCount}
