@@ -2,10 +2,11 @@ package vn.unicom.thi360.feature.player
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -573,7 +574,10 @@ class PlayerScreenshotTest {
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/player_set_sticky_collapsed_light.png")
 
-        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_TOGGLE).performClick()
+        // Invoke semantics OnClick directly so Material3 RippleDrawable (HWUI wall-clock fade)
+        // cannot flake the expanded-header snapshot across runner speeds.
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_TOGGLE)
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/player_set_sticky_expanded_light.png")
     }
