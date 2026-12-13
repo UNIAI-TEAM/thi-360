@@ -239,4 +239,261 @@ describe("PrincipalGuard", () => {
       expect(mismatch).not.toHaveBeenCalled();
     }
   });
+
+  it("matches native Response semantics for clone, reader locks, bodyUsed, BYOB reads, and metadata", async () => {
+    const principalHeaders = { [PRINCIPAL_HEADER_NAME]: "p-a" };
+
+    async function fetchStreamResponse(guarded: boolean, raw: Response): Promise<Response> {
+      const client = createApiClient("https://app.test", { fetch: async () => raw });
+      if (guarded) {
+        const guard = createPrincipalGuard();
+        guard.bind("p-a");
+        client.use(guard.middleware);
+      }
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      return response;
+    }
+
+    for (const guarded of [false, true]) {
+      const r = await fetchStreamResponse(guarded, new Response("abc", { headers: principalHeaders }));
+      const copy = r.clone();
+      expect(await copy.text()).toBe("abc");
+      expect(await new Response(r.body).text()).toBe("abc");
+    }
+
+    for (const guarded of [false, true]) {
+      const s = await fetchStreamResponse(guarded, new Response("abc", { headers: principalHeaders }));
+      const reader = s.body!.getReader();
+      expect(s.body!.locked).toBe(true);
+      expect(s.bodyUsed).toBe(false);
+      await expect(s.text()).rejects.toThrow(TypeError);
+      expect(() => s.clone()).toThrow(TypeError);
+      expect(s.bodyUsed).toBe(false);
+
+      reader.releaseLock();
+      expect(s.body!.locked).toBe(false);
+      const copy = s.clone();
+      expect(await copy.text()).toBe("abc");
+      expect(await s.text()).toBe("abc");
+      expect(s.bodyUsed).toBe(true);
+    }
+
+    for (const guarded of [false, true]) {
+      const t = await fetchStreamResponse(guarded, new Response("abc", { headers: principalHeaders }));
+      const reader = t.body!.getReader();
+      const readPromise = reader.read();
+      expect(t.bodyUsed).toBe(true);
+      expect((await readPromise).done).toBe(false);
+      expect(t.bodyUsed).toBe(true);
+      await reader.cancel();
+      reader.releaseLock();
+    }
+
+    for (const guarded of [false, true]) {
+      const raw = await fetch("data:application/octet-stream,abcdef");
+      const client = createApiClient("https://app.test", { fetch: async () => raw });
+      if (guarded) {
+        const guard = createPrincipalGuard();
+        guard.bind("p-a");
+        client.use(guard.middleware);
+      }
+      const { data } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const byobReader = data!.getReader({ mode: "byob" });
+      const parts: string[] = [];
+      const decoder = new TextDecoder();
+      for (;;) {
+        const result = await byobReader.read(new Uint8Array(2));
+        if (result.done) break;
+        expect(result.value.byteLength).toBeLessThanOrEqual(2);
+        parts.push(decoder.decode(result.value));
+      }
+      byobReader.releaseLock();
+      expect(parts.join("")).toBe("abcdef");
+    }
+
+    {
+      const raw = new Response("ok", {
+        status: 201,
+        statusText: "Created",
+        headers: { ...principalHeaders, "x-trace": "t-1" },
+      });
+      Object.defineProperty(raw, "url", { value: "https://app.test/api/v1/me" });
+      Object.defineProperty(raw, "redirected", { value: true });
+      const wrapped = await fetchStreamResponse(true, raw);
+      const copy = wrapped.clone();
+
+      for (const candidate of [wrapped, copy]) {
+        expect(candidate).toBeInstanceOf(Response);
+        expect(candidate.status).toBe(201);
+        expect(candidate.statusText).toBe("Created");
+        expect(candidate.headers.get("x-trace")).toBe("t-1");
+        expect(candidate.url).toBe("https://app.test/api/v1/me");
+        expect(candidate.redirected).toBe(true);
+      }
+      expect(await wrapped.text()).toBe("ok");
+      expect(await copy.text()).toBe("ok");
+    }
+  });
+
+  it("enforces stale-epoch checks across all decode methods, both clone branches, lazy pulls, and error/lock cleanup", async () => {
+    const encoder = new TextEncoder();
+    const principalHeaders = {
+      [PRINCIPAL_HEADER_NAME]: "p-a",
+      "content-type": "application/x-www-form-urlencoded",
+    };
+
+    for (const method of ["json", "text", "blob", "arrayBuffer", "bytes", "formData"] as const) {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response(src, { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const pending = response[method]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      guard.reset();
+      ctl.enqueue(encoder.encode(method === "json" ? "{}" : "a=b"));
+      ctl.close();
+
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response(src, { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const copy = response.clone();
+      const branch1 = response.text();
+      const branch2 = copy.text();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      guard.bind("p-b");
+      guard.bind("p-a");
+      ctl.enqueue(encoder.encode("hello"));
+      ctl.close();
+
+      await expect(branch1).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      await expect(branch2).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(src.locked).toBe(false);
+    }
+
+    for (const drainCopyFirst of [true, false]) {
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response("abc", { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const copy = response.clone();
+      const first = drainCopyFirst ? copy : response;
+      const second = drainCopyFirst ? response : copy;
+
+      expect(await first.text()).toBe("abc");
+      guard.reset();
+
+      const secondReader = second.body!.getReader();
+      await expect(secondReader.read()).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      secondReader.releaseLock();
+    }
+
+    {
+      let pulls = 0;
+      let cancelled = 0;
+      const src = new ReadableStream<Uint8Array>(
+        {
+          pull(c) {
+            pulls += 1;
+            c.enqueue(encoder.encode("abc"));
+          },
+          cancel() {
+            cancelled += 1;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response(src, { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(pulls).toBe(0);
+
+      const reader = response.body!.getReader();
+      await reader.read();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(pulls).toBe(1);
+
+      guard.reset();
+      await expect(reader.read()).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(src.locked).toBe(false);
+      expect(cancelled).toBe(1);
+      reader.releaseLock();
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () => new Response(src, { headers: principalHeaders }),
+      });
+      client.use(guard.middleware);
+
+      const { response } = await client.GET("/api/v1/me", { parseAs: "stream" });
+      const reader = response.body!.getReader();
+      const pending = reader.read();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      const transportError = new TypeError("transport");
+      ctl.error(transportError);
+      await expect(pending).rejects.toBe(transportError);
+      expect(src.locked).toBe(false);
+      reader.releaseLock();
+    }
+  });
 });

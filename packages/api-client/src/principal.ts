@@ -22,15 +22,13 @@ export interface PrincipalGuard {
 
 const mismatchNotifiers = new WeakMap<PrincipalGuard, () => void>();
 const epochSubscribers = new WeakMap<PrincipalGuard, (listener: () => void) => () => void>();
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
-const BODY_READ_METHODS = new Set<PropertyKey>([
-  "arrayBuffer",
-  "blob",
-  "bytes",
-  "formData",
-  "json",
-  "text",
-]);
+interface ResponseMetadata {
+  readonly url: string;
+  readonly redirected: boolean;
+  readonly type: ResponseType;
+}
 
 export function readPrincipalHeader(headers: Headers): string | null {
   const value = headers.get(PRINCIPAL_HEADER_NAME)?.trim();
@@ -48,8 +46,9 @@ export function onPrincipalEpochChange(guard: PrincipalGuard, listener: () => vo
 function createEpochGuardedStream(
   source: ReadableStream<Uint8Array>,
   isStale: () => boolean,
-): ReadableStream<Uint8Array> {
+): ReadableStream<Uint8Array<ArrayBuffer>> {
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let pendingChunk: Uint8Array | null = null;
   let cancelled = false;
   let cancelPromise: Promise<void> | null = null;
 
@@ -68,6 +67,7 @@ function createEpochGuardedStream(
 
   const releaseAndCancel = (reason?: unknown): Promise<void> => {
     if (cancelPromise) return cancelPromise;
+    pendingChunk = null;
     cancelPromise = (async () => {
       const active = reader;
       if (active) {
@@ -90,24 +90,45 @@ function createEpochGuardedStream(
     return cancelPromise;
   };
 
-  return new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        if (cancelled) return;
-        if (isStale()) {
-          await releaseAndCancel();
-          if (!cancelled) {
-            controller.error(new PrincipalMismatchError("stale-epoch"));
-          }
-          return;
+  const deliver = (controller: ReadableByteStreamController, chunk: Uint8Array): void => {
+    const byob = controller.byobRequest;
+    if (byob?.view) {
+      const dst = new Uint8Array(byob.view.buffer, byob.view.byteOffset, byob.view.byteLength);
+      const copied = Math.min(chunk.byteLength, dst.byteLength);
+      dst.set(chunk.subarray(0, copied));
+      pendingChunk = copied < chunk.byteLength ? chunk.subarray(copied) : null;
+      byob.respond(copied);
+      return;
+    }
+    // Copy into a standalone ArrayBuffer because byte-stream enqueue transfers the backing buffer.
+    controller.enqueue(new Uint8Array(chunk));
+  };
+
+  return new ReadableStream({
+    type: "bytes",
+    async pull(controller) {
+      if (cancelled) return;
+      if (isStale()) {
+        await releaseAndCancel();
+        if (!cancelled) {
+          controller.error(new PrincipalMismatchError("stale-epoch"));
         }
-        if (!reader) {
-          reader = source.getReader();
-        }
-        const active = reader;
-        let chunk: ReadableStreamReadResult<Uint8Array>;
+        return;
+      }
+      if (pendingChunk !== null) {
+        const buffered = pendingChunk;
+        pendingChunk = null;
+        deliver(controller, buffered);
+        return;
+      }
+      if (!reader) {
+        reader = source.getReader();
+      }
+      const active = reader;
+      for (;;) {
+        let result: ReadableStreamReadResult<Uint8Array>;
         try {
-          chunk = await active.read();
+          result = await active.read();
         } catch (error) {
           if (cancelled) return;
           releaseReader(active);
@@ -126,20 +147,147 @@ function createEpochGuardedStream(
           }
           return;
         }
-        if (chunk.done) {
+        if (result.done) {
           releaseReader(active);
           controller.close();
+          controller.byobRequest?.respond(0);
           return;
         }
-        controller.enqueue(chunk.value);
-      },
-      async cancel(reason) {
-        cancelled = true;
-        await releaseAndCancel(reason);
-      },
+        if (result.value.byteLength === 0) {
+          continue;
+        }
+        deliver(controller, result.value);
+        return;
+      }
     },
-    { highWaterMark: 0 },
-  );
+    async cancel(reason) {
+      cancelled = true;
+      await releaseAndCancel(reason);
+    },
+  });
+}
+
+function buildBackingResponse(
+  body: ReadableStream<Uint8Array<ArrayBuffer>> | null,
+  source: Response,
+): Response {
+  if (source.status < 200 || source.status > 599) {
+    return source;
+  }
+  return new Response(NULL_BODY_STATUSES.has(source.status) ? null : body, {
+    status: source.status,
+    statusText: source.statusText,
+    headers: source.headers,
+  });
+}
+
+// Single backing Response owns body/bodyUsed/lock/clone state; clone() re-guards both tee branches.
+class EpochGuardedResponse extends Response {
+  #current: Response;
+  readonly #meta: ResponseMetadata;
+  readonly #isStale: () => boolean;
+
+  constructor(current: Response, meta: ResponseMetadata, isStale: () => boolean) {
+    super(null);
+    this.#current = current;
+    this.#meta = meta;
+    this.#isStale = isStale;
+  }
+
+  override get body() {
+    return this.#current.body;
+  }
+
+  override get bodyUsed(): boolean {
+    return this.#current.bodyUsed;
+  }
+
+  override get headers(): Headers {
+    return this.#current.headers;
+  }
+
+  override get ok(): boolean {
+    return this.#current.ok;
+  }
+
+  override get redirected(): boolean {
+    return this.#meta.redirected;
+  }
+
+  override get status(): number {
+    return this.#current.status;
+  }
+
+  override get statusText(): string {
+    return this.#current.statusText;
+  }
+
+  override get type(): ResponseType {
+    return this.#meta.type;
+  }
+
+  override get url(): string {
+    return this.#meta.url;
+  }
+
+  override clone(): Response {
+    const rawCopy = this.#current.clone();
+    const nextSelfBody = this.#current.body
+      ? createEpochGuardedStream(this.#current.body, this.#isStale)
+      : null;
+    this.#current = buildBackingResponse(nextSelfBody, this.#current);
+    const copyBody = rawCopy.body ? createEpochGuardedStream(rawCopy.body, this.#isStale) : null;
+    return new EpochGuardedResponse(
+      buildBackingResponse(copyBody, rawCopy),
+      this.#meta,
+      this.#isStale,
+    );
+  }
+
+  async #decode<T>(read: () => Promise<T>): Promise<T> {
+    if (this.#isStale()) {
+      if (!this.#current.bodyUsed && !this.#current.body?.locked) {
+        void this.#current.body?.cancel().catch(() => {});
+      }
+      throw new PrincipalMismatchError("stale-epoch");
+    }
+    try {
+      const value = await read();
+      if (this.#isStale()) {
+        throw new PrincipalMismatchError("stale-epoch");
+      }
+      return value;
+    } catch (error) {
+      if (this.#isStale() && !(error instanceof TypeError && this.#current.body?.locked)) {
+        throw new PrincipalMismatchError("stale-epoch");
+      }
+      throw error;
+    }
+  }
+
+  override arrayBuffer(): Promise<ArrayBuffer> {
+    return this.#decode(() => this.#current.arrayBuffer());
+  }
+
+  override blob(): Promise<Blob> {
+    return this.#decode(() => this.#current.blob());
+  }
+
+  override bytes(): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#decode(() => this.#current.bytes());
+  }
+
+  override formData(): Promise<FormData> {
+    return this.#decode(() => this.#current.formData());
+  }
+
+  override json(): Promise<unknown> {
+    return this.#decode(() => this.#current.json());
+  }
+
+  override text(): Promise<string> {
+    return this.#decode(() => this.#current.text());
+  }
 }
 
 export function createPrincipalGuard(): PrincipalGuard {
@@ -161,55 +309,17 @@ export function createPrincipalGuard(): PrincipalGuard {
     }
   };
 
-  // Keep the request epoch checked through body decoding without buffering stream or file payloads.
   const guardResponse = (response: Response, sentEpoch: number): Response => {
     const isStale = () => sentEpoch !== currentEpoch;
-    let guardedBody: ReadableStream<Uint8Array> | null | undefined;
-
-    return new Proxy(response, {
-      get(target, prop) {
-        if (prop === "body") {
-          if (guardedBody === undefined) {
-            const rawBody = target.body;
-            guardedBody = rawBody ? createEpochGuardedStream(rawBody, isStale) : null;
-          }
-          return guardedBody;
-        }
-        if (prop === "clone") {
-          return () => guardResponse(target.clone(), sentEpoch);
-        }
-        if (BODY_READ_METHODS.has(prop)) {
-          const method = Reflect.get(target, prop, target);
-          if (typeof method === "function") {
-            return async (...args: unknown[]) => {
-              if (isStale()) {
-                if (!target.bodyUsed) {
-                  void target.body?.cancel().catch(() => {});
-                }
-                throw new PrincipalMismatchError("stale-epoch");
-              }
-              try {
-                const value = await (method as (...a: unknown[]) => Promise<unknown>).apply(
-                  target,
-                  args,
-                );
-                if (isStale()) {
-                  throw new PrincipalMismatchError("stale-epoch");
-                }
-                return value;
-              } catch (error) {
-                if (isStale()) {
-                  throw new PrincipalMismatchError("stale-epoch");
-                }
-                throw error;
-              }
-            };
-          }
-        }
-        const value = Reflect.get(target, prop, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    const rawBody = response.body;
+    const guardedBody = rawBody ? createEpochGuardedStream(rawBody, isStale) : null;
+    const backing = buildBackingResponse(guardedBody, response);
+    const meta: ResponseMetadata = {
+      url: response.url,
+      redirected: response.redirected,
+      type: response.type,
+    };
+    return new EpochGuardedResponse(backing, meta, isStale);
   };
 
   const middleware: Middleware = {
