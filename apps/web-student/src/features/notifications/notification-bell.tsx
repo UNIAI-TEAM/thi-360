@@ -21,7 +21,7 @@ import {
 import { ArrowRight, Bell, CheckCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   loadMyNotifications,
   loadUnreadNotificationCount,
@@ -54,7 +54,45 @@ export interface NotificationBellProps {
   markAllRead?: MarkAllNotificationsReadFn;
 }
 
-export function NotificationBell({
+interface PendingReadEntry {
+  token: number;
+  startedServerUnreadEpoch: number;
+}
+
+function queryKeyMatches(actual: readonly unknown[], expected: readonly unknown[]): boolean {
+  return actual.length === expected.length && actual.every((part, index) => part === expected[index]);
+}
+
+function patchListItemRead(
+  queryClient: ReturnType<typeof useQueryClient>,
+  listQueryKey: ReturnType<typeof NOTIFICATIONS_LIST_QUERY_KEY>,
+  itemId: string,
+  readTimestamp: string,
+) {
+  queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
+    listQueryKey,
+    (prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((page) => ({
+          ...page,
+          items: page.items.map((entry) =>
+            entry.id === itemId && entry.readAt == null
+              ? { ...entry, readAt: readTimestamp }
+              : entry,
+          ),
+        })),
+      };
+    },
+  );
+}
+
+export function NotificationBell(props: NotificationBellProps) {
+  return <NotificationBellInner key={props.userId} {...props} />;
+}
+
+function NotificationBellInner({
   userId,
   loadUnreadCount = loadUnreadNotificationCount,
   loadNotifications = loadMyNotifications,
@@ -67,21 +105,75 @@ export function NotificationBell({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
-  const [selectedState, setSelectedState] = useState<{
-    userId: string;
-    item: AnnouncementNotificationView;
-  } | null>(null);
-  const markedReadKeysRef = useRef<Set<string>>(new Set());
-  const selectedAnnouncement = selectedState?.userId === userId ? selectedState.item : null;
+  const [selectedAnnouncement, setSelectedAnnouncement] =
+    useState<AnnouncementNotificationView | null>(null);
+  const [pendingReads, setPendingReads] = useState<ReadonlyMap<string, PendingReadEntry>>(
+    () => new Map(),
+  );
+  const [serverUnreadEpoch, setServerUnreadEpoch] = useState(0);
 
-  const { count } = useUnreadCount({
+  const mountedRef = useRef(true);
+  const nextWriteTokenRef = useRef(0);
+  const pendingReadsRef = useRef<Map<string, PendingReadEntry>>(new Map());
+  const markingAllRef = useRef(false);
+  const serverUnreadEpochRef = useRef(0);
+  const needsUnreadReconcileRef = useRef(false);
+  const needsListReconcileRef = useRef(false);
+
+  const unreadQueryKey = useMemo(() => NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId), [userId]);
+  const listQueryKey = useMemo(() => NOTIFICATIONS_LIST_QUERY_KEY(userId), [userId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) {
+        return;
+      }
+      if (queryKeyMatches(event.query.queryKey, unreadQueryKey)) {
+        serverUnreadEpochRef.current += 1;
+        if (mountedRef.current) {
+          setServerUnreadEpoch(serverUnreadEpochRef.current);
+        }
+        if (pendingReadsRef.current.size > 0 || markingAllRef.current) {
+          needsUnreadReconcileRef.current = true;
+        }
+        return;
+      }
+      if (queryKeyMatches(event.query.queryKey, listQueryKey)) {
+        if (pendingReadsRef.current.size > 0 || markingAllRef.current) {
+          needsListReconcileRef.current = true;
+        }
+      }
+    });
+    return () => {
+      mountedRef.current = false;
+      unsubscribe();
+    };
+  }, [listQueryKey, queryClient, unreadQueryKey]);
+
+  const hasPendingWrites = markingAll || pendingReads.size > 0;
+
+  const { count: serverCount } = useUnreadCount({
     userId,
     enabled: Boolean(userId),
+    pauseRefetch: hasPendingWrites,
     loadUnreadCount,
   });
 
+  const pendingUnreadDelta = useMemo(() => {
+    let delta = 0;
+    for (const entry of pendingReads.values()) {
+      if (entry.startedServerUnreadEpoch === serverUnreadEpoch) {
+        delta += 1;
+      }
+    }
+    return delta;
+  }, [pendingReads, serverUnreadEpoch]);
+
+  const count = markingAll ? 0 : Math.max(0, serverCount - pendingUnreadDelta);
+
   const listQuery = useInfiniteQuery({
-    queryKey: NOTIFICATIONS_LIST_QUERY_KEY(userId),
+    queryKey: listQueryKey,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => loadNotifications(pageParam, NOTIFICATIONS_PAGE_SIZE),
     getNextPageParam: (lastPage) =>
@@ -99,59 +191,112 @@ export function NotificationBell({
   const triggerAriaLabel =
     count > 0 ? t("bellAriaUnread", { count: badgeText ?? String(count) }) : t("bellAria");
 
+  function reconcileIfIdle(forceUnread = false, forceList = false) {
+    if (forceUnread) {
+      needsUnreadReconcileRef.current = true;
+    }
+    if (forceList) {
+      needsListReconcileRef.current = true;
+    }
+    if (pendingReadsRef.current.size > 0 || markingAllRef.current) {
+      return;
+    }
+    if (needsUnreadReconcileRef.current) {
+      needsUnreadReconcileRef.current = false;
+      void queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+    }
+    if (needsListReconcileRef.current) {
+      needsListReconcileRef.current = false;
+      void queryClient.invalidateQueries({ queryKey: listQueryKey });
+    }
+  }
+
   function handleSelectNotification(item: StudentNotificationView) {
-    const readKey = `${userId}:${item.id}`;
-    const alreadyRead = item.readAt != null || markedReadKeysRef.current.has(readKey);
+    const alreadyRead =
+      markingAllRef.current || item.readAt != null || pendingReadsRef.current.has(item.id);
     if (!alreadyRead) {
-      markedReadKeysRef.current.add(readKey);
-      const readTimestamp = new Date().toISOString();
-      queryClient.setQueryData<UnreadNotificationCountResponse>(
-        NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
-        (prev) => ({ count: Math.max(0, (prev?.count ?? 1) - 1) }),
-      );
-      queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
-        NOTIFICATIONS_LIST_QUERY_KEY(userId),
-        (prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            pages: prev.pages.map((page) => ({
-              ...page,
-              items: page.items.map((entry) =>
-                entry.id === item.id ? { ...entry, readAt: readTimestamp } : entry,
-              ),
-            })),
-          };
-        },
-      );
-      void markRead(item.id).catch(() => {
-        markedReadKeysRef.current.delete(readKey);
-        void queryClient.invalidateQueries({
-          queryKey: NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
+      const unreadWasFetching = queryClient.isFetching({ queryKey: unreadQueryKey }) > 0;
+      const listWasFetching = queryClient.isFetching({ queryKey: listQueryKey }) > 0;
+      void queryClient.cancelQueries({ queryKey: unreadQueryKey });
+      void queryClient.cancelQueries({ queryKey: listQueryKey });
+      if (unreadWasFetching) {
+        needsUnreadReconcileRef.current = true;
+      }
+      if (listWasFetching) {
+        needsListReconcileRef.current = true;
+      }
+
+      const token = ++nextWriteTokenRef.current;
+      const startedServerUnreadEpoch = serverUnreadEpochRef.current;
+      pendingReadsRef.current.set(item.id, { token, startedServerUnreadEpoch });
+      setPendingReads(new Map(pendingReadsRef.current));
+
+      void markRead(item.id)
+        .then(() => {
+          const currentEntry = pendingReadsRef.current.get(item.id);
+          if (mountedRef.current && currentEntry?.token !== token) {
+            return;
+          }
+          const unreadFetchingAtResolve =
+            queryClient.isFetching({ queryKey: unreadQueryKey }) > 0;
+          const listFetchingAtResolve = queryClient.isFetching({ queryKey: listQueryKey }) > 0;
+          void queryClient.cancelQueries({ queryKey: unreadQueryKey });
+          void queryClient.cancelQueries({ queryKey: listQueryKey });
+
+          const readTimestamp = new Date().toISOString();
+          if (serverUnreadEpochRef.current === startedServerUnreadEpoch) {
+            queryClient.setQueryData<UnreadNotificationCountResponse>(unreadQueryKey, (prev) =>
+              prev ? { count: Math.max(0, prev.count - 1) } : prev,
+            );
+          }
+          patchListItemRead(queryClient, listQueryKey, item.id, readTimestamp);
+
+          if (mountedRef.current) {
+            pendingReadsRef.current.delete(item.id);
+            setPendingReads(new Map(pendingReadsRef.current));
+            reconcileIfIdle(unreadFetchingAtResolve, listFetchingAtResolve);
+          } else {
+            void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
+            void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+          }
+        })
+        .catch(() => {
+          if (mountedRef.current) {
+            const currentEntry = pendingReadsRef.current.get(item.id);
+            if (currentEntry?.token !== token) {
+              return;
+            }
+            pendingReadsRef.current.delete(item.id);
+            setPendingReads(new Map(pendingReadsRef.current));
+            reconcileIfIdle(true, true);
+          } else {
+            void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
+            void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+          }
         });
-        void queryClient.invalidateQueries({
-          queryKey: NOTIFICATIONS_LIST_QUERY_KEY(userId),
-        });
-      });
     }
     if (item.kind === "ANNOUNCEMENT") {
-      setSelectedState({ userId, item });
+      setSelectedAnnouncement(item);
     }
     setOpen(false);
   }
 
   async function handleMarkAllRead() {
-    if (markingAll || count <= 0) return;
+    if (markingAllRef.current || count <= 0) return;
+    markingAllRef.current = true;
     setMarkingAll(true);
+    const markAllToken = ++nextWriteTokenRef.current;
+    void queryClient.cancelQueries({ queryKey: unreadQueryKey });
+    void queryClient.cancelQueries({ queryKey: listQueryKey });
+    let failed = false;
     try {
       await markAllRead();
+      void queryClient.cancelQueries({ queryKey: unreadQueryKey });
+      void queryClient.cancelQueries({ queryKey: listQueryKey });
       const readTimestamp = new Date().toISOString();
-      queryClient.setQueryData<UnreadNotificationCountResponse>(
-        NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
-        { count: 0 },
-      );
+      queryClient.setQueryData<UnreadNotificationCountResponse>(unreadQueryKey, { count: 0 });
       queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
-        NOTIFICATIONS_LIST_QUERY_KEY(userId),
+        listQueryKey,
         (prev) => {
           if (!prev) return prev;
           return {
@@ -165,12 +310,29 @@ export function NotificationBell({
           };
         },
       );
+      if (mountedRef.current) {
+        for (const [id, entry] of pendingReadsRef.current.entries()) {
+          if (entry.token < markAllToken) {
+            pendingReadsRef.current.delete(id);
+          }
+        }
+        setPendingReads(new Map(pendingReadsRef.current));
+      } else {
+        void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
+        void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+      }
     } catch {
-      void queryClient.invalidateQueries({
-        queryKey: NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId),
-      });
+      failed = true;
+      if (!mountedRef.current) {
+        void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
+        void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+      }
     } finally {
-      setMarkingAll(false);
+      if (mountedRef.current) {
+        markingAllRef.current = false;
+        setMarkingAll(false);
+        reconcileIfIdle(failed, failed);
+      }
     }
   }
 
@@ -221,7 +383,7 @@ export function NotificationBell({
                 event.preventDefault();
                 void handleMarkAllRead();
               }}
-              className="h-auto min-h-8 cursor-pointer gap-1 rounded-md px-2 py-1 text-caption font-medium text-primary-text pointer-coarse:min-h-11 data-[highlighted]:bg-primary-50 [&_svg]:size-3.5"
+              className="h-auto min-h-8 pointer-coarse:h-auto pointer-coarse:min-h-11 cursor-pointer gap-1 rounded-md px-2 py-1 text-caption font-medium text-primary-text data-[highlighted]:bg-primary-50 [&_svg]:size-3.5"
             >
               <CheckCheck aria-hidden className="shrink-0" />
               <span>{t("markAllRead")}</span>
@@ -275,7 +437,7 @@ export function NotificationBell({
           {!isLoading && !isError && items.length > 0 && (
             <>
               {items.map((item) => {
-                const unread = item.readAt == null;
+                const unread = !markingAll && item.readAt == null && !pendingReads.has(item.id);
                 const copy = formatNotificationCopy(item, locale, (key, values) =>
                   t(key as never, values as never),
                 );
@@ -286,7 +448,7 @@ export function NotificationBell({
                       key={item.id}
                       onSelect={() => handleSelectNotification(item)}
                       className={cn(
-                        "h-auto min-h-14 cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 whitespace-normal",
+                        "h-auto min-h-14 pointer-coarse:h-auto cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 whitespace-normal",
                         unread && "bg-primary-50/70",
                       )}
                     >
@@ -328,7 +490,7 @@ export function NotificationBell({
                     asChild
                     onSelect={() => handleSelectNotification(item)}
                     className={cn(
-                      "h-auto min-h-14 cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 whitespace-normal",
+                      "h-auto min-h-14 pointer-coarse:h-auto cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 whitespace-normal",
                       unread && "bg-primary-50/70",
                     )}
                   >
@@ -389,7 +551,7 @@ export function NotificationBell({
         open={selectedAnnouncement != null}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            setSelectedState(null);
+            setSelectedAnnouncement(null);
           }
         }}
       >
@@ -418,14 +580,14 @@ export function NotificationBell({
               </p>
             </div>
             <DialogFooter>
-              <Button variant="secondary" onClick={() => setSelectedState(null)}>
+              <Button variant="secondary" onClick={() => setSelectedAnnouncement(null)}>
                 {t("detail.close")}
               </Button>
               {announcementLinkHref && (
                 <Button asChild variant="primary">
                   <Link
                     href={announcementLinkHref}
-                    onClick={() => setSelectedState(null)}
+                    onClick={() => setSelectedAnnouncement(null)}
                   >
                     <span>{t("detail.viewExam")}</span>
                     <ArrowRight aria-hidden className="size-4" />
