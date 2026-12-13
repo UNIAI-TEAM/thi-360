@@ -4881,6 +4881,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chi tiết một thông báo của học viên */
+        get: operations["getMyNotification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/notifications/{id}/read": {
         parameters: {
             query?: never;
@@ -5958,6 +5975,30 @@ export interface components {
             /** @enum {string} */
             period?: "TODAY" | "D30" | "ALL";
             rows?: components["schemas"]["UsageRowResponse"][];
+        };
+        AnnouncementNotificationLink: {
+            code: string;
+            /** @enum {string} */
+            type: "EXAM" | "BUNDLE";
+        };
+        AnnouncementNotificationView: Omit<WithRequired<components["schemas"]["StudentNotificationView"], "kind">, "kind"> & {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ANNOUNCEMENT";
+            link?: components["schemas"]["AnnouncementNotificationLink"];
+            /** Format: date-time */
+            readAt?: string;
+            title: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ANNOUNCEMENT";
         };
         /** @description Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1) */
         AnswerChange: {
@@ -13227,7 +13268,7 @@ export interface components {
         /** @description Kết quả phân trang */
         PageResponseStudentNotificationView: {
             /** @description Danh sách phần tử của trang hiện tại */
-            items: components["schemas"]["StudentNotificationView"][];
+            items: (components["schemas"]["AnnouncementNotificationView"] | components["schemas"]["SystemNotificationView"])[];
             /**
              * Format: int32
              * @description Chỉ số trang (bắt đầu từ 0)
@@ -15951,19 +15992,7 @@ export interface components {
             userId: string;
         };
         StudentNotificationView: {
-            /** Format: uuid */
-            attemptId: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "ESSAY_GRADED" | "ESSAY_REGRADED" | "APPEAL_APPROVED" | "APPEAL_REJECTED";
-            payload?: {
-                [key: string]: Record<string, never>;
-            };
-            /** Format: date-time */
-            readAt?: string;
+            kind: string;
         };
         /** @description Các dạng câu và số câu từng dạng của một môn trong một lựa chọn (AD-78): mỗi môn tính riêng, không cộng các môn lại với nhau */
         SubjectAnswerTypes: {
@@ -16064,6 +16093,27 @@ export interface components {
             fileId: string;
             /** @enum {string} */
             state: "PENDING" | "READY" | "REJECTED" | "QUARANTINED" | "REVOKED";
+        };
+        SystemNotificationView: Omit<WithRequired<components["schemas"]["StudentNotificationView"], "kind">, "kind"> & {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ESSAY_GRADED" | "ESSAY_REGRADED" | "APPEAL_APPROVED" | "APPEAL_REJECTED";
+            payload?: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: date-time */
+            readAt?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "APPEAL_APPROVED" | "APPEAL_REJECTED" | "ESSAY_GRADED" | "ESSAY_REGRADED";
         };
         Target: {
             /** Format: uuid */
@@ -58139,6 +58189,7 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
+                supports?: string[];
             };
             header?: never;
             path?: never;
@@ -58258,7 +58309,9 @@ export interface operations {
     };
     markAllMyNotificationsRead: {
         parameters: {
-            query?: never;
+            query?: {
+                supports?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -58375,7 +58428,9 @@ export interface operations {
     };
     getMyUnreadNotificationCount: {
         parameters: {
-            query?: never;
+            query?: {
+                supports?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -58425,6 +58480,127 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin thông báo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementNotificationView"] | components["schemas"]["SystemNotificationView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy thông báo thuộc học viên */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Conflict */
@@ -62573,3 +62749,6 @@ export interface operations {
         };
     };
 }
+type WithRequired<T, K extends keyof T> = T & {
+    [P in K]-?: T[P];
+};

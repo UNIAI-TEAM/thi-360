@@ -12,7 +12,12 @@ public interface StudentNotificationRepository extends JpaRepository<StudentNoti
 
     Page<StudentNotification> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
+    Page<StudentNotification> findByUserIdAndKindNotOrderByCreatedAtDesc(
+            UUID userId, StudentNotificationWriter.Kind excludedKind, Pageable pageable);
+
     long countByUserIdAndReadAtIsNull(UUID userId);
+
+    long countByUserIdAndReadAtIsNullAndKindNot(UUID userId, StudentNotificationWriter.Kind excludedKind);
 
     Optional<StudentNotification> findByIdAndUserId(UUID id, UUID userId);
 }

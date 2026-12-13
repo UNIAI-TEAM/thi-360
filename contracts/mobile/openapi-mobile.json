@@ -271,6 +271,50 @@
         "required" : [ "content", "createdAt", "id", "underReview" ],
         "type" : "object"
       },
+      "AnnouncementNotificationLink" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "type" ],
+        "type" : "object"
+      },
+      "AnnouncementNotificationView" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/StudentNotificationView"
+        }, {
+          "properties" : {
+            "body" : {
+              "type" : "string"
+            },
+            "createdAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "id" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "link" : {
+              "$ref" : "#/components/schemas/AnnouncementNotificationLink"
+            },
+            "readAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "title" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "body", "createdAt", "id", "title" ]
+      },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
         "properties" : {
@@ -6657,33 +6701,22 @@
         "type" : "object"
       },
       "StudentNotificationView" : {
+        "discriminator" : {
+          "mapping" : {
+            "ANNOUNCEMENT" : "#/components/schemas/AnnouncementNotificationView",
+            "APPEAL_APPROVED" : "#/components/schemas/SystemNotificationView",
+            "APPEAL_REJECTED" : "#/components/schemas/SystemNotificationView",
+            "ESSAY_GRADED" : "#/components/schemas/SystemNotificationView",
+            "ESSAY_REGRADED" : "#/components/schemas/SystemNotificationView"
+          },
+          "propertyName" : "kind"
+        },
         "properties" : {
-          "attemptId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
           "kind" : {
-            "enum" : [ "ESSAY_GRADED", "ESSAY_REGRADED", "APPEAL_APPROVED", "APPEAL_REJECTED" ],
-            "type" : "string"
-          },
-          "payload" : {
-            "additionalProperties" : true,
-            "type" : "object"
-          },
-          "readAt" : {
-            "format" : "date-time",
             "type" : "string"
           }
         },
-        "required" : [ "attemptId", "createdAt", "id", "kind" ],
+        "required" : [ "kind" ],
         "type" : "object"
       },
       "SubjectAnswerTypes" : {
@@ -6857,6 +6890,36 @@
         },
         "required" : [ "fileId", "state" ],
         "type" : "object"
+      },
+      "SystemNotificationView" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/StudentNotificationView"
+        }, {
+          "properties" : {
+            "attemptId" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "createdAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "id" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "payload" : {
+              "additionalProperties" : true,
+              "type" : "object"
+            },
+            "readAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "attemptId", "createdAt", "id" ]
       },
       "TicketReceipt" : {
         "properties" : {
@@ -13623,6 +13686,16 @@
             "format" : "int32",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -13753,6 +13826,17 @@
     "/api/v1/me/notifications/read-all" : {
       "post" : {
         "operationId" : "markAllMyNotificationsRead",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
         "responses" : {
           "204" : {
             "description" : "Đã đánh dấu tất cả đã đọc"
@@ -13875,6 +13959,17 @@
     "/api/v1/me/notifications/unread-count" : {
       "get" : {
         "operationId" : "getMyUnreadNotificationCount",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -13998,6 +14093,144 @@
           }
         },
         "summary" : "Số thông báo chưa đọc của học viên",
+        "tags" : [ "My Notifications" ]
+      }
+    },
+    "/api/v1/me/notifications/{id}" : {
+      "get" : {
+        "operationId" : "getMyNotification",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentNotificationView"
+                }
+              }
+            },
+            "description" : "Thông tin thông báo"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy thông báo thuộc học viên"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Chi tiết một thông báo của học viên",
         "tags" : [ "My Notifications" ]
       }
     },
