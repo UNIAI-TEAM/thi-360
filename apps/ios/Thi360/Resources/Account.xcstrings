@@ -568,13 +568,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter password"
+            "value" : "Use password"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nhập mật khẩu"
+            "value" : "Dùng mật khẩu"
           }
         }
       }
@@ -585,13 +585,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{biometric} authentication was cancelled. The app remains locked."
+            "value" : "{biometric} was cancelled. Tap to try again."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đã hủy xác thực {biometric}. Ứng dụng vẫn đang khóa."
+            "value" : "Đã hủy {biometric}. Chạm để thử lại."
           }
         }
       }
@@ -602,13 +602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{biometric} authentication failed. Try again or enter your password."
+            "value" : "Couldn't recognise you. Tap to try again or use your password."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Xác thực {biometric} chưa thành công. Thử lại hoặc nhập mật khẩu."
+            "value" : "Không nhận ra bạn. Chạm để thử lại hoặc dùng mật khẩu."
           }
         }
       }
@@ -647,19 +647,53 @@
         }
       }
     },
+    "lock.greeting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome back"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chào mừng trở lại"
+          }
+        }
+      }
+    },
+    "lock.notYou" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not you?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không phải bạn?"
+          }
+        }
+      }
+    },
     "lock.otherAccountButton" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in with another account"
+            "value" : "Switch account"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đăng nhập bằng tài khoản khác"
+            "value" : "Đổi tài khoản"
           }
         }
       }
@@ -687,13 +721,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App is locked. Use {biometric} to continue."
+            "value" : "Tap to unlock with {biometric}"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ứng dụng đã khóa. Dùng {biometric} để tiếp tục."
+            "value" : "Chạm để mở khóa bằng {biometric}"
           }
         }
       }
@@ -704,13 +738,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App is locked. Please enter your password to continue."
+            "value" : "Enter your password to unlock."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ứng dụng đã khóa. Vui lòng nhập mật khẩu để tiếp tục."
+            "value" : "Nhập mật khẩu để mở khóa."
           }
         }
       }

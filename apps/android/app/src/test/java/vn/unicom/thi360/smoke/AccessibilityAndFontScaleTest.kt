@@ -180,8 +180,8 @@ class AccessibilityAndFontScaleTest {
             screenName = "Lock",
             orderedTags = listOf(
                 LockTestTags.LOCK_USER_NAME,
-                LockTestTags.LOCK_BODY,
                 LockTestTags.UNLOCK_BUTTON,
+                LockTestTags.LOCK_BODY,
                 LockTestTags.ENTER_PASSWORD_BUTTON,
                 LockTestTags.OTHER_ACCOUNT_BUTTON,
             ),

@@ -42,6 +42,8 @@ class AndroidBiometricAuthenticator(
     private val localizedContextProvider: () -> Context = { activity },
 ) : BiometricAuthenticator {
 
+    override val promptsAutomaticallyOnLock: Boolean = true
+
     override suspend fun authenticate(
         mode: BiometricPromptMode,
         cipher: Cipher?,

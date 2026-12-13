@@ -650,8 +650,20 @@ private struct LockFlowHostView: View {
     @Bindable var preferences: AppPreferences
     let idiom: UIUserInterfaceIdiom
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         let lockVM = router.lockViewModel(sessionStore: sessionStore, biometricManager: biometricManager)
+        content(lockVM: lockVM)
+            .task(id: scenePhase) {
+                // Face ID chỉ hỏi được khi app đang hoạt động; mỗi lần khóa tự hỏi một lần.
+                guard scenePhase == .active else { return }
+                await lockVM.autoPromptIfNeeded(locale: preferences.locale)
+            }
+    }
+
+    @ViewBuilder
+    private func content(lockVM: LockViewModel) -> some View {
         if lockVM.isShowingPasswordFallback {
             LockPasswordFallbackHostView(
                 sessionStore: sessionStore,
