@@ -53,16 +53,29 @@ function createEpochGuardedStream(
   let cancelled = false;
   let cancelPromise: Promise<void> | null = null;
 
+  const releaseReader = (expected?: ReadableStreamDefaultReader<Uint8Array>): void => {
+    const active = reader;
+    if (!active || (expected !== undefined && active !== expected)) {
+      return;
+    }
+    reader = null;
+    try {
+      active.releaseLock();
+    } catch {
+      // already released
+    }
+  };
+
   const releaseAndCancel = (reason?: unknown): Promise<void> => {
     if (cancelPromise) return cancelPromise;
     cancelPromise = (async () => {
-      if (reader) {
-        const active = reader;
+      const active = reader;
+      if (active) {
         reader = null;
         try {
           await active.cancel(reason);
         } catch {
-          // stream already closed
+          // stream already closed or errored
         } finally {
           try {
             active.releaseLock();
@@ -97,6 +110,7 @@ function createEpochGuardedStream(
           chunk = await active.read();
         } catch (error) {
           if (cancelled) return;
+          releaseReader(active);
           if (isStale()) {
             controller.error(new PrincipalMismatchError("stale-epoch"));
             return;
@@ -113,14 +127,7 @@ function createEpochGuardedStream(
           return;
         }
         if (chunk.done) {
-          if (reader === active) {
-            reader = null;
-            try {
-              active.releaseLock();
-            } catch {
-              // already released
-            }
-          }
+          releaseReader(active);
           controller.close();
           return;
         }

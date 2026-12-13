@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import {
   PRINCIPAL_HEADER_NAME,
@@ -350,5 +351,135 @@ describe("openEventStream", () => {
 
     await expect(opening).rejects.toMatchObject({ name: "AbortError" });
     expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it("releases source stream lock and abort listeners on EOF, waiting read error, and mid-stream error without swallowing transport errors", async () => {
+    const encoder = new TextEncoder();
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          ctl = controller;
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+              [PRINCIPAL_HEADER_NAME]: "p-a",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      const external = new AbortController();
+      const opened = await openEventStream(client, "/api/v1/me/events", {
+        guard,
+        signal: external.signal,
+      });
+      expect(opened.kind).toBe("open");
+      if (opened.kind !== "open") return;
+
+      const iterator = opened.frames[Symbol.asyncIterator]();
+      const pending = iterator.next();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      ctl.close();
+
+      expect(await pending).toEqual({ done: true, value: undefined });
+      expect(src.locked).toBe(false);
+      expect(getEventListeners(external.signal, "abort")).toHaveLength(0);
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          ctl = controller;
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+              [PRINCIPAL_HEADER_NAME]: "p-a",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      const external = new AbortController();
+      const opened = await openEventStream(client, "/api/v1/me/events", {
+        guard,
+        signal: external.signal,
+      });
+      expect(opened.kind).toBe("open");
+      if (opened.kind !== "open") return;
+
+      const iterator = opened.frames[Symbol.asyncIterator]();
+      const pending = iterator.next();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      const transportError = new TypeError("transport");
+      ctl.error(transportError);
+
+      await expect(pending).rejects.toBe(transportError);
+      expect(src.locked).toBe(false);
+      expect(getEventListeners(external.signal, "abort")).toHaveLength(0);
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          ctl = controller;
+          controller.enqueue(encoder.encode("event: ready\ndata: {}\n\n"));
+        },
+      });
+      const guard = createPrincipalGuard();
+      guard.bind("p-a");
+      const client = createApiClient("https://app.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream",
+              [PRINCIPAL_HEADER_NAME]: "p-a",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      const external = new AbortController();
+      const opened = await openEventStream(client, "/api/v1/me/events", {
+        guard,
+        signal: external.signal,
+      });
+      expect(opened.kind).toBe("open");
+      if (opened.kind !== "open") return;
+
+      const iterator = opened.frames[Symbol.asyncIterator]();
+      expect(await iterator.next()).toEqual({ done: false, value: { event: "ready", key: null } });
+
+      const pendingSecond = iterator.next();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      const transportError = new TypeError("mid-stream-transport");
+      ctl.error(transportError);
+
+      await expect(pendingSecond).rejects.toBe(transportError);
+      expect(src.locked).toBe(false);
+      expect(getEventListeners(external.signal, "abort")).toHaveLength(0);
+    }
   });
 });
