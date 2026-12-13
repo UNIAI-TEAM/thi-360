@@ -3,6 +3,7 @@ package vn.unicom.thi360.feature.lock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -21,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.core.biometric.BiometricAuthFailureReason
 import vn.unicom.thi360.core.biometric.BiometricAvailability
 import vn.unicom.thi360.core.biometric.BiometricController
 import vn.unicom.thi360.core.biometric.BiometricPromptResult
@@ -58,6 +60,61 @@ class LockScreenTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun lockScreenAsksBiometricsOnceOnItsOwnAndWaitsAfterCancel() {
+        val vault = FakeBiometricVault(initialWrappedToken = "refresh-1")
+        val controller = BiometricController(
+            availabilityChecker = FakeBiometricAvailabilityChecker(BiometricAvailability.Available),
+            vault = vault,
+            promptMemoryStore = InMemoryBiometricPromptMemoryStore(),
+        )
+        val tokenStore = InMemoryTokenStore(
+            Tokens("access-1", "refresh-1", 300, 604800, false, "student.demo"),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            onSessionCleared = { controller.clearForSessionEnd() },
+            startLocked = true,
+        )
+        val authenticator = FakeBiometricAuthenticator(
+            nextResult = BiometricPromptResult.Failure(BiometricAuthFailureReason.CANCELLED),
+            promptsAutomaticallyOnLock = true,
+        )
+
+        composeRule.setContent {
+            AppRoot(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                onSelectLocale = {},
+                onSelectThemeMode = {},
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+                biometricController = controller,
+                biometricAuthenticator = authenticator,
+            )
+        }
+
+        // Không bấm gì: màn khóa tự hỏi một lần; hủy thì ở lại màn khóa, chờ người dùng chạm.
+        composeRule.waitUntil(timeoutMillis = 5_000) { authenticator.calls.size == 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LockTestTags.LOCK_ERROR_BANNER).assertTextContains("Chạm để thử lại", substring = true)
+        assertTrue(stack.sessionManager.state.value is SessionState.Locked)
+
+        // Sang màn mật khẩu rồi quay lại không tự hỏi lần nữa.
+        composeRule.onNodeWithTag(LockTestTags.ENTER_PASSWORD_BUTTON).performClick()
+        composeRule.onNodeWithTag(LockTestTags.FALLBACK_BACK_BUTTON).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, authenticator.calls.size)
+
+        server.respondAuthFixture("POST", "/api/v1/auth/mobile/refresh", 200, "refresh-200.json")
+        authenticator.nextResult = BiometricPromptResult.Success(null)
+        composeRule.onNodeWithTag(LockTestTags.UNLOCK_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { stack.sessionManager.state.value is SessionState.Active }
     }
 
     @Test
@@ -214,11 +271,11 @@ class LockScreenTest {
         composeRule.onNodeWithTag(LockTestTags.LOCK_BODY)
             .assertTextContains("vân tay hoặc khuôn mặt", substring = true)
         composeRule.onNodeWithTag(LockTestTags.UNLOCK_BUTTON)
-            .assertTextContains("Mở khóa", substring = true)
+            .assertContentDescriptionContains("Mở khóa", substring = true)
         composeRule.onNodeWithTag(LockTestTags.ENTER_PASSWORD_BUTTON)
-            .assertTextContains("Nhập mật khẩu", substring = true)
+            .assertTextContains("Dùng mật khẩu", substring = true)
         composeRule.onNodeWithTag(LockTestTags.OTHER_ACCOUNT_BUTTON)
-            .assertTextContains("Đăng nhập bằng tài khoản khác", substring = true)
+            .assertTextContains("Đổi tài khoản", substring = true)
     }
 
     @Test

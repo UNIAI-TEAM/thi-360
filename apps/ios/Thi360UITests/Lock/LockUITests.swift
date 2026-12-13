@@ -115,8 +115,7 @@ final class LockUITests: XCTestCase {
         XCTAssertTrue(app.buttons["lock.enterPasswordButton"].exists)
         XCTAssertTrue(app.buttons["lock.otherAccountButton"].exists)
 
-        // Trigger Face ID / Touch ID match on simulator -> returns to exact prior screen (History).
-        unlockButton.tap()
+        // Lock screen asks Face ID / Touch ID on its own; a simulator match returns to the exact prior screen (History).
         SimulatorBiometricHelper.acceptFaceIDPermissionIfPresent(timeout: 1.5)
         waitForBiometricMatch(until: historyHeading, timeout: 10)
         XCTAssertTrue(historyHeading.exists, "Biometric unlock must restore exact screen before lock")
