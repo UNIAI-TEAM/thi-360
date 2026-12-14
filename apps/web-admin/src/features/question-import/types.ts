@@ -3,6 +3,7 @@ import type {
   PersonRef,
   QuestionType,
 } from "@/features/content/types";
+import type { AnswerFormat } from "@/features/questions/types";
 
 /**
  * Nhập câu hỏi từ tệp (PBI-03, UNI-2594), dữ liệu mẫu. Khi có OpenAPI của backend, đổi các kiểu dưới đây thành bí
@@ -32,6 +33,7 @@ export const IMPORT_FIELDS = [
   "matchRight",
   "scoring",
   "inputHint",
+  "answerFormat",
   "gradingGuide",
   "commonMistakes",
   "keepOptionOrder",
@@ -223,6 +225,8 @@ export interface ImportQuestionDraft {
   keepOptionOrder: boolean;
   /** Trả lời ngắn: hướng dẫn nhập (cột Hướng dẫn nhập). */
   inputHint: string | null;
+  /** Trả lời ngắn: định dạng đáp án (cột Định dạng đáp án). */
+  answerFormat: AnswerFormat | null;
   /** Tự luận: hướng dẫn chấm (cột Hướng dẫn chấm; thiếu thì câu ở Nháp), tiêu chí chấm tùy chọn và bài làm mẫu (cột Đáp án). */
   gradingGuide: string | null;
   rubric: ImportDraftCriterion[];

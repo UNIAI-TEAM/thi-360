@@ -222,7 +222,7 @@ class BundlePublishIT extends AbstractBundleIT {
         drainOutbox();
         List<String> actions = jdbc.queryForList("""
                 SELECT action FROM audit.audit_event
-                WHERE module = 'COMMERCE' AND target_id = ?
+                WHERE module = 'commerce' AND target_id = ?
                 ORDER BY occurred_at ASC
                 """, String.class, bundleId.toString());
         assertThat(actions).containsExactly(

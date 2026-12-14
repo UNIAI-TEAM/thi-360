@@ -438,7 +438,8 @@ enum MyExamsTestStackFactory {
 
     static func findNavigationControllers(in root: UIViewController) -> [UINavigationController] {
         var found: [UINavigationController] = []
-        if let nav = root as? UINavigationController {
+        // TabView giữ controller của tab không chọn ngoài cửa sổ; chỉ đếm controller đang hiển thị.
+        if let nav = root as? UINavigationController, nav.viewIfLoaded?.window != nil {
             found.append(nav)
         }
         for child in root.children {

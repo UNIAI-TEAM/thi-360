@@ -239,15 +239,35 @@ abstract class AbstractExamAccessIT extends AbstractIntegrationTest {
 
     /** A bundle row (CM-6): its code is not an exam product and must read as {@code NONE}. */
     protected String insertBundle() {
+        return insertBundle(new Product[0]);
+    }
+
+    protected String insertBundle(Product... items) {
         String code = "BD" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
+        String detailJson = "{}";
+        if (items.length > 0) {
+            ObjectNode detail = mapper.createObjectNode();
+            ArrayNode array = detail.putArray("items");
+            for (Product item : items) {
+                array.addObject()
+                        .put("examId", item.examId().toString())
+                        .put("code", item.code())
+                        .put("name", "Bai thi " + item.code());
+            }
+            try {
+                detailJson = mapper.writeValueAsString(detail);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException(e);
+            }
+        }
         jdbc.update("""
                 INSERT INTO commerce.storefront_product
                     (id, exam_id, code, code_normalized, version_no, sale_state, name, search_text, kind_code, scope,
                      product_type, bundle_id, build_mode, list_price_vnd, attempts_granted, card, detail, projection_hash,
                      published_at, updated_at)
                 VALUES (?, NULL, ?, ?, 1, 'ON_SALE', 'Bo de', 'bo de', 'HSA', 'FULL', 'BUNDLE', ?, 'STANDARD', 1000, 1,
-                        '{}'::jsonb, '{}'::jsonb, 'test', now(), now())
-                """, UUID.randomUUID(), code, code.toLowerCase(), UUID.randomUUID());
+                        '{}'::jsonb, ?::jsonb, 'test', now(), now())
+                """, UUID.randomUUID(), code, code.toLowerCase(), UUID.randomUUID(), detailJson);
         bundleCodes.add(code);
         return code;
     }

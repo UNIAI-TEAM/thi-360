@@ -35,6 +35,8 @@ public final class Permissions {
     public static final String REPORT_VIEW = "REPORT.VIEW";
     public static final String REPORT_EXPORT = "REPORT.EXPORT";
     public static final String AI_CONFIG_MANAGE = "AI_CONFIG.MANAGE";
+    public static final String ANNOUNCEMENT_VIEW = "ANNOUNCEMENT.VIEW";
+    public static final String ANNOUNCEMENT_MODIFY = "ANNOUNCEMENT.MODIFY";
 
     private Permissions() {
     }

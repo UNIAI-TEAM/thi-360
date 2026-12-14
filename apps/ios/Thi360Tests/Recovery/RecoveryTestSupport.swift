@@ -98,6 +98,18 @@ enum RecoveryViewTestHelper {
         return found
     }
 
+    /// Số thanh điều hướng của bố cục hai nửa iPhone Duo: thanh tab hệ thống (khi hệ thống đặt thanh dọc)
+    /// hoặc thanh tự vẽ `shell.duo.leftTabBar`. Bố cục đúng có đúng một thanh.
+    static func duoBookMenuCount(in root: UIView) -> Int {
+        let systemTabBars = findViews(ofType: UITabBar.self, in: root).filter { !$0.isHidden && $0.window != nil }
+        return systemTabBars.count + countAccessibilityIdentifier("shell.duo.leftTabBar", in: root)
+    }
+
+    private static func countAccessibilityIdentifier(_ identifier: String, in view: UIView) -> Int {
+        let own = view.accessibilityIdentifier == identifier ? 1 : 0
+        return own + view.subviews.reduce(0) { $0 + countAccessibilityIdentifier(identifier, in: $1) }
+    }
+
     static func captureSnapshot(
         window: UIWindow,
         size: CGSize,

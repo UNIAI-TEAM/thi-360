@@ -84,6 +84,7 @@ class MobileFixtureInventoryTest {
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileNotificationFixturesIT.Fixtures.SET,
+                MobilePushDeviceFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
@@ -324,9 +325,12 @@ class MobileFixtureInventoryTest {
         m.put("attempts-review", "getReview");
         m.put("attempts-appeals", "submitAttemptAppeal");
         m.put("me-notifications-list", "listMyNotifications");
+        m.put("me-notifications-get", "getMyNotification");
         m.put("me-notifications-unread", "getMyUnreadNotificationCount");
         m.put("me-notifications-read-all", "markAllMyNotificationsRead");
         m.put("me-notifications-read", "markMyNotificationRead");
+        m.put("me-push-devices-put", "registerMyPushDevice");
+        m.put("me-push-devices-delete", "unregisterMyPushDevice");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
@@ -562,13 +566,25 @@ class MobileFixtureInventoryTest {
                 "api/attempts-appeals-200.json",
                 "api/attempts-appeals-409-regrade-already-open.json",
                 "api/attempts-appeals-422-appeal-window-closed.json",
-                // UNI-3259 Student Notifications (6)
+                // UNI-3259 + UNI-3295 Student Notifications (11)
                 "api/me-notifications-list-200.json",
                 "api/me-notifications-list-200-empty.json",
+                "api/me-notifications-list-200-with-announcement.json",
+                "api/me-notifications-get-200-system.json",
+                "api/me-notifications-get-200-announcement.json",
+                "api/me-notifications-get-404-not-found.json",
                 "api/me-notifications-unread-200.json",
+                "api/me-notifications-unread-200-with-announcement.json",
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
                 "api/me-notifications-read-all-204.json",
+                // UNI-3296 Push Device Registration (6)
+                "api/me-push-devices-delete-204.json",
+                "api/me-push-devices-put-200.json",
+                "api/me-push-devices-put-400-apns-environment.json",
+                "api/me-push-devices-put-400-token.json",
+                "api/me-push-devices-put-403-not-student.json",
+                "api/me-push-devices-put-409-stale.json",
                 // 6.7 Profile, Avatar, Email (17)
                 "api/me-profile-200-avatar-pending-email.json",
                 "api/me-profile-update-200.json",

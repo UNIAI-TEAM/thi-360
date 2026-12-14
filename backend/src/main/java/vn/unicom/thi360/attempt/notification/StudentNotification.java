@@ -30,8 +30,11 @@ public class StudentNotification {
     @Column(name = "source_key", nullable = false, unique = true, updatable = false)
     private String sourceKey;
 
-    @Column(name = "attempt_id", nullable = false, updatable = false)
+    @Column(name = "attempt_id", updatable = false)
     private UUID attemptId;
+
+    @Column(name = "announcement_id", updatable = false)
+    private UUID announcementId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload", nullable = false, columnDefinition = "jsonb", updatable = false)
@@ -57,7 +60,8 @@ public class StudentNotification {
         this.userId = Objects.requireNonNull(userId, "userId must not be null");
         this.kind = Objects.requireNonNull(kind, "kind must not be null");
         this.sourceKey = Objects.requireNonNull(sourceKey, "sourceKey must not be null");
-        this.attemptId = Objects.requireNonNull(attemptId, "attemptId must not be null");
+        this.attemptId = attemptId;
+        this.announcementId = null;
         this.payload = payload == null ? Map.of() : Map.copyOf(payload);
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
@@ -80,6 +84,10 @@ public class StudentNotification {
 
     public UUID getAttemptId() {
         return attemptId;
+    }
+
+    public UUID getAnnouncementId() {
+        return announcementId;
     }
 
     public Map<String, Object> getPayload() {

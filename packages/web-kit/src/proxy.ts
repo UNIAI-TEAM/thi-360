@@ -122,12 +122,23 @@ function resolveRequestId(request: NextRequest): string {
   return supplied && REQUEST_ID_PATTERN.test(supplied) ? supplied : crypto.randomUUID();
 }
 
-function errorResponse(status: number, code: string, message: string, traceId: string) {
+function errorResponse(
+  status: number,
+  code: string,
+  message: string,
+  traceId: string,
+  extraHeaders?: Record<string, string>,
+) {
   return NextResponse.json(
     { code, message, fieldErrors: [], traceId },
-    { status, headers: { "x-request-id": traceId } },
+    { status, headers: { "x-request-id": traceId, ...extraHeaders } },
   );
 }
+
+const EVENT_STREAM_PATHS: Record<string, true> = {
+  "v1/me/events": true,
+  "v1/admin/events": true,
+};
 
 export async function proxyApiRequest(
   request: NextRequest,
@@ -160,9 +171,11 @@ export async function proxyApiRequest(
   }
   headers.set("accept-language", locale);
   headers.set("x-request-id", requestId);
+  const joinedPath = path.join("/");
   const privateFile = ["GET", "HEAD"].includes(request.method) &&
-    /^v1\/admin\/(?:reports\/exports\/[^/]+\/download|support\/files\/[^/]+\/content)$/.test(path.join("/"));
-  if (privateFile) headers.set("accept-encoding", "identity");
+    /^v1\/admin\/(?:reports\/exports\/[^/]+\/download|support\/files\/[^/]+\/content)$/.test(joinedPath);
+  const eventStream = request.method === "GET" && Object.hasOwn(EVENT_STREAM_PATHS, joinedPath);
+  if (privateFile || eventStream) headers.set("accept-encoding", "identity");
 
   // App học viên native (UNI-2785) xác thực bằng Bearer thay cho cookie. Khi bật `forwardBearerAuthorization`,
   // chỉ chuyển tiếp đúng dạng Bearer; dạng khác (Basic, chuỗi lạ) bị bỏ như mọi header ngoài danh sách.
@@ -189,7 +202,7 @@ export async function proxyApiRequest(
   // Request mang Bearer tự quản lý token (app tự làm mới qua `/auth/mobile/refresh`), nên không làm mới bằng cookie.
   const canRefresh =
     !bearer &&
-    !Object.hasOwn(SESSION_ENDPOINTS, path.join("/")) &&
+    !Object.hasOwn(SESSION_ENDPOINTS, joinedPath) &&
     Boolean(readCookieValue(cookieHeader, REFRESH_TOKEN_COOKIE_NAME));
   const clientXsrfHeader = request.headers.get(XSRF_HEADER_NAME);
   const clientXsrfCookie = readCookieValue(cookieHeader, XSRF_COOKIE_NAME);
@@ -218,6 +231,11 @@ export async function proxyApiRequest(
 
   if (canRefresh && !readCookieValue(cookieHeader, ACCESS_TOKEN_COOKIE_NAME)) {
     refresh = await runRefresh();
+    if (refresh.kind === "transient") {
+      return errorResponse(503, "SESSION_REFRESH_UNAVAILABLE", messages.upstreamUnavailable, requestId, {
+        "cache-control": "private, no-store",
+      });
+    }
   }
 
   const send = async (): Promise<Response | NextResponse> => {
@@ -263,6 +281,16 @@ export async function proxyApiRequest(
   // request không có thân, vì thân đã được đẩy thẳng tới backend và không đọc lại được.
   if (upstream.status === 401 && canRefresh && !refresh && !hasBody) {
     refresh = await runRefresh();
+    if (refresh.kind === "transient") {
+      try {
+        await upstream.body?.cancel();
+      } catch {
+        // bỏ phản hồi 401 cũ
+      }
+      return errorResponse(503, "SESSION_REFRESH_UNAVAILABLE", messages.upstreamUnavailable, requestId, {
+        "cache-control": "private, no-store",
+      });
+    }
     if (refresh.ok) {
       try {
         await upstream.body?.cancel();

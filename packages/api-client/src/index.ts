@@ -115,7 +115,11 @@ function messageReceipt(row: Schema["MessageReceipt"], id: string, key: string) 
 }
 
 function source(row: Schema["SourceRef"]) {
-  return { kind: category(row.kind), id: issued(row.id) };
+  return {
+    kind: category(row.kind),
+    id: issued(row.id),
+    ...(row.label === undefined ? {} : { label: row.label === null ? null : issued(row.label) }),
+  };
 }
 
 function category(value: TicketCommand["category"]) {
@@ -278,3 +282,18 @@ export * from "./admin-desk";
 export * from "./admin-reports";
 
 export * from "./me-profile";
+
+export {
+  PRINCIPAL_HEADER_NAME,
+  PrincipalMismatchError,
+  createPrincipalGuard,
+  type PrincipalGuard,
+  type PrincipalMismatchReason,
+} from "./principal";
+
+export {
+  openEventStream,
+  type OpenEventStreamOptions,
+  type SseFrame,
+  type StreamOpen,
+} from "./events";

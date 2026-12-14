@@ -221,7 +221,7 @@ describe("web-admin proxy.ts tự làm mới phiên khi thi360_ctx hết hạn (
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("không gọi được backend khi làm mới (lỗi mạng): về trang đăng nhập, không gửi lệnh xóa cookie", async () => {
+  it("không gọi được backend khi làm mới (lỗi mạng): trả 503, không gửi lệnh xóa cookie, lượt sau phục hồi vào trang", async () => {
     fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
 
     const response = await proxy(
@@ -230,11 +230,47 @@ describe("web-admin proxy.ts tự làm mới phiên khi thi360_ctx hết hạn (
       }),
     );
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/login?callbackUrl=http%3A%2F%2Flocalhost%3A3001%2Fusers",
-    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("location")).toBeNull();
     expect(response.headers.getSetCookie()).toEqual([]);
+
+    const { response: refreshed } = await refreshedResponse("MANAGE");
+    fetchMock.mockResolvedValueOnce(refreshed);
+    const recovered = await proxy(
+      new NextRequest("http://localhost:3001/users", {
+        headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+      }),
+    );
+    expect(recovered.status).toBe(200);
+    expect(recovered.headers.get("location")).toBeNull();
+    expect(recovered.headers.getSetCookie()).toHaveLength(4);
+  });
+
+  it.each([
+    ["503", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }))],
+    ["hết giờ", () => fetchMock.mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"))],
+  ])("làm mới lỗi tạm (%s): trả 503 không xóa cookie, lượt sau vào trang được", async (_label, setup) => {
+    setup();
+
+    const response = await proxy(
+      new NextRequest("http://localhost:3001/users", {
+        headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1; thi360_locale=en` },
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.text()).toContain("Service temporarily unavailable");
+
+    const { response: refreshed } = await refreshedResponse("MANAGE");
+    fetchMock.mockResolvedValueOnce(refreshed);
+    const recovered = await proxy(
+      new NextRequest("http://localhost:3001/users", {
+        headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1` },
+      }),
+    );
+    expect(recovered.status).toBe(200);
   });
 
   it("làm mới trả thi360_ctx sai chữ ký: không coi là đã đăng nhập, về trang đăng nhập", async () => {

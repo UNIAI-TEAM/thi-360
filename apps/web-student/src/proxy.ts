@@ -1,5 +1,10 @@
 import { buildLoginUrl, getEnvUrls, resolveAuthenticatedLanding } from "@thi360/web-kit/redirect";
-import { continueWithSession, resolveNavigationSession, withSessionCookies } from "@thi360/web-kit/session";
+import {
+  continueWithSession,
+  resolveNavigationSession,
+  sessionUnavailableResponse,
+  withSessionCookies,
+} from "@thi360/web-kit/session";
 import { type NextRequest, NextResponse } from "next/server";
 
 // Đường công khai của cả đợt 3 (TM 11.1, plan B8) và trang danh mục riêng `/exams` (UNI-3163): khớp đúng từng đường dẫn...
@@ -51,6 +56,10 @@ export async function proxy(request: NextRequest) {
       return withSessionCookies(NextResponse.redirect(resolveAuthenticatedLanding(claims.access, null, urls)), session);
     }
     return continueWithSession(request, session);
+  }
+
+  if (session.unavailable) {
+    return sessionUnavailableResponse(request);
   }
 
   if (!claims) {

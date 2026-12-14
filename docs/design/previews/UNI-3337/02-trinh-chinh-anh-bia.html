@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNI-3337 · Trình chỉnh ảnh bìa</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="chung.css">
+<style>
+/* Dialog cỡ lg = 720 px (DESIGN.md 5.10, dialog.tsx). */
+.shot.scrim { width: 1280px; min-height: 720px; }
+.dialog { width: 720px; }
+.editor.cover { grid-template-columns: minmax(0, 1fr) 200px; gap: 20px; }
+.main-col { display: grid; gap: 12px; align-content: start; }
+.pv { gap: 10px; }
+.pv h3 { font-size: 12px; line-height: 18px; }
+.pv figure { gap: 4px; }
+.ratio-chip { position: absolute; top: 10px; left: 10px; background: var(--overlay); color: var(--on-overlay); font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+.kbd-tip { position: absolute; z-index: 2; background: #20262b; color: #e7ecef; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; } /* chú giải bản mẫu */
+/* 360 px: xem trước xếp dưới khung chính (AC-55). */
+.narrow .editor.cover { grid-template-columns: minmax(0, 1fr); }
+.narrow .slider { grid-template-columns: 84px minmax(0, 1fr) 40px; gap: 8px; }
+.narrow footer .end { gap: 8px; }
+</style></head><body>
+<div class="demo"><span>UNI-3337 · Màn 2 · Trình chỉnh ảnh bìa (Dialog lg 720 px của packages/ui). Bản mẫu kéo thả được thật.</span>
+<label>Tình huống <select id="scene">
+<option value="mo">Vừa mở · ảnh 2:1 căn giữa, focus ở khung chính</option>
+<option value="keo">Đang kéo · chọn chồng sách bên phải</option>
+<option value="anh-16-9">Ảnh đúng 16:9 · chỉ còn chỉnh dọc</option>
+<option value="ban-phim">Dùng bàn phím · thanh trượt đang focus</option>
+<option value="cua-so-1280">Cửa sổ 1280 × 720 · dialog hiện trọn</option>
+<option value="hep-360">Cửa sổ 360 px · xem trước xếp dưới, phần giữa cuộn</option>
+</select></label></div>
+<div class="stage"><div class="shot scrim" id="shot"></div></div>
+<script src="chung.js"></script>
+<script>
+scenes((s) => {
+  document.body.classList.toggle('vp', s === 'cua-so-1280' || s === 'hep-360');
+  document.body.classList.toggle('narrow', s === 'hep-360');
+  const img = s === 'anh-16-9' ? 'mau/anh-bia-16-9.svg' : 'mau/anh-bia-rong.svg';
+  const start = s === 'keo' ? { x: 0.88, y: 0.5 } : s === 'ban-phim' ? { x: 0.3, y: 0.5 } : s === 'anh-16-9' ? { x: 0.5, y: 0.15 } : { x: 0.5, y: 0.5 };
+  const pv = (label, ratio, ratioText) => `<figure><figcaption><span>${label}</span><span>${ratioText}</span></figcaption>
+      <div class="frame" style="aspect-ratio:${ratio}" data-focus-frame tabindex="0" data-label="Xem trước ${label}"><img data-focus-img src="${img}" alt=""></div></figure>`;
+  document.querySelector('#shot').innerHTML = `
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
+    <button class="x" aria-label="Đóng">${icon('x')}</button>
+    <header><h2 id="t">Điều chỉnh ảnh bìa</h2>
+      <p class="desc" id="d" data-desc data-move="Kéo ảnh để chọn phần muốn hiện. Phần Xem trước đổi theo ngay." data-fit="Ảnh đã vừa mọi khung, không cần chỉnh thêm." data-busy="Đang lưu vị trí ảnh…">Kéo ảnh để chọn phần muốn hiện. Phần Xem trước đổi theo ngay.</p></header>
+    <div class="body"><div class="editor cover">
+      <div class="main-col">
+        <div class="frame stage-frame ${s === 'keo' ? 'dragging' : ''}" style="aspect-ratio:16/9" data-focus-frame tabindex="0" role="group" data-label="Khung ảnh bìa 16:9">
+          <img data-focus-img src="${img}" alt="Ảnh bìa đang chỉnh"><div class="grid"></div>
+          <span class="ratio-chip">Khung chuẩn 16 : 9</span>
+          <span class="drag-hint">${icon('move')} Kéo để đổi vị trí</span>
+        </div>
+        <div class="sliders">
+          <div class="slider" data-slider-row="x" style="position:relative"><label for="sx">Vị trí ngang</label><input id="sx" type="range" min="0" max="100" step="1" data-axis="x"><output data-out="x"></output></div>
+          <div class="slider" data-slider-row="y"><label for="sy">Vị trí dọc</label><input id="sy" type="range" min="0" max="100" step="1" data-axis="y"><output data-out="y"></output></div>
+        </div>
+        ${s === 'anh-16-9' ? `<p class="caption" style="margin:0;display:flex;gap:6px;align-items:flex-start">${icon('info')} Ảnh vừa khung 16:9 nên chỉ dời được theo chiều dọc. Bạn có thể kéo ảnh ở Thẻ cửa hàng hoặc Đầu trang chi tiết, hoặc dùng thanh Vị trí dọc.</p>` : ''}
+      </div>
+      <div class="pv"><h3>Xem trước</h3>
+        ${pv('Thẻ cửa hàng', '2.05', '2,05 : 1')}
+        ${pv('Đầu trang chi tiết', '16/6', '16 : 6')}
+        ${pv('Bài thi của tôi', '16/9', '16 : 9')}
+      </div>
+    </div></div>
+    <footer>
+      <button class="btn secondary" data-center>${icon('center')} Căn giữa</button>
+      <div class="end"><button class="btn secondary">Hủy</button><button class="btn primary">Lưu</button></div>
+    </footer>
+  </div>`;
+  const root = document.querySelector('#shot');
+  const st = bindFocus(root, start);
+  window.__focusState = st; // để kiểm tự động (D1-2)
+  if (s === 'ban-phim') {
+    const sx = document.querySelector('#sx'); sx.focus({ focusVisible: true });
+    sx.closest('.slider').insertAdjacentHTML('beforeend', '<span class="kbd-tip" style="left:96px;top:-30px">← → dời 1% · PageUp/PageDown 10% · Home/End về 0/100</span>');
+  } else if (s !== 'keo') {
+    // Mở trình chỉnh: focus vào khung chính (AC-5). Tab đi tiếp theo thứ tự DOM: thanh trượt, các khung xem trước còn dư, Căn giữa, Hủy, Lưu, rồi vòng về Đóng.
+    root.querySelector('.stage-frame').focus({ focusVisible: true });
+  }
+});
+</script>
+</body></html>

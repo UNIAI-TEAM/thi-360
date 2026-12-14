@@ -69,9 +69,9 @@ final class ReviewVisibilityTests: XCTestCase {
                 "html": "<p>Bài viết của học viên</p>",
                 "wordCount": 5
             ]
-            let essayCriterion1: [String: Any] = ["id": "Nội dung", "points": 4.0, "comment": "Đủ ý chính"]
-            let essayCriterion2: [String: Any] = ["points": 2.5]
-            let essayCriterion3: [String: Any] = ["id": "Trình bày"]
+            let essayCriterion1: [String: Any] = ["id": "r1", "name": "Nội dung", "points": 4.0, "comment": "Đủ ý chính"]
+            let essayCriterion2: [String: Any] = ["id": "r2", "points": 2.5]
+            let essayCriterion3: [String: Any] = ["id": "r3", "name": "Trình bày"]
             let essayCriteria: [[String: Any]] = [essayCriterion1, essayCriterion2, essayCriterion3]
             let essayFeedback: [String: Any] = [
                 "comment": "Lập luận chặt chẽ, cần mở rộng ví dụ",
@@ -131,7 +131,7 @@ final class ReviewVisibilityTests: XCTestCase {
                 "html": "<p>Trả lời câu con</p>",
                 "wordCount": 3
             ]
-            let childCriterion: [String: Any] = ["id": "Ý chính", "points": 3.0, "comment": "Tốt"]
+            let childCriterion: [String: Any] = ["id": "r4", "name": "Ý chính", "points": 3.0, "comment": "Tốt"]
             let childCriteria: [[String: Any]] = [childCriterion]
             let childFeedback: [String: Any] = ["criteria": childCriteria]
             let setEssayChild: [String: Any] = [
