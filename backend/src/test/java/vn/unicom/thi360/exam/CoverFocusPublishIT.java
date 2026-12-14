@@ -182,6 +182,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
 
         // AC-23: Changing coverFocus on published exam does NOT change storefront until next publish
         entityManager.flush();
+        entityManager.clear();
         long revAfterPub = revision(examId);
         ObjectNode draftChange = mapper.createObjectNode()
                 .put("summary", "Tom tat focus")
@@ -215,6 +216,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
 
         // Publish v3 with centered focus (0.5, 0.5) -> storefront exposes null (AC-39)
         entityManager.flush();
+        entityManager.clear();
         ObjectNode centerChange = mapper.createObjectNode()
                 .put("summary", "Tom tat focus")
                 .put("description", "Mo ta focus")
