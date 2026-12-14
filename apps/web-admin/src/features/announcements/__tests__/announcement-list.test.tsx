@@ -8,8 +8,12 @@ import { AnnouncementListView } from "../components/announcement-list-view";
 import {
   ANN_ID_1,
   ANN_ID_2,
+  ANNOUNCEMENT_CANCEL_PATH,
+  ANNOUNCEMENT_DETAIL_PATH,
   ANNOUNCEMENTS_PATH,
+  announcementDetailFixture,
   announcementSummaryFixture,
+  productOptionFixture,
   renderWithAnnouncementSession,
 } from "./announcement-fixtures";
 
@@ -176,5 +180,198 @@ describe("AnnouncementListView (AC-3: ĐT 45)", () => {
 
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("Thông báo sau khi thử lại")).toBeInTheDocument();
+  });
+
+  it("hủy lịch gửi từ danh sách giữ cố định version v2 đã xem, nhận 409 + Tải lại rồi mới xác nhận hủy v3", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let serverVersion = 2;
+    let serverDetail = announcementDetailFixture({
+      id: ANN_ID_1,
+      title: "Thông báo hẹn giờ v2",
+      audienceType: "ALL_STUDENTS",
+      status: "SCHEDULED",
+      scheduledAt: "2026-12-20T01:00:00Z",
+      timing: { mode: "SCHEDULED", scheduledAt: "2026-12-20T01:00:00Z" },
+      version: 2,
+    });
+
+    fakeApi.get(
+      ANNOUNCEMENTS_PATH,
+      () =>
+        ok({
+          items: [
+            announcementSummaryFixture({
+              id: ANN_ID_1,
+              title: serverDetail.title,
+              audienceType: serverDetail.audienceType,
+              status: serverDetail.status,
+              scheduledAt: serverDetail.scheduledAt,
+            }),
+          ],
+          page: 0,
+          size: 20,
+          totalItems: 1,
+          totalPages: 1,
+        }),
+    );
+    fakeApi.get(ANNOUNCEMENT_DETAIL_PATH, () => ok(serverDetail));
+    fakeApi.post(ANNOUNCEMENT_CANCEL_PATH, (call) => {
+      const body = call.options?.body as { version?: number } | undefined;
+      if (body?.version !== serverVersion) {
+        return fail(409, { code: "ANNOUNCEMENT_STALE" });
+      }
+      serverDetail = { ...serverDetail, status: "CANCELLED", version: serverVersion + 1 };
+      return ok(serverDetail);
+    });
+
+    const user = userEvent.setup();
+    renderWithAnnouncementSession(<AnnouncementListView />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Hủy lịch gửi Thông báo hẹn giờ v2" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    // Tab khác sửa thông báo lên v3 trước khi người dùng bấm Xác nhận hủy
+    serverVersion = 3;
+    serverDetail = announcementDetailFixture({
+      id: ANN_ID_1,
+      title: "Thông báo hẹn giờ v3 đã đổi",
+      audienceType: "BUYERS",
+      audienceProduct: productOptionFixture(),
+      status: "SCHEDULED",
+      scheduledAt: "2026-12-21T02:30:00Z",
+      timing: { mode: "SCHEDULED", scheduledAt: "2026-12-21T02:30:00Z" },
+      version: 3,
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận hủy" }));
+
+    await waitFor(() => {
+      const cancelCalls = fakeApi.calls.filter(
+        (c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH,
+      );
+      expect(cancelCalls).toHaveLength(1);
+    });
+
+    const firstCancelCalls = fakeApi.calls.filter(
+      (c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH,
+    );
+    expect(firstCancelCalls[0]?.options?.body).toEqual({ version: 2 });
+
+    expect(await within(dialog).findByText("Thông báo đã thay đổi, tải lại")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Xác nhận hủy" })).not.toBeInTheDocument();
+    const reloadButton = within(dialog).getByRole("button", { name: "Tải lại" });
+
+    await user.click(reloadButton);
+
+    expect(await within(dialog).findByText("Thông báo hẹn giờ v3 đã đổi")).toBeInTheDocument();
+    expect(within(dialog).getByText("21/12/2026 09:30 (giờ VN)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/DE-0001 · Đề thi thử ĐGNL HSA số 1/),
+    ).toBeInTheDocument();
+
+    // Tải lại chỉ nạp bản v3 để xem, tuyệt đối không tự hủy
+    const callsAfterReload = fakeApi.calls.filter(
+      (c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH,
+    );
+    expect(callsAfterReload).toHaveLength(1);
+
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận hủy" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    const finalCancelCalls = fakeApi.calls.filter(
+      (c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH,
+    );
+    expect(finalCancelCalls).toHaveLength(2);
+    expect(finalCancelCalls[1]?.options?.body).toEqual({ version: 3 });
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("GET chi tiết trước khi mở hộp hủy hiện tiêu đề, lịch, nhóm người nhận và xử lý 409 khi lịch đã bắt đầu", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let started = false;
+    const makeDetail = () =>
+      announcementDetailFixture({
+        id: ANN_ID_1,
+        title: "Thông báo mở đề đợt 2",
+        audienceType: "BUYERS",
+        audienceProduct: productOptionFixture(),
+        status: started ? "SENDING" : "SCHEDULED",
+        scheduledAt: "2026-12-20T01:00:00Z",
+        timing: { mode: "SCHEDULED", scheduledAt: "2026-12-20T01:00:00Z" },
+        version: started ? 3 : 2,
+      });
+
+    fakeApi.get(
+      ANNOUNCEMENTS_PATH,
+      () =>
+        ok({
+          items: [
+            announcementSummaryFixture({
+              id: ANN_ID_1,
+              title: "Thông báo mở đề đợt 2",
+              audienceType: "BUYERS",
+              status: started ? "SENDING" : "SCHEDULED",
+              scheduledAt: "2026-12-20T01:00:00Z",
+            }),
+          ],
+          page: 0,
+          size: 20,
+          totalItems: 1,
+          totalPages: 1,
+        }),
+    );
+    fakeApi.get(ANNOUNCEMENT_DETAIL_PATH, () => ok(makeDetail()));
+    fakeApi.post(
+      ANNOUNCEMENT_CANCEL_PATH,
+      () => fail(409, { code: "ANNOUNCEMENT_ALREADY_STARTED" }),
+    );
+
+    const user = userEvent.setup();
+    renderWithAnnouncementSession(<AnnouncementListView />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Hủy lịch gửi Thông báo mở đề đợt 2" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    const detailCallsBeforeConfirm = fakeApi.calls.filter(
+      (c) => c.method === "GET" && c.path === ANNOUNCEMENT_DETAIL_PATH,
+    );
+    expect(detailCallsBeforeConfirm).toHaveLength(1);
+    expect(within(dialog).getByText("Thông báo mở đề đợt 2")).toBeInTheDocument();
+    expect(within(dialog).getByText("20/12/2026 08:00 (giờ VN)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Học viên đã mua sản phẩm · DE-0001 · Đề thi thử ĐGNL HSA số 1/),
+    ).toBeInTheDocument();
+    expect(dialog.querySelector("p div")).toBeNull();
+
+    started = true;
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận hủy" }));
+
+    expect(await within(dialog).findByText("Thông báo đã bắt đầu gửi")).toBeInTheDocument();
+    const cancelCalls = fakeApi.calls.filter(
+      (c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH,
+    );
+    expect(cancelCalls).toHaveLength(1);
+    expect(cancelCalls[0]?.options?.body).toEqual({ version: 2 });
+
+    await user.click(within(dialog).getByRole("button", { name: "Tải lại" }));
+
+    await waitFor(() => {
+      const detailCallsAfterReload = fakeApi.calls.filter(
+        (c) => c.method === "GET" && c.path === ANNOUNCEMENT_DETAIL_PATH,
+      );
+      expect(detailCallsAfterReload).toHaveLength(2);
+    });
+    expect(within(dialog).getByText("Thông báo đã bắt đầu gửi")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Xác nhận hủy" })).not.toBeInTheDocument();
+    expect(
+      fakeApi.calls.filter((c) => c.method === "POST" && c.path === ANNOUNCEMENT_CANCEL_PATH),
+    ).toHaveLength(1);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 });
