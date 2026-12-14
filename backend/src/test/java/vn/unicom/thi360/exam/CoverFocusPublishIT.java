@@ -181,6 +181,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
         assertThat(copyListing.path("coverFocus").path("y").decimalValue()).isEqualByComparingTo("0.800");
 
         // AC-23: Changing coverFocus on published exam does NOT change storefront until next publish
+        entityManager.flush();
         long revAfterPub = revision(examId);
         ObjectNode draftChange = mapper.createObjectNode()
                 .put("summary", "Tom tat focus")
@@ -213,6 +214,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
         assertThat(detailV2.path("coverFocus").path("y").decimalValue()).isEqualByComparingTo("0.100");
 
         // Publish v3 with centered focus (0.5, 0.5) -> storefront exposes null (AC-39)
+        entityManager.flush();
         ObjectNode centerChange = mapper.createObjectNode()
                 .put("summary", "Tom tat focus")
                 .put("description", "Mo ta focus")
