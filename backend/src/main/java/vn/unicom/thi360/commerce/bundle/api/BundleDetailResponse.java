@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import vn.unicom.thi360.commerce.bundle.domain.BundleStatus;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Chi tiết bộ đề quản trị (TM 16.4)")
 public record BundleDetailResponse(
@@ -16,6 +17,9 @@ public record BundleDetailResponse(
         @Schema(types = {"string", "null"}) String description,
         @Schema(types = {"string", "null"}) UUID coverAssetId,
         @Schema(types = {"string", "null"}) String coverUrl,
+        @Schema(description = "Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa", nullable = true,
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID examKindItemId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String examKindCode,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String examKindNameVi,
@@ -40,5 +44,40 @@ public record BundleDetailResponse(
 
     public BundleDetailResponse {
         items = items == null ? List.of() : List.copyOf(items);
+    }
+
+    public BundleDetailResponse(
+            UUID id,
+            String code,
+            String name,
+            String summary,
+            String description,
+            UUID coverAssetId,
+            String coverUrl,
+            UUID examKindItemId,
+            String examKindCode,
+            String examKindNameVi,
+            String examKindNameEn,
+            Long listPriceVnd,
+            Integer attemptsPerExam,
+            BundleBenefitsView benefits,
+            BundleStatus status,
+            SaleState saleState,
+            boolean hasUnpublishedChanges,
+            Integer servingVersion,
+            long revision,
+            List<BundleItemView> items,
+            Instant createdAt,
+            UUID createdBy,
+            String createdByUsername,
+            Instant updatedAt,
+            UUID updatedBy,
+            String updatedByUsername,
+            Instant discontinuedAt,
+            UUID discontinuedBy) {
+        this(id, code, name, summary, description, coverAssetId, coverUrl, null, examKindItemId, examKindCode,
+                examKindNameVi, examKindNameEn, listPriceVnd, attemptsPerExam, benefits, status, saleState,
+                hasUnpublishedChanges, servingVersion, revision, items, createdAt, createdBy, createdByUsername,
+                updatedAt, updatedBy, updatedByUsername, discontinuedAt, discontinuedBy);
     }
 }
