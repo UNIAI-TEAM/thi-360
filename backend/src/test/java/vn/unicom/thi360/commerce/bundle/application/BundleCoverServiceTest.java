@@ -119,6 +119,10 @@ class BundleCoverServiceTest {
                 "file", "anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400));
         assertRejected(animated, "UNSUPPORTED_TYPE");
 
+        MockMultipartFile animatedPng = new MockMultipartFile(
+                "file", "anim.png", "image/png", CoverTestImages.animatedPng(640, 360));
+        assertRejected(animatedPng, "UNSUPPORTED_TYPE");
+
         verify(storage, never()).put(anyString(), any(), anyString());
     }
 

@@ -10,8 +10,10 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
@@ -187,6 +189,90 @@ class CoverImagesTest {
                 assertRejected(Arrays.copyOf(sample, sample.length - cut), "CORRUPT");
             }
         }
+    }
+
+    @Test
+    void rejectsAnimatedPngByChunkHeaderWhilePreservingPrecedenceAndStaticPng() throws IOException {
+        byte[] apng = CoverTestImages.animatedPng(640, 360);
+        assertValidTwoFrameApng(apng, 640, 360);
+        assertRejected(apng, "UNSUPPORTED_TYPE");
+
+        byte[] apngAfterAncillary = CoverTestImages.animatedPng(
+                640, 360, "Comment\0metadata".getBytes(StandardCharsets.US_ASCII));
+        assertValidTwoFrameApng(apngAfterAncillary, 640, 360);
+        assertRejected(apngAfterAncillary, "UNSUPPORTED_TYPE");
+
+        byte[] over50MpApng = CoverTestImages.animatedPng(14_041, 3_561);
+        assertRejected(over50MpApng, "DIMENSIONS_TOO_LARGE");
+
+        byte[] textPayloadActl = CoverTestImages.staticPngWithNonHeaderActl(640, 360, true, false, false, false);
+        assertThat(containsAscii(textPayloadActl, "acTL")).isTrue();
+        CoverImages.StoredCover textStored = CoverImages.normalize(textPayloadActl);
+        assertThat(textStored.contentType()).isEqualTo("image/jpeg");
+        assertThat(textStored.width()).isEqualTo(640);
+        assertThat(textStored.height()).isEqualTo(360);
+
+        byte[] idatPayloadActl = CoverTestImages.staticPngWithNonHeaderActl(64, 32, false, true, false, false);
+        assertThat(containsAscii(idatPayloadActl, "acTL")).isTrue();
+        CoverImages.StoredCover idatStored = CoverImages.normalize(idatPayloadActl);
+        assertThat(idatStored.contentType()).isEqualTo("image/jpeg");
+        assertThat(idatStored.width()).isEqualTo(64);
+        assertThat(idatStored.height()).isEqualTo(32);
+
+        byte[] actlAfterIdat = CoverTestImages.staticPngWithNonHeaderActl(640, 360, false, false, true, false);
+        CoverImages.StoredCover afterIdatStored = CoverImages.normalize(actlAfterIdat);
+        assertThat(afterIdatStored.contentType()).isEqualTo("image/jpeg");
+
+        byte[] actlAfterIend = CoverTestImages.staticPngWithNonHeaderActl(640, 360, false, false, false, true);
+        CoverImages.StoredCover afterIendStored = CoverImages.normalize(actlAfterIend);
+        assertThat(afterIendStored.contentType()).isEqualTo("image/jpeg");
+    }
+
+    private static void assertValidTwoFrameApng(byte[] pngBytes, int expectedW, int expectedH) {
+        assertThat(pngBytes.length).isGreaterThan(33);
+        int pos = 8;
+        boolean seenActlBeforeIdat = false;
+        boolean seenIdat = false;
+        boolean seenFdat = false;
+        boolean seenIend = false;
+        int fctlCount = 0;
+        while (pos + 12 <= pngBytes.length) {
+            int len = ByteBuffer.wrap(pngBytes, pos, 4).getInt();
+            assertThat(len).isGreaterThanOrEqualTo(0);
+            int crcPos = pos + 8 + len;
+            assertThat(crcPos + 4).isLessThanOrEqualTo(pngBytes.length);
+            CRC32 crc = new CRC32();
+            crc.update(pngBytes, pos + 4, 4 + len);
+            assertThat(ByteBuffer.wrap(pngBytes, crcPos, 4).getInt()).isEqualTo((int) crc.getValue());
+
+            String type = new String(pngBytes, pos + 4, 4, StandardCharsets.US_ASCII);
+            if ("IHDR".equals(type)) {
+                assertThat(ByteBuffer.wrap(pngBytes, pos + 8, 4).getInt()).isEqualTo(expectedW);
+                assertThat(ByteBuffer.wrap(pngBytes, pos + 12, 4).getInt()).isEqualTo(expectedH);
+            } else if ("acTL".equals(type)) {
+                assertThat(seenIdat).isFalse();
+                assertThat(len).isEqualTo(8);
+                assertThat(ByteBuffer.wrap(pngBytes, pos + 8, 4).getInt()).isEqualTo(2);
+                seenActlBeforeIdat = true;
+            } else if ("fcTL".equals(type)) {
+                assertThat(len).isEqualTo(26);
+                fctlCount++;
+            } else if ("IDAT".equals(type)) {
+                seenIdat = true;
+            } else if ("fdAT".equals(type)) {
+                assertThat(seenIdat).isTrue();
+                seenFdat = true;
+            } else if ("IEND".equals(type)) {
+                seenIend = true;
+            }
+            pos = crcPos + 4;
+        }
+        assertThat(pos).isEqualTo(pngBytes.length);
+        assertThat(seenActlBeforeIdat).isTrue();
+        assertThat(fctlCount).isEqualTo(2);
+        assertThat(seenIdat).isTrue();
+        assertThat(seenFdat).isTrue();
+        assertThat(seenIend).isTrue();
     }
 
     private static void assertValidDecodablePng(byte[] pngBytes, int expectedW, int expectedH) throws IOException {

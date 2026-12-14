@@ -135,6 +135,120 @@ public final class CoverTestImages {
         return out.toByteArray();
     }
 
+    public static byte[] animatedPng(int width, int height) throws IOException {
+        return animatedPng(width, height, null);
+    }
+
+    public static byte[] animatedPng(int width, int height, byte[] preActlTextData) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+
+        ByteBuffer ihdr = ByteBuffer.allocate(13);
+        ihdr.putInt(width).putInt(height).put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0);
+        writePngChunk(out, "IHDR", ihdr.array());
+        if (preActlTextData != null) {
+            writePngChunk(out, "tEXt", preActlTextData);
+        }
+
+        writePngChunk(out, "acTL", ByteBuffer.allocate(8).putInt(2).putInt(0).array());
+        writePngChunk(out, "fcTL", apngFctlPayload(0, width, height));
+        writePngChunk(out, "IDAT", deflateUniformRgbRows(width, height, (byte) 40, (byte) 120, (byte) 200));
+        writePngChunk(out, "fcTL", apngFctlPayload(1, width, height));
+
+        byte[] frame2Zlib = deflateUniformRgbRows(width, height, (byte) 240, (byte) 240, (byte) 240);
+        ByteArrayOutputStream fdat = new ByteArrayOutputStream(4 + frame2Zlib.length);
+        fdat.write(ByteBuffer.allocate(4).putInt(2).array());
+        fdat.write(frame2Zlib);
+        writePngChunk(out, "fdAT", fdat.toByteArray());
+        writePngChunk(out, "IEND", new byte[0]);
+        return out.toByteArray();
+    }
+
+    public static byte[] staticPngWithNonHeaderActl(
+            int width,
+            int height,
+            boolean inPreIdatText,
+            boolean inIdatData,
+            boolean chunkAfterIdat,
+            boolean chunkAfterIend)
+            throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+
+        ByteBuffer ihdr = ByteBuffer.allocate(13);
+        ihdr.putInt(width).putInt(height).put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0);
+        writePngChunk(out, "IHDR", ihdr.array());
+        if (inPreIdatText) {
+            writePngChunk(out, "tEXt", "Comment\0acTL".getBytes(StandardCharsets.US_ASCII));
+        }
+
+        ByteArrayOutputStream idat = new ByteArrayOutputStream();
+        Deflater deflater = new Deflater(inIdatData ? Deflater.NO_COMPRESSION : Deflater.BEST_SPEED);
+        try (DeflaterOutputStream dos = new DeflaterOutputStream(idat, deflater)) {
+            byte[] row = new byte[1 + width * 3];
+            row[0] = 0;
+            for (int x = 0; x < width; x++) {
+                row[1 + x * 3] = 40;
+                row[2 + x * 3] = 120;
+                row[3 + x * 3] = (byte) 200;
+            }
+            if (inIdatData && row.length >= 5) {
+                row[1] = 'a';
+                row[2] = 'c';
+                row[3] = 'T';
+                row[4] = 'L';
+            }
+            for (int y = 0; y < height; y++) {
+                dos.write(row);
+            }
+        } finally {
+            deflater.end();
+        }
+        writePngChunk(out, "IDAT", idat.toByteArray());
+        if (chunkAfterIdat) {
+            writePngChunk(out, "acTL", ByteBuffer.allocate(8).putInt(2).putInt(0).array());
+        }
+        writePngChunk(out, "IEND", new byte[0]);
+        if (chunkAfterIend) {
+            writePngChunk(out, "acTL", ByteBuffer.allocate(8).putInt(2).putInt(0).array());
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] apngFctlPayload(int sequenceNumber, int width, int height) {
+        return ByteBuffer.allocate(26)
+                .putInt(sequenceNumber)
+                .putInt(width)
+                .putInt(height)
+                .putInt(0)
+                .putInt(0)
+                .putShort((short) 1)
+                .putShort((short) 10)
+                .put((byte) 0)
+                .put((byte) 0)
+                .array();
+    }
+
+    private static byte[] deflateUniformRgbRows(int width, int height, byte r, byte g, byte b) throws IOException {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        Deflater deflater = new Deflater(Deflater.BEST_SPEED);
+        try (DeflaterOutputStream dos = new DeflaterOutputStream(compressed, deflater)) {
+            byte[] row = new byte[1 + width * 3];
+            row[0] = 0;
+            for (int x = 0; x < width; x++) {
+                row[1 + x * 3] = r;
+                row[2 + x * 3] = g;
+                row[3 + x * 3] = b;
+            }
+            for (int y = 0; y < height; y++) {
+                dos.write(row);
+            }
+        } finally {
+            deflater.end();
+        }
+        return compressed.toByteArray();
+    }
+
     /**
      * Streams a valid, completely decodable RGB PNG with exactly 50,000,001 pixels (14,041 x 3,561 = 3 * 19 * 739 *
      * 1187) and a complete zlib-compressed IDAT stream so tests violate ONLY the 50 MP cap (SPEC-A AC-33).

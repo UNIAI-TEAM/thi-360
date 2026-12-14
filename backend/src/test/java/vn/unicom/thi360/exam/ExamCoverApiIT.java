@@ -223,6 +223,7 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
                 new Object[] {"text with image extension", "cover.jpg", "image/jpeg", "not an image".getBytes(), "UNSUPPORTED_TYPE"},
                 new Object[] {"gif renamed to png", "cover.png", "image/png", image("gif", 600, 600), "UNSUPPORTED_TYPE"},
                 new Object[] {"animated webp", "anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
+                new Object[] {"animated png", "anim.png", "image/png", CoverTestImages.animatedPng(640, 360), "UNSUPPORTED_TYPE"},
                 new Object[] {"over 50 MP valid png", "huge.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
                 new Object[] {"png cut after header", "cover.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
                 new Object[] {"png direct cut 1 byte", "cover.png", "image/png", Arrays.copyOf(directPng, directPng.length - 1), "CORRUPT"},

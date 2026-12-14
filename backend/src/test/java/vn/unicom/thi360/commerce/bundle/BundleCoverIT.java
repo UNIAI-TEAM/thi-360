@@ -228,6 +228,7 @@ class BundleCoverIT extends AbstractBundleIT {
                 new Object[] {"empty.png", "image/png", new byte[0], "EMPTY"},
                 new Object[] {"over20.png", "image/png", over20MiB, "TOO_LARGE"},
                 new Object[] {"anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
+                new Object[] {"anim.png", "image/png", CoverTestImages.animatedPng(640, 360), "UNSUPPORTED_TYPE"},
                 new Object[] {"over50mp.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
                 new Object[] {"corrupt.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
                 new Object[] {"direct-cut1.png", "image/png", Arrays.copyOf(directPng, directPng.length - 1), "CORRUPT"},
