@@ -1664,6 +1664,9 @@
           "max" : {
             "type" : "number"
           },
+          "name" : {
+            "type" : "string"
+          },
           "points" : {
             "type" : "number"
           }
@@ -6604,6 +6607,9 @@
           },
           "kind" : {
             "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER" ],
+            "type" : "string"
+          },
+          "label" : {
             "type" : "string"
           }
         },

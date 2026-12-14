@@ -120,7 +120,7 @@ struct SupportEditor: View {
                         var copy = intent; copy.source = value; edit(copy)
                     })) {
                         Text(s("support.noSource")).tag(Optional<SupportSource>.none)
-                        ForEach(pickerChoices, id: \.self) { option in Text(verbatim: option.label(locale)).tag(Optional(option)) }
+                        ForEach(pickerChoices, id: \.self) { option in Text(verbatim: option.displayLabel(locale)).tag(Optional(option)) }
                     }.disabled(!editable)
                 }
             }
@@ -585,8 +585,9 @@ struct SupportEditor: View {
 }
 
 extension SupportSource {
-    /// The sources endpoint carries only kind and id: show the localized kind with a short reference.
-    func label(_ locale: AppLocale) -> String {
-        SupportStrings.text("support." + kind.rawValue, locale) + " · " + id.uuidString.prefix(8).lowercased()
+    func displayLabel(_ locale: AppLocale) -> String {
+        let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmed.isEmpty { return trimmed }
+        return SupportStrings.text("support." + kind.rawValue, locale)
     }
 }

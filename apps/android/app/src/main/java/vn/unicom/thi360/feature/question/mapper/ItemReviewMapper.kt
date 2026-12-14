@@ -217,7 +217,7 @@ object ItemReviewMapper {
             feedback?.criteria.orEmpty().map { criterion ->
                 EssayCriterionReview(
                     id = criterion.id,
-                    description = criterion.id?.takeIf { it.isNotBlank() } ?: criterion.comment.orEmpty(),
+                    description = criterion.name?.trim()?.takeIf { it.isNotEmpty() }.orEmpty(),
                     earned = criterion.points,
                     max = criterion.max,
                     comment = criterion.comment?.takeIf { it.isNotBlank() },

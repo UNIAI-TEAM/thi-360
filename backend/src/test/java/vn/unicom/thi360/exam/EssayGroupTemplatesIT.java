@@ -199,7 +199,7 @@ class EssayGroupTemplatesIT extends AbstractIntegrationTest {
                     navigation_mode, duration_minutes, max_score, practice_scoring, status, check_status,
                     question_count, has_essay, has_english_option, combination_count, has_unpublished_changes, revision)
                 VALUES (?, ?, ?, 'SPT Toán dựng tay', ?, 'SUBJECT', ?, NULL, 'STANDARD', 2025, 2025, true,
-                    'SHARED', 'FREE', 90, 7, 'RAW', 'DRAFT', 'UNCHECKED', 0, false, false, 0, false, 0)
+                    'SHARED', 'FREE', 90, 10, 'RAW', 'DRAFT', 'UNCHECKED', 0, false, false, 0, false, 0)
                 """, handId, handCode, handCode.toLowerCase(java.util.Locale.ROOT), sptKindId, toanSubjectId);
         jdbc.update("""
                 INSERT INTO exam.exam_structure (exam_id, parts, exam_quotas, structure_hash)
@@ -236,7 +236,7 @@ class EssayGroupTemplatesIT extends AbstractIntegrationTest {
                       "requiredPointsPerQuestion":1,"itemShape":{"statements":4},
                       "expectedScoring":{"trueFalseMethod":"COUNT_TABLE","trueFalseTable":[0.1,0.25,0.5,1]}}]}]},
                   {"id":"hb-p3","order":3,"name":"Phần III · Trả lời ngắn","questionCount":7,"questionCountOnPaper":7,
-                   "questionCountRequired":7,"maxPoints":1,"participation":{"mode":"ALL"},"options":[],
+                   "questionCountRequired":7,"maxPoints":4,"participation":{"mode":"ALL"},"options":[],
                    "sections":[{"id":"hb-s3","subjectCode":"TOAN","questionCount":7,"blocks":[
                      {"id":"hb-b3","name":"Trả lời ngắn","questionType":"SHORT_ANSWER","questionCount":4,
                       "requiredPointsPerQuestion":0.25},

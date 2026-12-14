@@ -279,11 +279,11 @@ class StudentNotificationAnnouncementSchemaIT extends AbstractIntegrationTest {
             List<String> appliedT1 = upgradedJdbc.queryForList(
                     """
                     SELECT version FROM shared.flyway_schema_history
-                    WHERE success AND version IN ('202612140100', '202612140110')
+                    WHERE success AND version IN ('202612150100', '202612150110')
                     ORDER BY installed_rank
                     """,
                     String.class);
-            assertThat(appliedT1).containsExactly("202612140100", "202612140110");
+            assertThat(appliedT1).containsExactly("202612150100", "202612150110");
 
             List<Map<String, Object>> actualRows = upgradedJdbc.queryForList(
                     """

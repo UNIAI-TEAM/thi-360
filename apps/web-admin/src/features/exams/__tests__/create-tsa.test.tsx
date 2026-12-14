@@ -89,7 +89,7 @@ async function openCreatePage(options: { locale?: "vi" | "en"; messages?: typeof
 }
 
 describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
-  it("AC-1: chọn TSA hiện đủ 3 phạm vi; SUBJECT + REVIEW hiện thông báo chưa có mẫu", async () => {
+  it("AC-1: chọn TSA hiện đủ 3 phạm vi; SUBJECT ẩn lựa chọn Tự thiết lập bài ôn vì TSA không có mẫu REVIEW (UNI-3326 #23)", async () => {
     const { user } = await openCreatePage();
 
     await user.click(screen.getByRole("combobox", { name: /^Kỳ thi/ }));
@@ -104,16 +104,10 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     expect(scopeLabels.some((text) => text.startsWith("Theo môn"))).toBe(true);
 
     await user.click(within(scopeGroup).getByRole("radio", { name: /^Theo môn/ }));
-    await user.click(screen.getByRole("radio", { name: /Tự thiết lập bài ôn/ }));
-
-    // uniworkos 1771: bài ôn không có bảng ở bước 1, kể cả khi chưa có mẫu; số câu, thời lượng, thang đặt ở bước 2.
-    expect(await screen.findByText(/Bài ôn không khai cấu trúc ở bước này/)).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Bảng cấu trúc tổng quan của bài thi" })).toBeNull();
-    const summary = screen.getByRole("region", { name: "Tóm tắt" });
-    expect(within(summary).getByText("Không có")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Tự thiết lập bài ôn/ })).toBeNull();
   });
 
-  it("AC-1: TSA SUBJECT chuẩn cho để trống thời lượng để lưu nháp, và ?field=durationMinutes focus ô thời lượng phần", async () => {
+  it("AC-1: TSA SUBJECT bắt buộc thời lượng dương ở bước 1 trước khi lưu nháp, và ?field=durationMinutes focus ô thời lượng phần (UNI-3326 #24)", async () => {
     const { user, view } = await openCreatePage();
 
     await user.click(screen.getByRole("combobox", { name: /^Kỳ thi/ }));
@@ -131,6 +125,12 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
     await user.type(screen.getByRole("textbox", { name: /Tên bài thi/ }), "TSA Hóa học lưu nháp");
     await user.click(screen.getByRole("button", { name: "Lưu nháp và thoát" }));
 
+    expect(backend.calls("POST", EXAMS_PATH)).toHaveLength(0);
+    expect(document.activeElement).toBe(durationInput);
+
+    await user.type(durationInput, "20");
+    await user.click(screen.getByRole("button", { name: "Lưu nháp và thoát" }));
+
     await waitFor(() => expect(backend.calls("POST", EXAMS_PATH)).toHaveLength(1));
     const postBody = backend.calls("POST", EXAMS_PATH)[0]!.body as Record<string, unknown>;
     expect(postBody).toMatchObject({
@@ -138,8 +138,8 @@ describe("TSA bước 1 và danh mục tên kỳ (AC-1, AC-9)", () => {
       scope: "SUBJECT",
       subjectCode: "HOA",
       buildMode: "STANDARD",
+      overview: [expect.objectContaining({ durationMinutes: 20 })],
     });
-    expect(postBody.durationMinutes ?? null).toBeNull();
     expect(routerMock.push).toHaveBeenCalledWith("/exams");
     view.unmount();
 

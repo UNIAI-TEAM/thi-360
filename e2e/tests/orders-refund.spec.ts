@@ -399,20 +399,20 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
       await expect(linesTable.getByText(exam1.productCode)).toBeVisible();
       await expect(linesTable.getByText(exam2.productCode)).toBeVisible();
 
-      await linesTable.getByRole("button", { name: /Trả lại đơn vị/ }).first().click();
+      await linesTable.getByRole("button", { name: /Trả lại theo số lượng/ }).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText("Có thể trả tối đa 2 đơn vị")).toBeVisible();
+      await expect(dialog.getByText("Có thể trả tối đa 2")).toBeVisible();
 
       await dialog.getByLabel(/Lý do trả lại/).fill("T12 E2E trả 1 đơn vị dòng 1");
-      await dialog.getByRole("button", { name: "Xác nhận trả lại đơn vị" }).click();
+      await dialog.getByRole("button", { name: "Xác nhận trả lại" }).click();
 
       await expect(dialog).toHaveCount(0);
       expect(returnRequests).toHaveLength(1);
       expect(returnRequests[0]!.headers()["idempotency-key"]).toBeTruthy();
 
       await expect(linesTable.getByText("Đã trả 1/2")).toBeVisible();
-      const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
+      const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại theo số lượng" });
       await expect(returnsTable.getByText("Hoàn tất")).toBeVisible();
 
       const grantsTable = page.getByRole("table", { name: "Quyền thi được cấp" });

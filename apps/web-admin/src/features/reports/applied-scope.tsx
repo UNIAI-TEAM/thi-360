@@ -37,10 +37,11 @@ function SourceCuts({ saved, mode, t }: {
 }
 
 /** Both the result and its export preview describe the retained filter. */
-export function AppliedScope({ saved, mode, t }: {
+export function AppliedScope({ saved, mode, t, resolvedLabels }: {
   saved: Saved;
   mode: Mode;
   t: T;
+  resolvedLabels?: Readonly<Record<string, string>>;
 }) {
   const { filter, asOf } = saved.summary;
   const dimensions = Object.entries({
@@ -58,8 +59,10 @@ export function AppliedScope({ saved, mode, t }: {
         {dimensions.map(([key, value]) => (
           <div key={key} className="min-w-0">
             <dt className="text-text-muted">{t(key)}</dt>
-            <dd>{key.endsWith("Id") || key === "status"
-              ? <details><summary className="cursor-pointer text-primary-text">{t("showFilterValue")}</summary>{value}</details>
+            <dd>{key.endsWith("Id")
+              ? (resolvedLabels?.[key] ?? (
+                  <details><summary className="cursor-pointer text-primary-text">{t("showFilterValue")}</summary>{value}</details>
+                ))
               : t(String(value))}</dd>
           </div>
         ))}

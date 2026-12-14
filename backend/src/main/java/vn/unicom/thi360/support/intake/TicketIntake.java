@@ -111,8 +111,10 @@ class TicketIntake implements SupportCaseChanges {
         if (cmd.relatedTicketId() != null
                 && records.ticket(cmd.relatedTicketId(), owner, false).state() != State.RESOLVED)
             throw new ConflictException("SUPPORT_RELATED_NOT_RESOLVED");
+        SourceRef normalizedSource =
+                cmd.source() == null ? null : new SourceRef(cmd.source().kind(), cmd.source().id());
         byte[] fingerprint =
-                hash(cmd.category(), body, app, cmd.source(), cmd.relatedTicketId(), ids);
+                hash(cmd.category(), body, app, normalizedSource, cmd.relatedTicketId(), ids);
         UUID id = Ids.newId();
         Instant at = clock.instant();
         var existing = records.byKey(owner, cmd.requestKey());
@@ -205,21 +207,31 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
         return source.suggestions(owner, 50).stream()
                 .limit(50)
                 .filter(id -> source.visibleTo(owner, id))
-                .map(id -> new SourceRef(kind, id))
+                .map(id -> new SourceRef(kind, id, labelOf(source, owner, id)))
                 .toList();
+    }
+
+    private static String labelOf(SupportReferenceSource source, UUID owner, UUID id) {
+        return source.deskLabel(owner, id).map(String::strip).filter(s -> !s.isEmpty()).orElse(null);
     }
 
     private TicketView learnerView(SupportRecords.LearnerTicket row) {
         var t = row.ticket();
         Category category = t.category().toLearnerCategory();
-        SourceRef ref = t.source() == null ? null : new SourceRef(category, t.source());
+        SourceRef ref = null;
+        if (t.source() != null) {
+            var source = sources.get(category);
+            if (source != null && source.visibleTo(t.owner(), t.source())) {
+                ref = new SourceRef(category, t.source(), labelOf(source, t.owner(), t.source()));
+            }
+        }
         return new TicketView(
                 t.id(),
                 category,
                 t.state(),
                 t.received(),
                 t.related(),
-                ref != null && visible(t.owner(), ref) ? ref : null,
+                ref,
                 row.latestVisibleAt(),
                 null,
                 row.shortTitle(),

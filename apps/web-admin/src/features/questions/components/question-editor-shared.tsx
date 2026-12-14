@@ -71,7 +71,8 @@ export function useEditorError(path: string): string | undefined {
   const { errors } = useFormState<QuestionEditorValues>({ name: path as never });
   const error = get(errors, path) as (FieldError & { root?: FieldError }) | undefined;
   const key = error?.message ?? error?.root?.message;
-  return key ? t(key as never) : undefined;
+  if (!key) return undefined;
+  return t.has(key as never) ? t(key as never) : t("invalidValue");
 }
 
 /**

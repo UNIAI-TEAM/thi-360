@@ -321,23 +321,39 @@ internal fun FinishPartDialog(
                                     color = colors.text,
                                 )
                             }
-                            Text(
-                                text = stringResource(
-                                    R.string.attempt_dialogs_finishPart_missingSummary,
-                                    summary.missingCount,
-                                    summary.totalCount,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = if (summary.missingCount > 0) statusColors.warning else statusColors.success,
-                            )
+                            if (summary.missingCount > 0) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.attempt_dialogs_finishPart_missingSummary,
+                                        summary.missingCount,
+                                        summary.totalCount,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = statusColors.warning,
+                                )
+                            }
                             if (summary.partialCount > 0) {
                                 Text(
                                     text = stringResource(
                                         R.string.attempt_dialogs_finishPart_partialSummary,
                                         summary.partialCount,
                                     ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textSecondary,
+                                    style = if (summary.missingCount > 0) {
+                                        MaterialTheme.typography.bodySmall
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                    },
+                                    color = if (summary.missingCount > 0) colors.textSecondary else statusColors.warning,
+                                )
+                            }
+                            if (summary.missingCount == 0 && summary.partialCount == 0) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.attempt_dialogs_finishPart_allAnsweredSummary,
+                                        summary.totalCount,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = statusColors.success,
                                 )
                             }
                         }

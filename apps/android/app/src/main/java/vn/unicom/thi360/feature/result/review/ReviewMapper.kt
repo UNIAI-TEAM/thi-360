@@ -26,6 +26,7 @@ import vn.unicom.thi360.feature.question.model.TrueFalseScoringMethod
 @Immutable
 data class EssayCriterionRow(
     val id: String?,
+    val name: String? = null,
     val points: BigDecimal?,
     val comment: String?,
     val max: BigDecimal? = null,
@@ -476,7 +477,8 @@ object ReviewMapper {
             childDisplayNo = childDisplayNo,
             criteria = rawCriteria.map { criterion ->
                 EssayCriterionRow(
-                    id = criterion.id?.takeIf { it.isNotBlank() },
+                    id = criterion.id?.trim()?.takeIf { it.isNotEmpty() },
+                    name = criterion.name?.trim()?.takeIf { it.isNotEmpty() },
                     points = criterion.points,
                     comment = criterion.comment?.takeIf { it.isNotBlank() },
                     max = criterion.max,

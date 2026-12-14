@@ -1947,12 +1947,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     };
   }, [awaitingChoiceDeadlineIso, hasServerClock]);
 
-  const activeLeafDisplayNo = useMemo(() => {
-    if (!activeUnit) return 1;
-    const matched = activeUnit.leafItems.find((leaf) => leaf.itemId === activeLeafItemId);
-    return matched?.displayNo ?? activeUnit.displayStart;
-  }, [activeLeafItemId, activeUnit]);
-
   const maxAudioPlays = attemptState?.audioPolicy?.maxPlays ?? 2;
 
   const unitAttachmentsByIndex = useMemo(
@@ -2096,6 +2090,14 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     }
     return items;
   }, [activeLeafItemId, dirtySet, getAnswer, getFlagged, playerUnits]);
+
+  const currentNavPosition = useMemo(() => {
+    if (navItems.length === 0) return 1;
+    const currentIdx = navItems.findIndex((item) => item.isCurrent);
+    if (currentIdx >= 0) return currentIdx + 1;
+    const unitIdx = navItems.findIndex((item) => item.unitIndex === safeUnitIndex);
+    return unitIdx >= 0 ? unitIdx + 1 : 1;
+  }, [navItems, safeUnitIndex]);
 
   const scrollQuestionItemIntoView = useCallback(
     (itemId: string, fallbackUnitIndex: number, behaviorOverride?: ScrollBehavior) => {
@@ -3370,7 +3372,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
               examContentSegmentCodes={navSegmentsConfig.examContentSegmentCodes}
               currentUnitIndex={safeUnitIndex}
               totalUnits={playerUnits.length}
-              currentDisplayNumber={activeLeafDisplayNo}
+              currentDisplayNumber={currentNavPosition}
               totalDisplayItems={navItems.length}
               onSelectUnit={handleSelectUnitFallback}
               onSelectItem={handleSelectNavItem}
@@ -3412,7 +3414,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             examContentSegmentCodes={navSegmentsConfig.examContentSegmentCodes}
             currentUnitIndex={safeUnitIndex}
             totalUnits={playerUnits.length}
-            currentDisplayNumber={activeLeafDisplayNo}
+            currentDisplayNumber={currentNavPosition}
             totalDisplayItems={navItems.length}
             onSelectUnit={handleSelectUnitFallback}
             onSelectItem={handleSelectNavItem}

@@ -1556,7 +1556,7 @@ struct ReviewEssayCriteriaCardView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(section.criteria) { row in
-                    let nameText = row.criterionId ?? ResultStrings.text(
+                    let nameText = row.name ?? ResultStrings.text(
                         "review.essayCriteria.criterionFallback",
                         locale: locale,
                         replacements: ["index": String(row.index)]

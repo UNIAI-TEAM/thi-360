@@ -160,9 +160,10 @@ enum ItemReviewMapper {
             let state: EssayGradingState = outcome == .pendingReview ? .pending : .graded
             // Plan B1.7: Review screen draws the 3-column criteria table itself, so Review mapper omits criteria by default.
             let criteria: [EssayCriterionResult] = includeEssayCriteria
-                ? (item.essayFeedback?.criteria ?? []).enumerated().map { idx, criterion in
-                    EssayCriterionResult(
-                        description: criterion.id ?? "\(idx + 1)",
+                ? (item.essayFeedback?.criteria ?? []).map { criterion in
+                    let name = criterion.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    return EssayCriterionResult(
+                        description: name,
                         earned: criterion.points,
                         max: criterion.max
                     )

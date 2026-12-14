@@ -157,4 +157,35 @@ class QuestionGridTest {
         composeRule.onNodeWithTag(PlayerTestTags.GRID_SIDEBAR).assertIsDisplayed()
         composeRule.onNodeWithTag(PlayerTestTags.NARROW_BOTTOM_BAR).assertDoesNotExist()
     }
+
+    @Test
+    fun narrowBottomBarUsesPartRelativeIndexNotGlobalDisplayNo() {
+        val cells = (0 until 5).map { idx ->
+            GridCellUi(
+                itemId = UUID.randomUUID(),
+                displayNo = 16 + idx,
+                completion = ItemCompletion.Blank,
+                flagged = false,
+                isCurrent = idx == 0,
+                isUnsaved = false,
+                subjectCode = null,
+                partId = null,
+            )
+        }
+        assertEquals(1, PlayerUi.resolveDisplayIndex(cells, cells[0].itemId))
+        assertEquals(3, PlayerUi.resolveDisplayIndex(cells, cells[2].itemId))
+        assertEquals(1, PlayerUi.resolveDisplayIndex(cells, UUID.randomUUID()))
+
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerNarrowBottomBar(
+                    currentIndex = PlayerUi.resolveDisplayIndex(cells, cells[0].itemId),
+                    answeredCount = 0,
+                    totalCount = cells.size,
+                    onOpenGrid = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.NARROW_GRID_BUTTON).assertTextContains("1/5")
+    }
 }

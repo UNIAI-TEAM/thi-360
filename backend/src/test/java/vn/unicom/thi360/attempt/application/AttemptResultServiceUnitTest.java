@@ -884,6 +884,62 @@ class AttemptResultServiceUnitTest {
         verify(questionLevelLookup, never()).levels(any());
     }
 
+    @Test
+    void projectEssayFeedbackPopulatesCriterionNameFromRubricMetadata() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        UUID partId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        Attempt attempt = scoredHsaAttempt(attemptId, userId, null);
+        AttemptPart part = AttemptPart.createPending(
+                partId, attemptId, "P1", "Phần 1", 0, 60, 1, new BigDecimal("5.00"), 1L);
+        part.open(NOW, NOW.plusSeconds(1800));
+        part.close(PartCloseReason.ATTEMPT_SUBMITTED, NOW.plusSeconds(100));
+
+        AttemptItem essay = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
+                null, 0, 1, 1, questionId, 1, QuestionType.ESSAY, new BigDecimal("5.00"), List.of());
+        essay.recordGrading(
+                new BigDecimal("3.50"),
+                ItemOutcome.PARTIAL,
+                Map.of(
+                        "comment", "Diễn đạt mạch lạc",
+                        "criteria", List.of(
+                                Map.of("id", "r1", "points", 2.0, "comment", "Bố cục rõ"),
+                                Map.of("id", "r2", "points", 1.5, "comment", "Thiếu dẫn chứng"))));
+
+        JsonNode snapshot = MAPPER.readTree("""
+                {
+                  "content": "<p>Viết đoạn văn nghị luận</p>",
+                  "body": {
+                    "wordLimit": 300,
+                    "rubric": [
+                      {"id": "r1", "description": "Bố cục bài viết", "points": 2},
+                      {"id": "r2", "description": "Nội dung lập luận", "points": 3}
+                    ]
+                  }
+                }
+                """);
+
+        when(accessGate.requireLearner()).thenReturn(userId);
+        when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
+        when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(essay));
+        when(questionSourcePort.loadVersions(anyList())).thenReturn(List.of(
+                new Version(new VersionKey(questionId, 1), snapshot)));
+
+        AttemptReviewResponse review = service.getReview(attemptId, null);
+        ReviewItemView essayView = itemViewById(review, essay.getId());
+        assertThat(essayView.essayFeedback()).isNotNull();
+        assertThat(essayView.essayFeedback().criteria()).hasSize(2);
+        assertThat(essayView.essayFeedback().criteria().get(0).id()).isEqualTo("r1");
+        assertThat(essayView.essayFeedback().criteria().get(0).name()).isEqualTo("Bố cục bài viết");
+        assertThat(essayView.essayFeedback().criteria().get(0).max()).isEqualByComparingTo("2");
+        assertThat(essayView.essayFeedback().criteria().get(1).id()).isEqualTo("r2");
+        assertThat(essayView.essayFeedback().criteria().get(1).name()).isEqualTo("Nội dung lập luận");
+        assertThat(essayView.essayFeedback().criteria().get(1).max()).isEqualByComparingTo("3");
+    }
+
     private static ReviewItemView itemViewById(AttemptReviewResponse review, UUID itemId) {
         return review.items().stream()
                 .filter(i -> i.itemId().equals(itemId))
