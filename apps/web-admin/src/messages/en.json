@@ -187,6 +187,238 @@
       "periodChangedLive": "Viewing usage for {period}."
     }
   },
+  "announcements": {
+    "actions": {
+      "backToDetail": "Announcement details",
+      "backToList": "Announcement list",
+      "cancel": "Cancel",
+      "cancelSchedule": "Cancel schedule",
+      "clearFilter": "Clear filter",
+      "clearSearch": "Clear search",
+      "close": "Close",
+      "create": "New announcement",
+      "edit": "Edit",
+      "keepScheduled": "Keep scheduled",
+      "reload": "Reload",
+      "remove": "Remove",
+      "retry": "Retry",
+      "saveChanges": "Save changes",
+      "view": "View details"
+    },
+    "audienceTypes": {
+      "ALL_STUDENTS": "All students",
+      "ALL_STUDENTS_DESC": "Every active student account",
+      "BUYERS": "Product buyers",
+      "BUYERS_DESC": "Pick one exam or bundle (includes bundles containing exam)",
+      "SELECTED": "Selected accounts",
+      "SELECTED_DESC": "1–200 students"
+    },
+    "cancelDialog": {
+      "confirm": "Confirm cancel",
+      "description": "Students won't receive this announcement.",
+      "success": "Scheduled announcement cancelled.",
+      "title": "Cancel this scheduled announcement?"
+    },
+    "confirmDialog": {
+      "audience": "Audience",
+      "back": "Back",
+      "confirm": "Confirm & send",
+      "description": "Review the estimated recipients and delivery time before confirming.",
+      "estimated": "Estimated recipients",
+      "estimatedValue": "{count, number} students",
+      "estimating": "Calculating estimated recipients…",
+      "note": "The count is final at send time. Students without the app still get web notifications.",
+      "retryDescription": "Retrying won't send a duplicate.",
+      "retryTitle": "Delivery result unknown",
+      "time": "Delivery time",
+      "timeNow": "Send now",
+      "timeScheduled": "{time} (VN time)",
+      "title": "Confirm announcement",
+      "titleLabel": "Title",
+      "zeroDescription": "You can still schedule this announcement. Recipients are confirmed at send time.",
+      "zeroTitle": "0 students currently match this audience"
+    },
+    "create": {
+      "breadcrumb": "New announcement",
+      "metaTitle": "Create announcement",
+      "success": "Announcement created.",
+      "title": "Create announcement"
+    },
+    "detail": {
+      "audienceSelectedBadge": "Selected accounts ({count, number})",
+      "bodyHeading": "Announcement content",
+      "errorDescription": "Could not load announcement details. Check your connection and try again.",
+      "errorTitle": "Could not load announcement details",
+      "headerMeta": "Created by {author} · Version #{version, number}",
+      "linkedProductLabel": "Linked exam",
+      "loadingLabel": "Loading announcement details",
+      "meta": {
+        "author": "Created by",
+        "heading": "Schedule metadata",
+        "mode": "Mode",
+        "scheduledAt": "Scheduled (VN)",
+        "startedAt": "Started at",
+        "version": "Version"
+      },
+      "metrics": {
+        "accepted": "Accepted by provider",
+        "bellCreated": "Bell notifications created",
+        "estimatedRecipients": "Estimated recipients",
+        "failed": "Final failed",
+        "finalRecipients": "Finalized recipients",
+        "heading": "Delivery results",
+        "noDevice": "Without device",
+        "pending": "Pending delivery",
+        "unitItems": "items",
+        "unitJobs": "jobs",
+        "unitUsers": "users"
+      },
+      "moreUsers": "and {count, number} more students",
+      "noEmail": "No email",
+      "notFoundDescription": "This announcement does not exist or the link is invalid.",
+      "notFoundTitle": "Announcement not found",
+      "notes": {
+        "CANCELLED": "This scheduled announcement was cancelled before sending.",
+        "FAILED": "Delivery was interrupted.",
+        "SENDING": "Notifications created for {created, number} of {total, number} students."
+      },
+      "productUnknown": "Product no longer available",
+      "sectionAudience": "Audience",
+      "showAllUsers": "Show all ({count, number})",
+      "showLessUsers": "Show less",
+      "title": "Announcement details",
+      "unknownAuthor": "System",
+      "unknownStudent": "Student"
+    },
+    "edit": {
+      "breadcrumb": "Edit announcement",
+      "errorDescription": "Could not load announcement data for editing. Check your connection and try again.",
+      "errorTitle": "Could not load announcement data",
+      "metaTitle": "Edit announcement",
+      "notEditable": "Only scheduled announcements can be edited.",
+      "success": "Announcement updated.",
+      "title": "Edit announcement"
+    },
+    "errors": {
+      "ANNOUNCEMENT_ALREADY_STARTED": "This announcement has already started sending",
+      "ANNOUNCEMENT_AUDIENCE_CONFLICT": "Choose exactly one audience type.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_NOT_ON_SALE": "The selected product does not exist or is no longer on sale.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_REQUIRED": "Select an exam or bundle.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_TYPE_REQUIRED": "Select a product type.",
+      "ANNOUNCEMENT_AUDIENCE_TYPE_REQUIRED": "Select an audience type.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_DUPLICATE": "Selected accounts must not contain duplicates.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_INVALID": "Selected accounts must be active student accounts.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_REQUIRED": "Select at least one student account.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_TOO_MANY": "You can select at most 200 student accounts.",
+      "ANNOUNCEMENT_BODY_REQUIRED": "Enter 1–500 characters, not just spaces.",
+      "ANNOUNCEMENT_BODY_TOO_LONG": "Message must be at most 500 characters.",
+      "ANNOUNCEMENT_LINK_PRODUCT_NOT_ON_SALE": "The linked product does not exist or is no longer on sale.",
+      "ANNOUNCEMENT_LINK_PRODUCT_REQUIRED": "Select a linked product.",
+      "ANNOUNCEMENT_LINK_TYPE_REQUIRED": "Select a linked product type.",
+      "ANNOUNCEMENT_SCHEDULED_AT_PAST": "Scheduled time must be in the future.",
+      "ANNOUNCEMENT_SCHEDULED_AT_REQUIRED": "Enter a valid scheduled date and time.",
+      "ANNOUNCEMENT_SCHEDULED_AT_TOO_FAR": "Choose a future time within 30 days.",
+      "ANNOUNCEMENT_STALE": "This announcement has changed, reload it",
+      "ANNOUNCEMENT_TIMING_MODE_REQUIRED": "Select a delivery time option.",
+      "ANNOUNCEMENT_TITLE_REQUIRED": "Enter 1–80 characters, not just spaces.",
+      "ANNOUNCEMENT_TITLE_TOO_LONG": "Title must be at most 80 characters.",
+      "ANNOUNCEMENT_VERSION_REQUIRED": "Announcement version is missing. Reload the page.",
+      "FORBIDDEN": "You do not have permission to perform this action.",
+      "GENERIC": "Something went wrong. Please try again.",
+      "IDEMPOTENCY_KEY_REUSED": "This submission key was already used for another request. Try creating again.",
+      "INTERNAL_ERROR": "Server error. Please try again.",
+      "NETWORK": "Could not reach the server. Check your connection and try again.",
+      "NOT_FOUND": "Announcement not found.",
+      "VALIDATION_FAILED": "Submitted data is invalid. Check the highlighted fields."
+    },
+    "form": {
+      "audienceLegend": "Select recipient group",
+      "bodyLabel": "Message",
+      "bodyPlaceholder": "Write the announcement message for students…",
+      "buyerProductLabel": "Purchased product filter",
+      "buyerProductPlaceholder": "Search exams or bundles by code or name…",
+      "counter": "{current, number} / {max, number}",
+      "linkLabel": "Linked exam or bundle",
+      "linkPlaceholder": "Search on-sale exams or bundles by code or name…",
+      "lockScreenWarning": "This content appears on phone lock screens. Do not include scores or personal information.",
+      "optional": "Optional",
+      "picker": {
+        "emptyProducts": "No matching on-sale products found.",
+        "emptyStudents": "No matching active students found.",
+        "error": "Could not load options.",
+        "loading": "Searching…",
+        "maxSelectedReached": "Maximum of 200 students selected.",
+        "removeItem": "Remove {label}",
+        "selectedUsersCount": "{count, number} / 200",
+        "selectedUsersGroup": "Selected students ({count, number})"
+      },
+      "scheduledAtHint": "Vietnam time (UTC+7) · dd/MM/yyyy HH:mm",
+      "scheduledAtLabel": "Scheduled date & time",
+      "sectionAudience": "2. Recipients",
+      "sectionContent": "1. Content & exam link",
+      "sectionTiming": "3. Delivery time",
+      "selectedUsersLabel": "Selected student accounts",
+      "selectedUsersPlaceholder": "Search students by name or email…",
+      "timingLegend": "Select delivery time",
+      "titleLabel": "Title",
+      "titlePlaceholder": "Enter a concise title (up to 80 characters)",
+      "validation": {
+        "bodyRequired": "Enter 1–500 characters, not just spaces.",
+        "bodyTooLong": "Message must be at most 500 characters.",
+        "buyerProductRequired": "Select an exam or bundle.",
+        "scheduledAtInvalid": "Enter date and time as dd/MM/yyyy HH:mm.",
+        "scheduledAtRequired": "Select a scheduled date and time.",
+        "selectedUsersRequired": "Select at least 1 student account.",
+        "selectedUsersTooMany": "You can select at most 200 student accounts.",
+        "titleRequired": "Enter 1–80 characters, not just spaces.",
+        "titleTooLong": "Title must be at most 80 characters."
+      }
+    },
+    "list": {
+      "columns": {
+        "actions": "Actions",
+        "audience": "Audience",
+        "author": "Created by",
+        "recipients": "Recipients",
+        "status": "Status",
+        "time": "Scheduled / sent time",
+        "title": "Title"
+      },
+      "emptyDescription": "Create your first student announcement.",
+      "emptyFilteredDescription": "No announcements match the selected status.",
+      "emptyTitle": "No announcements yet",
+      "errorDescription": "Could not load announcements. Check your connection and try again.",
+      "errorTitle": "Could not load announcements",
+      "estimatedSuffix": "{count, number} (est.)",
+      "filterAll": "All",
+      "filterLegend": "Filter by announcement status",
+      "rowActionCancel": "Cancel schedule for {title}",
+      "rowActionEdit": "Edit announcement {title}",
+      "rowActionView": "View details for {title}",
+      "sortNote": "Newest first",
+      "tableLabel": "Announcement list",
+      "timeScheduledLabel": "Scheduled (VN time)",
+      "timeStartedLabel": "Started sending",
+      "title": "Send announcements",
+      "totalCount": "{count, number} announcements"
+    },
+    "productTypes": {
+      "BUNDLE": "Bundle",
+      "EXAM": "Exam"
+    },
+    "statuses": {
+      "CANCELLED": "Cancelled",
+      "FAILED": "Failed",
+      "SCHEDULED": "Scheduled",
+      "SENDING": "Sending",
+      "SENT": "Sent"
+    },
+    "timingModes": {
+      "NOW": "Send now",
+      "SCHEDULED": "Schedule",
+      "SCHEDULED_DESC": "Within 30 days"
+    }
+  },
   "appearance": {
     "accentHelper": "Used for prominent action buttons (Start exam now).",
     "accentInvalid": "Color code must use #RRGGBB format, e.g. #795832.",
@@ -2113,6 +2345,10 @@
       "aiConfig": {
         "label": "AI configuration",
         "description": "Providers, main and auxiliary models, and token usage."
+      },
+      "announcements": {
+        "label": "Send announcements",
+        "description": "Compose, schedule, and track student announcements"
       }
     }
   },
@@ -2924,7 +3160,8 @@
       "PERMISSION": "Permissions",
       "ROLE": "Roles",
       "USER": "Accounts",
-      "GRADING": "Essay grading"
+      "GRADING": "Essay grading",
+      "ANNOUNCEMENT": "Announcements"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3049,6 +3286,14 @@
       "GRADING_MANAGE": {
         "name": "Manage essay grading",
         "shortName": "Manage essay grading"
+      },
+      "ANNOUNCEMENT_VIEW": {
+        "name": "View sent announcements",
+        "shortName": "View sent announcements"
+      },
+      "ANNOUNCEMENT_MODIFY": {
+        "name": "Send announcements",
+        "shortName": "Send announcements"
       }
     },
     "permissionsTab": {
