@@ -152,7 +152,8 @@ public final class OperationsEvidence {
                         key.equals("versionId") && isUuid(value) || key.equals("deleted") && value instanceof Boolean;
                 case "BUNDLE_CREATED", "BUNDLE_UPDATED", "BUNDLE_PUBLISHED", "BUNDLE_DISCONTINUED",
                      "EXAM_LISTING_UPDATED" -> Set.of("listPriceVnd", "versionNo", "servingVersion", "attemptsGranted",
-                        "attemptsPerExam", "itemCount").contains(key) && number(value);
+                        "attemptsPerExam", "itemCount").contains(key) && number(value)
+                        || key.equals("coverFocus") && isCoverFocus(value);
                 case "CLASS_GRANT_CREATED", "CLASS_GRANT_REVOKED" ->
                         Set.of("assignmentId", "entitlementId", "examId", "classId").contains(key) && isUuid(value)
                         || Set.of("attempts", "versionNo").contains(key) && number(value);
@@ -200,6 +201,49 @@ public final class OperationsEvidence {
 
     private static boolean number(Object value) {
         return value instanceof Integer || value instanceof Long || value instanceof BigDecimal;
+    }
+
+    private static boolean isCoverFocus(Object value) {
+        if (!(value instanceof Map<?, ?> map) || map.size() != 2) {
+            return false;
+        }
+        boolean hasX = false;
+        boolean hasY = false;
+        for (var entry : map.entrySet()) {
+            if ("x".equals(entry.getKey())) {
+                if (!unitIntervalNumber(entry.getValue())) {
+                    return false;
+                }
+                hasX = true;
+            } else if ("y".equals(entry.getKey())) {
+                if (!unitIntervalNumber(entry.getValue())) {
+                    return false;
+                }
+                hasY = true;
+            } else {
+                return false;
+            }
+        }
+        return hasX && hasY;
+    }
+
+    private static boolean unitIntervalNumber(Object value) {
+        if (value instanceof BigDecimal bd) {
+            return bd.compareTo(BigDecimal.ZERO) >= 0 && bd.compareTo(BigDecimal.ONE) <= 0;
+        }
+        if (value instanceof Integer n) {
+            return n >= 0 && n <= 1;
+        }
+        if (value instanceof Long n) {
+            return n >= 0L && n <= 1L;
+        }
+        if (value instanceof Double d) {
+            return Double.isFinite(d) && d >= 0.0 && d <= 1.0;
+        }
+        if (value instanceof Float f) {
+            return Float.isFinite(f) && f >= 0.0f && f <= 1.0f;
+        }
+        return false;
     }
 
     private static boolean aiFeature(String name) {

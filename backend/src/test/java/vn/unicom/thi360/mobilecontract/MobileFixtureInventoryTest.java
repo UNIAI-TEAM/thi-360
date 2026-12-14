@@ -414,14 +414,17 @@ class MobileFixtureInventoryTest {
                 "api/register-resend-200.json",
                 "api/register-resend-422-email-code-expired.json",
                 "api/register-resend-429-rate-limited.json",
-                // 6.1 Catalog & Exam Access (11)
+                // 6.1 Catalog & Exam Access (14)
                 "api/storefront-filters-200.json",
                 "api/storefront-filters-429-rate-limited.json",
                 "api/storefront-products-list-200.json",
+                "api/storefront-products-list-200-with-cover-focus.json",
                 "api/storefront-products-list-200-empty.json",
                 "api/storefront-products-list-429-rate-limited.json",
                 "api/storefront-products-detail-200-exam.json",
+                "api/storefront-products-detail-200-exam-with-cover-focus.json",
                 "api/storefront-products-detail-200-bundle.json",
+                "api/storefront-products-detail-200-bundle-with-cover-focus.json",
                 "api/storefront-products-detail-404-not-found.json",
                 "api/storefront-products-detail-410-product-discontinued.json",
                 "api/exam-access-query-200.json",
@@ -451,8 +454,9 @@ class MobileFixtureInventoryTest {
                 "api/vnpay-return-200-pending.json",
                 "api/vnpay-return-404-order-not-found.json",
                 "api/vnpay-return-422-vnpay-signature-invalid.json",
-                // 6.3 My Exams, History, Catalog Options (9)
+                // 6.3 My Exams, History, Catalog Options (10)
                 "api/my-exams-list-200.json",
+                "api/my-exams-list-200-with-cover-focus.json",
                 "api/my-exams-list-200-empty.json",
                 "api/my-exams-list-403-forbidden.json",
                 "api/attempts-list-200.json",

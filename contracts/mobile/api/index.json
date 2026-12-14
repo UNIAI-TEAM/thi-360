@@ -1528,6 +1528,14 @@
     "variant": "empty"
   },
   {
+    "file": "api/my-exams-list-200-with-cover-focus.json",
+    "operationId": "listMyExams",
+    "method": "GET",
+    "path": "/api/v1/me/exams",
+    "status": 200,
+    "variant": "with-cover-focus"
+  },
+  {
     "file": "api/my-exams-list-200.json",
     "operationId": "listMyExams",
     "method": "GET",
@@ -1920,12 +1928,28 @@
     "variant": "rate-limited"
   },
   {
+    "file": "api/storefront-products-detail-200-bundle-with-cover-focus.json",
+    "operationId": "getStorefrontProduct",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products/{code}",
+    "status": 200,
+    "variant": "bundle-with-cover-focus"
+  },
+  {
     "file": "api/storefront-products-detail-200-bundle.json",
     "operationId": "getStorefrontProduct",
     "method": "GET",
     "path": "/api/v1/public/storefront/products/{code}",
     "status": 200,
     "variant": "bundle"
+  },
+  {
+    "file": "api/storefront-products-detail-200-exam-with-cover-focus.json",
+    "operationId": "getStorefrontProduct",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products/{code}",
+    "status": 200,
+    "variant": "exam-with-cover-focus"
   },
   {
     "file": "api/storefront-products-detail-200-exam.json",
@@ -1974,6 +1998,14 @@
     "path": "/api/v1/public/storefront/products",
     "status": 200,
     "variant": "tsa"
+  },
+  {
+    "file": "api/storefront-products-list-200-with-cover-focus.json",
+    "operationId": "listStorefrontProducts",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products",
+    "status": 200,
+    "variant": "with-cover-focus"
   },
   {
     "file": "api/storefront-products-list-200.json",

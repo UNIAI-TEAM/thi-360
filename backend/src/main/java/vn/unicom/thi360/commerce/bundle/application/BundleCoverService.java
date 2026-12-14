@@ -30,9 +30,8 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
- * Cover images of a bundle: reuses the exact validation rules and storage lifecycle as {@code ExamCoverService}
- * (jpg/png/webp by magic bytes, at most 2 MB and 4.096 x 4.096 px, short side at least 480 px). Bytes are uploaded
- * to the private bucket under {@code bundle-covers/} outside any DB transaction; a failed DB write deletes the object.
+ * Cover images of a bundle: reuses {@link CoverImages#normalize(byte[])} and uploads to {@code bundle-covers/} outside
+ * any DB transaction; a failed DB write deletes the object.
  */
 @Service
 public class BundleCoverService {
@@ -80,29 +79,25 @@ public class BundleCoverService {
         } catch (IOException e) {
             throw invalid("UNREADABLE", "EXAM_COVER_UNSUPPORTED_TYPE");
         }
-        if (content.length > CoverImages.MAX_BYTES) throw invalid("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
-        CoverImages.Probe probe = CoverImages.probe(content)
-                .orElseThrow(() -> invalid("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE"));
-        if (probe.width() > CoverImages.MAX_SIDE_PX || probe.height() > CoverImages.MAX_SIDE_PX) {
-            throw invalid("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
+        CoverImages.StoredCover stored;
+        try {
+            stored = CoverImages.normalize(content);
+        } catch (CoverImages.RejectedException e) {
+            throw invalid(e.code(), e.messageKey());
         }
-        if (Math.min(probe.width(), probe.height()) < CoverImages.MIN_SHORT_SIDE_PX) {
-            throw invalid("DIMENSIONS_TOO_SMALL", "EXAM_COVER_DIMENSIONS_TOO_SMALL");
-        }
-        if (!CoverImages.decodes(content, probe)) throw invalid("CORRUPT", "EXAM_COVER_CORRUPT");
 
         UUID assetId = Ids.newId();
         UUID actor = currentUser.requireCurrentUser().id();
         String key = BundleCoverAsset.KEY_PREFIX + assetId;
-        storage.put(key, content, probe.contentType());
+        storage.put(key, stored.bytes(), stored.contentType());
         BundleCoverAsset asset = new BundleCoverAsset(
                 assetId,
                 null,
                 key,
-                probe.contentType(),
-                content.length,
-                probe.width(),
-                probe.height(),
+                stored.contentType(),
+                stored.bytes().length,
+                stored.width(),
+                stored.height(),
                 Instant.now(clock),
                 actor);
         try {
@@ -112,10 +107,10 @@ public class BundleCoverService {
                         .target("bundle", assetId.toString(), null)
                         .after(Map.of(
                                 "assetId", assetId.toString(),
-                                "contentType", probe.contentType(),
-                                "sizeBytes", (long) content.length,
-                                "width", probe.width(),
-                                "height", probe.height()))
+                                "contentType", stored.contentType(),
+                                "sizeBytes", (long) stored.bytes().length,
+                                "width", stored.width(),
+                                "height", stored.height()))
                         .build());
             });
         } catch (RuntimeException e) {

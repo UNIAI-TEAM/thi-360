@@ -10,6 +10,7 @@ import vn.unicom.thi360.commerce.storefront.api.ExamKindRef;
 import vn.unicom.thi360.commerce.storefront.api.IntRange;
 import vn.unicom.thi360.commerce.storefront.api.LocalizedName;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Thẻ một bài thi trong \"Bài thi của tôi\" (TM 12, 16.4, UNI-2774, UNI-1791): gộp quyền dùng nguồn mua và lớp học "
         + "của cùng một bài thi, hoặc một đơn đã thu tiền chưa cấp quyền (state CHECKING, không có entitlementId)")
@@ -31,6 +32,9 @@ public record MyExamCard(
         String buildMode,
         @Schema(description = "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định", types = {"string", "null"})
         String coverUrl,
+        @Schema(description = "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa",
+                nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
         @Schema(description = "Số câu học viên làm theo các đường đã mua; khoảng khi các đường khác nhau", nullable = true)
         IntRange questionCount,
         @Schema(description = "Thời lượng một lượt, phút, theo các đường đã mua; khoảng khi các đường khác nhau",
@@ -101,7 +105,7 @@ public record MyExamCard(
             boolean hasPendingFulfillment,
             String pendingOrderCode,
             List<MyExamAction> actions) {
-        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
+        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, null, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
                 resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, List.of(), null, null, null, null,
                 List.of());
@@ -129,7 +133,7 @@ public record MyExamCard(
             String pendingOrderCode,
             List<MyExamAction> actions,
             List<MyExamBundleRef> bundles) {
-        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
+        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, null, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
                 resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, null, null, null, null,
                 List.of());
@@ -161,10 +165,43 @@ public record MyExamCard(
             UUID classId,
             String className,
             UUID examId) {
-        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, questionCount,
+        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, null, questionCount,
                 durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
                 resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, entitlementSource, classId,
                 className, examId, List.of());
+    }
+
+    public MyExamCard(
+            UUID entitlementId,
+            String code,
+            String name,
+            ExamKindRef examKind,
+            String format,
+            LocalizedName scopeLabel,
+            String buildMode,
+            String coverUrl,
+            IntRange questionCount,
+            IntRange durationMinutes,
+            int attemptsLeft,
+            int attemptsTotal,
+            SaleState saleState,
+            ExamAccessState state,
+            UUID activeAttemptId,
+            OpenAttemptState activeAttemptState,
+            UUID resultAttemptId,
+            boolean hasPendingFulfillment,
+            String pendingOrderCode,
+            List<MyExamAction> actions,
+            List<MyExamBundleRef> bundles,
+            String entitlementSource,
+            UUID classId,
+            String className,
+            UUID examId,
+            List<MyExamClassRef> classes) {
+        this(entitlementId, code, name, examKind, format, scopeLabel, buildMode, coverUrl, null, questionCount,
+                durationMinutes, attemptsLeft, attemptsTotal, saleState, state, activeAttemptId, activeAttemptState,
+                resultAttemptId, hasPendingFulfillment, pendingOrderCode, actions, bundles, entitlementSource, classId,
+                className, examId, classes);
     }
 
     public MyExamCard {
