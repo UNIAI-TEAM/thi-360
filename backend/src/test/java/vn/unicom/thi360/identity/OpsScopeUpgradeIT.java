@@ -70,11 +70,16 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM identity.role_permission WHERE permission_id IN "
                 + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35))");
         jdbc.update("DELETE FROM identity.permission WHERE bit_index = 35");
+        // Emptied system role on an installed catalog must not regain non-R-8 permissions.
+        jdbc.update("DELETE FROM identity.role_permission WHERE role_id IN "
+                + "(SELECT id FROM identity.role WHERE code_normalized = 'system_admin')");
         jdbc.update("""
                 DELETE FROM identity.role_permission WHERE role_id IN
                   (SELECT id FROM identity.role WHERE code_normalized = 'operations')
                 AND permission_id IN (SELECT id FROM identity.permission WHERE code = 'ORDER.RECOVER')
                 """);
+        List<Map<String, Object>> oldGrants = grants();
+        assertThat(oldGrants).isNotEmpty();
         List<Map<String, Object>> oldCatalog = legacyCatalog();
 
         catalog.sync();
@@ -85,7 +90,26 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
                 SELECT code FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35) ORDER BY bit_index
                 """, String.class))
                 .containsExactly("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.MANAGE");
-        assertThat(roleCodes("system_admin")).contains(
+
+        List<Map<String, Object>> afterFirstSync = grants();
+        assertThat(afterFirstSync)
+                .as("existing grant rows preserved verbatim after upgrade")
+                .containsAll(oldGrants);
+        List<Map.Entry<String, String>> addedPairs = afterFirstSync.stream()
+                .filter(row -> !oldGrants.contains(row))
+                .map(row -> Map.entry((String) row.get("role"), (String) row.get("permission")))
+                .toList();
+        assertThat(addedPairs).containsExactlyInAnyOrder(
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_VIEW),
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_MODIFY),
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_MANAGE),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_VIEW),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_EXPORT),
+                Map.entry("OPERATIONS", Permissions.SUPPORT_VIEW),
+                Map.entry("OPERATIONS", Permissions.SUPPORT_MODIFY),
+                Map.entry("OPERATIONS", Permissions.REPORT_VIEW));
+        assertThat(afterFirstSync).hasSize(oldGrants.size() + addedPairs.size());
+        assertThat(roleCodes("system_admin")).containsExactlyInAnyOrder(
                 Permissions.SUPPORT_VIEW,
                 Permissions.SUPPORT_MODIFY,
                 Permissions.SUPPORT_MANAGE,
@@ -95,7 +119,6 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
                 .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
                 .doesNotContain(Permissions.ORDER_RECOVER, Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
 
-        List<Map<String, Object>> afterFirstSync = grants();
         catalog.sync();
         entityManager.flush();
         assertThat(grants()).as("grant rows after restart").containsExactlyElementsOf(afterFirstSync);

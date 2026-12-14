@@ -20,7 +20,6 @@ import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.ValidationException;
-import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.SessionStore;
 import vn.unicom.thi360.shared.web.AppMessages;
@@ -83,11 +82,6 @@ public class OperationsScopeAdministration {
             if (sessionId == null || sessionId.isBlank()) {
                 throw new IllegalArgumentException("sessionId must not be blank");
             }
-        }
-
-        public static ActorRef from(CurrentUser user, String sessionId) {
-            Objects.requireNonNull(user, "user must not be null");
-            return new ActorRef(user.realm(), user.id(), user.username(), sessionId);
         }
 
         public static ActorRef from(OperationsAccess.Session session, String username) {

@@ -31,50 +31,12 @@ abstract class OpsScopeTestSupport extends AbstractKeycloakIntegrationTest {
 
     protected record StaffUser(UUID id, String username, UUID roleId, Cookie cookie, ActorRef actorRef) {}
 
-    protected void ensureSupportGroupTable() {
-        jdbc.execute("""
-                CREATE TABLE IF NOT EXISTS identity.support_group (
-                    id uuid PRIMARY KEY,
-                    name_vi text NOT NULL CHECK (char_length(btrim(name_vi)) BETWEEN 1 AND 80),
-                    name_en text NOT NULL CHECK (char_length(btrim(name_en)) BETWEEN 1 AND 80),
-                    name_vi_norm text NOT NULL CHECK (btrim(name_vi_norm) <> ''),
-                    name_en_norm text NOT NULL CHECK (btrim(name_en_norm) <> ''),
-                    status text NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
-                    intake boolean NOT NULL DEFAULT false,
-                    version int NOT NULL DEFAULT 0 CHECK (version >= 0),
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    created_by uuid,
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    updated_by uuid,
-                    CONSTRAINT uq_support_group_name_vi_norm UNIQUE (name_vi_norm),
-                    CONSTRAINT uq_support_group_name_en_norm UNIQUE (name_en_norm),
-                    CHECK (NOT intake OR status = 'ACTIVE')
-                )
-                """);
-    }
-
     protected UUID createSupportGroup(String nameVi, String nameEn, boolean active) {
-        ensureSupportGroupTable();
-        UUID id = UUID.randomUUID();
-        String suffix = id.toString().substring(0, 8);
-        String uniqueVi = nameVi + " " + suffix;
-        String uniqueEn = nameEn + " " + suffix;
-        return insertSupportGroupExact(id, uniqueVi, uniqueEn, active);
+        return SupportGroupTestFixture.createGroup(jdbc, nameVi, nameEn, active);
     }
 
     protected UUID insertSupportGroupExact(UUID id, String nameVi, String nameEn, boolean active) {
-        ensureSupportGroupTable();
-        jdbc.update("""
-                INSERT INTO identity.support_group (id, name_vi, name_en, name_vi_norm, name_en_norm, status, intake)
-                VALUES (?, ?, ?, ?, ?, ?, false)
-                """,
-                id,
-                nameVi,
-                nameEn,
-                nameVi.strip().toLowerCase(Locale.ROOT),
-                nameEn.strip().toLowerCase(Locale.ROOT),
-                active ? "ACTIVE" : "INACTIVE");
-        return id;
+        return SupportGroupTestFixture.insertGroupExact(jdbc, id, nameVi, nameEn, active);
     }
 
     protected ActorRef loginPlatformAdmin() throws Exception {

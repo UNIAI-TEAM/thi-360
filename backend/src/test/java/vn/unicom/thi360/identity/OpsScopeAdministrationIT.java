@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nimbusds.jwt.JWTParser;
-import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +15,7 @@ import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
+import vn.unicom.thi360.identity.opsscope.SupportGroupTestFixture;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -29,8 +29,8 @@ class OpsScopeAdministrationIT extends OperationsAccessFixture {
 
     @Test
     void scopeAssignmentFollowsPermissionRulesAndAuditsOnlyOnChange() throws Exception {
-        UUID queue = createActiveSupportGroup();
-        UUID otherQueue = createActiveSupportGroup();
+        UUID queue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm kiểm thử", "Test team", true);
+        UUID otherQueue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm kiểm thử", "Test team", true);
         Actor target = actor("SUPPORT.VIEW", "USER.ASSIGN");
 
         var login = mockMvc.perform(post("/api/v1/auth/login")
@@ -77,36 +77,5 @@ class OpsScopeAdministrationIT extends OperationsAccessFixture {
                   AND payload->>'action' LIKE 'OPS_SCOPE_%'
                 """, String.class, target.id().toString(), platformId.toString()))
                 .containsExactlyInAnyOrder("OPS_SCOPE_GRANT", "OPS_SCOPE_REVOKE");
-    }
-
-    private UUID createActiveSupportGroup() {
-        jdbc.execute("""
-                CREATE TABLE IF NOT EXISTS identity.support_group (
-                    id uuid PRIMARY KEY,
-                    name_vi text NOT NULL CHECK (char_length(btrim(name_vi)) BETWEEN 1 AND 80),
-                    name_en text NOT NULL CHECK (char_length(btrim(name_en)) BETWEEN 1 AND 80),
-                    name_vi_norm text NOT NULL CHECK (btrim(name_vi_norm) <> ''),
-                    name_en_norm text NOT NULL CHECK (btrim(name_en_norm) <> ''),
-                    status text NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
-                    intake boolean NOT NULL DEFAULT false,
-                    version int NOT NULL DEFAULT 0 CHECK (version >= 0),
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    created_by uuid,
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    updated_by uuid,
-                    CONSTRAINT uq_support_group_name_vi_norm UNIQUE (name_vi_norm),
-                    CONSTRAINT uq_support_group_name_en_norm UNIQUE (name_en_norm),
-                    CHECK (NOT intake OR status = 'ACTIVE')
-                )
-                """);
-        UUID id = UUID.randomUUID();
-        String suffix = id.toString().substring(0, 8);
-        String vi = "Nhóm kiểm thử " + suffix;
-        String en = "Test team " + suffix;
-        jdbc.update("""
-                INSERT INTO identity.support_group (id, name_vi, name_en, name_vi_norm, name_en_norm, status, intake)
-                VALUES (?, ?, ?, ?, ?, 'ACTIVE', false)
-                """, id, vi, en, vi.toLowerCase(Locale.ROOT), en.toLowerCase(Locale.ROOT));
-        return id;
     }
 }
