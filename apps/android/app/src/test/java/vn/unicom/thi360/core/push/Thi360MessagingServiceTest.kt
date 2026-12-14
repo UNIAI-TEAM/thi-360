@@ -2,13 +2,16 @@ package vn.unicom.thi360.core.push
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -266,5 +269,248 @@ class Thi360MessagingServiceTest {
             NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE,
             defaultPrefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0),
         )
+    }
+
+    @Test
+    fun failedWatermarkCommitDoesNotPostBannerOrCollideAfterProcessRestart() {
+        val id0 = UUID.fromString("00000000-0000-4000-8000-000000003000").toString()
+        val idA = UUID.fromString("00000000-0000-4000-8000-000000003001").toString()
+        val idB = UUID.fromString("00000000-0000-4000-8000-000000003002").toString()
+        val store = SplitRamDiskSharedPreferencesStore(initialWatermark = 0, commitSucceeds = true)
+
+        val initialHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(store.openProcess()),
+        )
+        initialHandler.handleMessage(id0, "ANNOUNCEMENT", "Thông báo đang mở 0", "Nội dung 0")
+        assertEquals(NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE, store.diskWatermark())
+
+        val refreshCalls = AtomicInteger(0)
+        store.commitSucceeds = false
+        val failedCommitHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(store.openProcess()),
+        )
+        failedCommitHandler.handleMessage(idA, "ESSAY_GRADED", "Thông báo ghi lỗi A", "Nội dung A")
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(1, refreshCalls.get())
+        assertEquals(NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE, store.diskWatermark())
+        val postedAOnFailedCommit = shadowNm.getNotification(idA, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+
+        store.commitSucceeds = true
+        val restartedHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(store.openProcess()),
+        )
+        restartedHandler.handleMessage(idB, "ANNOUNCEMENT", "Thông báo sau dựng lại B", "Nội dung B")
+
+        val postedB = shadowNm.getNotification(idB, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(postedB)
+        if (postedAOnFailedCommit != null) {
+            assertNotEquals(
+                "Failed watermark commit must not leak an unreserved requestCode that collides after process restart",
+                Shadows.shadowOf(postedAOnFailedCommit.contentIntent).requestCode,
+                Shadows.shadowOf(postedB.contentIntent).requestCode,
+            )
+        }
+        assertNull(
+            "Banner A must not be posted when watermark commit returns false",
+            postedAOnFailedCommit,
+        )
+
+        restartedHandler.handleMessage(idA, "ESSAY_GRADED", "Thông báo ghi lỗi A", "Nội dung A")
+        val n0 = shadowNm.getNotification(id0, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        val retriedA = shadowNm.getNotification(idA, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(n0)
+        assertNotNull("Retrying A after disk commit succeeds must post banner", retriedA)
+        val codes = setOf(
+            Shadows.shadowOf(n0.contentIntent).requestCode,
+            Shadows.shadowOf(postedB.contentIntent).requestCode,
+            Shadows.shadowOf(retriedA.contentIntent).requestCode,
+        )
+        assertEquals("Active tray notifications must keep distinct requestCodes", 3, codes.size)
+        assertEquals(NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE * 2, store.diskWatermark())
+        assertEquals(3, refreshCalls.get())
+    }
+
+    @Test
+    fun failedWatermarkCommitDoesNotCacheUuidAndAllowsSameProcessRetry() {
+        val idA = UUID.fromString("00000000-0000-4000-8000-000000003011").toString()
+        val idB = UUID.fromString("00000000-0000-4000-8000-000000003012").toString()
+        val store = SplitRamDiskSharedPreferencesStore(initialWatermark = 64, commitSucceeds = false)
+        val refreshCalls = AtomicInteger(0)
+        val handler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(store.openProcess(), batchSize = 4),
+        )
+
+        handler.handleMessage(idA, "ESSAY_GRADED", "Tin thử lại A", "Nội dung A")
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(1, refreshCalls.get())
+        assertEquals(64, store.diskWatermark())
+        assertNull(
+            "Banner A must not be posted when watermark commit returns false",
+            shadowNm.getNotification(idA, PushNotificationChannel.NOTIFICATION_ID_ZERO),
+        )
+
+        store.commitSucceeds = true
+        handler.handleMessage(idA, "ESSAY_GRADED", "Tin thử lại A", "Nội dung A")
+        assertEquals(2, refreshCalls.get())
+        val retriedA = shadowNm.getNotification(idA, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull("Same-process retry of A must succeed once commit returns true", retriedA)
+        val codeA = Shadows.shadowOf(retriedA.contentIntent).requestCode
+        assertTrue("Watermark must be durably persisted above 64 on retry", store.diskWatermark() > 64)
+        assertTrue("Allocated requestCode must lie inside committed disk watermark", codeA in 65..store.diskWatermark())
+
+        val restartedHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { refreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(store.openProcess(), batchSize = 4),
+        )
+        restartedHandler.handleMessage(idB, "ANNOUNCEMENT", "Tin sau dựng lại B", "Nội dung B")
+        val postedB = shadowNm.getNotification(idB, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(postedB)
+        assertNotEquals(
+            "Retried notification A and post-restart notification B must have distinct requestCodes",
+            codeA,
+            Shadows.shadowOf(postedB.contentIntent).requestCode,
+        )
+    }
+
+    private class SplitRamDiskSharedPreferencesStore(
+        initialWatermark: Int = 0,
+        var commitSucceeds: Boolean = true,
+        var failReads: Boolean = false,
+    ) {
+        private val disk = mutableMapOf<String, Any>().apply {
+            if (initialWatermark > 0) {
+                put(NotificationRequestCodeAllocator.KEY_WATERMARK, initialWatermark)
+            }
+        }
+
+        fun diskWatermark(): Int =
+            (disk[NotificationRequestCodeAllocator.KEY_WATERMARK] as? Int) ?: 0
+
+        fun openProcess(): SharedPreferences = ProcessSharedPreferences(disk.toMutableMap())
+
+        private inner class ProcessSharedPreferences(
+            private val ram: MutableMap<String, Any>,
+        ) : SharedPreferences {
+            override fun getAll(): MutableMap<String, *> = HashMap(ram)
+
+            override fun getString(key: String?, defValue: String?): String? =
+                ram[key] as? String ?: defValue
+
+            @Suppress("UNCHECKED_CAST")
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
+                (ram[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+            override fun getInt(key: String?, defValue: Int): Int {
+                if (failReads) {
+                    throw IllegalStateException("Simulated SharedPreferences read failure")
+                }
+                val value = ram[key] ?: return defValue
+                return value as Int
+            }
+
+            override fun getLong(key: String?, defValue: Long): Long =
+                ram[key] as? Long ?: defValue
+
+            override fun getFloat(key: String?, defValue: Float): Float =
+                ram[key] as? Float ?: defValue
+
+            override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+                ram[key] as? Boolean ?: defValue
+
+            override fun contains(key: String?): Boolean = ram.containsKey(key)
+
+            override fun edit(): SharedPreferences.Editor = ProcessEditor(ram)
+
+            override fun registerOnSharedPreferenceChangeListener(
+                listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+            ) = Unit
+
+            override fun unregisterOnSharedPreferenceChangeListener(
+                listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+            ) = Unit
+        }
+
+        private inner class ProcessEditor(
+            private val ram: MutableMap<String, Any>,
+        ) : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private var clearRequested = false
+
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = values?.toSet()
+            }
+
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun remove(key: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = null
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearRequested = true
+                pending.clear()
+            }
+
+            private fun applyToRam() {
+                if (clearRequested) {
+                    ram.clear()
+                }
+                for ((key, value) in pending) {
+                    if (value == null) ram.remove(key) else ram[key] = value
+                }
+            }
+
+            override fun commit(): Boolean {
+                applyToRam()
+                if (!commitSucceeds) {
+                    return false
+                }
+                disk.clear()
+                disk.putAll(ram)
+                return true
+            }
+
+            override fun apply() {
+                applyToRam()
+                if (commitSucceeds) {
+                    disk.clear()
+                    disk.putAll(ram)
+                }
+            }
+        }
     }
 }
