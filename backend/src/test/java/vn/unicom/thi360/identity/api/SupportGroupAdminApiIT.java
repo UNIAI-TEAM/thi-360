@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
 import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
@@ -41,7 +42,17 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
 
     private static int ipCounter = 10;
 
-    private record StaffAccount(UUID id, String username, Cookie cookie) {}
+    private record AuthSession(Cookie access, Cookie xsrf) {
+        Cookie[] cookies() {
+            return new Cookie[] {access, xsrf};
+        }
+    }
+
+    private record StaffAccount(UUID id, String username, AuthSession auth) {
+        Cookie cookie() {
+            return auth.access();
+        }
+    }
 
     @Test
     void listRequiresSupportManage() throws Exception {
@@ -53,35 +64,18 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(BASE + "/" + existing.id()).cookie(noManage.cookie()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(BASE)
-                        .header("Origin", adminOrigin)
-                        .cookie(noManage.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Nhóm trái phép", "nameEn", "Unauthorized team"))))
+        mockMvc.perform(writePost(BASE, noManage.auth(), Map.of("nameVi", "Nhóm trái phép", "nameEn", "Unauthorized team")))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(put(BASE + "/" + existing.id())
-                        .header("Origin", adminOrigin)
-                        .cookie(noManage.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Đổi tên trái phép", "nameEn", "Unauthorized rename", "version", existing.version()))))
+        mockMvc.perform(writePut(
+                        BASE + "/" + existing.id(),
+                        noManage.auth(),
+                        Map.of("nameVi", "Đổi tên trái phép", "nameEn", "Unauthorized rename", "version", existing.version())))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(BASE + "/" + existing.id() + "/suspend")
-                        .header("Origin", adminOrigin)
-                        .cookie(noManage.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("version", existing.version()))))
+        mockMvc.perform(writePost(BASE + "/" + existing.id() + "/suspend", noManage.auth(), Map.of("version", existing.version())))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(BASE + "/" + existing.id() + "/reopen")
-                        .header("Origin", adminOrigin)
-                        .cookie(noManage.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("version", existing.version()))))
+        mockMvc.perform(writePost(BASE + "/" + existing.id() + "/reopen", noManage.auth(), Map.of("version", existing.version())))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(BASE + "/" + existing.id() + "/make-intake")
-                        .header("Origin", adminOrigin)
-                        .cookie(noManage.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("version", existing.version()))))
+        mockMvc.perform(writePost(BASE + "/" + existing.id() + "/make-intake", noManage.auth(), Map.of("version", existing.version())))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(BASE + "/" + existing.id() + "/members").cookie(noManage.cookie()))
                 .andExpect(status().isForbidden());
@@ -91,13 +85,10 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 "SELECT name_vi FROM identity.support_group WHERE id = ?", String.class, existing.id());
         assertThat(nameAfter).isEqualTo(existing.nameVi());
 
-        Cookie platform = loginPlatformAdmin();
+        AuthSession platform = loginPlatformAdmin();
         String suffix = shortId();
-        var createdBody = mockMvc.perform(post(BASE)
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Nhóm quản trị " + suffix, "nameEn", "Platform team " + suffix))))
+        var createdBody = mockMvc.perform(writePost(
+                        BASE, platform, Map.of("nameVi", "Nhóm quản trị " + suffix, "nameEn", "Platform team " + suffix)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.intake").value(false))
@@ -110,29 +101,20 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         UUID createdId = UUID.fromString(created.required("id").asText());
         int v0 = created.required("version").asInt();
 
-        mockMvc.perform(put(BASE + "/" + createdId)
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Nhóm đổi tên " + suffix, "nameEn", "Renamed team " + suffix, "version", v0))))
+        mockMvc.perform(writePut(
+                        BASE + "/" + createdId,
+                        platform,
+                        Map.of("nameVi", "Nhóm đổi tên " + suffix, "nameEn", "Renamed team " + suffix, "version", v0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nameVi").value("Nhóm đổi tên " + suffix))
                 .andExpect(jsonPath("$.version").value(v0 + 1));
 
-        mockMvc.perform(post(BASE + "/" + createdId + "/suspend")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("version", v0 + 1))))
+        mockMvc.perform(writePost(BASE + "/" + createdId + "/suspend", platform, Map.of("version", v0 + 1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INACTIVE"))
                 .andExpect(jsonPath("$.version").value(v0 + 2));
 
-        mockMvc.perform(post(BASE + "/" + createdId + "/reopen")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("version", v0 + 2))))
+        mockMvc.perform(writePost(BASE + "/" + createdId + "/reopen", platform, Map.of("version", v0 + 2)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.version").value(v0 + 3));
@@ -190,46 +172,34 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(inactiveRow).isNotNull();
         assertThat(inactiveRow.required("active").asBoolean()).isFalse();
 
-        // Validation errors (400 with fieldErrors)
-        mockMvc.perform(post(BASE)
-                        .header("Origin", adminOrigin)
-                        .cookie(managerOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "   ", "nameEn", ""))))
+        mockMvc.perform(writePost(BASE, managerOnly.auth(), Map.of("nameVi", "   ", "nameEn", "")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.length()").value(2));
 
-        mockMvc.perform(post(BASE)
-                        .header("Origin", adminOrigin)
-                        .cookie(managerOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "a".repeat(81), "nameEn", "Valid name"))))
+        mockMvc.perform(writePost(BASE, managerOnly.auth(), Map.of("nameVi", "a".repeat(81), "nameEn", "Valid name")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("nameVi"));
 
-        mockMvc.perform(post(BASE)
-                        .header("Origin", adminOrigin)
-                        .cookie(managerOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        BASE,
+                        managerOnly.auth(),
+                        Map.of(
                                 "nameVi", "  " + activeGroup.nameVi().toUpperCase(Locale.ROOT) + "  ",
-                                "nameEn", "Unique English " + shortId()))))
+                                "nameEn", "Unique English " + shortId())))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_NAME_TAKEN"));
 
-        mockMvc.perform(put(BASE + "/" + activeGroup.id())
-                        .header("Origin", adminOrigin)
-                        .cookie(managerOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Tên mới", "nameEn", "New name"))))
+        mockMvc.perform(writePut(
+                        BASE + "/" + activeGroup.id(),
+                        managerOnly.auth(),
+                        Map.of("nameVi", "Tên mới", "nameEn", "New name")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("version"));
 
-        mockMvc.perform(put(BASE + "/" + activeGroup.id())
-                        .header("Origin", adminOrigin)
-                        .cookie(managerOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("nameVi", "Tên mới " + shortId(), "nameEn", "New name " + shortId(), "version", 999))))
+        mockMvc.perform(writePut(
+                        BASE + "/" + activeGroup.id(),
+                        managerOnly.auth(),
+                        Map.of("nameVi", "Tên mới " + shortId(), "nameEn", "New name " + shortId(), "version", 999)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
     }
@@ -238,7 +208,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
     void groupMemberManagementEnforcesPermissionsCandidateFiltersAndInactiveRules() throws Exception {
         SupportGroupRecord group1 = createGroup("Nhóm thanh toán", "Billing team");
         SupportGroupRecord group2 = createGroup("Nhóm kỹ thuật", "Tech team");
-        Cookie platform = loginPlatformAdmin();
+        AuthSession platform = loginPlatformAdmin();
 
         String tag = shortId();
         UUID targetB = insertAppUser("Trần Minh B " + tag, "minhb." + tag, "minhb." + tag + "@example.com", 2, false);
@@ -246,20 +216,18 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         UUID inactiveCandidate = insertAppUser("Vũ Ngừng " + tag, "inactive." + tag, "inactive." + tag + "@example.com", 3, false);
         insertQueueGrant(existingMember, group1.id());
 
-        // Platform admin adds and removes B via shared ops-scope API; members & profile stay in sync with identical audit
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        platform,
+                        Map.of(
                                 "kind", "QUEUE",
                                 "groupId", group1.id().toString(),
-                                "reason", "Bổ sung trực ca thanh toán"))))
+                                "reason", "Bổ sung trực ca thanh toán")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true))
                 .andExpect(jsonPath("$.scope.supportGroups[0].id").value(group1.id().toString()));
 
-        var membersAfterAdd = mapper.readTree(mockMvc.perform(get(BASE + "/" + group1.id() + "/members").cookie(platform))
+        var membersAfterAdd = mapper.readTree(mockMvc.perform(get(BASE + "/" + group1.id() + "/members").cookie(platform.access()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray());
         assertThat(findByField(membersAfterAdd, "userId", targetB.toString())).isNotNull();
@@ -275,36 +243,32 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 """, Integer.class, targetB.toString());
         assertThat(grantAuditCount).isEqualTo(1);
 
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/revocations")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/revocations",
+                        platform,
+                        Map.of(
                                 "kind", "QUEUE",
                                 "groupId", group1.id().toString(),
-                                "reason", "Chuyển ca khác"))))
+                                "reason", "Chuyển ca khác")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
 
-        var membersAfterRemove = mapper.readTree(mockMvc.perform(get(BASE + "/" + group1.id() + "/members").cookie(platform))
+        var membersAfterRemove = mapper.readTree(mockMvc.perform(get(BASE + "/" + group1.id() + "/members").cookie(platform.access()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray());
         assertThat(findByField(membersAfterRemove, "userId", targetB.toString())).isNull();
 
-        // H has SUPPORT.MANAGE without USER.ASSIGN -> can read members, cannot search candidates or mutate
         StaffAccount userH = createStaff("SUPPORT.MANAGE");
         mockMvc.perform(get(BASE + "/" + group1.id() + "/members").cookie(userH.cookie()))
                 .andExpect(status().isOk());
         mockMvc.perform(get(BASE + "/" + group1.id() + "/member-candidates").cookie(userH.cookie()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userH.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "H thử thêm"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userH.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "H thử thêm")))
                 .andExpect(status().isForbidden());
 
-        // K is APP staff with SUPPORT.MANAGE + USER.ASSIGN + SUPPORT.VIEW + group1 (NOT group2)
         StaffAccount userK = createStaff("SUPPORT.MANAGE", "USER.ASSIGN", "SUPPORT.VIEW");
         jdbc.update("UPDATE identity.user_account SET full_name = ? WHERE id = ?", "Quản lý K " + tag, userK.id());
         insertQueueGrant(userK.id(), group1.id());
@@ -316,17 +280,14 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canManageMembers").value(false));
 
-        // K cannot search candidates or grant for group2 (outside K's scope)
         mockMvc.perform(get(BASE + "/" + group2.id() + "/member-candidates").cookie(userK.cookie()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group2.id().toString(), "reason", "Ngoài phạm vi"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group2.id().toString(), "reason", "Ngoài phạm vi")))
                 .andExpect(status().isForbidden());
 
-        // Candidate search by shared tag returns ONLY targetB (excludes self K, existingMember, inactiveCandidate)
         var candidates = mapper.readTree(mockMvc.perform(get(BASE + "/" + group1.id() + "/member-candidates")
                         .param("q", tag)
                         .cookie(userK.cookie()))
@@ -336,20 +297,17 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(candidates.get(0).required("userId").asText()).isEqualTo(targetB.toString());
         assertThat(candidates.get(0).required("emailMasked").asText()).isEqualTo("mi***@example.com");
 
-        // K adds B, duplicate add returns changed=false without second audit, then K removes B
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K thêm B"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K thêm B")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
 
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K thêm lặp"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K thêm lặp")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(false));
 
@@ -360,42 +318,53 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 """, Integer.class, targetB.toString(), userK.id());
         assertThat(kGrantCount).isEqualTo(1);
 
-        // Suspend group1: K can still remove B, but cannot add anyone to suspended group1 (409 SUPPORT_GROUP_INACTIVE)
         groupAdmin.suspend(group1.id(), group1.version());
 
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/revocations")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K gỡ khi tạm ngưng"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/revocations",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K gỡ khi tạm ngưng")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
 
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Thêm vào nhóm tạm ngưng"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Thêm vào nhóm tạm ngưng")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
 
-        // Reopen group1, deactivate targetB -> grant returns 409 OPS_SCOPE_TARGET_INACTIVE
         groupAdmin.reopen(group1.id(), group1.version() + 1);
         jdbc.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", targetB);
 
-        mockMvc.perform(post(USERS_BASE + "/" + targetB + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(userK.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Người dùng vừa ngừng"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB + "/ops-scope/grants",
+                        userK.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Người dùng vừa ngừng")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_SCOPE_TARGET_INACTIVE"));
     }
 
     private void flushOutbox() {
-        while (outboxRelay.relayBatch(500) > 0) {
-            // Drain pending audit outbox events into audit.audit_event.
-        }
+        while (outboxRelay.relayBatch(500) > 0) {}
+    }
+
+    private MockHttpServletRequestBuilder writePost(String url, AuthSession auth, Object body) throws Exception {
+        return post(url)
+                .header("Origin", adminOrigin)
+                .header(AuthCookieService.XSRF_HEADER, auth.xsrf().getValue())
+                .cookie(auth.cookies())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body));
+    }
+
+    private MockHttpServletRequestBuilder writePut(String url, AuthSession auth, Object body) throws Exception {
+        return put(url)
+                .header("Origin", adminOrigin)
+                .header(AuthCookieService.XSRF_HEADER, auth.xsrf().getValue())
+                .cookie(auth.cookies())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body));
     }
 
     private SupportGroupRecord createGroup(String nameVi, String nameEn) {
@@ -408,7 +377,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         return count == null ? 0 : count;
     }
 
-    private Cookie loginPlatformAdmin() throws Exception {
+    private AuthSession loginPlatformAdmin() throws Exception {
         var response = mockMvc.perform(post("/api/v1/auth/login")
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -416,7 +385,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();
-        return response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        return extractAuthSession(response);
     }
 
     private StaffAccount createStaff(String... permissionCodes) throws Exception {
@@ -448,7 +417,15 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();
-        return new StaffAccount(userId, username, response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE));
+        return new StaffAccount(userId, username, extractAuthSession(response));
+    }
+
+    private AuthSession extractAuthSession(org.springframework.mock.web.MockHttpServletResponse response) {
+        Cookie access = response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        Cookie xsrf = response.getCookie(AuthCookieService.XSRF_COOKIE);
+        assertThat(access).isNotNull();
+        assertThat(xsrf).isNotNull();
+        return new AuthSession(access, xsrf);
     }
 
     private UUID insertAppUser(String fullName, String username, String email, int status, boolean deleted) {

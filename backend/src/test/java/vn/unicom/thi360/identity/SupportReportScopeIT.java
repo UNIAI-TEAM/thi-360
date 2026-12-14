@@ -111,7 +111,6 @@ class SupportReportScopeIT extends OperationsAccessFixture {
         group(reader, "METRIC", "SUPPORT");
         group(reader, "QUEUE", group1.id().toString());
 
-        // Filter API returns ONLY group1 with bilingual names, without requiring SUPPORT.VIEW
         var teamsRes = mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(reader.cookie()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
@@ -121,7 +120,6 @@ class SupportReportScopeIT extends OperationsAccessFixture {
         assertThat(teams.get(0).required("nameVi").asText()).isEqualTo(group1.nameVi());
         assertThat(teams.get(0).required("nameEn").asText()).isEqualTo(group1.nameEn());
 
-        // Reader can apply SUPPORT totals for group1, blocked on group2 and blocked on desk tickets
         String applyGroup1Body = mapper.writeValueAsString(Map.of(
                 "filterVersion", 1,
                 "filter", Map.of(
@@ -130,11 +128,7 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                         "toDate", "2026-12-15",
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group1.id().toString())));
-        var snapshotRes = mockMvc.perform(post("/api/v1/admin/reports/snapshots")
-                        .header("Origin", adminOrigin)
-                        .cookie(reader.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(applyGroup1Body))
+        var snapshotRes = mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", reader, applyGroup1Body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.snapshotId").isNotEmpty())
                 .andReturn().getResponse().getContentAsByteArray();
@@ -148,17 +142,12 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                         "toDate", "2026-12-15",
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group2.id().toString())));
-        mockMvc.perform(post("/api/v1/admin/reports/snapshots")
-                        .header("Origin", adminOrigin)
-                        .cookie(reader.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(applyGroup2Body))
+        mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", reader, applyGroup2Body))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/admin/support/tickets").cookie(reader.cookie()))
                 .andExpect(status().isForbidden());
 
-        // Revoke group1 -> next request returns 200 [] for filter and 403 for new/saved totals
         ActorRef platform = loginPlatformAdminRef();
         scopeAdmin.revoke(platform, reader.id(), new QueueScope(group1.id()), "Thu hồi phạm vi nhóm báo cáo");
 
@@ -166,21 +155,27 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
 
-        mockMvc.perform(post("/api/v1/admin/reports/snapshots")
-                        .header("Origin", adminOrigin)
-                        .cookie(reader.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(applyGroup1Body))
+        mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", reader, applyGroup1Body))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/admin/reports/snapshots/" + snapshotId).cookie(reader.cookie()))
                 .andExpect(status().isForbidden());
 
-        // Actor with REPORT.VIEW + COMMERCE metric (without SUPPORT metric) gets 403 on support-teams
         Actor commerceOnly = actor("REPORT.VIEW");
         group(commerceOnly, "METRIC", "COMMERCE");
         mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(commerceOnly.cookie()))
                 .andExpect(status().isForbidden());
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postWithCsrf(
+            String url, Actor actor, String body) {
+        String xsrf = "it-xsrf-token";
+        return post(url)
+                .header("Origin", adminOrigin)
+                .header(AuthCookieService.XSRF_HEADER, xsrf)
+                .cookie(actor.cookie(), new Cookie(AuthCookieService.XSRF_COOKIE, xsrf))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
     }
 
     private ActorRef loginPlatformAdminRef() throws Exception {

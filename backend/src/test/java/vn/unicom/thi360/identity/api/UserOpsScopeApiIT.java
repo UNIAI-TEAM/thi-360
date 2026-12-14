@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.audit.spi.AuditEvent;
@@ -46,7 +47,17 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
 
     private static int ipCounter = 10;
 
-    private record StaffAccount(UUID id, String username, Cookie cookie) {}
+    private record AuthSession(Cookie access, Cookie xsrf) {
+        Cookie[] cookies() {
+            return new Cookie[] {access, xsrf};
+        }
+    }
+
+    private record StaffAccount(UUID id, String username, AuthSession auth) {
+        Cookie cookie() {
+            return auth.access();
+        }
+    }
 
     @Test
     void readMatrixAndGrantableGroupsFollowR9AndR6() throws Exception {
@@ -59,7 +70,6 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         insertGrant(targetB.id(), "QUEUE", group2.id().toString());
         insertGrant(targetB.id(), "METRIC", "COMMERCE");
 
-        // User with only USER.VIEW can read B's scope, gets 403 on all management/picker/mutation APIs
         StaffAccount viewOnly = createStaff("USER.VIEW");
         mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope").cookie(viewOnly.cookie()))
                 .andExpect(status().isOk())
@@ -82,20 +92,17 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups").cookie(viewOnly.cookie()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(USERS_BASE + "/" + targetB.id() + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(viewOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Không đủ quyền"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB.id() + "/ops-scope/grants",
+                        viewOnly.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Không đủ quyền")))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post(USERS_BASE + "/" + targetB.id() + "/ops-scope/revocations")
-                        .header("Origin", adminOrigin)
-                        .cookie(viewOnly.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("kind", "QUEUE", "groupId", group2.id().toString(), "reason", "Không đủ quyền"))))
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + targetB.id() + "/ops-scope/revocations",
+                        viewOnly.auth(),
+                        Map.of("kind", "QUEUE", "groupId", group2.id().toString(), "reason", "Không đủ quyền")))
                 .andExpect(status().isForbidden());
 
-        // D has USER.ASSIGN + SUPPORT.VIEW + group1 (active) + suspendedGroup (inactive), NOT group2
         StaffAccount assignerD = createStaff("USER.ASSIGN", "SUPPORT.VIEW");
         insertGrant(assignerD.id(), "QUEUE", group1.id().toString());
         insertGrant(assignerD.id(), "QUEUE", suspendedGroup.id().toString());
@@ -109,7 +116,6 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(dGrantable.get(0).required("nameVi").asText()).isEqualTo(group1.nameVi());
         assertThat(dGrantable.get(0).required("nameEn").asText()).isEqualTo(group1.nameEn());
 
-        // Search matches both Vietnamese and English names
         var byEn = mapper.readTree(mockMvc.perform(
                         get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups")
                                 .param("q", "internal")
@@ -119,16 +125,14 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(byEn).hasSize(1);
         assertThat(byEn.get(0).required("id").asText()).isEqualTo(group1.id().toString());
 
-        // Assigner with permissions but zero groups receives 200 []
         StaffAccount emptyAssigner = createStaff("USER.ASSIGN", "SUPPORT.VIEW");
         mockMvc.perform(get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups").cookie(emptyAssigner.cookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
 
-        // Platform admin sees all active groups except group2 (which B already has) and excludes suspendedGroup
-        Cookie platform = loginPlatformAdmin();
+        AuthSession platform = loginPlatformAdmin();
         var platformGrantable = mapper.readTree(mockMvc.perform(
-                        get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups").cookie(platform))
+                        get(USERS_BASE + "/" + targetB.id() + "/ops-scope/grantable-groups").cookie(platform.access()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray());
         List<String> ids = new ArrayList<>();
@@ -149,28 +153,24 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         flushOutbox();
 
         StaffAccount staffB = createStaff("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "AUDIT.VIEW");
-        Cookie platform = loginPlatformAdmin();
+        AuthSession platform = loginPlatformAdmin();
 
-        // Before grant: B sees no tickets in desk search
         mockMvc.perform(get("/api/v1/admin/support/tickets/search")
                         .param("filterVersion", "1")
                         .cookie(staffB.cookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0));
 
-        // Grant support group via API
-        mockMvc.perform(post(USERS_BASE + "/" + staffB.id() + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + staffB.id() + "/ops-scope/grants",
+                        platform,
+                        Map.of(
                                 "kind", "QUEUE",
                                 "groupId", payGroup.id().toString(),
-                                "reason", "Nhận ca thanh toán từ 15/12"))))
+                                "reason", "Nhận ca thanh toán từ 15/12")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
 
-        // Next request immediately returns ticket with Vietnamese & English group names
         var searchBody = mapper.readTree(mockMvc.perform(get("/api/v1/admin/support/tickets/search")
                         .param("filterVersion", "1")
                         .cookie(staffB.cookie()))
@@ -182,7 +182,6 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(entry.required("queueNameVi").asText()).isEqualTo(payGroup.nameVi());
         assertThat(entry.required("queueNameEn").asText()).isEqualTo(payGroup.nameEn());
 
-        // Audit list resolves TICKET targetLabel and TICKET_RECEIVED after.queueNameVi/En
         var auditBody = mapper.readTree(mockMvc.perform(get("/api/v1/admin/audit-events")
                         .param("targetType", "TICKET")
                         .param("targetId", ticketId.toString())
@@ -195,15 +194,13 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(auditItem.required("after").required("queueNameVi").asText()).isEqualTo(payGroup.nameVi());
         assertThat(auditItem.required("after").required("queueNameEn").asText()).isEqualTo(payGroup.nameEn());
 
-        // Toggle COMMERCE report metric ON and OFF
-        mockMvc.perform(post(USERS_BASE + "/" + staffB.id() + "/ops-scope/grants")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + staffB.id() + "/ops-scope/grants",
+                        platform,
+                        Map.of(
                                 "kind", "METRIC",
                                 "metricGroup", "COMMERCE",
-                                "reason", "Mở báo cáo thương mại"))))
+                                "reason", "Mở báo cáo thương mại")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true))
                 .andExpect(jsonPath("$.scope.metricGroups[0]").value("COMMERCE"));
@@ -213,14 +210,13 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
                 .andReturn().getResponse().getContentAsByteArray());
         assertThat(hasGroup(dictOn, "COMMERCE")).isTrue();
 
-        mockMvc.perform(post(USERS_BASE + "/" + staffB.id() + "/ops-scope/revocations")
-                        .header("Origin", adminOrigin)
-                        .cookie(platform)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of(
+        mockMvc.perform(writePost(
+                        USERS_BASE + "/" + staffB.id() + "/ops-scope/revocations",
+                        platform,
+                        Map.of(
                                 "kind", "METRIC",
                                 "metricGroup", "COMMERCE",
-                                "reason", "Đóng báo cáo thương mại"))))
+                                "reason", "Đóng báo cáo thương mại")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true))
                 .andExpect(jsonPath("$.scope.metricGroups.length()").value(0));
@@ -230,18 +226,16 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
                 .andReturn().getResponse().getContentAsByteArray());
         assertThat(hasGroup(dictOff, "COMMERCE")).isFalse();
 
-        // Invalid reasons (empty, whitespace, 501 chars) -> 400, no mutation, no audit
         flushOutbox();
         int auditBefore = countScopeAudits(staffB.id());
         for (String badReason : List.of("", "   \t  ", "r".repeat(501))) {
-            mockMvc.perform(post(USERS_BASE + "/" + staffB.id() + "/ops-scope/grants")
-                            .header("Origin", adminOrigin)
-                            .cookie(platform)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json(Map.of(
+            mockMvc.perform(writePost(
+                            USERS_BASE + "/" + staffB.id() + "/ops-scope/grants",
+                            platform,
+                            Map.of(
                                     "kind", "METRIC",
                                     "metricGroup", "AI",
-                                    "reason", badReason))))
+                                    "reason", badReason)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("reason"));
         }
@@ -250,9 +244,16 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
     }
 
     private void flushOutbox() {
-        while (outboxRelay.relayBatch(500) > 0) {
-            // Drain pending audit outbox events into audit.audit_event.
-        }
+        while (outboxRelay.relayBatch(500) > 0) {}
+    }
+
+    private MockHttpServletRequestBuilder writePost(String url, AuthSession auth, Object body) throws Exception {
+        return post(url)
+                .header("Origin", adminOrigin)
+                .header(AuthCookieService.XSRF_HEADER, auth.xsrf().getValue())
+                .cookie(auth.cookies())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body));
     }
 
     private boolean hasGroup(JsonNode definitions, String group) {
@@ -279,7 +280,7 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         return groupAdmin.create(nameVi + " " + suffix, nameEn + " " + suffix);
     }
 
-    private Cookie loginPlatformAdmin() throws Exception {
+    private AuthSession loginPlatformAdmin() throws Exception {
         var response = mockMvc.perform(post("/api/v1/auth/login")
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -287,7 +288,7 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();
-        return response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        return extractAuthSession(response);
     }
 
     private StaffAccount createStaff(String... permissionCodes) throws Exception {
@@ -319,7 +320,15 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();
-        return new StaffAccount(userId, username, response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE));
+        return new StaffAccount(userId, username, extractAuthSession(response));
+    }
+
+    private AuthSession extractAuthSession(org.springframework.mock.web.MockHttpServletResponse response) {
+        Cookie access = response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        Cookie xsrf = response.getCookie(AuthCookieService.XSRF_COOKIE);
+        assertThat(access).isNotNull();
+        assertThat(xsrf).isNotNull();
+        return new AuthSession(access, xsrf);
     }
 
     private UUID insertLearner() {

@@ -48,7 +48,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         UUID ticketInGroup2 = insertTicket(learner, group2.id());
         UUID missingTicket = UUID.randomUUID();
 
-        // Staff with SUPPORT.VIEW + SUPPORT.MODIFY and exactly ONE active group (group1)
         StaffAccount oneGroupStaff = createStaff("SUPPORT.VIEW", "SUPPORT.MODIFY");
         insertQueueGrant(oneGroupStaff.id(), group1.id());
 
@@ -63,7 +62,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         assertThat(mapper.readTree(outOfScopeRes).path("code").asText())
                 .isEqualTo(mapper.readTree(missingRes).path("code").asText());
 
-        // Only 1 active group (same as ticket's queue) -> transfer-queues is 200 [], incidents/queues has group1
         mockMvc.perform(get(SUPPORT_BASE + "/tickets/" + ticketInGroup1 + "/transfer-queues").cookie(oneGroupStaff.cookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
@@ -75,7 +73,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(jsonPath("$[0].nameVi").value(group1.nameVi()))
                 .andExpect(jsonPath("$[0].nameEn").value(group1.nameEn()));
 
-        // Staff with SUPPORT.VIEW + SUPPORT.MODIFY and NO groups -> incidents/queues 200 [], transfer-queues 404 for real & missing
         StaffAccount noGroupStaff = createStaff("SUPPORT.VIEW", "SUPPORT.MODIFY");
         mockMvc.perform(get(SUPPORT_BASE + "/incidents/queues").cookie(noGroupStaff.cookie()))
                 .andExpect(status().isOk())
@@ -85,7 +82,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         mockMvc.perform(get(SUPPORT_BASE + "/tickets/" + missingTicket + "/transfer-queues").cookie(noGroupStaff.cookie()))
                 .andExpect(status().isNotFound());
 
-        // Staff lacking SUPPORT.MODIFY -> 403 on both target endpoints
         StaffAccount viewOnlyStaff = createStaff("SUPPORT.VIEW");
         insertQueueGrant(viewOnlyStaff.id(), group1.id());
         mockMvc.perform(get(SUPPORT_BASE + "/tickets/" + ticketInGroup1 + "/transfer-queues").cookie(viewOnlyStaff.cookie()))
@@ -107,7 +103,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         Cookie platform = loginPlatformAdmin();
         UUID targetUser = insertLearner();
 
-        // Active payGroup appears in transfer-queues and incidents/queues with bilingual names
         var beforeTransfer = readJson(get(SUPPORT_BASE + "/tickets/" + intakeTicket + "/transfer-queues").cookie(staffP.cookie()));
         assertThat(beforeTransfer).hasSize(1);
         assertThat(beforeTransfer.get(0).required("queueId").asText()).isEqualTo(payGroup.id().toString());
@@ -117,7 +112,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         var beforeIncident = readJson(get(SUPPORT_BASE + "/incidents/queues").cookie(staffP.cookie()));
         assertThat(idsOf(beforeIncident, "queueId")).contains(intakeId.toString(), payGroup.id().toString());
 
-        // Suspend payGroup -> disappears from transfer-queues, incidents/queues, and grantable-groups (even for platform admin)
         SupportGroupRecord suspended = groupAdmin.suspend(payGroup.id(), payGroup.version());
 
         assertThat(idsOf(readJson(get(SUPPORT_BASE + "/tickets/" + intakeTicket + "/transfer-queues").cookie(staffP.cookie())), "queueId"))
@@ -129,7 +123,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         assertThat(idsOf(readJson(get("/api/v1/admin/users/" + targetUser + "/ops-scope/grantable-groups").cookie(platform)), "id"))
                 .doesNotContain(payGroup.id().toString());
 
-        // Reopen payGroup -> reappears in all pickers
         groupAdmin.reopen(suspended.id(), suspended.version());
 
         assertThat(idsOf(readJson(get(SUPPORT_BASE + "/tickets/" + intakeTicket + "/transfer-queues").cookie(staffP.cookie())), "queueId"))
@@ -139,7 +132,6 @@ class TransferTargetsIT extends AbstractKeycloakIntegrationTest {
         assertThat(idsOf(readJson(get("/api/v1/admin/users/" + targetUser + "/ops-scope/grantable-groups").cookie(platform)), "id"))
                 .contains(payGroup.id().toString());
 
-        // AC-31: brand-new group with zero assigned members is immediately visible to platform admin in all three pickers
         SupportGroupRecord brandNew = createGroup("Nhóm mới chưa gán", "Brand new unassigned team");
 
         var reportTeams = readJson(get("/api/v1/admin/reports/support-teams").cookie(platform));
