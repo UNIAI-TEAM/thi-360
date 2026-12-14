@@ -1,5 +1,6 @@
 package vn.unicom.thi360.shared.storage;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -30,6 +31,8 @@ public record FocusPoint(
         return new FocusPoint(x.setScale(SCALE, RoundingMode.HALF_UP), y.setScale(SCALE, RoundingMode.HALF_UP));
     }
 
+    @JsonIgnore
+    @Schema(hidden = true)
     public boolean isValid() {
         return x != null && y != null
                 && x.compareTo(BigDecimal.ZERO) >= 0 && x.compareTo(BigDecimal.ONE) <= 0
@@ -43,6 +46,8 @@ public record FocusPoint(
         return new FocusPoint(x.setScale(SCALE, RoundingMode.HALF_UP), y.setScale(SCALE, RoundingMode.HALF_UP));
     }
 
+    @JsonIgnore
+    @Schema(hidden = true)
     public boolean isCenter() {
         return x != null && y != null && x.compareTo(HALF) == 0 && y.compareTo(HALF) == 0;
     }

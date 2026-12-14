@@ -63,6 +63,7 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
     private final List<UUID> extraEntitlementIds = new ArrayList<>();
     private final List<UUID> extraOrderIds = new ArrayList<>();
     private final List<UUID> extraBundleIds = new ArrayList<>();
+    private final List<UUID> extraBundleCoverAssetIds = new ArrayList<>();
     private final List<UUID> extraStorefrontIds = new ArrayList<>();
     private final List<UUID> extraAssignmentIds = new ArrayList<>();
 
@@ -74,6 +75,7 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         extraEntitlementIds.clear();
         extraOrderIds.clear();
         extraBundleIds.clear();
+        extraBundleCoverAssetIds.clear();
         extraStorefrontIds.clear();
         extraAssignmentIds.clear();
     }
@@ -109,6 +111,10 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", bundleId);
         }
         extraBundleIds.clear();
+        for (UUID coverAssetId : extraBundleCoverAssetIds) {
+            jdbc.update("DELETE FROM commerce.bundle_cover_asset WHERE id = ?", coverAssetId);
+        }
+        extraBundleCoverAssetIds.clear();
         fixtures.cleanup();
     }
 
@@ -314,6 +320,12 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         UUID focusBundleId = Ids.newId();
         String focusBundleCode = "BDFOC" + CommerceTestFixtures.shortToken();
         UUID focusBundleCoverId = UUID.fromString("00000000-0000-7000-8000-000000000902");
+        jdbc.update("""
+                INSERT INTO commerce.bundle_cover_asset
+                    (id, object_key, content_type, size_bytes, width, height, created_at)
+                VALUES (?, ?, 'image/jpeg', 1024, 1280, 720, ?)
+                """, focusBundleCoverId, "bundle-covers/" + focusBundleCoverId + ".jpg", Timestamp.from(baseTime));
+        extraBundleCoverAssetIds.add(focusBundleCoverId);
         jdbc.update("""
                 INSERT INTO commerce.bundle
                     (id, code, code_normalized, name, cover_asset_id, cover_focus_x, cover_focus_y,

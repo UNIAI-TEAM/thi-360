@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -18,9 +19,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
-import vn.unicom.thi360.commerce.storefront.application.StorefrontProjectionService;
+import vn.unicom.thi360.commerce.storefront.application.StorefrontProjector;
+import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
@@ -36,7 +41,8 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
 
     @Autowired ObjectStorage storage;
     @Autowired PublishedExamPort publishedExamPort;
-    @Autowired StorefrontProjectionService projection;
+    @Autowired StorefrontProjector projector;
+    @Autowired StorefrontProductRepository storefrontRepository;
     @Autowired EntitlementGrantService grantService;
     @Autowired PromotionRepository promotionRepository;
 
@@ -63,10 +69,10 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
                         .contentType(MediaType.APPLICATION_JSON).content(listingBody.toString()))
                 .andExpect(status().isOk());
 
-        // Publish v1 and project to storefront
+        // Publish v1 and project to storefront (within the test transaction)
         saveCheck(examId, Map.of("choice", "VALID"));
         publish(examId, "choice").andExpect(status().isOk());
-        projection.project(examId);
+        projectInTx(examId);
 
         // PublishedExamPort.Listing carries coverFocus
         var serving = publishedExamPort.findServing(examId).orElseThrow();
@@ -95,6 +101,11 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
         UUID bundleCover = Ids.newId();
         String bundleCode = "BD-FOC-" + CommerceTestFixtures.shortToken();
         UUID hsaId = kind("HSA");
+        jdbc.update("""
+                INSERT INTO commerce.bundle_cover_asset
+                    (id, object_key, content_type, size_bytes, width, height, created_at)
+                VALUES (?, ?, 'image/jpeg', 1024, 1280, 720, ?)
+                """, bundleCover, "bundle-covers/" + bundleCover + ".jpg", Timestamp.from(now));
         jdbc.update("""
                 INSERT INTO commerce.bundle
                     (id, code, code_normalized, name, cover_asset_id, cover_focus_x, cover_focus_y,
@@ -184,7 +195,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
                 .andExpect(status().isOk());
 
         // Storefront still serves v1 (0.2, 0.8) even if projected before v2 publish
-        projection.project(examId);
+        projectInTx(examId);
         JsonNode detailStillV1 = mapper.readTree(mockMvc.perform(get("/api/v1/public/storefront/products/" + examCode)
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -194,7 +205,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
         // Publish v2 -> storefront now serves (0.9, 0.1)
         saveCheck(examId, Map.of("choice", "VALID"));
         publish(examId, "choice").andExpect(status().isOk());
-        projection.project(examId);
+        projectInTx(examId);
         JsonNode detailV2 = mapper.readTree(mockMvc.perform(get("/api/v1/public/storefront/products/" + examCode)
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -215,7 +226,7 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
                 .andExpect(status().isOk());
         saveCheck(examId, Map.of("choice", "VALID"));
         publish(examId, "choice").andExpect(status().isOk());
-        projection.project(examId);
+        projectInTx(examId);
         JsonNode detailV3 = mapper.readTree(mockMvc.perform(get("/api/v1/public/storefront/products/" + examCode)
                         .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -238,6 +249,19 @@ class CoverFocusPublishIT extends AbstractExamPublishIT {
         // Attempting to re-publish without any change must still report NOTHING_TO_PUBLISH (409).
         saveCheck(examId, Map.of("choice", "VALID"));
         publish(examId, "choice").andExpect(status().isConflict());
+    }
+
+    private void projectInTx(UUID examId) {
+        entityManager.flush();
+        ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
+        Map<Integer, PublishedVersion> versions = new LinkedHashMap<>();
+        versions.put(serving.version().versionNo(), serving.version());
+        for (ServingPath path : serving.servingPaths()) {
+            versions.computeIfAbsent(path.versionNo(),
+                    v -> publishedExamPort.loadVersion(examId, v).orElseThrow());
+        }
+        var row = projector.build(serving, versions).orElseThrow();
+        storefrontRepository.upsert(Ids.newId(), row, Instant.now());
     }
 
     private static String freshIp() {
