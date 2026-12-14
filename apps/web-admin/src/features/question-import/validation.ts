@@ -7,6 +7,7 @@ import {
   type QuestionType,
 } from "@/features/content/types";
 import { isAttachableKnowledge } from "@/features/content/knowledge-tree";
+import { isAnswerFormat } from "@/features/questions/types";
 import { checkMapping } from "./mapping";
 import {
   type ColumnMapping,
@@ -216,6 +217,7 @@ function emptyDraft(): ImportQuestionDraft {
     commonMistakes: null,
     keepOptionOrder: false,
     inputHint: null,
+    answerFormat: null,
     gradingGuide: null,
     rubric: [],
     sampleAnswer: null,
@@ -415,6 +417,11 @@ export function validateImportRows(input: ValidateImportRowsInput): ImportRowRes
         add("ANSWER_INVALID", "correctAnswer", { value: raw.correctAnswer, questionType: type });
       }
       draft.inputHint = raw.inputHint || null;
+      if (raw.answerFormat) {
+        const normalizedFormat = raw.answerFormat.trim().toUpperCase().replace(/[\s-]+/g, "_");
+        if (isAnswerFormat(normalizedFormat)) draft.answerFormat = normalizedFormat;
+        else add("CELL_SYNTAX", "answerFormat", { value: raw.answerFormat, questionType: type });
+      }
     } else if (type === "CLOZE") {
       const markers = clozeMarkers(raw.content);
       const ids = Array.from(new Set(markers));

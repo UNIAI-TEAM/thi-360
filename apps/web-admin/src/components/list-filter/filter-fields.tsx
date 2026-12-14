@@ -19,20 +19,67 @@ export function FilterInput({label, search, ...props}: ComponentProps<typeof Inp
   </FormField>;
 }
 
+type ChoiceOption = { value: string; label: string; textValue?: string };
 type ChoiceProps = {
-  label:string; options:{value:string; label:string}[]; value:string; onChange:(value:string)=>void;
+  label: string;
+  options: ChoiceOption[];
+  value: string;
+  onChange: (value: string) => void;
+  searchable?: boolean | "auto";
+  disabled?: boolean;
+  placeholder?: string;
 };
-export function FilterSelect({label,options,value,onChange}:ChoiceProps) {
+export function FilterSelect({
+  label,
+  options,
+  value,
+  onChange,
+  searchable,
+  disabled,
+  placeholder,
+}: ChoiceProps) {
   // Radix reserves the empty value for a placeholder; the API uses it for "All".
-  const all="__all__";
-  return <FormField label={label} className={FILTER_SELECT+" @3xl:min-w-40"}>
-    {field => <Select {...field} value={value || all} options={options.map(o=>({...o,value:o.value || all}))}
-      onValueChange={v=>onChange(v===all ? "" : v)} />}
-  </FormField>;
+  const all = "__all__";
+  return (
+    <FormField label={label} className={FILTER_SELECT + " @3xl:min-w-40"}>
+      {(field) => (
+        <Select
+          {...field}
+          value={value || all}
+          searchable={searchable}
+          disabled={disabled}
+          placeholder={placeholder}
+          options={options.map((o) => ({ ...o, value: o.value || all }))}
+          onValueChange={(v) => onChange(v === all ? "" : v)}
+        />
+      )}
+    </FormField>
+  );
 }
 
-export function QuerySelect({name,initial,label,options}:{name:string;initial:string} & Pick<ChoiceProps,"label"|"options">) {
-  const [value,setValue]=useState(initial);
-  return <><FilterSelect label={label} options={options} value={value} onChange={setValue}/>
-    {value && <input name={name} value={value} type="hidden"/>}</>;
+export function QuerySelect({
+  name,
+  initial,
+  label,
+  options,
+  searchable,
+  disabled,
+}: { name: string; initial: string } & Pick<
+  ChoiceProps,
+  "label" | "options" | "searchable" | "disabled"
+>) {
+  const [value, setValue] = useState(initial);
+  return (
+    <>
+      <FilterSelect
+        label={label}
+        options={options}
+        value={value}
+        onChange={setValue}
+        searchable={searchable}
+        disabled={disabled}
+      />
+      {value && <input name={name} value={value} type="hidden" />}
+    </>
+  );
 }

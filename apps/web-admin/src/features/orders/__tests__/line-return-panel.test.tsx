@@ -98,7 +98,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
       />,
     );
 
-    const table = screen.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
+    const table = screen.getByRole("table", { name: "Bảng yêu cầu trả lại theo số lượng" });
     expect(within(table).getByText("Chờ hoàn tay")).toBeInTheDocument();
     expect(within(table).getByText("Bị đảo giao dịch")).toBeInTheDocument();
     expect(within(table).getByText("Hoàn tất")).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
         realm: "APP",
       });
       await screen.findByText("Đơn hàng DH-261121-0001");
-      expect(screen.queryByRole("button", { name: /Trả lại đơn vị/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Trả lại theo số lượng/ })).toBeNull();
       expect(screen.queryByRole("button", { name: /Ghi hoàn tay/ })).toBeNull();
       expect(screen.queryByRole("button", { name: /Hủy yêu cầu/ })).toBeNull();
       expect(screen.queryByRole("button", { name: /Khôi phục lượt/ })).toBeNull();
@@ -201,7 +201,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
         realm: "MASTER",
       });
       await screen.findByText("Đơn hàng DH-261121-0001");
-      expect(screen.getByRole("button", { name: "Trả lại đơn vị Đề HSA Toán 01" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Trả lại theo số lượng Đề HSA Toán 01" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Ghi hoàn tay Đề HSA Toán 01" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Hủy yêu cầu Đề HSA Toán 01" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Khôi phục lượt Đề HSA Toán 01" })).toBeVisible();
@@ -212,15 +212,15 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     it.each([
       [
         "REFUND_UNITS_EXCEED_UNUSED",
-        "Số đơn vị yêu cầu trả lại vượt quá số lượt thi chưa sử dụng của dòng này.",
+        "Số lượng yêu cầu trả lại vượt quá số lượt thi chưa sử dụng của dòng này.",
       ],
       [
         "REFUND_BLOCKED_BY_LINE_RETURN",
-        "Giao dịch đang bị chặn bởi yêu cầu trả lại đơn vị chưa hoàn tất.",
+        "Giao dịch đang bị chặn bởi yêu cầu trả lại theo số lượng chưa hoàn tất.",
       ],
       [
         "ORDER_NOT_FULFILLED",
-        "Chỉ có thể trả lại đơn vị khi đơn hàng đã hoàn tất cấp quyền.",
+        "Chỉ có thể trả lại theo số lượng khi đơn hàng đã hoàn tất cấp quyền.",
       ],
     ] as const)("hiện đúng câu lỗi qua orders.errors khi máy chủ trả %s (AC-5)", async (code, expected) => {
       const user = userEvent.setup();
@@ -264,7 +264,7 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
       <LineReturnPanel orderCode="DH-1" orderState="FULFILLED" lines={[]} canRefund />,
     );
     expect(
-      screen.getByText("Chưa có yêu cầu trả lại đơn vị nào cho đơn hàng này."),
+      screen.getByText("Chưa có yêu cầu trả lại theo số lượng nào cho đơn hàng này."),
     ).toBeInTheDocument();
     unmountEmpty();
 

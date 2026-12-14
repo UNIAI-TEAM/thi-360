@@ -19,7 +19,7 @@ public enum ExamAccessState {
     /**
      * The state of one product for one account, by TM 10.2 precedence.
      *
-     * @param hasEntitlement the account has a purchase entitlement for the exam
+     * @param hasEntitlement the account has a purchase or class entitlement for the exam
      * @param attemptsLeft attempts still usable on it (0 without entitlement)
      * @param openAttempt an attempt of the entitlement is open ({@code STARTING} counts)
      * @param pendingOrder a paid order of the account is not fulfilled yet

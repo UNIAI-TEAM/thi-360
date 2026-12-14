@@ -182,13 +182,61 @@ describe("attempts format helpers", () => {
     );
     expect(info.partName).toBe("Phần Đọc");
     expect(info.entries).toEqual([
-      { key: "partCode", labelKey: "partCode", isExamContent: false, value: "P1" },
       { key: "reason", labelKey: "reason", isExamContent: true, value: "Regrade requested" },
       { key: "reopenedReason", labelKey: "reopenedReason", isExamContent: true, value: "Phúc khảo" },
       { key: "comment", labelKey: "comment", isExamContent: true, value: "Đã cộng điểm" },
       { key: "error", labelKey: "error", isExamContent: true, value: "Null pointer" },
       { key: "seq", labelKey: "seq", isExamContent: false, value: "5" },
       { key: "customExtra", labelKey: undefined, isExamContent: false, value: "abc" },
+    ]);
+  });
+
+  it("omits raw UUIDs from timeline details, resolves itemId to question number, shortens previousSessionId, and recognizes SAVE_REJECTED reasons (UNI-3326 #5)", () => {
+    const partId = "11111111-2222-4333-8444-555555555555";
+    const itemId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const unknownItemId = "99999999-8888-4777-8666-555555555555";
+    const prevSessionId = "01a26e6a-1234-4567-89ab-cdef01234567";
+    const parts = new Map([[partId, "Phần III · Khoa học"]]);
+    const itemNumbers = new Map([[itemId, 12]]);
+
+    const rejected = extractEventDetailInfo(
+      {
+        id: "ev-reject",
+        type: "SAVE_REJECTED",
+        partId,
+        data: {
+          partId,
+          partCode: "P3",
+          itemId,
+          seq: 7,
+          reason: "INVALID_ANSWER",
+        },
+      },
+      parts,
+      itemNumbers,
+    );
+    expect(rejected.partName).toBe("Phần III · Khoa học");
+    expect(rejected.entries).toEqual([
+      { key: "itemId", labelKey: "itemId", isExamContent: false, value: "12" },
+      { key: "seq", labelKey: "seq", isExamContent: false, value: "7" },
+      { key: "reason", labelKey: "reason", isExamContent: false, value: "INVALID_ANSWER" },
+    ]);
+
+    const takeover = extractEventDetailInfo(
+      {
+        id: "ev-takeover",
+        type: "SESSION_TAKEN_OVER",
+        data: {
+          previousSessionId: prevSessionId,
+          itemId: unknownItemId,
+        },
+      },
+      parts,
+      itemNumbers,
+    );
+    expect(takeover.entries).toEqual([
+      { key: "previousSessionId", labelKey: "previousSessionId", isExamContent: false, value: "01A26E6A" },
+      { key: "itemId", labelKey: "itemId", isExamContent: false, value: "99999999" },
     ]);
   });
 });

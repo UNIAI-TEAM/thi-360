@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNI-3337 · Ảnh đại diện trên web</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="chung.css">
+<style>
+.page { padding: 28px 32px; display: grid; grid-template-columns: repeat(2, 304px); gap: 24px 28px; align-items: start; }
+.col { display: grid; gap: 10px; align-content: start; }
+.col > h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+/* ProfileAvatarCard (packages/ui): p-6, bo 12, ảnh size-28 có viền primary-50. Bề rộng mẫu 304 px. */
+.pac { width: 304px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 24px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+.pac.primary { background: var(--primary-fill); color: var(--on-primary); border-color: var(--primary-fill); }
+.pac .over { display: flex; width: 100%; justify-content: space-between; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.pac.primary .over, .pac.primary .uname, .pac.primary .caption { color: var(--on-primary); }
+.pac .av { width: 112px; height: 112px; box-shadow: 0 0 0 4px var(--primary-50); }
+.pac .name { font-size: 27px; line-height: 40px; font-weight: 700; }
+.pac .uname { color: var(--text-secondary); }
+.pac .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pac .up { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--primary-200); background: var(--surface); color: var(--primary-800); font-weight: 600; }
+.pac .adj { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); font-weight: 600; }
+.pac .rm { height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--danger); font-weight: 600; }
+.pac .av.unknown { display: grid; place-items: center; background: var(--subtle); color: var(--text-muted); overflow: visible; }
+.pac .av.unknown svg.i { width: 32px; height: 32px; }
+.pac .old-note { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.pac .alert-box { width: 100%; font-size: 12.5px; line-height: 19px; }
+/* Dialog cỡ lg 720 px. */
+.shot.scrim { width: 1280px; min-height: 720px; }
+.dialog.avatar { width: 720px; }
+.av-editor { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+.av-pv { display: grid; gap: 16px; }
+.av-pv .row { display: flex; align-items: center; gap: 16px; }
+.av-pv .row .caption { margin: 0; }
+.mini-id { white-space: nowrap; display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+.stage-off { opacity: .45; pointer-events: none; }
+.narrow .av-editor { grid-template-columns: minmax(0, 1fr); }
+.narrow .slider { grid-template-columns: 84px minmax(0, 1fr) 40px; gap: 8px; }
+.narrow footer .end { gap: 8px; }
+</style></head><body>
+<div class="demo"><span>UNI-3337 · Màn 4 · Ảnh đại diện trên web-admin và web học viên (cùng ProfileAvatarCard). Viền cam gạch = phần thêm mới.</span>
+<label>Tình huống <select id="scene">
+<option value="the">Thẻ: trước / sau ở web-admin và web học viên</option>
+<option value="anh-cu">Thẻ: ảnh tải trước đợt này · chưa rõ đã lưu</option>
+<option value="trinh-chinh">Trình chỉnh khung tròn · focus ở khung chính</option>
+<option value="anh-vuong">Trình chỉnh: ảnh vuông, vừa khung</option>
+<option value="dang-luu">Trình chỉnh: đang lưu (khóa mọi thao tác)</option>
+<option value="loi-luu">Trình chỉnh: chưa lưu được, cho thử lại</option>
+<option value="doi-noi-khac">Trình chỉnh: ảnh vừa được đổi ở nơi khác</option>
+<option value="cua-so-1280">Cửa sổ 1280 × 720</option>
+<option value="hep-360">Cửa sổ 360 px</option>
+</select></label></div>
+<div class="stage"><div class="shot" id="shot"></div></div>
+<script src="chung.js"></script>
+<script>
+const SRC = 'mau/anh-dai-dien.svg';
+const HINT_OLD = 'JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông.';
+const HINT_NEW = 'Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện.';
+function card({ tone, after, old, unknown = false, focusY = 0.5, note = '' }) {
+  const over = tone === 'primary' ? 'Thẻ học viên' : 'Tài khoản quản trị';
+  const pos = after ? `50% ${focusY * 100}%` : '50% 50%';
+  const adjust = after && !old && !unknown ? `<span class="new"><span class="new-tag">MỚI</span><button class="adj">${icon('move')} Điều chỉnh</button></span>` : '';
+  const oldNote = old ? `<span class="old-note new" style="padding:2px 4px"><span class="new-tag">MỚI</span>${icon('info')} Để chỉnh vị trí, bạn hãy tải ảnh lên lại.</span>` : '';
+  const hint = after ? `<p class="caption new" style="margin:0;padding:2px 4px"><span class="new-tag">CHỮ MỚI</span>${HINT_NEW}</p>` : `<p class="caption" style="margin:0">${HINT_OLD}</p>`;
+  return `<section class="pac ${tone === 'primary' ? 'primary' : ''}">
+    <div class="over"><span>Thi360</span><span>${over}</span></div>
+    ${unknown
+      ? `<div class="av unknown new" role="img" aria-label="Chưa rõ ảnh đại diện hiện tại"><span class="new-tag">MỚI</span>${icon('refresh')}</div>`
+      : `<div class="av"><img src="${SRC}" alt="Ảnh đại diện hiện tại" style="object-position:${pos}"></div>`}
+    <div><div class="name">${tone === 'primary' ? 'Nguyễn Văn An' : 'Trần Minh Anh'}</div><div class="uname">${tone === 'primary' ? 'student.demo' : 'minhanh.tran'}</div></div>
+    <div class="actions"><label class="up">${icon('upload')} Tải ảnh lên</label>${adjust}${unknown ? '' : '<button class="rm">Xóa ảnh</button>'}</div>
+    ${oldNote}${hint}${note}
+  </section>`;
+}
+function dialog(s) {
+  const busy = s === 'dang-luu';
+  const changed = s === 'doi-noi-khac';
+  const src = s === 'anh-vuong' ? 'mau/anh-dai-dien-vuong.svg' : SRC;
+  const msg = changed
+    ? `<div class="alert-box info" role="alert" id="msg">${icon('info')}<span>Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.</span></div>`
+    : s === 'loi-luu' ? `<div class="alert-box" role="alert">${icon('alert')}<span>Chưa lưu được vị trí ảnh.</span></div>` : '';
+  const lock = busy || changed;
+  const footer = changed
+    ? `<footer style="justify-content:flex-end"><button class="btn primary">Đóng</button></footer>`
+    : `<footer>
+      <button class="btn secondary" data-center ${lock ? 'disabled' : ''}>${icon('center')} Căn giữa</button>
+      <div class="end"><button class="btn secondary" ${lock ? 'disabled' : ''}>Hủy</button>
+      <button class="btn primary ${busy ? 'loading' : ''}" ${busy ? 'aria-busy="true" aria-disabled="true"' : ''}><span class="label">Lưu</span>${busy ? '<span class="spin" aria-hidden="true"></span>' : ''}</button></div>
+    </footer>`;
+  return `<div class="dialog avatar" role="dialog" aria-modal="true" aria-labelledby="t" aria-describedby="${changed ? 'msg' : 'd'}" ${busy ? 'aria-busy="true"' : ''}>
+    <button class="x" aria-label="Đóng" ${busy ? 'disabled style="opacity:.4"' : ''}>${icon('x')}</button>
+    <header><h2 id="t">Điều chỉnh ảnh đại diện</h2>${changed ? '' : '<p class="desc" id="d" data-desc data-move="Kéo ảnh để chọn phần muốn hiện trong khung tròn." data-fit="Ảnh đã vừa khung tròn." data-busy="Đang lưu vị trí ảnh…">Kéo ảnh để chọn phần muốn hiện trong khung tròn.</p>'}</header>
+    <div class="body" style="display:grid;gap:16px">${msg}
+    <div class="av-editor ${changed ? 'stage-off' : ''}" ${changed ? 'aria-hidden="true"' : ''}>
+      <div style="display:grid;gap:14px">
+        <div class="circle-stage" data-focus-frame tabindex="0" role="group" data-label="Khung tròn">
+          <img data-focus-img src="${src}" alt="Ảnh đại diện đang chỉnh"><div class="mask"></div><div class="ring"></div>
+          <span class="drag-hint">${icon('move')} Kéo để đổi vị trí</span>
+        </div>
+        <div class="sliders" ${changed ? 'hidden' : ''}>
+          <div class="slider" data-slider-row="x"><label for="sx">Vị trí ngang</label><input id="sx" type="range" min="0" max="100" data-axis="x" ${lock ? 'disabled' : ''}><output data-out="x"></output></div>
+          <div class="slider" data-slider-row="y"><label for="sy">Vị trí dọc</label><input id="sy" type="range" min="0" max="100" data-axis="y" ${lock ? 'disabled' : ''}><output data-out="y"></output></div>
+        </div>
+        <p class="fit-note" data-fit-note hidden style="margin:0">${icon('check')} Ảnh đã vừa khung, không cần chỉnh thêm.</p>
+      </div>
+      <div class="av-pv pv"><h3>Xem trước</h3>
+        <div class="row"><div class="av" style="width:112px;height:112px;box-shadow:0 0 0 4px var(--primary-50)"><img data-focus-img src="${src}" alt=""></div><p class="caption">Thẻ hồ sơ<br>112 px</p></div>
+        <div class="row"><div class="mini-id"><div class="av" style="width:32px;height:32px"><img data-focus-img src="${src}" alt=""></div><span style="font-weight:600">Nguyễn Văn An</span></div><p class="caption">Thanh đầu trang<br>32 px</p></div>
+      </div>
+    </div></div>
+    ${footer}
+  </div>`;
+}
+scenes((s) => {
+  const vp = s === 'cua-so-1280' || s === 'hep-360';
+  document.body.classList.toggle('vp', vp);
+  document.body.classList.toggle('narrow', s === 'hep-360');
+  const shot = document.querySelector('#shot');
+  if (s === 'the') {
+    shot.className = 'shot page';
+    shot.innerHTML = `<div class="col"><h3>Web-admin · trước</h3>${card({ tone: 'surface', after: false })}</div>
+      <div class="col"><h3>Web-admin · sau (đã chỉnh lên trên)</h3>${card({ tone: 'surface', after: true, focusY: 0.2 })}</div>
+      <div class="col"><h3>Web học viên · trước</h3>${card({ tone: 'primary', after: false })}</div>
+      <div class="col"><h3>Web học viên · sau</h3>${card({ tone: 'primary', after: true, focusY: 0.2 })}</div>`;
+  } else if (s === 'anh-cu') {
+    shot.className = 'shot page';
+    const unsure = `<div class="alert-box new" role="alert" style="padding:10px 12px;flex-direction:column;gap:8px"><span class="new-tag">MỚI</span><span style="display:flex;gap:8px">${icon('alert')}<span>Chưa rõ ảnh đã được lưu chưa.</span></span><button class="btn secondary sm">${icon('refresh')} Tải lại trang</button></div>`;
+    shot.innerHTML = `<div class="col"><h3>Web-admin · ảnh cũ, chưa có ảnh gốc</h3>${card({ tone: 'surface', after: true, old: true })}</div>
+      <div class="col"><h3>Web học viên · ảnh cũ</h3>${card({ tone: 'primary', after: true, old: true })}</div>
+      <div class="col"><h3>Mất mạng, đọc lại hồ sơ cũng lỗi (AC-29)</h3>${card({ tone: 'surface', after: true, unknown: true, note: unsure })}</div>`;
+  } else {
+    shot.className = 'shot scrim';
+    shot.innerHTML = dialog(s);
+    const lock = s === 'dang-luu' || s === 'doi-noi-khac';
+    bindFocus(shot, { x: 0.5, y: 0.2 }, null, { disabled: lock, lockLabel: s === 'doi-noi-khac' ? 'Ảnh này đã được thay ở nơi khác.' : undefined });
+    if (!lock) shot.querySelector('.circle-stage').focus({ focusVisible: true }); // AC-5
+  }
+});
+</script>
+</body></html>

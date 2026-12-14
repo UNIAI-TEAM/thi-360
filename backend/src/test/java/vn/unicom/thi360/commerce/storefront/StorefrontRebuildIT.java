@@ -184,7 +184,7 @@ class StorefrontRebuildIT extends AbstractStorefrontIT {
                 "SELECT module, actor_id, after::text AS after FROM audit.audit_event WHERE action = 'STOREFRONT_REBUILT' "
                         + "AND actor_id = ?", actor);
         assertThat(audit).hasSize(1);
-        assertThat(audit.getFirst().get("module")).isEqualTo("COMMERCE");
+        assertThat(audit.getFirst().get("module")).isEqualTo("commerce");
         assertThat((String) audit.getFirst().get("after")).contains("\"examined\"");
     }
 }

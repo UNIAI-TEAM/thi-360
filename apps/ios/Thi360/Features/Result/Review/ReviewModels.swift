@@ -30,6 +30,7 @@ struct ReviewEssayCriterionRow: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let index: Int
     let criterionId: String?
+    let name: String?
     let points: Double?
     let max: Double?
     let comment: String?
@@ -38,6 +39,7 @@ struct ReviewEssayCriterionRow: Identifiable, Equatable, Hashable, Sendable {
         id: String,
         index: Int,
         criterionId: String?,
+        name: String? = nil,
         points: Double?,
         max: Double? = nil,
         comment: String?
@@ -45,6 +47,7 @@ struct ReviewEssayCriterionRow: Identifiable, Equatable, Hashable, Sendable {
         self.id = id
         self.index = index
         self.criterionId = criterionId
+        self.name = name
         self.points = points
         self.max = max
         self.comment = comment

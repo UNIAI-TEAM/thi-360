@@ -39,17 +39,18 @@ public class ExamVersionDetailService {
 
     @Transactional(readOnly = true)
     public ExamVersionDetail detail(UUID examId, int version) {
-        List<Version> rows = jdbc.query("SELECT version_no, state, published_at, published_by, note, config::text, parts::text, published_path_ids, serving_path_ids FROM exam.exam_version WHERE exam_id = ? AND version_no = ?",
-                (rs, n) -> new Version(rs.getInt(1), rs.getString(2), rs.getTimestamp(3).toInstant(),
-                        rs.getObject(4, UUID.class), rs.getString(5), json(rs.getString(6)), json(rs.getString(7)),
-                        List.of((String[]) rs.getArray(8).getArray()), List.of((String[]) rs.getArray(9).getArray())), examId, version);
+        List<Version> rows = jdbc.query("SELECT id, version_no, state, published_at, published_by, note, config::text, parts::text, published_path_ids, serving_path_ids FROM exam.exam_version WHERE exam_id = ? AND version_no = ?",
+                (rs, n) -> new Version(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3),
+                        rs.getTimestamp(4).toInstant(), rs.getObject(5, UUID.class), rs.getString(6),
+                        json(rs.getString(7)), json(rs.getString(8)),
+                        List.of((String[]) rs.getArray(9).getArray()), List.of((String[]) rs.getArray(10).getArray())), examId, version);
         if (rows.isEmpty()) throw new NotFoundException(ExamErrorCodes.VERSION_NOT_FOUND, "Exam version not found");
         Version current = rows.getFirst();
         List<Snapshot> previous = jdbc.query("SELECT config::text, parts::text FROM exam.exam_version WHERE exam_id = ? AND version_no < ? ORDER BY version_no DESC LIMIT 1",
                 (rs, n) -> new Snapshot(json(rs.getString(1)), json(rs.getString(2))), examId, version);
         PersonRef actor = users.findById(current.actor()).map(user -> new PersonRef(user.id(), user.displayName()))
                 .orElseGet(() -> new PersonRef(current.actor(), null));
-        ExamVersionResponse row = new ExamVersionResponse(version, current.state(), current.publishedAt(), actor, 0,
+        ExamVersionResponse row = new ExamVersionResponse(current.id(), version, current.state(), current.publishedAt(), actor, 0,
                 current.note(), paths(current.published(), current.parts(), current.config()),
                 paths(current.serving(), current.parts(), current.config()));
         var changes = previous.isEmpty() ? List.<vn.unicom.thi360.exam.api.ExamVersionChange>of()
@@ -104,7 +105,7 @@ public class ExamVersionDetailService {
         catch (JsonProcessingException e) { throw new IllegalStateException("Invalid version snapshot", e); }
     }
 
-    private record Version(int number, String state, Instant publishedAt, UUID actor, String note,
+    private record Version(UUID id, int number, String state, Instant publishedAt, UUID actor, String note,
                            JsonNode config, JsonNode parts, List<String> published, List<String> serving) { }
     private record Snapshot(JsonNode config, JsonNode parts) { }
 }
