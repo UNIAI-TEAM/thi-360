@@ -113,7 +113,7 @@ class IncidentWorkflow {
                 && !access.queues(session, QueueAction.MODIFY).contains(command.queueId())) {
             throw new NotFoundException(null);
         }
-        authority.requireModify(command.queueId(), new QueueCommandGuard.SourceOnly());
+        authority.requireModify(command.queueId(), new QueueCommandGuard.NewIncident(command.queueId()));
         validateWindow(command.lostAt(), command.restoredAt());
 
         List<UUID> uniqueScopes = deduplicate(command.scopeIds());

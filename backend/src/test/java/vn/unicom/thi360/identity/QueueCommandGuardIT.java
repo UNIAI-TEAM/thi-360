@@ -37,6 +37,8 @@ class QueueCommandGuardIT extends OperationsAccessFixture {
     @BeforeEach
     void createEffectTable() {
         jdbc.execute("CREATE TABLE IF NOT EXISTS public.queue_guard_test_effect(id uuid PRIMARY KEY)");
+        supportGroup(source);
+        supportGroup(dest);
     }
 
     @ParameterizedTest

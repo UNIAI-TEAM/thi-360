@@ -1,4 +1,5 @@
 import type { ApiClient, components, operations } from "./index";
+import { PRINCIPAL_HEADER_NAME, createStreamReaderOwner } from "./principal";
 
 type S = components["schemas"];
 type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]["query"]>;
@@ -112,23 +113,114 @@ async function readBytes(body: ReadableStream<Uint8Array>, limit: number) {
   } finally { reader.releaseLock(); }
 }
 
-// openapi-fetch reads non-success streams as unbounded text. Limit protected error
-// envelopes before that step; never return a storage response body or Location.
+const maxErrorBytes = 8192;
+
+function createBoundedReportErrorStream(
+  source: ReadableStream<Uint8Array>,
+  status: number,
+  skipBody: boolean,
+): ReadableStream<Uint8Array> {
+  const owner = createStreamReaderOwner(source);
+  let cancelled = false;
+
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (cancelled) return;
+        if (skipBody) {
+          await owner.cancel();
+          if (!cancelled) {
+            controller.close();
+          }
+          return;
+        }
+        const active = owner.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        for (;;) {
+          let chunk: ReadableStreamReadResult<Uint8Array>;
+          try {
+            chunk = await active.read();
+          } catch (error) {
+            if (cancelled) return;
+            owner.release(active);
+            controller.error(error);
+            return;
+          }
+          if (cancelled) return;
+          if (chunk.done) break;
+          total += chunk.value.byteLength;
+          if (total > maxErrorBytes) {
+            await owner.cancel();
+            if (!cancelled) {
+              controller.close();
+            }
+            return;
+          }
+          chunks.push(chunk.value);
+        }
+        owner.release(active);
+        if (total > 0) {
+          const combined = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) {
+            combined.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          try {
+            const parsed: unknown = JSON.parse(new TextDecoder("utf-8").decode(combined));
+            const { code, nextAction } = failure(status, parsed);
+            if (code !== undefined || nextAction !== undefined) {
+              controller.enqueue(new TextEncoder().encode(JSON.stringify({ code, nextAction })));
+            }
+          } catch {
+            // Non-JSON rejection body carries no report error envelope.
+          }
+        }
+        if (!cancelled) {
+          controller.close();
+        }
+      },
+      async cancel(reason) {
+        cancelled = true;
+        await owner.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+// Filter rejection bodies lazily so header-level middlewares (e.g. PrincipalGuard) run before any read.
 const guarded = new WeakSet<ApiClient>();
 function guardDownload(c: ApiClient) {
   if (guarded.has(c)) return;
-  c.use({ async onResponse({ schemaPath, request, response, options }) {
-    if (schemaPath !== file || options.parseAs !== "stream" || response.ok || !response.body) return;
-    let detail: unknown;
-    if (request.method !== "HEAD" && response.headers.get("content-type")?.split(";")[0] === "application/json") {
-      try {
-        const b = await readBytes(response.body, 8192);
-        detail = JSON.parse(await new Blob(b.parts).text());
-      } catch { /* No usable envelope. Preserve only the HTTP status. */ }
-    } else { await response.body.cancel(); }
-    const { code, nextAction } = failure(response.status, detail);
-    return new Response(JSON.stringify({ code, nextAction }), { status: response.status });
-  } });
+  c.use({
+    onResponse({ schemaPath, request, response, options }) {
+      if (schemaPath !== file || options.parseAs !== "stream" || response.ok) return;
+      const headers = new Headers();
+      const principal = response.headers.get(PRINCIPAL_HEADER_NAME);
+      if (principal !== null) {
+        headers.set(PRINCIPAL_HEADER_NAME, principal);
+      }
+      if (!response.body) {
+        return new Response(null, { status: response.status, headers });
+      }
+      const isJson =
+        request.method !== "HEAD" &&
+        response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ===
+          "application/json";
+      const rawLength = response.headers.get("content-length");
+      const declaredLength = rawLength && /^\d+$/.test(rawLength) ? Number(rawLength) : null;
+      const skipBody = !isJson || (declaredLength !== null && declaredLength > maxErrorBytes);
+      if (!skipBody) {
+        headers.set("content-type", "application/json");
+      }
+      return new Response(
+        createBoundedReportErrorStream(response.body, response.status, skipBody),
+        { status: response.status, headers },
+      );
+    },
+  });
   guarded.add(c);
 }
 
@@ -144,7 +236,10 @@ export async function headReportExportStatus(c: ApiClient, id: string): Promise<
 export async function headReportExportFile(c: ApiClient, id: string, format: ReportFileFormat = "csv") {
   guardDownload(c);
   const r = await (c.HEAD as MetadataHead)(file, { ...protectedRead, parseAs: "stream", params: { ...scoped(id), query: { format } } });
-  if (r.response.status !== 200 || r.response.redirected) throw failure(r.response.status, r.error);
+  if (r.response.status !== 200 || r.response.redirected) {
+    await r.response.body?.cancel();
+    throw failure(r.response.status, r.error);
+  }
   return metadata(r.response, format);
 }
 export async function downloadReportExportFile(c: ApiClient, id: string, format: ReportFileFormat = "csv") {

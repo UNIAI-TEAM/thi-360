@@ -24,8 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-@TestPropertySource(
-        properties = "thi360.operations.intake.queue-id=19d6cd60-b238-4c77-939b-e772ec80e37e")
 @Import(EvidenceHttpFixture.Inspector.class)
 abstract class EvidenceHttpFixture extends IntakeSessionFixture {
     static final String BASE = "/api/v1/me/support",

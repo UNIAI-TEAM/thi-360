@@ -128,6 +128,18 @@ class BackupRulesTest {
             "data_extraction_rules.xml device-transfer must explicitly exclude ${AccountScopedStore.BACKUP_RELATIVE_PATH}",
             ("root" to AccountScopedStore.BACKUP_RELATIVE_PATH) in deviceTransfer,
         )
+        assertTrue(
+            "backup_rules.xml must explicitly exclude ${vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH}",
+            ("sharedpref" to vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH) in legacyRules,
+        )
+        assertTrue(
+            "data_extraction_rules.xml cloud-backup must explicitly exclude ${vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH}",
+            ("sharedpref" to vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH) in cloudBackup,
+        )
+        assertTrue(
+            "data_extraction_rules.xml device-transfer must explicitly exclude ${vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH}",
+            ("sharedpref" to vn.unicom.thi360.core.push.SharedPreferencesInstallationIdStore.BACKUP_RELATIVE_PATH) in deviceTransfer,
+        )
     }
 
     @Test

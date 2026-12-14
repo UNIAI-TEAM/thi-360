@@ -1,5 +1,6 @@
 package vn.unicom.thi360
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.LocaleList
@@ -53,10 +54,14 @@ class MainActivity : FragmentActivity() {
         )
 
         app.inboundLinkRouter.onSessionStateChanged(sessionStack.sessionManager.state.value)
+        app.pushRuntime.attachToSessionManager(sessionStack.sessionManager)
 
         if (savedInstanceState == null) {
             lifecycleScope.launch {
                 appearanceRepository.refresh(force = true)
+            }
+            lifecycleScope.launch {
+                app.pushRuntime.onColdStartOrForeground()
             }
         }
 
@@ -64,6 +69,7 @@ class MainActivity : FragmentActivity() {
             val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = AppPreferences(),
             )
+            app.updateLocaleForPush(preferences.effectiveLocale)
             val brandPalette by appearanceRepository.current.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
@@ -93,8 +99,14 @@ class MainActivity : FragmentActivity() {
                 isAppBackgrounded = isAppBackgrounded,
                 inboundLinkRouter = app.inboundLinkRouter,
                 legalRepository = app.legalRepository,
+                pushRuntime = app.pushRuntime,
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     override fun onStart() {

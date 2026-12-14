@@ -1,5 +1,5 @@
 import { formatScoreValue } from "@/features/attempt-result/format";
-import type { StudentNotificationView } from "./api";
+import type { AnnouncementNotificationLink, StudentNotificationView } from "./api";
 
 export function formatUnreadBadgeCount(count: number): string | null {
   if (!Number.isFinite(count) || count <= 0) return null;
@@ -37,11 +37,25 @@ export interface NotificationCopy {
   body: string;
 }
 
+export function buildAnnouncementLinkHref(
+  link: AnnouncementNotificationLink | null | undefined,
+): string | null {
+  if (!link || link.code.trim().length === 0) return null;
+  return `/exams/${encodeURIComponent(link.code)}`;
+}
+
 export function formatNotificationCopy(
   notification: StudentNotificationView,
   locale: string,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): NotificationCopy {
+  if (notification.kind === "ANNOUNCEMENT") {
+    return {
+      title: notification.title,
+      body: notification.body,
+    };
+  }
+
   const payload = notification.payload;
   const examName = readString(payload, "examName") ?? t("fallbackExamName");
 

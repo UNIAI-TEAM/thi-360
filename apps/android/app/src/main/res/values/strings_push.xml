@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_name">Thông báo Thi360</string>
+    <string name="push_channel_description">Thông báo khi có điểm tự luận, kết quả phúc khảo và tin mới từ Thi360.</string>
+
+    <string name="push_prime_headline">Bật thông báo để biết khi có điểm và tin mới</string>
+    <string name="push_prime_benefit_privacy">Điểm của bạn không hiện trên màn hình khóa.</string>
+    <string name="push_prime_benefit_settings">Đổi lựa chọn tại Tài khoản → Thông báo.</string>
+    <string name="push_prime_action_enable">Bật thông báo</string>
+    <string name="push_prime_action_later">Để sau</string>
+    <string name="push_prime_a11y_enable">Bật thông báo, mở hộp xin quyền</string>
+    <string name="push_prime_a11y_later">Để sau, không tự hỏi lại</string>
+
+    <string name="push_tap_error_title">Không tải được thông báo</string>
+    <string name="push_tap_error_description">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="push_tap_error_retry">Thử lại</string>
+    <string name="push_tap_error_close">Đóng</string>
+</resources>

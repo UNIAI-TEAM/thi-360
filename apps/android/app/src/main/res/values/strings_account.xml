@@ -26,6 +26,16 @@
     <string name="account_language_detail_description">Đổi ngôn ngữ hiển thị cho toàn bộ ứng dụng.</string>
     <string name="account_theme_detail_description">Lựa chọn giao diện Sáng hoặc Tối được lưu riêng trên thiết bị này.</string>
 
+    <string name="account_notifications_title">Thông báo</string>
+    <string name="account_notifications_status_on">Đang bật</string>
+    <string name="account_notifications_status_off">Chưa bật</string>
+    <string name="account_notifications_status_disabled">Đang tắt</string>
+    <string name="account_notifications_status_unavailable">Không khả dụng</string>
+    <string name="account_notifications_sub_on">Mở cài đặt thông báo</string>
+    <string name="account_notifications_sub_off">Bật thông báo</string>
+    <string name="account_notifications_sub_disabled">Bật lại trong Cài đặt</string>
+    <string name="account_notifications_sub_unavailable">Không khả dụng trên bản dựng này</string>
+
     <string name="biometric_enable_title">Mở khóa bằng vân tay hoặc khuôn mặt?</string>
     <string name="biometric_enable_body">Lần sau mở Thi360, bạn chỉ cần quét vân tay hoặc khuôn mặt thay vì nhập mật khẩu.</string>
     <string name="biometric_enable_note_1">Ứng dụng tự khóa khi bạn rời đi quá 5 phút.</string>

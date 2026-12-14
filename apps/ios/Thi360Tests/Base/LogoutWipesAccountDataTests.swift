@@ -148,4 +148,36 @@ final class LogoutWipesAccountDataTests: XCTestCase {
         await cleanup.runAppStart()
         XCTAssertFalse(provider.accountDirectoryExists(for: "account-crashed"))
     }
+
+    func testLogoutPreservesInstallationIdInApplicationSupport() async throws {
+        let rootDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-installid-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        let accountRoot = rootDir.appendingPathComponent("accounts", isDirectory: true)
+        let installDir = rootDir.appendingPathComponent("Thi360Push", isDirectory: true)
+        let installStore = InstallationIdStore(directoryURL: installDir)
+        let originalId = installStore.installationId
+        _ = installStore.nextSequence()
+
+        let provider = AccountScopedStoreProvider(rootDirectoryURL: accountRoot)
+        let cleanup = SessionCleanup(storeProvider: provider)
+        _ = try await provider.write(Data("draft".utf8), accountId: "account-A", namespace: "drafts", key: "k")
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens(accountId: "account-A", refreshToken: "refresh-install"),
+            storeProvider: provider,
+            sessionCleanup: cleanup
+        ) { transport in
+            transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        await stack.sessionStore.signOut(reason: .none)
+
+        XCTAssertFalse(provider.accountDirectoryExists(for: "account-A"))
+        let reloadedStore = InstallationIdStore(directoryURL: installDir)
+        let afterLogoutId = reloadedStore.installationId
+        XCTAssertEqual(afterLogoutId, originalId, "installationId must survive logout (device-scoped, not account-scoped)")
+    }
 }

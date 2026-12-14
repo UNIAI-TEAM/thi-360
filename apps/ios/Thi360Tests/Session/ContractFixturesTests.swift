@@ -82,7 +82,10 @@ final class ContractFixturesTests: XCTestCase {
         Operations.listMyNotifications.id,
         Operations.markAllMyNotificationsRead.id,
         Operations.getMyUnreadNotificationCount.id,
-        Operations.markMyNotificationRead.id
+        Operations.getMyNotification.id,
+        Operations.markMyNotificationRead.id,
+        Operations.registerMyPushDevice.id,
+        Operations.unregisterMyPushDevice.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
@@ -169,7 +172,7 @@ final class ContractFixturesTests: XCTestCase {
 
     func testGeneratedClientCoversEveryContractPath() throws {
         let specOperations = try Self.loadOpenApiOperations()
-        XCTAssertGreaterThanOrEqual(specOperations.count, 76, "OpenAPI mobile contract must include all 76 operations")
+        XCTAssertGreaterThanOrEqual(specOperations.count, 79, "OpenAPI mobile contract must include all 79 operations")
 
         let specPaths = Set(specOperations.map(\.path))
         let missingPhase1 = Self.requiredPhase1Paths.subtracting(specPaths).sorted()
@@ -424,6 +427,30 @@ final class ContractFixturesTests: XCTestCase {
         let unreadData = try ContractFixtureLoader.loadApiFixture("me-notifications-unread-200.json")
         let unread = try decoder.decode(Components.Schemas.UnreadNotificationCountResponse.self, from: unreadData)
         XCTAssertGreaterThanOrEqual(unread.count, 0)
+
+        let notifWithAnnData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-with-announcement.json")
+        let notifWithAnn = try NotificationPage.decode(from: notifWithAnnData)
+        XCTAssertEqual(notifWithAnn.items.count, 5)
+        XCTAssertEqual(notifWithAnn.items.first?.kind, .announcement)
+
+        let getAnnData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-announcement.json")
+        let getAnn = try decoder.decode(StudentNotification.self, from: getAnnData)
+        guard case let .announcement(ann) = getAnn else {
+            return XCTFail("Expected announcement notification")
+        }
+        XCTAssertEqual(ann.link?.type, .exam)
+        XCTAssertEqual(ann.link?.code, "BCA-MINI-01")
+
+        let getSysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let getSys = try decoder.decode(StudentNotification.self, from: getSysData)
+        guard case let .system(sys) = getSys else {
+            return XCTFail("Expected system notification")
+        }
+        XCTAssertEqual(sys.kind, .essayGraded)
+
+        let pushPutData = try ContractFixtureLoader.loadApiFixture("me-push-devices-put-200.json")
+        let pushPut = try decoder.decode(Components.Schemas.RegisterPushDeviceResponse.self, from: pushPutData)
+        XCTAssertEqual(pushPut.registrationVersion, 1)
     }
 
     func testMultiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() throws {
@@ -558,7 +585,8 @@ final class ContractFixturesTests: XCTestCase {
                  (Operations.recordAiOutputView.id, 204):
                 XCTAssertTrue(data.isEmpty)
             case (Operations.markMyNotificationRead.id, 204),
-                 (Operations.markAllMyNotificationsRead.id, 204):
+                 (Operations.markAllMyNotificationsRead.id, 204),
+                 (Operations.unregisterMyPushDevice.id, 204):
                 let trimmed = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 XCTAssertTrue(trimmed.isEmpty, "204 fixture \(entry.file) must have an empty body")
             case (Operations.getMySupportFile.id, 404), (Operations.putMySupportUpload.id, 415):
@@ -673,8 +701,14 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.AppealView.self, from: data, decoder: decoder)
             case (Operations.listMyNotifications.id, 200):
                 try verifyDecodes(Components.Schemas.PageResponseStudentNotificationView.self, from: data, decoder: decoder)
+                try verifyDecodes(NotificationPage.self, from: data, decoder: decoder)
+            case (Operations.getMyNotification.id, 200):
+                try verifyDecodes(Components.Schemas.StudentNotificationView.self, from: data, decoder: decoder)
+                try verifyDecodes(StudentNotification.self, from: data, decoder: decoder)
             case (Operations.getMyUnreadNotificationCount.id, 200):
                 try verifyDecodes(Components.Schemas.UnreadNotificationCountResponse.self, from: data, decoder: decoder)
+            case (Operations.registerMyPushDevice.id, 200):
+                try verifyDecodes(Components.Schemas.RegisterPushDeviceResponse.self, from: data, decoder: decoder)
             case (Operations.deleteMyAccount.id, 409):
                 try verifyDecodes(Components.Schemas.AccountDeletionBlockedResponse.self, from: data, decoder: decoder)
             case (Operations.cancelMyOrder.id, 410),

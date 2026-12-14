@@ -1493,6 +1493,116 @@
         },
         "type" : "object"
       },
+      "AnnouncementAudienceRequest" : {
+        "description" : "Cấu hình nhóm người nhận thông báo",
+        "properties" : {
+          "product" : {
+            "$ref" : "#/components/schemas/AnnouncementProductRef",
+            "description" : "Sản phẩm lọc khi kiểu là BUYERS"
+          },
+          "type" : {
+            "description" : "Kiểu người nhận",
+            "enum" : [ "ALL_STUDENTS", "BUYERS", "SELECTED" ],
+            "type" : "string"
+          },
+          "userIds" : {
+            "description" : "Danh sách mã tài khoản khi kiểu là SELECTED",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "type" ],
+        "type" : "object"
+      },
+      "AnnouncementDetail" : {
+        "description" : "Chi tiết một lần gửi thông báo",
+        "properties" : {
+          "audienceProduct" : {
+            "$ref" : "#/components/schemas/AnnouncementProductView",
+            "description" : "Sản phẩm lọc người mua hiện tại khi kiểu là BUYERS"
+          },
+          "audienceType" : {
+            "description" : "Kiểu người nhận",
+            "enum" : [ "ALL_STUDENTS", "BUYERS", "SELECTED" ],
+            "type" : "string"
+          },
+          "body" : {
+            "description" : "Nội dung thông báo",
+            "type" : "string"
+          },
+          "createdByName" : {
+            "description" : "Tên người tạo lần gửi",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Mã lần gửi",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/AnnouncementProductView",
+            "description" : "Liên kết sản phẩm đã chụp lúc tạo hoặc sửa"
+          },
+          "notificationsCreated" : {
+            "description" : "Số thông báo chuông đã tạo",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "push" : {
+            "$ref" : "#/components/schemas/AnnouncementPushStatsView",
+            "description" : "Số liệu gửi thông báo đẩy"
+          },
+          "recipientCount" : {
+            "description" : "Số người nhận (dự kiến nếu chưa chốt, thực tế nếu đã chốt)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recipientCountIsEstimate" : {
+            "description" : "Cờ cho biết số người nhận đang là dự kiến",
+            "type" : "boolean"
+          },
+          "scheduledAt" : {
+            "description" : "Thời điểm hẹn gửi",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "selectedUsers" : {
+            "description" : "Danh sách học viên đã chọn khi kiểu là SELECTED",
+            "items" : {
+              "$ref" : "#/components/schemas/StudentOptionView"
+            },
+            "type" : "array"
+          },
+          "startedAt" : {
+            "description" : "Thời điểm bắt đầu gửi",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "Trạng thái lần gửi",
+            "enum" : [ "SCHEDULED", "SENDING", "SENT", "CANCELLED", "FAILED" ],
+            "type" : "string"
+          },
+          "timing" : {
+            "$ref" : "#/components/schemas/AnnouncementTimingView",
+            "description" : "Cấu hình thời điểm gửi"
+          },
+          "title" : {
+            "description" : "Tiêu đề thông báo",
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "Phiên bản khóa lạc quan của lần gửi",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "audienceType", "body", "createdByName", "id", "notificationsCreated", "push", "recipientCount", "recipientCountIsEstimate", "scheduledAt", "status", "timing", "title", "version" ],
+        "type" : "object"
+      },
       "AnnouncementNotificationLink" : {
         "properties" : {
           "code" : {
@@ -1540,6 +1650,185 @@
           "type" : "object"
         } ],
         "required" : [ "body", "createdAt", "id", "kind", "title" ]
+      },
+      "AnnouncementProductRef" : {
+        "description" : "Tham chiếu sản phẩm theo loại và mã máy",
+        "properties" : {
+          "productId" : {
+            "description" : "Mã máy của đề thi hoặc bộ đề",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "Loại sản phẩm",
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "productId", "type" ],
+        "type" : "object"
+      },
+      "AnnouncementProductView" : {
+        "description" : "Thông tin sản phẩm gắn với thông báo hoặc ô chọn",
+        "properties" : {
+          "code" : {
+            "description" : "Mã sản phẩm",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Tên sản phẩm",
+            "type" : "string"
+          },
+          "productId" : {
+            "description" : "Mã máy của đề thi hoặc bộ đề",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "Loại sản phẩm",
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name", "productId", "type" ],
+        "type" : "object"
+      },
+      "AnnouncementPushStatsView" : {
+        "description" : "Số liệu gửi thông báo đẩy của lần gửi",
+        "properties" : {
+          "accepted" : {
+            "description" : "Số việc push đã được nhà cung cấp chấp nhận",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "failed" : {
+            "description" : "Số việc push thất bại cuối",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pending" : {
+            "description" : "Số việc push đang chờ gửi",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recipientsWithoutDevice" : {
+            "description" : "Số người nhận đã tạo chuông nhưng không có thiết bị push",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accepted", "failed", "pending", "recipientsWithoutDevice" ],
+        "type" : "object"
+      },
+      "AnnouncementRequest" : {
+        "description" : "Yêu cầu tạo lần gửi thông báo",
+        "properties" : {
+          "audience" : {
+            "$ref" : "#/components/schemas/AnnouncementAudienceRequest",
+            "description" : "Cấu hình người nhận"
+          },
+          "body" : {
+            "description" : "Nội dung thông báo (1-500 ký tự Unicode)",
+            "type" : "string"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/AnnouncementProductRef",
+            "description" : "Liên kết sản phẩm tùy chọn"
+          },
+          "timing" : {
+            "$ref" : "#/components/schemas/AnnouncementTimingRequest",
+            "description" : "Cấu hình thời điểm gửi"
+          },
+          "title" : {
+            "description" : "Tiêu đề thông báo (1-80 ký tự Unicode)",
+            "type" : "string"
+          }
+        },
+        "required" : [ "audience", "body", "timing", "title" ],
+        "type" : "object"
+      },
+      "AnnouncementSummary" : {
+        "description" : "Tóm tắt một lần gửi thông báo trong danh sách",
+        "properties" : {
+          "audienceType" : {
+            "description" : "Kiểu người nhận",
+            "enum" : [ "ALL_STUDENTS", "BUYERS", "SELECTED" ],
+            "type" : "string"
+          },
+          "createdByName" : {
+            "description" : "Tên người tạo lần gửi",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Mã lần gửi",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recipientCount" : {
+            "description" : "Số người nhận (dự kiến nếu chưa chốt, thực tế nếu đã chốt)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recipientCountIsEstimate" : {
+            "description" : "Cờ cho biết số người nhận đang là dự kiến",
+            "type" : "boolean"
+          },
+          "scheduledAt" : {
+            "description" : "Thời điểm hẹn gửi",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startedAt" : {
+            "description" : "Thời điểm bắt đầu gửi",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "Trạng thái lần gửi",
+            "enum" : [ "SCHEDULED", "SENDING", "SENT", "CANCELLED", "FAILED" ],
+            "type" : "string"
+          },
+          "title" : {
+            "description" : "Tiêu đề thông báo",
+            "type" : "string"
+          }
+        },
+        "required" : [ "audienceType", "createdByName", "id", "recipientCount", "recipientCountIsEstimate", "scheduledAt", "status", "title" ],
+        "type" : "object"
+      },
+      "AnnouncementTimingRequest" : {
+        "description" : "Cấu hình thời điểm gửi thông báo",
+        "properties" : {
+          "mode" : {
+            "description" : "Chế độ gửi ngay hoặc hẹn giờ",
+            "enum" : [ "NOW", "SCHEDULED" ],
+            "type" : "string"
+          },
+          "scheduledAt" : {
+            "description" : "Thời điểm hẹn gửi theo ISO-8601 UTC khi mode là SCHEDULED",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "mode" ],
+        "type" : "object"
+      },
+      "AnnouncementTimingView" : {
+        "description" : "Thông tin thời điểm gửi của lần thông báo",
+        "properties" : {
+          "mode" : {
+            "description" : "Chế độ gửi ngay hoặc hẹn giờ",
+            "enum" : [ "NOW", "SCHEDULED" ],
+            "type" : "string"
+          },
+          "scheduledAt" : {
+            "description" : "Thời điểm dự kiến gửi",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "mode", "scheduledAt" ],
+        "type" : "object"
       },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
@@ -5437,6 +5726,18 @@
         },
         "type" : "object"
       },
+      "CancelAnnouncementRequest" : {
+        "description" : "Yêu cầu hủy lần gửi thông báo đang hẹn",
+        "properties" : {
+          "version" : {
+            "description" : "Phiên bản hiện tại của lần gửi",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "version" ],
+        "type" : "object"
+      },
       "CapWarning" : {
         "description" : "Cảnh báo khuyến mãi tự động bị kẹp ở mức tối thiểu trên một bài thi (BS §10, AC-41)",
         "properties" : {
@@ -9292,6 +9593,29 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "EstimateAudienceRequest" : {
+        "description" : "Yêu cầu ước tính số người nhận dự kiến",
+        "properties" : {
+          "audience" : {
+            "$ref" : "#/components/schemas/AnnouncementAudienceRequest",
+            "description" : "Cấu hình người nhận"
+          }
+        },
+        "required" : [ "audience" ],
+        "type" : "object"
+      },
+      "EstimateAudienceResponse" : {
+        "description" : "Kết quả ước tính số người nhận dự kiến",
+        "properties" : {
+          "count" : {
+            "description" : "Số người nhận dự kiến",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "count" ],
         "type" : "object"
       },
       "Evidence" : {
@@ -16673,6 +16997,44 @@
         "required" : [ "items", "page", "size", "totalItems", "totalPages" ],
         "type" : "object"
       },
+      "PageResponseAnnouncementSummary" : {
+        "description" : "Kết quả phân trang",
+        "properties" : {
+          "items" : {
+            "description" : "Danh sách phần tử của trang hiện tại",
+            "items" : {
+              "$ref" : "#/components/schemas/AnnouncementSummary"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "Chỉ số trang (bắt đầu từ 0)",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "description" : "Kích thước trang",
+            "example" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalItems" : {
+            "description" : "Tổng số phần tử",
+            "example" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "description" : "Tổng số trang",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ],
+        "type" : "object"
+      },
       "PageResponseAppealCaseView" : {
         "description" : "Kết quả phân trang",
         "properties" : {
@@ -23622,6 +23984,26 @@
         "required" : [ "kind" ],
         "type" : "object"
       },
+      "StudentOptionView" : {
+        "description" : "Tài khoản học viên trong danh sách chọn hoặc đã chọn",
+        "properties" : {
+          "email" : {
+            "description" : "Email học viên",
+            "type" : "string"
+          },
+          "fullName" : {
+            "description" : "Họ tên học viên",
+            "type" : "string"
+          },
+          "userId" : {
+            "description" : "Mã tài khoản học viên",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fullName", "userId" ],
+        "type" : "object"
+      },
       "SubjectAnswerTypes" : {
         "description" : "Các dạng câu và số câu từng dạng của một môn trong một lựa chọn (AD-78): mỗi môn tính riêng, không cộng các môn lại với nhau",
         "properties" : {
@@ -24431,6 +24813,38 @@
           }
         },
         "required" : [ "version" ],
+        "type" : "object"
+      },
+      "UpdateAnnouncementRequest" : {
+        "description" : "Yêu cầu sửa lần gửi thông báo đang hẹn",
+        "properties" : {
+          "audience" : {
+            "$ref" : "#/components/schemas/AnnouncementAudienceRequest",
+            "description" : "Cấu hình người nhận"
+          },
+          "body" : {
+            "description" : "Nội dung thông báo (1-500 ký tự Unicode)",
+            "type" : "string"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/AnnouncementProductRef",
+            "description" : "Liên kết sản phẩm tùy chọn"
+          },
+          "timing" : {
+            "$ref" : "#/components/schemas/AnnouncementTimingRequest",
+            "description" : "Cấu hình thời điểm gửi"
+          },
+          "title" : {
+            "description" : "Tiêu đề thông báo (1-80 ký tự Unicode)",
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "Phiên bản hiện tại của lần gửi",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "audience", "body", "timing", "title", "version" ],
         "type" : "object"
       },
       "UpdateAppearanceRequest" : {
@@ -27056,6 +27470,1186 @@
         },
         "summary" : "Thống kê số token và lời gọi model theo kỳ",
         "tags" : [ "Admin AI Config" ]
+      }
+    },
+    "/api/v1/admin/announcements" : {
+      "get" : {
+        "operationId" : "listAdminAnnouncements",
+        "parameters" : [ {
+          "description" : "Lọc theo trạng thái lần gửi",
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "SCHEDULED", "SENDING", "SENT", "CANCELLED", "FAILED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAnnouncementSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Danh sách các lần gửi thông báo",
+        "tags" : [ "Admin Announcements" ]
+      },
+      "post" : {
+        "operationId" : "createAdminAnnouncement",
+        "parameters" : [ {
+          "description" : "Khóa chống gửi lặp bắt buộc cho thao tác tạo lần gửi thông báo",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AnnouncementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnnouncementDetail"
+                }
+              }
+            },
+            "description" : "Phản hồi cho lần gửi lại cùng Idempotency-Key"
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnnouncementDetail"
+                }
+              }
+            },
+            "description" : "Đã tạo lần gửi mới"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ hoặc thiếu Idempotency-Key"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Khóa Idempotency-Key đã được sử dụng cho yêu cầu khác"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tạo lần gửi thông báo mới",
+        "tags" : [ "Admin Announcements" ]
+      }
+    },
+    "/api/v1/admin/announcements/estimate" : {
+      "post" : {
+        "operationId" : "estimateAnnouncementAudience",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EstimateAudienceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EstimateAudienceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Ước tính số người nhận dự kiến",
+        "tags" : [ "Admin Announcements" ]
+      }
+    },
+    "/api/v1/admin/announcements/product-options" : {
+      "get" : {
+        "operationId" : "searchAnnouncementProductOptions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AnnouncementProductView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tìm sản phẩm đang bán cho ô chọn",
+        "tags" : [ "Admin Announcements" ]
+      }
+    },
+    "/api/v1/admin/announcements/student-options" : {
+      "get" : {
+        "operationId" : "searchAnnouncementStudentOptions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StudentOptionView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Tìm học viên đang hoạt động cho ô chọn",
+        "tags" : [ "Admin Announcements" ]
+      }
+    },
+    "/api/v1/admin/announcements/{id}" : {
+      "get" : {
+        "operationId" : "getAdminAnnouncement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnnouncementDetail"
+                }
+              }
+            },
+            "description" : "Chi tiết lần gửi"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lần gửi"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Chi tiết một lần gửi thông báo",
+        "tags" : [ "Admin Announcements" ]
+      },
+      "put" : {
+        "operationId" : "updateAdminAnnouncement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateAnnouncementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnnouncementDetail"
+                }
+              }
+            },
+            "description" : "Đã cập nhật lần gửi"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lần gửi"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "ANNOUNCEMENT_ALREADY_STARTED hoặc ANNOUNCEMENT_STALE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Sửa lần gửi thông báo đang hẹn",
+        "tags" : [ "Admin Announcements" ]
+      }
+    },
+    "/api/v1/admin/announcements/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelAdminAnnouncement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelAnnouncementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnnouncementDetail"
+                }
+              }
+            },
+            "description" : "Đã hủy lần gửi"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy lần gửi"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "ANNOUNCEMENT_ALREADY_STARTED hoặc ANNOUNCEMENT_STALE"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Hủy lần gửi thông báo đang hẹn",
+        "tags" : [ "Admin Announcements" ]
       }
     },
     "/api/v1/admin/appearance" : {
@@ -80984,6 +82578,9 @@
   }, {
     "description" : "Cấp tài khoản học viên hàng loạt từ tệp Excel",
     "name" : "Admin Import Batches"
+  }, {
+    "description" : "Quản lý và gửi thông báo tới học viên",
+    "name" : "Admin Announcements"
   }, {
     "description" : "AI chấm nháp tự luận",
     "name" : "Admin Grading"
