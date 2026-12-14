@@ -112,9 +112,13 @@ export function createHealthTracker(options: HealthTrackerOptions = {}): HealthT
 
   function applyFollowerSnapshot(health: Health, frameAgeMs?: number): void {
     if (disposed) return;
-    clearTimers();
     if (health.kind === "healthy") {
-      const age = Math.max(0, frameAgeMs ?? clock.now() - health.lastFrameAt);
+      if (state.kind === "healthy" && health.lastFrameAt < state.lastFrameAt) {
+        return;
+      }
+      clearTimers();
+      const clockAge = Math.max(0, clock.now() - health.lastFrameAt);
+      const age = frameAgeMs !== undefined ? Math.max(clockAge, frameAgeMs) : clockAge;
       const remaining = silenceTimeoutMs - age;
       if (remaining <= 0) {
         setState({ kind: "unhealthy", reason: "silent" });
@@ -125,8 +129,9 @@ export function createHealthTracker(options: HealthTrackerOptions = {}): HealthT
       armSilenceTimer(remaining);
       return;
     }
+    clearTimers();
     if (health.kind === "connecting") {
-      // Followers do not start a leader ready timer; they wait for leader broadcast or their own silence/failover.
+      // Followers rely on leader broadcast and silence/failover rather than a local ready timer.
       setState({ kind: "connecting" });
       return;
     }

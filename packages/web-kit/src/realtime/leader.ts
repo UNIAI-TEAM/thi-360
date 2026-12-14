@@ -22,6 +22,8 @@ export interface VisibilitySource {
   subscribe(listener: (visible: boolean) => void): () => void;
 }
 
+export type SessionStopReason = "unauthorized" | "mismatch";
+
 export type LeaderWireMessage =
   | {
       readonly type: "presence";
@@ -44,6 +46,7 @@ export type LeaderWireMessage =
       readonly principal: string | null;
       readonly health: Health;
       readonly sentAt: number;
+      readonly seq?: number;
     }
   | {
       readonly type: "frame";
@@ -51,6 +54,14 @@ export type LeaderWireMessage =
       readonly principal: string;
       readonly frame: SseFrame;
       readonly at: number;
+      readonly seq?: number;
+    }
+  | {
+      readonly type: "session-stopped";
+      readonly leaderId: string;
+      readonly principal: string | null;
+      readonly reason: SessionStopReason;
+      readonly sentAt: number;
     }
   | {
       readonly type: "tab-leaving";
@@ -167,6 +178,7 @@ function parseWireMessage(raw: unknown): LeaderWireMessage | null {
           principal: typeof raw.principal === "string" ? raw.principal : null,
           health: raw.health as Health,
           sentAt: raw.sentAt,
+          ...(typeof raw.seq === "number" ? { seq: raw.seq } : {}),
         };
       }
       return null;
@@ -187,6 +199,22 @@ function parseWireMessage(raw: unknown): LeaderWireMessage | null {
             key: typeof raw.frame.key === "string" ? raw.frame.key : null,
           },
           at: raw.at,
+          ...(typeof raw.seq === "number" ? { seq: raw.seq } : {}),
+        };
+      }
+      return null;
+    case "session-stopped":
+      if (
+        typeof raw.leaderId === "string" &&
+        typeof raw.sentAt === "number" &&
+        (raw.reason === "unauthorized" || raw.reason === "mismatch")
+      ) {
+        return {
+          type: "session-stopped",
+          leaderId: raw.leaderId,
+          principal: typeof raw.principal === "string" ? raw.principal : null,
+          reason: raw.reason,
+          sentAt: raw.sentAt,
         };
       }
       return null;
@@ -211,6 +239,7 @@ export interface LeaderCoordinatorOptions {
   readonly onStateQuery: () => void;
   readonly onLeaderState: (msg: Extract<LeaderWireMessage, { type: "state" }>) => void;
   readonly onLeaderFrame: (msg: Extract<LeaderWireMessage, { type: "frame" }>) => void;
+  readonly onSessionStopped: (msg: Extract<LeaderWireMessage, { type: "session-stopped" }>) => void;
 }
 
 export interface LeaderCoordinator {
@@ -222,9 +251,9 @@ export interface LeaderCoordinator {
   queryState(): void;
   broadcastState(principal: string | null, health: Health, sentAt: number): void;
   broadcastFrame(principal: string, frame: SseFrame, at: number): void;
+  broadcastSessionStopped(principal: string | null, reason: SessionStopReason, sentAt: number): void;
   originHasSubscriber(): boolean;
   originHasVisibleTab(): boolean;
-  originHasVisibleSubscriber(): boolean;
   dispose(): void;
 }
 
@@ -243,10 +272,30 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
 
   let leader = false;
   let knownLeaderId: string | null = null;
+  let broadcastSeq = 0;
+  let lastLeaderEventAt = -Infinity;
+  const lastSeqByLeader = new Map<string, number>();
+  const departedLeaders = new Set<string>();
   let lockRequested = false;
   let lockAbort: AbortController | null = null;
   let releaseLockResolve: (() => void) | null = null;
   let disposed = false;
+
+  function isStaleLeaderMessage(leaderId: string, seq: number | undefined, sentAt: number): boolean {
+    if (departedLeaders.has(leaderId)) return true;
+    if (seq !== undefined) {
+      const prevSeq = lastSeqByLeader.get(leaderId);
+      if (prevSeq !== undefined && seq <= prevSeq) return true;
+    }
+    if (sentAt < lastLeaderEventAt) return true;
+    if (seq !== undefined) {
+      lastSeqByLeader.set(leaderId, seq);
+    }
+    if (sentAt > lastLeaderEventAt) {
+      lastLeaderEventAt = sentAt;
+    }
+    return false;
+  }
 
   function post(message: LeaderWireMessage): void {
     if (disposed) return;
@@ -284,6 +333,10 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
           principal: msg.principal,
         });
         options.onPeerPresenceChanged({ becameVisible: false });
+        const self = options.getSelfState();
+        if (self.visible || self.subscribed) {
+          broadcastPresence(false);
+        }
         if (leader) {
           options.onStateQuery();
         }
@@ -291,6 +344,7 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
       }
       case "state": {
         if (msg.leaderId === tabId || leader) return;
+        if (isStaleLeaderMessage(msg.leaderId, msg.seq, msg.sentAt)) return;
         if (knownLeaderId !== msg.leaderId) {
           knownLeaderId = msg.leaderId;
           if (options.getSelfState().subscribed) {
@@ -302,11 +356,19 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
       }
       case "frame": {
         if (msg.leaderId === tabId || leader) return;
+        if (isStaleLeaderMessage(msg.leaderId, msg.seq, msg.at)) return;
         options.onLeaderFrame(msg);
+        break;
+      }
+      case "session-stopped": {
+        if (msg.leaderId === tabId) return;
+        options.onSessionStopped(msg);
         break;
       }
       case "tab-leaving": {
         if (msg.tabId === tabId) return;
+        departedLeaders.add(msg.tabId);
+        lastSeqByLeader.delete(msg.tabId);
         if (peers.delete(msg.tabId)) {
           options.onPeerPresenceChanged({ becameVisible: false });
         }
@@ -389,12 +451,21 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
 
   function broadcastState(principal: string | null, health: Health, sentAt: number): void {
     if (!leader) return;
-    post({ type: "state", leaderId: tabId, principal, health, sentAt });
+    post({ type: "state", leaderId: tabId, principal, health, sentAt, seq: ++broadcastSeq });
   }
 
   function broadcastFrame(principal: string, frame: SseFrame, at: number): void {
     if (!leader) return;
-    post({ type: "frame", leaderId: tabId, principal, frame, at });
+    post({ type: "frame", leaderId: tabId, principal, frame, at, seq: ++broadcastSeq });
+  }
+
+  function broadcastSessionStopped(
+    principal: string | null,
+    reason: SessionStopReason,
+    sentAt: number,
+  ): void {
+    if (!leader) return;
+    post({ type: "session-stopped", leaderId: tabId, principal, reason, sentAt });
   }
 
   function originHasSubscriber(): boolean {
@@ -413,15 +484,6 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
     return false;
   }
 
-  function originHasVisibleSubscriber(): boolean {
-    const self = options.getSelfState();
-    if (self.subscribed && self.visible) return true;
-    for (const peer of peers.values()) {
-      if (peer.subscribed && peer.visible) return true;
-    }
-    return false;
-  }
-
   function dispose(): void {
     if (disposed) return;
     post({ type: "tab-leaving", tabId });
@@ -430,6 +492,8 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
     channel.removeEventListener("message", handleMessage);
     channel.close();
     peers.clear();
+    lastSeqByLeader.clear();
+    departedLeaders.clear();
   }
 
   return {
@@ -441,9 +505,9 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
     queryState,
     broadcastState,
     broadcastFrame,
+    broadcastSessionStopped,
     originHasSubscriber,
     originHasVisibleTab,
-    originHasVisibleSubscriber,
     dispose,
   };
 }

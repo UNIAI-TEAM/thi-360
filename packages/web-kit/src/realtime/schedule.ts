@@ -27,6 +27,7 @@ export interface ReconnectSchedulerOptions {
 
 export interface ReconnectScheduler {
   schedule(): void;
+  pause(): void;
   onCanAttemptChange(): void;
   reset(): void;
   cancel(): void;
@@ -39,6 +40,8 @@ export interface ReconnectScheduler {
 export function createReconnectScheduler(options: ReconnectSchedulerOptions): ReconnectScheduler {
   const clock = options.clock ?? systemClock;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let timerDueAt: number | null = null;
+  let pendingDelayMs: number | null = null;
   let attemptCount = 0;
   let waiting = false;
   let disposed = false;
@@ -48,26 +51,41 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
       clock.clearTimeout(timer);
       timer = null;
     }
+    timerDueAt = null;
   }
 
   function arm(): void {
     if (disposed || timer !== null) return;
+    if (pendingDelayMs === null) {
+      pendingDelayMs = nextBackoffDelay(attemptCount);
+      attemptCount += 1;
+    }
     if (!options.canAttempt()) {
       waiting = true;
       return;
     }
     waiting = false;
-    const delay = nextBackoffDelay(attemptCount);
-    attemptCount += 1;
+    const delay = pendingDelayMs;
+    timerDueAt = clock.now() + delay;
     timer = clock.setTimeout(() => {
       timer = null;
+      timerDueAt = null;
       if (disposed) return;
       if (!options.canAttempt()) {
+        pendingDelayMs = 0;
         waiting = true;
         return;
       }
+      pendingDelayMs = null;
       options.onAttempt();
     }, delay);
+  }
+
+  function pause(): void {
+    if (disposed || timer === null) return;
+    pendingDelayMs = Math.max(0, (timerDueAt ?? 0) - clock.now());
+    clearTimer();
+    waiting = true;
   }
 
   function onCanAttemptChange(): void {
@@ -77,21 +95,20 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
         arm();
       }
     } else if (timer !== null) {
-      // Pause active backoff while no tab on the origin is visible; resume when visibility returns.
-      clearTimer();
-      attemptCount = Math.max(0, attemptCount - 1);
-      waiting = true;
+      pause();
     }
   }
 
   function reset(): void {
     clearTimer();
+    pendingDelayMs = null;
     attemptCount = 0;
     waiting = false;
   }
 
   function cancel(): void {
     clearTimer();
+    pendingDelayMs = null;
     waiting = false;
   }
 
@@ -102,6 +119,7 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
 
   return {
     schedule: arm,
+    pause,
     onCanAttemptChange,
     reset,
     cancel,
@@ -131,7 +149,7 @@ export function createFallbackTracker(options: FallbackTrackerOptions): Fallback
   const finiteSchedule = options.finiteSchedule ?? false;
   const isVisible = options.isVisible ?? (() => true);
   let lastHealth: Health = { kind: "idle" };
-  let stretched = false;
+  let fallbackPending = false;
 
   function isCurrentlyStretched(health: Health): boolean {
     if (finiteSchedule || base === false) return false;
@@ -139,40 +157,48 @@ export function createFallbackTracker(options: FallbackTrackerOptions): Fallback
   }
 
   function onHealth(health: Health): void {
-    const prevWasHealthy = lastHealth.kind === "healthy";
     lastHealth = health;
 
     if (isCurrentlyStretched(health)) {
-      stretched = true;
+      fallbackPending = true;
       return;
     }
 
-    if (prevWasHealthy && health.kind === "unhealthy" && stretched) {
-      stretched = false;
-      if (isVisible()) {
-        options.onImmediateFallback();
+    if (health.kind === "unhealthy") {
+      if (fallbackPending) {
+        fallbackPending = false;
+        if (base !== false && !finiteSchedule && isVisible()) {
+          options.onImmediateFallback();
+        }
       }
-    } else if (health.kind === "idle") {
-      stretched = false;
+      return;
+    }
+
+    if (health.kind === "idle") {
+      fallbackPending = false;
     }
   }
 
   function setBaseInterval(nextBase: number | false): void {
     base = nextBase;
-    if (isCurrentlyStretched(lastHealth)) {
-      stretched = true;
+    if (nextBase === false) {
+      fallbackPending = false;
+      return;
+    }
+    if (lastHealth.kind === "healthy") {
+      fallbackPending = isCurrentlyStretched(lastHealth);
     }
   }
 
   function reset(): void {
-    stretched = false;
+    fallbackPending = false;
     lastHealth = { kind: "idle" };
   }
 
   return {
     onHealth,
     setBaseInterval,
-    wasStretched: () => stretched,
+    wasStretched: () => fallbackPending,
     reset,
   };
 }
