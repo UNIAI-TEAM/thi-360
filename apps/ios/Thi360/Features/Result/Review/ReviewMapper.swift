@@ -422,6 +422,7 @@ enum ReviewMapper {
                 id: id ?? "criterion-\(idx + 1)",
                 index: idx + 1,
                 criterionId: id,
+                name: nonEmpty(criterion.name),
                 points: criterion.points,
                 max: criterion.max,
                 comment: nonEmpty(criterion.comment)

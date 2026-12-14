@@ -89,12 +89,14 @@ class ReviewVisibilityTest {
                         comment = "Lập luận mạch lạc, dẫn chứng tốt.",
                         criteria = listOf(
                             AttemptReviewEssayCriterionScore(
-                                id = "Bố cục",
+                                id = "r1",
+                                name = "Bố cục",
                                 points = BigDecimal("4.5"),
                                 comment = "Rõ ràng ba phần",
                             ),
                             AttemptReviewEssayCriterionScore(
-                                id = null,
+                                id = "r2",
+                                name = null,
                                 points = null,
                                 comment = null,
                             ),
@@ -153,7 +155,8 @@ class ReviewVisibilityTest {
                         comment = "Nhận xét câu con",
                         criteria = listOf(
                             AttemptReviewEssayCriterionScore(
-                                id = "Nội dung con",
+                                id = "r3",
+                                name = "Nội dung con",
                                 points = BigDecimal("4"),
                                 comment = "Đạt yêu cầu",
                             ),
@@ -268,6 +271,8 @@ class ReviewVisibilityTest {
         composeRule.onNodeWithText("4,5 điểm").assertExists()
         composeRule.onNodeWithText("Rõ ràng ba phần").assertExists()
         composeRule.onNodeWithText("Tiêu chí 2").assertExists()
+        composeRule.onNodeWithText("r1").assertDoesNotExist()
+        composeRule.onNodeWithText("r2").assertDoesNotExist()
 
         composeRule.onNodeWithTag(ReviewTestTags.QUESTION_LIST).performScrollToIndex(2)
         composeRule.waitForIdle()
@@ -279,5 +284,6 @@ class ReviewVisibilityTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Điểm từng tiêu chí · Câu 4").assertExists()
         composeRule.onNodeWithText("Nội dung con").assertExists()
+        composeRule.onNodeWithText("r3").assertDoesNotExist()
     }
 }

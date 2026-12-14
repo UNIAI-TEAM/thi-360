@@ -169,6 +169,7 @@
     <string name="attempt_dialogs_closeLabel">Đóng</string>
     <string name="attempt_dialogs_finishPart_title">Hoàn thành phần?</string>
     <string name="attempt_dialogs_finishPart_warningIrreversible">Sau khi hoàn thành bạn không thể quay lại phần này.</string>
+    <string name="attempt_dialogs_finishPart_allAnsweredSummary">Đã trả lời đủ %1$d/%1$d câu</string>
     <string name="attempt_dialogs_finishPart_missingSummary">Còn %1$d/%2$d câu chưa trả lời</string>
     <string name="attempt_dialogs_finishPart_partialSummary">Có %1$d câu đang làm dở</string>
     <string name="attempt_dialogs_finishPart_nextPartOpensNote">Phần tiếp theo sẽ mở ngay và không thể quay lại phần này.</string>
