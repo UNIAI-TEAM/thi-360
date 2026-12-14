@@ -388,6 +388,87 @@ class Thi360MessagingServiceTest {
         )
     }
 
+    @Test
+    fun failedWatermarkReadOrStoreAccessSkipsBannerRefreshesUnreadAndAllowsRetry() {
+        val idReadFail = UUID.fromString("00000000-0000-4000-8000-000000003021").toString()
+        val idStoreLocked = UUID.fromString("00000000-0000-4000-8000-000000003022").toString()
+        val idCorruptType = UUID.fromString("00000000-0000-4000-8000-000000003023").toString()
+
+        val readStore = SplitRamDiskSharedPreferencesStore(
+            initialWatermark = 64,
+            commitSucceeds = true,
+            failReads = true,
+        )
+        val readRefreshCalls = AtomicInteger(0)
+        val readAllocator = NotificationRequestCodeAllocator(readStore.openProcess())
+        val readHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { readRefreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = readAllocator,
+        )
+
+        readHandler.handleMessage(idReadFail, "ANNOUNCEMENT", "Tin đọc lỗi", "Nội dung")
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(1, readRefreshCalls.get())
+        assertNull(shadowNm.getNotification(idReadFail, PushNotificationChannel.NOTIFICATION_ID_ZERO))
+        assertNull(readAllocator.requestCodeFor(idReadFail))
+        assertEquals(64, readStore.diskWatermark())
+
+        readStore.failReads = false
+        readHandler.handleMessage(idReadFail, "ANNOUNCEMENT", "Tin đọc lỗi", "Nội dung")
+        assertEquals(2, readRefreshCalls.get())
+        val retriedRead = shadowNm.getNotification(idReadFail, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(retriedRead)
+        assertEquals(65, Shadows.shadowOf(retriedRead.contentIntent).requestCode)
+        assertEquals(128, readStore.diskWatermark())
+
+        val lockedStore = SplitRamDiskSharedPreferencesStore(initialWatermark = 0, commitSucceeds = true)
+        val lockedPrefs = lockedStore.openProcess()
+        var storeLocked = true
+        val lockedRefreshCalls = AtomicInteger(0)
+        val lockedAllocator = NotificationRequestCodeAllocator(
+            prefsProvider = {
+                if (storeLocked) {
+                    throw IllegalStateException("Storage locked")
+                }
+                lockedPrefs
+            },
+        )
+        val lockedHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { lockedRefreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = lockedAllocator,
+        )
+
+        lockedHandler.handleMessage(idStoreLocked, "ESSAY_GRADED", "Tin khi kho khóa", "Nội dung")
+        assertEquals(1, lockedRefreshCalls.get())
+        assertNull(shadowNm.getNotification(idStoreLocked, PushNotificationChannel.NOTIFICATION_ID_ZERO))
+        assertNull(lockedAllocator.requestCodeFor(idStoreLocked))
+
+        storeLocked = false
+        lockedHandler.handleMessage(idStoreLocked, "ESSAY_GRADED", "Tin khi kho khóa", "Nội dung")
+        assertEquals(2, lockedRefreshCalls.get())
+        val unlockedBanner = shadowNm.getNotification(idStoreLocked, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(unlockedBanner)
+        assertEquals(1, Shadows.shadowOf(unlockedBanner.contentIntent).requestCode)
+        assertEquals(NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE, lockedStore.diskWatermark())
+
+        val corruptPrefs = app.getSharedPreferences("test_request_code_corrupt", Context.MODE_PRIVATE)
+        corruptPrefs.edit().clear().putString(NotificationRequestCodeAllocator.KEY_WATERMARK, "bad").commit()
+        val corruptRefreshCalls = AtomicInteger(0)
+        val corruptHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = { corruptRefreshCalls.incrementAndGet() },
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(corruptPrefs),
+        )
+        corruptHandler.handleMessage(idCorruptType, "ANNOUNCEMENT", "Tin sai kiểu", "Nội dung")
+        assertEquals(1, corruptRefreshCalls.get())
+        assertNull(shadowNm.getNotification(idCorruptType, PushNotificationChannel.NOTIFICATION_ID_ZERO))
+    }
+
     private class SplitRamDiskSharedPreferencesStore(
         initialWatermark: Int = 0,
         var commitSucceeds: Boolean = true,

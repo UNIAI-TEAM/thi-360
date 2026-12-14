@@ -46,6 +46,8 @@ class ForegroundPushHandler(
             return
         }
 
+        val requestCode = requestCodeAllocator.requestCodeFor(cleanId) ?: return
+
         PushNotificationChannel.ensureCreated(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             action = PushNotificationChannel.notificationTapAction(cleanId)
@@ -57,7 +59,7 @@ class ForegroundPushHandler(
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            requestCodeAllocator.requestCodeFor(cleanId),
+            requestCode,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
