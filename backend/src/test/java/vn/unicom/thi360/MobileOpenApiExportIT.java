@@ -88,6 +88,20 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8);
 
         JsonNode fullSpec = objectMapper.readTree(rawJson);
+        JsonNode fullPaths = fullSpec.path("paths");
+        JsonNode fullMeEventsOp = fullPaths.path("/api/v1/me/events").path("get");
+        assertThat(fullMeEventsOp.path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/me/events operationId")
+                .isEqualTo("streamMyEvents");
+        assertRealtimeEventStreamOperation(fullMeEventsOp, "full GET /api/v1/me/events");
+        JsonNode fullAdminEventsOp = fullPaths.path("/api/v1/admin/events").path("get");
+        assertThat(fullAdminEventsOp.path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/admin/events operationId")
+                .isEqualTo("streamAdminEvents");
+        assertRealtimeEventStreamOperation(fullAdminEventsOp, "full GET /api/v1/admin/events");
+        assertThat(fullPaths.has("/api/v1/test/realtime/drop"))
+                .as("test realtime drop endpoint must not appear in full OpenAPI")
+                .isFalse();
         ObjectNode filtered = filterForMobile(fullSpec);
 
         String mobileOpenApiJson = OpenApiExportIT.serializeDeterministicLf(objectMapper, filtered);
@@ -97,7 +111,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(69);
+        assertThat(MOBILE_OPERATIONS).hasSize(70);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -124,6 +138,15 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.has("/api/v1/me/price-quote")).isFalse();
         assertThat(exportedPaths.path("/api/v1/me/orders").has("post")).isFalse();
         assertThat(exportedPaths.has("/api/v1/me/orders/{code}/pay")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/admin/events")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/test/realtime/drop")).isFalse();
+        exportedPaths.properties().forEach(pathEntry -> pathEntry.getValue().properties().forEach(methodEntry ->
+                assertThat(methodEntry.getValue().path("operationId").asText())
+                        .as("mobile contract must not expose streamAdminEvents")
+                        .isNotEqualTo("streamAdminEvents")));
+        JsonNode mobileMeEventsOp = exportedPaths.path("/api/v1/me/events").path("get");
+        assertThat(mobileMeEventsOp.path("operationId").asText()).isEqualTo("streamMyEvents");
+        assertRealtimeEventStreamOperation(mobileMeEventsOp, "mobile GET /api/v1/me/events");
         assertThat(exportedPaths.path("/api/v1/me/profile").has("patch")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("put")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("delete")).isTrue();
@@ -275,6 +298,9 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(fullNameSchema.path("maxLength").asInt()).isEqualTo(200);
         assertThat(fullNameSchema.path("description").asText()).contains("200");
 
+        assertThat(schemas.has("SseEmitter"))
+                .as("mobile OpenAPI schemas must not leak Spring SseEmitter")
+                .isFalse();
         assertNoObjectTypedAdditionalProperties(exportedRoot);
         assertAnswerValueUsesDiscriminatorRef(exportedRoot);
         assertAiBlockStateUsesDiscriminatorRef(exportedRoot);
@@ -939,6 +965,25 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(found).as("required header %s must exist", headerName).isTrue();
     }
 
+    private static void assertRealtimeEventStreamOperation(JsonNode operation, String label) {
+        assertThat(operation.isObject()).as("%s must exist", label).isTrue();
+        JsonNode okResponse = operation.path("responses").path("200");
+        assertThat(okResponse.at("/content/text~1event-stream/schema/type").asText())
+                .as("%s 200 text/event-stream schema type", label)
+                .isEqualTo("string");
+        assertThat(okResponse.path("headers").has("Cache-Control"))
+                .as("%s 200 Cache-Control header", label)
+                .isTrue();
+        assertThat(okResponse.path("headers").has("X-Accel-Buffering"))
+                .as("%s 200 X-Accel-Buffering header", label)
+                .isTrue();
+        for (String code : List.of("401", "403")) {
+            assertThat(operation.at("/responses/" + code + "/content/application~1json/schema/$ref").asText())
+                    .as("%s %s ApiError schema", label, code)
+                    .isEqualTo(SCHEMA_REF_PREFIX + "ApiError");
+        }
+    }
+
     private static Map<String, List<String>> orderedMobileOperations() {
         Map<String, List<String>> ops = new LinkedHashMap<>();
         ops.put("/api/v1/auth/mobile/login", List.of("post"));
@@ -1009,6 +1054,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/notifications/{id}/read", List.of("post"));
         ops.put("/api/v1/me/notifications/read-all", List.of("post"));
         ops.put("/api/v1/me/push-devices/{installationId}", List.of("put", "delete"));
+        ops.put("/api/v1/me/events", List.of("get"));
         ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
         return ops;
     }

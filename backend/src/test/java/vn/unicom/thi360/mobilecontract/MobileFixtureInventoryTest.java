@@ -85,6 +85,7 @@ class MobileFixtureInventoryTest {
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileNotificationFixturesIT.Fixtures.SET,
                 MobilePushDeviceFixturesIT.Fixtures.SET,
+                RealtimeContractFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
@@ -331,6 +332,7 @@ class MobileFixtureInventoryTest {
         m.put("me-notifications-read", "markMyNotificationRead");
         m.put("me-push-devices-put", "registerMyPushDevice");
         m.put("me-push-devices-delete", "unregisterMyPushDevice");
+        m.put("me-events", "streamMyEvents");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
@@ -589,6 +591,9 @@ class MobileFixtureInventoryTest {
                 "api/me-push-devices-put-400-token.json",
                 "api/me-push-devices-put-403-not-student.json",
                 "api/me-push-devices-put-409-stale.json",
+                // UNI-3311 Realtime SSE (2)
+                "api/me-events-401.json",
+                "api/me-events-403.json",
                 // 6.7 Profile, Avatar, Email (17)
                 "api/me-profile-200-avatar-pending-email.json",
                 "api/me-profile-update-200.json",

@@ -1,6 +1,12 @@
 package vn.unicom.thi360.realtime.api;
 
-import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -16,6 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.realtime.channel.ChannelKind;
 import vn.unicom.thi360.realtime.channel.ChannelRegistry;
 import vn.unicom.thi360.realtime.spi.RecipientAccess;
+import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
 import vn.unicom.thi360.shared.security.Access;
@@ -24,8 +31,8 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.SessionFilter;
 
+@Tag(name = "Realtime Events", description = "Luồng sự kiện thời gian thực (SSE)")
 @RestController
-@Hidden
 public class MeEventsController {
 
     private final CurrentUserProvider currentUserProvider;
@@ -44,6 +51,42 @@ public class MeEventsController {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
+    @Operation(
+            operationId = "streamMyEvents",
+            summary = "Mở luồng sự kiện thời gian thực (SSE) cho học viên")
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Luồng sự kiện SSE đã mở (event: ready|ping|evicted|resync|<chủ đề>, data: {\"key\":\"...\"} hoặc {})",
+                headers = {
+                    @Header(
+                            name = HttpHeaders.CACHE_CONTROL,
+                            description = "private, no-store",
+                            schema = @Schema(implementation = String.class)),
+                    @Header(
+                            name = "X-Accel-Buffering",
+                            description = "no",
+                            schema = @Schema(implementation = String.class))
+                },
+                content =
+                        @Content(
+                                mediaType = MediaType.TEXT_EVENT_STREAM_VALUE,
+                                schema = @Schema(type = "string"))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Chưa xác thực hoặc access token đã hết hạn (UNAUTHENTICATED, ACCESS_EXPIRED)",
+                content =
+                        @Content(
+                                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                schema = @Schema(implementation = ApiError.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Không phải phiên học viên hợp lệ (FORBIDDEN)",
+                content =
+                        @Content(
+                                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                schema = @Schema(implementation = ApiError.class)))
+    })
     @GetMapping("/api/v1/me/events")
     public ResponseEntity<SseEmitter> streamMyEvents(HttpServletRequest request, HttpServletResponse response)
             throws IOException {

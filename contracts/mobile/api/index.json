@@ -1328,6 +1328,22 @@
     "variant": "email-code-invalid"
   },
   {
+    "file": "api/me-events-401.json",
+    "operationId": "streamMyEvents",
+    "method": "GET",
+    "path": "/api/v1/me/events",
+    "status": 401,
+    "variant": ""
+  },
+  {
+    "file": "api/me-events-403.json",
+    "operationId": "streamMyEvents",
+    "method": "GET",
+    "path": "/api/v1/me/events",
+    "status": 403,
+    "variant": ""
+  },
+  {
     "file": "api/me-notifications-get-200-announcement.json",
     "operationId": "getMyNotification",
     "method": "GET",
