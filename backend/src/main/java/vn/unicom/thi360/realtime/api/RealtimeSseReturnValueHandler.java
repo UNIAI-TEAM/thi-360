@@ -2,10 +2,12 @@ package vn.unicom.thi360.realtime.api;
 
 import java.util.Objects;
 import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpEntity;
 import org.springframework.lang.Nullable;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.realtime.channel.ChannelRegistry;
 
 public final class RealtimeSseReturnValueHandler implements HandlerMethodReturnValueHandler {
@@ -31,6 +33,28 @@ public final class RealtimeSseReturnValueHandler implements HandlerMethodReturnV
             ModelAndViewContainer mavContainer,
             NativeWebRequest webRequest)
             throws Exception {
-        delegate.handleReturnValue(returnValue, returnType, mavContainer, webRequest);
+        SseEmitter emitter = extractEmitter(returnValue);
+        if (emitter == null) {
+            delegate.handleReturnValue(returnValue, returnType, mavContainer, webRequest);
+            return;
+        }
+        try {
+            delegate.handleReturnValue(returnValue, returnType, mavContainer, webRequest);
+        } catch (Throwable ex) {
+            channelRegistry.failPendingEmitter(emitter);
+            throw ex;
+        }
+        channelRegistry.activateEmitter(emitter);
+    }
+
+    @Nullable
+    private static SseEmitter extractEmitter(@Nullable Object returnValue) {
+        if (returnValue instanceof SseEmitter emitter) {
+            return emitter;
+        }
+        if (returnValue instanceof HttpEntity<?> entity && entity.getBody() instanceof SseEmitter emitter) {
+            return emitter;
+        }
+        return null;
     }
 }

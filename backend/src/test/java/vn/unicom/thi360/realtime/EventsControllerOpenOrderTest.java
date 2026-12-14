@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.StringHttpMessageConverter;
@@ -41,12 +42,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.async.StandardServletAsyncWebRequest;
 import org.springframework.web.context.request.async.WebAsyncUtils;
+import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitterReturnValueHandler;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityReturnValueHandler;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.realtime.api.AdminEventsController;
 import vn.unicom.thi360.realtime.api.MeEventsController;
+import vn.unicom.thi360.realtime.api.RealtimeSseMvcConfig;
 import vn.unicom.thi360.realtime.api.RealtimeSseReturnValueHandler;
 import vn.unicom.thi360.realtime.bus.SlotStore;
 import vn.unicom.thi360.realtime.channel.Channel;
@@ -362,7 +367,10 @@ class EventsControllerOpenOrderTest {
 
             CountDownLatch flushEntered1 = new CountDownLatch(1);
             CountDownLatch releaseFlush1 = new CountDownLatch(1);
-            HttpServletResponse heldOkRes = new HttpServletResponseWrapper(new MockHttpServletResponse()) {
+            MockHttpServletRequest okReq = requestWithExp(NOW.plusSeconds(300));
+            okReq.setAsyncSupported(true);
+            MockHttpServletResponse okDelegateRes = new MockHttpServletResponse();
+            HttpServletResponse heldOkRes = new HttpServletResponseWrapper(okDelegateRes) {
                 @Override
                 public void flushBuffer() throws IOException {
                     flushEntered1.countDown();
@@ -376,9 +384,9 @@ class EventsControllerOpenOrderTest {
                 }
             };
 
-            CompletableFuture<Void> okCall = CompletableFuture.runAsync(() -> {
+            CompletableFuture<ResponseEntity<SseEmitter>> okCall = CompletableFuture.supplyAsync(() -> {
                 try {
-                    controller.streamMyEvents(requestWithExp(NOW.plusSeconds(300)), heldOkRes);
+                    return controller.streamMyEvents(okReq, heldOkRes);
                 } catch (Exception ex) {
                     throw new RuntimeException(ex);
                 }
@@ -408,14 +416,23 @@ class EventsControllerOpenOrderTest {
                     .isEmpty();
 
             releaseFlush1.countDown();
-            okCall.get(5, TimeUnit.SECONDS);
+            ResponseEntity<SseEmitter> okEntity = okCall.get(5, TimeUnit.SECONDS);
+
+            Thread.sleep(100);
+            assertThat(ch1.isReady())
+                    .as("channel must stay unactivated after controller return until MVC attaches handler")
+                    .isFalse();
+            assertThat(sentEvents).isEmpty();
+            assertThat(earlySendAttempts(emitter1)).isEmpty();
+
+            attachViaMvcHandler(h.registry(), okEntity, okReq, okDelegateRes);
 
             assertThat(awaitCondition(() -> ch1.isReady(), Duration.ofSeconds(3)))
-                    .as("channel must activate and reach READY after flush commits when bus is ready")
+                    .as("channel must activate and reach READY after MVC handler attachment when bus is ready")
                     .isTrue();
             Thread.sleep(100);
             assertThat(sentEvents)
-                    .as("channel must receive exactly one ready frame after flush commits")
+                    .as("channel must receive exactly one ready frame after handler attachment")
                     .containsExactly("ready");
             h.registry().closeChannel(ch1, CloseReason.CLIENT_GONE);
 
@@ -480,39 +497,6 @@ class EventsControllerOpenOrderTest {
             assertThat(ch3.closeReason()).contains(CloseReason.EVICTED);
             assertThat(h.registry().activeChannels()).isEmpty();
             assertThat(sentEvents).isEmpty();
-        }
-    }
-
-    @Test
-    void earlyBufferBeforeHandlerAttachmentIsBoundedAndClosesChannelOnOverflow() throws Exception {
-        UUID userId = UUID.randomUUID();
-        RecipientAccess access = allowAllAccess();
-        try (Harness h = createHarness(access)) {
-            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
-            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
-
-            SseEmitter emitter = h.registry()
-                    .open(ChannelKind.LEARNER, Realm.APP, userId, "sid-early-cap", NOW.plusSeconds(300));
-            Channel ch = h.registry().activeChannels().iterator().next();
-            assertThat(awaitCondition(ch::isReady, Duration.ofSeconds(3))).isTrue();
-
-            Set<?> pending = earlySendAttempts(emitter);
-            for (int i = 0; i < 40 && !ch.isClosed(); i++) {
-                int before = pending.size();
-                h.registry().dispatchResync();
-                awaitCondition(() -> ch.isClosed() || pending.size() > before, Duration.ofMillis(200));
-            }
-
-            assertThat(awaitCondition(ch::isClosed, Duration.ofSeconds(3)))
-                    .as("channel must close when unattached SseEmitter early buffer exceeds cap")
-                    .isTrue();
-            assertThat(ch.closeReason()).contains(CloseReason.CLIENT_GONE);
-            assertThat(h.registry().activeChannels()).isEmpty();
-            assertThat(pending.size())
-                    .as("SseEmitter.earlySendAttempts must remain bounded before Spring attaches a handler")
-                    .isLessThanOrEqualTo(32);
-            verify(h.slotStore(), org.mockito.Mockito.atLeastOnce())
-                    .release(eq(Realm.APP), eq(userId), eq(ch.id()));
         }
     }
 
@@ -621,6 +605,334 @@ class EventsControllerOpenOrderTest {
             assertThat(countOccurrences(responseText(res), "event:resync")).isEqualTo(targetResyncs);
             assertThat(earlySendAttempts(emitter)).isEmpty();
         }
+    }
+
+    @Test
+    void mvcReturnValueHandlerFailureClosesChannelAndReleasesSlot() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        CurrentUserProvider userProvider = mock(CurrentUserProvider.class);
+        when(userProvider.requireCurrentUser())
+                .thenReturn(new CurrentUser(userId, "learner", Realm.APP, Access.EXAM, PermissionSet.empty()));
+        when(userProvider.getCurrentSessionId()).thenReturn(Optional.of("sid-r3-fail"));
+
+        try (Harness h = createHarness(access)) {
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            MeEventsController controller = new MeEventsController(userProvider, access, h.registry(), FIXED_CLOCK);
+            MethodParameter returnType = meEventsReturnType();
+
+            MockHttpServletRequest req1 = requestWithExp(NOW.plusSeconds(300));
+            req1.setAsyncSupported(true);
+            MockHttpServletResponse res1 = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity1 = controller.streamMyEvents(req1, res1);
+            Channel ch1 = h.registry().activeChannels().iterator().next();
+
+            StandardServletAsyncWebRequest failingAsync = new StandardServletAsyncWebRequest(req1, res1) {
+                @Override
+                public void startAsync() {
+                    throw new IllegalStateException("async dispatch failed");
+                }
+            };
+            WebAsyncUtils.getAsyncManager(req1).setAsyncWebRequest(failingAsync);
+            RealtimeSseReturnValueHandler handler1 = new RealtimeSseReturnValueHandler(
+                    new ResponseBodyEmitterReturnValueHandler(
+                            List.of(new StringHttpMessageConverter(StandardCharsets.UTF_8))),
+                    h.registry());
+
+            assertThatThrownBy(() -> handler1.handleReturnValue(
+                            entity1, returnType, new ModelAndViewContainer(), new ServletWebRequest(req1, res1)))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(ch1.isClosed()).isTrue();
+            assertThat(ch1.closeReason()).contains(CloseReason.CLIENT_GONE);
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(totalRegistryMapEntries(h.registry())).isZero();
+            assertThat(earlySendAttempts(entity1.getBody())).isEmpty();
+            verify(h.slotStore()).release(eq(Realm.APP), eq(userId), eq(ch1.id()));
+
+            MockHttpServletRequest req2 = requestWithExp(NOW.plusSeconds(300));
+            req2.setAsyncSupported(true);
+            MockHttpServletResponse res2 = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity2 = controller.streamMyEvents(req2, res2);
+            Channel ch2 = h.registry().activeChannels().iterator().next();
+
+            HandlerMethodReturnValueHandler throwingDelegate = new HandlerMethodReturnValueHandler() {
+                @Override
+                public boolean supportsReturnType(MethodParameter parameter) {
+                    return true;
+                }
+
+                @Override
+                public void handleReturnValue(
+                        Object returnValue,
+                        MethodParameter parameter,
+                        ModelAndViewContainer mavContainer,
+                        org.springframework.web.context.request.NativeWebRequest webRequest)
+                        throws Exception {
+                    throw new IOException("delegate failed before handler attachment");
+                }
+            };
+            RealtimeSseReturnValueHandler handler2 = new RealtimeSseReturnValueHandler(throwingDelegate, h.registry());
+
+            assertThatThrownBy(() -> handler2.handleReturnValue(
+                            entity2, returnType, new ModelAndViewContainer(), new ServletWebRequest(req2, res2)))
+                    .isInstanceOf(IOException.class);
+            assertThat(ch2.isClosed()).isTrue();
+            assertThat(ch2.closeReason()).contains(CloseReason.CLIENT_GONE);
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(totalRegistryMapEntries(h.registry())).isZero();
+            verify(h.slotStore()).release(eq(Realm.APP), eq(userId), eq(ch2.id()));
+
+            MockHttpServletRequest req3 = requestWithExp(NOW.plusSeconds(300));
+            req3.setAsyncSupported(true);
+            MockHttpServletResponse res3 = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity3 = controller.streamMyEvents(req3, res3);
+            Channel ch3 = h.registry().activeChannels().iterator().next();
+
+            StandardServletAsyncWebRequest evictingAsync = new StandardServletAsyncWebRequest(req3, res3) {
+                @Override
+                public void startAsync() {
+                    when(h.slotStore().isMember(eq(Realm.APP), eq(userId), eq(ch3.id()))).thenReturn(false);
+                    h.registry().handleEvict(ch3.id());
+                    super.startAsync();
+                }
+            };
+            WebAsyncUtils.getAsyncManager(req3).setAsyncWebRequest(evictingAsync);
+            handler1.handleReturnValue(
+                    entity3, returnType, new ModelAndViewContainer(), new ServletWebRequest(req3, res3));
+
+            assertThat(ch3.isClosed()).isTrue();
+            assertThat(ch3.closeReason()).contains(CloseReason.EVICTED);
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(totalRegistryMapEntries(h.registry())).isZero();
+            assertThat(responseText(res3)).doesNotContain("event:ready").doesNotContain("event:evicted");
+            verify(h.slotStore()).release(eq(Realm.APP), eq(userId), eq(ch3.id()));
+        }
+    }
+
+    @Test
+    void busReconnectBeforeDuringAndAfterHandlerAttachmentEmitsSingleReady() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        CurrentUserProvider userProvider = mock(CurrentUserProvider.class);
+        when(userProvider.requireCurrentUser())
+                .thenReturn(new CurrentUser(userId, "learner", Realm.APP, Access.EXAM, PermissionSet.empty()));
+        when(userProvider.getCurrentSessionId()).thenReturn(Optional.of("sid-r3-reconnect"));
+
+        CopyOnWriteArrayList<String> sentEvents = new CopyOnWriteArrayList<>();
+        FrameTransportFactory defaultFactory = new SseFrameTransport.DefaultFactory();
+        FrameTransportFactory recordingFactory = (channel, emitter) -> {
+            FrameTransport delegate = defaultFactory.create(channel, emitter);
+            return new FrameTransport() {
+                @Override
+                public void send(String eventName, String jsonData) throws IOException {
+                    sentEvents.add(eventName);
+                    delegate.send(eventName, jsonData);
+                }
+
+                @Override
+                public void complete() {
+                    delegate.complete();
+                }
+
+                @Override
+                public void completeWithError(Throwable ex) {
+                    delegate.completeWithError(ex);
+                }
+
+                @Override
+                public void abort(Throwable ex) {
+                    delegate.abort(ex);
+                }
+            };
+        };
+
+        try (Harness h = createHarness(access, recordingFactory)) {
+            AtomicBoolean busReady = new AtomicBoolean(false);
+            h.registry().attachBus(busReady::get, ignored -> {});
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            MeEventsController controller = new MeEventsController(userProvider, access, h.registry(), FIXED_CLOCK);
+
+            MockHttpServletRequest req1 = requestWithExp(NOW.plusSeconds(300));
+            req1.setAsyncSupported(true);
+            MockHttpServletResponse res1 = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity1 = controller.streamMyEvents(req1, res1);
+            Channel ch1 = h.registry().activeChannels().iterator().next();
+
+            AtomicBoolean readyDuringStartAsync = new AtomicBoolean(true);
+            AtomicInteger sentCountDuringStartAsync = new AtomicInteger(-1);
+            StandardServletAsyncWebRequest recoverInGap = new StandardServletAsyncWebRequest(req1, res1) {
+                @Override
+                public void startAsync() {
+                    busReady.set(true);
+                    h.registry().onBusReady();
+                    h.registry().onBusReady();
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    readyDuringStartAsync.set(ch1.isReady());
+                    sentCountDuringStartAsync.set(sentEvents.size());
+                    super.startAsync();
+                }
+            };
+            WebAsyncUtils.getAsyncManager(req1).setAsyncWebRequest(recoverInGap);
+            attachViaMvcHandler(h.registry(), entity1, req1, res1);
+
+            assertThat(readyDuringStartAsync.get()).isFalse();
+            assertThat(sentCountDuringStartAsync.get()).isZero();
+            assertThat(awaitCondition(ch1::isReady, Duration.ofSeconds(3))).isTrue();
+            h.registry().onBusReady();
+            h.registry().onBusReady();
+            Thread.sleep(100);
+            assertThat(sentEvents).containsExactly("ready");
+            assertThat(countOccurrences(responseText(res1), "event:ready")).isEqualTo(1);
+            h.registry().closeChannel(ch1, CloseReason.CLIENT_GONE);
+
+            sentEvents.clear();
+            busReady.set(false);
+            MockHttpServletRequest req2 = requestWithExp(NOW.plusSeconds(300));
+            req2.setAsyncSupported(true);
+            MockHttpServletResponse res2 = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity2 = controller.streamMyEvents(req2, res2);
+            Channel ch2 = h.registry().activeChannels().iterator().next();
+
+            attachViaMvcHandler(h.registry(), entity2, req2, res2);
+            Thread.sleep(120);
+            assertThat(ch2.isReady()).isFalse();
+            assertThat(sentEvents).isEmpty();
+
+            busReady.set(true);
+            h.registry().onBusReady();
+            h.registry().onBusReady();
+            assertThat(awaitCondition(ch2::isReady, Duration.ofSeconds(3))).isTrue();
+            Thread.sleep(100);
+            assertThat(sentEvents).containsExactly("ready");
+            assertThat(countOccurrences(responseText(res2), "event:ready")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void mvcConfigWrapsResponseEntityAndEmitterReturnValueHandlers() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        CurrentUserProvider userProvider = mock(CurrentUserProvider.class);
+        when(userProvider.requireCurrentUser())
+                .thenReturn(new CurrentUser(userId, "learner", Realm.APP, Access.EXAM, PermissionSet.empty()));
+        when(userProvider.getCurrentSessionId()).thenReturn(Optional.of("sid-r3-mvc-config"));
+
+        try (Harness h = createHarness(access)) {
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            RequestMappingHandlerAdapter adapter = new RequestMappingHandlerAdapter();
+            adapter.setApplicationContext(new StaticApplicationContext());
+            adapter.afterPropertiesSet();
+            RealtimeSseMvcConfig.install(adapter, h.registry());
+            RealtimeSseMvcConfig.install(adapter, h.registry());
+
+            List<HandlerMethodReturnValueHandler> handlers = adapter.getReturnValueHandlers();
+            assertThat(handlers).isNotNull();
+            assertThat(handlers.stream().filter(RealtimeSseReturnValueHandler.class::isInstance).count())
+                    .as("both ResponseEntityReturnValueHandler and ResponseBodyEmitterReturnValueHandler must be wrapped once")
+                    .isEqualTo(2L);
+            assertThat(handlers).noneMatch(ResponseEntityReturnValueHandler.class::isInstance);
+            assertThat(handlers).noneMatch(ResponseBodyEmitterReturnValueHandler.class::isInstance);
+
+            MethodParameter returnType = meEventsReturnType();
+            HandlerMethodReturnValueHandler selected = handlers.stream()
+                    .filter(candidate -> candidate.supportsReturnType(returnType))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(selected).isInstanceOf(RealtimeSseReturnValueHandler.class);
+
+            MeEventsController controller = new MeEventsController(userProvider, access, h.registry(), FIXED_CLOCK);
+            MockHttpServletRequest req = requestWithExp(NOW.plusSeconds(300));
+            req.setAsyncSupported(true);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            ResponseEntity<SseEmitter> entity = controller.streamMyEvents(req, res);
+            Channel ch = h.registry().activeChannels().iterator().next();
+
+            AtomicBoolean readyInStartAsync = new AtomicBoolean(true);
+            StandardServletAsyncWebRequest asyncWebRequest = new StandardServletAsyncWebRequest(req, res) {
+                @Override
+                public void startAsync() {
+                    readyInStartAsync.set(ch.isReady());
+                    super.startAsync();
+                }
+            };
+            WebAsyncUtils.getAsyncManager(req).setAsyncWebRequest(asyncWebRequest);
+
+            selected.handleReturnValue(entity, returnType, new ModelAndViewContainer(), new ServletWebRequest(req, res));
+
+            assertThat(readyInStartAsync.get()).isFalse();
+            assertThat(awaitCondition(ch::isReady, Duration.ofSeconds(3))).isTrue();
+            assertThat(awaitCondition(
+                            () -> countOccurrences(responseText(res), "event:ready") == 1,
+                            Duration.ofSeconds(3)))
+                    .isTrue();
+
+            MockHttpServletRequest plainReq = new MockHttpServletRequest("GET", "/plain");
+            MockHttpServletResponse plainRes = new MockHttpServletResponse();
+            MethodParameter plainReturnType = new MethodParameter(
+                    EventsControllerOpenOrderTest.class.getDeclaredMethod("plainEntityReturn"), -1);
+            HandlerMethodReturnValueHandler plainSelected = handlers.stream()
+                    .filter(candidate -> candidate.supportsReturnType(plainReturnType))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(plainSelected).isInstanceOf(RealtimeSseReturnValueHandler.class);
+            plainSelected.handleReturnValue(
+                    ResponseEntity.ok("hello"),
+                    plainReturnType,
+                    new ModelAndViewContainer(),
+                    new ServletWebRequest(plainReq, plainRes));
+            assertThat(plainRes.getStatus()).isEqualTo(200);
+            assertThat(responseText(plainRes)).isEqualTo("hello");
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static ResponseEntity<String> plainEntityReturn() {
+        return ResponseEntity.ok("hello");
+    }
+
+    private static MethodParameter meEventsReturnType() throws NoSuchMethodException {
+        return new MethodParameter(
+                MeEventsController.class.getDeclaredMethod(
+                        "streamMyEvents", HttpServletRequest.class, HttpServletResponse.class),
+                -1);
+    }
+
+    private static void attachViaMvcHandler(
+            ChannelRegistry registry,
+            ResponseEntity<SseEmitter> entity,
+            MockHttpServletRequest req,
+            MockHttpServletResponse res)
+            throws Exception {
+        if (req.getAttribute(WebAsyncUtils.WEB_ASYNC_MANAGER_ATTRIBUTE) == null) {
+            WebAsyncUtils.getAsyncManager(req).setAsyncWebRequest(new StandardServletAsyncWebRequest(req, res));
+        }
+        RealtimeSseReturnValueHandler handler = new RealtimeSseReturnValueHandler(
+                new ResponseBodyEmitterReturnValueHandler(
+                        List.of(new StringHttpMessageConverter(StandardCharsets.UTF_8))),
+                registry);
+        handler.handleReturnValue(entity, meEventsReturnType(), new ModelAndViewContainer(), new ServletWebRequest(req, res));
+    }
+
+    private static int totalRegistryMapEntries(ChannelRegistry registry) throws IllegalAccessException {
+        int total = 0;
+        for (Field field : ChannelRegistry.class.getDeclaredFields()) {
+            if (Map.class.isAssignableFrom(field.getType())) {
+                field.setAccessible(true);
+                Map<?, ?> map = (Map<?, ?>) field.get(registry);
+                total += map.size();
+            }
+        }
+        return total;
     }
 
     private static String responseText(MockHttpServletResponse res) {

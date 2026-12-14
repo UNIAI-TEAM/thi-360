@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import vn.unicom.thi360.shared.security.Realm;
 
@@ -20,6 +21,8 @@ public final class Channel {
     private final Instant accessExpiresAt;
     private final Instant closeAt;
     private final AtomicReference<ChannelState> state = new AtomicReference<>(OPENING);
+    private final AtomicBoolean writeGateOpen = new AtomicBoolean(false);
+    private final AtomicReference<Runnable> detachAction = new AtomicReference<>();
     private volatile FrameTransport transport;
 
     public Channel(
@@ -87,6 +90,25 @@ public final class Channel {
         return state.get() instanceof ChannelState.Closed closed
                 ? Optional.of(closed.reason())
                 : Optional.empty();
+    }
+
+    public boolean isWriteGateOpen() {
+        return writeGateOpen.get();
+    }
+
+    public boolean openWriteGate() {
+        return !isClosed() && writeGateOpen.compareAndSet(false, true);
+    }
+
+    void onDetach(Runnable action) {
+        detachAction.set(action);
+    }
+
+    void runDetach() {
+        Runnable action = detachAction.getAndSet(null);
+        if (action != null) {
+            action.run();
+        }
     }
 
     public boolean markReady() {

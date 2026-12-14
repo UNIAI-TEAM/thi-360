@@ -41,6 +41,7 @@ public class ChannelRegistry implements DisposableBean {
     private final RealtimeProperties properties;
     private final Clock clock;
     private final ConcurrentHashMap<String, Channel> channels = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<SseEmitter, Channel> pendingAttachments = new ConcurrentHashMap<>();
     private volatile BooleanSupplier busReadySupplier = () -> true;
     private volatile Consumer<String> evictPublisher = ignored -> {};
 
@@ -103,6 +104,7 @@ public class ChannelRegistry implements DisposableBean {
                     return transportFactory.create(ch, emitter);
                 },
                 beforeActivate,
+                emitter,
                 true);
         return emitter;
     }
@@ -128,7 +130,7 @@ public class ChannelRegistry implements DisposableBean {
         Objects.requireNonNull(transport, "transport must not be null");
         try {
             return registerChannel(
-                    kind, realm, accountId, sid, accessExpiresAt, ignored -> transport, () -> {}, enqueueReadyNow);
+                    kind, realm, accountId, sid, accessExpiresAt, ignored -> transport, () -> {}, null, enqueueReadyNow);
         } catch (IOException ex) {
             throw new IllegalStateException("Unexpected I/O failure on no-op open committer", ex);
         }
@@ -142,6 +144,7 @@ public class ChannelRegistry implements DisposableBean {
             Instant accessExpiresAt,
             Function<Channel, FrameTransport> transportBuilder,
             OpenCommitter beforeActivate,
+            SseEmitter pendingEmitter,
             boolean enqueueReadyNow)
             throws IOException {
         Objects.requireNonNull(kind, "kind must not be null");
@@ -173,9 +176,14 @@ public class ChannelRegistry implements DisposableBean {
             return channel;
         }
         channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
+        if (pendingEmitter != null) {
+            channel.onDetach(() -> pendingAttachments.remove(pendingEmitter, channel));
+            pendingAttachments.put(pendingEmitter, channel);
+        }
         channels.put(channelId, channel);
         if (channel.isClosed()) {
             channels.remove(channelId, channel);
+            channel.runDetach();
             channelTimers.cancel(channelId);
             return channel;
         }
@@ -190,14 +198,52 @@ public class ChannelRegistry implements DisposableBean {
             closeChannel(channel, CloseReason.EVICTED);
             return channel;
         }
-        if (enqueueReadyNow) {
-            frameWriter.enqueueReady(channel);
+        if (pendingEmitter == null) {
+            channel.openWriteGate();
+            if (enqueueReadyNow) {
+                frameWriter.enqueueReady(channel);
+            }
         }
         return channel;
     }
 
+    public void activateEmitter(SseEmitter emitter) {
+        if (emitter == null) {
+            return;
+        }
+        Channel channel = pendingAttachments.remove(emitter);
+        if (channel == null || channel.isClosed()) {
+            return;
+        }
+        boolean stillMember;
+        try {
+            stillMember = slotStore.isMember(channel.realm(), channel.accountId(), channel.id());
+        } catch (RuntimeException ex) {
+            closeChannel(channel, CloseReason.STORE_ERROR);
+            return;
+        }
+        if (!stillMember) {
+            closeChannel(channel, CloseReason.EVICTED);
+            return;
+        }
+        if (!channel.openWriteGate() || channel.isClosed()) {
+            return;
+        }
+        frameWriter.enqueueReady(channel);
+    }
+
+    public void failPendingEmitter(SseEmitter emitter) {
+        if (emitter == null) {
+            return;
+        }
+        Channel channel = pendingAttachments.remove(emitter);
+        if (channel != null) {
+            closeChannel(channel, CloseReason.CLIENT_GONE);
+        }
+    }
+
     public void triggerReady(Channel channel) {
-        if (channel != null && channel.isOpening()) {
+        if (channel != null && channel.isOpening() && channel.isWriteGateOpen()) {
             frameWriter.enqueueReady(channel);
         }
     }
@@ -254,7 +300,7 @@ public class ChannelRegistry implements DisposableBean {
 
     public void onBusReady() {
         for (Channel channel : channels.values()) {
-            if (channel.isOpening()) {
+            if (channel.isOpening() && channel.isWriteGateOpen()) {
                 frameWriter.enqueueReady(channel);
             }
         }
@@ -265,6 +311,7 @@ public class ChannelRegistry implements DisposableBean {
             return;
         }
         channels.remove(channel.id(), channel);
+        channel.runDetach();
         channelTimers.cancel(channel.id());
         coalescer.clearChannel(channel.id());
         frameWriter.removeChannel(channel.id());

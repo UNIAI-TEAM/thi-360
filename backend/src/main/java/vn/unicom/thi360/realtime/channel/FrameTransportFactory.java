@@ -5,7 +5,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public interface FrameTransportFactory {
 
     default SseEmitter createEmitter() {
-        return new SseFrameTransport.BoundedSseEmitter();
+        return new SseEmitter(0L);
     }
 
     FrameTransport create(Channel channel, SseEmitter emitter);
