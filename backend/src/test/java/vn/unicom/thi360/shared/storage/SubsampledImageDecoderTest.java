@@ -15,7 +15,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.CRC32;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -405,25 +409,54 @@ class SubsampledImageDecoderTest {
             }
         }
 
-        // Flip 1 bit in IEND CRC while keeping length and literal "IEND" intact -> must fail.
         byte[] badIendCrc = Arrays.copyOf(bandedPng, bandedPng.length);
         badIendCrc[badIendCrc.length - 1] ^= 0x01;
         assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
                 badIendCrc, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
                 .isInstanceOf(IOException.class);
 
-        // Flip 1 bit in last IDAT CRC (16..13 bytes before end) while IEND is intact -> must fail.
         byte[] badIdatCrc = Arrays.copyOf(bandedPng, bandedPng.length);
         badIdatCrc[badIdatCrc.length - 13] ^= 0x01;
         assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
                 badIdatCrc, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
                 .isInstanceOf(IOException.class);
 
-        // Truncate last 4 bytes of zlib stream (Adler-32) inside IDAT, forge valid IDAT length & CRC + valid IEND -> must fail.
         byte[] forgedTruncatedZlib = forgeTruncatedZlibPngWithValidChunks(bandedPng, 4);
         assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
                 forgedTruncatedZlib, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
                 .isInstanceOf(IOException.class);
+
+        byte[] interlacedPng = interlacedRgbPng(640, 360);
+        assertThat(interlacedPng[28]).isEqualTo((byte) 1);
+        SubsampledImageDecoder.DecodedImage intactInterlaced = SubsampledImageDecoder.decodeForLongEdge(
+                interlacedPng, "image/png", ImageLimits.COVER_MAX_LONG_EDGE);
+        assertThat(intactInterlaced.image().getWidth()).isEqualTo(640);
+        assertThat(intactInterlaced.image().getHeight()).isEqualTo(360);
+        assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
+                Arrays.copyOf(interlacedPng, interlacedPng.length - 20), "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
+                .isInstanceOf(IOException.class);
+    }
+
+    private static byte[] interlacedRgbPng(int width, int height) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(new Color(40, 120, 200));
+            g.fillRect(0, 0, width, height);
+        } finally {
+            g.dispose();
+        }
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("png").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(ios);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
+            writer.write(null, new IIOImage(img, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
     }
 
     private static byte[] forgeTruncatedZlibPngWithValidChunks(byte[] png, int trimIdatDataBytes) {
@@ -452,7 +485,6 @@ class SubsampledImageDecoderTest {
         crc.update(idatType);
         crc.update(png, lastIdatPos + 8, newLen);
         out.writeBytes(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
-        // Append valid IEND chunk.
         out.writeBytes(new byte[] {0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82});
         return out.toByteArray();
     }
