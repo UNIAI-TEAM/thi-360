@@ -1,2 +1,32 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-pending
+OrderExpiryRepository	markExpired	commerce.purchase_order	SQL_UPDATE	1	order.status	hết hạn đơn phát order.status + ops.queues theo RETURNING
+QueryDrClaimRepository	claimEligibleForWorker	commerce.payment	SQL_UPDATE	1	không phát	chỉ dời next_query_at cho lần hỏi kế
+QueryDrClaimRepository	claimOpenForOrder	commerce.payment	SQL_UPDATE	1	không phát	chỉ dời next_query_at cho lần hỏi kế
+QueryDrClaimRepository	transitionAgedPaymentsPastMaxAge	commerce.payment	SQL_UPDATE	1	order.status	chuyển CREATED quá hạn sang UNKNOWN phát order.status + ops.queues
+QueryDrClaimRepository	extendCooldownIfOpen	commerce.payment	SQL_UPDATE	1	không phát	chỉ dời next_query_at cho lần hỏi kế
+LateSuccessReviewService	reviewInTx	commerce.payment	JPA_MODIFYING	2	order.status	đối soát tiền về muộn ACCEPT/REFUND phát order.status + ops.queues khi đổi 1 dòng
+LateSuccessReviewService	reviewInTx	commerce.payment	JPA_SAVE	1	order.status	đánh dấu thanh toán chờ khác thành AUTO_EXCESS phát order.status + ops.queues
+LateSuccessReviewService	reviewInTx	commerce.purchase_order	JPA_SAVE	1	order.status	chuyển đơn sang PAID khi ACCEPT phát order.status + ops.queues
+LateSuccessReviewService	recordDoubleChargeFlag	commerce.purchase_order	JPA_SAVE	1	order.status	gắn cờ rà soát thu trùng phát order.status + ops.queues
+OrderReviewResolveService	resolveReview	commerce.purchase_order	JPA_SAVE	1	order.status	tắt cờ rà soát đơn phát order.status + ops.queues
+FulfillmentService	fulfillLockedPaidOrder	commerce.purchase_order	JPA_SAVE	2	order.status	chuyển đơn sang REFUNDED hoặc FULFILLED phát order.status + ops.queues
+FulfillmentService	recordSkipped	commerce.purchase_order	JPA_SAVE	1	order.status	gắn cờ cần rà soát khi bỏ qua cấp quyền phát order.status + ops.queues
+FulfillmentService	recordFailureInNewTx	commerce.purchase_order	JPA_SAVE	1	order.status	ghi lỗi cấp quyền lên đơn phát order.status + ops.queues
+OrderService	createOrderInTx	commerce.purchase_order	JPA_SAVE	3	order.status	tạo đơn mới và thay thế đơn chờ cũ phát order.status + ops.queues
+OrderService	cancelOrderInTx	commerce.purchase_order	JPA_SAVE	1	order.status	hủy đơn phát order.status + ops.queues
+OrderService	createNextPayment	commerce.payment	JPA_SAVE	1	order.status	tạo lần thanh toán mới phát order.status + ops.queues
+PaymentOutcomeApplier	applyInTx	commerce.payment	JPA_SAVE	4	order.status	cập nhật kết quả FAILED/UNKNOWN/EXCESS phát order.status + ops.queues
+PaymentOutcomeApplier	applyInTx	commerce.purchase_order	JPA_SAVE	1	order.status	gắn cờ rà soát đơn phát order.status + ops.queues
+PaymentOutcomeApplier	handleOnAlreadyFailedPayment	commerce.payment	JPA_SAVE	3	order.status	xử lý tiền về muộn trên lần FAILED phát order.status + ops.queues
+PaymentOutcomeApplier	acceptCountedPaymentAndMarkPaid	commerce.payment	JPA_SAVE	2	order.status	ghi nhận thanh toán được tính và AUTO_EXCESS phát order.status + ops.queues
+PaymentOutcomeApplier	acceptCountedPaymentAndMarkPaid	commerce.purchase_order	JPA_SAVE	1	order.status	chuyển đơn sang PAID phát order.status + ops.queues
+PaymentOutcomeApplier	recordDoubleChargeFlag	commerce.purchase_order	JPA_SAVE	1	order.status	gắn cờ rà soát thu trùng phát order.status + ops.queues
+LineReturnService	createReturnTx1	commerce.purchase_order	JPA_SAVE	1	order.status	đơn miễn phí trả đủ chuyển REFUNDED phát order.status + ops.queues
+LineReturnService	createReturnTx1	commerce.refund	JPA_SAVE	1	ops.queues	tạo lệnh hoàn tiền trả từng dòng phát ops.queues
+RefundService	markFailed	commerce.refund	JPA_SAVE	1	ops.queues	đánh dấu hoàn tiền thất bại thủ công phát ops.queues
+RefundService	createRefundTx1	commerce.refund	JPA_SAVE	2	ops.queues	tạo lệnh hoàn tiền thủ công hoặc API phát ops.queues
+RefundService	applyApiRefundResultInTx	commerce.purchase_order	JPA_SAVE	1	order.status	gắn cờ rà soát đơn khi hoàn tiền về muộn phát order.status + ops.queues
+RefundService	applyApiRefundResultInTx	commerce.refund	JPA_SAVE	4	ops.queues	cập nhật kết quả hoàn tiền từ cổng VNPAY phát ops.queues
+RefundService	applyQueryResultInTx	commerce.purchase_order	JPA_SAVE	3	order.status	gắn cờ rà soát đơn khi tra cứu hoàn tiền bất thường phát order.status + ops.queues
+RefundService	applyQueryResultInTx	commerce.refund	JPA_SAVE	4	ops.queues	cập nhật kết quả tra cứu hoàn tiền phát ops.queues
+RefundService	applySucceededRefundEffects	commerce.purchase_order	JPA_SAVE	1	order.status	chuyển đơn sang REFUNDED khi hoàn đủ phát order.status + ops.queues

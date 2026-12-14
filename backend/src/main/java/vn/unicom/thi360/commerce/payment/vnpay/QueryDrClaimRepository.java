@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -17,6 +18,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
+import vn.unicom.thi360.shared.security.Realm;
 
 /**
  * Nhận việc tra cứu {@code querydr} theo cơ chế {@code FOR UPDATE SKIP LOCKED} và cập nhật
@@ -39,100 +46,22 @@ public class QueryDrClaimRepository {
     ) {
     }
 
-    private static final String CLAIM_WORKER_SQL = """
-            WITH picked AS (
-                SELECT p.id, p.next_query_at AS prev_next_query_at, p.created_at
-                FROM commerce.payment p
-                WHERE p.state IN ('CREATED', 'UNKNOWN')
-                  AND p.created_at <= ?
-                  AND p.created_at >= ?
-                  AND (p.next_query_at IS NULL OR p.next_query_at <= ?)
-                ORDER BY p.next_query_at ASC NULLS FIRST, p.created_at ASC, p.id ASC
-                FOR UPDATE SKIP LOCKED
-                LIMIT ?
-            ),
-            claimed AS (
-                UPDATE commerce.payment p
-                SET next_query_at = ?, updated_at = ?, version = p.version + 1
-                FROM picked
-                WHERE p.id = picked.id
-                RETURNING p.id, p.order_id, p.txn_ref, p.vnp_create_date, p.vnp_expire_date,
-                          p.amount_vnd, p.vnp_transaction_no, p.state,
-                          picked.prev_next_query_at, picked.created_at
-            )
-            SELECT c.id AS payment_id,
-                   c.order_id,
-                   o.code AS order_code,
-                   c.txn_ref,
-                   c.vnp_create_date,
-                   c.vnp_expire_date,
-                   c.amount_vnd,
-                   c.vnp_transaction_no,
-                   c.state AS state_before
-            FROM claimed c
-            JOIN commerce.purchase_order o ON o.id = c.order_id
-            ORDER BY c.prev_next_query_at ASC NULLS FIRST, c.created_at ASC, c.id ASC
-            """;
-
-    private static final String CLAIM_FOR_ORDER_SQL = """
-            WITH picked AS (
-                SELECT p.id, p.attempt_seq
-                FROM commerce.payment p
-                WHERE p.order_id = ?
-                  AND p.state IN ('CREATED', 'UNKNOWN')
-                  AND p.created_at >= ?
-                  AND (p.next_query_at IS NULL OR p.next_query_at <= ?)
-                ORDER BY p.attempt_seq ASC, p.id ASC
-                FOR UPDATE SKIP LOCKED
-            ),
-            claimed AS (
-                UPDATE commerce.payment p
-                SET next_query_at = ?, updated_at = ?, version = p.version + 1
-                FROM picked
-                WHERE p.id = picked.id
-                RETURNING p.id, p.order_id, p.txn_ref, p.vnp_create_date, p.vnp_expire_date,
-                          p.amount_vnd, p.vnp_transaction_no, p.state, picked.attempt_seq
-            )
-            SELECT c.id AS payment_id,
-                   c.order_id,
-                   o.code AS order_code,
-                   c.txn_ref,
-                   c.vnp_create_date,
-                   c.vnp_expire_date,
-                   c.amount_vnd,
-                   c.vnp_transaction_no,
-                   c.state AS state_before
-            FROM claimed c
-            JOIN commerce.purchase_order o ON o.id = c.order_id
-            ORDER BY c.attempt_seq ASC, c.id ASC
-            """;
-
-    private static final String TRANSITION_AGED_PAYMENTS_SQL = """
-            WITH aged AS (
-                SELECT id
-                FROM commerce.payment
-                WHERE created_at < ?
-                  AND (state = 'CREATED' OR (state = 'UNKNOWN' AND next_query_at IS NOT NULL))
-                ORDER BY order_id ASC, attempt_seq ASC, id ASC
-                FOR UPDATE SKIP LOCKED
-            )
-            UPDATE commerce.payment p
-            SET state = 'UNKNOWN', next_query_at = NULL, updated_at = ?, version = p.version + 1
-            FROM aged
-            WHERE p.id = aged.id
-            """;
-
     private static final RowMapper<ClaimedPayment> ROW_MAPPER = QueryDrClaimRepository::mapRow;
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate requiresNewTx;
+    private final RealtimePublisher realtimePublisher;
 
-    public QueryDrClaimRepository(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
+    public QueryDrClaimRepository(
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager,
+            RealtimePublisher realtimePublisher) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
         TransactionTemplate tx = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tx;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
     }
 
     /**
@@ -153,7 +82,40 @@ public class QueryDrClaimRepository {
         Instant nextQueryAt = now.plus(cooldown);
 
         List<ClaimedPayment> result = requiresNewTx.execute(status -> jdbcTemplate.query(
-                CLAIM_WORKER_SQL,
+                """
+                WITH picked AS (
+                    SELECT p.id, p.next_query_at AS prev_next_query_at, p.created_at
+                    FROM commerce.payment p
+                    WHERE p.state IN ('CREATED', 'UNKNOWN')
+                      AND p.created_at <= ?
+                      AND p.created_at >= ?
+                      AND (p.next_query_at IS NULL OR p.next_query_at <= ?)
+                    ORDER BY p.next_query_at ASC NULLS FIRST, p.created_at ASC, p.id ASC
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT ?
+                ),
+                claimed AS (
+                    UPDATE commerce.payment p
+                    SET next_query_at = ?, updated_at = ?, version = p.version + 1
+                    FROM picked
+                    WHERE p.id = picked.id
+                    RETURNING p.id, p.order_id, p.txn_ref, p.vnp_create_date, p.vnp_expire_date,
+                              p.amount_vnd, p.vnp_transaction_no, p.state,
+                              picked.prev_next_query_at, picked.created_at
+                )
+                SELECT c.id AS payment_id,
+                       c.order_id,
+                       o.code AS order_code,
+                       c.txn_ref,
+                       c.vnp_create_date,
+                       c.vnp_expire_date,
+                       c.amount_vnd,
+                       c.vnp_transaction_no,
+                       c.state AS state_before
+                FROM claimed c
+                JOIN commerce.purchase_order o ON o.id = c.order_id
+                ORDER BY c.prev_next_query_at ASC NULLS FIRST, c.created_at ASC, c.id ASC
+                """,
                 (PreparedStatement ps) -> {
                     ps.setObject(1, utc(minCutoff));
                     ps.setObject(2, utc(maxCutoff));
@@ -180,7 +142,38 @@ public class QueryDrClaimRepository {
         Instant nextQueryAt = now.plus(cooldown);
 
         List<ClaimedPayment> result = requiresNewTx.execute(status -> jdbcTemplate.query(
-                CLAIM_FOR_ORDER_SQL,
+                """
+                WITH picked AS (
+                    SELECT p.id, p.attempt_seq
+                    FROM commerce.payment p
+                    WHERE p.order_id = ?
+                      AND p.state IN ('CREATED', 'UNKNOWN')
+                      AND p.created_at >= ?
+                      AND (p.next_query_at IS NULL OR p.next_query_at <= ?)
+                    ORDER BY p.attempt_seq ASC, p.id ASC
+                    FOR UPDATE SKIP LOCKED
+                ),
+                claimed AS (
+                    UPDATE commerce.payment p
+                    SET next_query_at = ?, updated_at = ?, version = p.version + 1
+                    FROM picked
+                    WHERE p.id = picked.id
+                    RETURNING p.id, p.order_id, p.txn_ref, p.vnp_create_date, p.vnp_expire_date,
+                              p.amount_vnd, p.vnp_transaction_no, p.state, picked.attempt_seq
+                )
+                SELECT c.id AS payment_id,
+                       c.order_id,
+                       o.code AS order_code,
+                       c.txn_ref,
+                       c.vnp_create_date,
+                       c.vnp_expire_date,
+                       c.amount_vnd,
+                       c.vnp_transaction_no,
+                       c.state AS state_before
+                FROM claimed c
+                JOIN commerce.purchase_order o ON o.id = c.order_id
+                ORDER BY c.attempt_seq ASC, c.id ASC
+                """,
                 (PreparedStatement ps) -> {
                     ps.setObject(1, orderId);
                     ps.setObject(2, utc(maxCutoff));
@@ -201,10 +194,52 @@ public class QueryDrClaimRepository {
         Objects.requireNonNull(now, "now must not be null");
         OffsetDateTime cutoffUtc = utc(cutoff);
         OffsetDateTime nowUtc = utc(now);
-        Integer updated = requiresNewTx.execute(status -> jdbcTemplate.update(
-                TRANSITION_AGED_PAYMENTS_SQL, cutoffUtc, nowUtc));
+        Integer updated = requiresNewTx.execute(status -> {
+            List<AgedTransition> rows = jdbcTemplate.query(
+                    """
+                    WITH aged AS (
+                        SELECT id, state AS prev_state
+                        FROM commerce.payment
+                        WHERE created_at < ?
+                          AND (state = 'CREATED' OR (state = 'UNKNOWN' AND next_query_at IS NOT NULL))
+                        ORDER BY order_id ASC, attempt_seq ASC, id ASC
+                        FOR UPDATE SKIP LOCKED
+                    ),
+                    updated AS (
+                        UPDATE commerce.payment p
+                        SET state = 'UNKNOWN', next_query_at = NULL, updated_at = ?, version = p.version + 1
+                        FROM aged
+                        WHERE p.id = aged.id
+                        RETURNING p.order_id, aged.prev_state
+                    )
+                    SELECT u.prev_state, o.code AS order_code, o.user_id
+                    FROM updated u
+                    JOIN commerce.purchase_order o ON o.id = u.order_id
+                    """,
+                    (rs, rowNum) -> new AgedTransition(
+                            rs.getString("prev_state"),
+                            rs.getString("order_code"),
+                            rs.getObject("user_id", UUID.class)),
+                    cutoffUtc,
+                    nowUtc);
+            for (AgedTransition row : rows) {
+                if (PaymentState.CREATED.name().equals(row.prevState())) {
+                    realtimePublisher.afterCommit(new Signal(
+                            Topic.ORDER_STATUS,
+                            row.orderCode(),
+                            new Audience.Owner(row.buyerId(), Realm.APP, null)));
+                    realtimePublisher.afterCommit(new Signal(
+                            Topic.OPS_QUEUES,
+                            null,
+                            new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
+                }
+            }
+            return rows.size();
+        });
         return updated == null ? 0 : updated;
     }
+
+    private record AgedTransition(String prevState, String orderCode, UUID buyerId) {}
 
     /**
      * Đẩy {@code next_query_at = now + cooldown} cho lần thanh toán còn mở khi tra cứu trực tiếp

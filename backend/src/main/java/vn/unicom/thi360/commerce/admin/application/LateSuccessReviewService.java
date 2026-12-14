@@ -32,12 +32,18 @@ import vn.unicom.thi360.commerce.payment.domain.Payment;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.security.Realm;
 
 /**
  * Xử lý đối soát ca tiền về muộn trên lần thanh toán đã ghi thất bại (BS §14 Ca C, AC-32..AC-35, AC-39, AC-40).
@@ -63,6 +69,7 @@ public class LateSuccessReviewService {
     private final AuditRecorder auditRecorder;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public LateSuccessReviewService(
             AdminOrderQueryRepository queryRepository,
@@ -77,7 +84,8 @@ public class LateSuccessReviewService {
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder,
             EntityManager entityManager,
-            Clock clock) {
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.queryRepository = Objects.requireNonNull(queryRepository);
         this.lateSuccessPaymentRepository = Objects.requireNonNull(lateSuccessPaymentRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
@@ -91,6 +99,7 @@ public class LateSuccessReviewService {
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
         this.entityManager = Objects.requireNonNull(entityManager);
         this.clock = Objects.requireNonNull(clock);
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     public AdminOrderDetailResponse reviewLateSuccess(
@@ -184,6 +193,7 @@ public class LateSuccessReviewService {
             if (updated != 1) {
                 throw new ConflictException("LATE_SUCCESS_ALREADY_RESOLVED");
             }
+            emitOrderAndOps(order);
 
             for (Payment other : orderPayments) {
                 if (!other.getId().equals(paymentId)
@@ -261,6 +271,7 @@ public class LateSuccessReviewService {
         if (updated != 1) {
             throw new ConflictException("LATE_SUCCESS_ALREADY_RESOLVED");
         }
+        emitOrderAndOps(order);
 
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
@@ -291,6 +302,7 @@ public class LateSuccessReviewService {
             PurchaseOrder target, String reasonSuffix, Map<String, Object> auditAfter, Instant now, String actorName) {
         target.flagNeedsReview(DOUBLE_CHARGE_REASON, now);
         purchaseOrderRepository.save(target);
+        emitOrderAndOps(target);
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
                 target.getId(),
@@ -345,6 +357,17 @@ public class LateSuccessReviewService {
             cursor = node.getReplacedByOrderId();
         }
         return false;
+    }
+
+    private void emitOrderAndOps(PurchaseOrder order) {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ORDER_STATUS,
+                order.getCode(),
+                new Audience.Owner(order.getUserId(), Realm.APP, null)));
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private static int compareUuidUnsigned(UUID a, UUID b) {
