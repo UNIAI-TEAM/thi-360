@@ -125,6 +125,7 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         addQueue(scopes, actor, actorQueueId);
         switch (destination) {
             case SourceOnly ignored -> { }
+            case NewIncident target -> addQueue(scopes, actor, target.queueId());
             case Unassigned target -> addQueue(scopes, actor, target.queueId());
             case Assigned target -> addQueue(scopes, new Principal(target.recipientRealm(), target.recipientId()),
                     target.queueId());
