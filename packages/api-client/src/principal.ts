@@ -14,7 +14,8 @@ export class PrincipalMismatchError extends Error {
 export interface PrincipalGuard {
   current(): string | null;
   epoch(): number;
-  bind(value: string): void;
+  sessionEventId(): string | null;
+  bind(value: string, sessionEventId?: string): void;
   reset(): void;
   middleware: Middleware;
   onMismatch(listener: () => void): () => void;
@@ -295,7 +296,8 @@ export function createPrincipalGuard(): PrincipalGuard {
   const guard: PrincipalGuard = {
     current: () => bound,
     epoch: () => currentEpoch,
-    bind(value: string) {
+    sessionEventId: () => null,
+    bind(value: string, _sessionEventId?: string) {
       const trimmed = value.trim();
       if (!trimmed) {
         throw new TypeError("Principal value must be non-empty");

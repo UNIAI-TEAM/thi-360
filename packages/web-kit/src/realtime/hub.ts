@@ -37,6 +37,7 @@ export const HIDDEN_CLOSE_MS = 60_000;
 export interface RealtimeHubOptions {
   readonly open: OpenStream;
   readonly principal: () => string | null;
+  readonly sessionEventId?: () => string | null;
   readonly epoch?: () => number;
   readonly onEpochChange?: (listener: (epoch: number) => void) => () => void;
   readonly clock?: Clock;
@@ -1354,7 +1355,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     subscribe,
     health: () => healthTracker.current(),
     onHealth: (listener) => healthTracker.onChange(listener),
-    notifySessionChange: () => syncSession(true),
+    notifySessionChange: (_sessionEventId?: string) => syncSession(true),
     notifyLogout: () => {
       if (disposed) return;
       if (options.epoch) {

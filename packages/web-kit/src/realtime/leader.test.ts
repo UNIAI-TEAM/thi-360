@@ -1903,4 +1903,212 @@ describe("Multi-tab leader coordination (AC-5)", () => {
       hubB.dispose();
     }
   });
+
+  it("does not double-bump generation or reopen on 401, 403, or mismatch when two tabs receive the same login sessionEventId (one-login-two-guards)", async () => {
+    const outcomes: readonly { readonly outcome: StreamOpen; readonly expectedReason: "closed" | "forbidden" }[] = [
+      { outcome: { kind: "rejected", status: 401, code: null }, expectedReason: "closed" },
+      { outcome: { kind: "rejected", status: 403, code: "FORBIDDEN" }, expectedReason: "forbidden" },
+      { outcome: { kind: "mismatch" }, expectedReason: "closed" },
+    ];
+
+    for (const deliveryMode of ["option-getter", "notify-arg"] as const) {
+      for (const { outcome, expectedReason } of outcomes) {
+        const bus = new FakeBroadcastBus();
+        const send = bus.deliver.bind(bus);
+        bus.deliver = (...args) => {
+          setTimeout(() => send(...args), 20);
+        };
+
+        const locks = new FakeWebLocks();
+        let ea = 1;
+        let eb = 1;
+        let eventIdA: string | null = "login-1";
+        let eventIdB: string | null = "login-1";
+        let end: ((result: StreamOpen) => void) | undefined;
+        const open = vi.fn(
+          () =>
+            new Promise<StreamOpen>((resolve) => {
+              end = resolve;
+            }),
+        );
+
+        const hubA = createRealtimeHub({
+          open,
+          principal: () => "P1",
+          epoch: () => ea,
+          ...(deliveryMode === "option-getter" ? { sessionEventId: () => eventIdA } : {}),
+          locks,
+          createChannel: bus.createChannel,
+          visibility: new FakeVisibility(true),
+        });
+        const hubB = createRealtimeHub({
+          open,
+          principal: () => "P1",
+          epoch: () => eb,
+          ...(deliveryMode === "option-getter" ? { sessionEventId: () => eventIdB } : {}),
+          locks,
+          createChannel: bus.createChannel,
+          visibility: new FakeVisibility(true),
+        });
+
+        hubA.subscribe("attempt", null, () => {});
+        hubB.subscribe("attempt", null, () => {});
+        await vi.advanceTimersByTimeAsync(100);
+        expect(open).toHaveBeenCalledTimes(1);
+
+        ea += 1;
+        eventIdA = "login-2";
+        if (deliveryMode === "notify-arg") {
+          hubA.notifySessionChange("login-2");
+        } else {
+          hubA.notifySessionChange();
+        }
+        await vi.advanceTimersByTimeAsync(10);
+
+        eb += 1;
+        eventIdB = "login-2";
+        if (deliveryMode === "notify-arg") {
+          hubB.notifySessionChange("login-2");
+        } else {
+          hubB.notifySessionChange();
+        }
+        await vi.advanceTimersByTimeAsync(50);
+        expect(open).toHaveBeenCalledTimes(2);
+
+        end!(outcome);
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(hubA.health()).toEqual({ kind: "unhealthy", reason: expectedReason });
+        expect(hubB.health()).toEqual({ kind: "unhealthy", reason: expectedReason });
+
+        if (expectedReason === "forbidden") {
+          hubA.dispose();
+          await vi.advanceTimersByTimeAsync(100);
+          expect(open).toHaveBeenCalledTimes(2);
+          expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "forbidden" });
+        } else {
+          hubA.dispose();
+        }
+        hubB.dispose();
+      }
+    }
+  });
+
+  it("opens on two genuine consecutive logins with distinct sessionEventIds and deduplicates late same-event delivery after settlement", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      let eventIdA: string | null = "login-1";
+      let eventIdB: string | null = "login-1";
+      const streams: FakeStreamController[] = [];
+      let openCount = 0;
+      const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+        openCount += 1;
+        if (openCount <= 2) {
+          return { kind: "rejected", status: 401, code: null };
+        }
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdA,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      eventIdA = "login-2";
+      hubA.notifySessionChange();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+      eventIdB = "login-3";
+      hubB.notifySessionChange();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      streams[0]!.push({ event: "ready", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hubB.health().kind).toBe("healthy");
+
+      hubA.notifySessionChange("login-2");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(open).toHaveBeenCalledTimes(3);
+      expect(streams[0]!.closed).toBe(false);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    for (const outcome of [
+      { kind: "rejected", status: 401, code: null } as const,
+      { kind: "rejected", status: 403, code: "FORBIDDEN" } as const,
+      { kind: "mismatch" } as const,
+    ]) {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      let eventIdA: string | null = "login-1";
+      let eventIdB: string | null = "login-1";
+      const open = vi.fn(async (): Promise<StreamOpen> => outcome);
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdA,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      eventIdA = "login-2";
+      hubA.notifySessionChange();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(2);
+
+      eventIdB = "login-2";
+      hubB.notifySessionChange();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(2);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+  });
 });

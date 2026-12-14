@@ -6,6 +6,7 @@ import {
   createPrincipalGuard,
   openEventStream,
 } from "./index";
+import { onPrincipalEpochChange } from "./principal";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -647,5 +648,52 @@ describe("PrincipalGuard", () => {
       reason: "stale-epoch",
     });
     expect(mismatch).not.toHaveBeenCalled();
+  });
+
+  it("issues unique sessionEventId on bind, preserves shared sessionEventId across guards, clears on reset, and rejects blank sessionEventId", () => {
+    const guardA = createPrincipalGuard();
+    const guardB = createPrincipalGuard();
+    const observedFromListener: Array<string | null> = [];
+    const unsub = onPrincipalEpochChange(guardA, () => {
+      observedFromListener.push(guardA.sessionEventId());
+    });
+
+    expect(guardA.sessionEventId()).toBeNull();
+    expect(guardB.sessionEventId()).toBeNull();
+
+    guardA.bind("p-a");
+    const firstId = guardA.sessionEventId();
+    expect(typeof firstId).toBe("string");
+    expect(firstId!.length).toBeGreaterThan(0);
+
+    guardA.bind("p-a");
+    const secondId = guardA.sessionEventId();
+    expect(typeof secondId).toBe("string");
+    expect(secondId!.length).toBeGreaterThan(0);
+    expect(secondId).not.toBe(firstId);
+
+    guardB.bind("p-other");
+    guardB.bind("p-a");
+    guardB.bind("p-a", secondId!);
+    expect(guardA.epoch()).not.toBe(guardB.epoch());
+    expect(guardA.sessionEventId()).toBe(secondId);
+    expect(guardB.sessionEventId()).toBe(secondId);
+
+    guardA.bind("p-a", "  evt-shared-1  ");
+    expect(guardA.sessionEventId()).toBe("evt-shared-1");
+
+    const epochBeforeInvalid = guardA.epoch();
+    expect(() => guardA.bind("p-b", "   ")).toThrow(TypeError);
+    expect(() => guardA.bind("p-b", "")).toThrow(TypeError);
+    expect(guardA.current()).toBe("p-a");
+    expect(guardA.epoch()).toBe(epochBeforeInvalid);
+    expect(guardA.sessionEventId()).toBe("evt-shared-1");
+
+    guardA.reset();
+    expect(guardA.current()).toBeNull();
+    expect(guardA.sessionEventId()).toBeNull();
+    expect(observedFromListener).toEqual([firstId, secondId, "evt-shared-1", null]);
+
+    unsub();
   });
 });

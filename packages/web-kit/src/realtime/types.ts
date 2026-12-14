@@ -64,7 +64,7 @@ export interface RealtimeHub {
   subscribe(topic: Topic, key: string | null, onSync: (reasons: SyncReason[]) => void): () => void;
   health(): Health;
   onHealth(listener: (health: Health) => void): () => void;
-  notifySessionChange(): void;
+  notifySessionChange(sessionEventId?: string): void;
   notifyLogout(): void;
   dispose(): void;
 }
