@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.IOException
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -22,12 +23,15 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.core.network.ApiError
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
@@ -526,6 +530,191 @@ class NotificationBellTest {
         kotlinx.coroutines.runBlocking { repo.markAllRead() }
         val readAllReq = server.requests("POST", "/api/v1/me/notifications/read-all").first()
         assertEquals(listOf("ANNOUNCEMENT"), readAllReq.requestUrl?.queryParameterValues("supports"))
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedMarkReadRevertsLocalStateAndAllowsRetryUntilSuccessForBothKinds() = runTest {
+        val sys = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000911",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
+        )
+        val ann = NotificationItem.Announcement(
+            id = UUID.fromString("00000000-0000-7000-8000-000000000912"),
+            title = "Thông báo cần thử lại",
+            body = "Nội dung kiểm tra POST read lỗi",
+            createdAt = OffsetDateTime.parse("2026-12-13T03:00:00Z"),
+        )
+        var serverUnreadCount = 2L
+        val readAttempts = mutableMapOf<UUID, Int>()
+        val confirmedRead = mutableSetOf<UUID>()
+
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> =
+                ApiResult.Success(UnreadNotificationCountResponse(count = serverUnreadCount))
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> {
+                val items = listOf(sys, ann).map { item ->
+                    if (item.id in confirmedRead) {
+                        item.withReadAt(OffsetDateTime.parse("2026-12-13T04:00:00Z"))
+                    } else {
+                        item
+                    }
+                }
+                return ApiResult.Success(PageResponseStudentNotificationView(items, page, size, 2L, 1))
+            }
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                ApiResult.Success(if (id == sys.id) sys else ann)
+
+            override suspend fun markRead(id: UUID): ApiResult<Unit> {
+                val attempt = (readAttempts[id] ?: 0) + 1
+                readAttempts[id] = attempt
+                if (attempt == 1) {
+                    return if (id == sys.id) {
+                        ApiResult.NetworkFailure(IOException("timeout"))
+                    } else {
+                        ApiResult.HttpFailure(500, ApiError(code = "INTERNAL_ERROR"))
+                    }
+                }
+                if (confirmedRead.add(id)) {
+                    serverUnreadCount -= 1L
+                }
+                return ApiResult.Success(Unit)
+            }
+
+            override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+        )
+
+        vm.loadNotifications()
+        runCurrent()
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        vm.markRead(sys)
+        runCurrent()
+        assertEquals(1, readAttempts[sys.id])
+        assertEquals("Failed POST read must restore badge to 2", 2L, vm.state.value.unreadCount)
+        val loadedAfterSysFail = (vm.state.value.listState as LoadState.Loaded).value.items
+        assertNull("Failed POST read must keep item unread in list", loadedAfterSysFail.first { it.id == sys.id }.readAt)
+
+        vm.loadNotifications()
+        runCurrent()
+        vm.markRead(sys)
+        runCurrent()
+        assertEquals("Retry after failed POST read must send second POST for system item", 2, readAttempts[sys.id])
+        assertEquals(1L, vm.state.value.unreadCount)
+        val loadedAfterSysOk = (vm.state.value.listState as LoadState.Loaded).value.items
+        assertNotNull(loadedAfterSysOk.first { it.id == sys.id }.readAt)
+
+        vm.markRead(sys)
+        runCurrent()
+        assertEquals("Confirmed system item must not send a third POST", 2, readAttempts[sys.id])
+        assertEquals(1L, vm.state.value.unreadCount)
+
+        vm.markRead(ann)
+        runCurrent()
+        assertEquals(1, readAttempts[ann.id])
+        assertEquals("Failed POST read for announcement must restore badge to 1", 1L, vm.state.value.unreadCount)
+        val loadedAfterAnnFail = (vm.state.value.listState as LoadState.Loaded).value.items
+        assertNull(loadedAfterAnnFail.first { it.id == ann.id }.readAt)
+
+        vm.loadNotifications()
+        runCurrent()
+        vm.markRead(ann)
+        runCurrent()
+        assertEquals("Retry after failed POST read must send second POST for announcement", 2, readAttempts[ann.id])
+        assertEquals(0L, vm.state.value.unreadCount)
+
+        vm.markRead(ann)
+        runCurrent()
+        assertEquals("Confirmed announcement must not send a third POST", 2, readAttempts[ann.id])
+        assertEquals(0L, vm.state.value.unreadCount)
+
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun foregroundPushDuringInFlightMarkReadTriggersCatchUpUnreadFetchWithoutResettingPoll() = runTest {
+        val n1 = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000921",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
+        )
+        val releaseMarkRead = CompletableDeferred<Unit>()
+        var serverUnreadCount = 3L
+        var unreadFetchCount = 0
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> {
+                unreadFetchCount++
+                return ApiResult.Success(UnreadNotificationCountResponse(count = serverUnreadCount))
+            }
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(PageResponseStudentNotificationView(listOf(n1), page, size, 1L, 1))
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                ApiResult.Success(n1)
+
+            override suspend fun markRead(id: UUID): ApiResult<Unit> {
+                releaseMarkRead.await()
+                return ApiResult.Success(Unit)
+            }
+
+            override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+            pollIntervalMillis = 60_000L,
+        )
+
+        vm.startUnreadPolling()
+        runCurrent()
+        assertEquals(1, unreadFetchCount)
+        assertEquals(3L, vm.state.value.unreadCount)
+
+        advanceTimeBy(10_000L)
+        runCurrent()
+        vm.markRead(n1)
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        serverUnreadCount = 4L
+        vm.refreshUnreadCount()
+        runCurrent()
+        assertEquals("No GET should fire while POST read is still in flight", 1, unreadFetchCount)
+
+        releaseMarkRead.complete(Unit)
+        runCurrent()
+        assertEquals(
+            "Deferred push refresh must trigger one catch-up GET immediately after POST completes",
+            2,
+            unreadFetchCount,
+        )
+        assertEquals(
+            "Badge must reflect push unread count before next 60s poll without manual refresh",
+            4L,
+            vm.state.value.unreadCount,
+        )
+
+        advanceTimeBy(49_999L)
+        runCurrent()
+        assertEquals("Poll cadence must not be reset or fire early", 2, unreadFetchCount)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Scheduled 60s poll must still fire on original cadence", 3, unreadFetchCount)
+
         vm.close()
     }
 }

@@ -127,4 +127,56 @@ class Thi360MessagingServiceTest {
         assertNull(shadowNm.getNotification(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO))
         assertEquals("Unread count must refresh even when banner is blocked", 1, refreshCalls.get())
     }
+
+    @Test
+    fun hashCollidingNotificationIdsKeepDistinctPendingIntentsAndRequestCodes() {
+        val id1 = "7b889da8-6fa3-48b0-83e6-b41f1c879fa9"
+        val id2 = "46fdfe1d-b7a6-465a-841d-ee2308681ae1"
+        assertEquals(id1.hashCode() and 0x7FFFFFFF, id2.hashCode() and 0x7FFFFFFF)
+
+        val handler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+        )
+
+        handler.handleMessage(
+            notificationId = id1,
+            kind = "ESSAY_GRADED",
+            title = "Thông báo va chạm 1",
+            body = "Nội dung 1",
+        )
+        handler.handleMessage(
+            notificationId = id2,
+            kind = "ANNOUNCEMENT",
+            title = "Thông báo va chạm 2",
+            body = "Nội dung 2",
+        )
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(2, shadowNm.size())
+        val n1 = shadowNm.getNotification(id1, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        val n2 = shadowNm.getNotification(id2, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(n1)
+        assertNotNull(n2)
+
+        val pi1 = Shadows.shadowOf(n1.contentIntent)
+        val pi2 = Shadows.shadowOf(n2.contentIntent)
+        assertEquals(id1, pi1.savedIntent.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertEquals(id2, pi2.savedIntent.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        org.junit.Assert.assertNotEquals(
+            "Colliding UUIDs must not share the same PendingIntent",
+            n1.contentIntent,
+            n2.contentIntent,
+        )
+        org.junit.Assert.assertNotEquals(
+            "Active notifications must use distinct PendingIntent requestCodes",
+            pi1.requestCode,
+            pi2.requestCode,
+        )
+        org.junit.Assert.assertFalse(
+            "Launch intents for distinct notifications must not filterEquals each other",
+            pi1.savedIntent.filterEquals(pi2.savedIntent),
+        )
+    }
 }

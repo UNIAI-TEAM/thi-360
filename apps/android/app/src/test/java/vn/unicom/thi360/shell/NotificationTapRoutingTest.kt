@@ -530,4 +530,233 @@ class NotificationTapRoutingTest {
         }
         composeRule.onNodeWithText("Thông báo số 2").assertIsDisplayed()
     }
+
+    @Test
+    fun failedMarkReadOnPushTapAllowsRetryAndConsistentBadgeForBothKinds() {
+        val sysId = UUID.fromString("00000000-0000-4000-8000-000000001091")
+        val annId = UUID.fromString("00000000-0000-4000-8000-000000001092")
+        val sysItem = NotificationItem.System(
+            id = sysId,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
+            payload = mapOf("examName" to JsonPrimitive("BCA đầy đủ")),
+            createdAt = OffsetDateTime.parse("2026-12-13T08:00:00Z"),
+        )
+        val annItem = NotificationItem.Announcement(
+            id = annId,
+            title = "Thông báo lỗi đọc lần đầu",
+            body = "Nội dung kiểm tra gửi lại POST read",
+            createdAt = OffsetDateTime.parse("2026-12-13T09:00:00Z"),
+        )
+
+        val unreadCount = AtomicLong(2L)
+        val sysReadCalls = AtomicInteger(0)
+        val annReadCalls = AtomicInteger(0)
+
+        server.respondDynamic("GET", "/api/v1/me/notifications/unread-count") {
+            ContractFakeServer.jsonResponse(200, """{"count":${unreadCount.get()}}""")
+        }
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$sysId",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), sysItem),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$annId",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), annItem),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/${ResultTestFixtures.ATTEMPT_UUID_1}/result",
+            200,
+            ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"),
+        )
+        server.respondDynamic("POST", "/api/v1/me/notifications/$sysId/read") {
+            if (sysReadCalls.incrementAndGet() == 1) {
+                MockResponse().setResponseCode(500)
+            } else {
+                unreadCount.decrementAndGet()
+                MockResponse().setResponseCode(204)
+            }
+        }
+        server.respondDynamic("POST", "/api/v1/me/notifications/$annId/read") {
+            if (annReadCalls.incrementAndGet() == 1) {
+                MockResponse().setResponseCode(500)
+            } else {
+                unreadCount.decrementAndGet()
+                MockResponse().setResponseCode(204)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("acc", "ref", 300, 604800, false, "hv01", "acc-retry-read"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        val router = InboundLinkRouter { "10.0.2.2" }
+
+        composeRule.setContent {
+            AppRoot(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                onSelectLocale = {},
+                onSelectThemeMode = {},
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+                inboundLinkRouter = router,
+            )
+        }
+
+        val memory = NotificationSessionMemory.forSession(stack, app.connectivityMonitor)
+        memory.viewModel.refreshUnreadCount()
+        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 2L }
+
+        router.handleIntent(pushIntent(sysId))
+        composeRule.waitUntil(5_000L) { sysReadCalls.get() == 1 }
+        // Let the failed POST response propagate to ViewModel before asserting.
+        Thread.sleep(200L)
+        composeRule.waitForIdle()
+        assertEquals(
+            "Failed POST read must restore unread badge to 2",
+            2L,
+            memory.viewModel.state.value.unreadCount,
+        )
+
+        router.handleIntent(pushIntent(sysId))
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 2
+        }
+        composeRule.waitUntil(5_000L) { sysReadCalls.get() == 2 }
+        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 1L }
+
+        router.handleIntent(pushIntent(sysId))
+        composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 3 }
+        composeRule.waitForIdle()
+        assertEquals(2, sysReadCalls.get())
+        assertEquals(1L, memory.viewModel.state.value.unreadCount)
+
+        router.handleIntent(pushIntent(annId))
+        composeRule.waitUntil(5_000L) { annReadCalls.get() == 1 }
+        Thread.sleep(200L)
+        composeRule.waitForIdle()
+        assertEquals(
+            "Failed POST read for announcement must restore unread badge to 1",
+            1L,
+            memory.viewModel.state.value.unreadCount,
+        )
+
+        router.handleIntent(pushIntent(annId))
+        composeRule.waitUntil(5_000L) { annReadCalls.get() == 2 }
+        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 0L }
+
+        router.handleIntent(pushIntent(annId))
+        composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$annId") == 3 }
+        composeRule.waitForIdle()
+        assertEquals(2, annReadCalls.get())
+        assertEquals(0L, memory.viewModel.state.value.unreadCount)
+    }
+
+    @Test
+    fun hashCollidingForegroundPendingIntentsOpenTheirRespectiveNotifications() {
+        val id1 = UUID.fromString("7b889da8-6fa3-48b0-83e6-b41f1c879fa9")
+        val id2 = UUID.fromString("46fdfe1d-b7a6-465a-841d-ee2308681ae1")
+        assertEquals(id1.toString().hashCode() and 0x7FFFFFFF, id2.toString().hashCode() and 0x7FFFFFFF)
+
+        val ann1 = NotificationItem.Announcement(
+            id = id1,
+            title = "Thông báo va chạm A",
+            body = "Nội dung va chạm A",
+            createdAt = OffsetDateTime.parse("2026-12-13T09:00:00Z"),
+        )
+        val ann2 = NotificationItem.Announcement(
+            id = id2,
+            title = "Thông báo va chạm B",
+            body = "Nội dung va chạm B",
+            createdAt = OffsetDateTime.parse("2026-12-13T09:05:00Z"),
+        )
+
+        server.respondJson("GET", "/api/v1/me/notifications/unread-count", 200, """{"count":2}""")
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$id1",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), ann1),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$id2",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), ann2),
+        )
+        server.respondEmpty("POST", "/api/v1/me/notifications/$id1/read", 204)
+        server.respondEmpty("POST", "/api/v1/me/notifications/$id2/read", 204)
+
+        val nm = app.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.cancelAll()
+        val handler = vn.unicom.thi360.core.push.ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+        )
+        handler.handleMessage(id1.toString(), "ANNOUNCEMENT", ann1.title, ann1.body)
+        handler.handleMessage(id2.toString(), "ANNOUNCEMENT", ann2.title, ann2.body)
+
+        val shadowNm = org.robolectric.Shadows.shadowOf(nm)
+        val pi1 = shadowNm.getNotification(id1.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
+        val pi2 = shadowNm.getNotification(id2.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
+
+        val shadowApp = org.robolectric.Shadows.shadowOf(app)
+        pi1.send()
+        val delivered1 = shadowApp.nextStartedActivity
+        pi2.send()
+        val delivered2 = shadowApp.nextStartedActivity
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("acc", "ref", 300, 604800, false, "hv01", "acc-collide"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        val router = InboundLinkRouter { "10.0.2.2" }
+
+        composeRule.setContent {
+            AppRoot(
+                preferences = AppPreferences(locale = AppLocale.VI),
+                onSelectLocale = {},
+                onSelectThemeMode = {},
+                sessionManager = stack.sessionManager,
+                validateOnLaunch = false,
+                initialIntent = delivered1,
+                inboundLinkRouter = router,
+            )
+        }
+
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/notifications/$id1") +
+                server.requestCount("GET", "/api/v1/me/notifications/$id2") >= 1
+        }
+        assertEquals(
+            "First PendingIntent must fetch notification id1, not colliding id2",
+            1,
+            server.requestCount("GET", "/api/v1/me/notifications/$id1"),
+        )
+        composeRule.onNodeWithText("Thông báo va chạm A").assertIsDisplayed()
+
+        router.handleIntent(delivered2)
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/notifications/$id2") == 1
+        }
+        composeRule.onNodeWithText("Thông báo va chạm B").assertIsDisplayed()
+    }
 }

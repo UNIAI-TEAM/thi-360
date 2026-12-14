@@ -281,6 +281,97 @@ class PushRegistrationCoordinatorTest {
     }
 
     @Test
+    fun deleteTimeoutRetryReusesSameSequenceAcrossForegroundAndRestartThenReEnableIncrements() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Thi360Application>()
+        val prefsName = "test_push_delete_retry_${UUID.randomUUID()}"
+        val prefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val cipher = jvmAesCipher()
+        val token = "test-token-${UUID.randomUUID()}"
+        val session = PushActiveSession("sid-delete-retry", "acc-A")
+        val server = FakePushDeviceServer { session.sessionId }
+        var granted = true
+
+        try {
+            val store1 = SharedPreferencesInstallationIdStore(prefs = prefs, cipher = cipher)
+            val coordinator1 = PushRegistrationCoordinator(
+                pushEnabled = { true },
+                store = store1,
+                gateway = server,
+                tokenProvider = { token },
+                sessionProvider = { session },
+                permissionGrantedProvider = { granted },
+            )
+
+            coordinator1.syncOnColdStartOrForeground()
+            assertEquals(1L, server.putCalls.single().request.sequence)
+            assertEquals(1, server.storedVersion)
+
+            granted = false
+            server.nextDeleteHandler = { _, _, _ -> ApiResult.NetworkFailure(IOException("timeout-1")) }
+            coordinator1.onPermissionChanged(false)
+            assertEquals(1, server.deleteCalls.size)
+            assertEquals(1, server.deleteCalls[0].registrationVersion)
+            assertEquals(2L, server.deleteCalls[0].sequence)
+
+            server.nextDeleteHandler = { _, _, _ -> ApiResult.NetworkFailure(IOException("timeout-2")) }
+            coordinator1.syncOnColdStartOrForeground()
+            assertEquals(2, server.deleteCalls.size)
+            assertEquals(1, server.deleteCalls[1].registrationVersion)
+            assertEquals(
+                "Retried DELETE on next foreground must reuse sequence 2",
+                2L,
+                server.deleteCalls[1].sequence,
+            )
+
+            val store2 = SharedPreferencesInstallationIdStore(prefs = prefs, cipher = cipher)
+            val coordinator2 = PushRegistrationCoordinator(
+                pushEnabled = { true },
+                store = store2,
+                gateway = server,
+                tokenProvider = { token },
+                sessionProvider = { session },
+                permissionGrantedProvider = { granted },
+            )
+            server.nextDeleteHandler = { _, _, _ -> ApiResult.NetworkFailure(IOException("timeout-3")) }
+            coordinator2.syncOnColdStartOrForeground()
+            assertEquals(3, server.deleteCalls.size)
+            assertEquals(1, server.deleteCalls[2].registrationVersion)
+            assertEquals(
+                "Retried DELETE after recreating coordinator must still reuse sequence 2",
+                2L,
+                server.deleteCalls[2].sequence,
+            )
+
+            granted = true
+            coordinator2.onPermissionChanged(true)
+            assertEquals(2, server.putCalls.size)
+            assertEquals(3L, server.putCalls[1].request.sequence)
+
+            granted = false
+            server.nextDeleteHandler = { _, _, _ -> ApiResult.NetworkFailure(IOException("timeout-4")) }
+            coordinator2.onPermissionChanged(false)
+            assertEquals(4, server.deleteCalls.size)
+            assertEquals(4L, server.deleteCalls[3].sequence)
+
+            val store3 = SharedPreferencesInstallationIdStore(prefs = prefs, cipher = cipher)
+            val coordinator3 = PushRegistrationCoordinator(
+                pushEnabled = { true },
+                store = store3,
+                gateway = server,
+                tokenProvider = { token },
+                sessionProvider = { session },
+                permissionGrantedProvider = { granted },
+            )
+            coordinator3.syncOnColdStartOrForeground()
+            assertEquals(5, server.deleteCalls.size)
+            assertEquals(4L, server.deleteCalls[4].sequence)
+            assertFalse(server.active)
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test
     fun inFlightPutOfADiscardedOnSwitchToBAndBRunsAfterADeleteInQueue() = runTest {
         val token = "test-token-${UUID.randomUUID()}"
         var currentSession = PushActiveSession("sid-A", "acc-A")
