@@ -762,4 +762,350 @@ describe("Multi-tab leader coordination (AC-5)", () => {
     hubA.dispose();
     hubB.dispose();
   });
+
+  it("does not reopen stream on lock-acquiring peer when 401 stop notification is delayed on the bus", async () => {
+    const bus = new FakeBroadcastBus();
+    const send = bus.deliver.bind(bus);
+    bus.deliver = (...args) => {
+      setTimeout(() => send(...args), 20);
+    };
+
+    const locks = new FakeWebLocks();
+    let epoch = 1;
+    const streams: FakeStreamController[] = [];
+    const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+      if (epoch === 1) {
+        return { kind: "rejected", status: 401, code: null };
+      }
+      const s = createFakeStream("P1", signal);
+      streams.push(s);
+      return s.openResult;
+    });
+
+    const hubA = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      epoch: () => epoch,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+    });
+    const hubB = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      epoch: () => epoch,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+    });
+
+    hubA.subscribe("attempt", null, () => {});
+    hubB.subscribe("attempt", null, () => {});
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+    expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+    expect(locks.isHeld(REALTIME_CHANNEL_NAME)).toBe(false);
+
+    epoch = 2;
+    hubB.notifySessionChange();
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(open).toHaveBeenCalledTimes(2);
+    streams[0]!.push({ event: "ready", key: null });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(hubB.health().kind).toBe("healthy");
+    expect(hubA.health().kind).toBe("healthy");
+
+    hubA.dispose();
+    hubB.dispose();
+  });
+
+  it("prevents lock-acquiring peer from opening or syncing before delayed 401 bus message arrives", async () => {
+    const bus = new FakeBroadcastBus();
+    const send = bus.deliver.bind(bus);
+    const locks = new FakeWebLocks();
+    const streams: FakeStreamController[] = [];
+
+    const hubA = createRealtimeHub({
+      open: async () => ({ kind: "rejected", status: 401, code: null }),
+      principal: () => "P1",
+      epoch: () => 1,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+    });
+    const hubB = createRealtimeHub({
+      open: async (signal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      },
+      principal: () => "P1",
+      epoch: () => 1,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+    });
+
+    const syncB = vi.fn();
+    hubA.subscribe("attempt", null, () => {});
+    hubB.subscribe("attempt", null, syncB);
+    bus.deliver = (...args) => {
+      setTimeout(() => send(...args), 20);
+    };
+
+    await flushMicrotasks();
+    await flushMicrotasks();
+    streams[0]?.push({ event: "ready", key: null });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect([streams.length, syncB.mock.calls.length, streams[0]?.closed]).toEqual([0, 0, undefined]);
+
+    hubA.dispose();
+    hubB.dispose();
+  });
+
+  it("preserves backoff across tab visibility swap and async bus delivery for both directions and 5/10/30/60s steps", async () => {
+    const bus = new FakeBroadcastBus();
+    const send = bus.deliver.bind(bus);
+    bus.deliver = (...args) => {
+      setTimeout(() => send(...args), 1);
+    };
+
+    const locks = new FakeWebLocks();
+    const visA = new FakeVisibility(true);
+    const visB = new FakeVisibility(false);
+    const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+      kind: "rejected",
+      status: 503,
+      code: null,
+    });
+
+    const hubA = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: visA,
+    });
+    const hubB = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: visB,
+    });
+
+    hubA.subscribe("attempt", null, () => {});
+    hubB.subscribe("attempt", null, () => {});
+    await vi.advanceTimersByTimeAsync(100);
+    visA.setVisible(false);
+    await vi.advanceTimersByTimeAsync(100);
+    visB.setVisible(true);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(open).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(4_699);
+    expect(open).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(2);
+
+    const steps = [
+      { delayMs: 10_000, hide: visB, show: visA, expectedAfter: 3 },
+      { delayMs: 30_000, hide: visA, show: visB, expectedAfter: 4 },
+      { delayMs: 60_000, hide: visB, show: visA, expectedAfter: 5 },
+    ] as const;
+
+    for (const step of steps) {
+      await vi.advanceTimersByTimeAsync(100);
+      step.hide.setVisible(false);
+      await vi.advanceTimersByTimeAsync(100);
+      step.show.setVisible(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(step.expectedAfter - 1);
+
+      await vi.advanceTimersByTimeAsync(step.delayMs - 301);
+      expect(open).toHaveBeenCalledTimes(step.expectedAfter - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(step.expectedAfter);
+    }
+
+    hubA.dispose();
+    hubB.dispose();
+  });
+
+  it("computes follower frame age from source timestamp for delayed ready, ping, 59/60/61s boundaries, and ignores older snapshot after newer frame", async () => {
+    for (const delayMs of [59_000, 60_000, 61_000] as const) {
+      vi.setSystemTime(1_000_000);
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), delayMs);
+      };
+
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      if (delayMs === 59_000) {
+        await vi.advanceTimersByTimeAsync(59_000);
+        expect(hubB.health()).toEqual({ kind: "healthy", lastFrameAt: 1_000_000 });
+        await vi.advanceTimersByTimeAsync(999);
+        expect(hubB.health().kind).toBe("healthy");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "silent" });
+      } else {
+        await vi.advanceTimersByTimeAsync(delayMs + 1);
+        expect(hubB.health().kind).not.toBe("healthy");
+        expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "silent" });
+      }
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    vi.setSystemTime(1_000_000);
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 40_000);
+      };
+      streams[0]!.push({ event: "ping", key: null });
+      await vi.advanceTimersByTimeAsync(40_000);
+
+      expect(hubB.health()).toEqual({ kind: "healthy", lastFrameAt: 1_010_000 });
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(hubB.health().kind).toBe("healthy");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "silent" });
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    vi.setSystemTime(1_000_000);
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+
+      const send = bus.deliver.bind(bus);
+      let delayedState = false;
+      bus.deliver = (name, sender, message) => {
+        if (
+          !delayedState &&
+          typeof message === "object" &&
+          message !== null &&
+          "type" in message &&
+          message.type === "state"
+        ) {
+          delayedState = true;
+          setTimeout(() => send(name, sender, message), 10_000);
+          return;
+        }
+        send(name, sender, message);
+      };
+
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(5_000);
+      streams[0]!.push({ event: "ping", key: null });
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(hubB.health()).toEqual({ kind: "healthy", lastFrameAt: 1_005_000 });
+      await vi.advanceTimersByTimeAsync(54_999);
+      expect(hubB.health().kind).toBe("healthy");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "silent" });
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+  });
 });

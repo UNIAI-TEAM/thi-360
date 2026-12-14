@@ -565,4 +565,120 @@ describe("createRealtimeHub", () => {
 
     hub.dispose();
   });
+
+  it("records backoff on ready-timeout and silence-timeout while hidden and respects 5s window on re-show", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(streams).toHaveLength(1);
+
+      vis.setVisible(false);
+      await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 1);
+
+      vis.setVisible(true);
+      await flushMicrotasks();
+      expect(streams).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(4_998);
+      expect(streams).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streams).toHaveLength(2);
+
+      hub.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      vis.setVisible(false);
+      await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 5_001);
+
+      vis.setVisible(true);
+      await flushMicrotasks();
+      expect(streams).toHaveLength(2);
+
+      hub.dispose();
+    }
+
+    for (const showAfterMs of [1, 5_001] as const) {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      vis.setVisible(false);
+      await vi.advanceTimersByTimeAsync(30_000 + showAfterMs);
+
+      vis.setVisible(true);
+      await flushMicrotasks();
+
+      if (showAfterMs < 5_000) {
+        expect(streams).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(5_000 - showAfterMs - 1);
+        expect(streams).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(streams).toHaveLength(2);
+      } else {
+        expect(streams).toHaveLength(2);
+      }
+
+      hub.dispose();
+    }
+  });
 });

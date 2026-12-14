@@ -127,4 +127,39 @@ describe("HealthTracker", () => {
     tracker.dispose();
     active.dispose();
   });
+
+  it("computes remaining silence budget from source timestamp in onReady and onFrame", () => {
+    const onExpiredTimeout = vi.fn();
+    const expired = createHealthTracker({ onTimeout: onExpiredTimeout });
+    vi.setSystemTime(1_061_000);
+    expired.onReady(1_000_000);
+    expect(expired.current()).toEqual({ kind: "unhealthy", reason: "silent" });
+    expect(onExpiredTimeout).toHaveBeenCalledWith("silent");
+
+    vi.setSystemTime(1_059_000);
+    const boundary = createHealthTracker();
+    boundary.onReady(1_000_000);
+    expect(boundary.current()).toEqual({ kind: "healthy", lastFrameAt: 1_000_000 });
+    vi.advanceTimersByTime(999);
+    expect(boundary.current().kind).toBe("healthy");
+    vi.advanceTimersByTime(1);
+    expect(boundary.current()).toEqual({ kind: "unhealthy", reason: "silent" });
+
+    vi.setSystemTime(1_000_000);
+    const delayedPing = createHealthTracker();
+    delayedPing.onReady(1_000_000);
+    vi.advanceTimersByTime(50_000);
+    delayedPing.onFrame(1_010_000);
+    expect(delayedPing.current()).toEqual({ kind: "healthy", lastFrameAt: 1_010_000 });
+    delayedPing.onFrame(1_005_000);
+    expect(delayedPing.current()).toEqual({ kind: "healthy", lastFrameAt: 1_010_000 });
+    vi.advanceTimersByTime(19_999);
+    expect(delayedPing.current().kind).toBe("healthy");
+    vi.advanceTimersByTime(1);
+    expect(delayedPing.current()).toEqual({ kind: "unhealthy", reason: "silent" });
+
+    expired.dispose();
+    boundary.dispose();
+    delayedPing.dispose();
+  });
 });
