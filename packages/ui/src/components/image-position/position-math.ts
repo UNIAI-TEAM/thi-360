@@ -72,9 +72,30 @@ export function overflow(img: Size2D, frame: Size2D): Overflow2D {
 
 export function drag(point: FocusPoint, delta: Delta2D, d: Overflow2D): FocusPoint {
   return {
-    x: clampFocus(point.x - delta.dx / d.dx),
-    y: clampFocus(point.y - delta.dy / d.dy),
+    x: d.dx > 0 ? clampFocus(point.x - delta.dx / d.dx) : point.x,
+    y: d.dy > 0 ? clampFocus(point.y - delta.dy / d.dy) : point.y,
   };
+}
+
+export function sliderKeyStep(value: number, key: string): number | null {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return clampFocus(value + KEY_STEP_FINE);
+    case "ArrowLeft":
+    case "ArrowDown":
+      return clampFocus(value - KEY_STEP_FINE);
+    case "PageUp":
+      return clampFocus(value + 0.1);
+    case "PageDown":
+      return clampFocus(value - 0.1);
+    case "Home":
+      return 0;
+    case "End":
+      return 1;
+    default:
+      return null;
+  }
 }
 
 export function keyStep(

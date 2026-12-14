@@ -11,13 +11,10 @@ export interface FrameSpec {
 }
 
 export const COVER_ASPECT = 16 / 9;
-export const COVER_ASPECT_LABEL = "16:9";
 export const AVATAR_ASPECT = 1;
-export const AVATAR_ASPECT_LABEL = "1:1";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 export const MAX_UPLOAD_MB = MAX_UPLOAD_BYTES / (1024 * 1024);
-export const MAX_IMAGE_PIXELS = 50_000_000;
 
 export const IMAGE_ACCEPTED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const IMAGE_ACCEPT = IMAGE_ACCEPTED_MIME_TYPES.join(",");

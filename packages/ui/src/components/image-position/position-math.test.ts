@@ -38,7 +38,11 @@ describe("position-math", () => {
 
     const zeroDelta = drag(start, { dx: 0, dy: 40 }, { dx: 0, dy: 200 });
     expect(zeroDelta.x).toBe(0.72);
-    expect(zeroDelta.y).toBeCloseTo(0.15 - 40 / 200, 6);
+    expect(zeroDelta.y).toBe(0);
+
+    const verticalMove = drag(start, { dx: 0, dy: -40 }, { dx: 0, dy: 200 });
+    expect(verticalMove.x).toBe(0.72);
+    expect(verticalMove.y).toBeCloseTo(0.35, 6);
 
     const exactFit = drag(start, { dx: 30, dy: -25 }, { dx: 0, dy: 0 });
     expect(exactFit).toEqual(start);
