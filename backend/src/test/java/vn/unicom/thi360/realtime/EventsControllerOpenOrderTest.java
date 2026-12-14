@@ -21,14 +21,19 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.realtime.api.AdminEventsController;
 import vn.unicom.thi360.realtime.api.MeEventsController;
 import vn.unicom.thi360.realtime.bus.SlotStore;
@@ -39,10 +44,14 @@ import vn.unicom.thi360.realtime.channel.ChannelTimers;
 import vn.unicom.thi360.realtime.channel.CloseReason;
 import vn.unicom.thi360.realtime.channel.Coalescer;
 import vn.unicom.thi360.realtime.channel.FrameTransport;
+import vn.unicom.thi360.realtime.channel.FrameTransportFactory;
 import vn.unicom.thi360.realtime.channel.FrameWriter;
 import vn.unicom.thi360.realtime.channel.RecipientPolicy;
 import vn.unicom.thi360.realtime.channel.SseFrameTransport;
+import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.RecipientAccess;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.security.Access;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
@@ -70,6 +79,10 @@ class EventsControllerOpenOrderTest {
     }
 
     private Harness createHarness(RecipientAccess access) {
+        return createHarness(access, new SseFrameTransport.DefaultFactory());
+    }
+
+    private Harness createHarness(RecipientAccess access, FrameTransportFactory transportFactory) {
         SlotStore slotStore = mock(SlotStore.class);
         SessionStore sessionStore = mock(SessionStore.class);
         RealtimeProperties props = new RealtimeProperties(
@@ -79,7 +92,7 @@ class EventsControllerOpenOrderTest {
         FrameWriter writer = new FrameWriter(slotStore, policy, props, new ObjectMapper());
         Coalescer coalescer = new Coalescer(policy, props, timers, writer);
         ChannelRegistry registry = new ChannelRegistry(
-                slotStore, writer, coalescer, timers, new SseFrameTransport.DefaultFactory(), props, FIXED_CLOCK);
+                slotStore, writer, coalescer, timers, transportFactory, props, FIXED_CLOCK);
         return new Harness(slotStore, registry, writer, timers);
     }
 
@@ -274,6 +287,235 @@ class EventsControllerOpenOrderTest {
                     .as("ChannelRegistry must not retain per-channel entries after channels close")
                     .isZero();
         }
+    }
+
+    @Test
+    void busRecoveryDuringHeldFlushDoesNotActivateOrBufferBeforeCommit() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        CurrentUserProvider userProvider = mock(CurrentUserProvider.class);
+        when(userProvider.requireCurrentUser())
+                .thenReturn(new CurrentUser(userId, "learner", Realm.APP, Access.EXAM, PermissionSet.empty()));
+        when(userProvider.getCurrentSessionId()).thenReturn(Optional.of("sid-r2-1"));
+
+        AtomicReference<Channel> capturedChannel = new AtomicReference<>();
+        AtomicReference<SseEmitter> capturedEmitter = new AtomicReference<>();
+        CopyOnWriteArrayList<String> sentEvents = new CopyOnWriteArrayList<>();
+        FrameTransportFactory defaultFactory = new SseFrameTransport.DefaultFactory();
+        FrameTransportFactory recordingFactory = new FrameTransportFactory() {
+            @Override
+            public SseEmitter createEmitter() {
+                SseEmitter emitter = defaultFactory.createEmitter();
+                capturedEmitter.set(emitter);
+                return emitter;
+            }
+
+            @Override
+            public FrameTransport create(Channel channel, SseEmitter emitter) {
+                capturedChannel.set(channel);
+                FrameTransport delegate = defaultFactory.create(channel, emitter);
+                return new FrameTransport() {
+                    @Override
+                    public void send(String eventName, String jsonData) throws IOException {
+                        sentEvents.add(eventName);
+                        delegate.send(eventName, jsonData);
+                    }
+
+                    @Override
+                    public void complete() {
+                        delegate.complete();
+                    }
+
+                    @Override
+                    public void completeWithError(Throwable ex) {
+                        delegate.completeWithError(ex);
+                    }
+
+                    @Override
+                    public void abort(Throwable ex) {
+                        delegate.abort(ex);
+                    }
+                };
+            }
+        };
+
+        try (Harness h = createHarness(access, recordingFactory)) {
+            AtomicBoolean busReady = new AtomicBoolean(false);
+            h.registry().attachBus(busReady::get, ignored -> {});
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            MeEventsController controller = new MeEventsController(userProvider, access, h.registry(), FIXED_CLOCK);
+
+            CountDownLatch flushEntered1 = new CountDownLatch(1);
+            CountDownLatch releaseFlush1 = new CountDownLatch(1);
+            HttpServletResponse heldOkRes = new HttpServletResponseWrapper(new MockHttpServletResponse()) {
+                @Override
+                public void flushBuffer() throws IOException {
+                    flushEntered1.countDown();
+                    try {
+                        releaseFlush1.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted", ex);
+                    }
+                    super.flushBuffer();
+                }
+            };
+
+            CompletableFuture<Void> okCall = CompletableFuture.runAsync(() -> {
+                try {
+                    controller.streamMyEvents(requestWithExp(NOW.plusSeconds(300)), heldOkRes);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            assertThat(flushEntered1.await(5, TimeUnit.SECONDS)).isTrue();
+
+            busReady.set(true);
+            h.registry().onBusReady();
+            for (int i = 0; i < 3; i++) {
+                h.registry().dispatchResync();
+                h.registry().dispatchSignal(new Signal(
+                        Topic.ATTEMPT, "early-" + i, new Audience.Owner(userId, Realm.APP, null)));
+            }
+            Thread.sleep(150);
+
+            Channel ch1 = capturedChannel.get();
+            SseEmitter emitter1 = capturedEmitter.get();
+            assertThat(ch1).isNotNull();
+            assertThat(ch1.isReady())
+                    .as("channel must not become READY before flushBuffer commits headers")
+                    .isFalse();
+            assertThat(sentEvents)
+                    .as("no frames may be sent before flushBuffer commits headers")
+                    .isEmpty();
+            assertThat(earlySendAttempts(emitter1))
+                    .as("SseEmitter.earlySendAttempts must remain empty before flushBuffer commits headers")
+                    .isEmpty();
+
+            releaseFlush1.countDown();
+            okCall.get(5, TimeUnit.SECONDS);
+
+            assertThat(awaitCondition(() -> ch1.isReady(), Duration.ofSeconds(3)))
+                    .as("channel must activate and reach READY after flush commits when bus is ready")
+                    .isTrue();
+            Thread.sleep(100);
+            assertThat(sentEvents)
+                    .as("channel must receive exactly one ready frame after flush commits")
+                    .containsExactly("ready");
+            h.registry().closeChannel(ch1, CloseReason.CLIENT_GONE);
+
+            sentEvents.clear();
+            busReady.set(false);
+            CountDownLatch flushEntered2 = new CountDownLatch(1);
+            CountDownLatch releaseFlush2 = new CountDownLatch(1);
+            HttpServletResponse heldFailRes = new HttpServletResponseWrapper(new MockHttpServletResponse()) {
+                @Override
+                public void flushBuffer() throws IOException {
+                    flushEntered2.countDown();
+                    try {
+                        releaseFlush2.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    throw new IOException("flush failed after bus recovery");
+                }
+            };
+
+            CompletableFuture<Throwable> failCall = CompletableFuture.supplyAsync(() -> {
+                try {
+                    controller.streamMyEvents(requestWithExp(NOW.plusSeconds(300)), heldFailRes);
+                    return null;
+                } catch (Throwable ex) {
+                    return ex;
+                }
+            });
+            assertThat(flushEntered2.await(5, TimeUnit.SECONDS)).isTrue();
+
+            busReady.set(true);
+            h.registry().onBusReady();
+            h.registry().dispatchResync();
+            Thread.sleep(150);
+
+            Channel ch2 = capturedChannel.get();
+            SseEmitter emitter2 = capturedEmitter.get();
+            assertThat(ch2.isReady())
+                    .as("channel must stay unactivated while failing flush is still held")
+                    .isFalse();
+            assertThat(sentEvents).isEmpty();
+            assertThat(earlySendAttempts(emitter2)).isEmpty();
+
+            releaseFlush2.countDown();
+            Throwable thrown = failCall.get(5, TimeUnit.SECONDS);
+            assertThat(thrown).isInstanceOf(IOException.class);
+            assertThat(ch2.isClosed()).isTrue();
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(sentEvents).isEmpty();
+            assertThat(earlySendAttempts(emitter2)).isEmpty();
+            verify(h.slotStore(), org.mockito.Mockito.atLeastOnce())
+                    .release(eq(Realm.APP), eq(userId), eq(ch2.id()));
+
+            sentEvents.clear();
+            busReady.set(false);
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(false);
+            controller.streamMyEvents(requestWithExp(NOW.plusSeconds(300)), new MockHttpServletResponse());
+            Channel ch3 = capturedChannel.get();
+            assertThat(ch3.isClosed())
+                    .as("channel evicted during header flush must close immediately on activation even when bus is down")
+                    .isTrue();
+            assertThat(ch3.closeReason()).contains(CloseReason.EVICTED);
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(sentEvents).isEmpty();
+        }
+    }
+
+    @Test
+    void earlyBufferBeforeHandlerAttachmentIsBoundedAndClosesChannelOnOverflow() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        try (Harness h = createHarness(access)) {
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            SseEmitter emitter = h.registry()
+                    .open(ChannelKind.LEARNER, Realm.APP, userId, "sid-early-cap", NOW.plusSeconds(300));
+            Channel ch = h.registry().activeChannels().iterator().next();
+            assertThat(awaitCondition(ch::isReady, Duration.ofSeconds(3))).isTrue();
+
+            Set<?> pending = earlySendAttempts(emitter);
+            for (int i = 0; i < 40 && !ch.isClosed(); i++) {
+                int before = pending.size();
+                h.registry().dispatchResync();
+                awaitCondition(() -> ch.isClosed() || pending.size() > before, Duration.ofMillis(200));
+            }
+
+            assertThat(awaitCondition(ch::isClosed, Duration.ofSeconds(3)))
+                    .as("channel must close when unattached SseEmitter early buffer exceeds cap")
+                    .isTrue();
+            assertThat(ch.closeReason()).contains(CloseReason.CLIENT_GONE);
+            assertThat(h.registry().activeChannels()).isEmpty();
+            assertThat(pending.size())
+                    .as("SseEmitter.earlySendAttempts must remain bounded before Spring attaches a handler")
+                    .isLessThanOrEqualTo(32);
+            verify(h.slotStore(), org.mockito.Mockito.atLeastOnce())
+                    .release(eq(Realm.APP), eq(userId), eq(ch.id()));
+        }
+    }
+
+    private static Set<?> earlySendAttempts(SseEmitter emitter) throws Exception {
+        Field field = ResponseBodyEmitter.class.getDeclaredField("earlySendAttempts");
+        field.setAccessible(true);
+        return (Set<?>) field.get(emitter);
+    }
+
+    private static boolean awaitCondition(java.util.function.BooleanSupplier condition, Duration timeout)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        return condition.getAsBoolean();
     }
 
     private static MockHttpServletRequest requestWithExp(Instant exp) {
