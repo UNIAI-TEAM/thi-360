@@ -70,9 +70,8 @@ class RedisBusIT extends AbstractRealtimeStreamIT {
         LiveSession learner = provisionLearnerAndLogin("rt.bus.kill");
 
         try (var conn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
-            String channelId = channelRegistry.activeChannels().stream()
+            Channel channel = channelRegistry.activeChannels().stream()
                     .filter(ch -> ch.accountId().equals(learner.userId()))
-                    .map(Channel::id)
                     .findFirst()
                     .orElseThrow();
 
@@ -81,7 +80,7 @@ class RedisBusIT extends AbstractRealtimeStreamIT {
             assertThat(Integer.parseInt(killed.getStdout().trim())).isGreaterThanOrEqualTo(1);
 
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(channelId)).contains(CloseReason.BUS_LOST);
+            assertThat(channel.closeReason()).contains(CloseReason.BUS_LOST);
         }
 
         assertThat(signalBus.awaitReady(5, TimeUnit.SECONDS)).isTrue();
@@ -107,6 +106,41 @@ class RedisBusIT extends AbstractRealtimeStreamIT {
             assertThat(delivered).isNotNull();
             assertThat(delivered.event()).isEqualTo("attempt");
             assertThat(delivered.key()).isEqualTo("after-resub");
+        }
+    }
+
+    @Test
+    void killingNonPubSubRedisConnectionDoesNotCloseHealthySseChannels() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.bus.nonpubsub");
+
+        try (var conn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
+            Channel channel = channelRegistry.activeChannels().stream()
+                    .filter(ch -> ch.accountId().equals(learner.userId()))
+                    .findFirst()
+                    .orElseThrow();
+
+            // Ensure a normal command connection on the shared Lettuce client is active.
+            redisTemplate.opsForValue().get("rt:nonpubsub:probe");
+
+            Container.ExecResult killed = REDIS.execInContainer("redis-cli", "CLIENT", "KILL", "TYPE", "normal");
+            assertThat(killed.getExitCode()).isZero();
+            assertThat(Integer.parseInt(killed.getStdout().trim())).isGreaterThanOrEqualTo(1);
+
+            assertThat(conn.awaitClosed(Duration.ofMillis(600)))
+                    .as("disconnecting a normal Redis connection must not close healthy SSE channels")
+                    .isFalse();
+            assertThat(signalBus.isBusReady()).isTrue();
+            assertThat(channel.isReady()).isTrue();
+            assertThat(channel.closeReason()).isEmpty();
+
+            String encoded = signalCodec.encodeSignal(new Signal(
+                    Topic.ORDER_STATUS, "ORD-STILL-ALIVE", new Audience.Owner(learner.userId(), Realm.APP, null)));
+            redisTemplate.convertAndSend(SignalBus.SIGNAL_CHANNEL, encoded);
+
+            RealtimeStreamClient.SseFrame frame = conn.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(frame).isNotNull();
+            assertThat(frame.event()).isEqualTo("order.status");
+            assertThat(frame.key()).isEqualTo("ORD-STILL-ALIVE");
         }
     }
 }

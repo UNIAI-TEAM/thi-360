@@ -29,7 +29,11 @@ import vn.unicom.thi360.realtime.channel.ChannelKind;
 import vn.unicom.thi360.realtime.channel.ChannelRegistry;
 import vn.unicom.thi360.realtime.channel.ChannelTimers;
 import vn.unicom.thi360.realtime.channel.CloseReason;
+import vn.unicom.thi360.realtime.channel.Coalescer;
 import vn.unicom.thi360.realtime.channel.FrameTransport;
+import vn.unicom.thi360.realtime.channel.FrameWriter;
+import vn.unicom.thi360.realtime.channel.RecipientPolicy;
+import vn.unicom.thi360.realtime.channel.SseFrameTransport;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.RealtimePublisher;
 import vn.unicom.thi360.realtime.spi.RecipientAccess;
@@ -98,40 +102,72 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
 
     @Test
     void closesAtMinOfMaxAgeAndAccessExpiry() throws Exception {
+        assertThat(RealtimeProperties.defaults().maxAge()).isEqualTo(Duration.ofMinutes(30));
+
         LiveSession learner = provisionLearnerAndLogin("rt.life.minclose");
 
+        // Branch 1: access token expires sooner than 30m maxAge -> closes at exp
         mutableClock.setAt(learner.expiresAt().minusMillis(450));
         try (var conn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
-            String channelId = findChannelId(learner.userId());
+            Channel channel = findChannel(learner.userId());
+            assertThat(channel.closeAt()).isEqualTo(learner.expiresAt());
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(channelId)).contains(CloseReason.EXPIRED);
+            assertThat(channel.closeReason()).contains(CloseReason.EXPIRED);
         }
 
-        mutableClock.reset();
+        // Branch 2: JWT exp is longer than maxAge -> ChannelRegistry.open must choose min(now + maxAge, exp)
+        Instant fixedNow = Instant.now();
+        mutableClock.setAt(fixedNow);
+        Instant jwtExp = learner.expiresAt();
+        assertThat(jwtExp).isAfter(fixedNow.plusSeconds(60));
+
         RealtimeProperties shortMaxAge = new RealtimeProperties(
                 Duration.ofSeconds(10), Duration.ofMillis(400), 10, null, 100, Duration.ofSeconds(5), null);
+        SlotStore shortSlotStore = new SlotStore(redisTemplate, shortMaxAge, mutableClock);
+        RecipientPolicy shortPolicy = new RecipientPolicy(recipientAccess, List.of());
         ChannelTimers shortTimers = new ChannelTimers(
-                sessionStore, recipientAccess, slotStore, shortMaxAge, mutableClock);
+                sessionStore, recipientAccess, shortSlotStore, shortMaxAge, mutableClock);
+        FrameWriter shortWriter = new FrameWriter(shortSlotStore, shortPolicy, shortMaxAge, objectMapper);
+        Coalescer shortCoalescer = new Coalescer(shortPolicy, shortMaxAge, shortTimers, shortWriter);
+        ChannelRegistry shortRegistry = new ChannelRegistry(
+                shortSlotStore,
+                shortWriter,
+                shortCoalescer,
+                shortTimers,
+                new SseFrameTransport.DefaultFactory(),
+                shortMaxAge,
+                mutableClock);
         try {
-            Instant now = mutableClock.instant();
-            Instant longExp = now.plusSeconds(300);
-            Instant expectedClose = now.plus(shortMaxAge.maxAge());
-            Channel ch = new Channel(
-                    "max-age-ch", ChannelKind.LEARNER, Realm.APP, learner.userId(), learner.sid(), longExp, expectedClose);
-            ch.markReady();
+            shortRegistry.open(ChannelKind.LEARNER, Realm.APP, learner.userId(), learner.sid(), jwtExp);
+            Channel ch = shortRegistry.activeChannels().stream()
+                    .filter(c -> c.accountId().equals(learner.userId()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(ch.closeAt())
+                    .as("ChannelRegistry.open must cap closeAt at now + maxAge when JWT exp is longer")
+                    .isEqualTo(fixedNow.plus(shortMaxAge.maxAge()));
 
-            CountDownLatch closedLatch = new CountDownLatch(1);
-            AtomicReference<CloseReason> closedReason = new AtomicReference<>();
-            shortTimers.start(ch, ignored -> {}, (c, reason) -> {
-                if (c.close(reason)) {
-                    closedReason.set(reason);
-                    closedLatch.countDown();
-                }
-            });
-            assertThat(closedLatch.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(closedReason.get()).isEqualTo(CloseReason.EXPIRED);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!ch.isClosed() && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertThat(ch.isClosed()).as("channel must close when short maxAge elapses").isTrue();
+            assertThat(ch.closeReason()).contains(CloseReason.EXPIRED);
+            assertThat(shortSlotStore.isMember(Realm.APP, learner.userId(), ch.id())).isFalse();
         } finally {
+            shortRegistry.destroy();
+            shortWriter.destroy();
             shortTimers.destroy();
+        }
+
+        // Branch 3: default 30m maxAge on production bean caps closeAt when accessExpiresAt is > 30m
+        Instant longExp = fixedNow.plus(Duration.ofHours(2));
+        channelRegistry.open(ChannelKind.LEARNER, Realm.APP, learner.userId(), learner.sid(), longExp);
+        Channel capped = findChannel(learner.userId());
+        try {
+            assertThat(capped.closeAt()).isEqualTo(fixedNow.plus(Duration.ofMinutes(30)));
+        } finally {
+            channelRegistry.closeChannel(capped, CloseReason.CLIENT_GONE);
         }
     }
 
@@ -139,30 +175,30 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
     void sessionRevokedEvictedByNewLoginOrRotatedSidClosesOnNextPing() throws Exception {
         LiveSession s1 = provisionLearnerAndLogin("rt.life.revoke");
         try (var conn = openAndAwaitReady("/api/v1/me/events", s1.cookieHeader())) {
-            String chId = findChannelId(s1.userId());
+            Channel ch = findChannel(s1.userId());
             sessionStore.deleteSession(s1.sid());
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(chId)).contains(CloseReason.SESSION_GONE);
+            assertThat(ch.closeReason()).contains(CloseReason.SESSION_GONE);
         }
 
         LiveSession s2 = provisionLearnerAndLogin("rt.life.evictsess");
         try (var conn = openAndAwaitReady("/api/v1/me/events", s2.cookieHeader())) {
-            String chId = findChannelId(s2.userId());
+            Channel ch = findChannel(s2.userId());
             for (int i = 0; i < 6; i++) {
                 sessionStore.createSession("newer-sid-" + i + "-" + UUID.randomUUID(), s2.userId(), Realm.APP);
             }
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(chId)).contains(CloseReason.SESSION_GONE);
+            assertThat(ch.closeReason()).contains(CloseReason.SESSION_GONE);
         }
 
         LiveSession s3 = provisionLearnerAndLogin("rt.life.rotate");
         try (var conn = openAndAwaitReady("/api/v1/me/events", s3.cookieHeader())) {
-            String chId = findChannelId(s3.userId());
+            Channel ch = findChannel(s3.userId());
             SessionStore.SessionData oldSession = sessionStore.findSession(s3.sid()).orElseThrow();
             long gen = sessionStore.currentRevocationGeneration(s3.userId());
             assertThat(sessionStore.refreshSession(oldSession, "rotated-" + UUID.randomUUID(), gen)).isTrue();
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(chId)).contains(CloseReason.SESSION_GONE);
+            assertThat(ch.closeReason()).contains(CloseReason.SESSION_GONE);
         }
     }
 
@@ -170,18 +206,18 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
     void eligibilityChangesAndPartialOrSwappedPermissionsHandledCorrectly() throws Exception {
         LiveSession learner = provisionLearnerAndLogin("rt.life.deact");
         try (var conn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
-            String chId = findChannelId(learner.userId());
+            Channel ch = findChannel(learner.userId());
             jdbcTemplate.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", learner.userId());
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(chId)).contains(CloseReason.INELIGIBLE);
+            assertThat(ch.closeReason()).contains(CloseReason.INELIGIBLE);
         }
 
         LiveSession staffLast = provisionStaffAndLogin("rt.life.lastperm", StaffPermissionCodes.ORDER_VIEW);
         try (var conn = openAndAwaitReady("/api/v1/admin/events", staffLast.cookieHeader())) {
-            String chId = findChannelId(staffLast.userId());
+            Channel ch = findChannel(staffLast.userId());
             revokeDirectPermission(staffLast.userId(), StaffPermissionCodes.ORDER_VIEW);
             assertThat(conn.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(chId)).contains(CloseReason.INELIGIBLE);
+            assertThat(ch.closeReason()).contains(CloseReason.INELIGIBLE);
         }
 
         LiveSession staffSwap = provisionStaffAndLogin("rt.life.swap", StaffPermissionCodes.ORDER_VIEW);
@@ -262,10 +298,9 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
         }
     }
 
-    private String findChannelId(UUID accountId) {
+    private Channel findChannel(UUID accountId) {
         return channelRegistry.activeChannels().stream()
                 .filter(ch -> ch.accountId().equals(accountId))
-                .map(Channel::id)
                 .findFirst()
                 .orElseThrow();
     }

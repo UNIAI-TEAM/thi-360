@@ -3,6 +3,7 @@ package vn.unicom.thi360.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.RealtimePublisher;
@@ -158,5 +160,55 @@ class RealtimeRoutingIT extends AbstractRealtimeStreamIT {
 
             assertThat(conn.pollNonPingFrame(Duration.ofMillis(1100))).isNull();
         }
+    }
+
+    @Test
+    void requiresNewTransactionIsolationMatchesCommitAndRollbackOverRealDbAndBus() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.route.reqnew");
+        TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
+        TransactionTemplate innerTx = new TransactionTemplate(transactionManager);
+        innerTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Audience owner = new Audience.Owner(learner.userId(), Realm.APP, null);
+
+        try (var conn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
+            // Outer commits, inner REQUIRES_NEW rolls back -> only outer-ok delivered
+            outerTx.executeWithoutResult(outerStatus -> {
+                realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "outer-ok", owner));
+                innerTx.executeWithoutResult(innerStatus -> {
+                    realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "inner-rb", owner));
+                    innerStatus.setRollbackOnly();
+                });
+            });
+            realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "sentinel-1", owner));
+            assertThat(collectAttemptKeysUntil(conn, "sentinel-1")).containsExactly("outer-ok", "sentinel-1");
+
+            // Outer rolls back, inner REQUIRES_NEW commits -> only inner-ok delivered
+            outerTx.executeWithoutResult(outerStatus -> {
+                realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "outer-rb", owner));
+                innerTx.executeWithoutResult(innerStatus ->
+                        realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "inner-ok", owner)));
+                outerStatus.setRollbackOnly();
+            });
+            realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "sentinel-2", owner));
+            assertThat(collectAttemptKeysUntil(conn, "sentinel-2")).containsExactly("inner-ok", "sentinel-2");
+        }
+    }
+
+    private static List<String> collectAttemptKeysUntil(
+            RealtimeStreamClient.StreamConnection conn, String sentinelKey) throws InterruptedException {
+        List<String> keys = new ArrayList<>();
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            long remMs = Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+            RealtimeStreamClient.SseFrame frame = conn.nextNonPingFrame(Duration.ofMillis(remMs));
+            assertThat(frame).as("expected frame before sentinel %s; got %s", sentinelKey, keys).isNotNull();
+            if ("attempt".equals(frame.event())) {
+                keys.add(frame.key());
+                if (sentinelKey.equals(frame.key())) {
+                    return keys;
+                }
+            }
+        }
+        throw new AssertionError("Did not receive sentinel " + sentinelKey + "; got " + keys);
     }
 }

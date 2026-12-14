@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,23 +100,28 @@ class RealtimeTestApiIT extends AbstractRealtimeStreamIT {
                 e2ePublisher.afterCommit(new Signal(Topic.ATTEMPT, "dropped-1", owner));
                 e2ePublisher.afterCommit(new Signal(Topic.ATTEMPT, "dropped-2", owner));
                 e2ePublisher.afterCommit(new Signal(Topic.ATTEMPT, "delivered-3", owner));
+                e2ePublisher.afterCommit(new Signal(Topic.ATTEMPT, "delivered-4", owner));
 
-                boolean sawPing = false;
-                RealtimeStreamClient.SseFrame delivered = null;
+                int pingCount = 0;
+                List<String> attemptKeys = new ArrayList<>();
+                List<String> unexpectedEvents = new ArrayList<>();
                 long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-                while (System.nanoTime() < deadline && (!sawPing || delivered == null)) {
+                while (System.nanoTime() < deadline && (pingCount == 0 || !attemptKeys.contains("delivered-4"))) {
                     RealtimeStreamClient.SseFrame frame = conn.nextFrame(Duration.ofSeconds(2));
                     assertThat(frame).isNotNull();
-                    assertThat(frame.event()).isNotEqualTo("resync");
                     if ("ping".equals(frame.event())) {
-                        sawPing = true;
+                        pingCount++;
                     } else if ("attempt".equals(frame.event())) {
-                        delivered = frame;
+                        attemptKeys.add(frame.key());
+                    } else {
+                        unexpectedEvents.add(frame.event());
                     }
                 }
-                assertThat(sawPing).as("channel must keep receiving ping").isTrue();
-                assertThat(delivered).isNotNull();
-                assertThat(delivered.key()).isEqualTo("delivered-3");
+                assertThat(unexpectedEvents).as("must not receive resync or other unexpected events").isEmpty();
+                assertThat(pingCount).as("channel must keep receiving ping").isGreaterThanOrEqualTo(1);
+                assertThat(attemptKeys)
+                        .as("must drop exact count (dropped-1, dropped-2) and deliver only delivered-3, delivered-4")
+                        .containsExactly("delivered-3", "delivered-4");
             }
         }
     }

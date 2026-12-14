@@ -3,13 +3,20 @@ package vn.unicom.thi360.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.realtime.bus.SlotStore;
 import vn.unicom.thi360.shared.security.Realm;
@@ -106,5 +113,48 @@ class SlotStoreIT extends AbstractIntegrationTest {
         assertThat(seqTtl).isGreaterThan(0L).isLessThanOrEqualTo(1860L);
         assertThat(Math.abs(slotsTtl - expTtl)).isLessThanOrEqualTo(2L);
         assertThat(Math.abs(slotsTtl - seqTtl)).isLessThanOrEqualTo(2L);
+    }
+
+    @Test
+    void concurrentElevenAcquiresKeepTenMembersAndEvictSequenceOne() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        Instant closeAt = Instant.now().plusSeconds(1800);
+        ExecutorService pool = Executors.newFixedThreadPool(11);
+        CyclicBarrier barrier = new CyclicBarrier(11);
+        try {
+            List<Future<List<String>>> futures = new ArrayList<>();
+            for (int i = 1; i <= 11; i++) {
+                String chId = "conc-" + i;
+                futures.add(pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return slotStore.acquire(Realm.APP, accountId, chId, closeAt);
+                }));
+            }
+            List<String> allEvicted = new ArrayList<>();
+            for (Future<List<String>> future : futures) {
+                allEvicted.addAll(future.get(10, TimeUnit.SECONDS));
+            }
+            assertThat(allEvicted).hasSize(1);
+            String evictedId = allEvicted.getFirst();
+
+            String slotsKey = SlotStore.slotsKey(Realm.APP, accountId);
+            String expKey = SlotStore.expKey(Realm.APP, accountId);
+            String seqKey = SlotStore.seqKey(Realm.APP, accountId);
+
+            Set<ZSetOperations.TypedTuple<String>> tuples = redisTemplate.opsForZSet().rangeWithScores(slotsKey, 0, -1);
+            assertThat(tuples).hasSize(10);
+            assertThat(tuples.stream().map(ZSetOperations.TypedTuple::getScore).sorted().toList())
+                    .containsExactly(2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0);
+
+            Set<String> members = tuples.stream().map(ZSetOperations.TypedTuple::getValue).collect(Collectors.toSet());
+            assertThat(members).doesNotContain(evictedId);
+            assertThat(slotStore.isMember(Realm.APP, accountId, evictedId)).isFalse();
+            assertThat(redisTemplate.opsForHash().keys(expKey))
+                    .map(Object::toString)
+                    .containsExactlyInAnyOrderElementsOf(members);
+            assertThat(redisTemplate.opsForValue().get(seqKey)).isEqualTo("11");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

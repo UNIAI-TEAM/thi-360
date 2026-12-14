@@ -16,16 +16,22 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
 import vn.unicom.thi360.realtime.channel.Channel;
 import vn.unicom.thi360.realtime.channel.ChannelKind;
@@ -377,5 +383,150 @@ class SignalRoutingTest {
         } finally {
             publisher.destroy();
         }
+    }
+
+    private static final class InMemoryTxManager extends AbstractPlatformTransactionManager {
+        private Object activeTx;
+
+        @Override
+        protected Object doGetTransaction() {
+            return activeTx == null ? new Object() : activeTx;
+        }
+
+        @Override
+        protected boolean isExistingTransaction(Object transaction) {
+            return activeTx != null && activeTx == transaction;
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {
+            activeTx = transaction;
+        }
+
+        @Override
+        protected Object doSuspend(Object transaction) {
+            Object suspended = activeTx;
+            activeTx = null;
+            return suspended;
+        }
+
+        @Override
+        protected void doResume(Object transaction, Object suspendedResources) {
+            activeTx = suspendedResources;
+        }
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doCleanupAfterCompletion(Object transaction) {
+            if (activeTx == transaction) {
+                activeTx = null;
+            }
+        }
+    }
+
+    @Test
+    void requiresNewInnerRollbackDoesNotLeakSignalsIntoOuterCommit() throws Exception {
+        BlockingQueue<String> sentKeys = new LinkedBlockingQueue<>();
+        AfterCommitPublisher publisher = createTestPublisher(sentKeys);
+        InMemoryTxManager tm = new InMemoryTxManager();
+        TransactionTemplate outer = new TransactionTemplate(tm);
+        TransactionTemplate inner = new TransactionTemplate(tm);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Audience audience = new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null);
+
+        try {
+            outer.executeWithoutResult(outerStatus -> {
+                publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "outer-committed", audience));
+                inner.executeWithoutResult(innerStatus -> {
+                    publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "inner-rolled-back", audience));
+                    innerStatus.setRollbackOnly();
+                });
+            });
+            publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "end-marker", audience));
+
+            List<String> received = drainUntil(sentKeys, "end-marker");
+            assertThat(received).containsExactly("outer-committed", "end-marker");
+        } finally {
+            publisher.destroy();
+        }
+    }
+
+    @Test
+    void requiresNewInnerCommitDeliversEvenWhenOuterRollsBackAndBothCommitEmitsPerTransaction() throws Exception {
+        BlockingQueue<String> sentKeys = new LinkedBlockingQueue<>();
+        AfterCommitPublisher publisher = createTestPublisher(sentKeys);
+        InMemoryTxManager tm = new InMemoryTxManager();
+        TransactionTemplate outer = new TransactionTemplate(tm);
+        TransactionTemplate inner = new TransactionTemplate(tm);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Audience audience = new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null);
+
+        try {
+            // Direction 2: outer rolls back, inner REQUIRES_NEW commits
+            outer.executeWithoutResult(outerStatus -> {
+                publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "outer-rolled-back", audience));
+                inner.executeWithoutResult(innerStatus ->
+                        publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "inner-committed", audience)));
+                outerStatus.setRollbackOnly();
+            });
+            publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "marker-1", audience));
+            assertThat(drainUntil(sentKeys, "marker-1")).containsExactly("inner-committed", "marker-1");
+
+            // Both commit with identical signal -> each committed transaction delivers once
+            outer.executeWithoutResult(outerStatus -> {
+                publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "dup-key", audience));
+                inner.executeWithoutResult(innerStatus ->
+                        publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "dup-key", audience)));
+            });
+            publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "marker-2", audience));
+            assertThat(drainUntil(sentKeys, "marker-2")).containsExactly("dup-key", "dup-key", "marker-2");
+
+            // Normal single-transaction rollback delivers nothing
+            outer.executeWithoutResult(status -> {
+                publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "plain-rollback", audience));
+                status.setRollbackOnly();
+            });
+            publisher.afterCommit(new Signal(Topic.OPS_QUEUES, "marker-3", audience));
+            assertThat(drainUntil(sentKeys, "marker-3")).containsExactly("marker-3");
+        } finally {
+            publisher.destroy();
+        }
+    }
+
+    private static AfterCommitPublisher createTestPublisher(BlockingQueue<String> sentKeys) {
+        SignalTransport transport = new SignalTransport() {
+            @Override
+            public void publishSignal(Signal signal) {
+                sentKeys.offer(signal.key() != null ? signal.key() : "<null>");
+            }
+
+            @Override
+            public void publishResync() {}
+        };
+        RealtimeProperties props = RealtimeProperties.defaults();
+        PerfMarkSink markSink = new PerfMarkSink(
+                Mockito.mock(StringRedisTemplate.class), props, new ObjectMapper());
+        return new AfterCommitPublisher(
+                transport, markSink, props, Clock.fixed(Instant.parse("2026-12-13T10:00:00Z"), ZoneOffset.UTC), null);
+    }
+
+    private static List<String> drainUntil(BlockingQueue<String> queue, String sentinel) throws InterruptedException {
+        List<String> keys = new ArrayList<>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            long remMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+            String next = queue.poll(remMs, TimeUnit.MILLISECONDS);
+            assertThat(next).as("timed out waiting for sentinel %s; got %s", sentinel, keys).isNotNull();
+            keys.add(next);
+            if (sentinel.equals(next)) {
+                return keys;
+            }
+        }
+        throw new AssertionError("Did not receive sentinel " + sentinel + "; got " + keys);
     }
 }

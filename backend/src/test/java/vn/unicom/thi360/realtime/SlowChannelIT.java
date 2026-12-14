@@ -42,7 +42,7 @@ import vn.unicom.thi360.shared.security.Realm;
 
 @Import(SlowChannelIT.LatchedTransportConfig.class)
 @TestPropertySource(properties = {
-    "thi360.realtime.write-stall=800ms",
+    "thi360.realtime.write-stall=1200ms",
     "thi360.realtime.windows.default=50ms"
 })
 class SlowChannelIT extends AbstractRealtimeStreamIT {
@@ -53,6 +53,41 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
         @Primary
         LatchedFrameTransportFactory latchedFrameTransportFactory() {
             return new LatchedFrameTransportFactory();
+        }
+    }
+
+    static class LockHoldingSseEmitter extends SseEmitter {
+        private volatile StallHook hook;
+        private final AtomicInteger sendCount = new AtomicInteger();
+
+        LockHoldingSseEmitter() {
+            super(0L);
+        }
+
+        void bindHook(StallHook hook) {
+            this.hook = hook;
+        }
+
+        @Override
+        public void send(SseEventBuilder builder) throws IOException {
+            int n = sendCount.incrementAndGet();
+            StallHook current = this.hook;
+            if (n > 1 && current != null && current.armed.compareAndSet(false, true)) {
+                this.writeLock.lock();
+                try {
+                    current.entered.countDown();
+                    try {
+                        current.release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted while holding writeLock", ex);
+                    }
+                } finally {
+                    this.writeLock.unlock();
+                }
+                return;
+            }
+            super.send(builder);
         }
     }
 
@@ -68,38 +103,20 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
         }
 
         @Override
-        public FrameTransport create(Channel channel, SseEmitter emitter) {
-            SseFrameTransport delegate = new SseFrameTransport(emitter);
-            return new FrameTransport() {
-                @Override
-                public void send(String eventName, String jsonData) throws IOException {
-                    StallHook hook = hooksByUser.get(channel.accountId());
-                    if (hook != null && !"ready".equals(eventName) && hook.armed.compareAndSet(false, true)) {
-                        hook.entered.countDown();
-                        try {
-                            hook.release.await(10, TimeUnit.SECONDS);
-                        } catch (InterruptedException ex) {
-                            Thread.currentThread().interrupt();
-                            throw new IOException("Interrupted while stalled", ex);
-                        }
-                    }
-                    delegate.send(eventName, jsonData);
-                }
-
-                @Override
-                public void complete() {
-                    delegate.complete();
-                }
-
-                @Override
-                public void completeWithError(Throwable ex) {
-                    delegate.completeWithError(ex);
-                }
-            };
+        public SseEmitter createEmitter() {
+            return new LockHoldingSseEmitter();
         }
 
-        private record StallHook(CountDownLatch entered, CountDownLatch release, AtomicBoolean armed) {}
+        @Override
+        public FrameTransport create(Channel channel, SseEmitter emitter) {
+            if (emitter instanceof LockHoldingSseEmitter lockEmitter) {
+                lockEmitter.bindHook(hooksByUser.get(channel.accountId()));
+            }
+            return new SseFrameTransport(emitter);
+        }
     }
+
+    record StallHook(CountDownLatch entered, CountDownLatch release, AtomicBoolean armed) {}
 
     @Autowired
     private LatchedFrameTransportFactory transportFactory;
@@ -129,40 +146,73 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
 
     @Test
     void stalledChannelADoesNotBlockChannelBOrNextCommitAndClosesWithWriteStalled() throws Exception {
-        LiveSession learnerA = provisionLearnerAndLogin("rt.slow.a");
+        LiveSession learnerA1 = provisionLearnerAndLogin("rt.slow.a1");
+        LiveSession learnerA2 = provisionLearnerAndLogin("rt.slow.a2");
         LiveSession learnerB = provisionLearnerAndLogin("rt.slow.b");
 
-        CountDownLatch stallEntered = new CountDownLatch(1);
-        CountDownLatch releaseStall = new CountDownLatch(1);
-        transportFactory.armStall(learnerA.userId(), stallEntered, releaseStall);
+        CountDownLatch stallEntered1 = new CountDownLatch(1);
+        CountDownLatch releaseStall1 = new CountDownLatch(1);
+        CountDownLatch stallEntered2 = new CountDownLatch(1);
+        CountDownLatch releaseStall2 = new CountDownLatch(1);
+        transportFactory.armStall(learnerA1.userId(), stallEntered1, releaseStall1);
+        transportFactory.armStall(learnerA2.userId(), stallEntered2, releaseStall2);
 
-        try (var connA = openAndAwaitReady("/api/v1/me/events", learnerA.cookieHeader());
+        try (var connA1 = openAndAwaitReady("/api/v1/me/events", learnerA1.cookieHeader());
+                var connA2 = openAndAwaitReady("/api/v1/me/events", learnerA2.cookieHeader());
                 var connB = openAndAwaitReady("/api/v1/me/events", learnerB.cookieHeader())) {
 
-            String channelAId = channelRegistry.activeChannels().stream()
-                    .filter(ch -> ch.accountId().equals(learnerA.userId()))
-                    .map(Channel::id)
-                    .findFirst()
-                    .orElseThrow();
+            Channel channelA1 = findChannel(learnerA1.userId());
+            Channel channelA2 = findChannel(learnerA2.userId());
 
             realtimePublisher.afterCommit(new Signal(
-                    Topic.ATTEMPT, "slow-a", new Audience.Owner(learnerA.userId(), Realm.APP, null)));
-            assertThat(stallEntered.await(5, TimeUnit.SECONDS)).isTrue();
+                    Topic.ATTEMPT, "slow-a1", new Audience.Owner(learnerA1.userId(), Realm.APP, null)));
+            realtimePublisher.afterCommit(new Signal(
+                    Topic.ATTEMPT, "slow-a2", new Audience.Owner(learnerA2.userId(), Realm.APP, null)));
+            assertThat(stallEntered1.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(stallEntered2.await(5, TimeUnit.SECONDS)).isTrue();
 
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             tx.executeWithoutResult(status -> realtimePublisher.afterCommit(new Signal(
                     Topic.ATTEMPT, "fast-b", new Audience.Owner(learnerB.userId(), Realm.APP, null))));
+            assertThat(channelA1.isClosed())
+                    .as("next transaction must commit before stalled channel A1 watchdog fires")
+                    .isFalse();
+            assertThat(channelA2.isClosed())
+                    .as("next transaction must commit before stalled channel A2 watchdog fires")
+                    .isFalse();
 
             RealtimeStreamClient.SseFrame frameB = connB.nextNonPingFrame(Duration.ofSeconds(3));
             assertThat(frameB).isNotNull();
             assertThat(frameB.event()).isEqualTo("attempt");
             assertThat(frameB.key()).isEqualTo("fast-b");
+            assertThat(channelA1.isClosed())
+                    .as("healthy channel B must receive frame before stalled channel A1 times out")
+                    .isFalse();
+            assertThat(channelA2.isClosed())
+                    .as("healthy channel B must receive frame before stalled channel A2 times out")
+                    .isFalse();
 
-            assertThat(connA.awaitClosed(Duration.ofSeconds(5))).isTrue();
-            assertThat(channelRegistry.lastCloseReason(channelAId)).contains(CloseReason.WRITE_STALLED);
-            assertThat(slotStore.isMember(Realm.APP, learnerA.userId(), channelAId)).isFalse();
+            // Do not release stall latches: watchdog must abort stalled writers holding writeLock.
+            assertThat(connA1.awaitClosed(Duration.ofSeconds(4)))
+                    .as("stalled channel A1 must close via watchdog even while holding writeLock")
+                    .isTrue();
+            assertThat(connA2.awaitClosed(Duration.ofSeconds(4)))
+                    .as("stalled channel A2 must close via watchdog without being blocked by A1")
+                    .isTrue();
+            assertThat(channelA1.closeReason()).contains(CloseReason.WRITE_STALLED);
+            assertThat(channelA2.closeReason()).contains(CloseReason.WRITE_STALLED);
+            assertThat(slotStore.isMember(Realm.APP, learnerA1.userId(), channelA1.id())).isFalse();
+            assertThat(slotStore.isMember(Realm.APP, learnerA2.userId(), channelA2.id())).isFalse();
+
+            tx.executeWithoutResult(status -> realtimePublisher.afterCommit(new Signal(
+                    Topic.ATTEMPT, "after-stall-b", new Audience.Owner(learnerB.userId(), Realm.APP, null))));
+            RealtimeStreamClient.SseFrame afterB = connB.nextNonPingFrame(Duration.ofSeconds(3));
+            assertThat(afterB).isNotNull();
+            assertThat(afterB.event()).isEqualTo("attempt");
+            assertThat(afterB.key()).isEqualTo("after-stall-b");
         } finally {
-            releaseStall.countDown();
+            releaseStall1.countDown();
+            releaseStall2.countDown();
         }
     }
 
@@ -170,6 +220,7 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
     void slowOrFailingRedisPublishDoesNotBlockTransactionCommitAndOverflowSetsResync() throws Exception {
         CountDownLatch enteredPublish = new CountDownLatch(1);
         CountDownLatch releasePublish = new CountDownLatch(1);
+        CountDownLatch sentinelPublished = new CountDownLatch(1);
         AtomicInteger resyncCalls = new AtomicInteger();
         CountDownLatch resyncCalled = new CountDownLatch(1);
         AtomicBoolean failNext = new AtomicBoolean(false);
@@ -177,11 +228,17 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
         SignalTransport flakyTransport = new SignalTransport() {
             @Override
             public void publishSignal(Signal signal) {
-                enteredPublish.countDown();
-                try {
-                    releasePublish.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
+                if ("k1".equals(signal.key())) {
+                    enteredPublish.countDown();
+                    try {
+                        releasePublish.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                if ("k-sentinel".equals(signal.key())) {
+                    sentinelPublished.countDown();
+                    return;
                 }
                 if (failNext.get()) {
                     throw new RuntimeException("Simulated Redis publish failure");
@@ -206,15 +263,29 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
 
             tx.executeWithoutResult(status -> publisher.afterCommit(new Signal(Topic.ATTEMPT, "k2", audience)));
             tx.executeWithoutResult(status -> publisher.afterCommit(new Signal(Topic.ATTEMPT, "k3", audience)));
-            assertThat(publisher.droppedCount()).isGreaterThanOrEqualTo(1);
+            assertThat(releasePublish.getCount())
+                    .as("subsequent transactions must commit before blocked Redis publish finishes")
+                    .isEqualTo(1L);
+            assertThat(publisher.droppedCount()).isEqualTo(1L);
 
             failNext.set(true);
             releasePublish.countDown();
             assertThat(resyncCalled.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(resyncCalls.get()).isGreaterThanOrEqualTo(1);
+
+            failNext.set(false);
+            tx.executeWithoutResult(status -> publisher.afterCommit(new Signal(Topic.ATTEMPT, "k-sentinel", audience)));
+            assertThat(sentinelPublished.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(resyncCalls.get()).as("overflow batch must emit exactly one resync").isEqualTo(1);
         } finally {
             releasePublish.countDown();
             publisher.destroy();
         }
+    }
+
+    private Channel findChannel(UUID accountId) {
+        return channelRegistry.activeChannels().stream()
+                .filter(ch -> ch.accountId().equals(accountId))
+                .findFirst()
+                .orElseThrow();
     }
 }

@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,7 +114,10 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
 
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch resyncPublishedLatch = new CountDownLatch(1);
+        CountDownLatch twoSignalsPublished = new CountDownLatch(2);
         AtomicBoolean blockFirst = new AtomicBoolean(true);
+        AtomicInteger resyncPublishedCount = new AtomicInteger();
 
         SignalTransport latchedTransport = new SignalTransport() {
             @Override
@@ -126,11 +131,14 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
                     }
                 }
                 redisSignalTransport.publishSignal(signal);
+                twoSignalsPublished.countDown();
             }
 
             @Override
             public void publishResync() {
+                resyncPublishedCount.incrementAndGet();
                 redisSignalTransport.publishResync();
+                resyncPublishedLatch.countDown();
             }
         };
 
@@ -143,24 +151,47 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
                 var staffConn = openAndAwaitReady("/api/v1/admin/events", staff.cookieHeader())) {
 
             Audience owner = new Audience.Owner(learner.userId(), Realm.APP, null);
+            Audience staffAudience = new Audience.Staff(Set.of(StaffPermissionCodes.SUPPORT_VIEW), null);
             tinyPublisher.afterCommit(new Signal(Topic.LEARNER_BELL, null, owner));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             tinyPublisher.afterCommit(new Signal(Topic.LEARNER_BELL, null, owner));
             tinyPublisher.afterCommit(new Signal(Topic.LEARNER_BELL, null, owner));
             tinyPublisher.afterCommit(new Signal(Topic.LEARNER_BELL, null, owner));
-            assertThat(tinyPublisher.droppedCount()).isGreaterThanOrEqualTo(2);
+            assertThat(tinyPublisher.droppedCount()).isEqualTo(2L);
 
             release.countDown();
+            assertThat(twoSignalsPublished.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(resyncPublishedLatch.await(5, TimeUnit.SECONDS)).isTrue();
 
-            RealtimeStreamClient.SseFrame learnerResync = awaitEvent(learnerConn, "resync", Duration.ofSeconds(5));
-            assertThat(learnerResync).isNotNull();
-            assertThat(learnerResync.rawData()).isEqualTo("{}");
-            assertThat(learnerResync.id()).isNull();
+            // Send trailing sentinel signals so we drain all frames produced by the overflow batch
+            // and verify each channel received EXACTLY one resync frame.
+            realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "after-resync-learner", owner));
+            realtimePublisher.afterCommit(new Signal(Topic.DESK_TICKETS, "after-resync-staff", staffAudience));
 
-            RealtimeStreamClient.SseFrame staffResync = awaitEvent(staffConn, "resync", Duration.ofSeconds(5));
-            assertThat(staffResync).isNotNull();
-            assertThat(staffResync.rawData()).isEqualTo("{}");
-            assertThat(staffResync.id()).isNull();
+            List<RealtimeStreamClient.SseFrame> learnerFrames =
+                    collectNonPingFramesUntil(learnerConn, "attempt", "after-resync-learner", Duration.ofSeconds(5));
+            List<RealtimeStreamClient.SseFrame> learnerResyncs = learnerFrames.stream()
+                    .filter(f -> "resync".equals(f.event()))
+                    .toList();
+            assertThat(learnerResyncs)
+                    .as("learner channel must receive exactly one resync frame; got %s", learnerFrames)
+                    .hasSize(1);
+            assertThat(learnerResyncs.getFirst().rawData()).isEqualTo("{}");
+            assertThat(learnerResyncs.getFirst().id()).isNull();
+
+            List<RealtimeStreamClient.SseFrame> staffFrames =
+                    collectNonPingFramesUntil(staffConn, "desk.tickets", "after-resync-staff", Duration.ofSeconds(5));
+            List<RealtimeStreamClient.SseFrame> staffResyncs = staffFrames.stream()
+                    .filter(f -> "resync".equals(f.event()))
+                    .toList();
+            assertThat(staffResyncs)
+                    .as("staff channel must receive exactly one resync frame; got %s", staffFrames)
+                    .hasSize(1);
+            assertThat(staffResyncs.getFirst().rawData()).isEqualTo("{}");
+            assertThat(staffResyncs.getFirst().id()).isNull();
+            assertThat(resyncPublishedCount.get())
+                    .as("publisher must emit exactly one resync for the overflow batch")
+                    .isEqualTo(1);
         } finally {
             tinyPublisher.destroy();
         }
@@ -175,20 +206,22 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
                 .isEqualTo("no");
     }
 
-    private static RealtimeStreamClient.SseFrame awaitEvent(
-            RealtimeStreamClient.StreamConnection conn, String eventName, Duration timeout)
+    private static List<RealtimeStreamClient.SseFrame> collectNonPingFramesUntil(
+            RealtimeStreamClient.StreamConnection conn, String sentinelEvent, String sentinelKey, Duration timeout)
             throws InterruptedException {
+        List<RealtimeStreamClient.SseFrame> frames = new ArrayList<>();
         long deadline = System.nanoTime() + timeout.toNanos();
         while (System.nanoTime() < deadline) {
             long remMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
             RealtimeStreamClient.SseFrame frame = conn.nextNonPingFrame(Duration.ofMillis(remMs));
-            if (frame == null) {
-                return null;
-            }
-            if (eventName.equals(frame.event())) {
-                return frame;
+            assertThat(frame)
+                    .as("timed out waiting for %s(%s); received %s", sentinelEvent, sentinelKey, frames)
+                    .isNotNull();
+            frames.add(frame);
+            if (sentinelEvent.equals(frame.event()) && sentinelKey.equals(frame.key())) {
+                return frames;
             }
         }
-        return null;
+        throw new AssertionError("Did not receive sentinel " + sentinelEvent + "(" + sentinelKey + "); got " + frames);
     }
 }

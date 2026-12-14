@@ -8,17 +8,24 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.realtime.bus.SignalBus;
 import vn.unicom.thi360.realtime.bus.SignalCodec;
@@ -135,6 +142,8 @@ class SlotLimitIT extends AbstractIntegrationTest {
         };
     }
 
+    private record Opened(Channel channel, RecordingTransport transport) {}
+
     @Test
     void twoRegistriesOnSameRedisEnforceTenSlotsEvictOldestAcrossNodesAndKeepSession() throws Exception {
         RealtimeProperties props = new RealtimeProperties(
@@ -146,38 +155,80 @@ class SlotLimitIT extends AbstractIntegrationTest {
         sessionStore.createSession(sid, accountId, Realm.APP, LoginChannel.WEB);
         Instant exp = clock.instant().plusSeconds(1800);
 
+        ExecutorService callers = Executors.newFixedThreadPool(11);
         try (Node nodeA = createNode(props, access);
                 Node nodeB = createNode(props, access)) {
 
-            List<Channel> opened = new ArrayList<>();
-            List<RecordingTransport> transports = new ArrayList<>();
-
-            for (int i = 1; i <= 10; i++) {
-                RecordingTransport t = new RecordingTransport();
-                Node target = i <= 5 ? nodeA : nodeB;
-                Channel ch = target.registry().openWithTransport(ChannelKind.LEARNER, Realm.APP, accountId, sid, exp, t);
-                SentFrame ready = t.awaitFrame(Duration.ofSeconds(5));
-                assertThat(ready).isEqualTo(new SentFrame("ready", "{}"));
-                opened.add(ch);
-                transports.add(t);
+            CyclicBarrier barrier = new CyclicBarrier(11);
+            List<Future<Opened>> futures = new ArrayList<>();
+            for (int i = 0; i < 11; i++) {
+                Node target = i < 5 ? nodeA : nodeB;
+                futures.add(callers.submit(() -> {
+                    RecordingTransport transport = new RecordingTransport();
+                    barrier.await(5, TimeUnit.SECONDS);
+                    Channel ch = target.registry()
+                            .openWithTransport(ChannelKind.LEARNER, Realm.APP, accountId, sid, exp, transport);
+                    return new Opened(ch, transport);
+                }));
             }
 
-            RecordingTransport eleventhTransport = new RecordingTransport();
-            Channel eleventh = nodeB.registry().openWithTransport(
-                    ChannelKind.LEARNER, Realm.APP, accountId, sid, exp, eleventhTransport);
-            assertThat(eleventhTransport.awaitFrame(Duration.ofSeconds(5)))
-                    .isEqualTo(new SentFrame("ready", "{}"));
+            List<Opened> opened = new ArrayList<>(11);
+            for (Future<Opened> future : futures) {
+                opened.add(future.get(10, TimeUnit.SECONDS));
+            }
 
-            SentFrame evictedFrame = transports.get(0).awaitFrame(Duration.ofSeconds(5));
-            assertThat(evictedFrame).isEqualTo(new SentFrame("evicted", "{}"));
-            assertThat(transports.get(0).awaitCompleted(Duration.ofSeconds(5))).isTrue();
-            assertThat(opened.get(0).closeReason()).contains(CloseReason.EVICTED);
-            assertThat(eleventh.isReady()).isTrue();
+            String slotsKey = SlotStore.slotsKey(Realm.APP, accountId);
+            String expKey = SlotStore.expKey(Realm.APP, accountId);
+            Set<ZSetOperations.TypedTuple<String>> tuples = redisTemplate.opsForZSet().rangeWithScores(slotsKey, 0, -1);
+            assertThat(tuples).hasSize(10);
 
-            Set<String> members = redisTemplate.opsForZSet().range(SlotStore.slotsKey(Realm.APP, accountId), 0, -1);
-            assertThat(members).hasSize(10).contains(eleventh.id()).doesNotContain(opened.get(0).id());
+            List<Double> scores = tuples.stream()
+                    .map(ZSetOperations.TypedTuple::getScore)
+                    .sorted()
+                    .toList();
+            assertThat(scores)
+                    .as("Redis ZSET must keep sequences 2..11 and evict sequence 1 (oldest)")
+                    .containsExactly(2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0);
+
+            Set<String> survivingIds = tuples.stream()
+                    .map(ZSetOperations.TypedTuple::getValue)
+                    .collect(Collectors.toSet());
+            String newestId = tuples.stream()
+                    .filter(t -> Double.valueOf(11.0).equals(t.getScore()))
+                    .map(ZSetOperations.TypedTuple::getValue)
+                    .findFirst()
+                    .orElseThrow();
+
+            Map<String, Opened> byId = opened.stream().collect(Collectors.toMap(o -> o.channel().id(), o -> o));
+            List<Opened> evictedList = opened.stream()
+                    .filter(o -> !survivingIds.contains(o.channel().id()))
+                    .toList();
+            assertThat(evictedList).hasSize(1);
+            Opened evicted = evictedList.getFirst();
+            Opened newest = byId.get(newestId);
+
+            assertThat(evicted.transport().awaitCompleted(Duration.ofSeconds(5))).isTrue();
+            assertThat(evicted.channel().closeReason()).contains(CloseReason.EVICTED);
+            List<SentFrame> drained = new ArrayList<>();
+            evicted.transport().frames.drainTo(drained);
+            List<String> evictedEvents = drained.stream().map(SentFrame::event).toList();
+            assertThat(evictedEvents)
+                    .as("evicted channel must either close silently before ready or emit ready then evicted")
+                    .isIn(List.of(), List.of("ready", "evicted"));
+
+            for (String survivingId : survivingIds) {
+                Opened survivor = byId.get(survivingId);
+                assertThat(survivor.transport().awaitFrame(Duration.ofSeconds(5)))
+                        .isEqualTo(new SentFrame("ready", "{}"));
+                assertThat(survivor.channel().isClosed()).isFalse();
+            }
+            assertThat(newest.channel().isReady()).isTrue();
+
+            Set<Object> hashFields = redisTemplate.opsForHash().keys(expKey);
+            assertThat(hashFields).map(Object::toString).containsExactlyInAnyOrderElementsOf(survivingIds);
             assertThat(sessionStore.existsForUser(sid, accountId, Realm.APP)).isTrue();
         } finally {
+            callers.shutdownNow();
             sessionStore.deleteSession(sid);
         }
     }
