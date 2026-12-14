@@ -320,7 +320,12 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
         assertNoViolations(fixtureRelativePath + " (live vs current)",
                 currentSchema.validateResponse(operationId, statusCode, liveJson));
 
-        certifier.certify(fixtureRelativePath, statusCode, liveResult, dynamicFields);
+        if ("listStorefrontProducts".equals(operationId)) {
+            certifier.certifyLegacy(fixtureRelativePath, statusCode, liveResult, dynamicFields,
+                    Set.of("$.items[*].coverFocus"));
+        } else {
+            certifier.certify(fixtureRelativePath, statusCode, liveResult, dynamicFields);
+        }
     }
 
     private static void assertNoViolations(String label, List<MobileContractSchema.Violation> violations) {

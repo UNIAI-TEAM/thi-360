@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Chi tiết sản phẩm (TM 10.1, 10.2, 16.4). Không có id hay nội dung câu hỏi, đáp án, lời giải.")
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -12,6 +13,9 @@ public record ProductDetail(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
         @Schema(nullable = true) String summary,
         @Schema(nullable = true) String coverUrl,
+        @Schema(description = "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa",
+                nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamKindRef examKind,
         @Schema(description = "FULL, PART, SUBJECT hoặc BUNDLE", requiredMode = Schema.RequiredMode.REQUIRED) String format,
         @Schema(nullable = true) LocalizedName scopeLabel,
@@ -62,10 +66,41 @@ public record ProductDetail(
             List<DetailPart> parts,
             List<DetailChoiceGroup> choices,
             DetailScoring scoring,
+            DetailBenefits benefits,
+            String productType,
+            List<BundleDetailItem> items) {
+        this(code, name, summary, coverUrl, null, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo, description,
+                objectives, audience, parts, choices, scoring, benefits, productType, items);
+    }
+
+    public ProductDetail(
+            String code,
+            String name,
+            String summary,
+            String coverUrl,
+            ExamKindRef examKind,
+            String format,
+            LocalizedName scopeLabel,
+            String buildMode,
+            IntRange questionCount,
+            IntRange durationMinutes,
+            DecimalRange maxPoints,
+            int attemptsGranted,
+            long listPrice,
+            long price,
+            PromotionBadge promotion,
+            int versionNo,
+            String description,
+            String objectives,
+            String audience,
+            List<DetailPart> parts,
+            List<DetailChoiceGroup> choices,
+            DetailScoring scoring,
             DetailBenefits benefits) {
-        this(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount, durationMinutes,
-                maxPoints, attemptsGranted, listPrice, price, promotion, versionNo, description, objectives, audience,
-                parts, choices, scoring, benefits, "EXAM", List.of());
+        this(code, name, summary, coverUrl, null, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo, description,
+                objectives, audience, parts, choices, scoring, benefits, "EXAM", List.of());
     }
 
     public ProductDetail {
@@ -79,16 +114,16 @@ public record ProductDetail(
     public ProductDetail withPrice(PriceResult result) {
         PromotionBadge badge = result.promotion() == null
                 ? null : new PromotionBadge(result.promotion().name(), result.promotion().endsAt());
-        return new ProductDetail(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
-                durationMinutes, maxPoints, attemptsGranted, result.listPrice(), result.price(), badge, versionNo,
-                description, objectives, audience, parts, choices, scoring, benefits,
+        return new ProductDetail(code, name, summary, coverUrl, coverFocus, examKind, format, scopeLabel, buildMode,
+                questionCount, durationMinutes, maxPoints, attemptsGranted, result.listPrice(), result.price(), badge,
+                versionNo, description, objectives, audience, parts, choices, scoring, benefits,
                 productType, items);
     }
 
     /** The same detail with updated bundle items (e.g. lazily resolved part names on legacy projections). */
     public ProductDetail withItems(List<BundleDetailItem> updatedItems) {
-        return new ProductDetail(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
-                durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo,
+        return new ProductDetail(code, name, summary, coverUrl, coverFocus, examKind, format, scopeLabel, buildMode,
+                questionCount, durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo,
                 description, objectives, audience, parts, choices, scoring, benefits,
                 productType, updatedItems);
     }

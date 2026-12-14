@@ -441,8 +441,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Tải ảnh bìa bộ đề (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)
-         * @description Chỉ tạo ảnh. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.
+         * Tải ảnh bìa bộ đề (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)
+         * @description Chỉ tạo ảnh đã chuẩn hóa. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.
          */
         post: operations["uploadBundleCover"];
         delete?: never;
@@ -1245,8 +1245,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Tải ảnh bìa (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)
-         * @description Chỉ tạo ảnh. PUT listing mới gắn ảnh vào bài.
+         * Tải ảnh bìa (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)
+         * @description Chỉ tạo ảnh đã chuẩn hóa. PUT listing mới gắn ảnh vào bài.
          */
         post: operations["uploadExamCover"];
         delete?: never;
@@ -7877,6 +7877,8 @@ export interface components {
             code: string;
             /** Format: uuid */
             coverAssetId?: string | null;
+            /** @description Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -9191,6 +9193,8 @@ export interface components {
              * @description Mã ảnh bìa đã tải qua POST /api/v1/admin/bundles/covers; bỏ trống dùng ảnh mặc định
              */
             coverAssetId?: string;
+            /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             description?: string;
             /** @description Danh sách 2–12 bài thi trong bộ theo thứ tự */
             examIds: string[];
@@ -10478,6 +10482,8 @@ export interface components {
             checkIssues?: components["schemas"]["ExamListingCheckIssue"][];
             /** Format: uuid */
             coverAssetId?: string;
+            /** @description Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Where the admin web reads the draft cover */
             coverUrl?: string;
             /** @description exam.description; lives on the exam row */
@@ -10545,6 +10551,8 @@ export interface components {
             benefitStrengthWeakness?: boolean;
             /** Format: uuid */
             coverAssetId?: string;
+            /** @description Vị trí hiển thị ảnh bìa đã công bố (0–1); null khi căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string;
             description?: string;
             /** Format: int64 */
@@ -11571,6 +11579,13 @@ export interface components {
              * @description Id câu hỏi trong lượt
              */
             itemId: string;
+        };
+        /** @description Vị trí hiển thị ảnh trong khung (0–1, tương ứng object-position) */
+        FocusPoint: {
+            /** @description Vị trí ngang (0 = trái, 0.5 = giữa, 1 = phải) */
+            x: number;
+            /** @description Vị trí dọc (0 = trên, 0.5 = giữa, 1 = dưới) */
+            y: number;
         };
         /** @description Hình thức; tham số format của danh sách là code (FULL, PART, SUBJECT) */
         FormatFilter: {
@@ -12609,6 +12624,8 @@ export interface components {
             /** Format: uuid */
             bundleId: string;
             code: string;
+            /** @description Vị trí hiển thị ảnh bìa bộ đề trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa bộ đề; trống thì dùng biểu tượng mặc định */
             coverUrl?: string | null;
             name: string;
@@ -12652,6 +12669,8 @@ export interface components {
             classes?: components["schemas"]["MyExamClassRef"][] | null;
             /** @description Mã sản phẩm, cũng là mã bài thi */
             code: string;
+            /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định */
             coverUrl?: string | null;
             /** @description Thời lượng một lượt, phút, theo các đường đã mua; khoảng khi các đường khác nhau */
@@ -14682,6 +14701,8 @@ export interface components {
             buildMode: string;
             /** @description Mã sản phẩm, cũng là mã bài thi hoặc mã bộ đề */
             code: string;
+            /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định */
             coverUrl?: string;
             /** @description Thời lượng, phút; khoảng khi các đường khác nhau */
@@ -14737,6 +14758,8 @@ export interface components {
             /** @description Các lựa chọn trong phạm vi mua, theo phần */
             choices: components["schemas"]["DetailChoiceGroup"][];
             code: string;
+            /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string;
             /** @description Mô tả sản phẩm */
             description?: string;
@@ -16833,6 +16856,8 @@ export interface components {
              * @description Mã ảnh bìa đã tải qua POST /api/v1/admin/bundles/covers; null để gỡ ảnh về mặc định
              */
             coverAssetId?: string;
+            /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             description?: string;
             /** @description Danh sách 2–12 bài thi trong bộ theo thứ tự */
             examIds: string[];
@@ -17079,6 +17104,8 @@ export interface components {
              * @description A cover uploaded for this exam; null clears
              */
             coverAssetId?: string;
+            /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description exam.description, at most 4.000 characters; blank clears */
             description?: string;
             /**

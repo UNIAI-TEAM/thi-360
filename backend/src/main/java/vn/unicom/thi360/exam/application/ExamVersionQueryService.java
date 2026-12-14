@@ -161,6 +161,10 @@ public class ExamVersionQueryService {
         // A version saved before EX-1 has no listing, and an exam that was never given one has none either: equal.
         // A listing saved after such a version is a real change and stays in the comparison (R1-3).
         if (!old.hasNonNull("listing") && !config.hasNonNull("listing")) config.remove("listing");
+        if (old.hasNonNull("listing") && !old.path("listing").has("coverFocus")
+                && config.path("listing").isObject() && config.path("listing").path("coverFocus").isNull()) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) config.path("listing")).remove("coverFocus");
+        }
         // UNI-3061: a version freezes the scoring sheet; compare it with the draft sheet in the same form. A version
         // published before the scoring step has no sheet, and its draft sheet is not a change. The draft goes through
         // text like the stored one, so BigDecimal 1 and a stored 1 compare equal.

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Yêu cầu cập nhật bản nháp/bản làm việc của bộ đề (TM 16.4)")
 public record UpdateBundleRequest(
@@ -35,6 +36,10 @@ public record UpdateBundleRequest(
                 nullable = true)
         UUID coverAssetId,
 
+        @Schema(description = "Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa", nullable = true,
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
+
         @Schema(nullable = true)
         UUID examKindItemId,
 
@@ -57,4 +62,22 @@ public record UpdateBundleRequest(
         @Schema(description = "Danh sách 2–12 bài thi trong bộ theo thứ tự", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "{validation.bundle.examIds.notNull}")
         List<UUID> examIds) {
+
+    public UpdateBundleRequest(
+            Long expectedRevision,
+            String code,
+            String name,
+            String summary,
+            String description,
+            UUID coverAssetId,
+            UUID examKindItemId,
+            Long listPriceVnd,
+            Integer attemptsPerExam,
+            Boolean benefitAiExplanation,
+            Boolean benefitStrengthWeakness,
+            String benefitNote,
+            List<UUID> examIds) {
+        this(expectedRevision, code, name, summary, description, coverAssetId, null, examKindItemId, listPriceVnd,
+                attemptsPerExam, benefitAiExplanation, benefitStrengthWeakness, benefitNote, examIds);
+    }
 }

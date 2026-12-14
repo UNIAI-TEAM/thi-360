@@ -52,6 +52,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.Section;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPathPart;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Builds the storefront row of an exam from what {@code PublishedExamPort.findServing} returns (TM 10.1, E24): sale data
@@ -119,34 +120,37 @@ public class StorefrontProjector {
 
         LocalizedName scopeLabel = scopeLabel(version, subjectsByCode, partNames);
         String coverUrl = listing.coverAssetId() == null ? null : COVER_URL_PREFIX + listing.coverAssetId();
+        FocusPoint coverFocus = FocusPoint.forDisplay(listing.coverFocus(), listing.coverAssetId() != null);
         String buildMode = "REVIEW".equals(version.buildMode()) ? "REVIEW" : "STANDARD";
         long listPrice = listing.listPriceVnd();
 
         boolean cardDetails = exams.cardDetails(serving.examId());
-        ProductCard card = new ProductCard(version.code(), version.name(), listing.summary(), coverUrl, kind,
-                version.scope(), scopeLabel, buildMode, questions, minutes, listing.attemptsGranted(), listPrice,
+        ProductCard card = new ProductCard(version.code(), version.name(), listing.summary(), coverUrl, coverFocus,
+                kind, version.scope(), scopeLabel, buildMode, questions, minutes, listing.attemptsGranted(), listPrice,
                 listPrice, null, version.versionNo(), null,
                 cardDetails && points != null ? points.max() : null,
                 cardDetails ? cardParts(paths) : null);
-        ProductDetail detail = new ProductDetail(version.code(), version.name(), listing.summary(), coverUrl, kind,
-                version.scope(), scopeLabel, buildMode, questions, minutes, points, listing.attemptsGranted(),
-                listPrice, listPrice, null, version.versionNo(),
+        ProductDetail detail = new ProductDetail(version.code(), version.name(), listing.summary(), coverUrl,
+                coverFocus, kind, version.scope(), scopeLabel, buildMode, questions, minutes, points,
+                listing.attemptsGranted(), listPrice, listPrice, null, version.versionNo(),
                 blankToNull(listing.description()) != null ? listing.description() : listing.summary(),
                 listing.objectives(), listing.audience(), detailParts(views, paths), choices(views, subjectsByCode),
                 new DetailScoring(version.timing(), version.maxScore(), version.referenceMax(),
                         version.practiceScoring()),
                 new DetailBenefits(listing.benefitAiExplanation(), listing.benefitStrengthWeakness(),
-                        listing.benefitNote()));
+                        listing.benefitNote()),
+                "EXAM", List.of());
 
         SaleState state = "DISCONTINUED".equals(serving.status()) ? SaleState.DISCONTINUED : SaleState.ON_SALE;
-        StorefrontRow unhashed = new StorefrontRow(serving.examId(), version.code(), key(version.code()),
+        StorefrontRow unhashed = new StorefrontRow(serving.examId(), null,
+                vn.unicom.thi360.commerce.order.domain.ProductType.EXAM, version.code(), key(version.code()),
                 version.versionNo(), state, version.name(), StorefrontSearchText.of(version.name(), version.code()),
                 version.kindItemId(), version.kindCode(), version.scope(), version.subjectItemId(),
                 List.copyOf(subjectIds), partCodes, partNames, questions == null ? null : questions.min(),
                 questions == null ? null : questions.max(), minutes == null ? null : minutes.min(),
                 minutes == null ? null : minutes.max(), points == null ? null : points.min(),
                 points == null ? null : points.max(), buildMode, listPrice, listing.attemptsGranted(),
-                listing.coverAssetId(), json(card), json(detail), "", version.publishedAt());
+                listing.coverAssetId(), coverFocus, json(card), json(detail), "", version.publishedAt());
         return Optional.of(withHash(unhashed));
     }
 
@@ -578,6 +582,6 @@ public class StorefrontProjector {
                 row.scope(), row.scopeItemId(), row.subjectItemIds(), row.partCodes(), row.partNames(),
                 row.questionCount(), row.questionCountMax(), row.durationMinutes(), row.durationMinutesMax(),
                 row.maxPoints(), row.maxPointsMax(), row.buildMode(), row.listPriceVnd(), row.attemptsGranted(),
-                row.coverAssetId(), row.card(), row.detail(), hash, row.publishedAt());
+                row.coverAssetId(), row.coverFocus(), row.card(), row.detail(), hash, row.publishedAt());
     }
 }
