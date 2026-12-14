@@ -14,11 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -144,19 +144,7 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
         long auditsBefore = uploadAudits();
 
         // AC-30: 4032 x 3024, 12 MB, EXIF 6 + GPS -> JPEG 1920 x 2560, no EXIF, asset row records 1920 x 2560
-        BufferedImage raw = new BufferedImage(4032, 3024, BufferedImage.TYPE_3BYTE_BGR);
-        Graphics2D g = raw.createGraphics();
-        try {
-            g.setColor(Color.RED);
-            g.fillRect(0, 0, 2016, 1512);
-            g.setColor(Color.BLUE);
-            g.fillRect(0, 1512, 2016, 1512);
-        } finally {
-            g.dispose();
-        }
-        ByteArrayOutputStream rawOut = new ByteArrayOutputStream();
-        ImageIO.write(raw, "jpeg", rawOut);
-        byte[] exif6Jpeg12Mb = CoverTestImages.jpegWithExifAndMinSize(rawOut.toByteArray(), 6, 12 * 1024 * 1024);
+        byte[] exif6Jpeg12Mb = CoverTestImages.exif6Gps12MbJpeg();
 
         JsonNode createdJpeg = mapper.readTree(upload(exam, "photo.jpg", "image/jpeg", exif6Jpeg12Mb)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
@@ -169,11 +157,15 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
                 .containsEntry("height", 2560);
         var servedJpeg = mockMvc.perform(get(createdJpeg.path("url").asText()).with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk()).andReturn().getResponse();
+        byte[] servedJpegBytes = servedJpeg.getContentAsByteArray();
         assertThat(servedJpeg.getContentType()).isEqualTo("image/jpeg");
-        assertThat(ImageNormalizer.exifOrientation(servedJpeg.getContentAsByteArray(), "image/jpeg")).isEqualTo(1);
-        BufferedImage servedJpegImg = ImageIO.read(new ByteArrayInputStream(servedJpeg.getContentAsByteArray()));
+        assertThat(ImageNormalizer.exifOrientation(servedJpegBytes, "image/jpeg")).isEqualTo(1);
+        assertThat(new String(servedJpegBytes, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+        BufferedImage servedJpegImg = ImageIO.read(new ByteArrayInputStream(servedJpegBytes));
         assertThat(servedJpegImg.getWidth()).isEqualTo(1920);
         assertThat(servedJpegImg.getHeight()).isEqualTo(2560);
+        assertThat(new Color(servedJpegImg.getRGB(1600, 300)).getRed()).isGreaterThan(200);
+        assertThat(new Color(servedJpegImg.getRGB(300, 300)).getBlue()).isGreaterThan(200);
 
         // AC-31: PNG RGBA, palette tRNS, and WEBP alpha 5120 x 2880 -> PNG 2560 x 1440 with alpha 0 at (64,64) & 255 center
         for (byte[] sample : List.of(
@@ -229,7 +221,7 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
                 new Object[] {"text with image extension", "cover.jpg", "image/jpeg", "not an image".getBytes(), "UNSUPPORTED_TYPE"},
                 new Object[] {"gif renamed to png", "cover.png", "image/png", image("gif", 600, 600), "UNSUPPORTED_TYPE"},
                 new Object[] {"animated webp", "anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
-                new Object[] {"over 50 MP", "huge.png", "image/png", CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE"},
+                new Object[] {"over 50 MP valid png", "huge.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
                 new Object[] {"png cut after header", "cover.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
                 new Object[] {"jpeg truncated tail", "cover.jpg", "image/jpeg", Arrays.copyOf(jpeg, jpeg.length - 16), "CORRUPT"},
                 new Object[] {"webp truncated", "cover.webp", "image/webp", Arrays.copyOf(webp, webp.length - 12), "CORRUPT"});

@@ -63,10 +63,14 @@ public final class CoverTestImages {
 
     /** Encodes a static opaque WEBP (VP8 lossy or VP8L lossless) via {@code com.github.usefulness:webp-imageio}. */
     public static byte[] rgbWebp(int width, int height, boolean lossless) throws IOException {
+        return rgbWebp(width, height, lossless, new Color(40, 120, 200));
+    }
+
+    private static byte[] rgbWebp(int width, int height, boolean lossless, Color baseColor) throws IOException {
         BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_3BYTE_BGR);
         Graphics2D g = img.createGraphics();
         try {
-            g.setColor(new Color(40, 120, 200));
+            g.setColor(baseColor);
             g.fillRect(0, 0, width, height);
             for (int x = 0; x < width; x += 256) {
                 g.setColor(new Color((x * 7) & 0xFF, (x * 13) & 0xFF, (x * 29) & 0xFF));
@@ -132,8 +136,16 @@ public final class CoverTestImages {
     }
 
     /**
-     * Builds a PNG with valid IHDR dimensions (e.g., 50,000,001 pixels) without materializing all pixel rows, for
-     * testing header-stage dimension checks (AC-33).
+     * Streams a valid, completely decodable RGB PNG with exactly 50,000,001 pixels (14,041 x 3,561 = 3 * 19 * 739 *
+     * 1187) and a complete zlib-compressed IDAT stream so tests violate ONLY the 50 MP cap (SPEC-A AC-33).
+     */
+    public static byte[] validOver50MpPng() throws IOException {
+        return streamedRgbPng(14_041, 3_561);
+    }
+
+    /**
+     * Builds a PNG with valid IHDR dimensions and no IDAT, solely for testing validation precedence (dimensions check
+     * runs before full decode).
      */
     public static byte[] pngHeaderOnly(int width, int height) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -271,16 +283,88 @@ public final class CoverTestImages {
         return wrapRiffWebp(chunks.toByteArray());
     }
 
-    /** Minimal valid animated WEBP container (VP8X ANIM flag + ANIM chunk). */
-    public static byte[] animatedWebp(int width, int height) {
+    /**
+     * Builds a valid RFC 9649 animated WEBP container with {@code VP8X} (ANIM flag), {@code ANIM}, and two real
+     * {@code ANMF} frames containing libwebp-encoded {@code VP8L} bitstreams so the sample violates ONLY the
+     * static-image rule (SPEC-A AC-33).
+     */
+    public static byte[] animatedWebp(int width, int height) throws IOException {
+        int frameW = Math.min(width, 1024);
+        int frameH = Math.min(height, 1024);
+        byte[] frame1Chunk = extractBitstreamChunk(rgbWebp(frameW, frameH, true, new Color(40, 120, 200)));
+        byte[] frame2Chunk = extractBitstreamChunk(rgbWebp(frameW, frameH, true, new Color(40, 180, 90)));
+
         ByteArrayOutputStream chunks = new ByteArrayOutputStream();
         byte[] vp8xPayload = new byte[10];
         vp8xPayload[0] = 0x02; // animation flag
         writeLe24(vp8xPayload, 4, width - 1);
         writeLe24(vp8xPayload, 7, height - 1);
         writeRiffChunk(chunks, "VP8X", vp8xPayload);
-        writeRiffChunk(chunks, "ANIM", new byte[] {0, 0, 0, 0, 0, 0});
+        writeRiffChunk(chunks, "ANIM", new byte[] {0, 0, 0, (byte) 0xFF, 0, 0});
+        writeRiffChunk(chunks, "ANMF", buildAnmfPayload(frameW, frameH, 100, frame1Chunk));
+        writeRiffChunk(chunks, "ANMF", buildAnmfPayload(frameW, frameH, 100, frame2Chunk));
         return wrapRiffWebp(chunks.toByteArray());
+    }
+
+    /**
+     * Builds a 4032x3024 colored-quadrant JPEG padded to at least 12 MiB with EXIF orientation 6 (90 deg CW) and a GPS
+     * IFD pointer (SPEC-A AC-30): raw top-left is RED (-> top-right after rotation) and raw bottom-left is BLUE (->
+     * top-left after rotation).
+     */
+    public static byte[] exif6Gps12MbJpeg() throws IOException {
+        BufferedImage raw = new BufferedImage(4032, 3024, BufferedImage.TYPE_3BYTE_BGR);
+        Graphics2D g = raw.createGraphics();
+        try {
+            g.setColor(Color.RED);
+            g.fillRect(0, 0, 2016, 1512);
+            g.setColor(Color.GREEN);
+            g.fillRect(2016, 0, 2016, 1512);
+            g.setColor(Color.BLUE);
+            g.fillRect(0, 1512, 2016, 1512);
+            g.setColor(Color.YELLOW);
+            g.fillRect(2016, 1512, 2016, 1512);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream jpegOut = new ByteArrayOutputStream();
+        if (!ImageIO.write(raw, "jpeg", jpegOut)) {
+            throw new IOException("JPEG writer unavailable");
+        }
+        return jpegWithExifAndMinSize(jpegOut.toByteArray(), 6, 12 * 1024 * 1024);
+    }
+
+    private static byte[] buildAnmfPayload(int frameW, int frameH, int durationMs, byte[] bitstreamChunk) {
+        ByteArrayOutputStream anmf = new ByteArrayOutputStream(16 + bitstreamChunk.length);
+        byte[] header = new byte[16];
+        writeLe24(header, 0, 0); // Frame X / 2
+        writeLe24(header, 3, 0); // Frame Y / 2
+        writeLe24(header, 6, frameW - 1);
+        writeLe24(header, 9, frameH - 1);
+        writeLe24(header, 12, durationMs);
+        header[15] = 0; // blending=alpha, disposal=none
+        anmf.write(header, 0, header.length);
+        anmf.write(bitstreamChunk, 0, bitstreamChunk.length);
+        return anmf.toByteArray();
+    }
+
+    private static byte[] extractBitstreamChunk(byte[] staticWebp) throws IOException {
+        int pos = 12;
+        while (pos + 8 <= staticWebp.length) {
+            int len = (staticWebp[pos + 4] & 0xFF)
+                    | ((staticWebp[pos + 5] & 0xFF) << 8)
+                    | ((staticWebp[pos + 6] & 0xFF) << 16)
+                    | ((staticWebp[pos + 7] & 0xFF) << 24);
+            int total = 8 + len + (len & 1);
+            if (len < 0 || pos + total > staticWebp.length) {
+                break;
+            }
+            if (staticWebp[pos] == 'V' && staticWebp[pos + 1] == 'P' && staticWebp[pos + 2] == '8'
+                    && (staticWebp[pos + 3] == 'L' || staticWebp[pos + 3] == ' ')) {
+                return Arrays.copyOfRange(staticWebp, pos, pos + total);
+            }
+            pos += total;
+        }
+        throw new IOException("No VP8/VP8L chunk found in encoded static WEBP");
     }
 
     /**

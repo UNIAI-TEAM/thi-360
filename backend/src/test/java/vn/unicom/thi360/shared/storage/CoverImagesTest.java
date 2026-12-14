@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import com.luciad.imageio.webp.WebPImageReaderSpi;
 import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -13,6 +13,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
@@ -42,24 +45,7 @@ class CoverImagesTest {
 
     @Test
     void normalizesExifOrientation6Gps12MbJpegTo1920x2560WithoutExif() throws IOException {
-        // Place distinct colored quadrants so we can also prove EXIF 6 (90 deg CW) really rotated the pixels.
-        BufferedImage raw = new BufferedImage(4032, 3024, BufferedImage.TYPE_3BYTE_BGR);
-        Graphics2D g = raw.createGraphics();
-        try {
-            g.setColor(Color.RED);
-            g.fillRect(0, 0, 2016, 1512); // top-left in raw -> top-right after 90 CW
-            g.setColor(Color.GREEN);
-            g.fillRect(2016, 0, 2016, 1512);
-            g.setColor(Color.BLUE);
-            g.fillRect(0, 1512, 2016, 1512); // bottom-left in raw -> top-left after 90 CW
-            g.setColor(Color.YELLOW);
-            g.fillRect(2016, 1512, 2016, 1512);
-        } finally {
-            g.dispose();
-        }
-        ByteArrayOutputStream jpegOut = new ByteArrayOutputStream();
-        assertThat(ImageIO.write(raw, "jpeg", jpegOut)).isTrue();
-        byte[] jpeg12Mb = CoverTestImages.jpegWithExifAndMinSize(jpegOut.toByteArray(), 6, 12 * 1024 * 1024);
+        byte[] jpeg12Mb = CoverTestImages.exif6Gps12MbJpeg();
         assertThat(jpeg12Mb.length).isGreaterThanOrEqualTo(12 * 1024 * 1024);
         assertThat(ImageNormalizer.exifOrientation(jpeg12Mb, "image/jpeg")).isEqualTo(6);
 
@@ -145,31 +131,130 @@ class CoverImagesTest {
         ImageIO.write(gifImg, "gif", gifOut);
         assertRejected(gifOut.toByteArray(), "UNSUPPORTED_TYPE");
 
-        // 4. 50 MP boundary: 10000 x 5000 = 50,000,000 accepted; 50,000,001 rejected
+        // 4. 50 MP boundary: 10000 x 5000 = 50,000,000 accepted; valid 14,041 x 3,561 = 50,000,001 rejected
         byte[] exact50Mp = CoverTestImages.streamedRgbPng(10_000, 5_000);
         CoverImages.StoredCover stored50Mp = CoverImages.normalize(exact50Mp);
         assertThat(stored50Mp.width()).isEqualTo(2560);
         assertThat(stored50Mp.height()).isEqualTo(1280);
 
-        // Static WEBP up to 50 MP is also accepted under D-13 (e.g. 5000 x 4000 = 20 MP > legacy 16 MP)
+        // Static WEBP above legacy 16 MP (5000 x 4000 = 20 MP) is accepted under D-13
         CoverImages.StoredCover largeWebp = CoverImages.normalize(CoverTestImages.rgbWebp(5000, 4000, false));
         assertThat(largeWebp.contentType()).isEqualTo("image/jpeg");
         assertThat(largeWebp.width()).isEqualTo(2560);
         assertThat(largeWebp.height()).isEqualTo(2048);
 
-        // 50,000,001 x 1 = 50,000,001 rejected
-        assertRejected(CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE");
+        // Valid compressed PNG with full IDAT at 14,041 x 3,561 = 50,000,001 pixels -> violates ONLY >50 MP
+        byte[] validOver50Mp = CoverTestImages.validOver50MpPng();
+        assertThat(validOver50Mp.length).isLessThanOrEqualTo((int) ImageLimits.MAX_BYTES);
+        assertValidDecodablePng(validOver50Mp, 14_041, 3_561);
+        assertRejected(validOver50Mp, "DIMENSIONS_TOO_LARGE");
 
-        // Precedence: animated WEBP that ALSO exceeds 50 MP must fail with DIMENSIONS_TOO_LARGE first (AC-33)
+        // 5. Valid 2-frame animated WEBP with real ANMF/VP8L chunks -> violates ONLY static-image rule
+        byte[] validAnimatedWebp = CoverTestImages.animatedWebp(600, 400);
+        assertThat(validAnimatedWebp.length).isLessThanOrEqualTo((int) ImageLimits.MAX_BYTES);
+        assertThat(containsAscii(validAnimatedWebp, "ANMF")).isTrue();
+        assertThat(containsAscii(validAnimatedWebp, "VP8L")).isTrue();
+        assertThat(ImageNormalizer.readWebpDimensions(validAnimatedWebp))
+                .contains(new ImageNormalizer.Dimensions(600, 400));
+        assertValidReadableAnimatedWebp(validAnimatedWebp, 600, 400);
+        assertRejected(validAnimatedWebp, "UNSUPPORTED_TYPE");
+
+        // Precedence checks (AC-33): >50 MP wins over animated WEBP and over missing-IDAT corrupt PNG
         assertRejected(CoverTestImages.animatedWebp(8000, 7000), "DIMENSIONS_TOO_LARGE");
-
-        // 5. Animated WEBP within dimension cap -> UNSUPPORTED_TYPE
-        assertRejected(CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE");
+        assertRejected(CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE");
 
         // 6. Corrupt / truncated payload -> CORRUPT
         byte[] png = CoverTestImages.rgbPng(600, 600);
         assertRejected(Arrays.copyOf(png, 60), "CORRUPT");
         assertRejected(Arrays.copyOf(smallJpeg, smallJpeg.length - 16), "CORRUPT");
+    }
+
+    private static void assertValidDecodablePng(byte[] pngBytes, int expectedW, int expectedH) throws IOException {
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(pngBytes))) {
+            ImageReader reader = ImageIO.getImageReaders(input).next();
+            try {
+                reader.setInput(input, true, true);
+                assertThat(reader.getWidth(0)).isEqualTo(expectedW);
+                assertThat(reader.getHeight(0)).isEqualTo(expectedH);
+                ImageReadParam param = reader.getDefaultReadParam();
+                param.setSourceSubsampling(16, 16, 0, 0);
+                BufferedImage decoded = reader.read(0, param);
+                assertThat(decoded).isNotNull();
+                assertThat(decoded.getWidth()).isPositive();
+                assertThat(decoded.getHeight()).isPositive();
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static void assertValidReadableAnimatedWebp(byte[] webpBytes, int expectedW, int expectedH)
+            throws IOException {
+        assertThat(new String(webpBytes, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("RIFF");
+        assertThat(new String(webpBytes, 8, 4, StandardCharsets.US_ASCII)).isEqualTo("WEBP");
+        int pos = 12;
+        boolean hasVp8xAnim = false;
+        boolean hasAnim = false;
+        int anmfFrames = 0;
+        while (pos + 8 <= webpBytes.length) {
+            String fourCc = new String(webpBytes, pos, 4, StandardCharsets.US_ASCII);
+            int chunkLen = (webpBytes[pos + 4] & 0xFF)
+                    | ((webpBytes[pos + 5] & 0xFF) << 8)
+                    | ((webpBytes[pos + 6] & 0xFF) << 16)
+                    | ((webpBytes[pos + 7] & 0xFF) << 24);
+            assertThat(chunkLen).isGreaterThanOrEqualTo(0);
+            int dataStart = pos + 8;
+            int dataEnd = dataStart + chunkLen;
+            assertThat(dataEnd).isLessThanOrEqualTo(webpBytes.length);
+
+            if ("VP8X".equals(fourCc)) {
+                assertThat(chunkLen).isEqualTo(10);
+                hasVp8xAnim = (webpBytes[dataStart] & 0x02) != 0;
+            } else if ("ANIM".equals(fourCc)) {
+                assertThat(chunkLen).isEqualTo(6);
+                hasAnim = true;
+            } else if ("ANMF".equals(fourCc)) {
+                assertThat(chunkLen).isGreaterThan(16);
+                int frameW = ((webpBytes[dataStart + 6] & 0xFF)
+                        | ((webpBytes[dataStart + 7] & 0xFF) << 8)
+                        | ((webpBytes[dataStart + 8] & 0xFF) << 16)) + 1;
+                int frameH = ((webpBytes[dataStart + 9] & 0xFF)
+                        | ((webpBytes[dataStart + 10] & 0xFF) << 8)
+                        | ((webpBytes[dataStart + 11] & 0xFF) << 16)) + 1;
+                assertThat(frameW).isEqualTo(expectedW);
+                assertThat(frameH).isEqualTo(expectedH);
+                byte[] frameBitstream = Arrays.copyOfRange(webpBytes, dataStart + 16, dataEnd);
+                byte[] singleFrameWebp = wrapAsStaticWebp(frameBitstream);
+                ImageReader reader = new WebPImageReaderSpi().createReaderInstance(null);
+                try (ImageInputStream input = new SubsampledImageDecoder.FixedByteArrayImageInputStream(singleFrameWebp)) {
+                    reader.setInput(input, true, true);
+                    BufferedImage decoded = reader.read(0);
+                    assertThat(decoded.getWidth()).isEqualTo(expectedW);
+                    assertThat(decoded.getHeight()).isEqualTo(expectedH);
+                } finally {
+                    reader.dispose();
+                }
+                anmfFrames++;
+            }
+            pos = dataEnd + (chunkLen & 1);
+        }
+        assertThat(pos).isEqualTo(webpBytes.length);
+        assertThat(hasVp8xAnim).isTrue();
+        assertThat(hasAnim).isTrue();
+        assertThat(anmfFrames).isEqualTo(2);
+    }
+
+    private static byte[] wrapAsStaticWebp(byte[] chunk) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(12 + chunk.length);
+        out.writeBytes("RIFF".getBytes(StandardCharsets.US_ASCII));
+        int riffSize = 4 + chunk.length;
+        out.write(riffSize & 0xFF);
+        out.write((riffSize >>> 8) & 0xFF);
+        out.write((riffSize >>> 16) & 0xFF);
+        out.write((riffSize >>> 24) & 0xFF);
+        out.writeBytes("WEBP".getBytes(StandardCharsets.US_ASCII));
+        out.writeBytes(chunk);
+        return out.toByteArray();
     }
 
     private static void assertRejected(byte[] bytes, String expectedCode) {

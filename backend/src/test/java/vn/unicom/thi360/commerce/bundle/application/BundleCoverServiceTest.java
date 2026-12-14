@@ -111,7 +111,7 @@ class BundleCoverServiceTest {
     }
 
     @Test
-    void uploadRejectsUnsupportedFormatAndAnimatedWebp() {
+    void uploadRejectsUnsupportedFormatAndAnimatedWebp() throws Exception {
         MockMultipartFile gif = new MockMultipartFile("file", "bad.gif", "image/gif", "GIF89a1234567890".getBytes());
         assertRejected(gif, "UNSUPPORTED_TYPE");
 
@@ -131,7 +131,7 @@ class BundleCoverServiceTest {
         MockMultipartFile tooBig = new MockMultipartFile("file", "big.png", "image/png", overLimit);
         assertRejected(tooBig, "TOO_LARGE");
 
-        byte[] over50Mp = CoverTestImages.pngHeaderOnly(50_000_001, 1);
+        byte[] over50Mp = CoverTestImages.validOver50MpPng();
         MockMultipartFile tooLargeDims = new MockMultipartFile("file", "huge.png", "image/png", over50Mp);
         assertRejected(tooLargeDims, "DIMENSIONS_TOO_LARGE");
 

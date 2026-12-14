@@ -9,9 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +33,7 @@ import vn.unicom.thi360.commerce.bundle.domain.BundleCoverAsset;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjector;
 import vn.unicom.thi360.shared.storage.CoverTestImages;
 import vn.unicom.thi360.shared.storage.ImageLimits;
+import vn.unicom.thi360.shared.storage.ImageNormalizer;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /**
@@ -70,6 +72,39 @@ class BundleCoverIT extends AbstractBundleIT {
         BundleExamBuilder e2 = subjectExam("HSA", "LY");
         serve(e1);
         serve(e2);
+
+        // AC-30: JPEG 4032x3024 12 MB EXIF 6 + GPS -> 201, stored JPEG 1920x2560 rotated, stripped EXIF, asset row matches
+        byte[] exif6Jpeg12Mb = CoverTestImages.exif6Gps12MbJpeg();
+        String exifRespBody = mockMvc.perform(multipart(ADMIN_BASE + "/covers")
+                        .file(new MockMultipartFile("file", "photo.jpg", "image/jpeg", exif6Jpeg12Mb))
+                        .with(auth))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode exifCreated = mapper.readTree(exifRespBody);
+        UUID exifCover = UUID.fromString(exifCreated.path("assetId").asText());
+        trackedCoverIds.add(exifCover);
+        assertThat(exifCreated.path("url").asText()).isEqualTo(ADMIN_BASE + "/covers/" + exifCover);
+        var exifRow = jdbc.queryForMap(
+                "SELECT content_type, width, height FROM commerce.bundle_cover_asset WHERE id = ?", exifCover);
+        assertThat(exifRow).containsEntry("content_type", "image/jpeg")
+                .containsEntry("width", 1920)
+                .containsEntry("height", 2560);
+        var exifPreview = mockMvc.perform(get(exifCreated.path("url").asText()).with(auth))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andReturn().getResponse();
+        byte[] servedExifBytes = exifPreview.getContentAsByteArray();
+        assertThat(exifPreview.getContentType()).isEqualTo("image/jpeg");
+        assertThat(ImageNormalizer.exifOrientation(servedExifBytes, "image/jpeg")).isEqualTo(1);
+        assertThat(new String(servedExifBytes, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+        assertThat(storage.get(BundleCoverAsset.KEY_PREFIX + exifCover).orElseThrow())
+                .isEqualTo(servedExifBytes);
+        BufferedImage rotatedImg = ImageIO.read(new ByteArrayInputStream(servedExifBytes));
+        assertThat(rotatedImg.getWidth()).isEqualTo(1920);
+        assertThat(rotatedImg.getHeight()).isEqualTo(2560);
+        assertThat(new Color(rotatedImg.getRGB(1600, 300)).getRed()).isGreaterThan(200);
+        assertThat(new Color(rotatedImg.getRGB(300, 300)).getBlue()).isGreaterThan(200);
 
         // 1. Opaque WEBP (renamed to .bin) is accepted by signature and normalized to JPEG 600x500
         byte[] webp = new ClassPathResource("exam/cover-600x500.webp").getContentAsByteArray();
@@ -176,7 +211,7 @@ class BundleCoverIT extends AbstractBundleIT {
                 new Object[] {"empty.png", "image/png", new byte[0], "EMPTY"},
                 new Object[] {"over20.png", "image/png", over20MiB, "TOO_LARGE"},
                 new Object[] {"anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
-                new Object[] {"over50mp.png", "image/png", CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE"},
+                new Object[] {"over50mp.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
                 new Object[] {"corrupt.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"})) {
             mockMvc.perform(multipart(ADMIN_BASE + "/covers")
                             .file(new MockMultipartFile("file", (String) sample[0], (String) sample[1], (byte[]) sample[2]))
