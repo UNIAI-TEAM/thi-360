@@ -6,6 +6,8 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
+  DateTimeField,
   DetailHeader,
   Dialog,
   DialogContent,
@@ -20,9 +22,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   FormField,
+  Input,
   ListCardTag,
   SectionTitle,
   focusRing,
+  getVietnamNowLocal,
+  isoToVietnamDateTimeLocal,
+  randomUuid,
   Select,
   Skeleton,
   StatusChip,
@@ -30,6 +36,7 @@ import {
   Textarea,
   Tooltip,
   UserAvatar,
+  vietnamDateTimeLocalToIso,
   cn,
   toast,
   type SelectOption,
@@ -44,7 +51,9 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  Mail,
   Paperclip,
+  PhoneCall,
   PlusCircle,
   Send,
   Unlink2,
@@ -139,26 +148,34 @@ function CalendarList({
   entries: [string, { version?: string; source?: string }][];
 }) {
   return (
-    <>
+    <div className="flex flex-col gap-0.5">
       <dt className="text-text-muted">{t("calendar")}</dt>
-      <dd>
+      <dd className="min-w-0">
         <ul className="space-y-1">
           {entries.map(([year, ref]) => (
             <li key={year}>
               <details>
                 <summary className="cursor-pointer font-medium text-text">{year}</summary>
-                <dl className="mt-1 grid gap-x-3 gap-y-1 ps-3 text-caption sm:grid-cols-[max-content_minmax(0,1fr)]">
-                  <dt className="text-text-muted">{t("calendarVersion")}</dt>
-                  <dd className="text-text-secondary">{ref.version || t("unknown")}</dd>
-                  <dt className="text-text-muted">{t("calendarSource")}</dt>
-                  <dd className="text-text-secondary">{ref.source || t("unknown")}</dd>
+                <dl className="mt-1 grid gap-1.5 ps-3 text-caption">
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="text-text-muted">{t("calendarVersion")}</dt>
+                    <dd className="min-w-0 wrap-break-word text-text-secondary">
+                      {ref.version || t("unknown")}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="text-text-muted">{t("calendarSource")}</dt>
+                    <dd className="min-w-0 wrap-break-word text-text-secondary">
+                      {ref.source || t("unknown")}
+                    </dd>
+                  </div>
                 </dl>
               </details>
             </li>
           ))}
         </ul>
       </dd>
-    </>
+    </div>
   );
 }
 
@@ -313,6 +330,7 @@ export function Detail({ id }: { id: string }) {
       reload={async () => {
         void queryClient.invalidateQueries({ queryKey: SUPPORT_NEW_COUNT_KEY_PREFIX });
         void queryClient.invalidateQueries({ queryKey: ["desk-queue"] });
+        void queryClient.invalidateQueries({ queryKey: ["desk-refund-clock"] });
         await query.refetch({ throwOnError: true });
       }}
     />
@@ -415,6 +433,7 @@ function CaseFile({
   const [status, setStatus] = useState<"conflict" | "uncertain" | null>(null);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [outageOpen, setOutageOpen] = useState(false);
+  const [channelReceiptOpen, setChannelReceiptOpen] = useState(false);
 
   const lock = useRef(false);
   const keys = useRef({ reply: "", note: "" });
@@ -1323,9 +1342,35 @@ function CaseFile({
                 </div>
               )}
 
+            {!readonly && (
+              <div className="space-y-2 border-t border-border pt-4">
+                <h3 className="text-label font-semibold text-text">{t("receiptMilestones")}</h3>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={pending || blocked}
+                    onClick={() => setChannelReceiptOpen(true)}
+                  >
+                    <PhoneCall aria-hidden className="size-3.5" />
+                    {t("recordChannelReceipt")}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {editable && record.ticket.category === "ORDER" && (
               <div className="border-t border-border pt-4">
-                <RefundDeadlines desk={desk} id={id} />
+                <RefundDeadlines
+                  desk={desk}
+                  id={id}
+                  ticketVersion={record.version}
+                  subtitle={dialogSubtitle}
+                  canRecord={!readonly && !pending && !blocked}
+                  onLost={onLost}
+                  reload={reload}
+                />
               </div>
             )}
           </Card>
@@ -1440,12 +1485,14 @@ function CaseFile({
                           )}
                           {(h.action === "CHANNEL_RECEIPT" ||
                             h.action === "TECHNICAL_RESPONSE") && (
-                            <dl className="grid gap-x-3 gap-y-1 text-caption sm:grid-cols-[max-content_minmax(0,1fr)] [&>dt]:text-text-muted">
+                            <dl className="grid gap-2 text-caption">
                               {h.receiptChannel && (
-                                <>
-                                  <dt>{t("channel")}</dt>
-                                  <dd>{label(t, channels, h.receiptChannel, "otherReceiptChannel")}</dd>
-                                </>
+                                <div className="flex flex-col gap-0.5">
+                                  <dt className="text-text-muted">{t("channel")}</dt>
+                                  <dd className="min-w-0 wrap-break-word text-text-secondary">
+                                    {label(t, channels, h.receiptChannel, "otherReceiptChannel")}
+                                  </dd>
+                                </div>
                               )}
                               <TimeField
                                 label={t("technicalReceipt")}
@@ -1463,10 +1510,12 @@ function CaseFile({
                                 unknown={t("unknown")}
                               />
                               {h.ruleVersion && (
-                                <>
-                                  <dt>{t("rule")}</dt>
-                                  <dd>{label(t, rules, h.ruleVersion, "otherDeadlineRule")}</dd>
-                                </>
+                                <div className="flex flex-col gap-0.5">
+                                  <dt className="text-text-muted">{t("rule")}</dt>
+                                  <dd className="min-w-0 wrap-break-word text-text-secondary">
+                                    {label(t, rules, h.ruleVersion, "otherDeadlineRule")}
+                                  </dd>
+                                </div>
                               )}
                             </dl>
                           )}
@@ -1537,6 +1586,18 @@ function CaseFile({
         ticketVersion={record.version}
         subtitle={dialogSubtitle}
         incident={record.incident}
+        readonly={readonly}
+        onLost={onLost}
+        reload={reload}
+      />
+
+      <ChannelReceiptDialog
+        open={channelReceiptOpen}
+        onOpenChange={setChannelReceiptOpen}
+        desk={desk}
+        ticketId={id}
+        ticketVersion={record.version}
+        subtitle={dialogSubtitle}
         readonly={readonly}
         onLost={onLost}
         reload={reload}
@@ -1803,12 +1864,25 @@ function CaseFile({
   );
 }
 
-function TimeField({ label, value, unknown }: { label: string; value?: string; unknown: string }) {
+function TimeField({
+  label,
+  value,
+  unknown,
+  hint,
+}: {
+  label: string;
+  value?: string;
+  unknown: string;
+  hint?: string;
+}) {
   return (
-    <>
+    <div className="flex flex-col gap-0.5">
       <dt className="text-text-muted">{label}</dt>
-      <dd className="text-text-secondary">{value ? <EventTime value={value} /> : unknown}</dd>
-    </>
+      <dd className="min-w-0 wrap-break-word text-text-secondary">
+        {value ? <EventTime value={value} /> : unknown}
+        {hint && <span className="mt-0.5 block text-caption text-text-muted">{hint}</span>}
+      </dd>
+    </div>
   );
 }
 
@@ -1825,21 +1899,23 @@ function GrantDeadline({
   return (
     <section className="space-y-2">
       <h3 className="text-label font-semibold text-text">{t("grantClock")}</h3>
-      <dl className="grid gap-x-3 gap-y-1.5 text-caption sm:grid-cols-[max-content_minmax(0,1fr)]">
+      <dl className="grid gap-2.5 text-caption">
         <TimeField label={t("paidReceipt")} value={clock.receivedAt} unknown={unknown} />
         <TimeField label={t("grantDeadline")} value={clock.dueAt} unknown={unknown} />
         <TimeField label={t("actualGrant")} value={clock.grantedAt} unknown={unknown} />
-        <dt className="text-text-muted">{t("state")}</dt>
-        <dd className="text-text">
-          {clock.state && clock.state !== "UNKNOWN" ? t(clock.state) : unknown}
-        </dd>
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-text-muted">{t("state")}</dt>
+          <dd className="min-w-0 wrap-break-word text-text">
+            {clock.state && clock.state !== "UNKNOWN" ? t(clock.state) : unknown}
+          </dd>
+        </div>
         {clock.ruleVersion && (
-          <>
+          <div className="flex flex-col gap-0.5">
             <dt className="text-text-muted">{t("rule")}</dt>
-            <dd className="text-text-secondary">
+            <dd className="min-w-0 wrap-break-word text-text-secondary">
               {label(t, rules, clock.ruleVersion, "otherDeadlineRule")}
             </dd>
-          </>
+          </div>
         )}
         {calendars.length > 0 && <CalendarList t={t} entries={calendars} />}
       </dl>
@@ -1852,8 +1928,501 @@ function GrantDeadline({
   );
 }
 
-function RefundDeadlines({ desk, id }: { desk: Desk; id: string }) {
+type ChannelReceiptChoice = Parameters<typeof api.recordChannelReceiptSupportTicket>[2]["channel"];
+type RefundStampCommand = Parameters<typeof api.attestRefundCorrespondence>[2];
+type RefundStampKind = RefundStampCommand["kind"];
+type RefundEmailField = NonNullable<RefundStampCommand["emailFields"]>[number];
+type RefundClockData = Awaited<ReturnType<typeof api.getRefundCorrespondenceClock>>;
+
+const REFUND_EMAIL_FIELDS: ReadonlyArray<{
+  code: RefundEmailField;
+  labelKey: "refundFieldOrderCode" | "refundFieldLoginName" | "refundFieldDescription";
+}> = [
+  { code: "ORDER_CODE", labelKey: "refundFieldOrderCode" },
+  { code: "LOGIN_NAME", labelKey: "refundFieldLoginName" },
+  { code: "DESCRIPTION", labelKey: "refundFieldDescription" },
+];
+
+function ChannelReceiptDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  desk: Desk;
+  ticketId: string;
+  ticketVersion: number;
+  subtitle: string;
+  readonly: boolean;
+  onLost: (error: unknown) => void;
+  reload: () => Promise<void>;
+}) {
+  if (!props.open) return null;
+  return <ChannelReceiptDialogBody {...props} />;
+}
+
+function ChannelReceiptDialogBody({
+  open,
+  onOpenChange,
+  desk,
+  ticketId,
+  ticketVersion,
+  subtitle,
+  readonly,
+  onLost,
+  reload,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  desk: Desk;
+  ticketId: string;
+  ticketVersion: number;
+  subtitle: string;
+  readonly: boolean;
+  onLost: (error: unknown) => void;
+  reload: () => Promise<void>;
+}) {
+  const { client, t } = desk;
+  const [baseVersion] = useState(ticketVersion);
+  const [channel, setChannel] = useState<ChannelReceiptChoice>("EMAIL");
+  const [receivedAtLocal, setReceivedAtLocal] = useState("");
+  const [timeFieldError, setTimeFieldError] = useState<string | null>(null);
+  const [sourceReference, setSourceReference] = useState("");
+  const [pending, setPending] = useState(false);
+  const [errorKind, setErrorKind] = useState<"conflict" | "uncertain" | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const lock = useRef(false);
+
+  const maxNowLocal = getVietnamNowLocal(new Date(nowMs));
+  const receivedAtIso = receivedAtLocal ? vietnamDateTimeLocalToIso(receivedAtLocal) : null;
+  const isFuture = Boolean(receivedAtIso && Date.parse(receivedAtIso) > nowMs);
+  const versionDrifted = baseVersion !== ticketVersion;
+
+  const canSubmit =
+    !pending &&
+    !readonly &&
+    !versionDrifted &&
+    !errorKind &&
+    !timeFieldError &&
+    !isFuture &&
+    Boolean(receivedAtIso) &&
+    Boolean(sourceReference.trim());
+
+  const channelOptions: SelectOption[] = [
+    { value: "EMAIL", label: t("EMAIL") },
+    { value: "HOTLINE", label: t("HOTLINE") },
+  ];
+
+  async function submit() {
+    if (!canSubmit || !receivedAtIso || lock.current) return;
+    if (Date.parse(receivedAtIso) > Date.now()) {
+      setTimeFieldError(t("futureTimeNotAllowed"));
+      return;
+    }
+    lock.current = true;
+    setPending(true);
+    try {
+      await api.recordChannelReceiptSupportTicket(client(), ticketId, {
+        expectedVersion: baseVersion,
+        channel,
+        receivedAt: receivedAtIso,
+        sourceReference: sourceReference.trim(),
+      });
+      toast.success(t("toastChannelReceiptRecorded"));
+      onOpenChange(false);
+      await reload();
+    } catch (e) {
+      if (denied(e)) onLost(e);
+      else setErrorKind(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) onOpenChange(false);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("recordChannelReceipt")}</DialogTitle>
+          <DialogDescription>{subtitle}</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-4">
+          <FormField label={t("channel")} required>
+            {(f) => (
+              <Select
+                {...f}
+                searchable={false}
+                disabled={pending}
+                value={channel}
+                options={channelOptions}
+                onValueChange={(next) => setChannel(next as ChannelReceiptChoice)}
+              />
+            )}
+          </FormField>
+
+          <FormField
+            label={t("channelReceiptReceivedAt")}
+            required
+            error={isFuture ? t("futureTimeNotAllowed") : undefined}
+          >
+            {(f) => (
+              <DateTimeField
+                {...f}
+                required
+                disabled={pending}
+                max={maxNowLocal}
+                value={receivedAtLocal}
+                onValidityChange={setTimeFieldError}
+                onChange={(next) => {
+                  setNowMs(Date.now());
+                  setReceivedAtLocal(next);
+                  setErrorKind(null);
+                }}
+              />
+            )}
+          </FormField>
+
+          <FormField label={t("channelReceiptSource")} required>
+            {(f) => (
+              <Input
+                {...f}
+                required
+                disabled={pending}
+                maxLength={160}
+                placeholder={t("channelReceiptSourcePlaceholder")}
+                value={sourceReference}
+                onChange={(e) => {
+                  setSourceReference(e.target.value);
+                  setErrorKind(null);
+                }}
+              />
+            )}
+          </FormField>
+
+          {(versionDrifted || errorKind) && (
+            <p
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-caption text-warning"
+            >
+              <span>{t(errorKind === "uncertain" ? "uncertain" : "conflict")}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  void reload();
+                }}
+              >
+                {t("retry")}
+              </Button>
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
+            {t("cancel")}
+          </Button>
+          <Button type="button" disabled={!canSubmit} loading={pending} onClick={() => void submit()}>
+            {t("confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RefundCorrespondenceDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  desk: Desk;
+  ticketId: string;
+  ticketVersion: number;
+  subtitle: string;
+  clock: RefundClockData;
+  onLost: (error: unknown) => void;
+  reload: () => Promise<void>;
+}) {
+  if (!props.open) return null;
+  return <RefundCorrespondenceDialogBody {...props} />;
+}
+
+function RefundCorrespondenceDialogBody({
+  open,
+  onOpenChange,
+  desk,
+  ticketId,
+  ticketVersion,
+  subtitle,
+  clock,
+  onLost,
+  reload,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  desk: Desk;
+  ticketId: string;
+  ticketVersion: number;
+  subtitle: string;
+  clock: RefundClockData;
+  onLost: (error: unknown) => void;
+  reload: () => Promise<void>;
+}) {
+  const { client, t } = desk;
+  const [baseVersion] = useState(ticketVersion);
+  const [kind, setKind] = useState<RefundStampKind>("EMAIL");
+  const [effectiveAtLocal, setEffectiveAtLocal] = useState("");
+  const [timeFieldError, setTimeFieldError] = useState<string | null>(null);
+  const [selectedFields, setSelectedFields] = useState<RefundEmailField[]>([]);
+  const [pending, setPending] = useState(false);
+  const [errorKind, setErrorKind] = useState<"conflict" | "uncertain" | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const evidenceIdRef = useRef("");
+  const lock = useRef(false);
+
+  const incompleteEmail =
+    clock.firstEmail?.changeId && clock.firstEmail.changeId !== clock.validEmail?.changeId
+      ? clock.firstEmail
+      : undefined;
+  const validEmail = clock.validEmail?.changeId ? clock.validEmail : undefined;
+  const relatedEmail =
+    kind === "SUPPLEMENT_REQUEST"
+      ? incompleteEmail
+      : kind === "HUMAN_RESPONSE"
+        ? validEmail
+        : undefined;
+
+  const maxNowLocal = getVietnamNowLocal(new Date(nowMs));
+  const minRelatedLocal = relatedEmail?.effectiveAt
+    ? isoToVietnamDateTimeLocal(relatedEmail.effectiveAt)
+    : undefined;
+
+  const effectiveAtIso = effectiveAtLocal ? vietnamDateTimeLocalToIso(effectiveAtLocal) : null;
+  const isFuture = Boolean(effectiveAtIso && Date.parse(effectiveAtIso) > nowMs);
+  const isBeforeRelated = Boolean(
+    effectiveAtIso &&
+      relatedEmail?.effectiveAt &&
+      Date.parse(effectiveAtIso) < Date.parse(relatedEmail.effectiveAt),
+  );
+  const needsRelated = kind === "SUPPLEMENT_REQUEST" || kind === "HUMAN_RESPONSE";
+  const versionDrifted = baseVersion !== ticketVersion;
+
+  const canSubmit =
+    !pending &&
+    !versionDrifted &&
+    !errorKind &&
+    !timeFieldError &&
+    !isFuture &&
+    !isBeforeRelated &&
+    Boolean(effectiveAtIso) &&
+    (!needsRelated || Boolean(relatedEmail?.changeId));
+
+  const kindOptions: SelectOption[] = [
+    { value: "EMAIL", label: t("refundKindEmail") },
+    { value: "INCIDENT", label: t("incidentTime") },
+    {
+      value: "SUPPLEMENT_REQUEST",
+      label: t("refundKindSupplement"),
+      disabled: !incompleteEmail,
+    },
+    {
+      value: "HUMAN_RESPONSE",
+      label: t("staffEmail"),
+      disabled: !validEmail,
+    },
+  ];
+
+  function toggleEmailField(field: RefundEmailField, checked: boolean) {
+    evidenceIdRef.current = "";
+    setErrorKind(null);
+    setSelectedFields((prev) =>
+      checked ? (prev.includes(field) ? prev : [...prev, field]) : prev.filter((item) => item !== field),
+    );
+  }
+
+  async function submit() {
+    if (!canSubmit || !effectiveAtIso || lock.current) return;
+    if (Date.parse(effectiveAtIso) > Date.now()) {
+      setTimeFieldError(t("futureTimeNotAllowed"));
+      return;
+    }
+    lock.current = true;
+    setPending(true);
+    try {
+      const evidenceId = (evidenceIdRef.current ||= randomUuid());
+      await api.attestRefundCorrespondence(client(), ticketId, {
+        expectedVersion: baseVersion,
+        kind,
+        evidenceId,
+        effectiveAt: effectiveAtIso,
+        ...(kind === "EMAIL" ? { emailFields: selectedFields } : {}),
+        ...(relatedEmail?.changeId ? { relatedEmail: relatedEmail.changeId } : {}),
+      });
+      evidenceIdRef.current = "";
+      toast.success(t("toastRefundClockRecorded"));
+      onOpenChange(false);
+      await reload();
+    } catch (e) {
+      if (denied(e)) onLost(e);
+      else setErrorKind(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+
+  const timeError = isFuture
+    ? t("futureTimeNotAllowed")
+    : isBeforeRelated
+      ? t("refundBeforeRelatedEmailError")
+      : undefined;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) onOpenChange(false);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("recordRefundEmail")}</DialogTitle>
+          <DialogDescription>{subtitle}</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-4">
+          <FormField
+            label={t("refundMilestoneKind")}
+            required
+            hint={!incompleteEmail || !validEmail ? t("refundFollowupDisabledHint") : undefined}
+          >
+            {(f) => (
+              <Select
+                {...f}
+                searchable={false}
+                disabled={pending}
+                value={kind}
+                options={kindOptions}
+                onValueChange={(next) => {
+                  evidenceIdRef.current = "";
+                  setErrorKind(null);
+                  setKind(next as RefundStampKind);
+                }}
+              />
+            )}
+          </FormField>
+
+          {relatedEmail?.effectiveAt && (
+            <div className="rounded-lg border border-border bg-subtle/60 px-3 py-2 text-caption text-text-secondary">
+              <span>{t("refundRelatedEmailLabel")}: </span>
+              <span className="font-medium text-text">
+                <EventTime value={relatedEmail.effectiveAt} />
+              </span>
+            </div>
+          )}
+
+          <FormField label={t("refundEffectiveAt")} required error={timeError}>
+            {(f) => (
+              <DateTimeField
+                {...f}
+                required
+                disabled={pending}
+                min={minRelatedLocal}
+                max={maxNowLocal}
+                value={effectiveAtLocal}
+                onValidityChange={setTimeFieldError}
+                onChange={(next) => {
+                  setNowMs(Date.now());
+                  evidenceIdRef.current = "";
+                  setEffectiveAtLocal(next);
+                  setErrorKind(null);
+                }}
+              />
+            )}
+          </FormField>
+
+          {kind === "EMAIL" && (
+            <fieldset className="space-y-2 rounded-lg border border-border bg-subtle/40 p-3">
+              <legend className="px-1 text-field-label font-medium text-text-secondary">
+                {t("refundEmailFieldsLabel")}
+              </legend>
+              <div className="flex flex-col gap-2">
+                {REFUND_EMAIL_FIELDS.map(({ code, labelKey }) => (
+                  <label
+                    key={code}
+                    className="flex cursor-pointer items-center gap-2 text-body text-text"
+                  >
+                    <Checkbox
+                      checked={selectedFields.includes(code)}
+                      disabled={pending}
+                      onCheckedChange={(checked) => toggleEmailField(code, checked === true)}
+                    />
+                    <span>{t(labelKey)}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-caption text-text-muted">{t("refundEmailFieldsHint")}</p>
+            </fieldset>
+          )}
+
+          {(versionDrifted || errorKind) && (
+            <p
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-caption text-warning"
+            >
+              <span>{t(errorKind === "uncertain" ? "uncertain" : "conflict")}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  void reload();
+                }}
+              >
+                {t("retry")}
+              </Button>
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
+            {t("cancel")}
+          </Button>
+          <Button type="button" disabled={!canSubmit} loading={pending} onClick={() => void submit()}>
+            {t("confirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RefundDeadlines({
+  desk,
+  id,
+  ticketVersion,
+  subtitle,
+  canRecord,
+  onLost,
+  reload,
+}: {
+  desk: Desk;
+  id: string;
+  ticketVersion: number;
+  subtitle: string;
+  canRecord: boolean;
+  onLost: (error: unknown) => void;
+  reload: () => Promise<void>;
+}) {
   const { client, t, user } = desk;
+  const [dialogOpen, setDialogOpen] = useState(false);
   const q = useQuery({
     ...scopeOptions,
     queryKey: ["desk-refund-clock", user?.realm, user?.id, id],
@@ -1865,10 +2434,23 @@ function RefundDeadlines({ desk, id }: { desk: Desk; id: string }) {
   const unknown = t("unknown");
   const calendars = Object.entries(clock.calendars ?? {});
   return (
-    <section className="space-y-2">
-      <h3 className="text-label font-semibold text-text">{t("correspondence")}</h3>
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-label font-semibold text-text">{t("correspondence")}</h3>
+        {canRecord && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setDialogOpen(true)}
+          >
+            <Mail aria-hidden className="size-3.5" />
+            {t("recordRefundEmail")}
+          </Button>
+        )}
+      </div>
       {q.isError && notice}
-      <dl className="grid gap-x-3 gap-y-1.5 text-caption sm:grid-cols-[max-content_minmax(0,1fr)]">
+      <dl className="grid gap-2.5 text-caption">
         <TimeField
           label={t("incidentTime")}
           value={clock.incident?.effectiveAt}
@@ -1891,27 +2473,34 @@ function RefundDeadlines({ desk, id }: { desk: Desk; id: string }) {
         />
         <TimeField
           label={t("emailDue")}
+          hint={t("emailDueHint")}
           value={clock.submissionClosesExclusive}
           unknown={unknown}
         />
-        <dt className="text-text-muted">{t("windowState")}</dt>
-        <dd className="text-text">
-          {clock.window && clock.window !== "UNKNOWN" ? t(clock.window) : unknown}
-        </dd>
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-text-muted">{t("windowState")}</dt>
+          <dd className="min-w-0 wrap-break-word text-text">
+            {clock.window && clock.window !== "UNKNOWN" ? t(clock.window) : unknown}
+          </dd>
+        </div>
         <TimeField label={t("responseDue")} value={clock.responseDueAt} unknown={unknown} />
         <TimeField
           label={t("staffEmail")}
           value={clock.humanResponse?.effectiveAt}
           unknown={unknown}
         />
-        <dt className="text-text-muted">{t("responseState")}</dt>
-        <dd className="text-text">
-          {clock.response && clock.response !== "UNKNOWN" ? t(clock.response) : unknown}
-        </dd>
-        <dt className="text-text-muted">{t("rule")}</dt>
-        <dd className="text-text-secondary">
-          {clock.ruleVersion ? label(t, rules, clock.ruleVersion, "otherDeadlineRule") : unknown}
-        </dd>
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-text-muted">{t("responseState")}</dt>
+          <dd className="min-w-0 wrap-break-word text-text">
+            {clock.response && clock.response !== "UNKNOWN" ? t(clock.response) : unknown}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-text-muted">{t("rule")}</dt>
+          <dd className="min-w-0 wrap-break-word text-text-secondary">
+            {clock.ruleVersion ? label(t, rules, clock.ruleVersion, "otherDeadlineRule") : unknown}
+          </dd>
+        </div>
         {calendars.length > 0 && <CalendarList t={t} entries={calendars} />}
       </dl>
       {clock.missingCalendarYear != null && (
@@ -1919,6 +2508,17 @@ function RefundDeadlines({ desk, id }: { desk: Desk; id: string }) {
           {t("missingYear", { year: clock.missingCalendarYear })}
         </p>
       )}
+      <RefundCorrespondenceDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        desk={desk}
+        ticketId={id}
+        ticketVersion={ticketVersion}
+        subtitle={subtitle}
+        clock={clock}
+        onLost={onLost}
+        reload={reload}
+      />
     </section>
   );
 }

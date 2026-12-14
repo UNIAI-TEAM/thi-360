@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {act, screen, within} from "@testing-library/react";
+import {act, fireEvent, screen, within} from "@testing-library/react";
 import * as api from "@thi360/api-client";
 import en from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
@@ -77,4 +77,128 @@ it("keeps an unknown calendar distinct from a late response, and removes old fac
   await act(async()=>{await client.invalidateQueries({queryKey:["desk-refund-clock"]});});
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.queryByText("Thiếu lịch làm việc năm 2027")).toBeNull();
+});
+
+it("shortens emailDue label with exclusive hint and stacks refund deadline rows",async()=>{
+  setup({submissionClosesExclusive:"2026-12-17T17:00:00Z",window:"WITHIN_WINDOW"},"vi");
+  const term=await screen.findByText("Hạn nhận email",{selector:"dt"});
+  expect(term.textContent).toBe("Hạn nhận email");
+  expect(term.nextElementSibling).toHaveTextContent("Không bao gồm thời điểm kết thúc");
+  const dl=term.closest("dl");
+  expect(dl?.className).not.toContain("max-content");
+});
+
+it("records channel receipt via dialog and blocks future timestamps",async()=>{
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-14T07:00:00Z"));
+  const recordSpy=vi.spyOn(api,"recordChannelReceiptSupportTicket").mockResolvedValue({
+    transitionId:"11111111-1111-4111-8111-111111111111",
+    version:6,
+  });
+  setup({window:"UNKNOWN",response:"UNKNOWN"},"vi");
+  const trigger=await screen.findByRole("button",{name:"Ghi nhận kênh email/hotline"});
+  await act(async()=>trigger.click());
+
+  const dialog=await screen.findByRole("dialog");
+  const timeInput=within(dialog).getByLabelText(/Thời điểm tiếp nhận/i);
+  const sourceInput=within(dialog).getByLabelText(/Mã tham chiếu|Nguồn/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Xác nhận"});
+
+  fireEvent.change(sourceInput,{target:{value:"MAIL-2026-001"}});
+  fireEvent.change(timeInput,{target:{value:"15/12/2026 10:00"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeDisabled();
+  expect(recordSpy).not.toHaveBeenCalled();
+
+  fireEvent.change(timeInput,{target:{value:"14/12/2026 09:30"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeEnabled();
+  await act(async()=>confirmBtn.click());
+
+  expect(recordSpy).toHaveBeenCalledWith(expect.anything(),id,{
+    expectedVersion:5,
+    channel:"EMAIL",
+    receivedAt:"2026-12-14T02:30:00.000Z",
+    sourceReference:"MAIL-2026-001",
+  });
+});
+
+it("records refund correspondence email via dialog with email fields and blocks future timestamps",async()=>{
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-14T07:00:00Z"));
+  const attestSpy=vi.spyOn(api,"attestRefundCorrespondence").mockResolvedValue({
+    transitionId:"22222222-2222-4222-8222-222222222222",
+    version:6,
+  });
+  setup({window:"UNKNOWN",response:"UNKNOWN"},"vi");
+  const trigger=await screen.findByRole("button",{name:"Ghi nhận email hoàn tiền"});
+  await act(async()=>trigger.click());
+
+  const dialog=await screen.findByRole("dialog");
+  const timeInput=within(dialog).getByLabelText(/Thời điểm mốc/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Xác nhận"});
+
+  fireEvent.change(timeInput,{target:{value:"20/12/2026 10:00"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeDisabled();
+
+  fireEvent.change(timeInput,{target:{value:"14/12/2026 10:15"}});
+  fireEvent.blur(timeInput);
+  await act(async()=>within(dialog).getByRole("checkbox",{name:"Mã đơn hàng"}).click());
+  await act(async()=>within(dialog).getByRole("checkbox",{name:"Tên đăng nhập"}).click());
+  await act(async()=>within(dialog).getByRole("checkbox",{name:"Mô tả yêu cầu"}).click());
+  expect(confirmBtn).toBeEnabled();
+  await act(async()=>confirmBtn.click());
+
+  expect(attestSpy).toHaveBeenCalledWith(expect.anything(),id,expect.objectContaining({
+    expectedVersion:5,
+    kind:"EMAIL",
+    effectiveAt:"2026-12-14T03:15:00.000Z",
+    emailFields:["ORDER_CODE","LOGIN_NAME","DESCRIPTION"],
+  }));
+  const payload=attestSpy.mock.calls[0]![2];
+  expect(payload.evidenceId).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(payload.relatedEmail).toBeUndefined();
+});
+
+it("shortens English emailDue label and attaches relatedEmail when recording HUMAN_RESPONSE",async()=>{
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-14T07:00:00Z"));
+  const validChangeId="33333333-3333-4333-8333-333333333333";
+  const attestSpy=vi.spyOn(api,"attestRefundCorrespondence").mockResolvedValue({
+    transitionId:"44444444-4444-4444-8444-444444444444",
+    version:6,
+  });
+  setup({
+    submissionClosesExclusive:"2026-12-17T17:00:00Z",
+    window:"WITHIN_WINDOW",
+    validEmail:{changeId:validChangeId,effectiveAt:"2026-12-12T02:00:00Z",recordedAt:"2026-12-12T02:05:00Z"},
+  },"en");
+  const term=await screen.findByText("Email submission deadline",{selector:"dt"});
+  expect(term.nextElementSibling).toHaveTextContent("Exclusive of the end timestamp");
+
+  const trigger=screen.getByRole("button",{name:"Record refund email"});
+  await act(async()=>trigger.click());
+  const dialog=await screen.findByRole("dialog");
+
+  const kindSelect=within(dialog).getByRole("combobox",{name:/Milestone type/i});
+  await act(async()=>kindSelect.click());
+  await act(async()=>(await screen.findByRole("option",{name:"Staff email response"})).click());
+
+  const timeInput=within(dialog).getByLabelText(/Effective timestamp/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Confirm"});
+
+  fireEvent.change(timeInput,{target:{value:"11/12/2026 08:00"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeDisabled();
+
+  fireEvent.change(timeInput,{target:{value:"13/12/2026 10:00"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeEnabled();
+  await act(async()=>confirmBtn.click());
+
+  expect(attestSpy).toHaveBeenCalledWith(expect.anything(),id,expect.objectContaining({
+    expectedVersion:5,
+    kind:"HUMAN_RESPONSE",
+    effectiveAt:"2026-12-13T03:00:00.000Z",
+    relatedEmail:validChangeId,
+  }));
+  expect(attestSpy.mock.calls[0]![2].emailFields).toBeUndefined();
 });

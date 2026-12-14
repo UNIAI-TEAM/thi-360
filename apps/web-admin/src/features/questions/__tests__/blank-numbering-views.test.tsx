@@ -254,6 +254,7 @@ describe("số chỗ trống: 1, 2, 3… ở Ngân hàng và theo displayNo câu
       commonMistakes: null,
       keepOptionOrder: false,
       inputHint: null,
+      answerFormat: null,
       gradingGuide: null,
       rubric: [],
       sampleAnswer: null,

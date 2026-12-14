@@ -878,14 +878,23 @@ function ExamGeneralFormBody({
     () => (suppressOverviewIssues ? [] : validateOverview(rows, values.timing)),
     [suppressOverviewIssues, rows, values.timing],
   );
+  const visibleOverviewIssues = useMemo(
+    () =>
+      overviewIssues.filter((issue) => {
+        if (isSubmitted) return true;
+        const row = rows.find((item) => item.key === issue.rowKey);
+        return Boolean(row && row[issue.field].trim() !== "");
+      }),
+    [overviewIssues, isSubmitted, rows],
+  );
   const cellIssues = useMemo(() => {
     if (suppressOverviewIssues) return NO_CELL_ISSUES;
     const map = new Map<string, { questionCount?: string; durationMinutes?: string; maxPoints?: string }>();
-    for (const issue of overviewIssues) {
+    for (const issue of visibleOverviewIssues) {
       map.set(issue.rowKey, { ...map.get(issue.rowKey), [issue.field]: tOverview(`errors.${issue.code}`) });
     }
     return map;
-  }, [suppressOverviewIssues, overviewIssues, tOverview]);
+  }, [suppressOverviewIssues, visibleOverviewIssues, tOverview]);
 
   const onCellChange = (key: string, field: OverviewField, text: string) => {
     if (editingSaved) {
@@ -901,7 +910,7 @@ function ExamGeneralFormBody({
       ? [{ path, field: fieldLabel(path), message: path === "sharedDuration" ? (durationError ?? String(error.message)) : String(error.message) }]
       : [],
   );
-  const rowIssueItems: CreateExamIssue[] = overviewIssues.map((issue: OverviewIssue) => {
+  const rowIssueItems: CreateExamIssue[] = visibleOverviewIssues.map((issue: OverviewIssue) => {
     const row = rows.find((item) => item.key === issue.rowKey);
     return {
       path: `${issue.rowKey}.${issue.field}`,

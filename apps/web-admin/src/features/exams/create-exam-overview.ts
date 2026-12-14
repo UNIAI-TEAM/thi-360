@@ -212,13 +212,18 @@ export interface OverviewIssue {
 
 export function validateOverview(rows: readonly OverviewRow[], timing?: ExamTiming): OverviewIssue[] {
   const issues: OverviewIssue[] = [];
-  const integer = (text: string) => {
+  const positiveInteger = (text: string) => {
     const value = numberOrNull(text);
-    return text.trim() === "" || (value !== null && Number.isInteger(value) && value > 0);
+    return value !== null && Number.isInteger(value) && value > 0;
   };
+  const optionalInteger = (text: string) => text.trim() === "" || positiveInteger(text);
   for (const row of rows) {
-    if (!integer(row.questionCount)) issues.push({ rowKey: row.key, field: "questionCount", code: "countInvalid" });
-    if (timing !== "SHARED" && !integer(row.durationMinutes)) {
+    if (!optionalInteger(row.questionCount)) issues.push({ rowKey: row.key, field: "questionCount", code: "countInvalid" });
+    if (timing === "PER_PART" && row.kind === "part") {
+      if (!positiveInteger(row.durationMinutes)) {
+        issues.push({ rowKey: row.key, field: "durationMinutes", code: "durationInvalid" });
+      }
+    } else if (timing !== "SHARED" && !optionalInteger(row.durationMinutes)) {
       issues.push({ rowKey: row.key, field: "durationMinutes", code: "durationInvalid" });
     }
     const points = numberOrNull(row.maxPoints);
