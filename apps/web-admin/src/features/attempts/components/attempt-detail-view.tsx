@@ -54,6 +54,7 @@ import {
   isKnownEndReason,
   isKnownEventType,
   isKnownNavigationMode,
+  isKnownSaveRejectedReason,
   isKnownScope,
   isKnownTiming,
   parseAttemptAnswerDisplay,
@@ -261,6 +262,17 @@ function AttemptDetailContent({
     return map;
   }, [parts]);
 
+  const itemNumberById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of items) {
+      const num = item.displayNo ?? item.ord;
+      if (item.itemId && num != null) {
+        map.set(item.itemId, num);
+      }
+    }
+    return map;
+  }, [items]);
+
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
@@ -383,7 +395,11 @@ function AttemptDetailContent({
       </div>
 
       <AttemptPartsSection parts={parts} attemptCode={attemptCode} />
-      <AttemptTimelineSection events={events} partNameById={partNameById} />
+      <AttemptTimelineSection
+        events={events}
+        partNameById={partNameById}
+        itemNumberById={itemNumberById}
+      />
       <AttemptAnswersSection
         key={JSON.stringify([actor, gradingAttempt, canReadTicket])}
         gradingAttempt={gradingAttempt}
@@ -957,6 +973,9 @@ function formatEventFieldValue(
   if (key === "abortReason" && isKnownAbortReason(value)) {
     return t(`abortReason.${value}`);
   }
+  if (key === "reason" && isKnownSaveRejectedReason(value)) {
+    return t(`saveRejectedReason.${value}`);
+  }
   if (
     (key === "reclaimed" || key === "pendingReview" || key === "regrading" || key === "compensated") &&
     (value === "true" || value === "false")
@@ -980,9 +999,11 @@ function formatEventFieldValue(
 function AttemptTimelineSection({
   events,
   partNameById,
+  itemNumberById,
 }: {
   events: readonly AdminAttemptEventView[];
   partNameById: ReadonlyMap<string, string>;
+  itemNumberById: ReadonlyMap<string, number>;
 }) {
   const t = useTranslations("attempts");
 
@@ -1003,7 +1024,7 @@ function AttemptTimelineSection({
             const tone: StatusTone = eventType ? ATTEMPT_EVENT_TONE[eventType] : "neutral";
             const title = eventType ? t(`events.${eventType}`) : event.type || "—";
             const sessionCode = shortSessionCode(event.sessionId);
-            const detail = extractEventDetailInfo(event, partNameById);
+            const detail = extractEventDetailInfo(event, partNameById, itemNumberById);
             return (
               <li
                 key={event.id ?? `${event.type}-${index}`}
@@ -1030,7 +1051,7 @@ function AttemptTimelineSection({
                       {title}
                     </span>
                     {sessionCode && (
-                      <span className="inline-flex h-5.5 items-center rounded-full border border-border px-2 text-caption text-text-muted">
+                      <span className="inline-flex h-5.5 items-center gap-1 rounded-full border border-border px-2 text-caption text-text-muted">
                         {t.rich("detail.sessionBadge", {
                           code: sessionCode,
                           mono: (chunks) => <span className="tabular-nums">{chunks}</span>,
@@ -1043,15 +1064,24 @@ function AttemptTimelineSection({
                       {detail.partName && <span data-exam-content>{detail.partName}</span>}
                       {detail.partName && detail.entries.length > 0 && " · "}
                       {detail.entries.map((entry, idx) => {
-                        const displayValue = formatEventFieldValue(entry.key, entry.value, t);
+                        const isQuestionNo = entry.key === "itemId" && /^\d+$/.test(entry.value);
+                        const displayValue = isQuestionNo
+                          ? t("detail.answers.questionLabel", { number: Number(entry.value) })
+                          : formatEventFieldValue(entry.key, entry.value, t);
                         return (
                           <span key={`${entry.key}-${idx}`}>
                             {idx > 0 && " · "}
-                            {entry.labelKey ? t(`detail.eventFields.${entry.labelKey}`) : entry.key}:{" "}
-                            {entry.isExamContent ? (
-                              <span data-exam-content>{displayValue}</span>
-                            ) : (
+                            {isQuestionNo ? (
                               displayValue
+                            ) : (
+                              <>
+                                {entry.labelKey ? t(`detail.eventFields.${entry.labelKey}`) : entry.key}:{" "}
+                                {entry.isExamContent ? (
+                                  <span data-exam-content>{displayValue}</span>
+                                ) : (
+                                  displayValue
+                                )}
+                              </>
                             )}
                           </span>
                         );
