@@ -88,6 +88,16 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8);
 
         JsonNode fullSpec = objectMapper.readTree(rawJson);
+        JsonNode fullPaths = fullSpec.path("paths");
+        assertThat(fullPaths.path("/api/v1/me/events").path("get").path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/me/events operationId")
+                .isEqualTo("streamMyEvents");
+        assertThat(fullPaths.path("/api/v1/admin/events").path("get").path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/admin/events operationId")
+                .isEqualTo("streamAdminEvents");
+        assertThat(fullPaths.has("/api/v1/test/realtime/drop"))
+                .as("test realtime drop endpoint must not appear in full OpenAPI")
+                .isFalse();
         ObjectNode filtered = filterForMobile(fullSpec);
 
         String mobileOpenApiJson = OpenApiExportIT.serializeDeterministicLf(objectMapper, filtered);
