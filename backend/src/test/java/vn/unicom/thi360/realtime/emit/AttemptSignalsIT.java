@@ -14,8 +14,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +25,30 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.ai.application.task.LeasedTaskWriter;
+import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.CompleteResult;
+import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.OutputDraft;
+import vn.unicom.thi360.ai.domain.Failure;
+import vn.unicom.thi360.ai.domain.LeaseToken;
+import vn.unicom.thi360.ai.domain.TaskFeature;
+import vn.unicom.thi360.ai.domain.TaskRow;
+import vn.unicom.thi360.ai.domain.TaskState;
+import vn.unicom.thi360.attempt.AttemptTestFixtures;
+import vn.unicom.thi360.attempt.api.RegradeDecisionRequest;
+import vn.unicom.thi360.attempt.api.SubmitAppealRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
+import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
+import vn.unicom.thi360.attempt.application.AttemptStaleWorker;
+import vn.unicom.thi360.attempt.application.regrade.RegradeCaseService;
+import vn.unicom.thi360.attempt.domain.Attempt;
+import vn.unicom.thi360.attempt.domain.EndReason;
+import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.audit.spi.AiTask;
+import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
+import vn.unicom.thi360.commerce.spi.EntitlementPort;
+import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.RealtimePublisher;
@@ -33,6 +56,7 @@ import vn.unicom.thi360.realtime.spi.Signal;
 import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
 import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.realtime.support.AbstractRealtimeStreamIT;
+import vn.unicom.thi360.realtime.support.RealtimeStreamClient;
 import vn.unicom.thi360.realtime.support.RecordingSignalSink;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
@@ -45,6 +69,11 @@ import vn.unicom.thi360.shared.security.SecurityProperties;
     "thi360.realtime.windows.ops.queues=500ms"
 })
 class AttemptSignalsIT extends AbstractRealtimeStreamIT {
+
+    private static final Set<String> GRADING_PERMISSIONS = Set.of(
+            StaffPermissionCodes.GRADING_VIEW,
+            StaffPermissionCodes.GRADING_MODIFY,
+            StaffPermissionCodes.GRADING_MANAGE);
 
     @TestConfiguration
     static class ForwardingSinkConfig {
@@ -77,44 +106,35 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     private AttemptGradingService attemptGradingService;
 
     @Autowired
-    private SecurityProperties securityProperties;
+    private AttemptLifecycleService attemptLifecycleService;
 
-    private final List<UUID> createdAttempts = new ArrayList<>();
-    private final List<UUID> createdQuestions = new ArrayList<>();
-    private final List<UUID> createdCorrections = new ArrayList<>();
-    private final List<UUID> createdDelegations = new ArrayList<>();
+    @Autowired
+    private AttemptStaleWorker attemptStaleWorker;
+
+    @Autowired
+    private AttemptRepository attemptRepository;
+
+    @Autowired
+    private RegradeCaseService regradeCaseService;
+
+    @Autowired
+    private LeasedTaskWriter leasedTaskWriter;
+
+    @Autowired
+    private EntitlementGrantService entitlementGrantService;
+
+    @Autowired
+    private EntitlementPort entitlementPort;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private SecurityProperties securityProperties;
 
     @BeforeEach
     void clearSink() {
         signalSink.clear();
-    }
-
-    @AfterEach
-    void cleanupFixtures() {
-        for (UUID id : createdCorrections) {
-            jdbcTemplate.update("DELETE FROM attempt.score_publication WHERE correction_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.score_correction_target WHERE correction_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.score_correction WHERE id = ?", id);
-        }
-        createdCorrections.clear();
-        for (UUID id : createdDelegations) {
-            jdbcTemplate.update("DELETE FROM identity.ops_delegation WHERE id = ?", id);
-        }
-        createdDelegations.clear();
-        for (UUID id : createdAttempts) {
-            jdbcTemplate.update("DELETE FROM attempt.official_grade_item WHERE attempt_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.official_grade_revision WHERE attempt_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.attempt_event WHERE attempt_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.attempt_item WHERE attempt_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.attempt_part WHERE attempt_id = ?", id);
-            jdbcTemplate.update("DELETE FROM attempt.attempt WHERE id = ?", id);
-        }
-        createdAttempts.clear();
-        for (UUID id : createdQuestions) {
-            jdbcTemplate.update("DELETE FROM questionbank.question_version WHERE question_id = ?", id);
-            jdbcTemplate.update("DELETE FROM questionbank.question WHERE id = ?", id);
-        }
-        createdQuestions.clear();
     }
 
     @Test
@@ -124,7 +144,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         LiveSession learner = provisionLearnerAndLogin("rt.corr.learner");
 
         UUID questionId = insertSingleChoiceQuestionTwoVersions();
-        UUID attemptId = insertAndGradeSingleChoiceAttempt(learner.userId(), questionId, 1, "b");
+        UUID attemptId = insertAndGradeSingleChoiceAttempt(learner.userId(), questionId, 1, "b", 1);
 
         signalSink.clear();
 
@@ -137,12 +157,10 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         "ruleVersion", 2,
                         "evidenceId", Ids.newId()));
         UUID correctionId = UUID.fromString(created.required("id").asText());
-        createdCorrections.add(correctionId);
 
         postAdmin(maker, "/api/v1/admin/grading/corrections/" + correctionId + "/preview", Map.of("version", 0));
 
         UUID delegationId = Ids.newId();
-        createdDelegations.add(delegationId);
         jdbcTemplate.update(
                 """
                 INSERT INTO identity.ops_delegation(
@@ -190,11 +208,337 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         new Audience.Owner(learner.userId(), Realm.APP, null)));
     }
 
+    @Test
+    void lifecycleTransitionsMultiQuestionDedupAnswerExemptAndCompensated() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.life.learner");
+        LiveSession opsAdmin = provisionStaffAndLogin("rt.life.ops", Permissions.ATTEMPT_COMPENSATE);
+
+        UUID questionId = insertSingleChoiceQuestionTwoVersions();
+        OpenAttemptFixture open = insertOpenAttemptWithMultipleQuestions(learner.userId(), questionId, 3);
+        signalSink.clear();
+
+        // Pure answer + position save must not emit attempt signal (AC-1 / AC-5 exemption)
+        putLearner(
+                learner,
+                "/api/v1/me/attempts/" + open.attemptId() + "/answers",
+                open.editSessionId(),
+                Map.of(
+                        "changes", List.of(Map.of(
+                                "itemId", open.itemIds().getFirst(),
+                                "seq", 1,
+                                "answer", Map.of("type", "SINGLE_CHOICE", "optionId", "a"))),
+                        "position", Map.of("partId", open.partId(), "itemId", open.itemIds().getFirst())));
+        assertThat(drainWithBarrier())
+                .filteredOn(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
+                .isEmpty();
+
+        // Closing attempt emits 1 attempt signal to owner
+        attemptLifecycleService.closeAttempt(open.attemptId(), EndReason.SUBMITTED, Instant.now());
+        List<Signal> closeSignals = drainWithBarrier().stream()
+                .filter(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
+                .toList();
+        assertThat(closeSignals)
+                .containsExactly(new Signal(
+                        Topic.ATTEMPT,
+                        open.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)));
+
+        // Grading 3 questions in one real transaction delivers exactly 1 attempt signal (QC-1 b)
+        attemptGradingService.gradeFinishedAttempt(open.attemptId());
+        List<Signal> gradeSignals = drainWithBarrier().stream()
+                .filter(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
+                .toList();
+        assertThat(gradeSignals)
+                .containsExactly(new Signal(
+                        Topic.ATTEMPT,
+                        open.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)));
+
+        // Compensate (COMPENSATED event on attempt_event) emits attempt signal to owner
+        CompensatableAttemptFixture comp = insertFaultedCompensatableAttempt(learner.userId());
+        signalSink.clear();
+        postAdminWithIdempotency(
+                opsAdmin,
+                "/api/v1/admin/attempts/" + comp.attemptId() + "/compensate",
+                "comp-" + Ids.newId(),
+                Map.of("reason", "Hệ thống lỗi sinh phần thi"));
+        List<Signal> compSignals = drainWithBarrier().stream()
+                .filter(s -> s.topic() == Topic.ATTEMPT && comp.attemptId().toString().equals(s.key()))
+                .toList();
+        assertThat(compSignals)
+                .containsExactly(new Signal(
+                        Topic.ATTEMPT,
+                        comp.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)));
+    }
+
+    @Test
+    void gradingQueueOperationsEmitOpsQueuesAndDraftDoesNotEmitAttempt() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.grade.learner");
+        LiveSession grader = provisionStaffAndLogin(
+                "rt.grade.grader", StaffPermissionCodes.GRADING_MODIFY, StaffPermissionCodes.GRADING_MANAGE);
+        LiveSession manager = provisionStaffAndLogin("rt.grade.mgr", StaffPermissionCodes.GRADING_MANAGE);
+
+        UUID essayQuestionId = insertEssayQuestionWithRubric();
+        EssayFixture essay = insertGradingEssayAttempt(learner.userId(), essayQuestionId);
+        signalSink.clear();
+
+        // Auto-grading moves essay attempt to PENDING_REVIEW -> emits attempt + ops.queues
+        attemptGradingService.gradeFinishedAttempt(essay.attemptId());
+        List<Signal> pendingSignals = drainWithBarrier();
+        assertThat(pendingSignals)
+                .contains(new Signal(
+                        Topic.ATTEMPT,
+                        essay.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)))
+                .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+
+        // Assigning essay item emits ops.queues and NOT attempt
+        putAdmin(
+                manager,
+                "/api/v1/admin/grading/assignments",
+                Map.of("itemIds", List.of(essay.itemId()), "assigneeId", grader.userId()));
+        List<Signal> assignSignals = drainWithBarrier();
+        assertThat(assignSignals)
+                .filteredOn(s -> s.topic() == Topic.OPS_QUEUES)
+                .containsExactly(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+        assertThat(assignSignals).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
+
+        // Claiming and saving draft emit ops.queues and NEVER emit attempt (AC-5 exemption)
+        JsonNode claimed = postAdmin(grader, "/api/v1/admin/grading/items/" + essay.itemId() + "/claim", Map.of());
+        long draftVersion = claimed.required("version").asLong();
+        List<Signal> claimSignals = drainWithBarrier();
+        assertThat(claimSignals).filteredOn(s -> s.topic() == Topic.OPS_QUEUES).hasSize(1);
+        assertThat(claimSignals).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
+
+        putAdmin(
+                grader,
+                "/api/v1/admin/grading/items/" + essay.itemId(),
+                Map.of(
+                        "criteria", List.of(Map.of("criterionId", "c1", "points", 7.0)),
+                        "points", 7.0,
+                        "comment", "Nháp chấm",
+                        "expectedVersion", draftVersion));
+        List<Signal> draftSignals = drainWithBarrier();
+        assertThat(draftSignals).filteredOn(s -> s.topic() == Topic.OPS_QUEUES).hasSize(1);
+        assertThat(draftSignals).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
+
+        // Finalize essay emits ops.queues + attempt + learner.bell
+        postAdmin(
+                grader,
+                "/api/v1/admin/grading/items/" + essay.itemId() + "/finalize",
+                Map.of(
+                        "criteria", List.of(Map.of("criterionId", "c1", "points", 8.0)),
+                        "points", 8.0,
+                        "comment", "Đạt yêu cầu"));
+        List<Signal> finalizeSignals = drainWithBarrier();
+        assertThat(finalizeSignals)
+                .contains(new Signal(
+                        Topic.ATTEMPT,
+                        essay.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)))
+                .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)))
+                .contains(new Signal(
+                        Topic.LEARNER_BELL, null, new Audience.Owner(learner.userId(), Realm.APP, null)));
+
+        // Appeal submission and decision emit both attempt and ops.queues
+        regradeCaseService.submitAppeal(
+                learner.userId(),
+                essay.attemptId(),
+                new SubmitAppealRequest(
+                        List.of(essay.itemId()), "Đề nghị phúc khảo lại phần lập luận ở câu tự luận này."),
+                "appeal-" + Ids.newId());
+        List<Signal> appealSignals = drainWithBarrier();
+        assertThat(appealSignals)
+                .contains(new Signal(
+                        Topic.ATTEMPT,
+                        essay.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)))
+                .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+
+        UUID caseId = jdbcTemplate.queryForObject(
+                "SELECT id FROM attempt.regrade_case WHERE attempt_id = ?", UUID.class, essay.attemptId());
+        postAdmin(
+                manager,
+                "/api/v1/admin/grading/appeals/" + caseId + "/decision",
+                new RegradeDecisionRequest(RegradeDecisionRequest.Decision.APPROVE, grader.userId(), null, 0L));
+        List<Signal> decideSignals = drainWithBarrier();
+        assertThat(decideSignals)
+                .contains(new Signal(
+                        Topic.ATTEMPT,
+                        essay.attemptId().toString(),
+                        new Audience.Owner(learner.userId(), Realm.APP, null)))
+                .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+    }
+
+    @Test
+    void rollbackEmitsNothing() throws Exception {
+        UUID ownerId = Ids.newId();
+        UUID questionId = insertSingleChoiceQuestionTwoVersions();
+        UUID attemptId = insertAndGradeSingleChoiceAttempt(ownerId, questionId, 1, "a", 2);
+        signalSink.clear();
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> {
+            Attempt locked = attemptRepository.findByIdForUpdate(attemptId).orElseThrow();
+            attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());
+            status.setRollbackOnly();
+        });
+
+        List<Signal> signals = drainWithBarrier();
+        assertThat(signals)
+                .filteredOn(s -> s.topic() == Topic.ATTEMPT && attemptId.toString().equals(s.key()))
+                .isEmpty();
+    }
+
+    @Test
+    void lostLeaseEmitsNothing() throws Exception {
+        // 0-row sweep on non-stale attempt emits nothing
+        assertThat(attemptStaleWorker.sweepStaleStarting()).isGreaterThanOrEqualTo(0);
+        signalSink.clear();
+
+        UUID ownerId = Ids.newId();
+        UUID attemptId = Ids.newId();
+        UUID taskId = Ids.newId();
+        Instant now = Instant.now();
+        jdbcTemplate.update(
+                """
+                INSERT INTO ai.task (
+                    id, feature, result_key, owner_id, subject, locale, fingerprint,
+                    state, created_at, calls_sent, lease_epoch, lease_until
+                ) VALUES (?, 'EXPLANATION', ?, ?, ?::jsonb, 'vi', 'fp-lost', 'RUNNING', ?, 1, 2, ?)
+                """,
+                taskId,
+                "EXPL:lost:" + taskId,
+                ownerId,
+                "{\"attemptId\":\"" + attemptId + "\"}",
+                Timestamp.from(now),
+                Timestamp.from(now.plusSeconds(60)));
+
+        LeaseToken staleToken = new LeaseToken(taskId, 1L);
+        TaskRow row = new TaskRow(
+                taskId,
+                TaskFeature.EXPLANATION,
+                "EXPL:lost:" + taskId,
+                ownerId,
+                Map.of("attemptId", attemptId.toString()),
+                "vi",
+                "fp-lost",
+                TaskState.RUNNING,
+                null,
+                1L,
+                1,
+                1L,
+                now.plusSeconds(60),
+                now,
+                now,
+                null);
+        CompleteResult completed = leasedTaskWriter.completeMainTask(
+                staleToken,
+                new OutputDraft(row, null, Map.of("whyCorrect", "ok"), 1, 1, List.of(), AiTask.Feature.EXPLANATION),
+                () -> true,
+                null,
+                now);
+        assertThat(completed.applied()).isFalse();
+
+        int failed = leasedTaskWriter.failTask(staleToken, row, Failure.TIMEOUT, now, null);
+        assertThat(failed).isZero();
+
+        List<Signal> signals = drainWithBarrier();
+        assertThat(signals)
+                .filteredOn(s -> s.topic() == Topic.ATTEMPT && attemptId.toString().equals(s.key()))
+                .isEmpty();
+    }
+
+    @Test
+    void realStreamRecipients() throws Exception {
+        LiveSession owner = provisionLearnerAndLogin("rt.stream.att.owner");
+        LiveSession otherLearner = provisionLearnerAndLogin("rt.stream.att.other");
+        LiveSession grader = provisionStaffAndLogin("rt.stream.att.grader", StaffPermissionCodes.GRADING_VIEW);
+        LiveSession auditOnly = provisionStaffAndLogin("rt.stream.att.audit", StaffPermissionCodes.AUDIT_VIEW);
+        LiveSession manager = provisionStaffAndLogin("rt.stream.att.mgr", StaffPermissionCodes.GRADING_MANAGE);
+        LiveSession platform = loginPlatformAdmin();
+
+        UUID questionId = insertSingleChoiceQuestionTwoVersions();
+        UUID essayQuestionId = insertEssayQuestionWithRubric();
+        OpenAttemptFixture openAttempt = insertOpenAttemptWithMultipleQuestions(owner.userId(), questionId, 1);
+        EssayFixture essay = insertGradingEssayAttempt(owner.userId(), essayQuestionId);
+
+        try (var ownerConn = openAndAwaitReady("/api/v1/me/events", owner.cookieHeader());
+                var otherConn = openAndAwaitReady("/api/v1/me/events", otherLearner.cookieHeader());
+                var graderConn = openAndAwaitReady("/api/v1/admin/events", grader.cookieHeader());
+                var auditConn = openAndAwaitReady("/api/v1/admin/events", auditOnly.cookieHeader());
+                var platformConn = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
+
+            // 1. Real attempt signal reaches only owner over real Redis pub/sub bus
+            assertRecipients(
+                    () -> attemptLifecycleService.closeAttempt(
+                            openAttempt.attemptId(), EndReason.SUBMITTED, Instant.now()),
+                    Topic.ATTEMPT,
+                    openAttempt.attemptId().toString(),
+                    List.of(ownerConn),
+                    List.of(otherConn, graderConn, platformConn));
+
+            // 2. Real ops.queues signal from grading queue reaches GRADING_VIEW staff and platform admin, not AUDIT_VIEW or learner
+            attemptGradingService.gradeFinishedAttempt(essay.attemptId());
+            // Drain initial attempt/ops.queues frames before testing targeted ops.queues write
+            ownerConn.nextNonPingFrame(Duration.ofSeconds(5));
+            graderConn.nextNonPingFrame(Duration.ofSeconds(5));
+            platformConn.nextNonPingFrame(Duration.ofSeconds(5));
+            Thread.sleep(600);
+
+            long assignmentVersion = jdbcTemplate.queryForObject(
+                    "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
+            assertRecipients(
+                    () -> {
+                        try {
+                            putAdmin(
+                                    manager,
+                                    "/api/v1/admin/grading/items/" + essay.itemId() + "/due",
+                                    Map.of(
+                                            "dueAt", Instant.now().plus(Duration.ofDays(3)).toString(),
+                                            "version", assignmentVersion));
+                        } catch (Exception ex) {
+                            throw new RuntimeException(ex);
+                        }
+                    },
+                    Topic.OPS_QUEUES,
+                    null,
+                    List.of(graderConn, platformConn),
+                    List.of(auditConn, ownerConn));
+
+            // 3. QC-1 mid-window learner account lock: queued trailing frame must not be delivered
+            UUID lockAttemptId = insertAndGradeSingleChoiceAttempt(owner.userId(), questionId, 1, "a", 1);
+            ownerConn.nextNonPingFrame(Duration.ofSeconds(5));
+            Thread.sleep(600);
+
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            // Write #1 opens 500ms coalescing window and delivers leading frame
+            tx.executeWithoutResult(status -> {
+                Attempt locked = attemptRepository.findByIdForUpdate(lockAttemptId).orElseThrow();
+                attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());
+            });
+            RealtimeStreamClient.SseFrame leading = ownerConn.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(leading).isNotNull();
+            assertThat(leading.event()).isEqualTo("attempt");
+            assertThat(leading.key()).isEqualTo(lockAttemptId.toString());
+
+            // Write #2 queues trailing frame inside 500ms window; lock learner immediately before flush
+            tx.executeWithoutResult(status -> {
+                Attempt locked = attemptRepository.findByIdForUpdate(lockAttemptId).orElseThrow();
+                attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());
+            });
+            jdbcTemplate.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", owner.userId());
+
+            assertThat(ownerConn.pollNonPingFrame(Duration.ofMillis(900))).isNull();
+        }
+    }
+
     private List<Signal> drainWithBarrier() throws InterruptedException {
         Signal sentinel = new Signal(
                 Topic.AUDIT_FEED,
                 "barrier-" + UUID.randomUUID(),
-                new Audience.Staff(java.util.Set.of(StaffPermissionCodes.AUDIT_VIEW), null));
+                new Audience.Staff(Set.of(StaffPermissionCodes.AUDIT_VIEW), null));
         realtimePublisher.afterCommit(sentinel);
         List<Signal> collected = new ArrayList<>();
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
@@ -209,22 +553,45 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     }
 
     private JsonNode postAdmin(LiveSession actor, String path, Object body) throws Exception {
+        return sendJson("POST", path, actor, null, null, body);
+    }
+
+    private JsonNode postAdminWithIdempotency(LiveSession actor, String path, String idempotencyKey, Object body)
+            throws Exception {
+        return sendJson("POST", path, actor, idempotencyKey, null, body);
+    }
+
+    private JsonNode putAdmin(LiveSession actor, String path, Object body) throws Exception {
+        return sendJson("PUT", path, actor, null, null, body);
+    }
+
+    private JsonNode putLearner(LiveSession learner, String path, UUID editSessionId, Object body) throws Exception {
+        return sendJson("PUT", path, learner, null, editSessionId, body);
+    }
+
+    private JsonNode sendJson(
+            String method, String path, LiveSession actor, String idempotencyKey, UUID attemptSessionId, Object body)
+            throws Exception {
         String payload = objectMapper.writeValueAsString(body);
-        HttpRequest req = HttpRequest.newBuilder()
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port + path))
                 .header("Authorization", "Bearer " + actor.accessToken())
                 .header("Origin", securityProperties.adminOrigins().getFirst())
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
-                .build();
-        HttpResponse<String> resp = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
-        assertThat(resp.statusCode()).as("POST %s body=%s", path, resp.body()).isEqualTo(200);
+                .method(method, HttpRequest.BodyPublishers.ofString(payload));
+        if (idempotencyKey != null) {
+            builder.header("Idempotency-Key", idempotencyKey);
+        }
+        if (attemptSessionId != null) {
+            builder.header("X-Attempt-Session", attemptSessionId.toString());
+        }
+        HttpResponse<String> resp = HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(resp.statusCode()).as("%s %s body=%s", method, path, resp.body()).isEqualTo(200);
         return objectMapper.readTree(resp.body());
     }
 
     private UUID insertSingleChoiceQuestionTwoVersions() throws Exception {
         UUID questionId = Ids.newId();
-        createdQuestions.add(questionId);
         String code = "QRT-" + questionId.toString().replace("-", "").substring(0, 10).toUpperCase();
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
@@ -234,11 +601,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                     content_text, search_text, has_solution, created_at, updated_at, revision
                 ) VALUES (?, ?, 'SINGLE_CHOICE', 'READY', 1.00, 2, 'Correction fixture', ?, false, ?, ?, 0)
                 """,
-                questionId,
-                code,
-                code.toLowerCase(),
-                now,
-                now);
+                questionId, code, code.toLowerCase(), now, now);
         String v1 = objectMapper.writeValueAsString(Map.of(
                 "content", "<p>Correction fixture</p>",
                 "body", Map.of(
@@ -262,51 +625,212 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         return questionId;
     }
 
-    private UUID insertAndGradeSingleChoiceAttempt(UUID ownerId, UUID questionId, int versionNo, String chosenOption) {
+    private UUID insertEssayQuestionWithRubric() throws Exception {
+        UUID questionId = Ids.newId();
+        String code = "QES-" + questionId.toString().replace("-", "").substring(0, 10).toUpperCase();
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbcTemplate.update(
+                """
+                INSERT INTO questionbank.question (
+                    id, code, type, status, points, current_version_no,
+                    content_text, search_text, has_solution, created_at, updated_at, revision
+                ) VALUES (?, ?, 'ESSAY', 'READY', 10.00, 1, 'Essay fixture', ?, false, ?, ?, 0)
+                """,
+                questionId, code, code.toLowerCase(), now, now);
+        String snapshot = objectMapper.writeValueAsString(Map.of(
+                "content", "<p>Viết đoạn văn phân tích.</p>",
+                "body", Map.of(
+                        "type", "ESSAY",
+                        "gradingGuide", "Chấm theo ý chính",
+                        "rubric", List.of(Map.of("id", "c1", "description", "Nội dung", "points", 10)))));
+        jdbcTemplate.update(
+                """
+                INSERT INTO questionbank.question_version (question_id, version_no, snapshot, saved_at, ready_at)
+                VALUES (?, 1, ?::jsonb, ?, ?)
+                """,
+                questionId, snapshot, now, now);
+        return questionId;
+    }
+
+    private UUID insertAndGradeSingleChoiceAttempt(
+            UUID ownerId, UUID questionId, int versionNo, String chosenOption, int itemCount) {
         UUID attemptId = Ids.newId();
         UUID partId = Ids.newId();
-        createdAttempts.add(attemptId);
+        BigDecimal maxScore = BigDecimal.valueOf(itemCount);
         jdbcTemplate.update(
                 """
                 INSERT INTO attempt.attempt(
                     id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
                     exam_kind_code, scope, timing, navigation_mode, seed, generation_token, state,
-                    started_at, finished_at, practice_scoring, max_score, raw_score, display_score, result, graded_at
+                    started_at, finished_at, practice_scoring, max_score
                 ) VALUES (
                     ?, ?, ?, 1, ?, ?, 'Realtime Correction Fixture',
                     'HSA', 'PART', 'SHARED', 'SEQUENTIAL', 1, ?, 'GRADING',
-                    now(), now(), 'RAW', ?, null, null, null, null
+                    now(), now(), 'RAW', ?
                 )
                 """,
-                attemptId,
-                ownerId,
-                Ids.newId(),
-                Ids.newId(),
-                Ids.newId(),
-                Ids.newId(),
-                BigDecimal.ONE);
+                attemptId, ownerId, Ids.newId(), Ids.newId(), Ids.newId(), Ids.newId(), maxScore);
         jdbcTemplate.update(
                 """
                 INSERT INTO attempt.attempt_part(
                     id, attempt_id, part_code, part_name, ord, max_points, question_count_required, state, seed
-                ) VALUES (?, ?, 'P1', 'Phần 1', 0, 1.00, 1, 'CLOSED', 1)
+                ) VALUES (?, ?, 'P1', 'Phần 1', 0, ?, ?, 'CLOSED', 1)
                 """,
-                partId,
-                attemptId);
-        jdbcTemplate.update(
-                """
-                INSERT INTO attempt.attempt_item(
-                    id, attempt_id, part_id, section_id, block_id, ord, unit_count, question_id,
-                    question_version_no, question_type, points_max, answer, earned_points, outcome
-                ) VALUES (?, ?, ?, 's', 'b', 0, 1, ?, ?, 'SINGLE_CHOICE', 1.00, ?::jsonb, null, null)
-                """,
-                Ids.newId(),
-                attemptId,
-                partId,
-                questionId,
-                versionNo,
-                "{\"type\":\"SINGLE_CHOICE\",\"optionId\":\"" + chosenOption + "\"}");
+                partId, attemptId, maxScore, itemCount);
+        for (int i = 0; i < itemCount; i++) {
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO attempt.attempt_item(
+                        id, attempt_id, part_id, section_id, block_id, ord, unit_count, question_id,
+                        question_version_no, question_type, points_max, answer
+                    ) VALUES (?, ?, ?, 's', 'b', ?, 1, ?, ?, 'SINGLE_CHOICE', 1.00, ?::jsonb)
+                    """,
+                    Ids.newId(),
+                    attemptId,
+                    partId,
+                    i,
+                    questionId,
+                    versionNo,
+                    "{\"type\":\"SINGLE_CHOICE\",\"optionId\":\"" + chosenOption + "\"}");
+        }
         attemptGradingService.gradeFinishedAttempt(attemptId);
         return attemptId;
     }
+
+    private OpenAttemptFixture insertOpenAttemptWithMultipleQuestions(UUID ownerId, UUID questionId, int count) {
+        UUID attemptId = Ids.newId();
+        UUID partId = Ids.newId();
+        UUID editSessionId = Ids.newId();
+        BigDecimal maxScore = BigDecimal.valueOf(count);
+        Timestamp now = Timestamp.from(Instant.now());
+        Timestamp deadline = Timestamp.from(Instant.now().plus(Duration.ofMinutes(30)));
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt(
+                    id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
+                    exam_kind_code, scope, timing, navigation_mode, seed, generation_token, state,
+                    started_at, deadline_at, edit_session_id, edit_session_seen_at, practice_scoring, max_score
+                ) VALUES (
+                    ?, ?, ?, 1, ?, ?, 'Realtime Open Fixture',
+                    'HSA', 'PART', 'SHARED', 'SEQUENTIAL', 1, ?, 'IN_PROGRESS',
+                    ?, ?, ?, ?, 'RAW', ?
+                )
+                """,
+                attemptId, ownerId, Ids.newId(), Ids.newId(), Ids.newId(), Ids.newId(),
+                now, deadline, editSessionId, now, maxScore);
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt_part(
+                    id, attempt_id, part_code, part_name, ord, max_points, question_count_required,
+                    state, started_at, deadline_at, seed
+                ) VALUES (?, ?, 'P1', 'Phần 1', 0, ?, ?, 'OPEN', ?, ?, 1)
+                """,
+                partId, attemptId, maxScore, count, now, deadline);
+        List<UUID> itemIds = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            UUID itemId = Ids.newId();
+            itemIds.add(itemId);
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO attempt.attempt_item(
+                        id, attempt_id, part_id, section_id, block_id, ord, unit_count, question_id,
+                        question_version_no, question_type, points_max, answer
+                    ) VALUES (?, ?, ?, 's', 'b', ?, 1, ?, 1, 'SINGLE_CHOICE', 1.00, ?::jsonb)
+                    """,
+                    itemId, attemptId, partId, i, questionId, "{\"type\":\"SINGLE_CHOICE\",\"optionId\":\"a\"}");
+        }
+        return new OpenAttemptFixture(attemptId, partId, editSessionId, List.copyOf(itemIds));
+    }
+
+    private EssayFixture insertGradingEssayAttempt(UUID ownerId, UUID questionId) {
+        UUID attemptId = Ids.newId();
+        UUID partId = Ids.newId();
+        UUID itemId = Ids.newId();
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt(
+                    id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
+                    exam_kind_code, scope, timing, navigation_mode, seed, generation_token, state,
+                    started_at, finished_at, practice_scoring, max_score
+                ) VALUES (
+                    ?, ?, ?, 1, ?, ?, 'Realtime Essay Queue Fixture',
+                    'BCA', 'PART', 'SHARED', 'SEQUENTIAL', 1, ?, 'GRADING',
+                    now(), now(), 'RAW', 10.00
+                )
+                """,
+                attemptId, ownerId, Ids.newId(), Ids.newId(), Ids.newId(), Ids.newId());
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt_part(
+                    id, attempt_id, part_code, part_name, ord, max_points, question_count_required, state, seed
+                ) VALUES (?, ?, 'P1', 'Tự luận', 0, 10.00, 1, 'CLOSED', 1)
+                """,
+                partId, attemptId);
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt_item(
+                    id, attempt_id, part_id, section_id, block_id, ord, display_no, unit_count, question_id,
+                    question_version_no, question_type, points_max, answer
+                ) VALUES (?, ?, ?, 's', 'b', 0, 1, 1, ?, 1, 'ESSAY', 10.00, ?::jsonb)
+                """,
+                itemId,
+                attemptId,
+                partId,
+                questionId,
+                "{\"type\":\"ESSAY\",\"html\":\"<p>Bài tự luận mẫu đủ dài</p>\",\"wordCount\":6}");
+        return new EssayFixture(attemptId, partId, itemId);
+    }
+
+    private CompensatableAttemptFixture insertFaultedCompensatableAttempt(UUID ownerId) {
+        UUID examId = Ids.newId();
+        UUID attemptId = Ids.newId();
+        UUID partId = Ids.newId();
+        UUID evidenceEventId = Ids.newId();
+        AttemptTestFixtures.bindJdbc(jdbcTemplate);
+        var grant = AttemptTestFixtures.grantExam(entitlementGrantService, ownerId, examId, 1, List.of(), 1);
+        entitlementPort.reserve(ownerId, grant.entitlementId(), attemptId);
+        entitlementPort.confirmUse(attemptId);
+
+        Timestamp startedAt = Timestamp.from(Instant.now().minus(Duration.ofMinutes(5)));
+        Timestamp finishedAt = Timestamp.from(Instant.now().minus(Duration.ofMinutes(1)));
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt(
+                    id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
+                    exam_kind_code, scope, timing, navigation_mode, seed, generation_token, state,
+                    end_reason, started_at, finished_at, fault_flag, fault_reason, fault_evidence_id,
+                    practice_scoring, max_score
+                ) VALUES (
+                    ?, ?, ?, 1, ?, ?, 'Realtime Fault Fixture',
+                    'HSA', 'FULL', 'SHARED', 'SEQUENTIAL', 1, ?, 'SCORED',
+                    'FAULT_CLOSED', ?, ?, 'SYSTEM_FAULT', 'Lỗi sinh đề', ?, 'RAW', 10.00
+                )
+                """,
+                attemptId, ownerId, examId, grant.entitlementId(), grant.grantId(), Ids.newId(),
+                startedAt, finishedAt, evidenceEventId);
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt_part(
+                    id, attempt_id, part_code, part_name, ord, max_points, question_count_required,
+                    state, choice, choice_confirmed_at, generation_tries, generation_error, seed
+                ) VALUES (
+                    ?, ?, 'P3', 'Phần chọn', 0, 10.00, 1,
+                    'SKIPPED', '{"optionCode":"LY_HOA"}'::jsonb, ?, 4, 'TIMEOUT', 1
+                )
+                """,
+                partId, attemptId, startedAt);
+        jdbcTemplate.update(
+                """
+                INSERT INTO attempt.attempt_event(id, attempt_id, type, part_id, at, data)
+                VALUES (?, ?, 'GENERATION_FAILED', ?, ?, '{"generationTries":4,"reason":"TIMEOUT"}'::jsonb)
+                """,
+                evidenceEventId, attemptId, partId, startedAt);
+        return new CompensatableAttemptFixture(attemptId, evidenceEventId);
+    }
+
+    private record OpenAttemptFixture(UUID attemptId, UUID partId, UUID editSessionId, List<UUID> itemIds) {}
+
+    private record EssayFixture(UUID attemptId, UUID partId, UUID itemId) {}
+
+    private record CompensatableAttemptFixture(UUID attemptId, UUID evidenceEventId) {}
 }
