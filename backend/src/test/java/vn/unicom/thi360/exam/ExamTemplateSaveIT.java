@@ -33,7 +33,7 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
      * 1 điểm/câu của kỳ thi trong khi giữ nguyên max_score phần trắc nghiệm; nên check báo POINTS_TOTAL_MISMATCH.
      */
     private static final Set<String> UNSPECIFIED_ESSAY_SCALE_TEMPLATES = Set.of(
-            "SP2E_VAN_2026", "HSCA_SUBJECT_VAN",
+            "SP2E_VAN_2026",
             "SPT_MATH_2025", "SPT_LY_2025", "SPT_HOA_2025", "SPT_SINH_2025", "SPT_SU_2025", "SPT_DIA_2025",
             "SPT_ECON_LAW_2025", "SPT_TECH_INDUSTRY_2025", "SPT_TECH_AGRICULTURE_2025",
             "SPT_VAN_2025", "SPT_ANH_2025", "SPT_INFORMATICS_2025");

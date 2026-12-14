@@ -1190,14 +1190,19 @@ public class ExamService {
                 return new ScopeStructure(dedicated.getFirst(), List.copyOf(dedicated),
                         ExamStructureOps.assignMissingIds(doc), subjectPart);
             }
-            if (!subjectPart && dedicated.isEmpty()) return new ScopeStructure(null, List.of(), null, false);
+            if (!subjectPart && dedicated.isEmpty()) {
+                if ("REVIEW".equals(buildMode)) throw reviewTemplateNotFound();
+                return new ScopeStructure(null, List.of(), null, false);
+            }
             if (!subjectPart || !dedicated.isEmpty()
                     || templateService.hasPartTemplates(kindCode, choice.subjectCode())) {
                 throw partNotFound();
             }
             ExamTemplate subjectTemplate = templateService.findDefault(kindCode, "SUBJECT", null,
                     choice.subjectCode(), buildMode);
-            if (subjectTemplate == null) throw partNotFound();
+            if (subjectTemplate == null) {
+                throw "REVIEW".equals(buildMode) ? reviewTemplateNotFound() : partNotFound();
+            }
             ExamStructureDocument doc = ExamStructureOps.assignMissingIds(
                     templateService.templateDocument(subjectTemplate));
             if ("REVIEW".equals(buildMode)) doc = reviewSubject(doc, choice.subjectCode());
@@ -1206,7 +1211,10 @@ public class ExamService {
         }
         ExamTemplate template = templateService.findDefault(kindCode, choice.scope(), null, choice.subjectCode(),
                 buildMode);
-        if (template == null) return new ScopeStructure(null, List.of(), null, false);
+        if (template == null) {
+            if ("REVIEW".equals(buildMode)) throw reviewTemplateNotFound();
+            return new ScopeStructure(null, List.of(), null, false);
+        }
         ExamStructureDocument doc = ExamStructureOps.assignMissingIds(templateService.templateDocument(template));
         if ("REVIEW".equals(buildMode)) doc = reviewSubject(doc, choice.subjectCode());
         return new ScopeStructure(template, List.of(template), doc, false);
@@ -1294,6 +1302,11 @@ public class ExamService {
 
     private BusinessRuleException partNotFound() {
         return new BusinessRuleException(ExamErrorCodes.PART_NOT_FOUND, messages.get(ExamErrorCodes.PART_NOT_FOUND));
+    }
+
+    private BusinessRuleException reviewTemplateNotFound() {
+        return new BusinessRuleException(ExamErrorCodes.REVIEW_TEMPLATE_NOT_FOUND,
+                messages.get(ExamErrorCodes.REVIEW_TEMPLATE_NOT_FOUND));
     }
 
     /**
