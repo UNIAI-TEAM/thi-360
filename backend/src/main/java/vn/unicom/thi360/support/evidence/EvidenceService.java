@@ -18,6 +18,7 @@ import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.support.intake.spi.SupportFileAccess;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -85,6 +86,7 @@ class EvidenceService implements SupportFileAccess {
     private final ObjectProvider<ObjectStorage> objects;
     private final Clock clock;
     private final AuditRecorder audit;
+    private final SupportSignals signals;
 
     EvidenceService(
             JdbcTemplate db,
@@ -96,7 +98,8 @@ class EvidenceService implements SupportFileAccess {
             @org.springframework.beans.factory.annotation.Qualifier("supportEvidenceStore")
                     ObjectProvider<ObjectStorage> objects,
             Clock clock,
-            AuditRecorder audit) {
+            AuditRecorder audit,
+            SupportSignals signals) {
         this.db = db;
         this.tx = tx;
         this.access = access;
@@ -106,6 +109,7 @@ class EvidenceService implements SupportFileAccess {
         this.objects = objects;
         this.clock = clock;
         this.audit = audit;
+        this.signals = signals;
     }
 
     private UUID learner() {
@@ -157,19 +161,22 @@ class EvidenceService implements SupportFileAccess {
                                             intent)
                                     >= 3) throw new ConflictException("SUPPORT_FILE_LIMIT");
                             UUID file = Ids.newId();
-                            db.update(
-                                    """
+                            if (db.update(
+                                            """
 INSERT INTO support.evidence(id,owner_id,intent_key,file_key,digest,media_type,byte_count,received_at,state)
 VALUES(?,?,?,?,?,?,?,?,'PENDING')
 """,
-                                    file,
-                                    owner,
-                                    intent,
-                                    key,
-                                    payload.digest(),
-                                    declared,
-                                    payload.bytes().length,
-                                    Timestamp.from(clock.instant()));
+                                            file,
+                                            owner,
+                                            intent,
+                                            key,
+                                            payload.digest(),
+                                            declared,
+                                            payload.bytes().length,
+                                            Timestamp.from(clock.instant()))
+                                    > 0) {
+                                signals.draftUpload(intent, owner);
+                            }
                             event(FILE_PROCESSED, file);
                             return file;
                         });
@@ -246,10 +253,14 @@ VALUES(?,?,?,?,?,?,?,?,'PENDING')
                 || item.held()
                 || !alive(item)
                 || (ctx.ownerId() != null && accounts.lockAndIsDeleted(ctx.ownerId()))) throw missing();
-        db.update(
-                "UPDATE support.evidence SET message_id=?,version=version+1 WHERE id=?",
-                message,
-                id);
+        if (db.update(
+                        "UPDATE support.evidence SET message_id=?,version=version+1 WHERE id=?",
+                        message,
+                        id)
+                > 0) {
+            if (ctx.internal()) signals.deskTickets();
+            else signals.ticketUpload(ctx.ticketId(), ctx.ownerId());
+        }
         event(FILE_PROCESSED, id);
     }
 
@@ -341,16 +352,53 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id LEFT JOIN support.evidence_hold h
     }
 
     void change(UUID id, State state) {
-        db.update(
-                "UPDATE support.evidence SET state=?,version=version+1 WHERE id=?",
-                state.name(),
-                id);
+        if (db.update(
+                        "UPDATE support.evidence SET state=?,version=version+1 WHERE id=?",
+                        state.name(),
+                        id)
+                > 0) {
+            emitForEvidence(id);
+        }
     }
 
     void enqueue(UUID id) {
-        db.update(
-                "INSERT INTO support.evidence_erasure(file_id) VALUES(?) ON CONFLICT DO NOTHING",
-                id);
+        if (db.update(
+                        "INSERT INTO support.evidence_erasure(file_id) VALUES(?) ON CONFLICT DO NOTHING",
+                        id)
+                > 0) {
+            emitForEvidence(id);
+        }
+    }
+
+    private void emitForEvidence(UUID id) {
+        record Target(UUID uploader, String intent, UUID ticket, UUID owner, boolean internal) {}
+        var rows =
+                db.query(
+                        """
+                        SELECT e.owner_id, e.intent_key, m.ticket_id, t.owner_id AS ticket_owner,
+                               COALESCE(m.kind = 'NOTE', false) AS internal
+                        FROM support.evidence e
+                        LEFT JOIN support.message m ON m.id = e.message_id
+                        LEFT JOIN support.ticket t ON t.id = m.ticket_id
+                        WHERE e.id = ?
+                        """,
+                        (r, i) ->
+                                new Target(
+                                        r.getObject("owner_id", UUID.class),
+                                        r.getString("intent_key"),
+                                        r.getObject("ticket_id", UUID.class),
+                                        r.getObject("ticket_owner", UUID.class),
+                                        r.getBoolean("internal")),
+                        id);
+        if (rows.isEmpty()) return;
+        Target target = rows.getFirst();
+        if (target.ticket() == null) {
+            signals.draftUpload(target.intent(), target.uploader());
+        } else if (target.internal()) {
+            signals.deskTickets();
+        } else {
+            signals.ticketThreadAndUpload(target.ticket(), target.owner());
+        }
     }
 
     void revoke(UUID id) {
