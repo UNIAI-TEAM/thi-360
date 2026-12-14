@@ -4,6 +4,8 @@ struct NotificationsView: View {
     @Bindable var viewModel: NotificationsViewModel
     let locale: AppLocale
     let onOpenAttemptResult: (String) -> Void
+    var onOpenAnnouncement: (AnnouncementNotificationData) -> Void = { _ in }
+    var unavailableBannerMessage: String? = nil
     var autoLoadOnAppear: Bool = true
 
     @Environment(\.brandPalette) private var palette
@@ -12,16 +14,43 @@ struct NotificationsView: View {
     var body: some View {
         let title = NotificationsStrings.text("notifications.title", locale: locale)
 
-        Group {
-            switch viewModel.loadState {
-            case .loading:
-                loadingView
-            case .empty:
-                emptyView
-            case let .failed(kind, canRetry, _):
-                errorView(kind: kind, canRetry: canRetry)
-            case let .loaded(items, _):
-                loadedListView(items: items)
+        VStack(spacing: 0) {
+            if let unavailableBannerMessage, !unavailableBannerMessage.isEmpty {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(statusPalette.warningColor)
+                        .accessibilityHidden(true)
+
+                    Text(unavailableBannerMessage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(statusPalette.warningColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(statusPalette.warningBgColor)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("notifications.unavailableBanner")
+                .resultProbe(id: "notifications.unavailableBanner", label: unavailableBannerMessage)
+            }
+
+            Group {
+                switch viewModel.loadState {
+                case .loading:
+                    loadingView
+                case .empty:
+                    emptyView
+                case let .failed(kind, canRetry, _):
+                    errorView(kind: kind, canRetry: canRetry)
+                case let .loaded(items, _):
+                    loadedListView(items: items)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -251,16 +280,22 @@ struct NotificationsView: View {
         .accessibilityIdentifier("notifications.state.loaded")
     }
 
-    private func notificationRow(_ item: StudentNotificationItem) -> some View {
+    private func notificationRow(_ item: StudentNotification) -> some View {
         let title = NotificationFormat.title(for: item, locale: locale)
         let bodyText = NotificationFormat.body(for: item, locale: locale)
         let timeText = ResultFormat.formatAttemptDateTime(item.createdAt) ?? ""
         let iconColor = iconColor(for: item.kind)
         let rowId = "notifications.item.\(item.id)"
+        let isAnnouncement = item.kind == .announcement
+        let announcementBadge = NotificationsStrings.text("notifications.announcement.badge", locale: locale)
 
         return Button {
             Task {
-                await viewModel.openNotification(item, onOpenAttemptResult: onOpenAttemptResult)
+                await viewModel.openNotification(
+                    item,
+                    onOpenAttemptResult: onOpenAttemptResult,
+                    onOpenAnnouncement: onOpenAnnouncement
+                )
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -272,14 +307,33 @@ struct NotificationsView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
+                    if isAnnouncement {
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(announcementBadge)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(palette.primaryTextColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(palette.primaryContainerStrongColor))
+                                .accessibilityIdentifier("\(rowId).announcementBadge")
+                            Spacer(minLength: 0)
+                            if item.isUnread {
+                                Circle()
+                                    .fill(palette.primaryFillColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityIdentifier("\(rowId).unreadDot")
+                            }
+                        }
+                    }
+
                     HStack(alignment: .center, spacing: 6) {
-                        Text(title)
+                        Text(verbatim: title)
                             .font(.subheadline.weight(item.isUnread ? .bold : .semibold))
                             .foregroundStyle(palette.textColor)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if item.isUnread {
+                        if !isAnnouncement && item.isUnread {
                             Circle()
                                 .fill(palette.primaryFillColor)
                                 .frame(width: 8, height: 8)
@@ -288,22 +342,23 @@ struct NotificationsView: View {
                     }
 
                     if !bodyText.isEmpty {
-                        Text(bodyText)
+                        Text(verbatim: bodyText)
                             .font(.footnote)
                             .foregroundStyle(palette.textSecondaryColor)
+                            .lineLimit(isAnnouncement ? 2 : nil)
                             .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                     }
 
                     if !timeText.isEmpty {
                         Text(timeText)
-                            .font(.caption)
+                            .font(.caption.monospacedDigit())
                             .foregroundStyle(palette.textMutedColor)
                     }
                 }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(item.isUnread ? palette.primaryContainerColor : palette.bgSurfaceColor)
@@ -316,17 +371,27 @@ struct NotificationsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([title, bodyText, timeText].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(
+            [isAnnouncement ? announcementBadge : "", title, bodyText, timeText]
+                .filter { !$0.isEmpty }
+                .joined(separator: ", ")
+        )
         .accessibilityIdentifier(rowId)
         .resultProbe(
             id: rowId,
-            label: [title, bodyText].filter { !$0.isEmpty }.joined(separator: " | "),
+            label: [isAnnouncement ? announcementBadge : "", title, bodyText]
+                .filter { !$0.isEmpty }
+                .joined(separator: " | "),
             value: item.isUnread ? "unread" : "read",
             isButton: true,
             isEnabled: true,
             action: {
                 Task {
-                    await viewModel.openNotification(item, onOpenAttemptResult: onOpenAttemptResult)
+                    await viewModel.openNotification(
+                        item,
+                        onOpenAttemptResult: onOpenAttemptResult,
+                        onOpenAnnouncement: onOpenAnnouncement
+                    )
                 }
             }
         )
@@ -338,6 +403,7 @@ struct NotificationsView: View {
         case .essayRegraded: statusPalette.infoColor
         case .appealApproved: statusPalette.warningColor
         case .appealRejected: palette.dangerTextColor
+        case .announcement: palette.primaryTextColor
         }
     }
 
@@ -347,6 +413,7 @@ struct NotificationsView: View {
         case .essayRegraded: statusPalette.infoBgColor
         case .appealApproved: statusPalette.warningBgColor
         case .appealRejected: palette.dangerBgColor
+        case .announcement: palette.primaryContainerColor
         }
     }
 }

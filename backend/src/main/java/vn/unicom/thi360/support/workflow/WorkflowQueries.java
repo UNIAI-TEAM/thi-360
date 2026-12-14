@@ -8,7 +8,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -19,6 +18,7 @@ import vn.unicom.thi360.classroom.spi.ClassroomLookupPort;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.ActorKey;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -239,7 +239,7 @@ class WorkflowQueries {
     private final ObjectMapper json;
     private final Map<Category, SupportReferenceSource> referenceSources = new EnumMap<>(Category.class);
     private final Clock clock;
-    private final Optional<UUID> initialQueue;
+    private final SupportGroupDirectory supportGroups;
 
     WorkflowQueries(
             JdbcClient db,
@@ -249,14 +249,14 @@ class WorkflowQueries {
             ObjectMapper json,
             List<SupportReferenceSource> referenceSources,
             Clock clock,
-            @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
+            SupportGroupDirectory supportGroups) {
         this.db = db;
         this.access = access;
         this.users = users;
         this.classrooms = classrooms;
         this.json = json;
         this.clock = clock;
-        this.initialQueue = initialQueue;
+        this.supportGroups = supportGroups;
         for (var source : referenceSources) {
             this.referenceSources.put(Category.valueOf(source.kind().name()), source);
         }
@@ -657,12 +657,13 @@ class WorkflowQueries {
         var groups = access.queues(session, QueueAction.MODIFY);
         boolean allQueues = session.realm() == Realm.MASTER;
         UUID currentQueue = findModifiableTicketQueue(ticketId, groups, allQueues);
+        UUID intakeGroupId = supportGroups.intakeGroupId();
         return groups.stream()
                 .filter(q -> !q.equals(currentQueue))
                 .map(q -> new QueueOption(
                         q,
                         SupportDisplay.queueShortCode(q),
-                        initialQueue.map(q::equals).orElse(false)))
+                        intakeGroupId.equals(q)))
                 .sorted(Comparator.comparing(QueueOption::defaultIntake).reversed()
                         .thenComparing(QueueOption::code))
                 .toList();
@@ -688,11 +689,12 @@ class WorkflowQueries {
     List<QueueOption> incidentQueues() {
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.MODIFY);
+        UUID intakeGroupId = supportGroups.intakeGroupId();
         return groups.stream()
                 .map(q -> new QueueOption(
                         q,
                         SupportDisplay.queueShortCode(q),
-                        initialQueue.map(q::equals).orElse(false)))
+                        intakeGroupId.equals(q)))
                 .sorted(Comparator.comparing(QueueOption::defaultIntake).reversed()
                         .thenComparing(QueueOption::code))
                 .toList();
@@ -761,8 +763,9 @@ class WorkflowQueries {
         var rawRows = q.query(WorkflowQueries::rawIncidentRow).list();
         var pageRows = rawRows.stream().limit(size).toList();
         var actors = loadIncidentActors(pageRows, List.of());
+        UUID intakeGroupId = supportGroups.intakeGroupId();
         var items = pageRows.stream()
-                .map(row -> toIncident(row, row.linkedTicketCount(), row.scopeCount(), actors))
+                .map(row -> toIncident(row, row.linkedTicketCount(), row.scopeCount(), actors, intakeGroupId))
                 .toList();
         return new Page<>(
                 items,
@@ -895,7 +898,7 @@ class WorkflowQueries {
                 })
                 .toList();
 
-        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors);
+        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors, supportGroups.intakeGroupId());
         return new IncidentDetail(row, scopes, history, ticketIds, ticketSummaries);
     }
 
@@ -956,7 +959,8 @@ class WorkflowQueries {
             RawIncidentRow row,
             long linkedTicketCount,
             int scopeCount,
-            Map<ActorKey, UserDirectory.UserSummary> actors) {
+            Map<ActorKey, UserDirectory.UserSummary> actors,
+            UUID intakeGroupId) {
         var creator = row.createdBy() == null || row.creatorRealm() == null
                 ? null
                 : actors.get(new ActorKey(row.creatorRealm(), row.createdBy()));
@@ -985,7 +989,7 @@ class WorkflowQueries {
                 closer == null ? null : SupportDisplay.safeUsername(closer.username()),
                 row.closedByRealm(),
                 SupportDisplay.queueShortCode(row.queueId()),
-                initialQueue.map(row.queueId()::equals).orElse(false),
+                intakeGroupId.equals(row.queueId()),
                 linkedTicketCount,
                 scopeCount,
                 SupportDisplay.displayName(creator),

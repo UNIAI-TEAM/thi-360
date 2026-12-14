@@ -32,8 +32,20 @@ extension AppRouter {
         push(.orders)
     }
 
-    func openNotifications() {
+    func openNotifications(unavailableBanner: Bool = false) {
+        notificationsUnavailableBanner = unavailableBanner
+        if presentedAttempt != nil {
+            closeAttempt()
+        }
         push(.notifications)
+    }
+
+    func openAnnouncementDetail(_ announcement: AnnouncementNotificationData) {
+        notificationsUnavailableBanner = false
+        if presentedAttempt != nil {
+            closeAttempt()
+        }
+        push(.announcementDetail(announcement))
     }
 
     func openSupport(_ screen: SupportScreen = .list) {

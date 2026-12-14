@@ -219,8 +219,7 @@ final class ResultSnapshotTests: XCTestCase {
         }
 
         let notifData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
-        let notifDto = try MobileAPIClient.makeJSONDecoder().decode(Components.Schemas.PageResponseStudentNotificationView.self, from: notifData)
-        let page = NotificationPage(dto: notifDto)
+        let page = try NotificationPage.decode(from: notifData)
         let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
             initialTokens: AccountTestFactory.sampleTokens()
         )

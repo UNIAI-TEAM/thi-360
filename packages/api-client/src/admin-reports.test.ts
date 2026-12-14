@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import * as api from "./index";
 import type { components } from "./index";
 
@@ -82,5 +82,306 @@ describe("BOARD transport - dry wire cases", () => {
   it.each([["oversize","16777217","x"],["short","5","abc"],["overrun","1","abc"]])("rejects %s protected content", async(_case,length,bytes)=>{
     const {client}=mock(new Response(bytes,{headers:{...csvHeaders,"content-length":length!}}));
     await expect(api.downloadReportExportFile(client,id)).rejects.toThrow();
+  });
+
+  it("checks principal on download/HEAD rejection headers before filtering body, keeps 410 nextAction, and handles stalled/errored/oversized bodies", async () => {
+    const encoder = new TextEncoder();
+
+    {
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const responses = [
+        Response.json(
+          { code: "FORBIDDEN", message: "secret-a", detail: "hidden" },
+          {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              Location: "https://storage.invalid/secret",
+            },
+          },
+        ),
+        Response.json(
+          { code: "FORBIDDEN", message: "secret-b" },
+          { status: 403, headers: { [api.PRINCIPAL_HEADER_NAME]: "p-b" } },
+        ),
+        Response.json(
+          { code: "REPORT_SNAPSHOT_EXPIRED", nextAction: "REAPPLY", message: "private" },
+          {
+            status: 410,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              Location: "https://storage.invalid/secret",
+            },
+          },
+        ),
+        new Response(null, {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-b",
+            Location: "https://storage.invalid/secret",
+          },
+        }),
+      ];
+      const client = api.createApiClient("https://admin.test", {
+        fetch: async () => {
+          const next = responses.shift();
+          if (!next) throw new Error("extra request");
+          return next;
+        },
+      });
+      client.use(guard.middleware);
+
+      let sameErr: unknown;
+      try {
+        await api.downloadReportExportFile(client, id);
+      } catch (error) {
+        sameErr = error;
+      }
+      expect(sameErr).toBeInstanceOf(api.ReportHttpError);
+      expect(sameErr).toMatchObject({ status: 403, code: "FORBIDDEN", nextAction: undefined });
+      expect(JSON.stringify(sameErr)).not.toContain("secret-a");
+      expect("detail" in (sameErr as object)).toBe(false);
+      expect("location" in (sameErr as object)).toBe(false);
+      expect(mismatch).not.toHaveBeenCalled();
+
+      await expect(api.downloadReportExportFile(client, id)).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "mismatch",
+      });
+      expect(mismatch).toHaveBeenCalledTimes(1);
+
+      let expiredErr: unknown;
+      try {
+        await api.downloadReportExportFile(client, id);
+      } catch (error) {
+        expiredErr = error;
+      }
+      expect(expiredErr).toBeInstanceOf(api.ReportHttpError);
+      expect(expiredErr).toMatchObject({
+        status: 410,
+        code: "REPORT_SNAPSHOT_EXPIRED",
+        nextAction: "REAPPLY",
+      });
+      expect(JSON.stringify(expiredErr)).not.toContain("private");
+      expect(mismatch).toHaveBeenCalledTimes(1);
+
+      await expect(api.headReportExportFile(client, id)).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "mismatch",
+      });
+      expect(mismatch).toHaveBeenCalledTimes(2);
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      let cancelled = false;
+      const stalledSrc = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const client = api.createApiClient("https://admin.test", {
+        fetch: async () =>
+          new Response(stalledSrc, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-b",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      await expect(api.downloadReportExportFile(client, id)).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "mismatch",
+      });
+      expect(mismatch).toHaveBeenCalledTimes(1);
+      expect(cancelled).toBe(true);
+      expect(stalledSrc.locked).toBe(false);
+      ctl.error(new TypeError("late-transport"));
+      expect(mismatch).toHaveBeenCalledTimes(1);
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const client = api.createApiClient("https://admin.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      const pending = api.downloadReportExportFile(client, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      const transportError = new TypeError("transport");
+      ctl.error(transportError);
+      await expect(pending).rejects.toBe(transportError);
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      let ctl!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(c) {
+          ctl = c;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const client = api.createApiClient("https://admin.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      client.use(guard.middleware);
+
+      const pending = api.downloadReportExportFile(client, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      guard.bind("p-b");
+      guard.bind("p-a");
+      ctl.enqueue(encoder.encode(JSON.stringify({ code: "FORBIDDEN" })));
+      ctl.close();
+
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      const exact8192 = JSON.stringify({
+        code: "REPORT_SNAPSHOT_EXPIRED",
+        nextAction: "REAPPLY",
+      }).padEnd(8192);
+      let chunkPulls = 0;
+      let chunkCancels = 0;
+      const streamedOversize = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            chunkPulls += 1;
+            if (chunkPulls > 10) {
+              controller.close();
+              return;
+            }
+            controller.enqueue(encoder.encode("x".repeat(4096)));
+          },
+          cancel() {
+            chunkCancels += 1;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      let declaredPulls = 0;
+      let declaredCancels = 0;
+      const declaredOversize = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            declaredPulls += 1;
+            controller.enqueue(encoder.encode("x".repeat(8193)));
+            controller.close();
+          },
+          cancel() {
+            declaredCancels += 1;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const responses = [
+        new Response(exact8192, {
+          status: 410,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+          },
+        }),
+        new Response(streamedOversize, {
+          status: 410,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+          },
+        }),
+        new Response(declaredOversize, {
+          status: 410,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+            "content-length": "8193",
+          },
+        }),
+      ];
+      const guard = api.createPrincipalGuard();
+      guard.bind("p-a");
+      const client = api.createApiClient("https://admin.test", {
+        fetch: async () => {
+          const next = responses.shift();
+          if (!next) throw new Error("extra request");
+          return next;
+        },
+      });
+      client.use(guard.middleware);
+
+      await expect(api.downloadReportExportFile(client, id)).rejects.toMatchObject({
+        status: 410,
+        code: "REPORT_SNAPSHOT_EXPIRED",
+        nextAction: "REAPPLY",
+      });
+      await expect(api.downloadReportExportFile(client, id)).rejects.toMatchObject({
+        status: 410,
+        code: undefined,
+        nextAction: undefined,
+      });
+      expect(chunkPulls).toBe(3);
+      expect(chunkCancels).toBe(1);
+      expect(streamedOversize.locked).toBe(false);
+
+      await expect(api.downloadReportExportFile(client, id)).rejects.toMatchObject({
+        status: 410,
+        code: undefined,
+        nextAction: undefined,
+      });
+      expect(declaredPulls).toBe(0);
+      expect(declaredCancels).toBe(1);
+      expect(declaredOversize.locked).toBe(false);
+    }
   });
 });

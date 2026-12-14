@@ -80,7 +80,21 @@ abstract class OperationsAccessFixture extends AbstractKeycloakIntegrationTest {
         assertThat(added).isOne();
     }
 
+    void supportGroup(UUID id) {
+        String shortId = id.toString().substring(0, 8);
+        String nameVi = "Nhóm test " + shortId;
+        String nameEn = "Test team " + shortId;
+        jdbc.update("""
+                INSERT INTO identity.support_group(id, name_vi, name_en, name_vi_norm, name_en_norm, status, intake)
+                VALUES (?, ?, ?, ?, ?, 'ACTIVE', false)
+                ON CONFLICT (id) DO NOTHING
+                """, id, nameVi, nameEn, nameVi.toLowerCase(java.util.Locale.ROOT), nameEn.toLowerCase(java.util.Locale.ROOT));
+    }
+
     void group(Actor actor, String kind, String key) {
+        if ("QUEUE".equals(kind)) {
+            supportGroup(UUID.fromString(key));
+        }
         jdbc.update("INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES ('APP',?,?,?)",
                 actor.id(), kind, key);
     }

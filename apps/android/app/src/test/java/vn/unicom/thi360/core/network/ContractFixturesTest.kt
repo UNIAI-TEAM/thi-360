@@ -579,20 +579,72 @@ class ContractFixturesTest {
         assertEquals(0, emptyNotifPage.items.size)
         assertEquals(
             setOf(
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_GRADED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_REGRADED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_APPROVED,
-                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_REJECTED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.ESSAY_GRADED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.ESSAY_REGRADED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.APPEAL_APPROVED,
+                vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.APPEAL_REJECTED,
             ),
-            notifPage.items.map { it.kind }.toSet(),
+            notifPage.items.map { (it as vn.unicom.thi360.feature.notifications.NotificationItem.System).kind }.toSet(),
         )
 
-        val unreadEntry = ContractFixtureIndex.find("getMyUnreadNotificationCount", 200, null)
+        val unreadEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getMyUnreadNotificationCount" && it.statusCode == 200 && it.variant.isEmpty() }
         val unread = json.decodeFromString(
             vn.unicom.thi360.core.network.generated.model.UnreadNotificationCountResponse.serializer(),
             unreadEntry.file.readText(Charsets.UTF_8),
         )
         assertEquals(4L, unread.count)
+
+        val unreadWithAnnEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getMyUnreadNotificationCount" && it.statusCode == 200 && it.variant == "with-announcement" }
+        val unreadWithAnn = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.UnreadNotificationCountResponse.serializer(),
+            unreadWithAnnEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(5L, unreadWithAnn.count)
+
+        val withAnnEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "listMyNotifications" && it.statusCode == 200 && it.variant == "with-announcement" }
+        val withAnnPage = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView.serializer(),
+            withAnnEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(5, withAnnPage.items.size)
+        val announcementInPage = withAnnPage.items.filterIsInstance<vn.unicom.thi360.feature.notifications.NotificationItem.Announcement>().single()
+        assertEquals("BCA-MINI-01", announcementInPage.link?.code)
+        assertEquals(
+            vn.unicom.thi360.core.network.generated.model.AnnouncementNotificationLink.Type.EXAM,
+            announcementInPage.link?.type,
+        )
+
+        val getAnnEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getMyNotification" && it.statusCode == 200 && it.variant == "announcement" }
+        val getAnn = json.decodeFromString(
+            vn.unicom.thi360.feature.notifications.NotificationItem.serializer(),
+            getAnnEntry.file.readText(Charsets.UTF_8),
+        )
+        assertTrue(getAnn is vn.unicom.thi360.feature.notifications.NotificationItem.Announcement)
+
+        val getSysEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getMyNotification" && it.statusCode == 200 && it.variant == "system" }
+        val getSys = json.decodeFromString(
+            vn.unicom.thi360.feature.notifications.NotificationItem.serializer(),
+            getSysEntry.file.readText(Charsets.UTF_8),
+        ) as vn.unicom.thi360.feature.notifications.NotificationItem.System
+        assertEquals(vn.unicom.thi360.feature.notifications.NotificationItem.SystemKind.ESSAY_GRADED, getSys.kind)
+
+        val pushPutEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "registerMyPushDevice" && it.statusCode == 200 }
+        val pushPut = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.RegisterPushDeviceResponse.serializer(),
+            pushPutEntry.file.readText(Charsets.UTF_8),
+        )
+        assertTrue(pushPut.registrationVersion >= 1)
+
+        val pushStaleEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "registerMyPushDevice" && it.statusCode == 409 }
+        val pushStaleErr = ApiErrorParser.parse(pushStaleEntry.file.readText(Charsets.UTF_8))
+        assertEquals("PUSH_DEVICE_STALE", pushStaleErr?.code)
 
         val prelimEntry = ContractFixtureIndex.loadAll()
             .first { it.operationId == "getResult" && it.statusCode == 200 && it.variant == "preliminary" }

@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="docTitle">Thi 360 Học viên · Trạng thái từ chối tại chỗ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+
+    --color-primary-50: #eaf5ff;
+    --color-primary-100: #cde9ff;
+    --color-primary-200: #a7d5f5;
+    --color-primary-500: #527f9c;
+    --color-primary-600: #386682;
+    --color-primary-700: #1f506b;
+    --color-primary-800: #003b55;
+    --color-primary-900: #00293c;
+    --color-on-primary: #ffffff;
+    --color-primary-text: #1f506b;
+    --color-primary-fill: #1f506b;
+    --color-primary-fill-hover: #003b55;
+
+    --color-text: #11181c;
+    --color-text-secondary: #3a3a42;
+    --color-text-muted: #6b6b72;
+    --color-page: #f7f8f9;
+    --color-surface: #ffffff;
+    --color-subtle: #f1f2f4;
+    --color-border: #e8e8ec;
+    --color-border-strong: #d4d4d8;
+    --color-border-primary: #deeaf2;
+
+    --color-success: #047857;
+    --color-success-bg: #ecfdf5;
+    --color-warning: #b45309;
+    --color-warning-bg: #fffbeb;
+    --color-danger: #b91c1c;
+    --color-danger-bg: #fef2f2;
+    --color-info: #0e7490;
+    --color-info-bg: #ecfeff;
+    --color-neutral: #54545a;
+    --color-neutral-bg: #f1f2f4;
+
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 24px;
+    --radius-full: 9999px;
+
+    --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.08);
+    --brand-thi: #071940;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --color-text: #e6eaed;
+    --color-text-secondary: #c5ccd2;
+    --color-text-muted: #a9b2ba;
+    --color-page: #0f1418;
+    --color-surface: #171d22;
+    --color-subtle: #1e262c;
+    --color-border: #2a3238;
+    --color-border-strong: #3a444c;
+    --color-border-primary: #30424e;
+
+    --color-primary-fill: #8cb9d8;
+    --color-primary-fill-hover: #a7d5f5;
+    --color-on-primary: #11181c;
+    --color-primary-text: #8cb9d8;
+    --color-primary-50: #00293c;
+    --color-primary-100: #00344c;
+    --color-primary-200: #00405b;
+    --color-primary-600: #6e9bb9;
+    --color-primary-700: #8cb9d8;
+    --color-primary-800: #8cb9d8;
+    --color-primary-900: #a7d5f5;
+
+    --color-success: #34d399;
+    --color-success-bg: #0f2a21;
+    --color-warning: #fbbf24;
+    --color-warning-bg: #2b2210;
+    --color-danger: #f87171;
+    --color-danger-bg: #2e1517;
+    --color-info: #22d3ee;
+    --color-info-bg: #0f2a30;
+    --color-neutral: #a9b2ba;
+    --color-neutral-bg: #1e262c;
+
+    --shadow-xl: 0 24px 60px rgb(0 0 0 / 0.45);
+    --brand-thi: #ffffff;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--color-text);
+    background: var(--color-page);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  a { color: var(--color-primary-text); text-decoration: none; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .preview-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 20px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .capture-mode .preview-bar { display: none; }
+  .preview-title { font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+  .preview-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pill-btn[aria-pressed="true"] {
+    background: var(--color-primary-50);
+    border-color: var(--color-primary-600);
+    color: var(--color-primary-text);
+  }
+
+  .student-header {
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .student-header-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    height: 64px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .brand-word {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--brand-thi);
+  }
+  .brand-word span { color: var(--color-primary-text); }
+  .student-nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-width: 0;
+  }
+  .student-nav a {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+  .student-nav a.active {
+    color: var(--color-primary-text);
+    font-weight: 600;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .avatar-pill {
+    height: 36px;
+    padding: 0 10px 0 4px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .avatar-circle {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    background: var(--color-primary-100);
+    color: var(--color-primary-text);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .student-main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 24px 52px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    min-width: 0;
+  }
+
+  .sheet-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .sheet-intro h1 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .sheet-intro p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  .state-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .state-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .state-bar {
+    width: 4px;
+    height: 20px;
+    margin-top: 2px;
+    border-radius: 2px;
+    background: var(--color-primary-600);
+    flex: none;
+  }
+  .state-heading h2 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 25px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .state-frame {
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-xl);
+    background: var(--color-page);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .top-return {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-primary-text);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+  .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .chip-info { background: var(--color-info-bg); color: var(--color-info); }
+  .chip-neutral { background: var(--color-neutral-bg); color: var(--color-neutral); }
+  .chip-success { background: var(--color-success-bg); color: var(--color-success); }
+
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    padding: 20px;
+    min-width: 0;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: var(--radius-lg);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .btn-sm { min-height: 38px; padding: 0 16px; }
+  .btn-primary {
+    background: var(--color-primary-fill);
+    color: var(--color-on-primary);
+  }
+  .btn-secondary {
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    border-color: var(--color-border);
+  }
+
+  .status-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0;
+    min-width: 0;
+  }
+  .status-card {
+    width: 100%;
+    max-width: 520px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-2xl);
+    padding: 36px 28px;
+    box-shadow: var(--shadow-xl);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+    min-width: 0;
+  }
+  .status-card.compact {
+    max-width: none;
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+    padding: 28px 20px;
+  }
+  .status-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-xl);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .status-eyebrow {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 19px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-danger);
+  }
+  .status-title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 700;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+  .status-card.compact .status-title {
+    font-size: 17px;
+    line-height: 25px;
+  }
+  .status-desc {
+    margin: 0;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--color-text-muted);
+    max-width: 44ch;
+    overflow-wrap: anywhere;
+  }
+  .status-actions {
+    margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .detail-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .detail-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .detail-title-row h3 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 700;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+  .detail-meta {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .detail-meta strong { color: var(--color-text); font-weight: 600; }
+
+  .grid-equal {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    min-width: 0;
+  }
+  .sub-label {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  @media (max-width: 800px) {
+    .student-nav { display: none; }
+    .student-header-inner { padding: 0 16px; }
+    .student-main { padding: 20px 16px 40px; gap: 24px; }
+    .state-frame { padding: 14px; }
+    .grid-equal { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .avatar-name { display: none; }
+    .avatar-pill { padding: 3px; }
+    .status-card { padding: 26px 18px; }
+    .status-actions {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .status-actions .btn {
+      width: 100%;
+      white-space: normal;
+      padding: 10px 16px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="preview-bar" role="region" aria-label="Preview controls">
+  <span class="preview-title" data-i18n="previewLabel">W-Student-InlineDenied · Hỗ trợ và kết quả bài bị 403/404 tại chỗ</span>
+  <div class="preview-controls">
+    <button type="button" class="pill-btn" data-set-theme="light" aria-pressed="true" data-i18n="themeLight">Sáng</button>
+    <button type="button" class="pill-btn" data-set-theme="dark" aria-pressed="false" data-i18n="themeDark">Tối</button>
+    <button type="button" class="pill-btn" data-set-lang="vi" aria-pressed="true">VI</button>
+    <button type="button" class="pill-btn" data-set-lang="en" aria-pressed="false">EN</button>
+  </div>
+</div>
+
+<header class="student-header">
+  <div class="student-header-inner">
+    <div class="brand-row">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" stroke="#058AFC" stroke-width="3"/>
+        <path d="M10.5 16.5L14.2 20.2L22 12.2" stroke="#FB7409" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-word">thi<span>360</span></span>
+    </div>
+    <nav class="student-nav" aria-label="Student navigation">
+      <a href="#home" data-i18n="navMyExams">Bài thi của tôi</a>
+      <a href="#history" data-i18n="navHistory">Lịch sử luyện thi</a>
+      <a href="#orders" data-i18n="navOrders">Đơn của tôi</a>
+      <a href="#support" class="active" data-i18n="navSupport">Yêu cầu hỗ trợ</a>
+    </nav>
+    <div class="header-actions">
+      <span class="icon-btn" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      </span>
+      <span class="icon-btn" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </span>
+      <span class="avatar-pill">
+        <span class="avatar-circle" aria-hidden="true">MA</span>
+        <span class="avatar-name">minh.an</span>
+      </span>
+    </div>
+  </div>
+</header>
+
+<main class="student-main">
+  <div class="sheet-intro">
+    <h1 data-i18n="sheetTitle">Trạng thái từ chối tại chỗ — Web học viên</h1>
+    <p data-i18n="sheetDesc">Dùng lại khuôn thẻ trạng thái nhúng của màn không có quyền, giữ nguyên phiên đăng nhập trên thanh đầu trang và không kéo nút đổi tài khoản. Không có chỉ báo trạng thái kênh.</p>
+  </div>
+
+  <section class="state-section">
+    <div class="state-heading">
+      <span class="state-bar" aria-hidden="true"></span>
+      <h2 data-i18n="s1Heading">1. Luồng hỗ trợ — Cổng xem phiếu bị từ chối tại chỗ (403/404)</h2>
+    </div>
+    <div class="state-frame">
+      <div class="top-return">
+        <a class="back-link" href="#support">← <span data-i18n="backSupportList">Về danh sách yêu cầu hỗ trợ</span></a>
+        <span class="chip chip-success" data-i18n="sessionIntactChip">Phiên đăng nhập giữ nguyên</span>
+      </div>
+      <div class="status-wrap">
+        <div class="status-card" role="alert">
+          <span class="status-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+          <h3 class="status-title" data-i18n="s1Title">Không thể xem yêu cầu hỗ trợ này</h3>
+          <p class="status-desc" data-i18n="s1Desc">Yêu cầu này không tồn tại hoặc không thuộc tài khoản đang đăng nhập. Thông tin, trao đổi và khung gửi bổ sung trước đó đã được ẩn.</p>
+          <div class="status-actions">
+            <a class="btn btn-primary" href="#support" data-i18n="backSupportList">Về danh sách yêu cầu hỗ trợ</a>
+            <button type="button" class="btn btn-secondary" data-i18n="btnRetry">Thử lại</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="state-section">
+    <div class="state-heading">
+      <span class="state-bar" aria-hidden="true"></span>
+      <h2 data-i18n="s2Heading">2. Luồng hỗ trợ — Phần tin nhắn bị từ chối (ẩn tin nhắn và khung gửi)</h2>
+    </div>
+    <div class="state-frame">
+      <div class="detail-header">
+        <a class="back-link" href="#support">← <span data-i18n="backSupportList">Về danh sách yêu cầu hỗ trợ</span></a>
+        <div class="detail-title-row">
+          <h3 data-i18n="s2TicketTitle">Chưa thấy bài thi sau khi thanh toán</h3>
+          <span class="chip chip-info"><span class="chip-dot"></span><span data-i18n="ticketInProgress">Đang xử lý</span></span>
+          <span class="chip chip-neutral" data-i18n="ticketCategoryOrder">Thanh toán và quyền sử dụng</span>
+        </div>
+        <p class="detail-meta">
+          <strong class="tabular">HT-0001</strong> · <span data-i18n="s2TicketMeta">Tiếp nhận: 09:15 14/12/2026</span>
+        </p>
+      </div>
+      <div class="card">
+        <div class="status-card compact" role="alert">
+          <span class="status-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+          <h4 class="status-title" data-i18n="s2MessagesDeniedTitle">Không thể hiển thị nội dung trao đổi</h4>
+          <p class="status-desc" data-i18n="s2MessagesDeniedDesc">Lịch sử tin nhắn và khung gửi bổ sung tạm thời bị ẩn cho đến khi quyền đọc trao đổi được xác nhận lại.</p>
+          <div class="status-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-i18n="btnRetry">Thử lại</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="state-section">
+    <div class="state-heading">
+      <span class="state-bar" aria-hidden="true"></span>
+      <h2 data-i18n="s3Heading">3. Kết quả lượt thi — Bị 403 và 404 tại chỗ (ẩn toàn bộ điểm và bài thi)</h2>
+    </div>
+    <div class="state-frame">
+      <div class="top-return">
+        <a class="back-link" href="#history">← <span data-i18n="navHistory">Lịch sử luyện thi</span></a>
+        <span class="chip chip-neutral" data-i18n="s3HideNote">Ẩn điểm số, tên bài thi và thao tác xem lại</span>
+      </div>
+      <div class="grid-equal">
+        <div class="card">
+          <p class="sub-label" data-i18n="s3Sub403">Biến thể 403 tài nguyên tại chỗ</p>
+          <div class="status-card compact" role="alert">
+            <span class="status-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+            <h3 class="status-title" data-i18n="s3Title403">Bạn không có quyền xem kết quả này</h3>
+            <p class="status-desc" data-i18n="s3Desc403">Kết quả lượt thi không còn nằm trong phạm vi truy cập của tài khoản hiện tại. Dữ liệu kết quả trước đó đã được ẩn.</p>
+            <div class="status-actions">
+              <a class="btn btn-primary btn-sm" href="#history" data-i18n="navHistory">Lịch sử luyện thi</a>
+              <a class="btn btn-secondary btn-sm" href="#home" data-i18n="navMyExams">Bài thi của tôi</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <p class="sub-label" data-i18n="s3Sub404">Biến thể 404 tại chỗ (ẩn kết quả cũ)</p>
+          <div class="status-card compact" role="alert">
+            <span class="status-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/></svg>
+            </span>
+            <p class="status-eyebrow" data-i18n="eyebrowNotFound">Không tìm thấy</p>
+            <h3 class="status-title" data-i18n="s3Title404">Không tìm thấy kết quả lượt thi</h3>
+            <p class="status-desc" data-i18n="s3Desc404">Lượt thi không tồn tại hoặc không thuộc tài khoản đang đăng nhập.</p>
+            <div class="status-actions">
+              <a class="btn btn-primary btn-sm" href="#history" data-i18n="navHistory">Lịch sử luyện thi</a>
+              <a class="btn btn-secondary btn-sm" href="#home" data-i18n="navMyExams">Bài thi của tôi</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const COPY = {
+  vi: {
+    docTitle: "Thi 360 Học viên · Trạng thái từ chối tại chỗ",
+    previewLabel: "W-Student-InlineDenied · Hỗ trợ và kết quả bài bị 403/404 tại chỗ",
+    themeLight: "Sáng",
+    themeDark: "Tối",
+    navMyExams: "Bài thi của tôi",
+    navHistory: "Lịch sử luyện thi",
+    navOrders: "Đơn của tôi",
+    navSupport: "Yêu cầu hỗ trợ",
+    sheetTitle: "Trạng thái từ chối tại chỗ — Web học viên",
+    sheetDesc: "Dùng lại khuôn thẻ trạng thái nhúng của màn không có quyền, giữ nguyên phiên đăng nhập trên thanh đầu trang và không kéo nút đổi tài khoản. Không có chỉ báo trạng thái kênh.",
+    eyebrowNoAccess: "Không có quyền",
+    eyebrowNotFound: "Không tìm thấy",
+    backSupportList: "Về danh sách yêu cầu hỗ trợ",
+    sessionIntactChip: "Phiên đăng nhập giữ nguyên",
+    btnRetry: "Thử lại",
+    ticketInProgress: "Đang xử lý",
+    ticketCategoryOrder: "Thanh toán và quyền sử dụng",
+
+    s1Heading: "1. Luồng hỗ trợ — Cổng xem phiếu bị từ chối tại chỗ (403/404)",
+    s1Title: "Không thể xem yêu cầu hỗ trợ này",
+    s1Desc: "Yêu cầu này không tồn tại hoặc không thuộc tài khoản đang đăng nhập. Thông tin, trao đổi và khung gửi bổ sung trước đó đã được ẩn.",
+
+    s2Heading: "2. Luồng hỗ trợ — Phần tin nhắn bị từ chối (ẩn tin nhắn và khung gửi)",
+    s2TicketTitle: "Chưa thấy bài thi sau khi thanh toán",
+    s2TicketMeta: "Tiếp nhận: 09:15 14/12/2026",
+    s2MessagesDeniedTitle: "Không thể hiển thị nội dung trao đổi",
+    s2MessagesDeniedDesc: "Lịch sử tin nhắn và khung gửi bổ sung tạm thời bị ẩn cho đến khi quyền đọc trao đổi được xác nhận lại.",
+
+    s3Heading: "3. Kết quả lượt thi — Bị 403 và 404 tại chỗ (ẩn toàn bộ điểm và bài thi)",
+    s3HideNote: "Ẩn điểm số, tên bài thi và thao tác xem lại",
+    s3Sub403: "Biến thể 403 tài nguyên tại chỗ",
+    s3Title403: "Bạn không có quyền xem kết quả này",
+    s3Desc403: "Kết quả lượt thi không còn nằm trong phạm vi truy cập của tài khoản hiện tại. Dữ liệu kết quả trước đó đã được ẩn.",
+    s3Sub404: "Biến thể 404 tại chỗ (ẩn kết quả cũ)",
+    s3Title404: "Không tìm thấy kết quả lượt thi",
+    s3Desc404: "Lượt thi không tồn tại hoặc không thuộc tài khoản đang đăng nhập."
+  },
+  en: {
+    docTitle: "Thi 360 Student · Inline denied states",
+    previewLabel: "W-Student-InlineDenied · Inline 403/404 for support and attempt result",
+    themeLight: "Light",
+    themeDark: "Dark",
+    navMyExams: "My exams",
+    navHistory: "Practice history",
+    navOrders: "My orders",
+    navSupport: "Support requests",
+    sheetTitle: "Inline denied states — Student web",
+    sheetDesc: "Reuses the embedded StatusPage presentation from StudentForbiddenView, keeps the active session intact in the header, and omits the account-switching button. No real-time channel status indicator is shown.",
+    eyebrowNoAccess: "No access",
+    eyebrowNotFound: "Not found",
+    backSupportList: "Back to support requests",
+    sessionIntactChip: "Active session preserved",
+    btnRetry: "Try again",
+    ticketInProgress: "In progress",
+    ticketCategoryOrder: "Payment and access",
+
+    s1Heading: "1. Support thread — View gate denied inline (403/404)",
+    s1Title: "This support request is unavailable",
+    s1Desc: "This request does not exist or does not belong to the signed-in account. Previously shown details, messages, and the reply box have been hidden.",
+
+    s2Heading: "2. Support thread — Messages source denied (thread and composer hidden)",
+    s2TicketTitle: "Exam not visible after payment",
+    s2TicketMeta: "Received: 09:15 14/12/2026",
+    s2MessagesDeniedTitle: "Conversation messages unavailable",
+    s2MessagesDeniedDesc: "Message history and the reply composer remain hidden until read access to messages is confirmed again.",
+
+    s3Heading: "3. Attempt result — Inline 403 and 404 (scores and exam details hidden)",
+    s3HideNote: "Scores, exam title, and review actions hidden",
+    s3Sub403: "Inline 403 resource denial",
+    s3Title403: "You cannot view this attempt result",
+    s3Desc403: "This attempt result is no longer accessible with your current account. Previously shown result data has been hidden.",
+    s3Sub404: "Inline 404 (stale result hidden)",
+    s3Title404: "Attempt result not found",
+    s3Desc404: "This attempt does not exist or does not belong to the signed-in account."
+  }
+};
+
+function applyState(theme, lang) {
+  const safeTheme = theme === "dark" ? "dark" : "light";
+  const safeLang = lang === "en" ? "en" : "vi";
+  document.documentElement.setAttribute("data-theme", safeTheme);
+  document.documentElement.setAttribute("lang", safeLang);
+  const dict = COPY[safeLang];
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
+      el.textContent = dict[key];
+    }
+  });
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-theme") === safeTheme));
+  });
+  document.querySelectorAll("[data-set-lang]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-lang") === safeLang));
+  });
+}
+
+(function init() {
+  const params = new URLSearchParams(window.location.search);
+  let theme = params.get("theme") || "light";
+  let lang = params.get("lang") || "vi";
+  if (params.get("capture") === "1") {
+    document.documentElement.classList.add("capture-mode");
+  }
+  applyState(theme, lang);
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      theme = btn.getAttribute("data-set-theme") || "light";
+      applyState(theme, lang);
+    });
+  });
+  document.querySelectorAll("[data-set-lang]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      lang = btn.getAttribute("data-set-lang") || "vi";
+      applyState(theme, lang);
+    });
+  });
+})();
+</script>
+</body>
+</html>

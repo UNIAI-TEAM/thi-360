@@ -42,6 +42,9 @@ object AccountTestTags {
     const val THEME_OPTION_LIGHT = "account_theme_option_light"
     const val THEME_OPTION_DARK = "account_theme_option_dark"
 
+    const val NOTIFICATIONS_ROW = "account_notifications_row"
+    const val NOTIFICATIONS_STATUS_CHIP = "account_notifications_status_chip"
+
     const val LEGAL_TERMS_ROW = "account_legal_terms_row"
     const val LEGAL_PRIVACY_ROW = "account_legal_privacy_row"
 

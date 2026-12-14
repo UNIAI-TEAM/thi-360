@@ -21,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.application.explanation.ExplanationTaskSpec;
 import vn.unicom.thi360.ai.application.task.AiTaskWorker;
@@ -41,7 +40,6 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.support.intake.spi.AiSourceReader;
 import vn.unicom.thi360.support.intake.spi.PublishedAiFeedback;
 
-@TestPropertySource(properties = "thi360.operations.intake.queue-id=eb5ad7e8-80ba-4453-ad54-91dd3be84f66")
 class ExplanationRegradeIT extends AbstractIntegrationTest {
 
     @Autowired private JdbcTemplate jdbcTemplate;

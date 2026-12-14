@@ -1,17 +1,13 @@
 import type { ApiClient, components, operations } from "./index";
+import { PRINCIPAL_HEADER_NAME, createStreamReaderOwner } from "./principal";
 type S = components["schemas"];
 type Query<K extends keyof operations> = NonNullable<operations[K]["parameters"]["query"]>;
 const init = { cache: "no-store", redirect: "error" } as const;
 const filePath = "/api/v1/admin/support/files/{id}/content";
 const maxFile = 10 * 1024 * 1024;
-const conflicts = ["VERSION_CONFLICT", "SUPPORT_TICKET_RESOLVED", "SUPPORT_INTENT_CONFLICT",
-  "SUPPORT_ALREADY_ASSIGNED", "SUPPORT_ALREADY_LINKED", "SUPPORT_NOT_IN_PROGRESS", "SUPPORT_FILE_LIMIT",
-  "SUPPORT_VERSION_CONFLICT", "SUPPORT_INCIDENT_REVISION_CONFLICT", "SUPPORT_INCIDENT_CLOSED",
-  "SUPPORT_INCIDENT_CONFIRMED_REQUIRES_DETAILS", "SUPPORT_INCIDENT_ALREADY_CONFIRMED",
-  "SUPPORT_INCIDENT_INCOMPLETE_FOR_CONFIRMATION", "SUPPORT_INCIDENT_NOT_CONFIRMED",
-  "SUPPORT_INCIDENT_STATUS_UNCHANGED"] as const;
+const maxErrorEnvelope = 16 * 1024;
 export class DeskHttpError extends Error {
-  constructor(readonly status: number, readonly code?: (typeof conflicts)[number]) {
+  constructor(readonly status: number, readonly code?: string) {
     super("Support desk request failed (HTTP " + status + ")");
     this.name = "DeskHttpError";
   }
@@ -19,7 +15,16 @@ export class DeskHttpError extends Error {
 function check(r: { response: Response; error?: unknown }, expected: number) {
   if (r.response.status === expected && !r.response.redirected) return;
   const e = r.error;
-  const code = r.response.status === 409 && typeof e === "object" && e !== null && "code" in e ? conflicts.find(v => v === e.code) : undefined;
+  const code =
+    r.response.status >= 400 &&
+    r.response.status < 500 &&
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    typeof e.code === "string" &&
+    e.code.length > 0
+      ? e.code
+      : undefined;
   throw new DeskHttpError(r.response.status, code);
 }
 function data<T>(r: {response: Response; data?: T; error?: unknown}) {
@@ -112,14 +117,115 @@ function applied(r: S["Applied"]) {
   if (!r.transitionId || r.version == null) throw new TypeError("Invalid workflow acknowledgement");
   return {transitionId: r.transitionId, version: version(r.version)};
 }
+function createBoundedErrorCodeStream(
+  source: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  skipBody: boolean,
+): ReadableStream<Uint8Array> {
+  const owner = createStreamReaderOwner(source);
+  let cancelled = false;
+
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (cancelled) return;
+        if (skipBody) {
+          await owner.cancel();
+          if (!cancelled) {
+            controller.close();
+          }
+          return;
+        }
+        const active = owner.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        for (;;) {
+          let chunk: ReadableStreamReadResult<Uint8Array>;
+          try {
+            chunk = await active.read();
+          } catch (error) {
+            if (cancelled) return;
+            owner.release(active);
+            controller.error(error);
+            return;
+          }
+          if (cancelled) return;
+          if (chunk.done) break;
+          total += chunk.value.byteLength;
+          if (total > maxBytes) {
+            await owner.cancel();
+            if (!cancelled) {
+              controller.close();
+            }
+            return;
+          }
+          chunks.push(chunk.value);
+        }
+        owner.release(active);
+        if (total > 0) {
+          const combined = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) {
+            combined.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          try {
+            const parsed: unknown = JSON.parse(new TextDecoder("utf-8").decode(combined));
+            if (
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "code" in parsed &&
+              typeof parsed.code === "string" &&
+              parsed.code.length > 0
+            ) {
+              controller.enqueue(new TextEncoder().encode(JSON.stringify({ code: parsed.code })));
+            }
+          } catch {
+            // Non-JSON rejection body carries no API error code.
+          }
+        }
+        if (!cancelled) {
+          controller.close();
+        }
+      },
+      async cancel(reason) {
+        cancelled = true;
+        await owner.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
 const guarded = new WeakSet<ApiClient>();
 function guardFile(c: ApiClient) {
   if (guarded.has(c)) return;
-  c.use({ async onResponse({schemaPath, options, response}) {
-    if (schemaPath !== filePath || options.parseAs !== "stream" || response.ok || !response.body) return;
-    await response.body.cancel();
-    return new Response(null, {status: response.status});
-  } });
+  // Filter rejection bodies lazily so header-level middlewares (e.g. PrincipalGuard) run before any read.
+  c.use({
+    onResponse({ schemaPath, options, response }) {
+      if (schemaPath !== filePath || options.parseAs !== "stream" || response.ok) return;
+      const headers = new Headers();
+      const principal = response.headers.get(PRINCIPAL_HEADER_NAME);
+      if (principal !== null) {
+        headers.set(PRINCIPAL_HEADER_NAME, principal);
+      }
+      if (!response.body) {
+        return new Response(null, { status: response.status, headers });
+      }
+      const rawLength = response.headers.get("content-length");
+      const declaredLength = rawLength && /^\d+$/.test(rawLength) ? Number(rawLength) : null;
+      const skipBody =
+        response.status < 400 ||
+        response.status >= 500 ||
+        (declaredLength !== null && declaredLength > maxErrorEnvelope);
+      if (!skipBody) {
+        headers.set("content-type", "application/json");
+      }
+      return new Response(
+        createBoundedErrorCodeStream(response.body, maxErrorEnvelope, skipBody),
+        { status: response.status, headers },
+      );
+    },
+  });
   guarded.add(c);
 }
 export async function getDeskSupportFile(c: ApiClient, id: string): Promise<Blob> {

@@ -1,5 +1,10 @@
 import { buildLoginUrl, getEnvUrls } from "@thi360/web-kit/redirect";
-import { continueWithSession, resolveNavigationSession, withSessionCookies } from "@thi360/web-kit/session";
+import {
+  continueWithSession,
+  resolveNavigationSession,
+  sessionUnavailableResponse,
+  withSessionCookies,
+} from "@thi360/web-kit/session";
 import { type NextRequest, NextResponse } from "next/server";
 
 export async function proxy(request: NextRequest) {
@@ -7,6 +12,9 @@ export async function proxy(request: NextRequest) {
   const urls = getEnvUrls();
   // Hết hạn `thi360_ctx` mà còn refresh token thì phiên được làm mới tại đây, không về trang đăng nhập.
   const session = await resolveNavigationSession(request);
+  if (session.unavailable) {
+    return sessionUnavailableResponse(request);
+  }
   const claims = session.claims;
 
   if (!claims) {

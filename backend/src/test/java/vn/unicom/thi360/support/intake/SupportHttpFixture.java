@@ -4,15 +4,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.ResultActions;
 
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 import vn.unicom.thi360.support.intake.spi.*;
@@ -20,14 +21,18 @@ import vn.unicom.thi360.support.intake.spi.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-@TestPropertySource(
-        properties = "thi360.operations.intake.queue-id=eb5ad7e8-80ba-4453-ad54-91dd3be84f66")
 @Import(SupportHttpFixture.Ports.class)
 abstract class SupportHttpFixture extends IntakeSessionFixture {
     static final String ROOT = "/api/v1/me/support";
     static final String TICKETS = ROOT + "/tickets";
-    static final UUID QUEUE = UUID.fromString("eb5ad7e8-80ba-4453-ad54-91dd3be84f66");
+    @Autowired SupportGroupDirectory supportGroups;
+    UUID QUEUE;
     @Autowired FileFixture uploads;
+
+    @BeforeEach
+    void loadIntakeQueue() {
+        QUEUE = supportGroups.intakeGroupId();
+    }
     @TestBean(name = "examResultReferenceSource", methodName = "supportResultFixture", enforceOverride = true)
     SupportReferenceSource resultSource;
 
@@ -171,6 +176,19 @@ INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM ide
 """,
                     role,
                     code);
+        String shortId = group.toString().substring(0, 8);
+        String nameVi = "Nhóm fixture " + shortId;
+        String nameEn = "Fixture team " + shortId;
+        jdbc.update(
+                """
+INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+VALUES (?,?,?,?,?,'ACTIVE',false) ON CONFLICT (id) DO NOTHING
+""",
+                group,
+                nameVi,
+                nameEn,
+                nameVi.toLowerCase(Locale.ROOT),
+                nameEn.toLowerCase(Locale.ROOT));
         jdbc.update(
                 "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES"
                         + " ('APP',?,'QUEUE',?)",

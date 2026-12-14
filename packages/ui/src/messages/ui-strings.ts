@@ -1,3 +1,4 @@
+import type { ImagePositionMessages } from "../components/image-position/messages";
 import type { PaginationLabels } from "../components/pagination";
 import type { PasswordFieldLabels } from "../components/password-field";
 import type { QuestionOutcome, QuestionType } from "../question/types";
@@ -8,6 +9,13 @@ const NUMBER_FORMATTERS: Record<UiLocale, Intl.NumberFormat> = {
   vi: new Intl.NumberFormat("vi-VN"),
   en: new Intl.NumberFormat("en-US"),
 };
+
+function isDisplayedAtLimit(sizeMb: string, limitMb: number): boolean {
+  const normalized = sizeMb.trim().replace(",", ".");
+  if (!normalized) return true;
+  const parsed = Number(normalized);
+  return !Number.isFinite(parsed) || parsed <= limitMb;
+}
 
 export interface UiStrings {
   common: {
@@ -244,6 +252,7 @@ export interface UiStrings {
       note: string;
     };
   };
+  imagePosition: ImagePositionMessages;
 }
 export const UI_STRINGS_VI: UiStrings = {
   common: {
@@ -547,6 +556,79 @@ export const UI_STRINGS_VI: UiStrings = {
     },
     wholeItem: {
       note: "Đúng trọn câu mới được điểm",
+    },
+  },
+  imagePosition: {
+    coverHint:
+      "Ảnh hiện trong khung 16:9, giống ảnh mặc định. Ảnh khác tỉ lệ vẫn dùng được, bạn bấm Điều chỉnh để chọn phần muốn hiện. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB.",
+    coverHintReadOnly: "Ảnh hiện trong khung 16:9, giống ảnh mặc định.",
+    avatarHint:
+      "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện.",
+    dropzoneTitle: "Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh",
+    chooseImage: "Chọn ảnh",
+    changeImage: "Đổi ảnh",
+    adjust: "Điều chỉnh",
+    removeImage: "Bỏ ảnh",
+    currentImage: "Ảnh bìa đang chọn",
+    uploading: "Đang tải ảnh lên…",
+    emptyImage: "Chưa có ảnh bìa",
+    keepCurrent: "Ảnh hiện tại vẫn được giữ nguyên.",
+    errors: {
+      tooLarge: (fileName, sizeMb) =>
+        isDisplayedAtLimit(sizeMb, 20)
+          ? `Ảnh ${fileName} vượt quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.`
+          : `Ảnh ${fileName} nặng ${sizeMb} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.`,
+      tooLargeUnknown: "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+      animated: (fileName) =>
+        `Ảnh ${fileName} là ảnh động nên chưa dùng được. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP.`,
+      unsupportedType: (fileName) =>
+        `Tệp ${fileName} không phải ảnh JPG, PNG hoặc WEBP. Bạn hãy chọn ảnh khác.`,
+      empty: (fileName) => `Tệp ${fileName} đang trống. Bạn hãy chọn ảnh khác.`,
+      uploadFailed: "Chưa tải được ảnh lên. Bạn hãy thử lại.",
+    },
+    editor: {
+      coverTitle: "Điều chỉnh ảnh bìa",
+      avatarTitle: "Điều chỉnh ảnh đại diện",
+      coverDescription: "Kéo ảnh để chọn phần muốn hiện. Phần Xem trước đổi theo ngay.",
+      avatarDescription: "Kéo ảnh để chọn phần muốn hiện trong khung tròn.",
+      fitDescription: "Ảnh đã vừa khung, không cần chỉnh thêm.",
+      savingDescription: "Đang lưu vị trí ảnh…",
+      dragHint: "Kéo để đổi vị trí",
+      standardFrameBadge: (ratioLabel) => `Khung chuẩn ${ratioLabel}`,
+      cover16x9VerticalHint:
+        "Ảnh vừa khung 16:9 nên chỉ dời được theo chiều dọc. Bạn có thể kéo ảnh ở Thẻ cửa hàng hoặc Đầu trang chi tiết, hoặc dùng thanh Vị trí dọc.",
+      mainFrameFitsHint: (previewNames) =>
+        `Ảnh vừa khung chuẩn. Bạn có thể kéo ảnh ở ${previewNames}, hoặc dùng thanh trượt bên dưới.`,
+      previewHeading: "Xem trước",
+      horizontalLabel: "Vị trí ngang",
+      verticalLabel: "Vị trí dọc",
+      horizontalValueText: (percent) => `Ngang ${percent}%`,
+      verticalValueText: (percent) => `Dọc ${percent}%`,
+      center: "Căn giữa",
+      cancel: "Hủy",
+      save: "Lưu",
+      close: "Đóng",
+      frameMovableSuffix: "Kéo hoặc dùng phím mũi tên để dời ảnh.",
+      frameFitSuffix: "Ảnh vừa khung này.",
+      frameSavingSuffix: "Đang lưu vị trí ảnh.",
+      announcedPosition: (xPercent, yPercent) => `Vị trí ngang ${xPercent}%, dọc ${yPercent}%`,
+      announcedCentered: "Đã căn giữa ảnh.",
+      coverFrameLabel: "Khung ảnh bìa 16:9",
+      avatarFrameLabel: "Khung tròn",
+      previewAriaPrefix: (label) => `Xem trước ${label}`,
+      imageAlt: "Ảnh đang chỉnh",
+    },
+    previews: {
+      storefront: "Thẻ cửa hàng",
+      detail: "Đầu trang chi tiết",
+      myExams: "Bài thi của tôi",
+      profileCard: "Thẻ hồ sơ",
+      header: "Thanh đầu trang",
+      storefrontRatio: "2,05 : 1",
+      detailRatio: "16 : 6",
+      myExamsRatio: "16 : 9",
+      profileCardSize: "112 px",
+      headerSize: "32 px",
     },
   },
 };
@@ -854,6 +936,79 @@ export const UI_STRINGS_EN: UiStrings = {
     },
     wholeItem: {
       note: "Full credit only when every part is correct",
+    },
+  },
+  imagePosition: {
+    coverHint:
+      "Image displays in a 16:9 frame, matching the default image. Other aspect ratios still work; click Adjust to choose which part to show. Accepts JPG, PNG, or WEBP, up to 20 MB.",
+    coverHintReadOnly: "Image displays in a 16:9 frame, matching the default image.",
+    avatarHint:
+      "Image displays in a circular frame. Accepts JPG, PNG, or WEBP, up to 20 MB. After uploading, click Adjust to choose which part to show.",
+    dropzoneTitle: "Drag cover image here, or click Choose image",
+    chooseImage: "Choose image",
+    changeImage: "Change image",
+    adjust: "Adjust",
+    removeImage: "Remove image",
+    currentImage: "Selected cover image",
+    uploading: "Uploading image…",
+    emptyImage: "No cover image",
+    keepCurrent: "Your current image has been kept.",
+    errors: {
+      tooLarge: (fileName, sizeMb) =>
+        isDisplayedAtLimit(sizeMb, 20)
+          ? `Image ${fileName} exceeds the 20 MB limit. Please choose a smaller file.`
+          : `Image ${fileName} is ${sizeMb} MB, over the 20 MB limit. Please choose a smaller file.`,
+      tooLargeUnknown: "Image exceeds the 20 MB limit. Please choose a smaller file.",
+      animated: (fileName) =>
+        `Image ${fileName} is animated and cannot be used. Please choose a static JPG, PNG, or WEBP image.`,
+      unsupportedType: (fileName) =>
+        `File ${fileName} is not a JPG, PNG, or WEBP image. Please choose another file.`,
+      empty: (fileName) => `File ${fileName} is empty. Please choose another file.`,
+      uploadFailed: "Could not upload the image. Please try again.",
+    },
+    editor: {
+      coverTitle: "Adjust cover image",
+      avatarTitle: "Adjust profile photo",
+      coverDescription: "Drag the image to choose which part to show. Previews update right away.",
+      avatarDescription: "Drag the image to choose which part to show in the circular frame.",
+      fitDescription: "The image already fits the frame; no adjustment needed.",
+      savingDescription: "Saving image position…",
+      dragHint: "Drag to reposition",
+      standardFrameBadge: (ratioLabel) => `Standard ${ratioLabel}`,
+      cover16x9VerticalHint:
+        "The image fits the 16:9 frame and can only move vertically. You can drag it in Storefront card or Detail header, or use the Vertical position slider.",
+      mainFrameFitsHint: (previewNames) =>
+        `The image fits the standard frame. You can drag it in ${previewNames}, or use the slider below.`,
+      previewHeading: "Preview",
+      horizontalLabel: "Horizontal position",
+      verticalLabel: "Vertical position",
+      horizontalValueText: (percent) => `Horizontal ${percent}%`,
+      verticalValueText: (percent) => `Vertical ${percent}%`,
+      center: "Center",
+      cancel: "Cancel",
+      save: "Save",
+      close: "Close",
+      frameMovableSuffix: "Drag or use arrow keys to move the image.",
+      frameFitSuffix: "The image fits this frame.",
+      frameSavingSuffix: "Saving image position.",
+      announcedPosition: (xPercent, yPercent) => `Horizontal ${xPercent}%, vertical ${yPercent}%`,
+      announcedCentered: "Image centered.",
+      coverFrameLabel: "16:9 cover frame",
+      avatarFrameLabel: "Circular frame",
+      previewAriaPrefix: (label) => `Preview ${label}`,
+      imageAlt: "Image being adjusted",
+    },
+    previews: {
+      storefront: "Storefront card",
+      detail: "Detail header",
+      myExams: "My exams",
+      profileCard: "Profile card",
+      header: "Header bar",
+      storefrontRatio: "2.05 : 1",
+      detailRatio: "16 : 6",
+      myExamsRatio: "16 : 9",
+      profileCardSize: "112 px",
+      headerSize: "32 px",
     },
   },
 };

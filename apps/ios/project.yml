@@ -87,12 +87,16 @@ targets:
       configs:
         DevDebug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG THI360_DEV
+          THI360_APS_ENVIRONMENT: development
         DevRelease:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: THI360_DEV
+          THI360_APS_ENVIRONMENT: production
         DemoDebug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG THI360_DEMO
+          THI360_APS_ENVIRONMENT: development
         DemoRelease:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: THI360_DEMO
+          THI360_APS_ENVIRONMENT: production
 
   Thi360Tests:
     type: bundle.unit-test
