@@ -1480,4 +1480,427 @@ describe("Multi-tab leader coordination (AC-5)", () => {
     hubA.dispose();
     hubB.dispose();
   });
+
+  it("ignores late 401, 403, and mismatch from an open started in an older session generation so peer new session stays active (old-401-new-session)", async () => {
+    const outcomes: readonly StreamOpen[] = [
+      { kind: "rejected", status: 401, code: null },
+      { kind: "rejected", status: 403, code: "FORBIDDEN" },
+      { kind: "mismatch" },
+    ];
+
+    for (const staleOutcome of outcomes) {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 10);
+      };
+
+      const locks = new FakeWebLocks();
+      const pending = { resolve: null as ((result: StreamOpen) => void) | null };
+      let epochB = 1;
+      const open = vi.fn(
+        () =>
+          new Promise<StreamOpen>((resolve) => {
+            pending.resolve = resolve;
+          }),
+      );
+
+      const visA = new FakeVisibility(true);
+      const visB = new FakeVisibility(true);
+      const syncB = vi.fn<(reasons: SyncReason[]) => void>();
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: visA,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => epochB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: visB,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, syncB);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      epochB += 1;
+      hubB.notifySessionChange();
+      await vi.advanceTimersByTimeAsync(50);
+
+      pending.resolve!(staleOutcome);
+      await vi.advanceTimersByTimeAsync(100);
+
+      visB.setVisible(false);
+      visB.setVisible(true);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect([open.mock.calls.length, syncB.mock.calls]).toEqual([2, [[["visible"]]]]);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+  });
+
+  it("blocks reopening after leader exits when shared storage is full or leaves an unsettled open (quota-exit)", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 401,
+        code: null,
+      });
+      const storage = {
+        getItem: () => null,
+        setItem: () => {
+          throw new DOMException("full", "QuotaExceededError");
+        },
+      };
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      hubA.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      hubA.dispose();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(0);
+      expect(hubB.health().kind).toBe("unhealthy");
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const entries = new Map<string, string>();
+      let quotaFull = false;
+      const storage = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (quotaFull) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          entries.set(key, value);
+        },
+      };
+
+      let epochB = 1;
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+        if (epochB === 1) {
+          quotaFull = true;
+          return { kind: "rejected", status: 401, code: null };
+        }
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      hubA.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      hubA.dispose();
+
+      quotaFull = false;
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => epochB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubB.health().kind).toBe("unhealthy");
+
+      epochB = 2;
+      hubB.notifySessionChange();
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(2);
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+      expect(hubB.health().kind).toBe("healthy");
+
+      hubB.dispose();
+    }
+  });
+
+  it("prevents queued peer from opening when leader exits after storage failure (quota-queued-exit)", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      const pending = { resolve: null as ((result: StreamOpen) => void) | null };
+      const open = vi.fn(
+        () =>
+          new Promise<StreamOpen>((resolve) => {
+            pending.resolve = resolve;
+          }),
+      );
+      const storage = {
+        getItem: () => null,
+        setItem: () => {
+          throw new DOMException("full", "QuotaExceededError");
+        },
+      };
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(100);
+      pending.resolve?.({ kind: "rejected", status: 401, code: null });
+      await vi.advanceTimersByTimeAsync(1);
+      hubA.dispose();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(open).toHaveBeenCalledTimes(0);
+      expect(hubB.health().kind).toBe("unhealthy");
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      const entries = new Map<string, string>();
+      let quotaFull = false;
+      const storage = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (quotaFull) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          entries.set(key, value);
+        },
+      };
+
+      const pending = { resolve: null as ((result: StreamOpen) => void) | null };
+      const open = vi.fn(
+        () =>
+          new Promise<StreamOpen>((resolve) => {
+            quotaFull = true;
+            pending.resolve = resolve;
+          }),
+      );
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(100);
+      pending.resolve!({ kind: "rejected", status: 401, code: null });
+      await vi.advanceTimersByTimeAsync(1);
+      hubA.dispose();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubB.health().kind).toBe("unhealthy");
+      hubB.dispose();
+    }
+  });
+
+  it("preserves 30s backoff across leader exit when storage quota caps at pre-open record length (quota-30s-exit)", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      let raw: string | null = null;
+      let limit = Infinity;
+      const storage = {
+        getItem: () => raw,
+        setItem: (_key: string, value: string) => {
+          if (value.length > limit) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          raw = value;
+        },
+      };
+
+      const open = vi.fn(async (): Promise<StreamOpen> => {
+        if (open.mock.calls.length === 3) {
+          limit = raw?.length ?? 0;
+        }
+        return { kind: "rejected", status: 503, code: null };
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(15_001);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      hubA.dispose();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      await vi.advanceTimersByTimeAsync(29_898);
+      expect(open).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(4);
+
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      let raw: string | null = null;
+      let quotaFull = false;
+      const storage = {
+        getItem: () => raw,
+        setItem: (_key: string, value: string) => {
+          if (quotaFull) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          raw = value;
+        },
+      };
+
+      const open = vi.fn(async (): Promise<StreamOpen> => {
+        if (open.mock.calls.length === 3) {
+          quotaFull = true;
+        }
+        return { kind: "rejected", status: 503, code: null };
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(15_001);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      hubA.dispose();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(3);
+      expect(hubB.health().kind).toBe("unhealthy");
+
+      hubB.dispose();
+    }
+  });
 });
