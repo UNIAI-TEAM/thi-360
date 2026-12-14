@@ -13,6 +13,7 @@ import vn.unicom.thi360.commerce.entitlement.access.api.MyExamBundleRef;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjector;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Plain SQL reads of {@code exam-access} and {@code /me/exams} (TM 10.2, TM 12): the storefront projection (product code,
@@ -46,7 +47,9 @@ public class ExamAccessReadRepository {
                        latest_bundles.bundle_id,
                        latest_bundles.product_code,
                        latest_bundles.product_name,
-                       sp.cover_asset_id
+                       sp.cover_asset_id,
+                       sp.cover_focus_x,
+                       sp.cover_focus_y
                 FROM (
                     SELECT DISTINCT ON (i.exam_id, l.bundle_id)
                            i.exam_id,
@@ -72,11 +75,17 @@ public class ExamAccessReadRepository {
                     String coverUrl = coverAssetId == null
                             ? null
                             : StorefrontProjector.COVER_URL_PREFIX + coverAssetId;
+                    FocusPoint coverFocus = FocusPoint.forDisplay(
+                            FocusPoint.ofNullable(
+                                    rs.getBigDecimal("cover_focus_x"),
+                                    rs.getBigDecimal("cover_focus_y")),
+                            coverAssetId != null);
                     MyExamBundleRef ref = new MyExamBundleRef(
                             rs.getObject("bundle_id", UUID.class),
                             rs.getString("product_code"),
                             rs.getString("product_name"),
-                            coverUrl);
+                            coverUrl,
+                            coverFocus);
                     result.computeIfAbsent(examId, ignored -> new ArrayList<>()).add(ref);
                 },
                 userId);

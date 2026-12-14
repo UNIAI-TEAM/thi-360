@@ -60,6 +60,7 @@ import vn.unicom.thi360.shared.api.VersionConflictException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
@@ -221,6 +222,7 @@ public class BundleAdminService {
         ensureCodeAvailable(codeNormalized, null);
 
         validateDraftFields(request.listPriceVnd(), request.attemptsPerExam());
+        FocusPoint coverFocus = validateCoverFocus(request.coverAssetId(), request.coverFocus());
         Map<UUID, ServingExam> verifiedExams = validateMemberExams(request.examIds(), kindItem);
         if (request.coverAssetId() != null
                 && coverAssetRepository.lockAttachableForCreate(request.coverAssetId()).isEmpty()) {
@@ -238,6 +240,7 @@ public class BundleAdminService {
                 trimToNull(request.summary()),
                 trimToNull(request.description()),
                 request.coverAssetId(),
+                coverFocus,
                 kindItem.id(),
                 request.listPriceVnd(),
                 request.attemptsPerExam(),
@@ -282,6 +285,7 @@ public class BundleAdminService {
         ensureCodeAvailable(codeNormalized, bundle.getId());
 
         validateDraftFields(request.listPriceVnd(), request.attemptsPerExam());
+        FocusPoint coverFocus = validateCoverFocus(request.coverAssetId(), request.coverFocus());
         Map<UUID, ServingExam> verifiedExams = validateMemberExams(request.examIds(), kindItem);
         if (request.coverAssetId() != null
                 && coverAssetRepository.lockAttachableForUpdate(request.coverAssetId(), id).isEmpty()) {
@@ -299,6 +303,7 @@ public class BundleAdminService {
                 trimToNull(request.summary()),
                 trimToNull(request.description()),
                 request.coverAssetId(),
+                coverFocus,
                 kindItem.id(),
                 request.listPriceVnd(),
                 request.attemptsPerExam(),
@@ -383,6 +388,7 @@ public class BundleAdminService {
                 bundle.getSummary(),
                 bundle.getDescription(),
                 bundle.getCoverAssetId(),
+                bundle.getCoverFocus(),
                 price,
                 attempts,
                 new BundleBenefits(
@@ -647,6 +653,7 @@ public class BundleAdminService {
                 bundle.getDescription(),
                 bundle.getCoverAssetId(),
                 bundle.getCoverAssetId() == null ? null : BundleCoverService.urlOf(bundle.getCoverAssetId()),
+                bundle.getCoverFocus(),
                 bundle.getExamKindItemId(),
                 kindCode,
                 kindNameVi,
@@ -673,6 +680,19 @@ public class BundleAdminService {
                 bundle.getDiscontinuedBy());
     }
 
+    private FocusPoint validateCoverFocus(UUID coverAssetId, FocusPoint coverFocus) {
+        if (coverFocus == null) {
+            return null;
+        }
+        if (!coverFocus.isValid()) {
+            throw new BusinessRuleException(
+                    BundleErrorCodes.BUNDLE_COVER_INVALID,
+                    messages.get(BundleErrorCodes.BUNDLE_COVER_INVALID),
+                    List.of(new FieldError("coverFocus", "OUT_OF_RANGE", messages.get("cover.focus.outOfRange"))));
+        }
+        return coverAssetId == null ? null : coverFocus.normalized();
+    }
+
     private BusinessRuleException coverNotFound() {
         String message = messages.get(BundleErrorCodes.BUNDLE_COVER_NOT_FOUND);
         return new BusinessRuleException(
@@ -686,6 +706,9 @@ public class BundleAdminService {
         map.put("code", bundle.getCode());
         map.put("name", bundle.getName());
         map.put("coverAssetId", bundle.getCoverAssetId() == null ? null : bundle.getCoverAssetId().toString());
+        map.put("coverFocus", bundle.getCoverFocus() == null
+                ? null
+                : Map.of("x", bundle.getCoverFocus().x(), "y", bundle.getCoverFocus().y()));
         map.put("examKindItemId", bundle.getExamKindItemId().toString());
         map.put("listPriceVnd", bundle.getListPriceVnd());
         map.put("attemptsPerExam", bundle.getAttemptsPerExam());

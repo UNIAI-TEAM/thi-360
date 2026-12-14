@@ -1,0 +1,72 @@
+{
+  "items" : [
+    {
+      "code" : "EXAM-FOCUS-01",
+      "name" : "Đề thi HSA có vị trí ảnh bìa",
+      "summary" : "Tóm tắt EXAM-FOCUS",
+      "coverUrl" : "/api/v1/public/storefront/covers/00000000-0000-7000-8000-000000000901",
+      "coverFocus" : {
+        "x" : 0.25,
+        "y" : 0.75
+      },
+      "examKind" : {
+        "code" : "HSA",
+        "nameVi" : "Đánh giá năng lực ĐHQGHN",
+        "nameEn" : "HSA"
+      },
+      "format" : "FULL",
+      "scopeLabel" : null,
+      "buildMode" : "STANDARD",
+      "questionCount" : {
+        "min" : 50,
+        "max" : 50
+      },
+      "durationMinutes" : {
+        "min" : 75,
+        "max" : 75
+      },
+      "attemptsGranted" : 3,
+      "listPrice" : 250000,
+      "price" : 250000,
+      "promotion" : null,
+      "versionNo" : 1,
+      "productType" : "EXAM"
+    },
+    {
+      "code" : "BUNDLE-FOCUS-01",
+      "name" : "Bộ đề HSA có vị trí ảnh bìa",
+      "summary" : "Tóm tắt bộ đề BUNDLE-FOCUS",
+      "coverUrl" : "/api/v1/public/storefront/covers/00000000-0000-7000-8000-000000000902",
+      "coverFocus" : {
+        "x" : 0.35,
+        "y" : 0.65
+      },
+      "examKind" : {
+        "code" : "HSA",
+        "nameVi" : "Đánh giá năng lực ĐHQGHN",
+        "nameEn" : "HSA"
+      },
+      "format" : "BUNDLE",
+      "scopeLabel" : null,
+      "buildMode" : "STANDARD",
+      "questionCount" : {
+        "min" : 90,
+        "max" : 90
+      },
+      "durationMinutes" : {
+        "min" : 135,
+        "max" : 135
+      },
+      "attemptsGranted" : 4,
+      "listPrice" : 320000,
+      "price" : 320000,
+      "promotion" : null,
+      "versionNo" : 1,
+      "productType" : "BUNDLE"
+    }
+  ],
+  "page" : 0,
+  "size" : 12,
+  "totalItems" : 2,
+  "totalPages" : 1
+}

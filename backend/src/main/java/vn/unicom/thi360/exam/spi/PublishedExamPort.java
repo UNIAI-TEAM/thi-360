@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Read gate to what is published (TM 3, EX-1): for the storefront (commerce), bundles and the attempt module. It
@@ -212,7 +213,14 @@ public interface PublishedExamPort {
 
     record Listing(String summary, String objectives, String audience, Long listPriceVnd, Integer attemptsGranted,
                    boolean benefitAiExplanation, boolean benefitStrengthWeakness,
-                   String benefitNote, String description, UUID coverAssetId) { }
+                   String benefitNote, String description, UUID coverAssetId, FocusPoint coverFocus) {
+        public Listing(String summary, String objectives, String audience, Long listPriceVnd, Integer attemptsGranted,
+                       boolean benefitAiExplanation, boolean benefitStrengthWeakness,
+                       String benefitNote, String description, UUID coverAssetId) {
+            this(summary, objectives, audience, listPriceVnd, attemptsGranted, benefitAiExplanation,
+                    benefitStrengthWeakness, benefitNote, description, coverAssetId, null);
+        }
+    }
 
     /**
      * A part of the version. {@code paths} holds, per serving path, the questions, maximum points and minutes the part

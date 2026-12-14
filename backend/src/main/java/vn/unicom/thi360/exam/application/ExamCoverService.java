@@ -32,16 +32,13 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
- * Cover images of an exam (TM 6.2): jpg, png or webp by signature, at most 2 MB and 4.096 x 4.096 px, short side at
- * least 480 px. The bytes go to the private bucket under {@code exam-covers/} (plan EX-1, open question 2) before the
- * row is written, outside any transaction (plan B2); a failed save deletes the object again.
+ * Cover images of an exam (SPEC-A §7): jpg, png or static webp by signature, normalized via {@link CoverImages}.
+ * The bytes go to the private bucket under {@code exam-covers/} before the row is written, outside any transaction;
+ * a failed save deletes the object again.
  */
 @Service
 public class ExamCoverService {
     private static final Logger log = LoggerFactory.getLogger(ExamCoverService.class);
-    static final long MAX_BYTES = CoverImages.MAX_BYTES;
-    static final int MAX_SIDE_PX = CoverImages.MAX_SIDE_PX;
-    static final int MIN_SHORT_SIDE_PX = CoverImages.MIN_SHORT_SIDE_PX;
 
     private final ExamRepository exams;
     private final ExamCoverAssetRepository covers;
@@ -76,37 +73,33 @@ public class ExamCoverService {
     public ExamCoverResponse upload(UUID examId, MultipartFile file) {
         if (!exams.existsByIdAndDeletedAtIsNull(examId)) throw new NotFoundException("Exam not found");
         if (file == null || file.isEmpty()) throw invalid("EMPTY", "EXAM_COVER_EMPTY");
-        if (file.getSize() > MAX_BYTES) throw invalid("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
+        if (file.getSize() > CoverImages.MAX_BYTES) throw invalid("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
         byte[] content;
         try {
             content = file.getBytes();
         } catch (IOException e) {
             throw invalid("UNREADABLE", "EXAM_COVER_UNSUPPORTED_TYPE");
         }
-        if (content.length > MAX_BYTES) throw invalid("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
-        CoverImages.Probe probe = CoverImages.probe(content)
-                .orElseThrow(() -> invalid("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE"));
-        if (probe.width() > MAX_SIDE_PX || probe.height() > MAX_SIDE_PX) {
-            throw invalid("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
+        CoverImages.StoredCover stored;
+        try {
+            stored = CoverImages.normalize(content);
+        } catch (CoverImages.RejectedException e) {
+            throw invalid(e.code(), e.messageKey());
         }
-        if (Math.min(probe.width(), probe.height()) < MIN_SHORT_SIDE_PX) {
-            throw invalid("DIMENSIONS_TOO_SMALL", "EXAM_COVER_DIMENSIONS_TOO_SMALL");
-        }
-        // The header can be intact over a truncated payload: the whole image has to decode before anything is stored.
-        if (!CoverImages.decodes(content, probe)) throw invalid("CORRUPT", "EXAM_COVER_CORRUPT");
         UUID assetId = Ids.newId();
         UUID actor = currentUser.requireCurrentUser().id();
         String key = ExamCoverAsset.KEY_PREFIX + assetId;
-        storage.put(key, content, probe.contentType());
-        ExamCoverAsset asset = new ExamCoverAsset(assetId, examId, key, probe.contentType(), content.length,
-                probe.width(), probe.height(), Instant.now(clock), actor);
+        storage.put(key, stored.bytes(), stored.contentType());
+        ExamCoverAsset asset = new ExamCoverAsset(assetId, examId, key, stored.contentType(), stored.bytes().length,
+                stored.width(), stored.height(), Instant.now(clock), actor);
         try {
             transaction.executeWithoutResult(status -> {
                 covers.saveAndFlush(asset);
                 audit.record(AuditEvent.builder("EXAM", "EXAM_COVER_UPLOADED")
                         .target("EXAM", examId.toString(), null)
-                        .after(Map.of("assetId", assetId.toString(), "contentType", probe.contentType(),
-                                "sizeBytes", (long) content.length, "width", probe.width(), "height", probe.height()))
+                        .after(Map.of("assetId", assetId.toString(), "contentType", stored.contentType(),
+                                "sizeBytes", (long) stored.bytes().length,
+                                "width", stored.width(), "height", stored.height()))
                         .build());
             });
         } catch (RuntimeException e) {
