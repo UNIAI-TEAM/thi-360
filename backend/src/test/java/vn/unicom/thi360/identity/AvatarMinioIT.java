@@ -34,10 +34,9 @@ import vn.unicom.thi360.shared.api.ExternalServiceException;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
-/** Ảnh đại diện với MinIO thật (TM 5.5, E20): AC-27 (phần ảnh), AC-28 đến AC-33 của plan ID-2. */
 class AvatarMinioIT extends AbstractAvatarMinioIT {
 
-    private static final int FIVE_MB = 5 * 1024 * 1024;
+    private static final int TWENTY_MB = 20 * 1024 * 1024;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -72,12 +71,10 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
         Account owner = support.eligible("avatar.auth");
         String assetId = upload(owner, AvatarTestImages.png(64, 64), "a.png", "image/png");
 
-        // Không có phiên: 401 ở cả ba API.
         mockMvc.perform(putAvatar(AvatarTestImages.png(8, 8), "a.png", "image/png")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/v1/me/avatar")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/avatars/{id}", assetId)).andExpect(status().isUnauthorized());
 
-        // Có phiên: assetId không tồn tại nhận 404; ảnh có thật thì đọc được.
         Account other = support.eligible("avatar.other");
         mockMvc.perform(get("/api/v1/avatars/{id}", UUID.randomUUID()).with(sessionOf(other)))
                 .andExpect(status().isNotFound());
@@ -86,7 +83,6 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
 
     @Test
     void platformAdminCanUploadReplaceAndRemoveAvatar() throws Exception {
-        // Xóa khi chưa có ảnh hay dòng platform_admin: idempotent 204.
         mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNoContent());
 
         MvcResult firstUpload = mockMvc.perform(
@@ -95,11 +91,13 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
                 .andReturn();
         JsonNode firstBody = objectMapper.readTree(firstUpload.getResponse().getContentAsString());
         String firstId = firstBody.get("avatarAssetId").asText();
+        String firstSourceId = sourceIdOf(PLATFORM_ADMIN_TEST_ID);
         String firstUrl = "/api/v1/avatars/" + firstId;
         assertThat(firstBody.get("avatarUrl").asText()).isEqualTo(firstUrl);
+        assertThat(firstSourceId).isNotBlank();
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(firstId))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSourceId))).isTrue();
 
-        // /me và /me/profile và danh sách người phụ trách phiếu hỗ trợ đều thấy ảnh đại diện mới.
         mockMvc.perform(get("/api/v1/me").with(asPlatformAdmin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarUrl").value(firstUrl));
@@ -113,20 +111,23 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
             assertThat(candidate.avatarUrl()).isEqualTo(firstUrl);
         });
 
-        // Thay ảnh: đối tượng cũ bị xóa khỏi MinIO.
         MvcResult secondUpload = mockMvc.perform(
                         putAvatar(AvatarTestImages.jpeg(80, 80), "master2.jpg", "image/jpeg").with(asPlatformAdmin()))
                 .andExpect(status().isOk())
                 .andReturn();
         String secondId = objectMapper.readTree(secondUpload.getResponse().getContentAsString())
                 .get("avatarAssetId").asText();
+        String secondSourceId = sourceIdOf(PLATFORM_ADMIN_TEST_ID);
         assertThat(secondId).isNotEqualTo(firstId);
+        assertThat(secondSourceId).isNotEqualTo(firstSourceId);
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(firstId))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSourceId))).isFalse();
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(secondId))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSourceId))).isTrue();
 
-        // Xóa ảnh: mất dòng, mất đối tượng MinIO, /me không còn avatarUrl.
         mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNoContent());
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(secondId))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSourceId))).isFalse();
         mockMvc.perform(get("/api/v1/me").with(asPlatformAdmin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarUrl").doesNotExist());
@@ -141,6 +142,7 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
                 new Sample(AvatarTestImages.png(300, 500), "photo.png", "image/png"),
                 new Sample(AvatarTestImages.webp(), "photo.webp", "image/webp"))) {
             String assetId = upload(account, sample.content(), sample.fileName(), sample.contentType());
+            String sourceId = sourceIdOf(account.id());
 
             MockHttpServletResponse served = mockMvc.perform(get("/api/v1/avatars/{id}", assetId).with(sessionOf(account)))
                     .andExpect(status().isOk())
@@ -151,21 +153,10 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
             assertThat(image.getWidth()).isEqualTo(256);
             assertThat(image.getHeight()).isEqualTo(256);
             assertThat(objectExists(AVATAR_BUCKET, avatarKey(assetId))).as(sample.fileName()).isTrue();
+            assertThat(objectExists(AVATAR_BUCKET, sourceKey(sourceId))).as(sample.fileName()).isTrue();
             assertThat(objectKeys(PRIVATE_BUCKET)).as("avatars never go to the shared private bucket")
-                    .doesNotContain(avatarKey(assetId));
+                    .doesNotContain(avatarKey(assetId), sourceKey(sourceId));
         }
-    }
-
-    @Test
-    void sizeBoundary() throws Exception {
-        Account account = support.eligible("avatar.size");
-        byte[] png = AvatarTestImages.png(64, 64);
-
-        upload(account, AvatarTestImages.padded(png, FIVE_MB), "exact.png", "image/png");
-
-        MockHttpServletResponse tooLarge = uploadExpecting(account, AvatarTestImages.padded(png, FIVE_MB + 1), "one-more.png", 413);
-        assertThat(tooLarge.getContentAsString()).contains("AVATAR_TOO_LARGE");
-        uploadExpecting(account, AvatarTestImages.padded(png, 6 * 1024 * 1024), "six-mb.png", 413);
     }
 
     @Test
@@ -182,13 +173,31 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     }
 
     @Test
-    void fakeExtensionRefused() throws Exception {
+    void sizeBoundary() throws Exception {
+        Account account = support.eligible("avatar.size");
+        byte[] png = AvatarTestImages.png(64, 64);
+
+        upload(account, AvatarTestImages.padded(png, TWENTY_MB), "exact-20mb.png", "image/png");
+
+        MockHttpServletResponse tooLarge = uploadExpecting(
+                account, AvatarTestImages.padded(png, TWENTY_MB + 1), "over-20mb.png", 413);
+        assertThat(tooLarge.getContentAsString()).contains("AVATAR_TOO_LARGE");
+    }
+
+    @Test
+    void fakeExtensionAndAnimatedWebpRefused() throws Exception {
         Account account = support.eligible("avatar.fake");
 
         MockHttpServletResponse fake = uploadExpecting(account, AvatarTestImages.text(), "avatar.jpg", 422);
-
         assertThat(fake.getContentAsString()).contains("AVATAR_INVALID_IMAGE");
-        // Đuôi sai nhưng nội dung là ảnh thật: nhận theo chữ ký byte.
+
+        MockHttpServletResponse animated = uploadExpecting(account, AvatarTestImages.animatedWebp(), "anim.webp", 422);
+        assertThat(animated.getContentAsString()).contains("AVATAR_INVALID_IMAGE");
+
+        MockHttpServletResponse headerOnly = uploadExpecting(
+                account, AvatarTestImages.pngHeaderOnly(64, 64), "header-only.png", 422);
+        assertThat(headerOnly.getContentAsString()).contains("AVATAR_INVALID_IMAGE");
+
         upload(account, AvatarTestImages.png(32, 32), "really-a-png.txt", "text/plain");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM identity.user_avatar WHERE user_id = ?", Integer.class, account.id())).isEqualTo(1);
@@ -198,13 +207,12 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     void dimensionBoundary() throws Exception {
         Account account = support.eligible("avatar.dims");
 
-        upload(account, AvatarTestImages.png(4096, 4096), "limit.png", "image/png");
+        upload(account, AvatarTestImages.png(4097, 4096), "over-old-limit.png", "image/png");
 
         for (byte[] over : List.of(
-                AvatarTestImages.pngHeaderOnly(4097, 4096),
-                AvatarTestImages.pngHeaderOnly(4096, 4097),
+                AvatarTestImages.pngHeaderOnly(10000, 5001),
                 AvatarTestImages.pngHeaderOnly(8000, 8000))) {
-            MockHttpServletResponse response = uploadExpecting(account, over, "huge.png", 422);
+            MockHttpServletResponse response = uploadExpecting(account, over, "over-50mp.png", 422);
             assertThat(response.getContentAsString()).contains("AVATAR_DIMENSIONS_EXCEEDED");
         }
     }
@@ -213,15 +221,20 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     void replaceAndDeleteRemoveObjects() throws Exception {
         Account account = support.eligible("avatar.replace");
         String first = upload(account, AvatarTestImages.png(64, 64), "one.png", "image/png");
+        String firstSource = sourceIdOf(account.id());
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSource))).isTrue();
 
         String second = upload(account, AvatarTestImages.jpeg(80, 80), "two.jpg", "image/jpeg");
+        String secondSource = sourceIdOf(account.id());
 
         assertThat(second).isNotEqualTo(first);
-        assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).as("replaced object is deleted").isFalse();
+        assertThat(secondSource).isNotEqualTo(firstSource);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSource))).isFalse();
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSource))).isTrue();
         mockMvc.perform(get("/api/v1/avatars/{id}", first).with(sessionOf(account))).andExpect(status().isNotFound());
-        // Menu tài khoản đọc ảnh từ /me (uniworkos 1793).
         mockMvc.perform(get("/api/v1/me").with(sessionOf(account)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarUrl").value("/api/v1/avatars/" + second));
@@ -230,9 +243,9 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
 
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM identity.user_avatar WHERE user_id = ?", Integer.class, account.id())).isZero();
-        assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).as("deleted object is gone").isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSource))).isFalse();
         mockMvc.perform(get("/api/v1/avatars/{id}", second).with(sessionOf(account))).andExpect(status().isNotFound());
-        // Xóa lần nữa khi không còn ảnh: không làm gì.
         mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(account))).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(account)))
                 .andExpect(status().isOk())
@@ -243,7 +256,7 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     }
 
     @Test
-    void concurrentReplaceLeavesSingleObject() throws Exception {
+    void concurrentReplaceLeavesSingleAvatarPair() throws Exception {
         Account account = support.eligible("avatar.race");
         List<String> keysBefore = objectKeys(AVATAR_BUCKET);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -270,63 +283,67 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
         assertThat(assetIds).hasSize(2);
         String current = jdbc.queryForObject(
                 "SELECT asset_id::text FROM identity.user_avatar WHERE user_id = ?", String.class, account.id());
+        String currentSource = sourceIdOf(account.id());
         assertThat(assetIds).contains(current);
-        // Toàn bộ thay đổi khóa của bucket (không lọc theo phản hồi): đúng một đối tượng mới và là của dòng hiện tại.
         List<String> delta = new ArrayList<>(objectKeys(AVATAR_BUCKET));
         delta.removeAll(keysBefore);
-        assertThat(delta).as("only the object of the current row remains, no orphan from the losing write")
-                .containsExactly(avatarKey(current));
+        assertThat(delta).containsExactlyInAnyOrder(avatarKey(current), sourceKey(currentSource));
         assertThat(objectKeys(AVATAR_BUCKET)).containsAll(keysBefore);
     }
 
     @Test
-    void failedObjectDeleteIsRetriedWithoutTouchingTheCurrentObject() throws Exception {
+    void failedObjectDeleteIsRetriedWithoutTouchingTheCurrentObjects() throws Exception {
         Account account = support.eligible("avatar.cleanup");
         String first = upload(account, AvatarTestImages.png(64, 64), "one.png", "image/png");
+        String firstSource = sourceIdOf(account.id());
         doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("minio down")))
                 .when(avatarStorage).delete(anyString());
 
-        // Thay ảnh: DB đã đổi, xóa đối tượng cũ lỗi nhưng yêu cầu vẫn thành công và ý định xóa được giữ lại.
         String second = upload(account, AvatarTestImages.png(70, 70), "two.png", "image/png");
+        String secondSource = sourceIdOf(account.id());
 
-        assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).as("old object could not be deleted yet").isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSource))).isTrue();
         assertThat(pendingCleanup(avatarKey(first))).isEqualTo(1);
-        assertThat(avatarService.sweepPendingDeletes()).as("delete still failing").isZero();
+        assertThat(pendingCleanup(sourceKey(firstSource))).isEqualTo(1);
+        assertThat(avatarService.sweepPendingDeletes()).isZero();
         assertThat(jdbc.queryForObject(
                 "SELECT attempts FROM identity.avatar_object_cleanup WHERE object_key = ?",
                 Integer.class, avatarKey(first))).isEqualTo(1);
 
-        // Xóa ảnh: cũng lỗi xóa đối tượng, cũng được ghi lại.
         mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(account))).andExpect(status().isNoContent());
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSource))).isTrue();
         assertThat(pendingCleanup(avatarKey(second))).isEqualTo(1);
+        assertThat(pendingCleanup(sourceKey(secondSource))).isEqualTo(1);
 
-        // MinIO hồi phục: job dọn cả hai.
         org.mockito.Mockito.doCallRealMethod().when(avatarStorage).delete(anyString());
-        assertThat(avatarService.sweepPendingDeletes()).isEqualTo(2);
+        assertThat(avatarService.sweepPendingDeletes()).isEqualTo(4);
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSource))).isFalse();
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).isFalse();
-        assertThat(pendingCleanup(avatarKey(first)) + pendingCleanup(avatarKey(second))).isZero();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(secondSource))).isFalse();
+        assertThat(pendingCleanup(avatarKey(first)) + pendingCleanup(sourceKey(firstSource))
+                + pendingCleanup(avatarKey(second)) + pendingCleanup(sourceKey(secondSource))).isZero();
 
-        // Không bao giờ xóa đối tượng đang được tham chiếu, kể cả khi có dòng chờ xóa trỏ vào nó.
         String third = upload(account, AvatarTestImages.png(50, 50), "three.png", "image/png");
+        String thirdSource = sourceIdOf(account.id());
         jdbc.update("INSERT INTO identity.avatar_object_cleanup (object_key) VALUES (?)", avatarKey(third));
-        assertThat(avatarService.sweepPendingDeletes()).isEqualTo(1);
-        assertThat(objectExists(AVATAR_BUCKET, avatarKey(third))).as("current object is kept").isTrue();
+        jdbc.update("INSERT INTO identity.avatar_object_cleanup (object_key) VALUES (?)", sourceKey(thirdSource));
+        assertThat(avatarService.sweepPendingDeletes()).isEqualTo(2);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(third))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(thirdSource))).isTrue();
         mockMvc.perform(get("/api/v1/avatars/{id}", third).with(sessionOf(account))).andExpect(status().isOk());
-        assertThat(pendingCleanup(avatarKey(third))).isZero();
-    }
-
-    private int pendingCleanup(String objectKey) {
-        Integer count = jdbc.queryForObject(
-                "SELECT count(*) FROM identity.avatar_object_cleanup WHERE object_key = ?", Integer.class, objectKey);
-        return count == null ? 0 : count;
+        mockMvc.perform(get("/api/v1/me/avatar/source/{id}", thirdSource).with(sessionOf(account)))
+                .andExpect(status().isOk());
+        assertThat(pendingCleanup(avatarKey(third)) + pendingCleanup(sourceKey(thirdSource))).isZero();
     }
 
     @Test
     void storageFailureKeepsCurrentAvatar() throws Exception {
         Account account = support.eligible("avatar.fail");
         String first = upload(account, AvatarTestImages.png(64, 64), "one.png", "image/png");
+        String firstSource = sourceIdOf(account.id());
         List<String> keysBefore = objectKeys(AVATAR_BUCKET);
         doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("minio down")))
                 .when(avatarStorage).put(anyString(), any(), anyString());
@@ -341,9 +358,9 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
                 "SELECT asset_id::text FROM identity.user_avatar WHERE user_id = ?", String.class, account.id()))
                 .isEqualTo(first);
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(firstSource))).isTrue();
         mockMvc.perform(get("/api/v1/avatars/{id}", first).with(sessionOf(account))).andExpect(status().isOk());
-        assertThat(objectKeys(AVATAR_BUCKET)).as("no object was written by the failed upload")
-                .isEqualTo(keysBefore);
+        assertThat(objectKeys(AVATAR_BUCKET)).isEqualTo(keysBefore);
     }
 
     private record Sample(byte[] content, String fileName, String contentType) {
