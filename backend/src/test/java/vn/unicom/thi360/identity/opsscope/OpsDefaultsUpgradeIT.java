@@ -78,6 +78,14 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                     Permissions.SUPPORT_VIEW,
                     Permissions.SUPPORT_MODIFY,
                     Permissions.REPORT_VIEW);
+            jdbc.update("""
+                    DELETE FROM identity.user_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.SUPPORT_MANAGE);
+            jdbc.update("""
+                    DELETE FROM identity.role_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.SUPPORT_MANAGE);
             jdbc.update("DELETE FROM identity.permission WHERE code = ?", Permissions.SUPPORT_MANAGE);
             addGrant(operationsId, Permissions.AUDIT_VIEW);
 

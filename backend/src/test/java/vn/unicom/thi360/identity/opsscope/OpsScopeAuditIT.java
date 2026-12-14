@@ -61,7 +61,6 @@ class OpsScopeAuditIT extends OpsScopeTestSupport {
                 groupId);
 
         while (outboxRelay.relayBatch(500) > 0) {
-            // Drain all pending audit events.
         }
 
         String responseJson = mockMvc.perform(get("/api/v1/admin/audit-events")
