@@ -13,6 +13,8 @@ import {
   type BroadcastChannelLike,
   type LeaderCoordinator,
   type SessionStopReason,
+  type SharedForbiddenState,
+  type SharedSessionStopState,
   type StorageLike,
   type VisibilitySource,
   type WebLocksLike,
@@ -68,19 +70,19 @@ function frameMatchesSubscriber(frame: SseFrame, sub: Subscriber): boolean {
   return frame.key === null || sub.key === null || frame.key === sub.key;
 }
 
-function matchesSessionRecord(
-  record: { readonly principal: string | null; readonly epoch: number | null; readonly at: number } | null,
+function matchesSharedRecord(
+  record: { readonly principal: string | null; readonly generation: number } | null,
+  originGeneration: number,
   currentPrincipal: string | null,
-  currentEpoch: number | undefined,
-  startedAt: number,
 ): boolean {
   if (record === null || currentPrincipal === null) return false;
-  if (record.at < startedAt) return false;
-  if (record.epoch !== null && currentEpoch !== undefined) {
-    if (record.epoch !== currentEpoch) return false;
-    return record.principal === null || record.principal === currentPrincipal;
-  }
-  return record.principal !== null && record.principal === currentPrincipal;
+  if (record.generation !== originGeneration) return false;
+  return record.principal === null || record.principal === currentPrincipal;
+}
+
+function normalizeBackoff(snapshot: ReconnectSnapshot | null): ReconnectSnapshot | null {
+  if (snapshot === null) return null;
+  return snapshot.attemptCount > 0 || snapshot.nextAttemptAt !== null ? snapshot : null;
 }
 
 function createUnsupportedHub(): RealtimeHub {
@@ -110,10 +112,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   const visibility = options.visibility ?? createBrowserVisibilitySource();
   const hiddenCloseMs = options.hiddenCloseMs ?? HIDDEN_CLOSE_MS;
   const channelName = options.channelName ?? REALTIME_CHANNEL_NAME;
-  const originState = createOriginStateStore(
-    resolveSharedStorage(env.locks, options.storage, env.usesNativeLocks),
-    channelName,
-  );
+  const sharedStorage = resolveSharedStorage(env.locks, options.storage, env.usesNativeLocks);
+  if (!sharedStorage) {
+    return createUnsupportedHub();
+  }
+  const originState = createOriginStateStore(sharedStorage, channelName);
 
   const subscribers = new Set<Subscriber>();
   let disposed = false;
@@ -121,12 +124,19 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   let lastEpoch: number | undefined = options.epoch ? options.epoch() : undefined;
   let lastPrincipal: string | null = options.principal();
 
+  const initialRead = originState.read();
+  let knownSessionGeneration =
+    initialRead.kind === "present" ? initialRead.state.sessionGeneration : 0;
+  let storageDegraded = initialRead.kind === "unavailable";
+  let pendingSessionStop: SharedSessionStopState | null = null;
+  let pendingForbidden: SharedForbiddenState | null = null;
+  let pendingSessionGenerationBump = false;
+
   let activeStream: ActiveStream | null = null;
   let hiddenCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let evicted = false;
   let forbidden = false;
   let sessionState: SessionState = lastPrincipal === null ? "logged-out" : "active";
-  let sessionStartedAt = clock.now();
 
   const healthTracker = createHealthTracker({
     clock,
@@ -136,19 +146,28 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (disposed) return;
       if (coordinator.isLeader()) {
         closeActiveStream();
-        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
+        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
         scheduleReconnectAfterFailure();
       }
     },
   });
 
+  if (storageDegraded) {
+    healthTracker.markUnhealthy("closed");
+  }
+
   const reconnect = createReconnectScheduler({
     clock,
     canAttempt: () => canScheduleReconnect() && coordinator.isLeader(),
     onAttempt: () => {
-      if (!disposed && coordinator.isLeader()) {
-        openLeaderStream();
+      if (disposed || !coordinator.isLeader()) return;
+      if (storageDegraded && !tryRecoverStorage()) {
+        if (shouldMaintainReconnect()) {
+          reconnect.schedule();
+        }
+        return;
       }
+      openLeaderStream();
     },
   });
 
@@ -165,11 +184,25 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (disposed) return;
       syncSession(false);
       if (!hasActiveSession()) {
-        coordinator.releaseLock();
+        if (!storageDegraded) {
+          coordinator.releaseLock();
+        }
+        return;
+      }
+      const readResult = originState.read();
+      if (readResult.kind === "unavailable") {
+        enterStorageDegraded("closed");
+        evaluateLeaderState();
         return;
       }
       if (!forbidden) {
-        reconnect.restore(originState.read().backoff);
+        if (storageDegraded) {
+          reconnect.restore({ kind: "unavailable" });
+        } else if (readResult.kind === "present") {
+          reconnect.restore({ kind: "persisted", snapshot: readResult.state.backoff });
+        } else {
+          reconnect.restore({ kind: "empty" });
+        }
       }
       evaluateLeaderState();
     },
@@ -187,12 +220,34 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     },
     onStateQuery() {
       if (disposed || !coordinator.isLeader()) return;
+      if (storageDegraded) {
+        if (tryRecoverStorage()) {
+          evaluateLeaderState();
+          if (!coordinator.isLeader()) return;
+        } else if (pendingSessionStop !== null) {
+          const now = clock.now();
+          coordinator.broadcastSessionStopped(
+            pendingSessionStop.principal,
+            pendingSessionStop.reason,
+            now,
+            pendingSessionStop.generation,
+          );
+          coordinator.broadcastState(null, healthTracker.current(), now, true);
+          return;
+        }
+      }
       const principal = activeStream?.principal ?? options.principal();
-      coordinator.broadcastState(principal, healthTracker.current(), clock.now());
+      coordinator.broadcastState(principal, healthTracker.current(), clock.now(), storageDegraded);
     },
     onLeaderState(msg) {
       if (disposed || coordinator.isLeader()) return;
       syncSession(false);
+      if (msg.storageDegraded === true) {
+        storageDegraded = true;
+      } else if (msg.storageDegraded === false || msg.health.kind === "healthy") {
+        storageDegraded = false;
+      }
+      if (!hasActiveSession()) return;
       const currentPrincipal = options.principal();
       if (msg.health.kind === "healthy") {
         if (currentPrincipal === null || msg.principal !== currentPrincipal) {
@@ -215,6 +270,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     onLeaderFrame(msg) {
       if (disposed || coordinator.isLeader()) return;
       syncSession(false);
+      if (!hasActiveSession()) return;
       const currentPrincipal = options.principal();
       if (currentPrincipal === null || msg.principal !== currentPrincipal) {
         return;
@@ -224,22 +280,19 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     onSessionStopped(msg) {
       if (disposed) return;
       syncSession(false);
-      if (msg.sentAt < sessionStartedAt) return;
-      const currentEpoch = options.epoch ? options.epoch() : undefined;
-      if (
-        msg.epoch !== undefined &&
-        msg.epoch !== null &&
-        currentEpoch !== undefined &&
-        msg.epoch !== currentEpoch
-      ) {
-        return;
-      }
-      if (msg.sessionVersion !== undefined && msg.sessionVersion < originState.read().sessionVersion) {
+      const readResult = originState.read();
+      const originGeneration =
+        readResult.kind === "present" ? readResult.state.sessionGeneration : knownSessionGeneration;
+      const minGeneration = Math.max(knownSessionGeneration, originGeneration);
+      if (msg.sessionGeneration !== undefined && msg.sessionGeneration < minGeneration) {
         return;
       }
       const currentPrincipal = options.principal();
       if (msg.principal !== null && currentPrincipal !== null && msg.principal !== currentPrincipal) {
         return;
+      }
+      if (msg.sessionGeneration !== undefined && msg.sessionGeneration > knownSessionGeneration) {
+        knownSessionGeneration = msg.sessionGeneration;
       }
       if (sessionState !== "active") return;
       stopSessionForLoss(msg.reason, false, currentPrincipal);
@@ -283,21 +336,126 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     return shouldMaintainReconnect() && coordinator.originHasVisibleTab();
   }
 
-  function writeSharedBackoff(snapshot: ReconnectSnapshot | null): void {
-    const normalized =
-      snapshot !== null && (snapshot.attemptCount > 0 || snapshot.nextAttemptAt !== null)
-        ? snapshot
-        : null;
-    originState.update((current) => ({
+  function enterStorageDegraded(reason: "closed" | "error" | "forbidden" = "closed"): void {
+    storageDegraded = true;
+    closeActiveStream();
+    clearHiddenCloseTimer();
+    if (healthTracker.current().kind !== "unhealthy") {
+      healthTracker.markUnhealthy(reason);
+    }
+    if (coordinator.isLeader()) {
+      coordinator.broadcastState(
+        hasActiveSession() ? options.principal() : null,
+        healthTracker.current(),
+        clock.now(),
+        true,
+      );
+    }
+  }
+
+  function tryRecoverStorage(): boolean {
+    if (!storageDegraded) return true;
+
+    const currentRead = originState.read();
+    if (currentRead.kind === "unavailable") {
+      return false;
+    }
+
+    if (
+      pendingSessionStop !== null &&
+      currentRead.kind === "present" &&
+      currentRead.state.sessionGeneration > pendingSessionStop.generation
+    ) {
+      pendingSessionStop = null;
+      pendingForbidden = null;
+      storageDegraded = false;
+      return true;
+    }
+
+    const normalizedBackoff = normalizeBackoff(reconnect.snapshot());
+
+    const result = originState.update((current) => {
+      if (pendingSessionGenerationBump) {
+        return {
+          sessionGeneration: Math.max(current.sessionGeneration + 1, knownSessionGeneration),
+          sessionStop: pendingSessionStop,
+          forbidden: pendingForbidden,
+          backoff: normalizedBackoff,
+        };
+      }
+      if (pendingSessionStop !== null) {
+        if (current.sessionGeneration > pendingSessionStop.generation) {
+          return current;
+        }
+        return {
+          ...current,
+          sessionStop: {
+            ...pendingSessionStop,
+            generation: current.sessionGeneration,
+          },
+          backoff: null,
+        };
+      }
+      if (pendingForbidden !== null) {
+        if (current.sessionGeneration > pendingForbidden.generation) {
+          return current;
+        }
+        return {
+          ...current,
+          forbidden: {
+            ...pendingForbidden,
+            generation: current.sessionGeneration,
+          },
+          backoff: null,
+        };
+      }
+      return {
+        ...current,
+        backoff: normalizedBackoff,
+      };
+    });
+
+    if (result.kind === "failed") {
+      return false;
+    }
+
+    knownSessionGeneration = Math.max(knownSessionGeneration, result.state.sessionGeneration);
+    pendingSessionGenerationBump = false;
+    pendingSessionStop = null;
+    pendingForbidden = null;
+    storageDegraded = false;
+    return true;
+  }
+
+  function writeSharedBackoff(snapshot: ReconnectSnapshot | null): boolean {
+    const normalized = normalizeBackoff(snapshot);
+    if (normalized === null) {
+      const currentRead = originState.read();
+      if (currentRead.kind === "unavailable") {
+        enterStorageDegraded("closed");
+        return false;
+      }
+      if (currentRead.kind === "empty" || currentRead.state.backoff === null) {
+        return true;
+      }
+    }
+    const result = originState.update((current) => ({
       ...current,
       backoff: normalized,
     }));
+    if (result.kind === "failed") {
+      enterStorageDegraded("error");
+      return false;
+    }
+    return true;
   }
 
   function scheduleReconnectAfterFailure(): void {
     if (!shouldMaintainReconnect()) return;
     reconnect.schedule();
-    writeSharedBackoff(reconnect.snapshot());
+    if (!writeSharedBackoff(reconnect.snapshot())) {
+      return;
+    }
     if (!coordinator.originHasVisibleTab()) {
       evaluateLeaderState();
     }
@@ -317,26 +475,38 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
     healthTracker.markUnhealthy("closed");
     const now = clock.now();
-    const stoppedEpoch = options.epoch ? options.epoch() : null;
     if (broadcast && coordinator.isLeader()) {
-      const updated = originState.update((current) => ({
+      const writeResult = originState.update((current) => ({
         ...current,
         sessionStop: {
           reason,
           principal: stoppedPrincipal,
-          epoch: stoppedEpoch,
-          at: now,
+          generation: current.sessionGeneration,
         },
         backoff: null,
       }));
+      if (writeResult.kind === "failed") {
+        const stoppedGeneration = knownSessionGeneration;
+        pendingSessionStop = {
+          reason,
+          principal: stoppedPrincipal,
+          generation: stoppedGeneration,
+        };
+        storageDegraded = true;
+        coordinator.broadcastSessionStopped(stoppedPrincipal, reason, now, stoppedGeneration);
+        coordinator.broadcastState(null, healthTracker.current(), now, true);
+        return;
+      }
+      knownSessionGeneration = writeResult.state.sessionGeneration;
+      pendingSessionStop = null;
+      storageDegraded = false;
       coordinator.broadcastSessionStopped(
         stoppedPrincipal,
         reason,
         now,
-        stoppedEpoch,
-        updated.sessionVersion,
+        writeResult.state.sessionGeneration,
       );
-      coordinator.broadcastState(null, healthTracker.current(), now);
+      coordinator.broadcastState(null, healthTracker.current(), now, false);
     }
     coordinator.releaseLock();
   }
@@ -376,16 +546,30 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       forbidden = false;
       reconnect.reset();
       if (isFromLeaderStream) {
-        originState.update((current) => ({
-          ...current,
-          forbidden: null,
-          backoff: null,
-        }));
+        const readResult = originState.read();
+        if (readResult.kind === "unavailable") {
+          enterStorageDegraded("closed");
+          return;
+        }
+        if (
+          readResult.kind === "present" &&
+          (readResult.state.forbidden !== null || readResult.state.backoff !== null)
+        ) {
+          const cleared = originState.update((current) => ({
+            ...current,
+            forbidden: null,
+            backoff: null,
+          }));
+          if (cleared.kind === "failed") {
+            enterStorageDegraded("closed");
+            return;
+          }
+        }
       }
       healthTracker.onReady(frameAt);
       if (isFromLeaderStream && activeStream?.principal) {
         coordinator.broadcastFrame(activeStream.principal, frame, frameAt);
-        coordinator.broadcastState(activeStream.principal, healthTracker.current(), frameAt);
+        coordinator.broadcastState(activeStream.principal, healthTracker.current(), frameAt, false);
       }
       deliverAll("ready");
       return;
@@ -415,7 +599,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       healthTracker.markUnhealthy("evicted");
       if (isFromLeaderStream) {
         writeSharedBackoff(null);
-        coordinator.broadcastState(options.principal(), healthTracker.current(), frameAt);
+        coordinator.broadcastState(options.principal(), healthTracker.current(), frameAt, storageDegraded);
       }
       return;
     }
@@ -431,6 +615,17 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     if (disposed || !coordinator.isLeader() || activeStream !== null) return;
     if (!hasActiveSession() || evicted || forbidden) return;
     if (!coordinator.originHasSubscriber() || !coordinator.originHasVisibleTab()) return;
+    if (storageDegraded && !tryRecoverStorage()) {
+      return;
+    }
+
+    reconnect.cancel();
+    if (!writeSharedBackoff(reconnect.snapshot())) {
+      if (shouldMaintainReconnect()) {
+        reconnect.schedule();
+      }
+      return;
+    }
 
     const abort = new AbortController();
     const stream: ActiveStream = {
@@ -439,11 +634,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       closeFn: null,
     };
     activeStream = stream;
-    reconnect.cancel();
-    writeSharedBackoff(reconnect.snapshot());
     clearHiddenCloseTimer();
     healthTracker.startConnecting();
-    coordinator.broadcastState(stream.principal, healthTracker.current(), clock.now());
+    coordinator.broadcastState(stream.principal, healthTracker.current(), clock.now(), false);
 
     void (async () => {
       try {
@@ -471,17 +664,29 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
             forbidden = true;
             reconnect.reset();
             const now = clock.now();
-            originState.update((current) => ({
+            const currentPrincipal = options.principal();
+            const writeResult = originState.update((current) => ({
               ...current,
               forbidden: {
-                principal: options.principal(),
-                epoch: options.epoch ? options.epoch() : null,
-                at: now,
+                principal: currentPrincipal,
+                generation: current.sessionGeneration,
               },
               backoff: null,
             }));
             healthTracker.markUnhealthy("forbidden");
-            coordinator.broadcastState(options.principal(), healthTracker.current(), now);
+            if (writeResult.kind === "failed") {
+              pendingForbidden = {
+                principal: currentPrincipal,
+                generation: knownSessionGeneration,
+              };
+              storageDegraded = true;
+              coordinator.broadcastState(currentPrincipal, healthTracker.current(), now, true);
+              return;
+            }
+            knownSessionGeneration = writeResult.state.sessionGeneration;
+            pendingForbidden = null;
+            storageDegraded = false;
+            coordinator.broadcastState(currentPrincipal, healthTracker.current(), now, false);
             return;
           }
           if (result.status === 401) {
@@ -489,7 +694,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
             return;
           }
           healthTracker.markUnhealthy("error");
-          coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
+          coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
           scheduleReconnectAfterFailure();
           return;
         }
@@ -523,7 +728,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         }
         closeActiveStream();
         healthTracker.markUnhealthy("eof");
-        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
+        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
         scheduleReconnectAfterFailure();
       } catch {
         if (disposed || abort.signal.aborted || activeStream !== stream) {
@@ -531,7 +736,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         }
         closeActiveStream();
         healthTracker.markUnhealthy("error");
-        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
+        coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
         scheduleReconnectAfterFailure();
       }
     })();
@@ -544,9 +749,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (disposed || !coordinator.isLeader() || coordinator.originHasVisibleTab()) return;
       closeActiveStream();
       reconnect.reset();
-      writeSharedBackoff(null);
+      if (!writeSharedBackoff(null)) return;
       healthTracker.markIdle();
-      coordinator.broadcastState(null, healthTracker.current(), clock.now());
+      coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
       coordinator.releaseLock();
     }, hiddenCloseMs);
   }
@@ -554,13 +759,54 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   function evaluateLeaderState(): void {
     if (disposed || !coordinator.isLeader()) return;
 
-    if (!hasActiveSession() || !coordinator.originHasSubscriber()) {
+    if (storageDegraded) {
+      if (!tryRecoverStorage()) {
+        if (!hasActiveSession()) {
+          closeActiveStream();
+          clearHiddenCloseTimer();
+          reconnect.reset();
+          return;
+        }
+        if (!coordinator.originHasSubscriber() || !coordinator.originHasVisibleTab()) {
+          reconnect.pause();
+          return;
+        }
+        if (evicted || forbidden) {
+          reconnect.reset();
+          return;
+        }
+        if (!reconnect.isScheduled()) {
+          const dueAt = reconnect.nextAttemptAt();
+          if (dueAt !== null && dueAt > clock.now()) {
+            reconnect.onCanAttemptChange();
+          } else {
+            reconnect.cancel();
+            reconnect.schedule();
+          }
+        }
+        return;
+      }
+    }
+
+    if (!hasActiveSession()) {
       closeActiveStream();
       clearHiddenCloseTimer();
       reconnect.reset();
-      writeSharedBackoff(null);
+      if (sessionState === "logged-out") {
+        healthTracker.markIdle();
+        coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
+      }
+      coordinator.releaseLock();
+      return;
+    }
+
+    if (!coordinator.originHasSubscriber()) {
+      closeActiveStream();
+      clearHiddenCloseTimer();
+      reconnect.reset();
+      if (!writeSharedBackoff(null)) return;
       healthTracker.markIdle();
-      coordinator.broadcastState(null, healthTracker.current(), clock.now());
+      coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
       coordinator.releaseLock();
       return;
     }
@@ -571,7 +817,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         scheduleHiddenCloseIfNeeded();
       } else if (!evicted && !forbidden) {
         healthTracker.markIdle();
-        coordinator.broadcastState(null, healthTracker.current(), clock.now());
+        coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
         coordinator.releaseLock();
       }
       return;
@@ -607,6 +853,10 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   function ensureDesiredParticipation(): void {
     if (disposed) return;
     if (!hasActiveSession()) {
+      if (coordinator.isLeader() && storageDegraded) {
+        evaluateLeaderState();
+        return;
+      }
       closeActiveStream();
       clearHiddenCloseTimer();
       reconnect.reset();
@@ -630,51 +880,51 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     sessionState = "logged-out";
     evicted = false;
     forbidden = false;
+    pendingForbidden = null;
+    pendingSessionGenerationBump = false;
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
-    writeSharedBackoff(null);
+    if (!storageDegraded) {
+      writeSharedBackoff(null);
+    }
     for (const sub of subscribers) {
       sub.hiddenReasons.clear();
     }
     healthTracker.markIdle();
-    coordinator.broadcastState(null, healthTracker.current(), clock.now());
-    coordinator.releaseLock();
+    coordinator.broadcastState(null, healthTracker.current(), clock.now(), storageDegraded);
+    if (!storageDegraded || pendingSessionStop === null) {
+      coordinator.releaseLock();
+    }
   }
 
   function applyNewSession(principal: string): void {
     lastPrincipal = principal;
     sessionState = "active";
-    sessionStartedAt = clock.now();
     evicted = false;
     forbidden = false;
+    pendingSessionStop = null;
+    pendingForbidden = null;
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
-    const currentEpoch = options.epoch ? options.epoch() : null;
-    originState.update((current) => {
-      if (currentEpoch !== null && current.activeEpoch === currentEpoch) {
-        return {
-          ...current,
-          sessionStop:
-            current.sessionStop && current.sessionStop.epoch === currentEpoch
-              ? current.sessionStop
-              : null,
-          forbidden:
-            current.forbidden && current.forbidden.epoch === currentEpoch
-              ? current.forbidden
-              : null,
-        };
-      }
-      return {
-        sessionVersion: current.sessionVersion + 1,
-        activeEpoch: currentEpoch,
-        sessionStop: null,
-        forbidden: null,
-        backoff: null,
-      };
-    });
-    healthTracker.markIdle();
+    const writeResult = originState.update((current) => ({
+      sessionGeneration: Math.max(current.sessionGeneration, knownSessionGeneration) + 1,
+      sessionStop: null,
+      forbidden: null,
+      backoff: null,
+    }));
+    if (writeResult.kind === "failed") {
+      knownSessionGeneration += 1;
+      pendingSessionGenerationBump = true;
+      storageDegraded = true;
+      healthTracker.markUnhealthy("closed");
+    } else {
+      knownSessionGeneration = writeResult.state.sessionGeneration;
+      pendingSessionGenerationBump = false;
+      storageDegraded = false;
+      healthTracker.markIdle();
+    }
     coordinator.broadcastPresence(false);
     if (!coordinator.isLeader() && subscribers.size > 0) {
       coordinator.queryState();
@@ -682,17 +932,23 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     ensureDesiredParticipation();
   }
 
-  function syncSharedSessionState(
-    currentPrincipal: string | null,
-    currentEpoch: number | undefined,
-  ): void {
+  function syncSharedSessionState(currentPrincipal: string | null): void {
     if (sessionState !== "active" || currentPrincipal === null) return;
-    const shared = originState.read();
-    if (matchesSessionRecord(shared.sessionStop, currentPrincipal, currentEpoch, sessionStartedAt)) {
+    const readResult = originState.read();
+    if (readResult.kind === "unavailable") {
+      enterStorageDegraded("closed");
+      return;
+    }
+    if (readResult.kind === "empty") return;
+    const shared = readResult.state;
+    if (shared.sessionGeneration > knownSessionGeneration) {
+      knownSessionGeneration = shared.sessionGeneration;
+    }
+    if (matchesSharedRecord(shared.sessionStop, shared.sessionGeneration, currentPrincipal)) {
       stopSessionForLoss(shared.sessionStop!.reason, false, currentPrincipal);
       return;
     }
-    if (!forbidden && matchesSessionRecord(shared.forbidden, currentPrincipal, currentEpoch, sessionStartedAt)) {
+    if (!forbidden && matchesSharedRecord(shared.forbidden, shared.sessionGeneration, currentPrincipal)) {
       forbidden = true;
       reconnect.reset();
       healthTracker.markUnhealthy("forbidden");
@@ -720,7 +976,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         applyLogout();
         return;
       }
-      syncSharedSessionState(currentPrincipal, currentEpoch);
+      syncSharedSessionState(currentPrincipal);
       return;
     }
 
@@ -737,7 +993,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       return;
     }
 
-    syncSharedSessionState(currentPrincipal, undefined);
+    syncSharedSessionState(currentPrincipal);
   }
 
   if (visible) {

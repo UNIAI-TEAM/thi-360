@@ -132,6 +132,39 @@ describe("createReconnectScheduler", () => {
     expect(onAttempt).not.toHaveBeenCalled();
     scheduler.dispose();
   });
+
+  it("distinguishes persisted, empty, and unavailable inputs in restore without wiping active local schedule", () => {
+    vi.setSystemTime(1_000_000);
+    const onAttempt = vi.fn();
+    const scheduler = createReconnectScheduler({
+      canAttempt: () => true,
+      onAttempt,
+    });
+
+    scheduler.schedule();
+    expect(scheduler.snapshot()).toEqual({ attemptCount: 1, nextAttemptAt: 1_005_000 });
+
+    scheduler.restore({ kind: "unavailable" });
+    expect(scheduler.snapshot()).toEqual({ attemptCount: 1, nextAttemptAt: 1_005_000 });
+    expect(scheduler.isWaiting()).toBe(true);
+
+    scheduler.restore({ kind: "empty" });
+    expect(scheduler.snapshot()).toEqual({ attemptCount: 1, nextAttemptAt: 1_005_000 });
+    expect(scheduler.isWaiting()).toBe(true);
+
+    scheduler.restore({
+      kind: "persisted",
+      snapshot: { attemptCount: 2, nextAttemptAt: 1_015_000 },
+    });
+    expect(scheduler.snapshot()).toEqual({ attemptCount: 2, nextAttemptAt: 1_015_000 });
+    expect(scheduler.isWaiting()).toBe(true);
+
+    scheduler.restore({ kind: "persisted", snapshot: null });
+    expect(scheduler.snapshot()).toEqual({ attemptCount: 0, nextAttemptAt: null });
+    expect(scheduler.isWaiting()).toBe(false);
+
+    scheduler.dispose();
+  });
 });
 
 describe("createFallbackTracker", () => {

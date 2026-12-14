@@ -33,27 +33,33 @@ export type SessionStopReason = "unauthorized" | "mismatch";
 export interface SharedSessionStopState {
   readonly reason: SessionStopReason;
   readonly principal: string | null;
-  readonly epoch: number | null;
-  readonly at: number;
+  readonly generation: number;
 }
 
 export interface SharedForbiddenState {
   readonly principal: string | null;
-  readonly epoch: number | null;
-  readonly at: number;
+  readonly generation: number;
 }
 
 export interface SharedOriginState {
-  readonly sessionVersion: number;
-  readonly activeEpoch: number | null;
+  readonly sessionGeneration: number;
   readonly sessionStop: SharedSessionStopState | null;
   readonly forbidden: SharedForbiddenState | null;
   readonly backoff: ReconnectSnapshot | null;
 }
 
+export type OriginStateReadResult =
+  | { readonly kind: "empty" }
+  | { readonly kind: "present"; readonly state: SharedOriginState }
+  | { readonly kind: "unavailable" };
+
+export type OriginStateWriteResult =
+  | { readonly kind: "ok"; readonly state: SharedOriginState }
+  | { readonly kind: "failed" };
+
 export interface OriginStateStore {
-  read(): SharedOriginState;
-  update(updater: (current: SharedOriginState) => SharedOriginState): SharedOriginState;
+  read(): OriginStateReadResult;
+  update(updater: (current: SharedOriginState) => SharedOriginState): OriginStateWriteResult;
 }
 
 export type LeaderWireMessage =
@@ -79,6 +85,7 @@ export type LeaderWireMessage =
       readonly health: Health;
       readonly sentAt: number;
       readonly seq?: number;
+      readonly storageDegraded?: boolean;
     }
   | {
       readonly type: "frame";
@@ -94,8 +101,7 @@ export type LeaderWireMessage =
       readonly principal: string | null;
       readonly reason: SessionStopReason;
       readonly sentAt: number;
-      readonly epoch?: number | null;
-      readonly sessionVersion?: number;
+      readonly sessionGeneration?: number;
     }
   | {
       readonly type: "tab-leaving";
@@ -149,8 +155,7 @@ export function resolveEnvironmentPrimitives(options?: {
 const inMemoryStorageByLocks = new WeakMap<WebLocksLike, StorageLike>();
 
 const EMPTY_ORIGIN_STATE: SharedOriginState = {
-  sessionVersion: 0,
-  activeEpoch: null,
+  sessionGeneration: 0,
   sessionStop: null,
   forbidden: null,
   backoff: null,
@@ -181,15 +186,15 @@ export function resolveSharedStorage(
   locks: WebLocksLike,
   explicitStorage?: StorageLike | null,
   usesNativeLocks = false,
-): StorageLike {
-  if (explicitStorage) {
+): StorageLike | null {
+  if (explicitStorage === null) {
+    return null;
+  }
+  if (explicitStorage !== undefined) {
     return explicitStorage;
   }
   if (usesNativeLocks) {
-    const browserStorage = getBrowserLocalStorage();
-    if (browserStorage) {
-      return browserStorage;
-    }
+    return getBrowserLocalStorage();
   }
   let shared = inMemoryStorageByLocks.get(locks);
   if (!shared) {
@@ -203,39 +208,41 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function parseSharedOriginState(raw: string | null): SharedOriginState {
-  if (!raw) return EMPTY_ORIGIN_STATE;
+function parseNonNegativeInt(value: unknown): number | null {
+  return isFiniteNumber(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+function parseSharedOriginState(raw: string): SharedOriginState | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return EMPTY_ORIGIN_STATE;
+    if (!isRecord(parsed)) return null;
 
-    const sessionVersion =
-      isFiniteNumber(parsed.sessionVersion) && parsed.sessionVersion >= 0
-        ? Math.floor(parsed.sessionVersion)
-        : 0;
-    const activeEpoch = isFiniteNumber(parsed.activeEpoch) ? parsed.activeEpoch : null;
+    const sessionGeneration = parseNonNegativeInt(parsed.sessionGeneration) ?? 0;
 
     let sessionStop: SharedSessionStopState | null = null;
     if (
       isRecord(parsed.sessionStop) &&
-      (parsed.sessionStop.reason === "unauthorized" || parsed.sessionStop.reason === "mismatch") &&
-      isFiniteNumber(parsed.sessionStop.at)
+      (parsed.sessionStop.reason === "unauthorized" || parsed.sessionStop.reason === "mismatch")
     ) {
-      sessionStop = {
-        reason: parsed.sessionStop.reason,
-        principal: typeof parsed.sessionStop.principal === "string" ? parsed.sessionStop.principal : null,
-        epoch: isFiniteNumber(parsed.sessionStop.epoch) ? parsed.sessionStop.epoch : null,
-        at: parsed.sessionStop.at,
-      };
+      const generation = parseNonNegativeInt(parsed.sessionStop.generation);
+      if (generation !== null) {
+        sessionStop = {
+          reason: parsed.sessionStop.reason,
+          principal: typeof parsed.sessionStop.principal === "string" ? parsed.sessionStop.principal : null,
+          generation,
+        };
+      }
     }
 
     let forbidden: SharedForbiddenState | null = null;
-    if (isRecord(parsed.forbidden) && isFiniteNumber(parsed.forbidden.at)) {
-      forbidden = {
-        principal: typeof parsed.forbidden.principal === "string" ? parsed.forbidden.principal : null,
-        epoch: isFiniteNumber(parsed.forbidden.epoch) ? parsed.forbidden.epoch : null,
-        at: parsed.forbidden.at,
-      };
+    if (isRecord(parsed.forbidden)) {
+      const generation = parseNonNegativeInt(parsed.forbidden.generation);
+      if (generation !== null) {
+        forbidden = {
+          principal: typeof parsed.forbidden.principal === "string" ? parsed.forbidden.principal : null,
+          generation,
+        };
+      }
     }
 
     let backoff: ReconnectSnapshot | null = null;
@@ -249,31 +256,42 @@ function parseSharedOriginState(raw: string | null): SharedOriginState {
       }
     }
 
-    return { sessionVersion, activeEpoch, sessionStop, forbidden, backoff };
+    return { sessionGeneration, sessionStop, forbidden, backoff };
   } catch {
-    return EMPTY_ORIGIN_STATE;
+    return null;
   }
 }
 
 export function createOriginStateStore(storage: StorageLike, channelName: string): OriginStateStore {
   const storageKey = `${channelName}:state`;
 
-  function read(): SharedOriginState {
+  function read(): OriginStateReadResult {
+    let raw: string | null;
     try {
-      return parseSharedOriginState(storage.getItem(storageKey));
+      raw = storage.getItem(storageKey);
     } catch {
-      return EMPTY_ORIGIN_STATE;
+      return { kind: "unavailable" };
     }
+    if (raw === null) {
+      return { kind: "empty" };
+    }
+    const parsed = parseSharedOriginState(raw);
+    return parsed ? { kind: "present", state: parsed } : { kind: "empty" };
   }
 
-  function update(updater: (current: SharedOriginState) => SharedOriginState): SharedOriginState {
-    const next = updater(read());
+  function update(updater: (current: SharedOriginState) => SharedOriginState): OriginStateWriteResult {
+    const currentResult = read();
+    if (currentResult.kind === "unavailable") {
+      return { kind: "failed" };
+    }
+    const base = currentResult.kind === "present" ? currentResult.state : EMPTY_ORIGIN_STATE;
+    const next = updater(base);
     try {
       storage.setItem(storageKey, JSON.stringify(next));
+      return { kind: "ok", state: next };
     } catch {
-      // Ignore storage quota or security errors when writing shared state.
+      return { kind: "failed" };
     }
-    return next;
   }
 
   return { read, update };
@@ -348,6 +366,7 @@ function parseWireMessage(raw: unknown): LeaderWireMessage | null {
           health: raw.health as Health,
           sentAt: raw.sentAt,
           ...(typeof raw.seq === "number" ? { seq: raw.seq } : {}),
+          ...(typeof raw.storageDegraded === "boolean" ? { storageDegraded: raw.storageDegraded } : {}),
         };
       }
       return null;
@@ -378,14 +397,14 @@ function parseWireMessage(raw: unknown): LeaderWireMessage | null {
         typeof raw.sentAt === "number" &&
         (raw.reason === "unauthorized" || raw.reason === "mismatch")
       ) {
+        const sessionGeneration = parseNonNegativeInt(raw.sessionGeneration);
         return {
           type: "session-stopped",
           leaderId: raw.leaderId,
           principal: typeof raw.principal === "string" ? raw.principal : null,
           reason: raw.reason,
           sentAt: raw.sentAt,
-          ...(isFiniteNumber(raw.epoch) ? { epoch: raw.epoch } : raw.epoch === null ? { epoch: null } : {}),
-          ...(isFiniteNumber(raw.sessionVersion) ? { sessionVersion: raw.sessionVersion } : {}),
+          ...(sessionGeneration !== null ? { sessionGeneration } : {}),
         };
       }
       return null;
@@ -420,14 +439,18 @@ export interface LeaderCoordinator {
   releaseLock(): void;
   broadcastPresence(becameVisible?: boolean): void;
   queryState(): void;
-  broadcastState(principal: string | null, health: Health, sentAt: number): void;
+  broadcastState(
+    principal: string | null,
+    health: Health,
+    sentAt: number,
+    storageDegraded?: boolean,
+  ): void;
   broadcastFrame(principal: string, frame: SseFrame, at: number): void;
   broadcastSessionStopped(
     principal: string | null,
     reason: SessionStopReason,
     sentAt: number,
-    epoch?: number | null,
-    sessionVersion?: number,
+    sessionGeneration: number,
   ): void;
   originHasSubscriber(): boolean;
   originHasVisibleTab(): boolean;
@@ -626,9 +649,22 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
     });
   }
 
-  function broadcastState(principal: string | null, health: Health, sentAt: number): void {
+  function broadcastState(
+    principal: string | null,
+    health: Health,
+    sentAt: number,
+    storageDegraded?: boolean,
+  ): void {
     if (!leader) return;
-    post({ type: "state", leaderId: tabId, principal, health, sentAt, seq: ++broadcastSeq });
+    post({
+      type: "state",
+      leaderId: tabId,
+      principal,
+      health,
+      sentAt,
+      seq: ++broadcastSeq,
+      ...(storageDegraded !== undefined ? { storageDegraded } : {}),
+    });
   }
 
   function broadcastFrame(principal: string, frame: SseFrame, at: number): void {
@@ -640,8 +676,7 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
     principal: string | null,
     reason: SessionStopReason,
     sentAt: number,
-    epoch?: number | null,
-    sessionVersion?: number,
+    sessionGeneration: number,
   ): void {
     if (!leader) return;
     post({
@@ -650,8 +685,7 @@ export function createLeaderCoordinator(options: LeaderCoordinatorOptions): Lead
       principal,
       reason,
       sentAt,
-      ...(epoch !== undefined ? { epoch } : {}),
-      ...(sessionVersion !== undefined ? { sessionVersion } : {}),
+      sessionGeneration,
     });
   }
 

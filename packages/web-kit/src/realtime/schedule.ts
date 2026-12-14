@@ -30,11 +30,16 @@ export interface ReconnectSnapshot {
   readonly nextAttemptAt: number | null;
 }
 
+export type ReconnectRestoreInput =
+  | { readonly kind: "persisted"; readonly snapshot: ReconnectSnapshot | null }
+  | { readonly kind: "empty" }
+  | { readonly kind: "unavailable" };
+
 export interface ReconnectScheduler {
   schedule(): void;
   pause(): void;
   onCanAttemptChange(): void;
-  restore(state: ReconnectSnapshot | null): void;
+  restore(input: ReconnectRestoreInput): void;
   snapshot(): ReconnectSnapshot;
   nextAttemptAt(): number | null;
   reset(): void;
@@ -102,9 +107,24 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
     }
   }
 
-  function restore(state: ReconnectSnapshot | null): void {
+  function restore(input: ReconnectRestoreInput): void {
     if (disposed) return;
     clearTimer();
+    if (input.kind === "unavailable") {
+      waiting = dueAt !== null;
+      return;
+    }
+    if (input.kind === "empty") {
+      if (attemptCount > 0 || dueAt !== null) {
+        waiting = dueAt !== null;
+        return;
+      }
+      attemptCount = 0;
+      dueAt = null;
+      waiting = false;
+      return;
+    }
+    const state = input.snapshot;
     if (state === null || (state.attemptCount <= 0 && state.nextAttemptAt === null)) {
       attemptCount = 0;
       dueAt = null;
