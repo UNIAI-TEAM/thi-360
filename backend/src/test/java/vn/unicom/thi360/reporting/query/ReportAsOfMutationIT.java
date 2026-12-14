@@ -127,4 +127,16 @@ class ReportAsOfMutationIT extends ReportComponentFixture {
         var expired = body(read(id.toString(), "/cash-source-fields?size=10").andExpect(status().isGone()));
         assertEquals("REPORT_SNAPSHOT_EXPIRED", expired.required("code").asText());
     }
+
+    @Test void commerceReportReturnsEmptyInsteadOf500WhenCashCheckpointMissing() throws Exception {
+        db.update("DELETE FROM reporting.cash_checkpoint");
+        try {
+            var response = apply(MetricGroup.COMMERCE);
+            assertEquals("NO_MATCH", response.at("/totals/net/availability").asText());
+            assertTrue(response.at("/totals/net/value").isNull());
+            assertEquals("NO_MATCH", response.at("/totals/paidOrders/availability").asText());
+        } finally {
+            db.update("INSERT INTO reporting.cash_checkpoint (singleton, money_xid, money_seq, watermark) VALUES (true, '0'::xid8, 0, 0) ON CONFLICT (singleton) DO NOTHING");
+        }
+    }
 }

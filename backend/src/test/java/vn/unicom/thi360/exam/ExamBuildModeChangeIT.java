@@ -308,6 +308,36 @@ class ExamBuildModeChangeIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.practiceScoring").value("LINEAR"));
     }
 
+    @Test
+    void reviewModeWithoutReviewTemplateIsRejectedInViAndEn() throws Exception {
+        ObjectNode body = mapper.createObjectNode()
+                .put("kind", "TSA").put("scope", "SUBJECT").put("subjectCode", "TOAN")
+                .put("buildMode", "REVIEW")
+                .put("name", "TSA Review rejected")
+                .put("code", "TSA-REV-" + UUID.randomUUID().toString().substring(0, 8));
+
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .header("Accept-Language", "vi")
+                        .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_REVIEW_TEMPLATE_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Loại đề này chưa có mẫu bài ôn tập"));
+
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_REVIEW_TEMPLATE_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("This exam kind does not have a review template"));
+
+        JsonNode tsaStandard = created(subject("TSA", "TOAN", null));
+        patchInfo(tsaStandard.path("id").asText(), "{\"buildMode\":\"REVIEW\",\"confirmReplace\":true}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_REVIEW_TEMPLATE_NOT_FOUND"));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** FULL exam of the kind. */

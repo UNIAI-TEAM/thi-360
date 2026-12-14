@@ -364,6 +364,53 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
         assertThat(readAtOf(n2)).isNull();
     }
 
+    @Test
+    void supportsAnnouncementReturnsAnnouncementItemsAndMarksRead() throws Exception {
+        Learner student = createActiveLearner("notif-supports");
+        Instant now = Instant.parse("2026-12-12T05:00:00Z");
+        UUID sysId = recordNotification(
+                student.id(), Kind.ESSAY_GRADED, "SUP_SYS:" + Ids.newId(), Ids.newId(), Map.of("examName", "Đề 1"), now);
+        UUID annId = Ids.newId();
+        UUID annNotifId = Ids.newId();
+        jdbc.update(
+                """
+                INSERT INTO attempt.student_notification
+                    (id, user_id, kind, source_key, attempt_id, announcement_id, payload, created_at)
+                VALUES (?, ?, 'ANNOUNCEMENT', ?, NULL, ?, '{"title":"Tin mới","body":"Nội dung"}'::jsonb, ?)
+                """,
+                annNotifId,
+                student.id(),
+                "ANNOUNCEMENT:" + annId + ":" + student.id(),
+                annId,
+                Timestamp.from(now.plusSeconds(10)));
+
+        mockMvc.perform(get("/api/v1/me/notifications/unread-count")
+                        .param("supports", "ANNOUNCEMENT")
+                        .with(asLearner(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(2));
+
+        JsonNode page = readJson(mockMvc.perform(get("/api/v1/me/notifications")
+                        .param("supports", "ANNOUNCEMENT")
+                        .with(asLearner(student)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8));
+        assertThat(page.path("totalItems").asLong()).isEqualTo(2L);
+        assertThat(page.path("items").get(0).path("id").asText()).isEqualTo(annNotifId.toString());
+        assertThat(page.path("items").get(0).path("kind").asText()).isEqualTo("ANNOUNCEMENT");
+        assertThat(page.path("items").get(1).path("id").asText()).isEqualTo(sysId.toString());
+
+        mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("supports", "ANNOUNCEMENT")
+                        .with(asLearner(student)))
+                .andExpect(status().isNoContent());
+
+        assertThat(readAtOf(sysId)).isNotNull();
+        assertThat(readAtOf(annNotifId)).isNotNull();
+    }
+
     private UUID recordNotification(
             UUID userId,
             Kind kind,

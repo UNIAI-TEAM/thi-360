@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import vn.unicom.thi360.reporting.ledger.LedgerSourceReader.OrderInput;
 /** Publishes cash, order observations and the durable source cursor in the same commit. */
 @Service
 public class CashLedgerImporter {
+    private static final Logger log = LoggerFactory.getLogger(CashLedgerImporter.class);
     private static final int PAGE = 500;
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
@@ -42,6 +45,25 @@ public class CashLedgerImporter {
 
     public void reconcile() {
         transaction.executeWithoutResult(status -> {
+            if (!Boolean.TRUE.equals(db.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM reporting.cash_checkpoint WHERE singleton)", Boolean.class))) {
+                int inserted = db.update("""
+                        INSERT INTO reporting.cash_checkpoint (singleton, money_xid, money_seq, watermark)
+                        VALUES (
+                            true,
+                            '0'::xid8,
+                            0,
+                            GREATEST(
+                                COALESCE((SELECT max(observed) FROM reporting.cash_order_history), 0),
+                                COALESCE((SELECT max(observed) FROM reporting.cash_movement), 0)
+                            )
+                        )
+                        ON CONFLICT (singleton) DO NOTHING
+                        """);
+                if (inserted > 0) {
+                    log.warn("Missing reporting.cash_checkpoint singleton row; re-seeded before cash ledger reconcile");
+                }
+            }
             var locked = db.query("""
                     SELECT money_xid::text, money_seq, watermark FROM reporting.cash_checkpoint
                     WHERE singleton FOR UPDATE SKIP LOCKED

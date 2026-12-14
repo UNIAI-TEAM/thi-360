@@ -1877,7 +1877,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Danh sách lịch sử các đợt cấp tài khoản hàng loạt */
+        get: operations["listBatches"];
         put?: never;
         /** Tải lên tệp Excel để kiểm tra dữ liệu trước khi cấp tài khoản hàng loạt */
         post: operations["uploadBatch"];
@@ -4881,6 +4882,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chi tiết một thông báo của học viên */
+        get: operations["getMyNotification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/notifications/{id}/read": {
         parameters: {
             query?: never;
@@ -5018,6 +5036,24 @@ export interface paths {
         head?: never;
         /** Sửa họ tên, số điện thoại của tài khoản đang đăng nhập */
         patch: operations["updateMyProfile"];
+        trace?: never;
+    };
+    "/api/v1/me/push-devices/{installationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Đăng ký hoặc cập nhật thiết bị nhận thông báo đẩy */
+        put: operations["registerMyPushDevice"];
+        post?: never;
+        /** Hủy đăng ký thiết bị nhận thông báo đẩy */
+        delete: operations["unregisterMyPushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me/support/files/{id}/content": {
@@ -5959,6 +5995,30 @@ export interface components {
             period?: "TODAY" | "D30" | "ALL";
             rows?: components["schemas"]["UsageRowResponse"][];
         };
+        AnnouncementNotificationLink: {
+            code: string;
+            /** @enum {string} */
+            type: "EXAM" | "BUNDLE";
+        };
+        AnnouncementNotificationView: Omit<WithRequired<components["schemas"]["StudentNotificationView"], "kind">, "kind"> & {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ANNOUNCEMENT";
+            link?: components["schemas"]["AnnouncementNotificationLink"];
+            /** Format: date-time */
+            readAt?: string;
+            title: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ANNOUNCEMENT";
+        };
         /** @description Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1) */
         AnswerChange: {
             /** @description Nội dung câu trả lời; null để xóa đáp án */
@@ -6766,6 +6826,7 @@ export interface components {
             comment?: string;
             id?: string;
             max?: number;
+            name?: string;
             points?: number;
         };
         AttemptReviewEssayFeedback: {
@@ -11008,6 +11069,11 @@ export interface components {
         ExamVersionResponse: {
             /** Format: int32 */
             attemptCount: number;
+            /**
+             * Format: uuid
+             * @description ID phiên bản phát hành; null = bản làm việc
+             */
+            id?: string;
             /** @description Ghi chú phát hành */
             note?: string;
             /**
@@ -12964,6 +13030,35 @@ export interface components {
             totalPages: number;
         };
         /** @description Kết quả phân trang */
+        PageResponseImportBatchResponse: {
+            /** @description Danh sách phần tử của trang hiện tại */
+            items: components["schemas"]["ImportBatchResponse"][];
+            /**
+             * Format: int32
+             * @description Chỉ số trang (bắt đầu từ 0)
+             * @example 0
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description Kích thước trang
+             * @example 20
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Tổng số phần tử
+             * @example 0
+             */
+            totalItems: number;
+            /**
+             * Format: int32
+             * @description Tổng số trang
+             * @example 0
+             */
+            totalPages: number;
+        };
+        /** @description Kết quả phân trang */
         PageResponseImportRowResponse: {
             /** @description Danh sách phần tử của trang hiện tại */
             items: components["schemas"]["ImportRowResponse"][];
@@ -13227,7 +13322,7 @@ export interface components {
         /** @description Kết quả phân trang */
         PageResponseStudentNotificationView: {
             /** @description Danh sách phần tử của trang hiện tại */
-            items: components["schemas"]["StudentNotificationView"][];
+            items: (components["schemas"]["AnnouncementNotificationView"] | components["schemas"]["SystemNotificationView"])[];
             /**
              * Format: int32
              * @description Chỉ số trang (bắt đầu từ 0)
@@ -15036,6 +15131,25 @@ export interface components {
             vnpTransactionNo?: string;
             vnpTransactionStatus?: string;
         };
+        RegisterPushDeviceRequest: {
+            /** @enum {string} */
+            apnsEnvironment?: "development" | "production";
+            /** @enum {string} */
+            appLocale?: "vi" | "en";
+            appVersion?: string;
+            /** @enum {string} */
+            platform: "IOS" | "ANDROID";
+            /**
+             * Format: int64
+             * @description Số thứ tự lệnh ghi theo bản cài
+             */
+            sequence: number;
+            token: string;
+        };
+        RegisterPushDeviceResponse: {
+            /** Format: int32 */
+            registrationVersion: number;
+        };
         /** @description Yêu cầu đăng ký tài khoản học viên */
         RegisterRequest: {
             /** @description Đã chấp nhận điều khoản sử dụng; phải là true */
@@ -15717,6 +15831,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+            label?: string;
         };
         StaffMessage: {
             /** Format: int64 */
@@ -15951,19 +16066,7 @@ export interface components {
             userId: string;
         };
         StudentNotificationView: {
-            /** Format: uuid */
-            attemptId: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "ESSAY_GRADED" | "ESSAY_REGRADED" | "APPEAL_APPROVED" | "APPEAL_REJECTED";
-            payload?: {
-                [key: string]: Record<string, never>;
-            };
-            /** Format: date-time */
-            readAt?: string;
+            kind: string;
         };
         /** @description Các dạng câu và số câu từng dạng của một môn trong một lựa chọn (AD-78): mỗi môn tính riêng, không cộng các môn lại với nhau */
         SubjectAnswerTypes: {
@@ -16064,6 +16167,27 @@ export interface components {
             fileId: string;
             /** @enum {string} */
             state: "PENDING" | "READY" | "REJECTED" | "QUARANTINED" | "REVOKED";
+        };
+        SystemNotificationView: Omit<WithRequired<components["schemas"]["StudentNotificationView"], "kind">, "kind"> & {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ESSAY_GRADED" | "ESSAY_REGRADED" | "APPEAL_APPROVED" | "APPEAL_REJECTED";
+            payload?: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: date-time */
+            readAt?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "APPEAL_APPROVED" | "APPEAL_REJECTED" | "ESSAY_GRADED" | "ESSAY_REGRADED";
         };
         Target: {
             /** Format: uuid */
@@ -33858,6 +33982,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GradingStatsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listBatches: {
+        parameters: {
+            query?: {
+                /** @description Lọc theo trạng thái đợt */
+                status?: "UPLOADED" | "VALIDATED" | "CONFIRMED" | "PROCESSING" | "COMPLETED" | "COMPLETED_WITH_ERRORS" | "FAILED";
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseImportBatchResponse"];
                 };
             };
             /** @description Bad Request */
@@ -58139,6 +58388,7 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
+                supports?: string[];
             };
             header?: never;
             path?: never;
@@ -58258,7 +58508,9 @@ export interface operations {
     };
     markAllMyNotificationsRead: {
         parameters: {
-            query?: never;
+            query?: {
+                supports?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -58375,7 +58627,9 @@ export interface operations {
     };
     getMyUnreadNotificationCount: {
         parameters: {
-            query?: never;
+            query?: {
+                supports?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -58425,6 +58679,127 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin thông báo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementNotificationView"] | components["schemas"]["SystemNotificationView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy thông báo thuộc học viên */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Conflict */
@@ -59807,6 +60182,253 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    registerMyPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                installationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPushDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Đăng ký thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterPushDeviceResponse"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập hoặc phiên đã hết hiệu lực */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không phải học viên hoặc không phải phiên ứng dụng di động */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Yêu cầu cũ, trùng số thứ tự khác nội dung, token đã chuyển bản cài khác hoặc quá hạn xử lý */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unregisterMyPushDevice: {
+        parameters: {
+            query: {
+                registrationVersion: number;
+                sequence: number;
+            };
+            header?: never;
+            path: {
+                installationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xử lý yêu cầu hủy đăng ký */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tham số không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không phải học viên hoặc không phải phiên ứng dụng di động */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not Found */
@@ -62573,3 +63195,6 @@ export interface operations {
         };
     };
 }
+type WithRequired<T, K extends keyof T> = T & {
+    [P in K]-?: T[P];
+};

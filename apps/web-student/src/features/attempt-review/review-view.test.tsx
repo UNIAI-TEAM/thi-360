@@ -257,7 +257,7 @@ function makeFullReview(): AttemptReviewResponse {
         essayFeedback: {
           points: 4,
           comment: "Diễn đạt mạch lạc",
-          criteria: [{ id: "Lập luận", points: 2.5, comment: "Ví dụ rõ ràng" }],
+          criteria: [{ id: "r1", name: "Lập luận", points: 2.5, comment: "Ví dụ rõ ràng" }],
         },
       },
       {
@@ -1278,9 +1278,9 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
             points: 10,
             comment: "Rất tốt",
             criteria: [
-              { id: "Mở bài", points: 2.5, max: 2.5, comment: "Rõ ràng" },
-              { id: "Thân bài", points: 2.5, max: 2.5, comment: "Đủ ý" },
-              { id: "Kết bài", points: 5, max: 5, comment: "Sâu sắc" },
+              { id: "r1", name: "Mở bài", points: 2.5, max: 2.5, comment: "Rõ ràng" },
+              { id: "r2", name: "Thân bài", points: 2.5, max: 2.5, comment: "Đủ ý" },
+              { id: "r3", name: "Kết bài", points: 5, max: 5, comment: "Sâu sắc" },
             ],
           },
         },
@@ -1301,8 +1301,8 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
             points: 0.125,
             comment: "Chính xác",
             criteria: [
-              { id: "Ý 1", points: 0.0417, max: 0.0417, comment: "Đạt" },
-              { id: "Ý 2", points: 0.0833, max: 0.0833, comment: "Đạt" },
+              { id: "r1", name: "Ý 1", points: 0.0417, max: 0.0417, comment: "Đạt" },
+              { id: "r2", name: "Ý 2", points: 0.0833, max: 0.0833, comment: "Đạt" },
             ],
           },
         },
@@ -1325,5 +1325,53 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     const secondArticle = screen.getByText("Câu tự luận đơn vị 0,0001").closest("article")!;
     expect(within(secondArticle).getByText("0,0417 / 0,0417")).toBeInTheDocument();
     expect(within(secondArticle).getByText("0,0833 / 0,0833")).toBeInTheDocument();
+  });
+
+  it("hiển thị tên tiêu chí tự luận thay vì mã r1/r2 và dùng Tiêu chí N khi trống (UNI-3326)", async () => {
+    const attemptId = "10000000-0000-4000-8000-000000003326";
+    const reviewWithCriterionNames: AttemptReviewResponse = {
+      attemptId,
+      state: "SCORED",
+      parts: [{ partId: "p1", partCode: "P1", partName: "Phần 1", state: "CLOSED" }],
+      items: [
+        {
+          itemId: "essay-criteria-names",
+          partId: "p1",
+          partCode: "P1",
+          ord: 1,
+          displayNo: 1,
+          questionType: "ESSAY",
+          content: "<p>Viết bài nghị luận xã hội</p>",
+          pointsMax: 5,
+          earnedPoints: 3.5,
+          outcome: "PARTIAL",
+          body: {},
+          studentAnswer: { type: "ESSAY", html: "<p>Bài viết</p>", wordCount: 2 },
+          essayFeedback: {
+            points: 3.5,
+            comment: "Khá tốt",
+            criteria: [
+              { id: "r1", name: "Bố cục bài viết", points: 2, max: 2.5, comment: "Rõ ràng" },
+              { id: "r2", points: 1.5, max: 2.5, comment: "Cần thêm dẫn chứng" },
+            ],
+          },
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AttemptReviewView
+        attemptId={attemptId}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => reviewWithCriterionNames}
+        loadResult={async () => ({ examName: "V-SAT Ngữ văn", state: "SCORED" })}
+      />,
+    );
+
+    const article = (await screen.findByText("Viết bài nghị luận xã hội")).closest("article")!;
+    expect(within(article).getByText("Bố cục bài viết")).toBeInTheDocument();
+    expect(within(article).getByText("Tiêu chí 2")).toBeInTheDocument();
+    expect(within(article).queryByText("r1")).not.toBeInTheDocument();
+    expect(within(article).queryByText("r2")).not.toBeInTheDocument();
   });
 });

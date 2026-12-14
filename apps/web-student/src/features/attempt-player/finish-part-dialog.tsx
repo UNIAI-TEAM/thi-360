@@ -75,12 +75,19 @@ export function FinishPartDialog({
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               )}
               <div className="space-y-1">
-                <p className="font-medium">
-                  {allAnswered
-                    ? t("allAnsweredSummary", { total: totalCount })
-                    : t("missingSummary", { missing: missingCount, total: totalCount })}
-                </p>
-                {partialCount > 0 ? <p>{t("partialSummary", { partial: partialCount })}</p> : null}
+                {allAnswered ? (
+                  <p className="font-medium">{t("allAnsweredSummary", { total: totalCount })}</p>
+                ) : null}
+                {missingCount > 0 ? (
+                  <p className="font-medium">
+                    {t("missingSummary", { missing: missingCount, total: totalCount })}
+                  </p>
+                ) : null}
+                {partialCount > 0 ? (
+                  <p className={missingCount === 0 ? "font-medium" : undefined}>
+                    {t("partialSummary", { partial: partialCount })}
+                  </p>
+                ) : null}
                 {nextPartState === "AWAITING_CHOICE" ? (
                   <p>{t("nextPartChoiceNote")}</p>
                 ) : (

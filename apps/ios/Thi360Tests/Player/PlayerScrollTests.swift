@@ -62,6 +62,12 @@ final class PlayerScrollTests: XCTestCase {
         )
         defer { restoreWin.isHidden = true }
 
+        // The restore may land on the player's delayed scroll retry (a main-actor Task), e.g. on iOS 27 when
+        // the window has a bottom safe area; wait without blocking the main actor before asserting.
+        _ = await HostedViewInspector.waitUntil {
+            restoreWin.layoutIfNeeded()
+            return PlayerViewTestHost.findNode(id: "question.\(restoredItemId).title", in: restoreVC.view, window: restoreWin) != nil
+        }
         XCTAssertNotNil(PlayerViewTestHost.findNode(id: "player.content", in: restoreVC.view, window: restoreWin))
         XCTAssertNotNil(
             PlayerViewTestHost.findNode(id: "question.\(restoredItemId).title", in: restoreVC.view, window: restoreWin),
@@ -107,6 +113,10 @@ final class PlayerScrollTests: XCTestCase {
         )
         defer { jumpWin.isHidden = true }
 
+        _ = await HostedViewInspector.waitUntil {
+            jumpWin.layoutIfNeeded()
+            return PlayerViewTestHost.findNode(id: "question.\(setChildId).title", in: jumpVC.view, window: jumpWin) != nil
+        }
         XCTAssertNotNil(
             PlayerViewTestHost.findNode(id: "question.\(setChildId).title", in: jumpVC.view, window: jumpWin),
             "Jumping to off-screen QUESTION_SET child must materialize target child question"

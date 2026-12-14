@@ -32,10 +32,9 @@ import vn.unicom.thi360.commerce.spi.AttemptStatusProvider.OpenAttempt;
 /**
  * {@code POST /me/exam-access/query} (TM 10.2, 16.4, UNI-1791): the state of each product code for one account,
  * read-only. A single exam code maps to its exam through the storefront projection; a bundle code returns {@code NONE}
- * on the bundle row along with per-exam states in {@code items}; an unknown code is {@code NONE}. When the account
- * owns a purchase entitlement for an exam and also has class-assigned attempts for the same exam, attempts left, open
- * attempt detection and next entitlement to consume ({@link EntitlementConsumptionOrder}: {@code CLASS} before
- * {@code PURCHASE}) match {@link MyExamsService}.
+ * on the bundle row along with per-exam states in {@code items}; an unknown code is {@code NONE}. Both {@code PURCHASE}
+ * and {@code CLASS} entitlements contribute to access, attempts left, open attempt detection and next entitlement to
+ * consume ({@link EntitlementConsumptionOrder}: {@code CLASS} before {@code PURCHASE}), matching {@link MyExamsService}.
  */
 @Service
 public class ExamAccessService {
@@ -82,19 +81,11 @@ public class ExamAccessService {
         Map<String, ProductRef> products = repository.findProductsByCodes(requested.keySet()).stream()
                 .collect(Collectors.toMap(ProductRef::codeNormalized, p -> p));
         List<EntitlementRow> allEntitlements = repository.findEntitlements(userId);
-        Map<UUID, List<EntitlementRow>> byExam = new HashMap<>();
+        Map<UUID, List<EntitlementRow>> entitlementGroups = new HashMap<>();
+        List<UUID> relevantEntitlementIds = new ArrayList<>(allEntitlements.size());
         for (EntitlementRow row : allEntitlements) {
-            byExam.computeIfAbsent(row.examId(), ignored -> new ArrayList<>()).add(row);
-        }
-        Map<UUID, List<EntitlementRow>> purchasedGroups = new HashMap<>();
-        List<UUID> relevantEntitlementIds = new ArrayList<>();
-        for (Map.Entry<UUID, List<EntitlementRow>> entry : byExam.entrySet()) {
-            boolean hasPurchase = entry.getValue().stream().anyMatch(e -> "PURCHASE".equals(e.source()));
-            if (!hasPurchase) {
-                continue;
-            }
-            purchasedGroups.put(entry.getKey(), entry.getValue());
-            entry.getValue().forEach(e -> relevantEntitlementIds.add(e.id()));
+            entitlementGroups.computeIfAbsent(row.examId(), ignored -> new ArrayList<>()).add(row);
+            relevantEntitlementIds.add(row.id());
         }
         Map<UUID, Selection> selections = grantSelection == null || relevantEntitlementIds.isEmpty()
                 ? Map.of()
@@ -113,13 +104,13 @@ public class ExamAccessService {
             }
             if (product.productType() == ProductType.BUNDLE) {
                 List<BundleAccessExamItem> bundleItems = buildBundleAccessItems(
-                        userId, product.code(), product.detail(), purchasedGroups, selections, pendingByExam, provider,
+                        userId, product.code(), product.detail(), entitlementGroups, selections, pendingByExam, provider,
                         openAttemptCache);
                 items.add(new ExamAccessItem(code, ExamAccessState.NONE, 0, null, null, false, null, bundleItems));
                 return;
             }
             ResolvedAccess resolved = resolveExamAccess(
-                    userId, purchasedGroups.get(product.examId()), selections, pendingByExam.get(product.examId()),
+                    userId, entitlementGroups.get(product.examId()), selections, pendingByExam.get(product.examId()),
                     provider, openAttemptCache);
             items.add(new ExamAccessItem(code, resolved.state(), resolved.attemptsLeft(), resolved.entitlementId(),
                     resolved.openAttemptId(), resolved.pendingOrderCode() != null, resolved.pendingOrderCode(), null));
@@ -131,7 +122,7 @@ public class ExamAccessService {
             UUID userId,
             String productCode,
             String detailJson,
-            Map<UUID, List<EntitlementRow>> purchasedGroups,
+            Map<UUID, List<EntitlementRow>> entitlementGroups,
             Map<UUID, Selection> selections,
             Map<UUID, String> pendingByExam,
             AttemptStatusProvider provider,
@@ -165,7 +156,7 @@ public class ExamAccessService {
             String itemCode = itemNode.path("code").asText("");
             String itemName = itemNode.path("name").asText("");
             ResolvedAccess resolved = resolveExamAccess(
-                    userId, purchasedGroups.get(itemExamId), selections, pendingByExam.get(itemExamId),
+                    userId, entitlementGroups.get(itemExamId), selections, pendingByExam.get(itemExamId),
                     provider, openAttemptCache);
             result.add(new BundleAccessExamItem(
                     itemExamId,
@@ -196,34 +187,44 @@ public class ExamAccessService {
         OpenAttempt open = null;
         UUID openEntitlementId = null;
         EntitlementRow purchaseRow = null;
+        List<EntitlementRow> effectiveGroup = new ArrayList<>(group.size());
         List<EntitlementConsumptionOrder.Entry> entries = new ArrayList<>(group.size());
         for (EntitlementRow row : group) {
+            OpenAttempt found = findOpenAttempt(userId, row, provider, openAttemptCache);
+            boolean isClass = "CLASS".equals(row.source());
+            int netTotal = row.attemptsTotal() - row.attemptsRevoked();
+            boolean hasActivity = found != null || (row.attemptsUsed() + row.attemptsReserved() > 0);
+            if (isClass && netTotal <= 0 && !hasActivity) {
+                continue;
+            }
+            effectiveGroup.add(row);
             Selection selection = selections.get(row.id());
             int left = grantSelection != null
                     ? (selection == null ? 0 : selection.attemptsLeft())
                     : row.attemptsLeft();
             totalLeft += left;
-            if (open == null) {
-                OpenAttempt found = findOpenAttempt(userId, row, provider, openAttemptCache);
-                if (found != null) {
-                    open = found;
-                    openEntitlementId = row.id();
-                }
+            if (open == null && found != null) {
+                open = found;
+                openEntitlementId = row.id();
             }
             if ("PURCHASE".equals(row.source()) && purchaseRow == null) {
                 purchaseRow = row;
             }
             entries.add(new EntitlementConsumptionOrder.Entry(row, selection));
         }
+        if (effectiveGroup.isEmpty()) {
+            ExamAccessState state = ExamAccessState.of(false, 0, false, pendingOrderCode != null);
+            return new ResolvedAccess(state, 0, null, null, pendingOrderCode);
+        }
         UUID entitlementId = grantSelection != null
                 ? EntitlementConsumptionOrder.pickNextConsumable(entries)
                         .map(e -> e.entitlement().id())
                         .orElse(openEntitlementId != null
                                 ? openEntitlementId
-                                : (purchaseRow != null ? purchaseRow.id() : group.getFirst().id()))
+                                : (purchaseRow != null ? purchaseRow.id() : effectiveGroup.getFirst().id()))
                 : (openEntitlementId != null
                         ? openEntitlementId
-                        : (purchaseRow != null ? purchaseRow.id() : group.getFirst().id()));
+                        : (purchaseRow != null ? purchaseRow.id() : effectiveGroup.getFirst().id()));
         ExamAccessState state = ExamAccessState.of(true, totalLeft, open != null, pendingOrderCode != null);
         return new ResolvedAccess(state, totalLeft, entitlementId, open == null ? null : open.attemptId(),
                 pendingOrderCode);

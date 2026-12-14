@@ -63,6 +63,17 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
             "MATCHING", SCHEMA_REF_PREFIX + "Matching",
             "ESSAY", SCHEMA_REF_PREFIX + "Essay");
 
+    private static final String STUDENT_NOTIFICATION_REF = SCHEMA_REF_PREFIX + "StudentNotificationView";
+    private static final Set<String> STUDENT_NOTIFICATION_SUBTYPE_REFS = Set.of(
+            SCHEMA_REF_PREFIX + "SystemNotificationView",
+            SCHEMA_REF_PREFIX + "AnnouncementNotificationView");
+    private static final Map<String, String> STUDENT_NOTIFICATION_MAPPING = Map.of(
+            "ESSAY_GRADED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "ESSAY_REGRADED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "APPEAL_APPROVED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "APPEAL_REJECTED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "ANNOUNCEMENT", SCHEMA_REF_PREFIX + "AnnouncementNotificationView");
+
     private static final Map<String, List<String>> MOBILE_OPERATIONS = orderedMobileOperations();
 
     @Autowired
@@ -86,7 +97,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(67);
+        assertThat(MOBILE_OPERATIONS).hasSize(69);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -144,9 +155,24 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(submitAppealOp.isObject()).isTrue();
         assertRequiredHeader(submitAppealOp, "Idempotency-Key");
         assertThat(exportedPaths.path("/api/v1/me/notifications").has("get")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/notifications/{id}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/unread-count").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/{id}/read").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/read-all").has("post")).isTrue();
+        JsonNode putPushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("put");
+        assertThat(putPushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("200", "400", "401", "403", "409")) {
+            assertThat(putPushDeviceOp.path("responses").has(code))
+                    .as("PUT /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
+        JsonNode deletePushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("delete");
+        assertThat(deletePushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("204", "400", "401", "403")) {
+            assertThat(deletePushDeviceOp.path("responses").has(code))
+                    .as("DELETE /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
 
         JsonNode schemas = exportedRoot.path("components").path("schemas");
         for (String requiredSchema : List.of(
@@ -178,8 +204,13 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "CommentaryOutputDto",
                 "CommentaryOutput",
                 "StudentNotificationView",
+                "SystemNotificationView",
+                "AnnouncementNotificationView",
+                "AnnouncementNotificationLink",
                 "PageResponseStudentNotificationView",
                 "UnreadNotificationCountResponse",
+                "RegisterPushDeviceRequest",
+                "RegisterPushDeviceResponse",
                 "SubmitAppealRequest",
                 "AppealView",
                 "AttemptPreliminaryResult",
@@ -196,6 +227,12 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("max"))
                 .as("AttemptReviewEssayCriterionScore.max must exist")
                 .isTrue();
+        assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("name"))
+                .as("AttemptReviewEssayCriterionScore.name must exist")
+                .isTrue();
+        assertThat(schemas.path("SourceRef").path("properties").has("label"))
+                .as("SourceRef.label must exist")
+                .isTrue();
         for (String studentSchema : List.of(
                 "AttemptResultResponse",
                 "AttemptReviewResponse",
@@ -211,10 +248,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "AttemptLastAppeal",
                 "AppealView",
                 "SubmitAppealRequest",
-                "StudentNotificationView")) {
-            JsonNode props = schemas.path(studentSchema).path("properties");
+                "SystemNotificationView",
+                "AnnouncementNotificationView")) {
+            JsonNode schemaNode = schemas.path(studentSchema);
             for (String forbidden : List.of("rubric", "gradingGuide", "sampleAnswer")) {
-                assertThat(props.has(forbidden))
+                assertThat(schemaHasProperty(schemaNode, forbidden))
                         .as("Student mobile schema %s must not contain %s", studentSchema, forbidden)
                         .isFalse();
             }
@@ -240,6 +278,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertNoObjectTypedAdditionalProperties(exportedRoot);
         assertAnswerValueUsesDiscriminatorRef(exportedRoot);
         assertAiBlockStateUsesDiscriminatorRef(exportedRoot);
+        assertStudentNotificationViewUsesDiscriminatorRef(exportedRoot);
         assertAttemptQuestionBodyUsesDiscriminatorWithoutCycle(schemas);
 
         Path targetOut = Path.of("target", "openapi-mobile.json");
@@ -358,9 +397,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         normalizeArbitraryObjectMaps(filteredSpec);
         normalizeInlineAnswerValueOneOf(filteredSpec);
         normalizeInlineAiBlockStateOneOf(filteredSpec);
+        normalizeInlineStudentNotificationOneOf(filteredSpec);
         JsonNode schemasNode = filteredSpec.path("components").get("schemas");
         if (schemasNode instanceof ObjectNode schemas) {
             normalizeAttemptQuestionBody(schemas);
+            normalizeStudentNotificationSubtypes(schemas);
         }
     }
 
@@ -415,6 +456,21 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         } else if (node instanceof ArrayNode array) {
             for (JsonNode item : array) {
                 normalizeInlineAiBlockStateOneOf(item);
+            }
+        }
+    }
+
+    private static void normalizeInlineStudentNotificationOneOf(JsonNode node) {
+        if (node instanceof ObjectNode obj) {
+            if (isSubtypeRefOneOf(obj.get("oneOf"), STUDENT_NOTIFICATION_SUBTYPE_REFS)) {
+                obj.removeAll();
+                obj.put("$ref", STUDENT_NOTIFICATION_REF);
+                return;
+            }
+            obj.properties().forEach(entry -> normalizeInlineStudentNotificationOneOf(entry.getValue()));
+        } else if (node instanceof ArrayNode array) {
+            for (JsonNode item : array) {
+                normalizeInlineStudentNotificationOneOf(item);
             }
         }
     }
@@ -652,6 +708,115 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
     }
 
+    private static boolean schemaHasProperty(JsonNode schemaNode, String propertyName) {
+        if (schemaNode.path("properties").has(propertyName)) {
+            return true;
+        }
+        JsonNode allOf = schemaNode.path("allOf");
+        if (allOf.isArray()) {
+            for (JsonNode part : allOf) {
+                if (part.path("properties").has(propertyName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void assertStudentNotificationViewUsesDiscriminatorRef(JsonNode root) {
+        JsonNode schemas = root.path("components").path("schemas");
+        JsonNode pageItemSchema = schemas.path("PageResponseStudentNotificationView")
+                .path("properties")
+                .path("items")
+                .path("items");
+        assertThat(pageItemSchema.has("oneOf"))
+                .as("PageResponseStudentNotificationView.items must not emit inline oneOf")
+                .isFalse();
+        assertThat(pageItemSchema.path("$ref").asText())
+                .as("PageResponseStudentNotificationView.items must reference StudentNotificationView")
+                .isEqualTo(STUDENT_NOTIFICATION_REF);
+
+        JsonNode getRespSchema = root.path("paths")
+                .path("/api/v1/me/notifications/{id}")
+                .path("get")
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json")
+                .path("schema");
+        assertThat(getRespSchema.has("oneOf"))
+                .as("GET /api/v1/me/notifications/{id} 200 response must not emit inline oneOf")
+                .isFalse();
+        assertThat(getRespSchema.path("$ref").asText())
+                .as("GET /api/v1/me/notifications/{id} 200 response must reference StudentNotificationView")
+                .isEqualTo(STUDENT_NOTIFICATION_REF);
+
+        List<String> inlineNotificationOneOfPaths = new ArrayList<>();
+        collectInlineSubtypeOneOf(root, "$", STUDENT_NOTIFICATION_SUBTYPE_REFS, inlineNotificationOneOfPaths);
+        assertThat(inlineNotificationOneOfPaths)
+                .as("No schema may retain undispatched inline StudentNotificationView oneOf")
+                .isEmpty();
+
+        JsonNode notifView = schemas.path("StudentNotificationView");
+        assertThat(notifView.path("discriminator").path("propertyName").asText()).isEqualTo("kind");
+        Map<String, String> actualMapping = new LinkedHashMap<>();
+        notifView.path("discriminator").path("mapping")
+                .properties()
+                .forEach(entry -> actualMapping.put(entry.getKey(), entry.getValue().asText()));
+        assertThat(actualMapping).containsExactlyInAnyOrderEntriesOf(STUDENT_NOTIFICATION_MAPPING);
+        for (String subtypeRef : STUDENT_NOTIFICATION_SUBTYPE_REFS) {
+            String subtypeName = subtypeRef.substring(SCHEMA_REF_PREFIX.length());
+            JsonNode subtype = schemas.path(subtypeName);
+            assertThat(subtype.isObject())
+                    .as("StudentNotificationView subtype schema %s must remain reachable", subtypeName)
+                    .isTrue();
+            JsonNode allOf = subtype.path("allOf");
+            assertThat(allOf.isArray() && allOf.size() >= 2)
+                    .as("subtype %s must use allOf inheritance", subtypeName)
+                    .isTrue();
+            assertThat(allOf.get(0).path("$ref").asText())
+                    .as("subtype %s allOf[0] must reference StudentNotificationView", subtypeName)
+                    .isEqualTo(STUDENT_NOTIFICATION_REF);
+            assertThat(allOf.get(1).path("properties").has("kind"))
+                    .as("subtype %s allOf[1].properties must not redeclare kind", subtypeName)
+                    .isFalse();
+        }
+    }
+
+    private static void normalizeStudentNotificationSubtypes(ObjectNode schemas) {
+        for (String subtypeRef : STUDENT_NOTIFICATION_SUBTYPE_REFS) {
+            String subtypeName = subtypeRef.substring(SCHEMA_REF_PREFIX.length());
+            JsonNode subtypeNode = schemas.get(subtypeName);
+            if (subtypeNode instanceof ObjectNode subtypeObj) {
+                if (subtypeObj.get("required") instanceof ArrayNode outerReq) {
+                    ArrayNode kept = removeStringElement(outerReq, "kind");
+                    if (kept.isEmpty()) {
+                        subtypeObj.remove("required");
+                    } else {
+                        subtypeObj.set("required", kept);
+                    }
+                }
+                if (subtypeObj.path("allOf").isArray()) {
+                    for (JsonNode part : subtypeObj.path("allOf")) {
+                        if (part instanceof ObjectNode partObj) {
+                            if (partObj.get("properties") instanceof ObjectNode subtypeProps) {
+                                subtypeProps.remove("kind");
+                            }
+                            if (partObj.get("required") instanceof ArrayNode subtypeReq) {
+                                ArrayNode kept = removeStringElement(subtypeReq, "kind");
+                                if (kept.isEmpty()) {
+                                    partObj.remove("required");
+                                } else {
+                                    partObj.set("required", kept);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void collectInlineSubtypeOneOf(
             JsonNode node, String path, Set<String> subtypeRefs, List<String> offendingPaths) {
         if (node.isObject()) {
@@ -839,9 +1004,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/practice-analysis", List.of("get"));
         ops.put("/api/v1/me/practice-analysis/commentary", List.of("get", "post"));
         ops.put("/api/v1/me/notifications", List.of("get"));
+        ops.put("/api/v1/me/notifications/{id}", List.of("get"));
         ops.put("/api/v1/me/notifications/unread-count", List.of("get"));
         ops.put("/api/v1/me/notifications/{id}/read", List.of("post"));
         ops.put("/api/v1/me/notifications/read-all", List.of("post"));
+        ops.put("/api/v1/me/push-devices/{installationId}", List.of("put", "delete"));
         ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
         return ops;
     }

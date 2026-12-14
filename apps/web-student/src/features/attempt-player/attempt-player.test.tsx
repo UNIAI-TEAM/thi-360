@@ -3428,4 +3428,79 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
       scrollSpy.mockRestore();
     }
   });
+
+  it("hiển thị vị trí trong lưới phần hiện tại thay vì số thứ tự toàn đề ở nút Danh sách câu (UNI-3326)", async () => {
+    const user = userEvent.setup();
+    const state: AttemptStateResponse = {
+      attemptId: "att-part2-counter",
+      state: "IN_PROGRESS",
+      navigationMode: "SEQUENTIAL",
+      timing: "PER_PART",
+      examName: "Đề HSA nhiều phần",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "part-1",
+          partCode: "P1",
+          partName: "Phần 1",
+          state: "CLOSED",
+          items: Array.from({ length: 15 }, (_, idx) =>
+            makeOpenMcqItem(`p1-q-${idx + 1}`, idx + 1, `Câu phần 1 #${idx + 1}`),
+          ),
+        },
+        {
+          ord: 2,
+          partId: "part-2",
+          partCode: "P2",
+          partName: "Phần 2",
+          state: "OPEN",
+          deadlineAt: "2026-11-21T11:00:00Z",
+          items: [
+            {
+              itemId: "p2-qset",
+              questionType: "QUESTION_SET",
+              content: "Đoạn văn phần 2",
+              questionBody: {
+                type: "QUESTION_SET",
+                passage: "<p>Passage</p>",
+              },
+            },
+            {
+              ...makeOpenMcqItem("p2-q16", 16, "Câu 16 trong chùm"),
+              parentItemId: "p2-qset",
+            },
+            {
+              ...makeOpenMcqItem("p2-q17", 17, "Câu 17 trong chùm"),
+              parentItemId: "p2-qset",
+            },
+            makeOpenMcqItem("p2-q18", 18, "Câu 18 độc lập"),
+            makeOpenMcqItem("p2-q19", 19, "Câu 19 độc lập"),
+            makeOpenMcqItem("p2-q20", 20, "Câu 20 độc lập"),
+          ],
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-part2-counter"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn: vi.fn(async () => state),
+        })}
+      />,
+    );
+
+    expect(await screen.findByText("Câu 16 trong chùm")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Danh sách câu 1/5" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Danh sách câu 16/5" })).not.toBeInTheDocument();
+
+    const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
+    await user.click(within(navAside).getByRole("button", { name: /^17,/ }));
+    expect(screen.getByRole("button", { name: "Danh sách câu 2/5" })).toBeInTheDocument();
+
+    await user.click(within(navAside).getByRole("button", { name: /^20,/ }));
+    expect(screen.getByRole("button", { name: "Danh sách câu 5/5" })).toBeInTheDocument();
+  });
 });

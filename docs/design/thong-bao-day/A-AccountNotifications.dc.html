@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A-AccountNotifications · Thi360</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+:root {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-primary-50: #eaf5ff;
+  --color-primary-100: #cde9ff;
+  --color-primary-200: #a7d5f5;
+  --color-primary-500: #527f9c;
+  --color-primary-600: #386682;
+  --color-primary-700: #1f506b;
+  --color-primary-800: #003b55;
+  --color-primary-900: #00293c;
+  --color-primary-text: #1f506b;
+  --color-primary-fill: #1f506b;
+  --color-primary-fill-hover: #003b55;
+  --color-on-primary: #ffffff;
+  --color-accent-500: #7b5734;
+  --color-on-accent: #ffffff;
+  --color-text: #11181c;
+  --color-text-secondary: #3a3a42;
+  --color-text-muted: #6b6b72;
+  --color-text-placeholder: #6b6b72;
+  --color-page: #f7f8f9;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f2f4;
+  --color-table-head: #fafafb;
+  --color-border: #e8e8ec;
+  --color-border-strong: #d4d4d8;
+  --color-border-primary: #deeaf2;
+  --color-overlay: rgb(17 24 28 / 0.5);
+  --color-success: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #fef2f2;
+  --color-info: #0e7490;
+  --color-info-bg: #ecfeff;
+  --color-neutral: #54545a;
+  --color-neutral-bg: #f1f2f4;
+  --brand-thi: #071940;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 6px 18px rgb(20 20 30 / 0.12);
+  --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.14);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-text: #e6eaed;
+  --color-text-secondary: #c5ccd2;
+  --color-text-muted: #a9b2ba;
+  --color-text-placeholder: #83909a;
+  --color-page: #0f1418;
+  --color-surface: #171d22;
+  --color-subtle: #1e262c;
+  --color-table-head: #1a2126;
+  --color-border: #2a3238;
+  --color-border-strong: #3a444c;
+  --color-border-primary: #30424e;
+  --color-overlay: rgb(0 0 0 / 0.65);
+  --color-primary-fill: #8cb9d8;
+  --color-primary-fill-hover: #a7d5f5;
+  --color-on-primary: #11181c;
+  --color-primary-text: #8cb9d8;
+  --color-primary-50: #00293c;
+  --color-primary-100: #00344c;
+  --color-primary-200: #00405b;
+  --color-primary-600: #6e9bb9;
+  --color-primary-700: #8cb9d8;
+  --color-primary-800: #8cb9d8;
+  --color-primary-900: #a7d5f5;
+  --color-accent-500: #eebd92;
+  --color-on-accent: #472a0a;
+  --color-success: #34d399;
+  --color-success-bg: #0f2a21;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #2b2210;
+  --color-danger: #f87171;
+  --color-danger-solid: #dc2626;
+  --color-on-danger: #ffffff;
+  --color-danger-bg: #2e1517;
+  --color-info: #22d3ee;
+  --color-info-bg: #0f2a30;
+  --color-neutral: #a9b2ba;
+  --color-neutral-bg: #1e262c;
+  --brand-thi: #ffffff;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+code, kbd, samp, pre { font-family: inherit; }
+.tabular { font-variant-numeric: tabular-nums; }
+.ic { flex: none; display: inline-block; vertical-align: middle; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; line-height: 24px; letter-spacing: -0.01em; }
+.brand-thi { color: var(--brand-thi); }
+.brand-360 { color: #058afc; }
+.brand-sub { font-size: 12.5px; font-weight: 500; color: var(--color-text-muted); margin-left: 4px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; padding: 0 16px; border-radius: var(--radius-lg);
+  font-family: inherit; font-size: 14px; line-height: 20px; font-weight: 600;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn-sm { height: 36px; padding: 0 12px; font-size: 13px; border-radius: var(--radius-md); }
+.btn-lg { height: 48px; padding: 0 24px; font-size: 15px; border-radius: var(--radius-lg); }
+.btn-primary { background: var(--color-primary-fill); color: var(--color-on-primary); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-secondary); border-color: var(--color-border-strong); }
+.btn-soft { background: var(--color-primary-100); color: var(--color-primary-text); }
+.btn-outline-primary { background: var(--color-surface); color: var(--color-primary-text); border-color: var(--color-primary-200); }
+.btn-danger { background: var(--color-danger-solid); color: var(--color-on-danger); }
+.btn-danger-outline { background: var(--color-surface); color: var(--color-danger); border-color: var(--color-border-strong); }
+.btn-text { background: transparent; color: var(--color-primary-text); padding: 0 10px; }
+.btn-block { width: 100%; }
+.btn-busy { opacity: 0.78; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent; color: var(--color-text-secondary);
+  cursor: pointer; padding: 0; flex: none;
+}
+.icon-btn-bordered { border-color: var(--color-border); background: var(--color-surface); }
+.icon-btn-danger { color: var(--color-danger); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 10px; border-radius: 9999px;
+  font-size: 12.5px; line-height: 18px; font-weight: 500; white-space: nowrap;
+}
+.chip-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex: none; }
+.chip-success { background: var(--color-success-bg); color: var(--color-success); }
+.chip-warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.chip-danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.chip-info { background: var(--color-info-bg); color: var(--color-info); }
+.chip-neutral { background: var(--color-neutral-bg); color: var(--color-neutral); }
+.chip-primary { background: var(--color-primary-50); color: var(--color-primary-text); border: 1px solid var(--color-primary-200); }
+.chip-tag { background: var(--color-neutral-bg); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 9999px;
+  font-size: 13px; font-weight: 500; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text-secondary); white-space: nowrap;
+}
+.filter-chip.active { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+.filter-chip .count { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.card-pad { padding: 20px; }
+.alert {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; border-radius: var(--radius-lg);
+  border: 1px solid transparent; font-size: 13.5px; line-height: 20px;
+}
+.alert-warning { background: var(--color-warning-bg); color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 30%, transparent); }
+.alert-danger { background: var(--color-danger-bg); color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); }
+.alert-info { background: var(--color-info-bg); color: var(--color-info); border-color: color-mix(in srgb, var(--color-info) 30%, transparent); }
+.alert-success { background: var(--color-success-bg); color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 30%, transparent); }
+.alert-body { flex: 1 1 0; min-width: 0; }
+.alert-title { font-weight: 600; display: block; }
+.alert-text { color: var(--color-text); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.req { color: var(--color-danger); }
+.input, .textarea {
+  width: 100%; background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
+  font-family: inherit; font-size: 14px; line-height: 21px; padding: 9px 12px;
+}
+.input { height: 40px; }
+.input-error, .textarea-error { border-color: var(--color-danger); }
+.field-hint { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.field-error { font-size: 12.5px; line-height: 18px; color: var(--color-danger); font-weight: 500; }
+
+.skel {
+  background: var(--color-subtle); border-radius: var(--radius-sm);
+  display: block;
+}
+.spinner {
+  width: 16px; height: 16px; border-radius: 9999px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  display: inline-block; flex: none;
+}
+
+.admin-shell { display: flex; min-height: 100vh; width: 100%; }
+.admin-sidebar {
+  width: 248px; flex: none; background: var(--color-surface);
+  border-right: 1px solid var(--color-border); padding: 14px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sidebar-head { padding: 4px 8px 14px; border-bottom: 1px solid var(--color-border); margin-bottom: 8px; display: flex; align-items: center; }
+.nav-group-label {
+  padding: 12px 10px 4px; font-size: 11.5px; line-height: 16px;
+  font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px;
+  border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  font-size: 14px; font-weight: 500; text-decoration: none; position: relative;
+}
+.nav-item.active {
+  background: var(--color-primary-50); color: var(--color-primary-text); font-weight: 600;
+}
+.nav-item.active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 2px; background: var(--color-primary-text);
+}
+.admin-main-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.admin-topbar {
+  height: 56px; flex: none; background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+  padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mobile-menu-btn { display: none; }
+.breadcrumb {
+  display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--color-text-muted);
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.breadcrumb .crumb-current { color: var(--color-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.topbar-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.avatar-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 4px;
+  border-radius: 9999px; border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); font-size: 13px; font-weight: 500;
+}
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 9999px; background: var(--color-primary-50);
+  color: var(--color-primary-text); font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.admin-content { padding: 24px 32px 36px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: var(--color-text); }
+.page-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--color-text-muted); }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500;
+  color: var(--color-text-secondary); text-decoration: none; margin-bottom: 6px;
+}
+.detail-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th {
+  background: var(--color-table-head); color: var(--color-text-muted);
+  font-size: 13px; font-weight: 600; text-align: left; padding: 11px 14px;
+  border-bottom: 1px solid var(--color-border); white-space: nowrap;
+}
+.data-table td {
+  padding: 12px 14px; border-bottom: 1px solid var(--color-border);
+  vertical-align: middle; color: var(--color-text);
+}
+.data-table tr:last-child td { border-bottom: 0; }
+.table-link { color: var(--color-text); font-weight: 600; text-decoration: none; }
+.table-link:hover { color: var(--color-primary-text); }
+.mobile-cards { display: none; }
+.list-card { padding: 14px 16px; border-bottom: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 8px; }
+.list-card:last-child { border-bottom: 0; }
+.list-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.list-card-title { font-size: 14.5px; line-height: 21px; font-weight: 600; color: var(--color-text); }
+.list-card-meta { font-size: 12.5px; line-height: 18px; color: var(--color-text-muted); }
+.list-card-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.states-section {
+  margin-top: 20px; padding-top: 20px;
+  border-top: 2px dashed var(--color-border-strong);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.states-heading {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-primary-text);
+}
+.states-heading::before {
+  content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--color-primary-600);
+}
+.states-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.state-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.state-label { font-size: 12.5px; font-weight: 600; color: var(--color-text-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.status-box {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 10px; padding: 28px 20px;
+}
+.status-icon {
+  width: 44px; height: 44px; border-radius: var(--radius-lg);
+  display: grid; place-items: center;
+  background: var(--color-subtle); color: var(--color-text-muted);
+}
+.status-icon.danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.status-icon.warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.status-icon.primary { background: var(--color-primary-50); color: var(--color-primary-text); }
+.status-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--color-text); }
+.status-desc { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--color-text-muted); max-width: 360px; }
+
+.mock-toolbar {
+  position: fixed; right: 12px; bottom: 12px; z-index: 999;
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 9999px; background: var(--color-surface);
+  border: 1px solid var(--color-border-strong); box-shadow: var(--shadow-md);
+  font-size: 12px; font-weight: 600; color: var(--color-text);
+}
+.mock-toolbar button {
+  border: 1px solid var(--color-border); background: var(--color-subtle); color: var(--color-text);
+  border-radius: 9999px; height: 26px; padding: 0 10px; font: inherit; cursor: pointer;
+}
+.mock-toolbar button.on { background: var(--color-primary-fill); color: var(--color-on-primary); border-color: transparent; }
+[data-capture="1"] .mock-toolbar { display: none !important; }
+
+@media (max-width: 800px) {
+  .admin-sidebar { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .admin-topbar { padding: 0 12px; }
+  .breadcrumb .crumb-parent, .breadcrumb .crumb-sep { display: none; }
+  .avatar-pill .avatar-name { display: none; }
+  .avatar-pill { padding: 0 4px; }
+  .admin-content { padding: 16px 16px 28px; }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-actions { justify-content: flex-start; }
+  .table-wrap { display: none; }
+  .mobile-cards { display: block; }
+  .states-grid { grid-template-columns: 1fr; }
+}
+
+.app-canvas {
+  width: 422px; margin: 0 auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.phone-frame {
+  width: 390px; background: var(--color-page); color: var(--color-text);
+  border: 1px solid var(--color-border-strong); border-radius: 28px;
+  overflow: hidden; box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column;
+}
+.phone-statusbar {
+  height: 36px; padding: 0 20px; background: var(--color-surface);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; font-weight: 600; color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.phone-statusbar.page-bg { background: var(--color-page); }
+.phone-appbar {
+  min-height: 56px; padding: 4px 8px; background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex; align-items: center; gap: 4px;
+}
+.phone-appbar-title { font-size: 17px; line-height: 24px; font-weight: 600; color: var(--color-text); flex: 1 1 0; min-width: 0; }
+.touch-48 {
+  min-width: 48px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.touch-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; line-height: 15px; font-weight: 600;
+  padding: 2px 7px; border-radius: 9999px;
+  background: var(--color-info-bg); color: var(--color-info);
+  border: 1px dashed color-mix(in srgb, var(--color-info) 50%, transparent);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.phone-bottom-nav {
+  height: 64px; background: var(--color-surface); border-top: 1px solid var(--color-border);
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 4px;
+}
+.phone-nav-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 11px; line-height: 14px; font-weight: 500; color: var(--color-text-muted);
+  min-height: 48px; text-align: center;
+}
+.phone-nav-item.active { color: var(--color-primary-text); font-weight: 600; }
+.phone-nav-pill {
+  padding: 2px 14px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
+}
+.phone-nav-item.active .phone-nav-pill { background: var(--color-primary-50); }
+.phone-home-bar {
+  height: 20px; background: var(--color-surface); display: flex; align-items: center; justify-content: center;
+}
+.phone-home-bar.page-bg { background: var(--color-page); }
+.phone-home-bar::after {
+  content: ""; width: 120px; height: 4px; border-radius: 9999px; background: var(--color-border-strong);
+}
+
+
+.acc-body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.acc-profile {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl); padding: 14px; display: flex; align-items: center; gap: 12px;
+  margin-bottom: 4px;
+}
+.acc-avatar {
+  width: 48px; height: 48px; border-radius: 9999px; background: var(--color-primary-50);
+  color: var(--color-primary-text); font-weight: 700; font-size: 16px;
+  display: grid; place-items: center; flex: none;
+}
+.acc-sec {
+  padding: 10px 4px 2px; font-size: 12.5px; font-weight: 700;
+  color: var(--color-primary-text); letter-spacing: 0.02em;
+}
+.acc-row {
+  min-height: 52px; padding: 8px 12px; border-radius: var(--radius-lg);
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  display: flex; align-items: center; gap: 12px;
+}
+.acc-row.featured {
+  border-color: var(--color-primary-600); background: var(--color-primary-50);
+  min-height: 56px;
+}
+.acc-row-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.acc-row-title { font-size: 14.5px; font-weight: 500; color: var(--color-text); }
+.acc-row.featured .acc-row-title { font-weight: 600; color: var(--color-primary-text); }
+.acc-row-sub { font-size: 12px; line-height: 16px; color: var(--color-text-muted); }
+.acc-row-val { font-size: 13px; color: var(--color-text-muted); font-weight: 500; white-space: nowrap; }
+.acc-row.danger-row .acc-row-title, .acc-row.danger-row svg { color: var(--color-danger); }
+.sw-pill {
+  width: 44px; height: 26px; border-radius: 9999px; background: var(--color-primary-fill);
+  position: relative; flex: none;
+}
+.sw-pill::after {
+  content: ""; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px;
+  border-radius: 9999px; background: var(--color-on-primary);
+}
+.seg-mini {
+  display: inline-flex; padding: 3px; border-radius: 9999px;
+  background: var(--color-subtle); border: 1px solid var(--color-border); gap: 2px;
+}
+.seg-mini span {
+  padding: 3px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-theme="light"] .seg-mini [data-i18n="valLight"],
+[data-theme="dark"] .seg-mini [data-i18n="valDark"] {
+  background: var(--color-surface); color: var(--color-primary-text); font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+.state-row-card {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg); padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+  
+</style>
+</head>
+<body class="app-body">
+
+<div class="app-canvas">
+  <div class="phone-frame">
+    <div class="phone-statusbar page-bg"><span>09:41</span><span style="display:inline-flex; gap:6px; align-items:center; font-size:11px;">5G · 92%</span></div>
+    <div class="acc-body">
+      <h1 style="margin: 4px 4px 6px; font-size: 22px; line-height: 28px; font-weight: 700;" data-i18n="accTitle"></h1>
+
+      <div class="acc-profile">
+        <span class="acc-avatar">MA</span>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:600; font-size:15px;" data-i18n="profileName"></div>
+          <div style="font-size:12px; color:var(--color-text-muted);">minhanh.tran · minhanh@example.com</div>
+          <div style="margin-top:4px;"><span class="chip chip-primary" style="height:20px; font-size:11px; padding:0 8px;" data-i18n="emailVerified"></span></div>
+        </div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowProfile"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowOrders"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowSupport"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+
+      <div class="acc-sec" data-i18n="secSecurity"></div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowChangePassword"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowBiometric"></span></div>
+        <span class="sw-pill" aria-hidden="true"></span>
+      </div>
+
+      <div class="acc-sec" data-i18n="secDisplay"></div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowLang"></span></div>
+        <span class="acc-row-val" data-i18n="valLang"></span>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowTheme"></span></div>
+        <span class="seg-mini"><span data-i18n="valLight"></span><span data-i18n="valDark"></span></span>
+      </div>
+
+      <div class="acc-row featured">
+        <span style="color:var(--color-primary-text);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+        <div class="acc-row-main">
+          <span class="acc-row-title" data-i18n="rowNotif"></span>
+          <span class="acc-row-sub" data-i18n="rowNotifSubOn"></span>
+        </div>
+        <span class="chip chip-success" data-i18n="valOn"></span>
+        <span style="color:var(--color-primary-text);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding: 2px 4px 0;">
+        <span class="touch-badge" data-i18n="touchAccRow"></span>
+      </div>
+
+      <div style="border-top: 1px solid var(--color-border); margin: 4px 0;"></div>
+
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowTerms"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowPrivacy"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+
+      <span class="btn btn-danger-outline btn-block" style="min-height:48px; border-radius:24px; margin-top:4px;"><svg class="ic " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg><span data-i18n="btnLogout"></span></span>
+
+      <div style="border-top: 1px solid var(--color-border); margin: 4px 0;"></div>
+
+      <div class="acc-row danger-row">
+        <svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        <div class="acc-row-main"><span class="acc-row-title" data-i18n="rowDelete"></span></div>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+    </div>
+    
+  <nav class="phone-bottom-nav" aria-label="Bottom navigation">
+    
+      <div class="phone-nav-item ">
+        <span class="phone-nav-pill"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>
+        <span data-i18n="app.tabMyExams"></span>
+      </div>
+    
+      <div class="phone-nav-item ">
+        <span class="phone-nav-pill"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+        <span data-i18n="app.tabHistory"></span>
+      </div>
+    
+      <div class="phone-nav-item ">
+        <span class="phone-nav-pill"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
+        <span data-i18n="app.tabAnalysis"></span>
+      </div>
+    
+      <div class="phone-nav-item active">
+        <span class="phone-nav-pill"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span>
+        <span data-i18n="app.tabAccount"></span>
+      </div>
+    
+  </nav>
+    <div class="phone-home-bar"></div>
+  </div>
+
+  <section class="states-section" style="margin-top:0;">
+    <div class="states-heading" data-i18n="statesHeading"></div>
+
+    <div class="state-row-card">
+      <div class="state-label"><span data-i18n="s1Name"></span></div>
+      <div class="acc-row">
+        <span style="color:var(--color-primary-text);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+        <div class="acc-row-main">
+          <span class="acc-row-title" data-i18n="rowNotif"></span>
+          <span class="acc-row-sub" data-i18n="s1Action"></span>
+        </div>
+        <span class="chip chip-success" data-i18n="valOn"></span>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+    </div>
+
+    <div class="state-row-card">
+      <div class="state-label"><span data-i18n="s2Name"></span></div>
+      <div class="acc-row">
+        <span style="color:var(--color-text-secondary);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+        <div class="acc-row-main">
+          <span class="acc-row-title" data-i18n="rowNotif"></span>
+          <span class="acc-row-sub" data-i18n="s2Action"></span>
+        </div>
+        <span class="chip chip-neutral" data-i18n="valOff"></span>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+      </div>
+    </div>
+
+    <div class="state-row-card">
+      <div class="state-label"><span data-i18n="s3Name"></span></div>
+      <div class="acc-row">
+        <span style="color:var(--color-warning);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></span>
+        <div class="acc-row-main">
+          <span class="acc-row-title" data-i18n="rowNotif"></span>
+          <span class="acc-row-sub" data-i18n="s3Action"></span>
+        </div>
+        <span class="chip chip-warning" data-i18n="valDisabled"></span>
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span>
+      </div>
+    </div>
+
+    <div class="state-row-card">
+      <div class="state-label"><span data-i18n="s4Name"></span></div>
+      <div class="acc-row" style="opacity:0.75;">
+        <span style="color:var(--color-text-muted);"><svg class="ic " width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></span>
+        <div class="acc-row-main">
+          <span class="acc-row-title" data-i18n="rowNotif"></span>
+          <span class="acc-row-sub" data-i18n="s4Action"></span>
+        </div>
+        <span class="chip chip-neutral" data-i18n="valUnavailable"></span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="mock-toolbar" id="mock-toolbar" role="region" aria-label="Preview controls">
+  <button type="button" id="btn-light" onclick="setTheme('light')">Light</button>
+  <button type="button" id="btn-dark" onclick="setTheme('dark')">Dark</button>
+  <button type="button" id="btn-vi" onclick="setLang('vi')">VI</button>
+  <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
+</div>
+<script>
+const I18N = {"vi":{"nav.adminBadge":"Quản trị","nav.gOverview":"Tổng quan","nav.dashboard":"Bảng điều khiển","nav.gUsers":"Người dùng","nav.accounts":"Tài khoản","nav.gContent":"Nội dung","nav.grading":"Chấm tự luận","nav.gOperations":"Vận hành","nav.attempts":"Lượt thi","nav.support":"Hỗ trợ","nav.reports":"Báo cáo","nav.announcements":"Gửi thông báo","nav.gSystem":"Hệ thống","nav.audit":"Nhật ký","nav.rbac":"Phân quyền","nav.appearance":"Tùy chỉnh giao diện","common.otherStates":"Trạng thái khác & quy tắc hiển thị","common.retry":"Thử lại","common.cancel":"Hủy","common.close":"Đóng","common.reload":"Tải lại","common.forbiddenTitle":"Không có quyền truy cập","common.forbiddenDesc":"Tài khoản của bạn không có quyền thực hiện thao tác hoặc xem trang này.","common.backDashboard":"Về bảng điều khiển","common.notFoundTitle":"Không tìm thấy thông báo","common.notFoundDesc":"Thông báo không tồn tại hoặc đường dẫn không hợp lệ.","common.backList":"Danh sách thông báo","app.tabMyExams":"Bài thi","app.tabHistory":"Lịch sử","app.tabAnalysis":"Phân tích","app.tabAccount":"Tài khoản","accTitle":"Tài khoản","profileName":"Trần Minh Anh","emailVerified":"Email đã xác minh","rowProfile":"Hồ sơ","rowOrders":"Đơn của tôi","rowSupport":"Hỗ trợ","secSecurity":"Bảo mật","rowChangePassword":"Đổi mật khẩu","rowBiometric":"Mở khóa sinh trắc học","secDisplay":"Hiển thị","rowLang":"Ngôn ngữ","valLang":"Tiếng Việt","rowTheme":"Giao diện","valLight":"Sáng","valDark":"Tối","rowNotif":"Thông báo","rowNotifSubOn":"Nhận thông báo điểm và tin mới","rowTerms":"Điều khoản sử dụng","rowPrivacy":"Chính sách bảo mật","valOn":"Đang bật","valOff":"Chưa bật","valDisabled":"Đang tắt","valUnavailable":"Không khả dụng","btnLogout":"Đăng xuất","rowDelete":"Xóa tài khoản","statesHeading":"Trạng thái thông báo","s1Name":"1. Đã cấp quyền","touchAccRow":"≥ 48dp / 44pt (cao 56dp)","s1Action":"Mở cài đặt thông báo","s2Name":"2. Đã chọn \"Để sau\"","s2Action":"Bật thông báo","s3Name":"3. Đã từ chối hoặc tắt","s3Action":"Bật lại trong Cài đặt","s4Name":"4. Phiên bản không hỗ trợ","s4Action":"Không khả dụng trên bản dựng này"},"en":{"nav.adminBadge":"Admin","nav.gOverview":"Overview","nav.dashboard":"Dashboard","nav.gUsers":"Users","nav.accounts":"Accounts","nav.gContent":"Content","nav.grading":"Essay grading","nav.gOperations":"Operations","nav.attempts":"Attempts","nav.support":"Support","nav.reports":"Reports","nav.announcements":"Send announcements","nav.gSystem":"System","nav.audit":"Audit log","nav.rbac":"Permissions","nav.appearance":"Appearance","common.otherStates":"Other states & display rules","common.retry":"Retry","common.cancel":"Cancel","common.close":"Close","common.reload":"Reload","common.forbiddenTitle":"Access denied","common.forbiddenDesc":"Your account does not have permission to view this page or perform this action.","common.backDashboard":"Back to dashboard","common.notFoundTitle":"Announcement not found","common.notFoundDesc":"This announcement does not exist or the link is invalid.","common.backList":"Announcement list","app.tabMyExams":"My exams","app.tabHistory":"History","app.tabAnalysis":"Analysis","app.tabAccount":"Account","accTitle":"Account","profileName":"Minh Anh Tran","emailVerified":"Email verified","rowProfile":"Profile","rowOrders":"My orders","rowSupport":"Support","secSecurity":"Security","rowChangePassword":"Change password","rowBiometric":"Biometric unlock","secDisplay":"Display","rowLang":"Language","valLang":"English","rowTheme":"Appearance","valLight":"Light","valDark":"Dark","rowNotif":"Notifications","rowNotifSubOn":"Receive score and announcement alerts","rowTerms":"Terms of use","rowPrivacy":"Privacy policy","valOn":"On","valOff":"Not enabled","valDisabled":"Turned off","valUnavailable":"Unavailable","btnLogout":"Log out","rowDelete":"Delete account","statesHeading":"Notification settings","s1Name":"1. Granted","touchAccRow":"≥ 48dp / 44pt (56dp)","s1Action":"Open notification settings","s2Name":"2. Deferred (\"Later\")","s2Action":"Enable notifications","s3Name":"3. Denied or turned off","s3Action":"Turn on in Settings","s4Name":"4. Unsupported version","s4Action":"Not available in this build"}};
+const params = new URLSearchParams(location.search);
+let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+let currentLang = params.get('lang') === 'en' ? 'en' : 'vi';
+if (params.get('capture') === '1') {
+  document.documentElement.setAttribute('data-capture', '1');
+}
+function applyState() {
+  document.documentElement.setAttribute('data-theme', currentTheme);
+  document.documentElement.setAttribute('lang', currentLang);
+  const dict = I18N[currentLang] || I18N.vi;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key in dict) el.textContent = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key in dict) el.setAttribute('placeholder', dict[key]);
+  });
+  document.querySelectorAll('[data-i18n-value]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-value');
+    if (key in dict) el.value = dict[key];
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria');
+    if (key in dict) el.setAttribute('aria-label', dict[key]);
+  });
+  document.querySelectorAll('[data-count-of]').forEach((el) => {
+    const srcKey = el.getAttribute('data-count-of');
+    const maxLen = el.getAttribute('data-count-max');
+    if (srcKey in dict) {
+      const len = Array.from(String(dict[srcKey]).trim()).length;
+      el.textContent = len + ' / ' + maxLen;
+    }
+  });
+  const bl = document.getElementById('btn-light');
+  const bd = document.getElementById('btn-dark');
+  const bv = document.getElementById('btn-vi');
+  const be = document.getElementById('btn-en');
+  if (bl) bl.classList.toggle('on', currentTheme === 'light');
+  if (bd) bd.classList.toggle('on', currentTheme === 'dark');
+  if (bv) bv.classList.toggle('on', currentLang === 'vi');
+  if (be) be.classList.toggle('on', currentLang === 'en');
+}
+function setTheme(t) { currentTheme = t; applyState(); }
+function setLang(l) { currentLang = l; applyState(); }
+applyState();
+</script>
+</body>
+</html>

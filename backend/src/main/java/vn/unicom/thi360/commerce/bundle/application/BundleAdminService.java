@@ -76,7 +76,7 @@ public class BundleAdminService {
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "code", "name", "status", "listPriceVnd", "updatedAt", "createdAt");
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id"));
-    private static final String AUDIT_MODULE = "COMMERCE";
+    private static final String AUDIT_MODULE = "commerce";
     private static final String TARGET_TYPE = "bundle";
 
     private final BundleRepository bundleRepository;
