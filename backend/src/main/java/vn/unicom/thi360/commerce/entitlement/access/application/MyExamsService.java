@@ -49,6 +49,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * {@code GET /me/exams} (TM 12, UNI-2774, UNI-1791): one card per exam combining the account's purchase and class
@@ -201,6 +202,7 @@ public class MyExamsService {
                 meta.scopeLabel(),
                 meta.buildMode(),
                 meta.coverUrl(),
+                meta.coverFocus(),
                 questions,
                 minutes,
                 0,
@@ -295,6 +297,7 @@ public class MyExamsService {
                 meta.scopeLabel(),
                 meta.buildMode(),
                 meta.coverUrl(),
+                meta.coverFocus(),
                 questions,
                 minutes,
                 attemptsLeft,
@@ -394,6 +397,7 @@ public class MyExamsService {
                 stored.scopeLabel(),
                 stored.buildMode(),
                 stored.coverUrl(),
+                FocusPoint.forDisplay(stored.coverFocus(), stored.coverUrl() != null),
                 stored.questionCount(),
                 stored.durationMinutes(),
                 product.saleState());
@@ -416,6 +420,9 @@ public class MyExamsService {
         String coverUrl = listing != null && listing.coverAssetId() != null
                 ? StorefrontProjector.COVER_URL_PREFIX + listing.coverAssetId()
                 : null;
+        FocusPoint coverFocus = listing == null
+                ? null
+                : FocusPoint.forDisplay(listing.coverFocus(), listing.coverAssetId() != null);
         IntRange questions = range(servingExam.servingPaths(), ServingPath::questionCount);
         IntRange minutes = range(servingExam.servingPaths(), ServingPath::durationMinutes);
         return new CardMeta(
@@ -427,6 +434,7 @@ public class MyExamsService {
                 scopeLabel,
                 buildMode,
                 coverUrl,
+                coverFocus,
                 questions,
                 minutes,
                 SaleState.DISCONTINUED);
@@ -528,6 +536,7 @@ public class MyExamsService {
             LocalizedName scopeLabel,
             String buildMode,
             String coverUrl,
+            FocusPoint coverFocus,
             IntRange questionCount,
             IntRange durationMinutes,
             SaleState saleState) {}

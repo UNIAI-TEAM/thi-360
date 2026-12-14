@@ -1,6 +1,7 @@
 package vn.unicom.thi360.exam.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -9,6 +10,7 @@ import vn.unicom.thi360.exam.application.ExamListingService;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ValidationException;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
@@ -45,13 +47,38 @@ public class ExamListingRequestReader {
         String benefitNote = text(body, "benefitNote", errors);
         String description = text(body, "description", errors);
         UUID cover = uuid(body, "coverAssetId", errors);
+        boolean coverFocusPresent = body.has("coverFocus");
+        FocusPoint coverFocus = focusPoint(body, "coverFocus", errors);
         Long revision = integer(body, "expectedRevision", Long.MIN_VALUE, Long.MAX_VALUE, 0, Long.MAX_VALUE, errors);
         if (!errors.isEmpty()) {
             throw new BusinessRuleException(INVALID, messages.get(INVALID), errors);
         }
         return new UpdateExamListingRequest(summary, objectives, audience, price,
                 attempts == null ? null : Math.toIntExact(attempts), aiExplanation, strengthWeakness,
-                benefitNote, description, cover, revision);
+                benefitNote, description, cover, coverFocus, revision, coverFocusPresent);
+    }
+
+    private FocusPoint focusPoint(JsonNode body, String field, List<FieldError> errors) {
+        JsonNode value = body.path(field);
+        if (value.isMissingNode() || value.isNull()) return null;
+        if (!value.isObject()) {
+            wrongType(field, "object", errors);
+            return null;
+        }
+        JsonNode xNode = value.path("x");
+        JsonNode yNode = value.path("y");
+        if (!xNode.isNumber() || !yNode.isNumber()) {
+            wrongType(field, "number", errors);
+            return null;
+        }
+        BigDecimal x = xNode.decimalValue();
+        BigDecimal y = yNode.decimalValue();
+        FocusPoint candidate = new FocusPoint(x, y);
+        if (!candidate.isValid()) {
+            errors.add(new FieldError(field, "OUT_OF_RANGE", messages.get("cover.focus.outOfRange")));
+            return null;
+        }
+        return candidate.normalized();
     }
 
     private String text(JsonNode body, String field, List<FieldError> errors) {
