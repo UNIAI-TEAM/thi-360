@@ -44,11 +44,10 @@ import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
-import vn.unicom.thi360.identity.opsscope.SupportGroupTestFixture;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
-import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
@@ -99,11 +98,12 @@ class OpsScopeRevocationIT extends OperationsAccessFixture {
     }
 
     @Autowired OperationsScopeAdministration scopeAdmin;
+    @Autowired SupportGroupAdministration supportGroups;
     @Autowired ObjectMapper objectMapper;
     @Autowired @Qualifier("supportEvidenceStore") ObjectStorage evidenceStore;
     @Value("${thi360.security.admin-origins[0]}") String adminOrigin;
 
-    private record StaffSession(UUID id, Cookie accessCookie, Cookie xsrfCookie, Session session) {}
+    private record StaffSession(UUID id, Cookie accessCookie, Cookie xsrfCookie) {}
 
     @Test
     void groupRemovalInvalidatesQueuedAndReadyExportsEvenAfterRestoration() throws Exception {
@@ -178,7 +178,7 @@ class OpsScopeRevocationIT extends OperationsAccessFixture {
     @Test
     void serviceRevocationImmediatelyBlocksNextTicketRequestAndLocksExistingExports() throws Exception {
         ActorRef platform = loginPlatform();
-        UUID queue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm thu hồi", "Revoke team", true);
+        UUID queue = createSupportGroup("Nhóm thu hồi", "Revoke team");
         Actor staff = actor("SUPPORT.VIEW", "REPORT.VIEW", "REPORT.EXPORT");
 
         assertThat(scopeAdmin.grant(platform, staff.id(), new QueueScope(queue), "Nhận ca hỗ trợ"))
@@ -210,8 +210,8 @@ class OpsScopeRevocationIT extends OperationsAccessFixture {
         ActorRef platform = loginPlatform();
         StaffSession staff = loginStaff("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT");
 
-        UUID revokedQueue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm thanh toán", "Payment team", true);
-        UUID retainedQueue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm giữ lại", "Retained team", true);
+        UUID revokedQueue = createSupportGroup("Nhóm thanh toán", "Payment team");
+        UUID retainedQueue = createSupportGroup("Nhóm giữ lại", "Retained team");
 
         assertThat(scopeAdmin.grant(platform, staff.id(), new QueueScope(revokedQueue), "Cấp nhóm thanh toán"))
                 .isEqualTo(ScopeChange.CHANGED);
@@ -463,8 +463,12 @@ class OpsScopeRevocationIT extends OperationsAccessFixture {
                 .getResponse();
         Cookie at = response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
         Cookie xsrf = response.getCookie(AuthCookieService.XSRF_COOKIE);
-        String sid = JWTParser.parse(at.getValue()).getJWTClaimsSet().getStringClaim("sid");
-        return new StaffSession(id, at, xsrf, new Session(id, Realm.APP, sid));
+        return new StaffSession(id, at, xsrf);
+    }
+
+    private UUID createSupportGroup(String nameVi, String nameEn) {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        return supportGroups.create(nameVi + " " + suffix, nameEn + " " + suffix).id();
     }
 
     private MockHttpServletRequestBuilder getAs(StaffSession staff, String path) {

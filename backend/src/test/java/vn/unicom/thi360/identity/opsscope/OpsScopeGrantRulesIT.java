@@ -13,6 +13,7 @@ import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.identity.spi.SupportGroupInactiveException;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.ValidationException;
@@ -185,9 +186,9 @@ class OpsScopeGrantRulesIT extends OpsScopeTestSupport {
 
         for (ActorRef actor : new ActorRef[] {platform, appAssigner.actorRef()}) {
             assertThatThrownBy(() -> scopeAdmin.grant(actor, target, new QueueScope(suspendedGroup), "Cấp nhóm tạm ngưng"))
-                    .isInstanceOf(ConflictException.class)
+                    .isInstanceOf(SupportGroupInactiveException.class)
                     .extracting(ex -> ((ConflictException) ex).getCode())
-                    .isEqualTo(OperationsScopeAdministration.CODE_SUPPORT_GROUP_INACTIVE);
+                    .isEqualTo(SupportGroupInactiveException.CODE);
         }
         assertThat(hasGrant(target, "QUEUE", suspendedGroup.toString())).isFalse();
         assertThat(auditCountForTarget(target)).isZero();

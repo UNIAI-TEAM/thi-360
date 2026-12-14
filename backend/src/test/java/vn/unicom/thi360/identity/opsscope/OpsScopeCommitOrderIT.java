@@ -14,15 +14,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
-import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ActorRef;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeKey;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.Permissions;
-import vn.unicom.thi360.shared.api.ConflictException;
+import vn.unicom.thi360.identity.spi.SupportGroupInactiveException;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 
 class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
@@ -116,7 +116,8 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
     @ParameterizedTest
     @CsvSource({"APP", "MASTER"})
     void concurrentGroupSuspendCommitsBeforeGrantYields409WithoutSideEffects(String actorKind) throws Exception {
-        UUID groupId = createSupportGroup("Nhóm sắp tạm ngưng", "Soon suspended team", true);
+        SupportGroupRecord group = createSupportGroupRecord("Nhóm sắp tạm ngưng", "Soon suspended team", true);
+        UUID groupId = group.id();
         UUID targetB = insertAppUser(2, false);
         ActorRef actor;
         if ("MASTER".equals(actorKind)) {
@@ -133,9 +134,7 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var peerResult = tx.execute(status -> {
                 int leaderPid = pgBackendPid();
-                assertThat(jdbc.update(
-                        "UPDATE identity.support_group SET status = 'INACTIVE', version = version + 1 WHERE id = ?",
-                        groupId)).isOne();
+                supportGroups.suspend(groupId, group.version());
 
                 var future = CompletableFuture.supplyAsync(() -> {
                     try {
@@ -144,7 +143,7 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
                             scopeAdmin.grant(actor, targetB, new QueueScope(groupId), "Cấp khi nhóm vừa tạm ngưng");
                         });
                         return "COMMITTED";
-                    } catch (ConflictException conflict) {
+                    } catch (SupportGroupInactiveException conflict) {
                         return conflict.getCode();
                     }
                 }, pool);
@@ -154,7 +153,7 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
             });
 
             assertThat(peerResult.get(15, SECONDS))
-                    .isEqualTo(OperationsScopeAdministration.CODE_SUPPORT_GROUP_INACTIVE);
+                    .isEqualTo(SupportGroupInactiveException.CODE);
             assertThat(hasGrant(targetB, "QUEUE", groupId.toString())).isFalse();
             assertThat(scopeVersion(targetB)).isEqualTo(versionBefore);
             assertThat(auditCountForTarget(targetB)).isZero();

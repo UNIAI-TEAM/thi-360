@@ -16,6 +16,7 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -29,7 +30,6 @@ import vn.unicom.thi360.shared.web.AppMessages;
 public class OperationsScopeAdministration {
 
     public static final String CODE_TARGET_INACTIVE = "OPS_SCOPE_TARGET_INACTIVE";
-    public static final String CODE_SUPPORT_GROUP_INACTIVE = "SUPPORT_GROUP_INACTIVE";
 
     private static final int MAX_REASON_LENGTH = 500;
     private static final int ACTIVE_USER_STATUS = 2;
@@ -114,16 +114,19 @@ public class OperationsScopeAdministration {
     private final SessionStore sessions;
     private final AuditRecorder audit;
     private final AppMessages messages;
+    private final SupportGroupDirectory supportGroups;
 
     public OperationsScopeAdministration(
             JdbcTemplate jdbc,
             SessionStore sessions,
             AuditRecorder audit,
-            AppMessages messages) {
+            AppMessages messages,
+            SupportGroupDirectory supportGroups) {
         this.jdbc = Objects.requireNonNull(jdbc);
         this.sessions = Objects.requireNonNull(sessions);
         this.audit = Objects.requireNonNull(audit);
         this.messages = Objects.requireNonNull(messages);
+        this.supportGroups = Objects.requireNonNull(supportGroups);
     }
 
     public ScopeChange grant(ActorRef actor, UUID targetUserId, ScopeKey key, String reason) {
@@ -296,27 +299,12 @@ public class OperationsScopeAdministration {
     private GroupNames lockAndResolveGroupNames(ScopeKey key, Operation op) {
         return switch (key) {
             case QueueScope queue -> {
-                List<GroupRow> rows = jdbc.query("""
-                        SELECT name_vi, name_en, status
-                        FROM identity.support_group
-                        WHERE id = ?
-                        FOR SHARE
-                        """, (rs, i) -> new GroupRow(
-                        rs.getString("name_vi"),
-                        rs.getString("name_en"),
-                        rs.getString("status")),
-                        queue.groupId());
-                if (rows.isEmpty()) {
-                    if (op == Operation.GRANT) {
-                        throw new ConflictException(CODE_SUPPORT_GROUP_INACTIVE);
-                    }
-                    yield new GroupNames(null, null);
+                if (op == Operation.GRANT) {
+                    supportGroups.requireActiveForNewWork(queue.groupId());
                 }
-                GroupRow row = rows.getFirst();
-                if (op == Operation.GRANT && !"ACTIVE".equals(row.status())) {
-                    throw new ConflictException(CODE_SUPPORT_GROUP_INACTIVE);
-                }
-                yield new GroupNames(row.nameVi(), row.nameEn());
+                yield supportGroups.find(queue.groupId())
+                        .map(ref -> new GroupNames(ref.nameVi(), ref.nameEn()))
+                        .orElseGet(() -> new GroupNames(null, null));
             }
             case MetricScope metric -> metricNames(metric.group());
         };
@@ -353,6 +341,4 @@ public class OperationsScopeAdministration {
         map.put("reason", reason);
         return map;
     }
-
-    private record GroupRow(String nameVi, String nameEn, String status) {}
 }

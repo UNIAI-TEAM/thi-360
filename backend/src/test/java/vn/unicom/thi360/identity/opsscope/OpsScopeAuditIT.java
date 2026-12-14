@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +15,7 @@ import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
@@ -34,7 +34,8 @@ class OpsScopeAuditIT extends OpsScopeTestSupport {
 
         String originalVi = "Hỗ trợ thanh toán " + UUID.randomUUID().toString().substring(0, 6);
         String originalEn = "Payment support " + UUID.randomUUID().toString().substring(0, 6);
-        UUID groupId = insertSupportGroupExact(UUID.randomUUID(), originalVi, originalEn, true);
+        SupportGroupRecord group = supportGroups.create(originalVi, originalEn);
+        UUID groupId = group.id();
         insertRawGrant(assignerD.id(), "QUEUE", groupId.toString());
 
         assertThat(scopeAdmin.grant(
@@ -49,16 +50,7 @@ class OpsScopeAuditIT extends OpsScopeTestSupport {
 
         String renamedVi = "Thanh toán & hoàn tiền " + UUID.randomUUID().toString().substring(0, 6);
         String renamedEn = "Payments & refunds " + UUID.randomUUID().toString().substring(0, 6);
-        jdbc.update("""
-                UPDATE identity.support_group
-                SET name_vi = ?, name_en = ?, name_vi_norm = ?, name_en_norm = ?, version = version + 1
-                WHERE id = ?
-                """,
-                renamedVi,
-                renamedEn,
-                renamedVi.toLowerCase(Locale.ROOT),
-                renamedEn.toLowerCase(Locale.ROOT),
-                groupId);
+        supportGroups.rename(groupId, renamedVi, renamedEn, group.version());
 
         while (outboxRelay.relayBatch(500) > 0) {
         }

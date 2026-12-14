@@ -15,7 +15,7 @@ import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ScopeChange;
-import vn.unicom.thi360.identity.opsscope.SupportGroupTestFixture;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -26,11 +26,12 @@ import vn.unicom.thi360.shared.security.Realm;
 class OpsScopeAdministrationIT extends OperationsAccessFixture {
 
     @Autowired OperationsScopeAdministration admin;
+    @Autowired SupportGroupAdministration supportGroups;
 
     @Test
     void scopeAssignmentFollowsPermissionRulesAndAuditsOnlyOnChange() throws Exception {
-        UUID queue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm kiểm thử", "Test team", true);
-        UUID otherQueue = SupportGroupTestFixture.createGroup(jdbc, "Nhóm kiểm thử", "Test team", true);
+        UUID queue = createSupportGroup("Nhóm kiểm thử", "Test team");
+        UUID otherQueue = createSupportGroup("Nhóm kiểm thử", "Test team");
         Actor target = actor("SUPPORT.VIEW", "USER.ASSIGN");
 
         var login = mockMvc.perform(post("/api/v1/auth/login")
@@ -77,5 +78,10 @@ class OpsScopeAdministrationIT extends OperationsAccessFixture {
                   AND payload->>'action' LIKE 'OPS_SCOPE_%'
                 """, String.class, target.id().toString(), platformId.toString()))
                 .containsExactlyInAnyOrder("OPS_SCOPE_GRANT", "OPS_SCOPE_REVOKE");
+    }
+
+    private UUID createSupportGroup(String nameVi, String nameEn) {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        return supportGroups.create(nameVi + " " + suffix, nameEn + " " + suffix).id();
     }
 }

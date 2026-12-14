@@ -14,6 +14,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration;
 import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ActorRef;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.shared.security.AuthCookieService;
@@ -27,16 +29,19 @@ abstract class OpsScopeTestSupport extends AbstractKeycloakIntegrationTest {
     @Autowired protected KeycloakIdentityClient keycloak;
     @Autowired protected OperationsAccess access;
     @Autowired protected OperationsScopeAdministration scopeAdmin;
+    @Autowired protected SupportGroupAdministration supportGroups;
     @Autowired protected SessionStore sessions;
 
     protected record StaffUser(UUID id, String username, UUID roleId, Cookie cookie, ActorRef actorRef) {}
 
-    protected UUID createSupportGroup(String nameVi, String nameEn, boolean active) {
-        return SupportGroupTestFixture.createGroup(jdbc, nameVi, nameEn, active);
+    protected SupportGroupRecord createSupportGroupRecord(String nameVi, String nameEn, boolean active) {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        SupportGroupRecord created = supportGroups.create(nameVi + " " + suffix, nameEn + " " + suffix);
+        return active ? created : supportGroups.suspend(created.id(), created.version());
     }
 
-    protected UUID insertSupportGroupExact(UUID id, String nameVi, String nameEn, boolean active) {
-        return SupportGroupTestFixture.insertGroupExact(jdbc, id, nameVi, nameEn, active);
+    protected UUID createSupportGroup(String nameVi, String nameEn, boolean active) {
+        return createSupportGroupRecord(nameVi, nameEn, active).id();
     }
 
     protected ActorRef loginPlatformAdmin() throws Exception {
