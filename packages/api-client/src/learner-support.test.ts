@@ -120,6 +120,20 @@ describe("accepted learner support responses", () => {
     expect(await adapter.getMySupportTicket(id)).toStrictEqual(wire);
   });
 
+  it("preserves optional human-readable label on support sources", async () => {
+    const { adapter, fetch } = harness();
+    fetch.mockResolvedValueOnce(
+      Response.json([
+        { kind: "ORDER", id: "11111111-1111-4111-8111-111111111111", label: "DH-20261214-0001" },
+        { kind: "ORDER", id: "22222222-2222-4222-8222-222222222222" },
+      ]),
+    );
+    await expect(adapter.listMySupportSources("ORDER")).resolves.toStrictEqual([
+      { kind: "ORDER", id: "11111111-1111-4111-8111-111111111111", label: "DH-20261214-0001" },
+      { kind: "ORDER", id: "22222222-2222-4222-8222-222222222222" },
+    ]);
+  });
+
   it("sends an opaque pagination cursor unchanged", async () => {
     const { adapter, fetch } = harness();
     fetch.mockResolvedValueOnce(indexed("listMySupportMessages", "attached"));
