@@ -13,17 +13,13 @@ enum TestNotificationResponseFactory {
         }
 
         override var allowsKeyedCoding: Bool { true }
-        override var requiresSecureCoding: Bool { true }
+        override var requiresSecureCoding: Bool { false }
 
         override func containsValue(forKey key: String) -> Bool {
             values[key] != nil
         }
 
         override func decodeObject(forKey key: String) -> Any? {
-            values[key]
-        }
-
-        override func decodeObject(of classes: Set<AnyHashable>?, forKey key: String) -> Any? {
             values[key]
         }
     }
@@ -87,11 +83,12 @@ final class NotificationTapRoutingTests: XCTestCase {
         router: AppRouter,
         repo: NotificationsRepository,
         bell: NotificationBellModel,
-        runtime: PushRuntime = PushRuntime(),
+        runtime: PushRuntime? = nil,
         onOpenAttemptResult: @escaping @MainActor (String) -> Void,
         onOpenAnnouncementDetail: @escaping @MainActor (AnnouncementNotificationData) -> Void,
         onOpenUnavailableNotificationsList: @escaping @MainActor () -> Void
     ) -> (PushRuntime, PushNotificationTapCoordinator) {
+        let runtime = runtime ?? PushRuntime()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("thi360-tap-pipe-\(UUID().uuidString)", isDirectory: true)
         let installStore = InstallationIdStore(directoryURL: dir)
