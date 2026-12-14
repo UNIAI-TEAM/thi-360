@@ -1,0 +1,1340 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="docTitle">Thi 360 Quản trị · Trạng thái từ chối tại chỗ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+
+    --color-primary-50: #eaf5ff;
+    --color-primary-100: #cde9ff;
+    --color-primary-200: #a7d5f5;
+    --color-primary-500: #527f9c;
+    --color-primary-600: #386682;
+    --color-primary-700: #1f506b;
+    --color-primary-800: #003b55;
+    --color-primary-900: #00293c;
+    --color-on-primary: #ffffff;
+    --color-primary-text: #1f506b;
+    --color-primary-fill: #1f506b;
+    --color-primary-fill-hover: #003b55;
+
+    --color-text: #11181c;
+    --color-text-secondary: #3a3a42;
+    --color-text-muted: #6b6b72;
+    --color-page: #f7f8f9;
+    --color-surface: #ffffff;
+    --color-subtle: #f1f2f4;
+    --color-table-head: #fafafb;
+    --color-border: #e8e8ec;
+    --color-border-strong: #d4d4d8;
+    --color-border-primary: #deeaf2;
+
+    --color-success: #047857;
+    --color-success-bg: #ecfdf5;
+    --color-warning: #b45309;
+    --color-warning-bg: #fffbeb;
+    --color-danger: #b91c1c;
+    --color-danger-bg: #fef2f2;
+    --color-info: #0e7490;
+    --color-info-bg: #ecfeff;
+    --color-neutral: #54545a;
+    --color-neutral-bg: #f1f2f4;
+
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 24px;
+    --radius-full: 9999px;
+
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+    --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.1);
+    --shadow-xl: 0 24px 60px rgb(20 20 30 / 0.08);
+    --brand-thi: #071940;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --color-text: #e6eaed;
+    --color-text-secondary: #c5ccd2;
+    --color-text-muted: #a9b2ba;
+    --color-page: #0f1418;
+    --color-surface: #171d22;
+    --color-subtle: #1e262c;
+    --color-table-head: #1a2126;
+    --color-border: #2a3238;
+    --color-border-strong: #3a444c;
+    --color-border-primary: #30424e;
+
+    --color-primary-fill: #8cb9d8;
+    --color-primary-fill-hover: #a7d5f5;
+    --color-on-primary: #11181c;
+    --color-primary-text: #8cb9d8;
+    --color-primary-50: #00293c;
+    --color-primary-100: #00344c;
+    --color-primary-200: #00405b;
+    --color-primary-600: #6e9bb9;
+    --color-primary-700: #8cb9d8;
+    --color-primary-800: #8cb9d8;
+    --color-primary-900: #a7d5f5;
+
+    --color-success: #34d399;
+    --color-success-bg: #0f2a21;
+    --color-warning: #fbbf24;
+    --color-warning-bg: #2b2210;
+    --color-danger: #f87171;
+    --color-danger-bg: #2e1517;
+    --color-info: #22d3ee;
+    --color-info-bg: #0f2a30;
+    --color-neutral: #a9b2ba;
+    --color-neutral-bg: #1e262c;
+
+    --shadow-xl: 0 24px 60px rgb(0 0 0 / 0.45);
+    --brand-thi: #ffffff;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--color-text);
+    background: var(--color-page);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; }
+  a { color: var(--color-primary-text); text-decoration: none; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .preview-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 20px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .capture-mode .preview-bar { display: none; }
+  .preview-title { font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+  .preview-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pill-btn[aria-pressed="true"] {
+    background: var(--color-primary-50);
+    border-color: var(--color-primary-600);
+    color: var(--color-primary-text);
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 16px;
+  }
+  .brand-word {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--brand-thi);
+  }
+  .brand-word span { color: var(--color-primary-text); }
+  .brand-tag {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    padding-left: 8px;
+    border-left: 1px solid var(--color-border);
+  }
+  .nav-group {
+    padding: 12px 12px 4px;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .nav-item {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+  .nav-item.active {
+    background: var(--color-primary-50);
+    color: var(--color-primary-text);
+    font-weight: 600;
+  }
+  .nav-item svg { width: 18px; height: 18px; flex: none; }
+
+  .main-column {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    height: 56px;
+    padding: 0 24px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .topbar-left {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mobile-menu-btn {
+    display: none;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .breadcrumb {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .breadcrumb strong {
+    color: var(--color-text);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .avatar-btn {
+    height: 36px;
+    padding: 0 10px 0 4px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .avatar-circle {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    background: var(--color-primary-100);
+    color: var(--color-primary-text);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .main-content {
+    padding: 24px 32px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    min-width: 0;
+  }
+
+  .sheet-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .sheet-intro h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 30px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .sheet-intro p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  .state-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .state-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .state-bar {
+    width: 4px;
+    height: 20px;
+    margin-top: 2px;
+    border-radius: 2px;
+    background: var(--color-primary-600);
+    flex: none;
+  }
+  .state-heading h2 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .state-frame {
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-xl);
+    background: var(--color-page);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .mini-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    font-size: 13px;
+    color: var(--color-text-muted);
+    min-width: 0;
+  }
+  .mini-breadcrumb-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mini-breadcrumb-path strong { color: var(--color-text); font-weight: 600; }
+
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    min-width: 0;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-lg);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .btn-lg { min-height: 44px; padding: 0 22px; }
+  .btn-sm { min-height: 36px; padding: 0 14px; font-size: 13px; }
+  .btn-primary {
+    background: var(--color-primary-fill);
+    color: var(--color-on-primary);
+  }
+  .btn-secondary {
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    border-color: var(--color-border);
+  }
+
+  .status-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0;
+    min-width: 0;
+  }
+  .status-card {
+    width: 100%;
+    max-width: 520px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-2xl);
+    padding: 36px 28px;
+    box-shadow: var(--shadow-xl);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+    min-width: 0;
+  }
+  .status-card.compact {
+    max-width: none;
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+    padding: 28px 20px;
+  }
+  .status-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-xl);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .status-icon.warning {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+  .status-icon.sm {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-lg);
+  }
+  .status-eyebrow {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 19px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-danger);
+  }
+  .status-eyebrow.warning { color: var(--color-warning); }
+  .status-title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 700;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+  .status-card.compact .status-title {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .status-desc {
+    margin: 0;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--color-text-muted);
+    max-width: 44ch;
+    overflow-wrap: anywhere;
+  }
+  .status-actions {
+    margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+  .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .chip-info { background: var(--color-info-bg); color: var(--color-info); }
+  .chip-warning { background: var(--color-warning-bg); color: var(--color-warning); }
+  .chip-neutral { background: var(--color-neutral-bg); color: var(--color-neutral); }
+  .chip-danger { background: var(--color-danger-bg); color: var(--color-danger); }
+
+  .detail-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+  .detail-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .detail-title-row h3 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 700;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+  .detail-meta {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+
+  .inline-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-warning);
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+    font-size: 13.5px;
+    line-height: 20px;
+  }
+  .inline-banner strong { display: block; font-weight: 600; }
+  .inline-banner span { color: var(--color-text-secondary); display: block; margin-top: 2px; }
+  .inline-banner svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 16px;
+    min-width: 0;
+  }
+  .grid-equal {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .card-title {
+    margin: 0 0 12px;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+  .msg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg-item {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-subtle);
+  }
+  .msg-item.staff {
+    background: var(--color-primary-50);
+    border-color: var(--color-border-primary);
+  }
+  .msg-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+  }
+  .msg-head strong { color: var(--color-text); font-weight: 600; }
+  .msg-body { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--color-text); }
+  .readonly-foot {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+  }
+
+  .nav-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .nav-tab {
+    position: relative;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: var(--radius-md);
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .nav-tab.active {
+    background: var(--color-primary-50);
+    color: var(--color-primary-text);
+  }
+  .nav-tab.active::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    border-bottom: 2px solid var(--color-primary-text);
+  }
+
+  .ops-card {
+    max-width: 580px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    min-width: 0;
+  }
+  .ops-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ops-head h3 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  .ops-sub {
+    margin: 4px 0 14px;
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+  }
+  .ops-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: center;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border-primary);
+    background: var(--color-primary-50);
+    color: var(--color-text);
+  }
+  .ops-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-primary-text);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .ops-row-title { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
+  .ops-row-hint { display: block; font-size: 12.5px; color: var(--color-text-muted); margin-top: 2px; }
+  .ops-count { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--color-text); }
+  .ops-denied-slot {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-subtle);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ops-denied-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .ops-denied-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .ops-denied-title {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+  .ops-denied-desc {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--color-text-muted);
+  }
+
+  .filter-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-subtle);
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+  .filter-pill strong { color: var(--color-text); font-weight: 600; }
+
+  @media (max-width: 800px) {
+    .app-shell { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { display: none; }
+    .mobile-menu-btn { display: inline-flex; }
+    .topbar { padding: 0 14px; }
+    .main-content { padding: 16px 14px 36px; gap: 22px; }
+    .state-frame { padding: 12px; }
+    .grid-2, .grid-equal { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .avatar-name { display: none; }
+    .avatar-btn { padding: 3px; }
+    .status-card { padding: 26px 18px; }
+    .status-actions {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .status-actions .btn {
+      width: 100%;
+      white-space: normal;
+      padding: 10px 16px;
+    }
+    .ops-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .ops-row .ops-chevron { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="preview-bar" role="region" aria-label="Preview controls">
+  <span class="preview-title" data-i18n="previewLabel">W-Admin-InlineDenied · 6 trạng thái từ chối tại chỗ</span>
+  <div class="preview-controls">
+    <button type="button" class="pill-btn" data-set-theme="light" aria-pressed="true" data-i18n="themeLight">Sáng</button>
+    <button type="button" class="pill-btn" data-set-theme="dark" aria-pressed="false" data-i18n="themeDark">Tối</button>
+    <button type="button" class="pill-btn" data-set-lang="vi" aria-pressed="true">VI</button>
+    <button type="button" class="pill-btn" data-set-lang="en" aria-pressed="false">EN</button>
+  </div>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Admin navigation">
+    <div class="brand-row">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" stroke="#058AFC" stroke-width="3"/>
+        <path d="M10.5 16.5L14.2 20.2L22 12.2" stroke="#FB7409" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-word">thi<span>360</span></span>
+      <span class="brand-tag" data-i18n="adminTag">Quản trị</span>
+    </div>
+    <div class="nav-group" data-i18n="navOverview">Tổng quan</div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <span data-i18n="navDashboard">Bảng điều khiển</span>
+    </div>
+    <div class="nav-group" data-i18n="navOps">Vận hành</div>
+    <div class="nav-item active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span data-i18n="navSupport">Hỗ trợ</span>
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span data-i18n="navGrading">Chấm tự luận</span>
+    </div>
+    <div class="nav-group" data-i18n="navSystem">Hệ thống</div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span data-i18n="navAudit">Nhật ký</span>
+    </div>
+  </aside>
+
+  <div class="main-column">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="mobile-menu-btn" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </span>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <span data-i18n="navOps">Vận hành</span>
+          <span aria-hidden="true">›</span>
+          <strong data-i18n="navSupport">Hỗ trợ</strong>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <span class="icon-btn" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </span>
+        <span class="icon-btn" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </span>
+        <span class="avatar-btn">
+          <span class="avatar-circle" aria-hidden="true">OL</span>
+          <span class="avatar-name">ops.linh</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <div class="sheet-intro">
+        <h1 data-i18n="sheetTitle">Trạng thái từ chối tại chỗ — Web quản trị</h1>
+        <p data-i18n="sheetDesc">Dùng lại khuôn thẻ trạng thái nhúng của màn không có quyền, bỏ nút đổi tài khoản. Không hiển thị chỉ báo trạng thái kênh thời gian thực và không lộ mã, tên hay số lượng của tài nguyên bị từ chối.</p>
+      </div>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s1Heading">1. Chi tiết phiếu — Cổng xem phiếu bị từ chối (403/404)</h2>
+        </div>
+        <div class="state-frame">
+          <div class="mini-breadcrumb">
+            <span class="mini-breadcrumb-path">
+              <span data-i18n="navOps">Vận hành</span> › <strong data-i18n="navSupport">Hỗ trợ</strong>
+            </span>
+            <span class="chip chip-neutral" data-i18n="s1BreadcrumbNote">Ẩn mã phiếu trên thanh vị trí</span>
+          </div>
+          <div class="status-wrap">
+            <div class="status-card" role="alert">
+              <span class="status-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+              <h3 class="status-title" data-i18n="s1Title">Không thể xem hồ sơ hỗ trợ này</h3>
+              <p class="status-desc" data-i18n="s1Desc">Bạn không còn quyền đọc hoặc hồ sơ không nằm trong phạm vi nhóm hỗ trợ được cấp. Toàn bộ nội dung và thao tác trước đó đã được ẩn.</p>
+              <div class="status-actions">
+                <a class="btn btn-primary btn-lg" href="#queue" data-i18n="btnBackQueue">Về hàng chờ</a>
+                <button type="button" class="btn btn-secondary btn-lg" data-i18n="btnReload">Tải lại</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s2Heading">2. Chi tiết phiếu — Chỉ lịch sử xử lý bị từ chối (phiếu chỉ đọc)</h2>
+        </div>
+        <div class="state-frame">
+          <div class="mini-breadcrumb">
+            <span class="mini-breadcrumb-path">
+              <span data-i18n="navOps">Vận hành</span> › <span data-i18n="navSupport">Hỗ trợ</span> › <strong class="tabular">HT-0001</strong>
+            </span>
+            <span class="chip chip-warning" data-i18n="chipReadonly">Chỉ đọc</span>
+          </div>
+
+          <div class="detail-header">
+            <a class="back-link" href="#queue">← <span data-i18n="btnBackQueue">Về hàng chờ</span></a>
+            <div class="detail-title-row">
+              <h3><span class="tabular">HT-0001</span> · <span data-i18n="s2TicketSubject">Chưa thấy bài thi sau khi thanh toán</span></h3>
+              <span class="chip chip-info"><span class="chip-dot"></span><span data-i18n="ticketInProgress">Đang xử lý</span></span>
+              <span class="chip chip-neutral" data-i18n="ticketCategoryOrder">Thanh toán và quyền sử dụng</span>
+              <span class="chip chip-warning" data-i18n="chipReadonly">Chỉ đọc</span>
+            </div>
+            <p class="detail-meta" data-i18n="s2TicketMeta">Học viên: minh.an · Tiếp nhận: 09:15 14/12/2026 · Nhóm tiếp nhận mặc định</p>
+          </div>
+
+          <div class="inline-banner" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <div>
+              <strong data-i18n="s2ReadonlyBannerTitle">Hồ sơ đang ở chế độ chỉ đọc</strong>
+              <span data-i18n="s2ReadonlyBannerDesc">Tài khoản hiện không có quyền cập nhật phiếu này. Các nút thao tác và ô gửi phản hồi đã được ẩn.</span>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h4 class="card-title" data-i18n="s2ConversationTitle">Trao đổi với học viên</h4>
+              <div class="msg-list">
+                <div class="msg-item">
+                  <div class="msg-head">
+                    <strong>minh.an</strong>
+                    <span class="tabular" data-i18n="s2Msg1Time">09:16 14/12/2026</span>
+                  </div>
+                  <p class="msg-body" data-i18n="s2Msg1Body">Em đã thanh toán thành công nhưng chưa thấy đề trong mục Bài thi của tôi.</p>
+                </div>
+                <div class="msg-item staff">
+                  <div class="msg-head">
+                    <strong data-i18n="s2StaffLabel">Hỗ trợ Thi 360</strong>
+                    <span class="tabular" data-i18n="s2Msg2Time">09:24 14/12/2026</span>
+                  </div>
+                  <p class="msg-body" data-i18n="s2Msg2Body">Bộ phận vận hành đã tiếp nhận và đang đối chiếu trạng thái cấp quyền.</p>
+                </div>
+              </div>
+              <div class="readonly-foot" data-i18n="s2ReadonlyFoot">Khung gửi phản hồi và ghi chú nội bộ không khả dụng ở chế độ chỉ đọc.</div>
+            </div>
+
+            <div class="card">
+              <h4 class="card-title" data-i18n="s2HistoryTitle">Lịch sử xử lý</h4>
+              <div class="status-card compact" role="alert">
+                <span class="status-icon sm" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+                <h5 class="status-title" data-i18n="s2HistoryDeniedTitle">Không có quyền xem lịch sử xử lý</h5>
+                <p class="status-desc" data-i18n="s2HistoryDeniedDesc">Lịch sử thay đổi của phiếu này không nằm trong phạm vi quyền chỉnh sửa hiện tại. Dữ liệu lịch sử trước đó đã được ẩn.</p>
+                <div class="status-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-i18n="btnReload">Tải lại</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s3Heading">3. Danh sách hàng phiếu và sự cố bị từ chối (403)</h2>
+        </div>
+        <div class="state-frame">
+          <nav class="nav-tabs" aria-label="Support sections">
+            <span class="nav-tab active" data-i18n="tabQueue">Hàng chờ hỗ trợ</span>
+            <span class="nav-tab" data-i18n="tabIncidents">Sự cố</span>
+          </nav>
+          <div class="grid-equal">
+            <div class="card">
+              <div class="status-card compact" role="alert">
+                <span class="status-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+                <h3 class="status-title" data-i18n="s3QueueTitle">Không có quyền xem hàng chờ hỗ trợ</h3>
+                <p class="status-desc" data-i18n="s3QueueDesc">Quyền đọc danh sách phiếu không còn hiệu lực. Danh sách và số lượng phiếu trước đó đã được ẩn.</p>
+                <div class="status-actions">
+                  <button type="button" class="btn btn-primary btn-sm" data-i18n="btnReload">Tải lại</button>
+                  <a class="btn btn-secondary btn-sm" href="#dashboard" data-i18n="btnBackDashboard">Về bảng điều khiển</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="status-card compact" role="alert">
+                <span class="status-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <p class="status-eyebrow" data-i18n="eyebrowNoAccess">Không có quyền</p>
+                <h3 class="status-title" data-i18n="s3IncidentsTitle">Không có quyền xem danh sách sự cố</h3>
+                <p class="status-desc" data-i18n="s3IncidentsDesc">Quyền đọc danh sách sự cố không còn hiệu lực. Dữ liệu sự cố và bộ đếm trước đó đã được ẩn.</p>
+                <div class="status-actions">
+                  <button type="button" class="btn btn-primary btn-sm" data-i18n="btnReload">Tải lại</button>
+                  <a class="btn btn-secondary btn-sm" href="#dashboard" data-i18n="btnBackDashboard">Về bảng điều khiển</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s4Heading">4. Bảng điều khiển — Mất quyền xem đơn hàng (phần đơn ẩn, phần chấm còn)</h2>
+        </div>
+        <div class="state-frame">
+          <div class="ops-card">
+            <div class="ops-head">
+              <h3 data-i18n="s4CardTitle">Việc cần xử lý</h3>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-text-muted)" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+            </div>
+            <p class="ops-sub tabular" data-i18n="s4CardStamp">Cập nhật lúc 09:42 · Chỉ hiện việc đang có</p>
+
+            <a class="ops-row" href="#grading">
+              <span class="ops-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </span>
+              <span style="min-width:0">
+                <strong class="ops-row-title" data-i18n="s4GradeTitle">Câu tự luận chờ chấm</strong>
+                <small class="ops-row-hint" data-i18n="s4GradeHint">Chưa có người nhận chấm · Lâu nhất 45 phút</small>
+                <span style="display:inline-flex;margin-top:6px">
+                  <span class="chip chip-warning tabular" data-i18n="s4GradeOverdue">2 trễ hạn</span>
+                </span>
+              </span>
+              <b class="ops-count tabular">14</b>
+              <svg class="ops-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-text-muted)" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </a>
+
+            <div class="ops-denied-slot" role="alert">
+              <div class="ops-denied-body">
+                <span class="ops-denied-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <div style="min-width:0">
+                  <p class="ops-denied-title" data-i18n="s4OrderDeniedTitle">Phần đơn hàng không nằm trong phạm vi quyền</p>
+                  <p class="ops-denied-desc" data-i18n="s4OrderDeniedDesc">Số liệu và liên kết đơn hàng đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-i18n="btnReload">Tải lại</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s5Heading">5. Chi tiết nhật ký bị ẩn sau lỗi 404</h2>
+        </div>
+        <div class="state-frame">
+          <div class="mini-breadcrumb">
+            <span class="mini-breadcrumb-path">
+              <span data-i18n="navSystem">Hệ thống</span> › <strong data-i18n="navAudit">Nhật ký</strong>
+            </span>
+            <span class="chip chip-neutral" data-i18n="s5BreadcrumbNote">Ẩn nhãn hành động trên thanh vị trí</span>
+          </div>
+          <div class="status-wrap">
+            <div class="status-card" role="alert">
+              <span class="status-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/></svg>
+              </span>
+              <p class="status-eyebrow" data-i18n="eyebrowNotFound">Không tìm thấy</p>
+              <h3 class="status-title" data-i18n="s5Title">Không hiển thị bản ghi nhật ký này</h3>
+              <p class="status-desc" data-i18n="s5Desc">Bản ghi không còn tồn tại hoặc nằm ngoài phạm vi quyền hiện tại. Nhãn hành động và chi tiết trước đó đã được ẩn.</p>
+              <div class="status-actions">
+                <a class="btn btn-primary btn-lg" href="#audit" data-i18n="btnBackAudit">Danh sách nhật ký</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-section">
+        <div class="state-heading">
+          <span class="state-bar" aria-hidden="true"></span>
+          <h2 data-i18n="s6Heading">6. Danh sách hỗ trợ — Sau lỗi vị trí trang (400) vẫn lỗi ở trang đầu</h2>
+        </div>
+        <div class="state-frame">
+          <div class="filter-card" aria-label="Active filters">
+            <span class="filter-pill"><span data-i18n="s6FilterStatusLabel">Trạng thái:</span> <strong data-i18n="ticketInProgress">Đang xử lý</strong></span>
+            <span class="filter-pill"><span data-i18n="s6FilterQueryLabel">Từ khóa:</span> <strong data-i18n="s6FilterQueryVal">thanh toán</strong></span>
+            <span class="chip chip-neutral" data-i18n="s6CursorDropped">Đã bỏ vị trí trang cũ</span>
+          </div>
+          <div class="card">
+            <div class="status-card compact" role="alert">
+              <span class="status-icon warning" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              </span>
+              <p class="status-eyebrow warning" data-i18n="s6Eyebrow">Lỗi phân trang</p>
+              <h3 class="status-title" data-i18n="s6Title">Không tải được trang đầu của danh sách</h3>
+              <p class="status-desc" data-i18n="s6Desc">Vị trí trang trước đó không còn hợp lệ. Hệ thống đã giữ bộ lọc và thử tải lại từ trang đầu một lần nhưng vẫn lỗi; dữ liệu trang cũ đã được ẩn.</p>
+              <div class="status-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-i18n="s6BtnReloadFirst">Tải lại trang đầu</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-i18n="s6BtnClearFilters">Xóa bộ lọc</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+const COPY = {
+  vi: {
+    docTitle: "Thi 360 Quản trị · Trạng thái từ chối tại chỗ",
+    previewLabel: "W-Admin-InlineDenied · 6 trạng thái từ chối tại chỗ",
+    themeLight: "Sáng",
+    themeDark: "Tối",
+    adminTag: "Quản trị",
+    navOverview: "Tổng quan",
+    navDashboard: "Bảng điều khiển",
+    navOps: "Vận hành",
+    navSupport: "Hỗ trợ",
+    navGrading: "Chấm tự luận",
+    navSystem: "Hệ thống",
+    navAudit: "Nhật ký",
+    sheetTitle: "Trạng thái từ chối tại chỗ — Web quản trị",
+    sheetDesc: "Dùng lại khuôn thẻ trạng thái nhúng của màn không có quyền, bỏ nút đổi tài khoản. Không hiển thị chỉ báo trạng thái kênh thời gian thực và không lộ mã, tên hay số lượng của tài nguyên bị từ chối.",
+    eyebrowNoAccess: "Không có quyền",
+    eyebrowNotFound: "Không tìm thấy",
+    btnBackQueue: "Về hàng chờ",
+    btnReload: "Tải lại",
+    btnBackDashboard: "Về bảng điều khiển",
+    btnBackAudit: "Danh sách nhật ký",
+    chipReadonly: "Chỉ đọc",
+    ticketInProgress: "Đang xử lý",
+    ticketCategoryOrder: "Thanh toán và quyền sử dụng",
+    tabQueue: "Hàng chờ hỗ trợ",
+    tabIncidents: "Sự cố",
+
+    s1Heading: "1. Chi tiết phiếu — Cổng xem phiếu bị từ chối (403/404)",
+    s1BreadcrumbNote: "Ẩn mã phiếu trên thanh vị trí",
+    s1Title: "Không thể xem hồ sơ hỗ trợ này",
+    s1Desc: "Bạn không còn quyền đọc hoặc hồ sơ không nằm trong phạm vi nhóm hỗ trợ được cấp. Toàn bộ nội dung và thao tác trước đó đã được ẩn.",
+
+    s2Heading: "2. Chi tiết phiếu — Chỉ lịch sử xử lý bị từ chối (phiếu chỉ đọc)",
+    s2TicketSubject: "Chưa thấy bài thi sau khi thanh toán",
+    s2TicketMeta: "Học viên: minh.an · Tiếp nhận: 09:15 14/12/2026 · Nhóm tiếp nhận mặc định",
+    s2ReadonlyBannerTitle: "Hồ sơ đang ở chế độ chỉ đọc",
+    s2ReadonlyBannerDesc: "Tài khoản hiện không có quyền cập nhật phiếu này. Các nút thao tác và ô gửi phản hồi đã được ẩn.",
+    s2ConversationTitle: "Trao đổi với học viên",
+    s2Msg1Time: "09:16 14/12/2026",
+    s2Msg1Body: "Em đã thanh toán thành công nhưng chưa thấy đề trong mục Bài thi của tôi.",
+    s2StaffLabel: "Hỗ trợ Thi 360",
+    s2Msg2Time: "09:24 14/12/2026",
+    s2Msg2Body: "Bộ phận vận hành đã tiếp nhận và đang đối chiếu trạng thái cấp quyền.",
+    s2ReadonlyFoot: "Khung gửi phản hồi và ghi chú nội bộ không khả dụng ở chế độ chỉ đọc.",
+    s2HistoryTitle: "Lịch sử xử lý",
+    s2HistoryDeniedTitle: "Không có quyền xem lịch sử xử lý",
+    s2HistoryDeniedDesc: "Lịch sử thay đổi của phiếu này không nằm trong phạm vi quyền chỉnh sửa hiện tại. Dữ liệu lịch sử trước đó đã được ẩn.",
+
+    s3Heading: "3. Danh sách hàng phiếu và sự cố bị từ chối (403)",
+    s3QueueTitle: "Không có quyền xem hàng chờ hỗ trợ",
+    s3QueueDesc: "Quyền đọc danh sách phiếu không còn hiệu lực. Danh sách và số lượng phiếu trước đó đã được ẩn.",
+    s3IncidentsTitle: "Không có quyền xem danh sách sự cố",
+    s3IncidentsDesc: "Quyền đọc danh sách sự cố không còn hiệu lực. Dữ liệu sự cố và bộ đếm trước đó đã được ẩn.",
+
+    s4Heading: "4. Bảng điều khiển — Mất quyền xem đơn hàng (phần đơn ẩn, phần chấm còn)",
+    s4CardTitle: "Việc cần xử lý",
+    s4CardStamp: "Cập nhật lúc 09:42 · Chỉ hiện việc đang có",
+    s4GradeTitle: "Câu tự luận chờ chấm",
+    s4GradeHint: "Chưa có người nhận chấm · Lâu nhất 45 phút",
+    s4GradeOverdue: "2 trễ hạn",
+    s4OrderDeniedTitle: "Phần đơn hàng không nằm trong phạm vi quyền",
+    s4OrderDeniedDesc: "Số liệu và liên kết đơn hàng đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.",
+
+    s5Heading: "5. Chi tiết nhật ký bị ẩn sau lỗi 404",
+    s5BreadcrumbNote: "Ẩn nhãn hành động trên thanh vị trí",
+    s5Title: "Không hiển thị bản ghi nhật ký này",
+    s5Desc: "Bản ghi không còn tồn tại hoặc nằm ngoài phạm vi quyền hiện tại. Nhãn hành động và chi tiết trước đó đã được ẩn.",
+
+    s6Heading: "6. Danh sách hỗ trợ — Sau lỗi vị trí trang (400) vẫn lỗi ở trang đầu",
+    s6FilterStatusLabel: "Trạng thái:",
+    s6FilterQueryLabel: "Từ khóa:",
+    s6FilterQueryVal: "thanh toán",
+    s6CursorDropped: "Đã bỏ vị trí trang cũ",
+    s6Eyebrow: "Lỗi phân trang",
+    s6Title: "Không tải được trang đầu của danh sách",
+    s6Desc: "Vị trí trang trước đó không còn hợp lệ. Hệ thống đã giữ bộ lọc và thử tải lại từ trang đầu một lần nhưng vẫn lỗi; dữ liệu trang cũ đã được ẩn.",
+    s6BtnReloadFirst: "Tải lại trang đầu",
+    s6BtnClearFilters: "Xóa bộ lọc"
+  },
+  en: {
+    docTitle: "Thi 360 Admin · Inline denied states",
+    previewLabel: "W-Admin-InlineDenied · 6 inline denied states",
+    themeLight: "Light",
+    themeDark: "Dark",
+    adminTag: "Admin",
+    navOverview: "Overview",
+    navDashboard: "Dashboard",
+    navOps: "Operations",
+    navSupport: "Support",
+    navGrading: "Essay grading",
+    navSystem: "System",
+    navAudit: "Audit log",
+    sheetTitle: "Inline denied states — Admin web",
+    sheetDesc: "Reuses the embedded StatusPage presentation from ForbiddenView without the account-switching action. No real-time channel status indicator is shown, and codes, names, or counts of denied resources are never exposed.",
+    eyebrowNoAccess: "No access",
+    eyebrowNotFound: "Not found",
+    btnBackQueue: "Back to queue",
+    btnReload: "Reload",
+    btnBackDashboard: "Back to dashboard",
+    btnBackAudit: "Audit log",
+    chipReadonly: "Read-only",
+    ticketInProgress: "In progress",
+    ticketCategoryOrder: "Payment and access",
+    tabQueue: "Support queue",
+    tabIncidents: "Incidents",
+
+    s1Heading: "1. Ticket detail — View gate denied (403/404)",
+    s1BreadcrumbNote: "Ticket code hidden from breadcrumb",
+    s1Title: "This support ticket is unavailable",
+    s1Desc: "You no longer have access to read this ticket or it is outside your assigned support queues. Previously shown details and actions have been hidden.",
+
+    s2Heading: "2. Ticket detail — Workflow history denied (read-only ticket)",
+    s2TicketSubject: "Exam not visible after payment",
+    s2TicketMeta: "Learner: minh.an · Received: 09:15 14/12/2026 · Default intake queue",
+    s2ReadonlyBannerTitle: "Ticket is in read-only mode",
+    s2ReadonlyBannerDesc: "Your account currently cannot update this ticket. Action buttons and reply composers have been hidden.",
+    s2ConversationTitle: "Learner conversation",
+    s2Msg1Time: "09:16 14/12/2026",
+    s2Msg1Body: "I completed payment, but the exam is not appearing under My exams yet.",
+    s2StaffLabel: "Thi 360 Support",
+    s2Msg2Time: "09:24 14/12/2026",
+    s2Msg2Body: "Operations has received your request and is checking your access grant status.",
+    s2ReadonlyFoot: "Reply and internal note composers are unavailable in read-only mode.",
+    s2HistoryTitle: "Workflow history",
+    s2HistoryDeniedTitle: "Workflow history unavailable",
+    s2HistoryDeniedDesc: "Workflow updates for this ticket are outside your current edit access scope. Previously shown history has been hidden.",
+
+    s3Heading: "3. Support queue and incident list denied (403)",
+    s3QueueTitle: "Support queue unavailable",
+    s3QueueDesc: "Read access to the support queue is no longer active. Previously shown tickets and counts have been hidden.",
+    s3IncidentsTitle: "Incident list unavailable",
+    s3IncidentsDesc: "Read access to the incident list is no longer active. Previously shown incidents and counts have been hidden.",
+
+    s4Heading: "4. Dashboard — Order view access revoked (orders hidden, grading active)",
+    s4CardTitle: "Work queue",
+    s4CardStamp: "Updated at 09:42 · Active queues only",
+    s4GradeTitle: "Essays awaiting grading",
+    s4GradeHint: "Not yet claimed by a grader · Oldest 45m",
+    s4GradeOverdue: "2 overdue",
+    s4OrderDeniedTitle: "Order queue is outside your access scope",
+    s4OrderDeniedDesc: "Order counts and links have been hidden. Other work queues continue updating normally.",
+
+    s5Heading: "5. Audit event detail hidden after 404",
+    s5BreadcrumbNote: "Action label hidden from breadcrumb",
+    s5Title: "This audit record is unavailable",
+    s5Desc: "This record no longer exists or is outside your current access scope. The action label and previously shown details have been hidden.",
+
+    s6Heading: "6. Support list — First-page retry failed after 400 cursor error",
+    s6FilterStatusLabel: "Status:",
+    s6FilterQueryLabel: "Keyword:",
+    s6FilterQueryVal: "payment",
+    s6CursorDropped: "Expired page cursor cleared",
+    s6Eyebrow: "Pagination error",
+    s6Title: "Could not load the first page",
+    s6Desc: "The previous page cursor is no longer valid. Your filters were kept and reloading from the first page also failed; stale rows have been hidden.",
+    s6BtnReloadFirst: "Reload first page",
+    s6BtnClearFilters: "Clear filters"
+  }
+};
+
+function applyState(theme, lang) {
+  const safeTheme = theme === "dark" ? "dark" : "light";
+  const safeLang = lang === "en" ? "en" : "vi";
+  document.documentElement.setAttribute("data-theme", safeTheme);
+  document.documentElement.setAttribute("lang", safeLang);
+  const dict = COPY[safeLang];
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
+      el.textContent = dict[key];
+    }
+  });
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-theme") === safeTheme));
+  });
+  document.querySelectorAll("[data-set-lang]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-set-lang") === safeLang));
+  });
+}
+
+(function init() {
+  const params = new URLSearchParams(window.location.search);
+  let theme = params.get("theme") || "light";
+  let lang = params.get("lang") || "vi";
+  if (params.get("capture") === "1") {
+    document.documentElement.classList.add("capture-mode");
+  }
+  applyState(theme, lang);
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      theme = btn.getAttribute("data-set-theme") || "light";
+      applyState(theme, lang);
+    });
+  });
+  document.querySelectorAll("[data-set-lang]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      lang = btn.getAttribute("data-set-lang") || "vi";
+      applyState(theme, lang);
+    });
+  });
+})();
+</script>
+</body>
+</html>
