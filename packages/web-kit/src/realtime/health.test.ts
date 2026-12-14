@@ -108,4 +108,23 @@ describe("HealthTracker", () => {
     tracker.dispose();
     staleTracker.dispose();
   });
+
+  it("computes remaining silence budget from lastFrameAt at receipt time and ignores older healthy snapshots", () => {
+    const tracker = createHealthTracker();
+    vi.setSystemTime(1_061_000);
+
+    tracker.applyFollowerSnapshot({ kind: "healthy", lastFrameAt: 1_000_000 }, 0);
+    expect(tracker.current()).toEqual({ kind: "unhealthy", reason: "silent" });
+
+    const active = createHealthTracker();
+    vi.setSystemTime(1_020_000);
+    active.applyFollowerSnapshot({ kind: "healthy", lastFrameAt: 1_015_000 });
+    expect(active.current()).toEqual({ kind: "healthy", lastFrameAt: 1_015_000 });
+
+    active.applyFollowerSnapshot({ kind: "healthy", lastFrameAt: 1_000_000 });
+    expect(active.current()).toEqual({ kind: "healthy", lastFrameAt: 1_015_000 });
+
+    tracker.dispose();
+    active.dispose();
+  });
 });

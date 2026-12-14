@@ -201,4 +201,60 @@ describe("createFallbackTracker", () => {
     hiddenTracker.onHealth(unhealthy);
     expect(onHidden).not.toHaveBeenCalled();
   });
+
+  it("triggers immediate fallback once across healthy -> connecting -> unhealthy and does not repeat on retries", () => {
+    const onImmediate = vi.fn();
+    const tracker = createFallbackTracker({
+      baseInterval: 3_000,
+      isVisible: () => true,
+      onImmediateFallback: onImmediate,
+    });
+
+    tracker.onHealth(healthy);
+    tracker.onHealth({ kind: "connecting" });
+    tracker.onHealth({ kind: "unhealthy", reason: "ready-timeout" });
+    expect(onImmediate).toHaveBeenCalledTimes(1);
+
+    tracker.onHealth({ kind: "connecting" });
+    tracker.onHealth({ kind: "unhealthy", reason: "eof" });
+    expect(onImmediate).toHaveBeenCalledTimes(1);
+
+    tracker.onHealth(healthy);
+    tracker.onHealth({ kind: "connecting" });
+    tracker.onHealth({ kind: "unhealthy", reason: "eof" });
+    expect(onImmediate).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not run immediate fallback when schedule is stopped via setBaseInterval(false), supports re-enabling and finite schedules", () => {
+    const onImmediate = vi.fn();
+    const tracker = createFallbackTracker({
+      baseInterval: 3_000,
+      isVisible: () => true,
+      onImmediateFallback: onImmediate,
+    });
+
+    tracker.onHealth(healthy);
+    tracker.setBaseInterval(false);
+    tracker.onHealth(unhealthy);
+    expect(onImmediate).toHaveBeenCalledTimes(0);
+
+    tracker.onHealth(healthy);
+    tracker.setBaseInterval(false);
+    tracker.setBaseInterval(3_000);
+    tracker.onHealth(unhealthy);
+    expect(onImmediate).toHaveBeenCalledTimes(1);
+
+    const onFinite = vi.fn();
+    const finiteTracker = createFallbackTracker({
+      baseInterval: 2_000,
+      finiteSchedule: true,
+      isVisible: () => true,
+      onImmediateFallback: onFinite,
+    });
+    finiteTracker.onHealth(healthy);
+    finiteTracker.setBaseInterval(false);
+    finiteTracker.setBaseInterval(2_000);
+    finiteTracker.onHealth(unhealthy);
+    expect(onFinite).toHaveBeenCalledTimes(0);
+  });
 });

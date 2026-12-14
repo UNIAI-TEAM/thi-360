@@ -463,4 +463,106 @@ describe("createRealtimeHub", () => {
 
     hub.dispose();
   });
+
+  it("does not reopen stream or trigger visible sync after 401 without epoch until a new session occurs", async () => {
+    const bus = new FakeBroadcastBus();
+    const locks = new FakeWebLocks();
+    const vis = new FakeVisibility(true);
+    const streams: FakeStreamController[] = [];
+    let allowOpen = false;
+
+    const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+      if (!allowOpen) {
+        return { kind: "rejected", status: 401, code: null };
+      }
+      const s = createFakeStream("P1", signal);
+      streams.push(s);
+      return s.openResult;
+    });
+
+    const hub = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: vis,
+    });
+
+    const sync = vi.fn();
+    hub.subscribe("attempt", null, sync);
+    await flushMicrotasks();
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(hub.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+    vis.setVisible(false);
+    vis.setVisible(true);
+    await flushMicrotasks();
+
+    expect([open.mock.calls.length, sync.mock.calls.length]).toEqual([1, 0]);
+
+    allowOpen = true;
+    hub.notifySessionChange();
+    await flushMicrotasks();
+
+    expect(open).toHaveBeenCalledTimes(2);
+    streams[0]!.push({ event: "ready", key: null });
+    await flushMicrotasks();
+    expect(hub.health().kind).toBe("healthy");
+
+    hub.dispose();
+  });
+
+  it("preserves backoff step and delay across hide/show lock release at 0/4999/5000ms and 10s/30s/60s steps", async () => {
+    const bus = new FakeBroadcastBus();
+    const locks = new FakeWebLocks();
+    const vis = new FakeVisibility(true);
+    const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+      kind: "rejected",
+      status: 503,
+      code: null,
+    });
+
+    const hub = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: vis,
+    });
+
+    hub.subscribe("attempt", null, () => {});
+    await flushMicrotasks();
+    expect(open).toHaveBeenCalledTimes(1);
+
+    vis.setVisible(false);
+    await flushMicrotasks();
+    vis.setVisible(true);
+    await flushMicrotasks();
+    expect(open).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(open).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(2);
+
+    for (const [stepDelay, expectedCalls] of [
+      [10_000, 3],
+      [30_000, 4],
+      [60_000, 5],
+    ] as const) {
+      vis.setVisible(false);
+      await flushMicrotasks();
+      vis.setVisible(true);
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(expectedCalls - 1);
+
+      await vi.advanceTimersByTimeAsync(stepDelay - 1);
+      expect(open).toHaveBeenCalledTimes(expectedCalls - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(expectedCalls);
+    }
+
+    hub.dispose();
+  });
 });
