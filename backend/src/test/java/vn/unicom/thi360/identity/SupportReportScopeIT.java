@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -39,6 +40,7 @@ class SupportReportScopeIT extends OperationsAccessFixture {
     @Autowired SupportGroupAdministration groupAdmin;
     @Autowired OperationsScopeAdministration scopeAdmin;
     @Autowired ObjectMapper mapper;
+    @Value("${thi360.security.admin-origins[0]}") String adminOrigin;
 
     @Test
     void aggregateOnlyReaderKeepsExactlyItsOwnCurrentQueuesWithoutSourceDetail() throws Exception {
@@ -129,6 +131,7 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group1.id().toString())));
         var snapshotRes = mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .header("Origin", adminOrigin)
                         .cookie(reader.cookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyGroup1Body))
@@ -146,6 +149,7 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group2.id().toString())));
         mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .header("Origin", adminOrigin)
                         .cookie(reader.cookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyGroup2Body))
@@ -163,6 +167,7 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                 .andExpect(jsonPath("$.length()").value(0));
 
         mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .header("Origin", adminOrigin)
                         .cookie(reader.cookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyGroup1Body))
