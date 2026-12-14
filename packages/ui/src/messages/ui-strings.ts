@@ -10,6 +10,13 @@ const NUMBER_FORMATTERS: Record<UiLocale, Intl.NumberFormat> = {
   en: new Intl.NumberFormat("en-US"),
 };
 
+function isDisplayedAtLimit(sizeMb: string, limitMb: number): boolean {
+  const normalized = sizeMb.trim().replace(",", ".");
+  if (!normalized) return true;
+  const parsed = Number(normalized);
+  return !Number.isFinite(parsed) || parsed <= limitMb;
+}
+
 export interface UiStrings {
   common: {
     close: string;
@@ -568,7 +575,9 @@ export const UI_STRINGS_VI: UiStrings = {
     keepCurrent: "Ảnh hiện tại vẫn được giữ nguyên.",
     errors: {
       tooLarge: (fileName, sizeMb) =>
-        `Ảnh ${fileName} nặng ${sizeMb} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.`,
+        isDisplayedAtLimit(sizeMb, 20)
+          ? `Ảnh ${fileName} vượt quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.`
+          : `Ảnh ${fileName} nặng ${sizeMb} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.`,
       tooLargeUnknown: "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
       animated: (fileName) =>
         `Ảnh ${fileName} là ảnh động nên chưa dùng được. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP.`,
@@ -946,7 +955,9 @@ export const UI_STRINGS_EN: UiStrings = {
     keepCurrent: "Your current image has been kept.",
     errors: {
       tooLarge: (fileName, sizeMb) =>
-        `Image ${fileName} is ${sizeMb} MB, over the 20 MB limit. Please choose a smaller file.`,
+        isDisplayedAtLimit(sizeMb, 20)
+          ? `Image ${fileName} exceeds the 20 MB limit. Please choose a smaller file.`
+          : `Image ${fileName} is ${sizeMb} MB, over the 20 MB limit. Please choose a smaller file.`,
       tooLargeUnknown: "Image exceeds the 20 MB limit. Please choose a smaller file.",
       animated: (fileName) =>
         `Image ${fileName} is animated and cannot be used. Please choose a static JPG, PNG, or WEBP image.`,

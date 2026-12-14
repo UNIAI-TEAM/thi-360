@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, ImageOff, LoaderCircle, Move, Upload } from "lucide-react";
-import { type ChangeEvent, type ReactNode, type RefObject, useId, useMemo, useState } from "react";
+import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import { Button, buttonVariants } from "../button";
 import { FileDropzone } from "../file-dropzone";
@@ -48,15 +48,18 @@ function formatErrorMessage(
   code: ImageUploadErrorCode,
   fileName: string,
   fileSize: number,
+  maxBytes: number,
   locale: string,
   messages: ImageUploadFieldMessages,
 ): string {
   switch (code) {
     case "tooLarge": {
-      const sizeMb = new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN", {
+      const formatter = new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN", {
         maximumFractionDigits: 1,
-      }).format(fileSize / (1024 * 1024));
-      return messages.errors.tooLarge(fileName, sizeMb);
+      });
+      const sizeMb = formatter.format(fileSize / (1024 * 1024));
+      const maxMb = formatter.format(maxBytes / (1024 * 1024));
+      return messages.errors.tooLarge(fileName, sizeMb === maxMb ? "" : sizeMb);
     }
     case "animated":
       return messages.errors.animated(fileName);
@@ -112,6 +115,7 @@ export function ImageUploadField({
   const errorId = useId();
 
   const [validationError, setValidationError] = useState<string | null>(null);
+  const selectionSeqRef = useRef(0);
   const isBusy = disabled || uploading;
   const hasImage = Boolean(src);
   const baseHint = hint ?? (readOnly ? m.coverHintReadOnly : m.coverHint);
@@ -119,15 +123,31 @@ export function ImageUploadField({
   const activeError = validationError ?? externalError ?? null;
   const showKeepCurrent = Boolean(hasImage && validationError);
 
+  useEffect(() => {
+    if (disabled || readOnly) {
+      selectionSeqRef.current += 1;
+    }
+  }, [disabled, readOnly]);
+
+  useEffect(() => {
+    return () => {
+      selectionSeqRef.current += 1;
+    };
+  }, []);
+
   async function processFile(file: File | undefined) {
     if (!file || isBusy || readOnly) return;
+    const seq = selectionSeqRef.current + 1;
+    selectionSeqRef.current = seq;
     setValidationError(null);
     const inspection = await inspectImageFile(file, maxBytes);
+    if (selectionSeqRef.current !== seq) return;
     if (!inspection.ok) {
       const message = formatErrorMessage(
         inspection.code,
         inspection.fileName,
         inspection.fileSize,
+        maxBytes,
         locale,
         m,
       );
@@ -276,6 +296,7 @@ export function ImageUploadField({
                       variant="secondary"
                       disabled={isBusy}
                       onClick={() => {
+                        selectionSeqRef.current += 1;
                         setValidationError(null);
                         onRemove();
                       }}

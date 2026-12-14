@@ -160,14 +160,23 @@ export default function ImagePositionEditorBody({
     return list;
   }, [frame, previews]);
 
+  const valueRef = useRef<FocusPoint | null>(value);
+  valueRef.current = value;
+  const sessionSrcRef = useRef<string | null>(open ? src : null);
+
   useEffect(() => {
-    if (open) {
-      const initial = normalizeFocus(value);
+    if (!open) {
+      sessionSrcRef.current = null;
+      return;
+    }
+    if (sessionSrcRef.current !== src) {
+      sessionSrcRef.current = src;
+      const initial = normalizeFocus(valueRef.current);
       focusRef.current = initial;
       setFocus(initial);
       setAnnouncement("");
     }
-  }, [open, src, value]);
+  }, [open, src]);
 
   const recomputeOverflows = useCallback(() => {
     let anyLoaded = false;
@@ -277,9 +286,26 @@ export default function ImagePositionEditorBody({
     return measured.value;
   }, []);
 
+  const cancelDrag = useCallback(() => {
+    const active = dragStateRef.current;
+    if (!active) return;
+    const frameEl = frameElsRef.current.get(active.frameId);
+    if (frameEl?.hasPointerCapture?.(active.pointerId)) {
+      frameEl.releasePointerCapture?.(active.pointerId);
+    }
+    dragStateRef.current = null;
+    setDraggingFrameId(null);
+  }, []);
+
+  useEffect(() => {
+    if (controlsDisabled || !open) {
+      cancelDrag();
+    }
+  }, [controlsDisabled, open, cancelDrag]);
+
   const handlePointerDown = useCallback(
     (spec: FrameSpec) => (event: PointerEvent<HTMLDivElement>) => {
-      if (controlsDisabled) return;
+      if (controlsDisabled || dragStateRef.current) return;
       const o = measureCurrentFrame(spec);
       if (o.dx <= 0 && o.dy <= 0) return;
       dragStateRef.current = {
@@ -296,8 +322,12 @@ export default function ImagePositionEditorBody({
 
   const handlePointerMove = useCallback(
     (spec: FrameSpec) => (event: PointerEvent<HTMLDivElement>) => {
+      if (controlsDisabled) {
+        cancelDrag();
+        return;
+      }
       const active = dragStateRef.current;
-      if (!active || active.frameId !== spec.id) return;
+      if (!active || active.frameId !== spec.id || active.pointerId !== event.pointerId) return;
       const o = measureCurrentFrame(spec);
       const next = drag(
         focusRef.current,
@@ -308,12 +338,13 @@ export default function ImagePositionEditorBody({
       active.lastY = event.clientY;
       updateFocus(next, false);
     },
-    [measureCurrentFrame, updateFocus],
+    [cancelDrag, controlsDisabled, measureCurrentFrame, updateFocus],
   );
 
   const handlePointerEnd = useCallback(
     (spec: FrameSpec) => (event: PointerEvent<HTMLDivElement>) => {
-      if (dragStateRef.current?.frameId !== spec.id) return;
+      const active = dragStateRef.current;
+      if (!active || active.frameId !== spec.id || active.pointerId !== event.pointerId) return;
       if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
         event.currentTarget.releasePointerCapture?.(event.pointerId);
       }
@@ -365,6 +396,7 @@ export default function ImagePositionEditorBody({
 
   const handleSave = useCallback(async () => {
     if (controlsDisabled || saveInFlightRef.current) return;
+    cancelDrag();
     saveInFlightRef.current = true;
     const rounded = roundFocus(focusRef.current);
     try {
@@ -377,7 +409,7 @@ export default function ImagePositionEditorBody({
       saveInFlightRef.current = false;
       setPendingSave(false);
     }
-  }, [controlsDisabled, onSave]);
+  }, [cancelDrag, controlsDisabled, onSave]);
 
   const handleRequestClose = useCallback(() => {
     if (busy) return;
@@ -437,7 +469,10 @@ export default function ImagePositionEditorBody({
         onInteractOutside={(event) => {
           if (busy) event.preventDefault();
         }}
-        className={cn(busy && "[&>button[aria-label]]:pointer-events-none [&>button[aria-label]]:opacity-40")}
+        className={cn(
+          "pointer-coarse:[&>button[aria-label]]:min-h-11 pointer-coarse:[&>button[aria-label]]:min-w-11 pointer-coarse:[&>button[aria-label]]:top-3 pointer-coarse:[&>button[aria-label]]:right-3",
+          busy && "[&>button[aria-label]]:pointer-events-none [&>button[aria-label]]:opacity-40",
+        )}
       >
         <DialogHeader>
           <DialogTitle>{resolvedTitle}</DialogTitle>
@@ -526,14 +561,14 @@ export default function ImagePositionEditorBody({
                     style={RULE_OF_THIRDS_GRID_STYLE}
                   />
                   {frame.ratioLabel && (
-                    <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-overlay px-2.5 py-0.5 text-caption font-semibold text-surface">
+                    <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full border border-border-strong bg-surface px-2.5 py-0.5 text-caption font-semibold text-text shadow-sm">
                       {m.standardFrameBadge(frame.ratioLabel)}
                     </span>
                   )}
                 </>
               )}
               {mainMovable && (
-                <span className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-overlay px-3 py-1 text-caption font-medium whitespace-nowrap text-surface">
+                <span className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 py-1 text-caption font-medium whitespace-nowrap text-text shadow-sm">
                   <Move aria-hidden className="size-3.5" />
                   {m.dragHint}
                 </span>
