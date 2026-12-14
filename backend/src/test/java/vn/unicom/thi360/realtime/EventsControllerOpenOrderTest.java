@@ -255,6 +255,7 @@ class EventsControllerOpenOrderTest {
         RecipientAccess access = allowAllAccess();
         try (Harness h = createHarness(access)) {
             when(h.slotStore().acquire(any(), any(), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(any(), any(), anyString())).thenReturn(true);
             FrameTransport noop = new FrameTransport() {
                 @Override
                 public void send(String eventName, String jsonData) {}

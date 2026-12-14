@@ -14,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -49,7 +48,8 @@ class FrameWriterStallTest {
         final CountDownLatch releaseLock = new CountDownLatch(1);
         final AtomicBoolean sawInterrupt = new AtomicBoolean(false);
         final AtomicBoolean armed = new AtomicBoolean(false);
-        final AtomicBoolean completed = new AtomicBoolean(false);
+        final CountDownLatch completedLatch = new CountDownLatch(1);
+        final AtomicBoolean completedWithError = new AtomicBoolean(false);
         final CountDownLatch readySent = new CountDownLatch(1);
         private boolean readyDone;
 
@@ -86,13 +86,14 @@ class FrameWriterStallTest {
         @Override
         public void complete() {
             super.complete();
-            completed.set(true);
+            completedLatch.countDown();
         }
 
         @Override
         public void completeWithError(Throwable ex) {
             super.completeWithError(ex);
-            completed.set(true);
+            completedWithError.set(true);
+            completedLatch.countDown();
         }
     }
 
@@ -195,7 +196,24 @@ class FrameWriterStallTest {
             assertThat(ch2.closeReason()).contains(CloseReason.WRITE_STALLED);
             assertThat(emitter1.sawInterrupt.get()).as("writer 1 must be interrupted").isTrue();
             assertThat(emitter2.sawInterrupt.get()).as("writer 2 must be interrupted").isTrue();
+            assertThat(emitter1.completedLatch.getCount())
+                    .as("emitter 1 completion must stay deferred while writeLock is held")
+                    .isEqualTo(1L);
+            assertThat(emitter2.completedLatch.getCount())
+                    .as("emitter 2 completion must stay deferred while writeLock is held")
+                    .isEqualTo(1L);
             assertThat(registry.activeChannels()).containsExactly(ch3);
+
+            emitter1.releaseLock.countDown();
+            emitter2.releaseLock.countDown();
+            assertThat(emitter1.completedLatch.await(2, TimeUnit.SECONDS))
+                    .as("emitter 1 must complete after writeLock is released")
+                    .isTrue();
+            assertThat(emitter2.completedLatch.await(2, TimeUnit.SECONDS))
+                    .as("emitter 2 must complete after writeLock is released")
+                    .isTrue();
+            assertThat(emitter1.completedWithError.get()).isTrue();
+            assertThat(emitter2.completedWithError.get()).isTrue();
         } finally {
             emitter1.releaseLock.countDown();
             emitter2.releaseLock.countDown();

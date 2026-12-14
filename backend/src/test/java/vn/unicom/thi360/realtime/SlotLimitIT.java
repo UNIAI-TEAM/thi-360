@@ -211,10 +211,9 @@ class SlotLimitIT extends AbstractIntegrationTest {
             assertThat(evicted.channel().closeReason()).contains(CloseReason.EVICTED);
             List<SentFrame> drained = new ArrayList<>();
             evicted.transport().frames.drainTo(drained);
-            List<String> evictedEvents = drained.stream().map(SentFrame::event).toList();
-            assertThat(evictedEvents)
-                    .as("evicted channel must either close silently before ready or emit ready then evicted")
-                    .isIn(List.of(), List.of("ready", "evicted"));
+            assertThat(drained)
+                    .as("evicted channel must either close silently before ready or emit ready then evicted with {}")
+                    .isIn(List.of(), List.of(new SentFrame("ready", "{}"), new SentFrame("evicted", "{}")));
 
             for (String survivingId : survivingIds) {
                 Opened survivor = byId.get(survivingId);
@@ -229,6 +228,68 @@ class SlotLimitIT extends AbstractIntegrationTest {
             assertThat(sessionStore.existsForUser(sid, accountId, Realm.APP)).isTrue();
         } finally {
             callers.shutdownNow();
+            sessionStore.deleteSession(sid);
+        }
+    }
+
+    @Test
+    void readyOldestChannelOnNodeAReceivesEvictedPayloadWhenEleventhOpensOnNodeB() throws Exception {
+        RealtimeProperties props = new RealtimeProperties(
+                Duration.ofMillis(200), Duration.ofMinutes(30), 10, null, 100, Duration.ofSeconds(5), null);
+        RecipientAccess access = alwaysEligibleAccess();
+
+        UUID accountId = UUID.randomUUID();
+        String sid = "sid-" + UUID.randomUUID();
+        sessionStore.createSession(sid, accountId, Realm.APP, LoginChannel.WEB);
+        Instant exp = clock.instant().plusSeconds(1800);
+
+        try (Node nodeA = createNode(props, access);
+                Node nodeB = createNode(props, access)) {
+
+            List<Channel> opened = new ArrayList<>();
+            List<RecordingTransport> transports = new ArrayList<>();
+
+            for (int i = 1; i <= 10; i++) {
+                RecordingTransport t = new RecordingTransport();
+                Node target = i <= 5 ? nodeA : nodeB;
+                Channel ch = target.registry()
+                        .openWithTransport(ChannelKind.LEARNER, Realm.APP, accountId, sid, exp, t);
+                assertThat(t.awaitFrame(Duration.ofSeconds(5))).isEqualTo(new SentFrame("ready", "{}"));
+                long readyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!ch.isReady() && System.nanoTime() < readyDeadline) {
+                    Thread.sleep(10);
+                }
+                assertThat(ch.isReady()).isTrue();
+                opened.add(ch);
+                transports.add(t);
+            }
+
+            RecordingTransport eleventhTransport = new RecordingTransport();
+            Channel eleventh = nodeB.registry()
+                    .openWithTransport(ChannelKind.LEARNER, Realm.APP, accountId, sid, exp, eleventhTransport);
+            assertThat(eleventhTransport.awaitFrame(Duration.ofSeconds(5)))
+                    .isEqualTo(new SentFrame("ready", "{}"));
+            long eleventhReadyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!eleventh.isReady() && System.nanoTime() < eleventhReadyDeadline) {
+                Thread.sleep(10);
+            }
+
+            SentFrame evictedFrame = transports.getFirst().awaitFrame(Duration.ofSeconds(5));
+            assertThat(evictedFrame)
+                    .as("READY oldest channel on node A must receive evicted frame with {} payload when evicted from node B")
+                    .isEqualTo(new SentFrame("evicted", "{}"));
+            assertThat(transports.getFirst().awaitCompleted(Duration.ofSeconds(5))).isTrue();
+            assertThat(opened.getFirst().closeReason()).contains(CloseReason.EVICTED);
+            assertThat(eleventh.isReady()).isTrue();
+
+            String slotsKey = SlotStore.slotsKey(Realm.APP, accountId);
+            String expKey = SlotStore.expKey(Realm.APP, accountId);
+            Set<String> members = redisTemplate.opsForZSet().range(slotsKey, 0, -1);
+            assertThat(members).hasSize(10).contains(eleventh.id()).doesNotContain(opened.getFirst().id());
+            Set<Object> hashFields = redisTemplate.opsForHash().keys(expKey);
+            assertThat(hashFields).map(Object::toString).containsExactlyInAnyOrderElementsOf(members);
+            assertThat(sessionStore.existsForUser(sid, accountId, Realm.APP)).isTrue();
+        } finally {
             sessionStore.deleteSession(sid);
         }
     }

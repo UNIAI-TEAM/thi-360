@@ -163,18 +163,35 @@ public class ChannelRegistry implements DisposableBean {
 
         Channel channel = new Channel(channelId, kind, realm, accountId, sid, accessExpiresAt, closeAt);
         channel.attachTransport(transportBuilder.apply(channel));
-        channels.put(channelId, channel);
         try {
             beforeActivate.commit();
         } catch (IOException | RuntimeException ex) {
             closeChannel(channel, CloseReason.CLIENT_GONE);
             throw ex;
         }
-        if (!channel.isClosed()) {
-            channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
-            if (enqueueReadyNow) {
-                frameWriter.enqueueReady(channel);
-            }
+        if (channel.isClosed()) {
+            return channel;
+        }
+        channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
+        channels.put(channelId, channel);
+        if (channel.isClosed()) {
+            channels.remove(channelId, channel);
+            channelTimers.cancel(channelId);
+            return channel;
+        }
+        boolean stillMember;
+        try {
+            stillMember = slotStore.isMember(realm, accountId, channelId);
+        } catch (RuntimeException ex) {
+            closeChannel(channel, CloseReason.STORE_ERROR);
+            return channel;
+        }
+        if (!stillMember) {
+            closeChannel(channel, CloseReason.EVICTED);
+            return channel;
+        }
+        if (enqueueReadyNow) {
+            frameWriter.enqueueReady(channel);
         }
         return channel;
     }

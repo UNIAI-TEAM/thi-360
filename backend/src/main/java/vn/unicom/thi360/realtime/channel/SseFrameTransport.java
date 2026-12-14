@@ -2,11 +2,15 @@ package vn.unicom.thi360.realtime.channel;
 
 import java.io.IOException;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 public class SseFrameTransport implements FrameTransport {
+
+    public static final int MAX_EARLY_FRAMES = 8;
 
     private final SseEmitter emitter;
     private final Object stateLock = new Object();
@@ -92,6 +96,30 @@ public class SseFrameTransport implements FrameTransport {
                 emitter.complete();
             }
         } catch (RuntimeException ignored) {
+        }
+    }
+
+    public static class BoundedSseEmitter extends SseEmitter {
+        private volatile boolean responseExtended;
+        private final AtomicInteger earlyFrames = new AtomicInteger();
+
+        public BoundedSseEmitter() {
+            super(0L);
+        }
+
+        @Override
+        protected void extendResponse(ServerHttpResponse outputMessage) {
+            super.extendResponse(outputMessage);
+            this.responseExtended = true;
+        }
+
+        @Override
+        public void send(SseEventBuilder builder) throws IOException {
+            // Bound frames buffered in ResponseBodyEmitter.earlySendAttempts before Spring MVC attaches a handler.
+            if (!responseExtended && earlyFrames.incrementAndGet() > MAX_EARLY_FRAMES) {
+                throw new IOException("Early SSE buffer limit exceeded before response handler attachment");
+            }
+            super.send(builder);
         }
     }
 

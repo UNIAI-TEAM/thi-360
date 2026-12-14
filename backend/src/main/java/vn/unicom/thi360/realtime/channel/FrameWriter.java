@@ -102,9 +102,12 @@ public class FrameWriter implements DisposableBean {
     }
 
     public void enqueueReady(Channel channel) {
+        if (!channel.isOpening()) {
+            return;
+        }
         ChannelQueue q = queueFor(channel);
         synchronized (q) {
-            if (channel.isClosed()) {
+            if (!channel.isOpening()) {
                 return;
             }
             q.readyPending = true;
@@ -213,12 +216,15 @@ public class FrameWriter implements DisposableBean {
                 return null;
             }
             if (q.readyPending) {
-                if (!busReadySupplier.getAsBoolean()) {
+                if (!channel.isOpening()) {
+                    q.readyPending = false;
+                } else if (!busReadySupplier.getAsBoolean()) {
                     q.scheduled = false;
                     return null;
+                } else {
+                    q.readyPending = false;
+                    return new FrameAction.Ready();
                 }
-                q.readyPending = false;
-                return new FrameAction.Ready();
             }
             if (!channel.isReady()) {
                 q.scheduled = false;
@@ -254,13 +260,13 @@ public class FrameWriter implements DisposableBean {
             }
             case FrameAction.Ready ignored -> {
                 if (!channel.isOpening()) {
-                    yield false;
+                    yield !channel.isClosed();
                 }
                 if (!busReadySupplier.getAsBoolean()) {
                     synchronized (q) {
                         q.readyPending = true;
                     }
-                    yield false;
+                    yield true;
                 }
                 boolean member;
                 try {

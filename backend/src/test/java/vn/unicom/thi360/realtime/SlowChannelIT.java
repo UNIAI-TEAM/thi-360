@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,10 +43,12 @@ import vn.unicom.thi360.shared.security.Realm;
 
 @Import(SlowChannelIT.LatchedTransportConfig.class)
 @TestPropertySource(properties = {
-    "thi360.realtime.write-stall=1200ms",
+    "thi360.realtime.write-stall=800ms",
     "thi360.realtime.windows.default=50ms"
 })
 class SlowChannelIT extends AbstractRealtimeStreamIT {
+
+    private static final long WRITE_STALL_NANOS = TimeUnit.MILLISECONDS.toNanos(800);
 
     @TestConfiguration
     static class LatchedTransportConfig {
@@ -79,8 +82,12 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
                     try {
                         current.release.await(10, TimeUnit.SECONDS);
                     } catch (InterruptedException ex) {
+                        current.interruptedAtNanos.compareAndSet(0L, System.nanoTime());
+                        current.interrupted.set(true);
                         Thread.currentThread().interrupt();
                         throw new IOException("Interrupted while holding writeLock", ex);
+                    } finally {
+                        current.exitedStall.set(true);
                     }
                 } finally {
                     this.writeLock.unlock();
@@ -94,8 +101,16 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
     static class LatchedFrameTransportFactory implements FrameTransportFactory {
         private final ConcurrentHashMap<UUID, StallHook> hooksByUser = new ConcurrentHashMap<>();
 
-        void armStall(UUID userId, CountDownLatch entered, CountDownLatch release) {
-            hooksByUser.put(userId, new StallHook(entered, release, new AtomicBoolean(false)));
+        StallHook armStall(UUID userId, CountDownLatch entered, CountDownLatch release) {
+            StallHook hook = new StallHook(
+                    entered,
+                    release,
+                    new AtomicBoolean(false),
+                    new AtomicBoolean(false),
+                    new AtomicBoolean(false),
+                    new AtomicLong(0L));
+            hooksByUser.put(userId, hook);
+            return hook;
         }
 
         void clear() {
@@ -116,7 +131,13 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
         }
     }
 
-    record StallHook(CountDownLatch entered, CountDownLatch release, AtomicBoolean armed) {}
+    record StallHook(
+            CountDownLatch entered,
+            CountDownLatch release,
+            AtomicBoolean armed,
+            AtomicBoolean interrupted,
+            AtomicBoolean exitedStall,
+            AtomicLong interruptedAtNanos) {}
 
     @Autowired
     private LatchedFrameTransportFactory transportFactory;
@@ -154,8 +175,8 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
         CountDownLatch releaseStall1 = new CountDownLatch(1);
         CountDownLatch stallEntered2 = new CountDownLatch(1);
         CountDownLatch releaseStall2 = new CountDownLatch(1);
-        transportFactory.armStall(learnerA1.userId(), stallEntered1, releaseStall1);
-        transportFactory.armStall(learnerA2.userId(), stallEntered2, releaseStall2);
+        StallHook hook1 = transportFactory.armStall(learnerA1.userId(), stallEntered1, releaseStall1);
+        StallHook hook2 = transportFactory.armStall(learnerA2.userId(), stallEntered2, releaseStall2);
 
         try (var connA1 = openAndAwaitReady("/api/v1/me/events", learnerA1.cookieHeader());
                 var connA2 = openAndAwaitReady("/api/v1/me/events", learnerA2.cookieHeader());
@@ -164,6 +185,8 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
             Channel channelA1 = findChannel(learnerA1.userId());
             Channel channelA2 = findChannel(learnerA2.userId());
 
+            // Earliest lower bound for when A1/A2's write-stall watchdog timers can possibly start.
+            long stallTriggerNanos = System.nanoTime();
             realtimePublisher.afterCommit(new Signal(
                     Topic.ATTEMPT, "slow-a1", new Audience.Owner(learnerA1.userId(), Realm.APP, null)));
             realtimePublisher.afterCommit(new Signal(
@@ -174,31 +197,59 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             tx.executeWithoutResult(status -> realtimePublisher.afterCommit(new Signal(
                     Topic.ATTEMPT, "fast-b", new Audience.Owner(learnerB.userId(), Realm.APP, null))));
-            assertThat(channelA1.isClosed())
-                    .as("next transaction must commit before stalled channel A1 watchdog fires")
-                    .isFalse();
-            assertThat(channelA2.isClosed())
-                    .as("next transaction must commit before stalled channel A2 watchdog fires")
-                    .isFalse();
+            long txCommittedNanos = System.nanoTime();
+            assertThat(txCommittedNanos - stallTriggerNanos)
+                    .as("next transaction must commit before earliest A write-stall deadline (800ms)")
+                    .isLessThan(WRITE_STALL_NANOS);
+            assertThat(hook1.interrupted().get()).isFalse();
+            assertThat(hook2.interrupted().get()).isFalse();
+            assertThat(hook1.exitedStall().get()).isFalse();
+            assertThat(hook2.exitedStall().get()).isFalse();
+            assertThat(channelA1.isClosed()).isFalse();
+            assertThat(channelA2.isClosed()).isFalse();
 
-            RealtimeStreamClient.SseFrame frameB = connB.nextNonPingFrame(Duration.ofSeconds(3));
-            assertThat(frameB).isNotNull();
+            long remainingBeforeStallDeadline =
+                    Math.max(TimeUnit.MILLISECONDS.toNanos(1), WRITE_STALL_NANOS - (System.nanoTime() - stallTriggerNanos));
+            RealtimeStreamClient.SseFrame frameB =
+                    connB.nextNonPingFrame(Duration.ofNanos(remainingBeforeStallDeadline));
+            long bReceivedNanos = System.nanoTime();
+            assertThat(frameB)
+                    .as("healthy channel B must receive frame before A's write-stall deadline expires")
+                    .isNotNull();
             assertThat(frameB.event()).isEqualTo("attempt");
             assertThat(frameB.key()).isEqualTo("fast-b");
-            assertThat(channelA1.isClosed())
-                    .as("healthy channel B must receive frame before stalled channel A1 times out")
+            assertThat(bReceivedNanos - stallTriggerNanos)
+                    .as("healthy channel B must receive frame strictly before earliest A write-stall deadline (800ms)")
+                    .isLessThan(WRITE_STALL_NANOS);
+            assertThat(hook1.interrupted().get())
+                    .as("stalled channel A1 must not be interrupted by watchdog before B receives frame")
                     .isFalse();
-            assertThat(channelA2.isClosed())
-                    .as("healthy channel B must receive frame before stalled channel A2 times out")
+            assertThat(hook2.interrupted().get())
+                    .as("stalled channel A2 must not be interrupted by watchdog before B receives frame")
                     .isFalse();
+            assertThat(hook1.exitedStall().get())
+                    .as("stalled channel A1 must still be blocked inside send() when B receives frame")
+                    .isFalse();
+            assertThat(hook2.exitedStall().get())
+                    .as("stalled channel A2 must still be blocked inside send() when B receives frame")
+                    .isFalse();
+            assertThat(channelA1.isClosed()).isFalse();
+            assertThat(channelA2.isClosed()).isFalse();
 
-            // Do not release stall latches: watchdog must abort stalled writers holding writeLock.
             assertThat(connA1.awaitClosed(Duration.ofSeconds(4)))
                     .as("stalled channel A1 must close via watchdog even while holding writeLock")
                     .isTrue();
             assertThat(connA2.awaitClosed(Duration.ofSeconds(4)))
                     .as("stalled channel A2 must close via watchdog without being blocked by A1")
                     .isTrue();
+            assertThat(hook1.interrupted().get()).isTrue();
+            assertThat(hook2.interrupted().get()).isTrue();
+            assertThat(hook1.interruptedAtNanos().get())
+                    .as("watchdog interrupt of A1 must happen after B already received its frame")
+                    .isGreaterThan(bReceivedNanos);
+            assertThat(hook2.interruptedAtNanos().get())
+                    .as("watchdog interrupt of A2 must happen after B already received its frame")
+                    .isGreaterThan(bReceivedNanos);
             assertThat(channelA1.closeReason()).contains(CloseReason.WRITE_STALLED);
             assertThat(channelA2.closeReason()).contains(CloseReason.WRITE_STALLED);
             assertThat(slotStore.isMember(Realm.APP, learnerA1.userId(), channelA1.id())).isFalse();
