@@ -3,6 +3,9 @@ package vn.unicom.thi360.feature.question
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.text.SpanWatcher
+import android.text.Spannable
+import android.text.Spanned
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -200,5 +203,57 @@ class EssayEditorTest {
         composeRule.waitForIdle()
         assertEquals(3, editor.selectionStart)
         composeRule.onNodeWithTag(QuestionTestTags.ESSAY_BTN_UNDO).assertIsEnabled()
+    }
+
+    @Test
+    fun emptyEssayEditorHoldsNoNullSpanSoFirstKeystrokeNeverReportsNullSpanChange() {
+        val sample = QuestionSamplesLoader.loadByKey("essay")
+        var current by mutableStateOf<AnswerValue?>(null)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            QuestionTestHost {
+                QuestionView(
+                    item = sample.item,
+                    answer = current,
+                    mode = QuestionMode.Answering,
+                    onAnswer = { current = it },
+                )
+            }
+        }
+
+        val editor = findFirstEditText(rootView!!) as EssayEditText
+        val changedSpans = mutableListOf<Any?>()
+        composeRule.runOnIdle {
+            val buffer = editor.editableText
+            assertTrue(buffer.getSpans(0, buffer.length, Any::class.java).none { it == null })
+            buffer.setSpan(
+                object : SpanWatcher {
+                    override fun onSpanAdded(text: Spannable?, what: Any?, start: Int, end: Int) = Unit
+                    override fun onSpanRemoved(text: Spannable?, what: Any?, start: Int, end: Int) = Unit
+                    override fun onSpanChanged(
+                        text: Spannable?,
+                        what: Any?,
+                        ostart: Int,
+                        oend: Int,
+                        nstart: Int,
+                        nend: Int,
+                    ) {
+                        changedSpans += what
+                    }
+                },
+                0,
+                buffer.length,
+                Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+            )
+            editor.requestFocus()
+            buffer.insert(0, "T")
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(changedSpans.isNotEmpty())
+        assertTrue(changedSpans.none { it == null })
+        assertEquals(EssayAnswer("<p>T</p>", 1), current)
     }
 }
