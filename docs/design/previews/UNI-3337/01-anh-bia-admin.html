@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNI-3337 · Ảnh bìa ở web-admin</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="chung.css">
+<style>
+.page { width: 1280px; padding: 28px 32px 36px; }
+.back { display: inline-flex; gap: 6px; align-items: center; color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+.title-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; }
+.title-row h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; }
+.meta-bar { display: flex; gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px; font-size: 13px; color: var(--text-muted); }
+.meta-bar span { padding: 0 16px; border-left: 1px solid var(--border); } .meta-bar span:first-child { padding-left: 0; border: 0; }
+.meta-bar b { color: var(--text); margin-left: 6px; }
+.steps { display: flex; gap: 6px; margin: 18px 0 18px; }
+.steps span { padding: 8px 14px; border-radius: 10px; color: var(--text-secondary); font-weight: 500; }
+.steps .on { background: var(--primary-50); color: var(--primary-text); box-shadow: inset 0 -2px 0 var(--primary-text); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.cols.single { grid-template-columns: minmax(0, 860px); }
+.form { padding: 24px; display: grid; gap: 22px; }
+.form h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 700; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.inp { display: grid; gap: 6px; } .inp div { height: 40px; border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; display: flex; align-items: center; background: var(--surface); }
+.cover { display: flex; flex-direction: column; gap: 6px; }
+.cover-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.thumb { width: 192px; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--border); }
+.fallback { width: 192px; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--primary-fill); color: var(--on-primary); display: flex; align-items: flex-end; padding: 12px; font-weight: 700; font-size: 16px; }
+.cover-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 260px; }
+.cover-state { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.aside { padding: 20px; display: grid; gap: 14px; }
+.aside h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.pcard { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.pcard .body { padding: 16px; display: grid; gap: 10px; }
+.pcard .name { font-weight: 600; text-transform: uppercase; }
+.pcard .sum { color: var(--text-secondary); }
+.pcard .meta { display: flex; gap: 6px; align-items: center; color: var(--text-secondary); }
+.pcard .price { font-size: 18px; font-weight: 700; color: var(--primary-text); }
+.pcard .buy { height: 44px; border-radius: 10px; background: var(--primary-fill); color: var(--on-primary); display: grid; place-items: center; font-weight: 600; }
+.pcard .detail { height: 40px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-secondary); display: grid; place-items: center; font-weight: 600; }
+.media.fb { background: var(--primary-fill); display: flex; align-items: flex-end; padding: 16px; }
+.fb-label { color: var(--on-primary); font-weight: 700; font-size: 16px; }
+.cmp { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.cmp dt { font-size: 12.5px; color: var(--text-muted); } .cmp dd { margin: 0; font-weight: 600; }
+</style></head><body>
+<div class="demo"><span>UNI-3337 · Màn 1 · Ảnh bìa ở web-admin (sáng, tiếng Việt). Viền cam gạch = phần thêm mới.</span>
+<label>Tình huống <select id="scene">
+<option value="truoc">Trước: ô ảnh bìa hôm nay</option>
+<option value="chua-anh">Sau: chưa có ảnh (ô tải FileDropzone)</option>
+<option value="chua-anh-tab">Sau: chưa có ảnh · Tab tới ô tải (vòng focus)</option>
+<option value="da-tai">Sau: vừa tải xong · căn giữa + Điều chỉnh</option>
+<option value="da-chinh">Sau: đã điều chỉnh (form vào trạng thái chưa lưu có sẵn)</option>
+<option value="bo-de-trong">Sau: form bộ đề chưa có ảnh</option>
+<option value="chi-xem">Sau: người chỉ xem (EXAM.VIEW)</option>
+<option value="bo-de">Sau: form bộ đề (không có cột xem trước)</option>
+</select></label></div>
+<div class="stage"><div class="shot page" id="shot"></div></div>
+<script src="chung.js"></script>
+<script>
+const HINT_OLD = 'JPG, PNG hoặc WEBP · tối đa 2 MB · cạnh ngắn từ 480 px, tối đa 4.096 × 4.096 px. Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).';
+const PUBLISH_NOTE = ' Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).'; // câu có sẵn, giữ nguyên (AC-1)
+const BUNDLE_NOTE = ' Không có ảnh thì thẻ dùng ảnh mặc định.'; // câu có sẵn của form bộ đề, giữ nguyên
+const HINT_NEW = 'Ảnh hiện trong khung 16:9, giống ảnh mặc định. Ảnh khác tỉ lệ vẫn dùng được, bạn bấm Điều chỉnh để chọn phần muốn hiện. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB.';
+const HINT_VIEW = 'Ảnh hiện trong khung 16:9, giống ảnh mặc định.'; // người chỉ xem: không nhắc nút không có
+const IMG = 'mau/anh-bia-rong.svg';
+
+function dropzone({ bundle }) {
+  return `<div class="new" style="border-radius:14px"><span class="new-tag">Ô TẢI FILEDROPZONE (A-7)</span>
+    <input id="cover-file" type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" aria-describedby="cover-hint">
+    <label class="dropzone" for="cover-file">
+      <span class="dz-icon">${icon('upload')}</span>
+      <span class="dz-title">Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh</span>
+      <span class="dz-hint" id="cover-hint">${HINT_NEW}${bundle ? BUNDLE_NOTE : PUBLISH_NOTE}</span>
+      <span class="btn primary">${icon('upload')} Chọn ảnh</span>
+    </label></div>`;
+}
+
+function coverField({ before, has, readOnly, focus, bundle }) {
+  const pos = `${focus.x * 100}% ${focus.y * 100}%`;
+  // Sau: chưa có ảnh và được sửa thì dùng FileDropzone. Các trường hợp còn lại giữ bố cục hôm nay.
+  if (!before && !has && !readOnly) return `<div class="cover"><span class="field-label">Ảnh bìa</span>${dropzone({ bundle })}</div>`;
+  const thumb = has
+    ? `<div class="frame thumb"><img src="${IMG}" alt="Ảnh bìa bài thi" style="object-position:${before ? '50% 50%' : pos}"></div>`
+    : `<div class="fallback">${bundle ? 'BD-HSA-2027' : 'HSA-FULL-01'}</div>`;
+  const state = has ? 'Ảnh bìa đang chọn' : `${icon('imageoff')} Chưa có ảnh bìa`;
+  const adjust = has && !before && !readOnly
+    ? `<span class="new"><span class="new-tag">MỚI</span><button class="btn secondary">${icon('move')} Điều chỉnh</button></span>` : '';
+  const btns = readOnly ? '' : `<div class="btns">
+      <button class="btn outline">${icon('upload')} Đổi ảnh</button>
+      ${adjust}
+      <button class="btn secondary">Bỏ ảnh</button>
+    </div>`;
+  const note = bundle ? BUNDLE_NOTE : PUBLISH_NOTE;
+  const hintHtml = before ? `<p class="caption" style="margin:0">${HINT_OLD}</p>`
+    : `<p class="caption new" style="margin:0;padding:2px 4px"><span class="new-tag">CHỮ MỚI</span>${(readOnly ? HINT_VIEW : HINT_NEW) + note}</p>`;
+  return `<div class="cover">
+    <span class="field-label">Ảnh bìa</span>
+    <div class="cover-row">${thumb}
+      <div class="cover-side"><p class="cover-state" style="margin:0">${state}</p>${btns}</div>
+    </div>${hintHtml}
+  </div>`;
+}
+
+// Thẻ xem trước theo listing-aside.tsx: đủ nội dung thật ở cả hai phía; chỉ khung ảnh đổi tỉ lệ.
+function preview({ before, has, focus }) {
+  const pos = `${focus.x * 100}% ${focus.y * 100}%`;
+  const ratio = before ? '16 / 9' : '2.05';
+  const inner = has
+    ? `<img src="${IMG}" alt="" style="object-position:${before ? '50% 50%' : pos}">`
+    : `<span class="fb-label">HSA-FULL-01</span>`;
+  const media = `<div class="frame media ${has ? '' : 'fb'} ${before ? '' : 'new inset'}" style="aspect-ratio:${ratio}">${inner}${before ? '' : '<span class="new-tag">KHUNG 2,05 : 1</span>'}</div>`;
+  return `<aside class="card aside">
+    <div><h2>Xem trước thẻ</h2><p class="caption" style="margin:2px 0 0">Như học viên thấy ở danh mục sau khi công bố. Dùng giá gốc, chưa tính khuyến mãi.</p></div>
+    <div class="pcard">${media}
+      <div class="body"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge">HSA</span><span class="badge">Toàn bài</span></div>
+      <div class="name">Đề thi thử ĐGNL HSA số 01</div>
+      <div class="sum">Bám sát cấu trúc HSA 2027, có lời giải chi tiết cho từng câu.</div>
+      <div class="meta tabnum">${icon('clock')} 150 câu · 195 phút · 3 lượt</div>
+      <div class="price tabnum">199.000 đ</div><div class="buy">Mua bài thi</div><div class="detail">Xem chi tiết</div></div>
+    </div>
+    <dl class="cmp tabnum"><div><dt>Đang bán</dt><dd>Chưa công bố</dd></div><div><dt>Sau khi công bố</dt><dd>199.000 đ · 3 lượt</dd></div></dl>
+    <p class="anno" style="margin:0">${before ? 'Hôm nay khung ảnh của thẻ xem trước là 16 : 9, khác thẻ thật trên cửa hàng.' : 'Khung ảnh đổi sang 2,05 : 1 cho giống thẻ cửa hàng và theo vị trí đang chỉnh (AC-19). Phần còn lại của thẻ giữ nguyên.'}</p>
+  </aside>`;
+}
+
+scenes((s) => {
+  const before = s === 'truoc';
+  const has = !['chua-anh', 'chua-anh-tab', 'bo-de-trong'].includes(s);
+  const focus = s === 'da-chinh' || s === 'chi-xem' ? { x: 0.86, y: 0.5 } : { x: 0.5, y: 0.5 };
+  const bundle = s === 'bo-de' || s === 'bo-de-trong';
+  const readOnly = s === 'chi-xem';
+  const head = bundle
+    ? `<span class="back">${icon('back')} Danh sách bộ đề</span><div class="title-row"><h1>Bộ đề luyện HSA 2027</h1><span class="badge">Nháp</span></div>`
+    : `<span class="back">${icon('back')} Danh sách bài thi</span>
+       <div class="title-row"><h1>Đề thi thử ĐGNL HSA số 01</h1><span class="badge">Nháp</span></div>
+       <div class="meta-bar tabnum"><span>Mã<b>HSA-FULL-01</b></span><span>Kỳ thi<b>HSA</b></span><span>Dạng<b>Toàn bài</b></span><span>Số câu<b>150</b></span><span>Thời gian<b>195 phút</b></span></div>
+       <div class="steps"><span>1. Thông tin chung</span><span>2. Cấu trúc và ma trận</span><span>3. Thiết lập điểm</span><span class="on">4. Thông tin bán</span><span>5. Kiểm tra, xem trước và công bố</span></div>`;
+  const fields = bundle
+    ? `<div class="row2"><label class="inp"><span class="field-label">Tên bộ đề</span><div>Bộ đề luyện HSA 2027</div></label><label class="inp"><span class="field-label">Giá niêm yết</span><div class="tabnum">349.000 đ</div></label></div>`
+    : `<div class="row2"><label class="inp"><span class="field-label">Giá niêm yết</span><div class="tabnum">199.000 đ</div></label><label class="inp"><span class="field-label">Số lượt làm</span><div class="tabnum">3</div></label></div>`;
+  document.querySelector('#shot').innerHTML = `${head}
+    <div class="cols ${bundle ? 'single' : ''}" ${bundle ? 'style="margin-top:8px"' : ''}>
+      <section class="card form"><h2>${bundle ? 'Thông tin bộ đề' : 'Thông tin bán'}</h2>${fields}
+        ${coverField({ before, has, readOnly, focus, bundle })}
+      </section>
+      ${bundle ? '' : preview({ before, has, focus })}
+    </div>`;
+  if (s === 'chua-anh-tab') document.querySelector('#cover-file').focus({ focusVisible: true });
+});
+</script>
+</body></html>
