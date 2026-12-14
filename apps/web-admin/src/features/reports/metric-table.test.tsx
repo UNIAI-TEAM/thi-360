@@ -647,7 +647,7 @@ it.each([
 it("quantityNote", () => {
   expect(viMessages.reports).toHaveProperty(
     "help_quantity",
-    "Gồm cả đơn miễn phí; chưa trừ đơn vị đã trả lại hoặc đã hoàn tiền.",
+    "Gồm cả đơn miễn phí; chưa trừ số lượng đã trả lại hoặc đã hoàn tiền.",
   );
   expect(enMessages.reports).toHaveProperty(
     "help_quantity",
@@ -655,7 +655,7 @@ it("quantityNote", () => {
   );
 
   for (const [locale, expectedLabel, expectedNote] of [
-    ["vi", "Số lượng", "Gồm cả đơn miễn phí; chưa trừ đơn vị đã trả lại hoặc đã hoàn tiền."],
+    ["vi", "Số lượng", "Gồm cả đơn miễn phí; chưa trừ số lượng đã trả lại hoặc đã hoàn tiền."],
     ["en", "Quantity", "Includes free orders; returned or refunded units are not subtracted."],
   ] as const) {
     const { unmount } = render(

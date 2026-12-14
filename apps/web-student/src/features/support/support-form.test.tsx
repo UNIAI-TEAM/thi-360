@@ -199,3 +199,39 @@ it("asks with the app dialog before discarding a dirty draft and keeps it on Kee
   expect(confirm).not.toHaveBeenCalled();
   confirm.mockRestore();
 });
+
+it("renders human-readable source labels or localized kind fallbacks instead of raw UUIDs (UNI-3326)", async () => {
+  const orderId1 = "11111111-1111-4111-8111-111111111111";
+  const orderId2 = "22222222-2222-4222-8222-222222222222";
+  const { lookup } = await mount();
+  lookup.mockImplementation(async (kind) =>
+    kind === "ORDER"
+      ? [
+          { kind: "ORDER", id: orderId1, label: "DH-20261214-0001" },
+          { kind: "ORDER", id: orderId2 },
+        ]
+      : [],
+  );
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText("Loại vấn đề", { exact: false }), "ORDER");
+
+  expect(await screen.findByRole("option", { name: "DH-20261214-0001" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Đơn hàng #2" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: orderId1 })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: orderId2 })).not.toBeInTheDocument();
+});
+
+it("uses a numberless kind fallback for entry source when entry label falls back to raw UUID", async () => {
+  const attemptId = "33333333-3333-4333-8333-333333333333";
+  const read = vi.spyOn(sourceReads, "readEntrySource").mockResolvedValue(attemptId);
+  try {
+    await mount(undefined, { initialKind: "ATTEMPT", initialSource: attemptId, from: "/history" });
+    const sourceSelect = screen.getByLabelText("Thông tin liên quan");
+    expect(await within(sourceSelect).findByRole("option", { name: "Lượt thi" })).toBeInTheDocument();
+    expect(within(sourceSelect).queryByRole("option", { name: "Lượt thi #1" })).not.toBeInTheDocument();
+    expect(within(sourceSelect).queryByRole("option", { name: attemptId })).not.toBeInTheDocument();
+  } finally {
+    read.mockRestore();
+  }
+});

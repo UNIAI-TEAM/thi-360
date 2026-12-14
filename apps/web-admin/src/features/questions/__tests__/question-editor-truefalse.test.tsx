@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { FormProvider, useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyEditorValues, type QuestionEditorValues } from "../editor-form";
+import { useEditorError } from "../components/question-editor-shared";
 import { QuestionEditorView } from "../components/question-editor-view";
 import { renderEn, seedQuestion, storedQuestion } from "./editor-test-kit";
 
@@ -73,5 +76,39 @@ describe("trinh soan Dung/Sai khong co cach cham hay diem (UNI-3061, UNI-3077)",
     await user.click(screen.getByRole("button", { name: "Save question" }));
     expect(await screen.findByText("Choose True or False for this statement.")).toBeInTheDocument();
     expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it("useEditorError dùng câu dự phòng khi khóa lỗi không tồn tại trong file dịch", async () => {
+    function Harness() {
+      const form = useForm<QuestionEditorValues>({
+        defaultValues: emptyEditorValues("TRUE_FALSE"),
+        errors: {
+          body: {
+            statements: [
+              {
+                answer: {
+                  type: "invalid_value",
+                  message: 'Invalid option: expected one of ""|"TRUE"|"FALSE"',
+                },
+              },
+            ],
+          },
+        } as never,
+      });
+      return (
+        <FormProvider {...form}>
+          <ErrorProbe />
+        </FormProvider>
+      );
+    }
+    function ErrorProbe() {
+      const message = useEditorError("body.statements.0.answer");
+      return <p data-testid="probe">{message}</p>;
+    }
+    renderEn(<Harness />);
+    const probe = await screen.findByTestId("probe");
+    expect(probe.textContent).not.toContain("Invalid option");
+    expect(probe.textContent).not.toContain("questions.editor.errors");
+    expect(probe.textContent?.trim().length).toBeGreaterThan(0);
   });
 });

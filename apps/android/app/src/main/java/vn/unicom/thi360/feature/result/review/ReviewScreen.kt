@@ -1367,7 +1367,9 @@ private fun EssayCriteriaSection(
         )
 
         block.criteria.forEachIndexed { idx, row ->
-            val criterionName = row.id
+            val criterionName = row.name
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
                 ?: stringResource(R.string.review_essayCriteria_criterionFallback, idx + 1)
             val pointsText = row.points?.let { pts ->
                 if (row.max != null) {

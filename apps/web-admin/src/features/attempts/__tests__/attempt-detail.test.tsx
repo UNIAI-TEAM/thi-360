@@ -560,8 +560,9 @@ describe("AttemptDetailView", () => {
 
     // Event data localization + structured enum/boolean/ISO formatting + free-text isolation
     const timeline = screen.getByRole("list");
-    expect(within(timeline).getByText(/ID phần: part-raw-1/)).toBeInTheDocument();
-    expect(within(timeline).getByText(/Mã phần: P1/)).toBeInTheDocument();
+    expect(within(timeline).getByText("Phần 1")).toBeInTheDocument();
+    expect(within(timeline).queryByText(/ID phần:/)).not.toBeInTheDocument();
+    expect(within(timeline).queryByText(/Mã phần:/)).not.toBeInTheDocument();
     expect(within(timeline).getByText(/Từ trạng thái: Đang chấm/)).toBeInTheDocument();
     expect(within(timeline).getByText(/Sang trạng thái: Lỗi chấm/)).toBeInTheDocument();
     expect(within(timeline).getByText(/Lý do kết thúc: Nộp bài/)).toBeInTheDocument();
@@ -787,5 +788,62 @@ describe("AttemptDetailView", () => {
     renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />);
     const back = await screen.findByRole("link", { name: "Danh sách lượt thi" });
     expect(back).toHaveAttribute("href", "/attempts?state=SCORED&user=an");
+  });
+
+  it("dòng sự kiện không hiện UUID thô, dịch lý do SAVE_REJECTED và tách chữ trên huy hiệu phiên (UNI-3326 #5)", async () => {
+    const itemUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const prevSessionUuid = "01a26e6a-1234-4567-89ab-cdef01234567";
+    const currSessionUuid = "9f8e7d6c-1234-4567-89ab-cdef01234567";
+    fakeApi.get(
+      "/api/v1/admin/attempts/{id}",
+      ok(
+        makeAttemptDetail({
+          parts: [makeAttemptPart({ partId: PART_1_ID, partCode: "P1", partName: "Phần 1 · Đọc hiểu" })],
+          items: [makeAttemptItem({ itemId: itemUuid, partId: PART_1_ID, displayNo: 14, ord: 14 })],
+          events: [
+            {
+              id: "ev-reject-1",
+              type: "SAVE_REJECTED",
+              at: "2026-11-17T02:05:00Z",
+              sessionId: currSessionUuid,
+              partId: PART_1_ID,
+              data: {
+                partId: PART_1_ID,
+                partCode: "P1",
+                itemId: itemUuid,
+                seq: 3,
+                reason: "INVALID_ANSWER",
+              },
+            },
+            {
+              id: "ev-takeover-1",
+              type: "SESSION_TAKEN_OVER",
+              at: "2026-11-17T02:06:00Z",
+              sessionId: currSessionUuid,
+              data: {
+                previousSessionId: prevSessionUuid,
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />);
+    const eventsHeading = await screen.findByRole("heading", { level: 2, name: "Dòng sự kiện" });
+    const eventsCard = eventsHeading.closest("div")!.parentElement!;
+
+    expect(eventsCard.textContent).not.toContain(PART_1_ID);
+    expect(eventsCard.textContent).not.toContain(itemUuid);
+    expect(eventsCard.textContent).not.toContain(prevSessionUuid);
+    expect(eventsCard.textContent).not.toContain("INVALID_ANSWER");
+
+    expect(within(eventsCard).getByText("Phần 1 · Đọc hiểu")).toBeInTheDocument();
+    expect(eventsCard.textContent).toContain("Câu 14");
+    expect(eventsCard.textContent).toContain("Câu trả lời không hợp lệ");
+    expect(eventsCard.textContent).toContain("01A26E6A");
+
+    const sessionCodeEl = within(eventsCard).getAllByText("9F8E7D6C")[0]!;
+    expect(sessionCodeEl.parentElement).toHaveClass("gap-1");
   });
 });

@@ -32,11 +32,7 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
      * D-13 (UNI-3254): các mẫu từng có nhóm tự luận chưa khai điểm riêng nay đưa nhóm vào đề với điểm mặc định
      * 1 điểm/câu của kỳ thi trong khi giữ nguyên max_score phần trắc nghiệm; nên check báo POINTS_TOTAL_MISMATCH.
      */
-    private static final Set<String> UNSPECIFIED_ESSAY_SCALE_TEMPLATES = Set.of(
-            "SP2E_VAN_2026", "HSCA_SUBJECT_VAN",
-            "SPT_MATH_2025", "SPT_LY_2025", "SPT_HOA_2025", "SPT_SINH_2025", "SPT_SU_2025", "SPT_DIA_2025",
-            "SPT_ECON_LAW_2025", "SPT_TECH_INDUSTRY_2025", "SPT_TECH_AGRICULTURE_2025",
-            "SPT_VAN_2025", "SPT_ANH_2025", "SPT_INFORMATICS_2025");
+    private static final Set<String> UNSPECIFIED_ESSAY_SCALE_TEMPLATES = Set.of("SP2E_VAN_2026");
 
     @Test
     void eachStandardTemplateCanBeLoadedSavedAndChecked() throws Exception {
@@ -127,7 +123,7 @@ class ExamTemplateSaveIT extends AbstractIntegrationTest {
             JsonNode result = mapper.readTree(checked);
             for (JsonNode issueList : result.findValues("issues")) {
                 for (JsonNode issue : issueList) {
-                    if ("POINTS_TOTAL_MISMATCH".equals(issue.path("code").asText())
+                    if (Set.of("POINTS_TOTAL_MISMATCH", "PART_POINTS_MISMATCH").contains(issue.path("code").asText())
                             && !UNSPECIFIED_ESSAY_SCALE_TEMPLATES.contains(code)) {
                         failures.add(code + " points issue: " + issue);
                     }

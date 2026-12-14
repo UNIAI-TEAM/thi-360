@@ -96,7 +96,7 @@ public class ExamVersionQueryService {
             PersonRef publisher = new PersonRef(row.publishedBy(), user == null ? null : user.displayName());
             try {
                 JsonNode parts = mapper.readTree(row.parts()).path("parts");
-                result.add(new ExamVersionResponse(row.version(), row.state(), row.publishedAt(), publisher, 0,
+                result.add(new ExamVersionResponse(row.id(), row.version(), row.state(), row.publishedAt(), publisher, 0,
                         row.note(), paths(parts, jsonNode(mapper, row.config()), row.publishedPaths()),
                         paths(parts, jsonNode(mapper, row.config()), row.servingPaths())));
             } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
@@ -107,12 +107,12 @@ public class ExamVersionQueryService {
     }
 
     private static List<Row> readRows(JdbcTemplate jdbc, UUID examId) {
-        return jdbc.query("select version_no, state, published_at, published_by, note, parts::text, "
+        return jdbc.query("select id, version_no, state, published_at, published_by, note, parts::text, "
                         + "published_path_ids, serving_path_ids, config::text from exam.exam_version where exam_id = ? order by version_no desc",
-                (rs, n) -> new Row(rs.getInt(1), rs.getString(2), rs.getTimestamp(3).toInstant(),
-                        rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6),
-                        List.of((String[]) rs.getArray(7).getArray()), List.of((String[]) rs.getArray(8).getArray()),
-                        rs.getString(9)), examId);
+                (rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3),
+                        rs.getTimestamp(4).toInstant(), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7),
+                        List.of((String[]) rs.getArray(8).getArray()), List.of((String[]) rs.getArray(9).getArray()),
+                        rs.getString(10)), examId);
     }
 
     private static List<ExamVersionPath> paths(JsonNode parts, JsonNode config, List<String> ids) {
@@ -298,6 +298,6 @@ public class ExamVersionQueryService {
         }
     }
 
-    private record Row(int version, String state, Instant publishedAt, UUID publishedBy, String note,
+    private record Row(UUID id, int version, String state, Instant publishedAt, UUID publishedBy, String note,
                        String parts, List<String> publishedPaths, List<String> servingPaths, String config) {}
 }

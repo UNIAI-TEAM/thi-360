@@ -34,11 +34,12 @@ public class JdbcCashLedger implements CashLedger, CashOrderRelations {
 
     @Override
     public Cut pin() {
-        return db.queryForObject("SELECT synced_at, watermark FROM reporting.cash_checkpoint WHERE singleton",
+        var rows = db.query("SELECT synced_at, watermark FROM reporting.cash_checkpoint WHERE singleton",
                 (rs, n) -> {
                     Timestamp synced = rs.getTimestamp(1);
                     return new Cut(synced == null ? null : synced.toInstant(), rs.getLong(2));
                 });
+        return rows.isEmpty() ? new Cut(null, 0) : rows.getFirst();
     }
 
     @Override

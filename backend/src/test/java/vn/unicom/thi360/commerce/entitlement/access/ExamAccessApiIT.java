@@ -198,6 +198,69 @@ class ExamAccessApiIT extends AbstractExamAccessIT {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
+    @Test
+    void classEntitlementResolvesAccessForStandaloneAndBundleItems() throws Exception {
+        UUID userId = activeAccount();
+        Product activeExam = onSale();
+        Product inProgressExam = onSale();
+        Product exhaustedExam = onSale();
+        Product revokedUnusedExam = onSale();
+
+        var activeClass = grantClass(userId, activeExam, "Lớp HD-DEMO", 2);
+        var openClass = grantClass(userId, inProgressExam, "Lớp HD-DEMO", 1);
+        UUID openAttemptId = reserveAttempt(userId, openClass.entitlementId());
+        attempts().open(userId, openClass.entitlementId(), openAttemptId, OpenAttemptState.IN_PROGRESS);
+
+        var exhaustedClass = grantClass(userId, exhaustedExam, "Lớp HD-DEMO", 1);
+        useAttempt(userId, exhaustedClass.entitlementId());
+
+        var revokedClass = grantClass(userId, revokedUnusedExam, "Lớp HD-DEMO", 2);
+        grantService.revokeUnused(revokedClass.grantId());
+
+        String bundleCode = insertBundle(activeExam, revokedUnusedExam);
+
+        JsonNode items = queryAccess(
+                learner(userId),
+                activeExam.code(),
+                inProgressExam.code(),
+                exhaustedExam.code(),
+                revokedUnusedExam.code(),
+                bundleCode).get("items");
+
+        assertThat(items).hasSize(5);
+
+        JsonNode activeItem = items.get(0);
+        assertThat(activeItem.get("state").asText()).isEqualTo("CAN_START");
+        assertThat(activeItem.get("attemptsLeft").asInt()).isEqualTo(2);
+        assertThat(activeItem.get("entitlementId").asText()).isEqualTo(activeClass.entitlementId().toString());
+
+        JsonNode inProgressItem = items.get(1);
+        assertThat(inProgressItem.get("state").asText()).isEqualTo("IN_PROGRESS");
+        assertThat(inProgressItem.get("attemptsLeft").asInt()).isZero();
+        assertThat(inProgressItem.get("activeAttemptId").asText()).isEqualTo(openAttemptId.toString());
+        assertThat(inProgressItem.get("entitlementId").asText()).isEqualTo(openClass.entitlementId().toString());
+
+        JsonNode exhaustedItem = items.get(2);
+        assertThat(exhaustedItem.get("state").asText()).isEqualTo("EXHAUSTED");
+        assertThat(exhaustedItem.get("attemptsLeft").asInt()).isZero();
+        assertThat(exhaustedItem.get("entitlementId").asText()).isEqualTo(exhaustedClass.entitlementId().toString());
+
+        JsonNode revokedItem = items.get(3);
+        assertThat(revokedItem.get("state").asText()).isEqualTo("NONE");
+        assertThat(revokedItem.get("attemptsLeft").asInt()).isZero();
+        assertThat(revokedItem.get("entitlementId").isNull()).isTrue();
+
+        JsonNode bundleRow = items.get(4);
+        assertThat(bundleRow.get("state").asText()).isEqualTo("NONE");
+        JsonNode bundleItems = bundleRow.get("items");
+        assertThat(bundleItems).hasSize(2);
+        assertThat(bundleItems.get(0).get("state").asText()).isEqualTo("CAN_START");
+        assertThat(bundleItems.get(0).get("attemptsLeft").asInt()).isEqualTo(2);
+        assertThat(bundleItems.get(0).get("entitlementId").asText()).isEqualTo(activeClass.entitlementId().toString());
+        assertThat(bundleItems.get(1).get("state").asText()).isEqualTo("NONE");
+        assertThat(bundleItems.get(1).get("entitlementId").isNull()).isTrue();
+    }
+
     private String body(String... codes) throws Exception {
         return mapper.writeValueAsString(java.util.Map.of("codes", codes));
     }

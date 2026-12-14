@@ -155,7 +155,7 @@ class AnswerValueJsonTest {
     }
 
     @Test
-    fun itemReviewMapperAlwaysMapsEssayFeedbackComputesMatchingPairMaxAndPreservesCriterionId() {
+    fun itemReviewMapperAlwaysMapsEssayFeedbackComputesMatchingPairMaxAndUsesCriterionName() {
         val essayItem = AttemptReviewItem(
             questionType = AttemptReviewItem.QuestionType.ESSAY,
             outcome = AttemptReviewItem.Outcome.PARTIAL,
@@ -168,9 +168,16 @@ class AnswerValueJsonTest {
                 points = BigDecimal("3.5"),
                 criteria = listOf(
                     AttemptReviewEssayCriterionScore(
-                        id = "Tiêu chí 1: Luận điểm",
+                        id = "r1",
+                        name = "Luận điểm chính",
                         points = BigDecimal("2"),
                         comment = "Nêu đúng luận điểm chính",
+                    ),
+                    AttemptReviewEssayCriterionScore(
+                        id = "r2",
+                        name = null,
+                        points = BigDecimal("1.5"),
+                        comment = "Trình bày rõ",
                     ),
                 ),
             ),
@@ -183,12 +190,18 @@ class AnswerValueJsonTest {
 
         val withCriteria = ItemReviewMapper.mapItem(essayItem, includeEssayCriteria = true)
         assertEquals("Lập luận khá chặt chẽ", withCriteria.essay?.comment)
-        assertEquals(1, withCriteria.essay?.criteria?.size)
-        val criterion = withCriteria.essay!!.criteria.first()
-        assertEquals("Tiêu chí 1: Luận điểm", criterion.id)
-        assertEquals("Tiêu chí 1: Luận điểm", criterion.description)
-        assertEquals("Nêu đúng luận điểm chính", criterion.comment)
-        assertEquals(BigDecimal("2"), criterion.earned)
+        val criteria = checkNotNull(withCriteria.essay).criteria
+        assertEquals(2, criteria.size)
+        val first = criteria[0]
+        assertEquals("r1", first.id)
+        assertEquals("Luận điểm chính", first.description)
+        assertEquals("Nêu đúng luận điểm chính", first.comment)
+        assertEquals(BigDecimal("2"), first.earned)
+        val second = criteria[1]
+        assertEquals("r2", second.id)
+        assertEquals("", second.description)
+        assertEquals("Trình bày rõ", second.comment)
+        assertEquals(BigDecimal("1.5"), second.earned)
 
         val matchingItem = AttemptReviewItem(
             questionType = AttemptReviewItem.QuestionType.MATCHING,

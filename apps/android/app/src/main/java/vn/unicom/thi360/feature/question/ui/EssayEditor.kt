@@ -120,6 +120,10 @@ internal class EssayEditText(context: Context) : EditText(context) {
         flushFinalizedComposing()
     }
 
+    // TextView's constructor calls setText() before this class's properties exist; attaching the
+    // watcher then would put a null span into the buffer, so setText() waits for init to run.
+    private var composingWatcherReady: Boolean = false
+
     private val composingWatcher = object : SpanWatcher {
         override fun onSpanAdded(text: Spannable?, what: Any?, start: Int, end: Int) {
             if (isInternalChange) return
@@ -158,6 +162,7 @@ internal class EssayEditText(context: Context) : EditText(context) {
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         filters = emptyArray()
         defaultKeyListener = keyListener
+        composingWatcherReady = true
         attachComposingWatcher(editableText)
 
         addTextChangedListener(
@@ -238,7 +243,7 @@ internal class EssayEditText(context: Context) : EditText(context) {
 
     override fun setText(text: CharSequence?, type: BufferType?) {
         super.setText(text, type)
-        attachComposingWatcher(editableText)
+        if (composingWatcherReady) attachComposingWatcher(editableText)
     }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {

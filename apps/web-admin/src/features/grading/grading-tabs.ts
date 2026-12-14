@@ -12,7 +12,6 @@ export const GRADING_TABS = [
   { key: "approvals", href: "/grading/approvals", manageOnly: true },
   { key: "appeals", href: "/grading/appeals", manageOnly: true },
   { key: "stats", href: "/grading/stats", manageOnly: true },
-  { key: "settings", href: "/grading/settings", manageOnly: true },
 ] as const;
 
 export type GradingTabKey = (typeof GRADING_TABS)[number]["key"];

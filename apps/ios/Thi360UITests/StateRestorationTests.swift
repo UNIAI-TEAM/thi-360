@@ -53,9 +53,9 @@ final class StateRestorationTests: XCTestCase {
 
             if app.otherElements["shell.layout.phoneTwoPaneBook"].exists {
                 let leftTabBar = app.otherElements["shell.duo.leftTabBar"]
-                let sideTabBar = app.otherElements["shell.duo.sideTabBar"]
-                let hasTabBar = leftTabBar.waitForExistence(timeout: 5) || sideTabBar.exists
-                XCTAssertTrue(hasTabBar, "iPhone regular book mode must render a tab bar (left half, or side bar where the system places vertical bars)")
+                let systemTabBarAccount = app.toolbars.buttons["Tài khoản"].firstMatch
+                let hasTabBar = leftTabBar.waitForExistence(timeout: 5) || systemTabBarAccount.exists
+                XCTAssertTrue(hasTabBar, "iPhone regular book mode must render a tab bar (left half, or the system tab bar where the system places vertical bars)")
                 if leftTabBar.exists {
                     XCTAssertLessThanOrEqual(
                         leftTabBar.frame.maxX,
@@ -96,6 +96,12 @@ final class StateRestorationTests: XCTestCase {
         let tabBarAccount = app.tabBars.buttons["Tài khoản"]
         if tabBarAccount.waitForExistence(timeout: 3) {
             tabBarAccount.tap()
+            return
+        }
+        // Thanh tab dọc của hệ thống trên iPhone Duo hiện là Toolbar trong cây trợ năng, không phải TabBar.
+        let verticalSystemTabAccount = app.toolbars.buttons["Tài khoản"].firstMatch
+        if verticalSystemTabAccount.waitForExistence(timeout: 2) {
+            verticalSystemTabAccount.tap()
             return
         }
         let sidebarOrDuoAccount = app.buttons["shell.dest.account"].firstMatch

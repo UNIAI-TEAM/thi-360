@@ -46,8 +46,7 @@ struct AdaptiveShellView: View {
                         phoneTwoPaneBookShell(
                             totalWidth: proxy.size.width,
                             fullWidthClass: widthClass,
-                            verticalBarEdge: verticalBarEdge,
-                            safeAreaInsets: proxy.safeAreaInsets
+                            verticalBarEdge: verticalBarEdge
                         )
                     }
                 }
@@ -215,27 +214,48 @@ struct AdaptiveShellView: View {
         )
     }
 
+    /// Mở máy: nếu hệ thống có thanh dọc (`toolbarVerticalEdge`), dùng `TabView` hệ thống như màn ngoài
+    /// để menu cùng kiểu và cùng hiệu ứng; nếu không, giữ thanh tự vẽ ở đáy nửa trái.
     @ViewBuilder
     private func phoneTwoPaneBookShell(
         totalWidth: CGFloat,
         fullWidthClass: ShellWidth,
-        verticalBarEdge: HorizontalEdge?,
-        safeAreaInsets: EdgeInsets
+        verticalBarEdge: HorizontalEdge?
     ) -> some View {
-        let showsBottomTabBar = verticalBarEdge == nil
-        let spansBothPanes = destinationSpansBothPanesOnPhoneBook(router.selectedDestination)
-        let showsSideTabBar = !spansBothPanes || router.path(for: router.selectedDestination).isEmpty
-        phoneTwoPaneBookPanes(
-            totalWidth: totalWidth,
-            fullWidthClass: fullWidthClass,
-            showsBottomTabBar: showsBottomTabBar
-        )
-        .duoSideTabBar(
-            edge: verticalBarEdge,
-            isVisible: showsSideTabBar,
-            safeAreaInsets: safeAreaInsets
-        ) {
-            duoTabBar(axis: .vertical)
+        if verticalBarEdge == nil {
+            phoneTwoPaneBookPanes(
+                totalWidth: totalWidth,
+                fullWidthClass: fullWidthClass,
+                showsBottomTabBar: true
+            )
+        } else {
+            let spansBothPanes = destinationSpansBothPanesOnPhoneBook(router.selectedDestination)
+            let showsTabBar = !spansBothPanes || router.path(for: router.selectedDestination).isEmpty
+            TabView(selection: $router.selectedDestination) {
+                ForEach(Destination.allCases) { destination in
+                    Group {
+                        if destination == router.selectedDestination {
+                            phoneTwoPaneBookPanes(
+                                totalWidth: totalWidth,
+                                fullWidthClass: fullWidthClass,
+                                showsBottomTabBar: false
+                            )
+                            .toolbar(showsTabBar ? .automatic : .hidden, for: .tabBar)
+                        } else {
+                            palette.bgPageColor.ignoresSafeArea()
+                        }
+                    }
+                    .tabItem {
+                        Label(
+                            ShellStrings.text(destination.titleKey, locale: preferences.locale),
+                            systemImage: destination.symbolName
+                        )
+                    }
+                    .tag(destination)
+                }
+            }
+            .toolbarBackground(palette.bgSurfaceColor, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
         }
     }
 
@@ -270,7 +290,7 @@ struct AdaptiveShellView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsBottomTabBar, router.path(for: router.selectedDestination).isEmpty {
                     HStack(spacing: 0) {
-                        duoTabBar(axis: .horizontal)
+                        duoTabBar
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
                             .padding(.bottom, 12)
@@ -294,7 +314,7 @@ struct AdaptiveShellView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     if showsBottomTabBar {
-                        duoTabBar(axis: .horizontal)
+                        duoTabBar
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
                             .padding(.bottom, 12)
@@ -680,9 +700,8 @@ struct AdaptiveShellView: View {
         }
     }
 
-    private func duoTabBar(axis: Axis) -> some View {
+    private var duoTabBar: some View {
         DuoTabBar(
-            axis: axis,
             selectedDestination: router.selectedDestination,
             locale: preferences.locale,
             onSelect: { destination in
@@ -692,11 +711,8 @@ struct AdaptiveShellView: View {
     }
 }
 
-/// Thanh điều hướng tự vẽ của bố cục hai nửa trên iPhone Duo.
-/// `.horizontal`: nằm ở đáy nửa trái (thiết bị không có thanh dọc).
-/// `.vertical`: nằm ở mép mà hệ thống dành cho thanh dọc (`toolbarVerticalEdge`), chỉ hiện biểu tượng.
+/// Thanh điều hướng tự vẽ ở đáy nửa trái của bố cục hai nửa, dùng khi hệ thống không có thanh dọc.
 private struct DuoTabBar: View {
-    let axis: Axis
     let selectedDestination: Destination
     let locale: AppLocale
     let onSelect: (Destination) -> Void
@@ -705,13 +721,8 @@ private struct DuoTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var indicatorNamespace
 
-    static let verticalBarWidth: CGFloat = 60
-
     var body: some View {
-        let layout = axis == .horizontal
-            ? AnyLayout(HStackLayout(spacing: 4))
-            : AnyLayout(VStackLayout(spacing: 4))
-        layout {
+        HStack(spacing: 4) {
             ForEach(Destination.allCases) { destination in
                 let isSelected = selectedDestination == destination
                 let title = ShellStrings.text(destination.titleKey, locale: locale)
@@ -722,12 +733,10 @@ private struct DuoTabBar: View {
                     VStack(spacing: 3) {
                         Image(systemName: destination.symbolName)
                             .font(.system(size: 17, weight: isSelected ? .semibold : .regular))
-                        if axis == .horizontal {
-                            Text(title)
-                                .font(.caption2.weight(isSelected ? .semibold : .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+                        Text(title)
+                            .font(.caption2.weight(isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(isSelected ? palette.primaryTextColor : palette.textMutedColor)
                     .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
@@ -746,7 +755,6 @@ private struct DuoTabBar: View {
                 .accessibilityIdentifier(destination.accessibilityIdentifier)
             }
         }
-        .frame(width: axis == .vertical ? Self.verticalBarWidth - 8 : nil)
         .animation(
             Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
             value: selectedDestination
@@ -762,7 +770,7 @@ private struct DuoTabBar: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: locale))
-        .accessibilityIdentifier(axis == .horizontal ? "shell.duo.leftTabBar" : "shell.duo.sideTabBar")
+        .accessibilityIdentifier("shell.duo.leftTabBar")
     }
 
     @ViewBuilder
@@ -784,21 +792,14 @@ private struct ToolbarVerticalEdgeReader<Content: View>: View {
     @ViewBuilder let content: (HorizontalEdge?) -> Content
 
     var body: some View {
-        #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             ToolbarVerticalEdgeReader27(content: content)
         } else {
             content(nil)
         }
-        #else
-        content(nil)
-        #endif
     }
 }
 
-// `toolbarVerticalEdge` chỉ có trong SDK iOS 27.1 (Xcode 27, Swift 6.4). Máy dựng bằng Xcode 26
-// (Swift 6.3) không biết khoá này, nên phần đọc chỉ được biên dịch khi trình biên dịch đủ mới.
-#if compiler(>=6.4)
 @available(iOS 27.1, *)
 private struct ToolbarVerticalEdgeReader27<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
@@ -806,48 +807,5 @@ private struct ToolbarVerticalEdgeReader27<Content: View>: View {
 
     var body: some View {
         content(toolbarVerticalEdge)
-    }
-}
-#endif
-
-private extension View {
-    /// Đặt thanh điều hướng dọc ở mép `edge`. Nếu vùng an toàn ở mép đó đủ rộng
-    /// (iPhone Duo dành sẵn vùng này cho thanh trạng thái và thanh dọc) thì thanh nằm trong vùng đó,
-    /// không lấn nội dung; nếu không, thêm một cột riêng bằng `safeAreaInset`.
-    /// Thanh bám phía dưới, cùng chỗ thanh tab hệ thống ở màn ngoài, để vị trí không đổi khi mở máy.
-    @ViewBuilder
-    func duoSideTabBar<Bar: View>(
-        edge: HorizontalEdge?,
-        isVisible: Bool,
-        safeAreaInsets: EdgeInsets,
-        @ViewBuilder bar: () -> Bar
-    ) -> some View {
-        if let edge {
-            let inset = edge == .leading ? safeAreaInsets.leading : safeAreaInsets.trailing
-            let edgeSet: Edge.Set = edge == .leading ? .leading : .trailing
-            let alignment: Alignment = edge == .leading ? .leading : .trailing
-            if inset >= DuoTabBar.verticalBarWidth {
-                overlay(alignment: alignment) {
-                    if isVisible {
-                        bar()
-                            .frame(width: inset)
-                            .padding(.bottom, 12)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                            .ignoresSafeArea(.container, edges: edgeSet)
-                    }
-                }
-            } else {
-                safeAreaInset(edge: edge, spacing: 0) {
-                    if isVisible {
-                        bar()
-                            .frame(width: DuoTabBar.verticalBarWidth)
-                            .padding(.bottom, 12)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                    }
-                }
-            }
-        } else {
-            self
-        }
     }
 }

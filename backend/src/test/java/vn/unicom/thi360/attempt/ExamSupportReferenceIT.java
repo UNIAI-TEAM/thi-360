@@ -33,6 +33,9 @@ class ExamSupportReferenceIT extends AbstractAttemptDsIT {
         UUID id = attempt.getId();
         assertThat(context.getBeansOfType(PublishedAiFeedback.class)).hasSize(1);
         assertThat(attempts.suggestions(learner, 10)).contains(id);
+        assertThat(attempts.deskLabel(learner, id)).isPresent().get().asString()
+                .contains(" · ")
+                .doesNotContain(id.toString());
         assertThat(attempts.visibleTo(other, id)).isFalse();
         assertThat(results.suggestions(learner, 10)).isEmpty();
         var session = claimSession(learner, id);
@@ -41,6 +44,9 @@ class ExamSupportReferenceIT extends AbstractAttemptDsIT {
         grading.gradeFinishedAttempt(id);
         var revision = results.suggestions(learner, 1).getFirst();
         assertThat(revision).isNotEqualTo(id);
+        assertThat(results.deskLabel(learner, revision)).isPresent().get().asString()
+                .contains(" · ")
+                .doesNotContain(revision.toString());
         var result = mockMvc.perform(get("/api/v1/me/attempts/{id}/result", id)
                 .with(AttemptTestFixtures.asExamUser(learner, "learner"))).andReturn();
         assertThat(json(result).required("officialRevisionId").asText()).isEqualTo(revision.toString());

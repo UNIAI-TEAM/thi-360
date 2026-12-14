@@ -14,7 +14,7 @@ const AUDIT_TARGET_MESSAGE_GROUPS = [
   "journal.targets",
 ] as const;
 
-const UUID_RE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+export const UUID_RE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function addNestedLabels(
   labels: Map<string, string>,

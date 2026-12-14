@@ -204,6 +204,10 @@ class ImportBatchAdminIT extends AbstractKeycloakIntegrationTest {
         MockMultipartFile validFile = multipartXlsx("valid.xlsx", buildImportXlsx(List.<String[]>of(
                 new String[] {"imp.403." + suffix(), "Valid@1234", "Forbidden User", "", "", ""})));
 
+        mockMvc.perform(get("/api/v1/admin/import-batches").with(asUser(Permissions.USER_VIEW)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
         mockMvc.perform(get("/api/v1/admin/import-batches/template").with(asUser(Permissions.USER_VIEW)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -237,6 +241,41 @@ class ImportBatchAdminIT extends AbstractKeycloakIntegrationTest {
         mockMvc.perform(delete("/api/v1/admin/import-batches/{id}/result", anyId).with(asUser(Permissions.USER_VIEW)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void listBatches_ordersByCreatedAtDescFiltersByStatusAndPaginates() throws Exception {
+        byte[] xlsx = buildImportXlsx(List.<String[]>of(
+                new String[] {"imp.list." + suffix(), "Valid@1234", "List User", "", "", ""}));
+        UUID olderId = uploadBatch(xlsx, false, Permissions.USER_MODIFY);
+        UUID newerId = uploadBatch(xlsx, false, Permissions.USER_MODIFY);
+        Instant olderAt = Instant.now().minusSeconds(120);
+        Instant newerAt = Instant.now().minusSeconds(10);
+        jdbcTemplate.update(
+                "UPDATE identity.import_batch SET created_at = ?, status = ? WHERE id = ?",
+                Timestamp.from(olderAt),
+                ImportBatchStatus.COMPLETED.code(),
+                olderId);
+        jdbcTemplate.update(
+                "UPDATE identity.import_batch SET created_at = ?, status = ? WHERE id = ?",
+                Timestamp.from(newerAt),
+                ImportBatchStatus.VALIDATED.code(),
+                newerId);
+
+        mockMvc.perform(get("/api/v1/admin/import-batches")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .with(asUser(Permissions.USER_MODIFY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(newerId.toString()))
+                .andExpect(jsonPath("$.items[1].id").value(olderId.toString()));
+
+        mockMvc.perform(get("/api/v1/admin/import-batches")
+                        .param("status", "COMPLETED")
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(olderId.toString()))
+                .andExpect(jsonPath("$.items[0].status").value("COMPLETED"));
     }
 
     @Test

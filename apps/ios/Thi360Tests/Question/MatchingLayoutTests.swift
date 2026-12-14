@@ -13,6 +13,9 @@ final class MatchingLayoutTests: XCTestCase {
         let answer: Answer
         let source: AttemptAssetSource
         let locale: AppLocale
+        // The host window already has the checked size. No fixed `.frame` around the ScrollView: on a display
+        // with a side safe area (iPhone Duo cover screen) a fixed frame re-centres the scroll view 42 pt to the
+        // left, which the app never does.
         var body: some View {
             ScrollView {
                 QuestionView(item: item, answer: answer.value, mode: .answering, onAnswer: { answer.value = $0 },
@@ -107,8 +110,7 @@ final class MatchingLayoutTests: XCTestCase {
         for (theme, locale) in [(ThemeMode.light, AppLocale.vi), (.dark, .en)] {
             let answer = Answer()
             let (window, _) = QuestionViewTestHelper.host(
-                Surface(item: item, answer: answer, source: source, locale: locale)
-                    .frame(width: size.width, height: size.height),
+                Surface(item: item, answer: answer, source: source, locale: locale),
                 size: size, sizeClass: wide ? .regular : .compact, themeMode: theme, contentSizeCategory: .accessibilityExtraExtraExtraLarge
             )
             defer { window.isHidden = true }

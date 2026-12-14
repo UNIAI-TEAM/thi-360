@@ -120,6 +120,7 @@ export {
   DropdownMenuTrigger,
 } from "./components/dropdown-menu";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state";
+export { FileDropzone, type FileDropzoneProps } from "./components/file-dropzone";
 export {
   CollapsibleChevron,
   ExpandablePanel,

@@ -317,8 +317,13 @@ internal fun SupportEditor(
                             border = BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
+                            val selectedSource = d.source?.let { id -> sources.find { it.id.toString() == id } }
                             Text(
-                                text = d.source?.let { sourceLabel(d.category.name, it) } ?: stringResource(R.string.support_source),
+                                text = when {
+                                    selectedSource != null -> sourceLabel(selectedSource)
+                                    d.source != null -> sourceLabel(d.category.name, null)
+                                    else -> stringResource(R.string.support_source)
+                                },
                                 color = if (d.source != null) colors.text else colors.textMuted,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -326,7 +331,7 @@ internal fun SupportEditor(
                         DropdownMenu(choosing, { choosing = false }) {
                             (listOf(null) + sources).forEach { ref ->
                                 DropdownMenuItem(
-                                    text = { Text(ref?.let { sourceLabel(it.kind.name, it.id.toString()) } ?: stringResource(R.string.support_none)) },
+                                    text = { Text(ref?.let { sourceLabel(it) } ?: stringResource(R.string.support_none)) },
                                     onClick = {
                                         choosing = false
                                         action { draft = withContext(Dispatchers.IO) { repo.edit(slot, d.key) { it.copy(source = ref?.id?.toString()) } } }
@@ -622,6 +627,9 @@ internal fun SupportEditor(
     }
 }
 
-/** References carry only a kind and an id: show the localized kind with a short id, never a raw UUID. */
 @Composable
-private fun sourceLabel(kind: String, id: String) = stringResource(categoryLabel(kind)) + " · " + id.take(8)
+private fun sourceLabel(ref: SourceRef) = sourceLabel(ref.kind.name, ref.label)
+
+@Composable
+private fun sourceLabel(kind: String, label: String?) =
+    label?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(categoryLabel(kind))

@@ -252,6 +252,13 @@ final class PlayerAttachmentSlotTests: XCTestCase {
             )
             defer { win.isHidden = true }
 
+            // Restoring the saved position can take the player's delayed scroll retry (a main-actor Task),
+            // e.g. on iOS 27 when the window has a bottom safe area; wait without blocking the main actor.
+            let attachmentIds = ["attachments.container", "attachments.label", "audio.player.\(audioAssetId)", "attachments.file.\(pdfAssetId)"]
+            _ = await HostedViewInspector.waitUntil {
+                win.layoutIfNeeded()
+                return attachmentIds.allSatisfy { PlayerViewTestHost.findNode(id: $0, in: vc.view, window: win) != nil }
+            }
             XCTAssertNotNil(
                 PlayerViewTestHost.findNode(id: "attachments.container", in: vc.view, window: win),
                 "\(layout.name): live AttemptRoutes must render IOS-AUDIO AttachmentsView container"

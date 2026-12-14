@@ -70,7 +70,16 @@ public final class SupportIntake {
         CONCLUSION
     }
 
-    public record SourceRef(@NotNull Category kind, @NotNull UUID id) {}
+    public record SourceRef(
+            @NotNull Category kind,
+            @NotNull UUID id,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true)
+            String label) {
+        public SourceRef(Category kind, UUID id) {
+            this(kind, id, null);
+        }
+    }
 
     public record SupportIntakeState(@NotNull boolean intakeAllowed) {}
 

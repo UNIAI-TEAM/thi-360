@@ -841,10 +841,10 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
     expect(within(linesTable).queryByText("Đề HSA Vật lí 01")).toBeNull();
 
     const line1ReturnBtn = within(linesTable).getByRole("button", {
-      name: "Trả lại đơn vị Đề HSA Toán 01",
+      name: "Trả lại theo số lượng Đề HSA Toán 01",
     });
     const line2ReturnBtn = within(linesTable).getByRole("button", {
-      name: "Trả lại đơn vị Bộ đề HSA tổng hợp",
+      name: "Trả lại theo số lượng Bộ đề HSA tổng hợp",
     });
     expect(line1ReturnBtn).not.toHaveAttribute("aria-label");
     expect(line1ReturnBtn).toHaveAttribute("aria-labelledby");
@@ -868,10 +868,10 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
 
     const linesList = await screen.findByRole("list", { name: "Bảng dòng sản phẩm trong đơn" });
     const cardReturnBtn1 = within(linesList).getByRole("button", {
-      name: "Trả lại đơn vị Đề HSA Toán 01",
+      name: "Trả lại theo số lượng Đề HSA Toán 01",
     });
     const cardReturnBtn2 = within(linesList).getByRole("button", {
-      name: "Trả lại đơn vị Bộ đề HSA tổng hợp",
+      name: "Trả lại theo số lượng Bộ đề HSA tổng hợp",
     });
     expect(cardReturnBtn1).not.toHaveAttribute("aria-label");
     expect(cardReturnBtn1).toHaveAttribute("aria-labelledby");
