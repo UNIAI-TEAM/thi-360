@@ -91,8 +91,19 @@ public final class ImageNormalizer {
         };
     }
 
-    /** Returns true when a WEBP container declares animation (VP8X ANIM flag or ANIM chunk). */
-    public static boolean isAnimatedWebp(byte[] content) {
+    /** Returns true when a WEBP (VP8X ANIM flag or ANIM chunk) or PNG (acTL chunk before first IDAT) is animated. */
+    public static boolean isAnimated(byte[] content, String contentType) {
+        if (content == null || contentType == null) {
+            return false;
+        }
+        return switch (contentType) {
+            case "image/webp" -> isAnimatedWebp(content);
+            case "image/png" -> hasPngChunkBeforeIdat(content, 'a', 'c', 'T', 'L');
+            default -> false;
+        };
+    }
+
+    private static boolean isAnimatedWebp(byte[] content) {
         if (content == null || content.length < 20) {
             return false;
         }
@@ -163,33 +174,65 @@ public final class ImageNormalizer {
     }
 
     private static boolean pngHasTransparency(byte[] content) {
-        if (content.length < 26 || !matchesFourCc(content, 12, 'I', 'H', 'D', 'R')) {
+        if (content.length < 26 || !isPngSignature(content) || !matchesFourCc(content, 12, 'I', 'H', 'D', 'R')) {
             return false;
         }
         int colorType = content[25] & 0xFF;
         if (colorType == 4 || colorType == 6) {
             return true;
         }
-        int pos = 8;
+        return hasPngChunkBeforeIdat(content, 't', 'R', 'N', 'S');
+    }
+
+    private static boolean hasPngChunkBeforeIdat(byte[] content, char c0, char c1, char c2, char c3) {
+        if (content.length < 33
+                || !isPngSignature(content)
+                || readBe32(content, 8) != 13
+                || !matchesFourCc(content, 12, 'I', 'H', 'D', 'R')) {
+            return false;
+        }
+        int pos = 33;
         while (pos + 12 <= content.length) {
             int chunkLen = readBe32(content, pos);
-            if (chunkLen < 0) {
+            if (chunkLen < 0 || !isValidPngChunkType(content, pos + 4)) {
                 return false;
             }
-            if (matchesFourCc(content, pos + 4, 't', 'R', 'N', 'S')) {
+            long next = (long) pos + 12L + chunkLen;
+            if (next <= pos || next > content.length) {
+                return false;
+            }
+            if (matchesFourCc(content, pos + 4, c0, c1, c2, c3)) {
                 return true;
             }
             if (matchesFourCc(content, pos + 4, 'I', 'D', 'A', 'T')
                     || matchesFourCc(content, pos + 4, 'I', 'E', 'N', 'D')) {
                 return false;
             }
-            long next = (long) pos + 12L + chunkLen;
-            if (next <= pos || next > content.length) {
-                break;
-            }
             pos = (int) next;
         }
         return false;
+    }
+
+    private static boolean isPngSignature(byte[] content) {
+        return content.length >= 8
+                && (content[0] & 0xFF) == 0x89
+                && content[1] == 'P'
+                && content[2] == 'N'
+                && content[3] == 'G'
+                && content[4] == 0x0D
+                && content[5] == 0x0A
+                && content[6] == 0x1A
+                && content[7] == 0x0A;
+    }
+
+    private static boolean isValidPngChunkType(byte[] b, int o) {
+        for (int i = 0; i < 4; i++) {
+            int c = b[o + i] & 0xFF;
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean webpHasTransparency(byte[] content) {

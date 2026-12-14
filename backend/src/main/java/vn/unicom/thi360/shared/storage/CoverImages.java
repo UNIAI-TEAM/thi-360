@@ -10,7 +10,7 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
- * Validates and normalizes cover images (SPEC-A §7, AC-30..AC-33): jpg, png or static webp by magic bytes, up to
+ * Validates and normalizes cover images (SPEC-A §7, AC-30..AC-33): jpg, static png or static webp by magic bytes, up to
  * {@link ImageLimits#MAX_BYTES} and {@link ImageLimits#MAX_PIXELS}, no minimum dimension. Rotates by EXIF, strips
  * metadata, scales long edge to at most {@link ImageLimits#COVER_MAX_LONG_EDGE}, and encodes to PNG when transparency
  * is present or JPEG 0.85 otherwise.
@@ -90,7 +90,7 @@ public final class CoverImages {
         if (pixels > ImageLimits.MAX_PIXELS) {
             throw new RejectedException("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
         }
-        if ("image/webp".equals(type) && ImageNormalizer.isAnimatedWebp(content)) {
+        if (ImageNormalizer.isAnimated(content, type)) {
             throw new RejectedException("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE");
         }
         try {
