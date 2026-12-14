@@ -33,6 +33,7 @@ const draft: ImportQuestionDraft = {
   commonMistakes: null,
   keepOptionOrder: false,
   inputHint: null,
+  answerFormat: null,
   gradingGuide: null,
   rubric: [],
   sampleAnswer: null,

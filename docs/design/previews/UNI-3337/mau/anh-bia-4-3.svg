@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+  <rect width="1600" height="1200" fill="#cde9ff"/>
+  <rect width="1600" height="200" fill="#1f506b"/>
+  <text x="800" y="135" text-anchor="middle" font-family="Arial" font-weight="700" font-size="110" fill="#ffffff">MÉP TRÊN</text>
+  <circle cx="800" cy="600" r="210" fill="#eebd92"/>
+  <text x="800" y="640" text-anchor="middle" font-family="Arial" font-weight="700" font-size="110" fill="#472a0a">GIỮA</text>
+  <rect y="1000" width="1600" height="200" fill="#7b5734"/>
+  <text x="800" y="1135" text-anchor="middle" font-family="Arial" font-weight="700" font-size="110" fill="#ffffff">MÉP DƯỚI</text>
+</svg>

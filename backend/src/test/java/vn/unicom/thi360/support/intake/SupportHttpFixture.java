@@ -72,6 +72,7 @@ abstract class SupportHttpFixture extends IntakeSessionFixture {
 
     static class ResultFixture implements SupportReferenceSource {
         final Map<UUID, UUID> scoreOnlyOwners = new ConcurrentHashMap<>();
+        final Map<UUID, String> labels = new ConcurrentHashMap<>();
 
         public Kind kind() {
             return Kind.RESULT;
@@ -79,6 +80,11 @@ abstract class SupportHttpFixture extends IntakeSessionFixture {
 
         public boolean visibleTo(UUID owner, UUID id) {
             return owner.equals(scoreOnlyOwners.get(id));
+        }
+
+        @Override
+        public Optional<String> deskLabel(UUID owner, UUID id) {
+            return visibleTo(owner, id) ? Optional.ofNullable(labels.get(id)) : Optional.empty();
         }
 
         public List<UUID> suggestions(UUID owner, int limit) {

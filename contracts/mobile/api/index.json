@@ -1328,12 +1328,44 @@
     "variant": "email-code-invalid"
   },
   {
+    "file": "api/me-notifications-get-200-announcement.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 200,
+    "variant": "announcement"
+  },
+  {
+    "file": "api/me-notifications-get-200-system.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 200,
+    "variant": "system"
+  },
+  {
+    "file": "api/me-notifications-get-404-not-found.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 404,
+    "variant": "not-found"
+  },
+  {
     "file": "api/me-notifications-list-200-empty.json",
     "operationId": "listMyNotifications",
     "method": "GET",
     "path": "/api/v1/me/notifications",
     "status": 200,
     "variant": "empty"
+  },
+  {
+    "file": "api/me-notifications-list-200-with-announcement.json",
+    "operationId": "listMyNotifications",
+    "method": "GET",
+    "path": "/api/v1/me/notifications",
+    "status": 200,
+    "variant": "with-announcement"
   },
   {
     "file": "api/me-notifications-list-200.json",
@@ -1366,6 +1398,14 @@
     "path": "/api/v1/me/notifications/read-all",
     "status": 204,
     "variant": ""
+  },
+  {
+    "file": "api/me-notifications-unread-200-with-announcement.json",
+    "operationId": "getMyUnreadNotificationCount",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/unread-count",
+    "status": 200,
+    "variant": "with-announcement"
   },
   {
     "file": "api/me-notifications-unread-200.json",
@@ -1414,6 +1454,54 @@
     "path": "/api/v1/me/profile",
     "status": 400,
     "variant": "phone"
+  },
+  {
+    "file": "api/me-push-devices-delete-204.json",
+    "operationId": "unregisterMyPushDevice",
+    "method": "DELETE",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 204,
+    "variant": ""
+  },
+  {
+    "file": "api/me-push-devices-put-200.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/me-push-devices-put-400-apns-environment.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 400,
+    "variant": "apns-environment"
+  },
+  {
+    "file": "api/me-push-devices-put-400-token.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 400,
+    "variant": "token"
+  },
+  {
+    "file": "api/me-push-devices-put-403-not-student.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 403,
+    "variant": "not-student"
+  },
+  {
+    "file": "api/me-push-devices-put-409-stale.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 409,
+    "variant": "stale"
   },
   {
     "file": "api/my-exams-list-200-empty.json",

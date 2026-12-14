@@ -253,3 +253,64 @@ it("translates actions/targets in English, formats unknown codes readably, and o
     "noopener,noreferrer",
   );
 });
+
+it("uses searchable selects for action, module, and targetType filters and translates AI_TASK_* and ATTEMPT_SUBMITTED (UNI-3326 #6)", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1280, 600),
+  );
+  vi.spyOn(api, "listAuditEvents").mockResolvedValue({
+    items: [
+      {
+        id: "evt-ai-1",
+        action: "AI_TASK_FAILED",
+        module: "ai",
+        actorRoles: [],
+        actorType: "SYSTEM",
+        targetId: UUID_1,
+        targetType: "AI_TASK",
+        occurredAt: "2026-12-08T01:00:00Z",
+        outcome: "FAILURE",
+      },
+      {
+        id: "evt-att-1",
+        action: "ATTEMPT_SUBMITTED",
+        module: "attempt",
+        actorId: ACTOR_USER,
+        actorRoles: [],
+        actorType: "USER",
+        actorUsername: "student01",
+        targetId: UUID_2,
+        targetType: "ATTEMPT",
+        occurredAt: "2026-12-08T01:05:00Z",
+        outcome: "SUCCESS",
+      },
+    ],
+    totalItems: 2,
+    totalPages: 1,
+    page: 0,
+    size: 20,
+  });
+
+  renderWithProviders(<Search search="" />);
+  const table = await screen.findByRole("table", { name: "Nhật ký" });
+  expect(await within(table).findByRole("link", { name: "Tác vụ AI thất bại" })).toBeInTheDocument();
+  expect(within(table).getByRole("link", { name: "Nộp bài thi" })).toBeInTheDocument();
+
+  // Hành động, Phân hệ, Loại đối tượng đều là combobox có tìm kiếm, không phải textbox thô
+  const actionSelect = screen.getByRole("combobox", { name: "Hành động" });
+  expect(actionSelect).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Bộ lọc khác/ }));
+  expect(screen.getByRole("combobox", { name: "Phân hệ" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Loại đối tượng" })).toBeInTheDocument();
+
+  // Mở ô chọn Hành động -> tìm theo nhãn tiếng Việt và chọn -> gửi form đẩy đúng mã kỹ thuật lên URL
+  fireEvent.click(actionSelect);
+  const filterInput = await screen.findByRole("combobox", { name: "Lọc danh sách" });
+  fireEvent.change(filterInput, { target: { value: "nop bai thi" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Nộp bài thi" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tra cứu" }));
+  expect(routerMocks.push).toHaveBeenCalledWith(
+    expect.stringContaining("action=ATTEMPT_SUBMITTED"),
+    { scroll: false },
+  );
+});

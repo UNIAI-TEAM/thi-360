@@ -370,10 +370,11 @@ struct EssayQuestionView<Attachments: View>: View {
                 .foregroundStyle(brandPalette.textMutedColor)
                 Divider()
 
-                ForEach(Array(criteria.enumerated()), id: \.offset) { _, criterion in
+                ForEach(Array(criteria.enumerated()), id: \.offset) { idx, criterion in
+                    let labelText = criterionLabel(criterion, index: idx)
                     let formattedPoints = formattedCriterionPoints(criterion)
                     HStack(alignment: .top, spacing: 8) {
-                        Text(criterion.description)
+                        Text(labelText)
                             .font(.subheadline)
                             .foregroundStyle(brandPalette.textColor)
                             .fixedSize(horizontal: false, vertical: true)
@@ -398,8 +399,18 @@ struct EssayQuestionView<Attachments: View>: View {
             id: "question.\(item.id).criteriaTable",
             label: (
                 [QuestionStrings.text("question.criteriaLabel", locale: locale)]
-                + criteria.map { "\($0.description): \(formattedCriterionPoints($0))" }
+                + criteria.enumerated().map { idx, c in "\(criterionLabel(c, index: idx)): \(formattedCriterionPoints(c))" }
             ).joined(separator: " | ")
+        )
+    }
+
+    private func criterionLabel(_ criterion: EssayCriterionResult, index: Int) -> String {
+        let trimmed = criterion.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return ResultStrings.text(
+            "review.essayCriteria.criterionFallback",
+            locale: locale,
+            replacements: ["index": String(index + 1)]
         )
     }
 }

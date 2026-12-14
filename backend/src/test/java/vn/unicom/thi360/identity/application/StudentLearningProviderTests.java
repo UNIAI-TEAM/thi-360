@@ -54,6 +54,7 @@ import vn.unicom.thi360.identity.infrastructure.RoleRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserIdentityRepository;
 import vn.unicom.thi360.identity.infrastructure.UserRoleRepository;
+import vn.unicom.thi360.identity.push.application.PushDeviceService;
 import vn.unicom.thi360.identity.spi.ClassMembershipPort;
 import vn.unicom.thi360.identity.spi.StudentLearningProvider;
 import vn.unicom.thi360.identity.spi.StudentLearningProvider.AttemptItem;
@@ -334,7 +335,8 @@ class StudentLearningProviderTests {
                 mock(JdbcTemplate.class),
                 mock(PlatformTransactionManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                AppMessages.defaultInstance());
+                AppMessages.defaultInstance(),
+                mock(PushDeviceService.class));
     }
 
     @Nested

@@ -4,11 +4,13 @@ import { ApiStatusError } from "@/lib/api/query-client";
 
 export type ImportBatch = components["schemas"]["ImportBatchResponse"];
 export type ImportBatchStatus = ImportBatch["status"];
+export type PageResponseImportBatch = components["schemas"]["PageResponseImportBatchResponse"];
 export type ImportRow = components["schemas"]["ImportRowResponse"];
 export type ImportRowStatus = ImportRow["status"];
 export type ImportRowError = components["schemas"]["ImportRowError"];
 export type PageResponseImportRow = components["schemas"]["PageResponseImportRowResponse"];
 
+export type ListImportBatchesQuery = NonNullable<operations["listBatches"]["parameters"]["query"]>;
 export type ListBatchRowsQuery = NonNullable<operations["listBatchRows"]["parameters"]["query"]>;
 export type UploadBatchQuery = NonNullable<operations["uploadBatch"]["parameters"]["query"]>;
 
@@ -19,6 +21,7 @@ export interface DownloadedFile {
 
 export const BULK_IMPORT_QUERY_KEYS = {
   all: ["bulk-import"] as const,
+  list: (query: ListImportBatchesQuery) => ["bulk-import", "list", query] as const,
   detail: (id: string) => ["bulk-import", "detail", id] as const,
   rows: (id: string, query: ListBatchRowsQuery) => ["bulk-import", "rows", id, query] as const,
 };
@@ -101,6 +104,17 @@ export async function uploadImportBatch(
       formData.append("file", file);
       return formData;
     },
+  });
+  if (!response.ok || !data) throw toBulkImportApiError(response.status, error);
+  return data;
+}
+
+export async function listImportBatches(
+  query: ListImportBatchesQuery,
+): Promise<PageResponseImportBatch> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/admin/import-batches", {
+    params: { query },
   });
   if (!response.ok || !data) throw toBulkImportApiError(response.status, error);
   return data;
@@ -197,6 +211,7 @@ export function saveBlobToDisk(blob: Blob, filename: string): void {
 export interface BulkImportApiDeps {
   downloadImportTemplate: typeof downloadImportTemplate;
   uploadImportBatch: typeof uploadImportBatch;
+  listImportBatches: typeof listImportBatches;
   getImportBatch: typeof getImportBatch;
   listImportBatchRows: typeof listImportBatchRows;
   downloadImportErrors: typeof downloadImportErrors;
@@ -209,6 +224,7 @@ export interface BulkImportApiDeps {
 export const defaultBulkImportApiDeps: BulkImportApiDeps = {
   downloadImportTemplate,
   uploadImportBatch,
+  listImportBatches,
   getImportBatch,
   listImportBatchRows,
   downloadImportErrors,

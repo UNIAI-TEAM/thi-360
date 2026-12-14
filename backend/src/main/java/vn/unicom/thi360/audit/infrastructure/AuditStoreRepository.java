@@ -154,7 +154,7 @@ public class AuditStoreRepository {
         }
         List<String> predicates = new ArrayList<>();
         if (criteria.targetType() != null && !criteria.targetType().isBlank()) {
-            predicates.add("target_type = :targetType");
+            predicates.add("LOWER(target_type) = LOWER(:targetType)");
             params.addValue("targetType", criteria.targetType().trim());
         }
         if (criteria.targetId() != null && !criteria.targetId().isBlank()) {
@@ -166,7 +166,7 @@ public class AuditStoreRepository {
             params.addValue("actorId", criteria.actorId());
         }
         if (criteria.action() != null && !criteria.action().isBlank()) {
-            predicates.add("action = :action");
+            predicates.add("LOWER(action) = LOWER(:action)");
             params.addValue("action", criteria.action().trim());
         }
         if (criteria.from() != null) {

@@ -79,6 +79,7 @@ class EssayContractIT extends AbstractIntegrationTest {
         assertThat(schemas.path("AttemptResultResponse").path("properties").has("appeal")).isTrue();
         assertThat(schemas.path("AttemptReviewItem").path("properties").has("preliminary")).isTrue();
         assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("max")).isTrue();
+        assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("name")).isTrue();
 
         UUID id = Ids.newId();
         String origin = securityProperties.adminOrigins().getFirst();

@@ -1,0 +1,12 @@
+{
+  "id" : "00000000-0000-4000-8000-000000000002",
+  "kind" : "ESSAY_GRADED",
+  "attemptId" : "00000000-0000-4000-8000-000000000012",
+  "payload" : {
+    "examName" : "BCA đầy đủ (thu nhỏ)",
+    "score" : 7,
+    "scaleMax" : 47.75
+  },
+  "createdAt" : "2026-01-01T00:00:00Z",
+  "readAt" : null
+}

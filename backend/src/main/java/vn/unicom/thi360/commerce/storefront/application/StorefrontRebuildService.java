@@ -123,7 +123,7 @@ public class StorefrontRebuildService {
         }
         StorefrontRebuildResponse result = new StorefrontRebuildResponse(
                 examIds.size() + bundles.size(), written, unchanged, notSellable, failed);
-        audit.record(AuditEvent.success("COMMERCE", AUDIT_ACTION, "storefront", "storefront_product", null,
+        audit.record(AuditEvent.success("commerce", AUDIT_ACTION, "storefront", "storefront_product", null,
                 Map.of("examined", result.examined(), "written", result.written(), "unchanged", result.unchanged(),
                         "notSellable", result.notSellable(), "failed", result.failed())));
         return result;

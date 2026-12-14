@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import vn.unicom.thi360.identity.application.ImportBatchService;
+import vn.unicom.thi360.identity.domain.ImportBatchStatus;
 import vn.unicom.thi360.identity.domain.ImportRowStatus;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.PageQuery;
@@ -41,6 +42,24 @@ public class AdminImportBatchController {
 
     public AdminImportBatchController(ImportBatchService importBatchService) {
         this.importBatchService = importBatchService;
+    }
+
+    @GetMapping
+    @RequirePermission(Permissions.USER_MODIFY)
+    @Operation(summary = "Danh sách lịch sử các đợt cấp tài khoản hàng loạt")
+    public PageResponse<ImportBatchResponse> listBatches(
+            @Parameter(description = "Lọc theo trạng thái đợt")
+            @RequestParam(required = false) ImportBatchStatus status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        PageQuery pageQuery = PageQuery.of(
+                page,
+                size,
+                sort,
+                ImportBatchService.ALLOWED_BATCH_SORT_FIELDS,
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return importBatchService.listBatches(status, pageQuery);
     }
 
     @GetMapping("/template")

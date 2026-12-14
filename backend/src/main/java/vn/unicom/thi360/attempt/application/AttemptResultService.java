@@ -898,7 +898,11 @@ public class AttemptResultService {
                         String critComment = m.get("comment") != null ? m.get("comment").toString() : null;
                         PreliminaryScore.ScaledCriterion meta = id != null ? scaled.get(id) : null;
                         parsed.add(new ReviewEssayCriterionScore(
-                                id, pts, critComment, meta != null ? meta.max() : null));
+                                id,
+                                pts,
+                                critComment,
+                                meta != null ? meta.max() : null,
+                                meta != null ? meta.name() : null));
                     }
                 }
                 criteria = parsed;

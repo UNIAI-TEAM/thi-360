@@ -254,6 +254,10 @@ final class ReviewEssaySetTests: XCTestCase {
         defer { window.isHidden = true }
 
         let rendered = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
+        XCTAssertTrue(rendered.contains("Tiêu chí 1"), "Must use fallback label when name is absent; got:\n\(rendered)")
+        XCTAssertTrue(rendered.contains("Tiêu chí 2"), "Must use fallback label when name is absent; got:\n\(rendered)")
+        XCTAssertFalse(rendered.contains("c1:"), "Must not render raw criterion id; got:\n\(rendered)")
+        XCTAssertFalse(rendered.contains("c2:"), "Must not render raw criterion id; got:\n\(rendered)")
         XCTAssertTrue(rendered.contains("0,0417 / 0,0417 điểm"), "Must display full 4 decimals without truncation; got:\n\(rendered)")
         XCTAssertTrue(rendered.contains("0,0833 / 0,0833 điểm"), "Must display full 4 decimals without truncation; got:\n\(rendered)")
 
@@ -291,5 +295,33 @@ final class ReviewEssaySetTests: XCTestCase {
         let scaledRendered = QuestionViewTestHelper.allAccessibilityStrings(in: scaledWin).joined(separator: "\n")
         XCTAssertTrue(scaledRendered.contains("2,5 / 2,5 điểm"))
         XCTAssertTrue(scaledRendered.contains("4 / 7,5 điểm"))
+    }
+
+    func testItemReviewMapperUsesCriterionNameAndNeverFallsBackToId() throws {
+        let json = """
+        {
+          "itemId": "essay-name-1",
+          "questionType": "ESSAY",
+          "outcome": "PARTIAL",
+          "earnedPoints": 3.5,
+          "pointsMax": 5.0,
+          "essayFeedback": {
+            "points": 3.5,
+            "criteria": [
+              {"id": "r1", "name": "Luận điểm chính", "points": 2.0, "max": 2.5},
+              {"id": "r2", "name": null, "points": 1.5, "max": 2.5}
+            ]
+          }
+        }
+        """
+        let item = try MobileAPIClient.makeJSONDecoder().decode(
+            Components.Schemas.AttemptReviewItem.self,
+            from: Data(json.utf8)
+        )
+        let mapped = ItemReviewMapper.mapLeafReview(item: item, studentAnswer: nil, includeEssayCriteria: true)
+        let criteria = try XCTUnwrap(mapped.essay?.criteria)
+        XCTAssertEqual(criteria.count, 2)
+        XCTAssertEqual(criteria[0].description, "Luận điểm chính")
+        XCTAssertEqual(criteria[1].description, "")
     }
 }

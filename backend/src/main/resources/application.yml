@@ -38,6 +38,7 @@ spring:
       - support
       - reporting
       - ai
+      - notification
     table: flyway_schema_history
     locations:
       - classpath:db/migration
@@ -291,6 +292,20 @@ thi360:
       connect-timeout: ${THI360_VNPAY_CONNECT_TIMEOUT:PT5S}
       read-timeout: ${THI360_VNPAY_READ_TIMEOUT:PT10S}
       server-ip: ${THI360_VNPAY_SERVER_IP:127.0.0.1}
+  push:
+    connect-timeout: ${THI360_PUSH_CONNECT_TIMEOUT:PT5S}
+    request-timeout: ${THI360_PUSH_REQUEST_TIMEOUT:PT10S}
+    apns:
+      key-id: ${THI360_PUSH_APNS_KEY_ID:}
+      team-id: ${THI360_PUSH_APNS_TEAM_ID:}
+      key-path: ${THI360_PUSH_APNS_KEY_PATH:}
+      topic: ${THI360_PUSH_APNS_TOPIC:vn.unicom.thi360}
+      sandbox-base-url: ${THI360_PUSH_APNS_SANDBOX_URL:https://api.sandbox.push.apple.com}
+      production-base-url: ${THI360_PUSH_APNS_PRODUCTION_URL:https://api.push.apple.com}
+    fcm:
+      service-account-path: ${THI360_PUSH_FCM_SERVICE_ACCOUNT_PATH:}
+      base-url: ${THI360_PUSH_FCM_BASE_URL:https://fcm.googleapis.com}
+      token-uri-override: ${THI360_PUSH_FCM_TOKEN_URI:}
 ---
 spring:
   config:

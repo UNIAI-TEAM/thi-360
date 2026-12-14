@@ -112,7 +112,7 @@ function EssayCriteriaSection({
       <CriteriaTable
         rows={criteria.map((criterion, index) => ({
           key: criterion.id ?? index,
-          label: criterion.id,
+          label: criterion.name,
           points: criterion.points,
           max: criterion.max,
           note: criterion.comment,

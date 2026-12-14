@@ -3,36 +3,28 @@
 import { useMutation } from "@tanstack/react-query";
 import {
   Button,
-  buttonVariants,
   Card,
   CardList,
   CardListItem,
   Checkbox,
-  cn,
   EmptyState,
-  IconButton,
+  FileDropzone,
   Label,
   ListCard,
   Skeleton,
   StatusChip,
   useCardMode,
 } from "@thi360/ui";
-import { FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
+import { TriangleAlert, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import {
-  type ChangeEvent,
-  type DragEvent,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useId, useMemo, useState } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { type BulkImportApiDeps, defaultBulkImportApiDeps } from "../api";
 import { resolveImportApiErrorMessage, validateSelectedExcelFile } from "../utils";
 import { BulkImportHeader } from "./bulk-import-header";
+import { BulkImportNavTabs } from "./bulk-import-nav-tabs";
 import { BulkImportStepper } from "./bulk-import-stepper";
 
 /**
@@ -119,17 +111,12 @@ function BulkImportUploadSkeleton() {
 function BulkImportUploadContent({ deps }: { deps: BulkImportApiDeps }) {
   const t = useTranslations("bulkImport");
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const mustChangeId = useId();
-  const fileInputId = useId();
-  const chooseFileLabelId = useId();
-  const dropzoneHintId = useId();
   const columnsHeadingId = useId();
   const [columnsFrameRef, columnsAsCards] = useCardMode(true, TEMPLATE_COLUMNS_CARD_BREAKPOINT);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [mustChangePassword, setMustChangePassword] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const uploadMutation = useMutation({
@@ -161,22 +148,9 @@ function BulkImportUploadContent({ deps }: { deps: BulkImportApiDeps }) {
     setSelectedFile(file);
   }
 
-  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
-    acceptFile(event.target.files?.[0]);
-    event.target.value = "";
-  }
-
-  function handleDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-    acceptFile(event.dataTransfer.files?.[0]);
-  }
-
   function handleRemoveFile() {
     setSelectedFile(null);
     setErrorMessage(null);
-    // Nút bỏ tệp biến mất cùng ô tệp: đưa focus về ô chọn tệp để chọn tệp khác ngay.
-    fileInputRef.current?.focus();
   }
 
   function handleUploadSubmit() {
@@ -221,6 +195,7 @@ function BulkImportUploadContent({ deps }: { deps: BulkImportApiDeps }) {
   return (
     <div className="@container flex flex-col gap-4">
       <BulkImportHeader deps={deps} />
+      <BulkImportNavTabs active="upload" />
       <BulkImportStepper currentStep={1} />
 
       {/*
@@ -231,89 +206,29 @@ function BulkImportUploadContent({ deps }: { deps: BulkImportApiDeps }) {
         <Card padding="lg" className="flex flex-col gap-4 @4xl:col-span-5">
           <h2 className="text-title font-semibold text-text">{t("upload.sectionTitle")}</h2>
 
-          {/*
-            Một điều khiển duy nhất: ô chọn tệp thật (ẩn về hình ảnh, vẫn nhận Tab và Enter/Space) và cả vùng thả
-            là nhãn của nó, nên bấm vào đâu trong vùng cũng mở hộp chọn tệp. Ô nhập đứng trước nhãn để lớp `peer`
-            vẽ vòng focus lên vùng thả khi ô nhập nhận focus bằng bàn phím.
-          */}
-          <div className="relative">
-            <input
-              ref={fileInputRef}
-              id={fileInputId}
-              type="file"
-              aria-labelledby={chooseFileLabelId}
-              aria-describedby={dropzoneHintId}
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={handleFileInputChange}
-              className="peer sr-only"
-            />
-            <label
-              htmlFor={fileInputId}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className={cn(
-                "flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-2 border-dashed px-5 py-9 text-center transition-colors duration-150 motion-reduce:transition-none",
-                "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
-                isDragging
-                  ? "border-primary-text bg-primary-50"
-                  : "border-primary-text/40 bg-surface hover:bg-primary-50",
-              )}
-            >
-              <span
-                aria-hidden
-                className="flex size-13 items-center justify-center rounded-xl bg-primary-50 text-primary-text"
-              >
-                <Upload className="size-6" />
-              </span>
-              <span className="text-body font-semibold text-text">{t("upload.dropzoneTitle")}</span>
-              <span id={dropzoneHintId} className="text-body text-text-muted">
-                {t("upload.dropzoneHint")}
-              </span>
-              <span
-                id={chooseFileLabelId}
-                className={cn(
-                  buttonVariants({ variant: selectedFile ? "secondary" : "primary" }),
-                  "gap-2",
-                )}
-              >
-                <Upload aria-hidden className="size-4" />
-                <span>{selectedFile ? t("upload.changeFile") : t("upload.chooseFile")}</span>
-              </span>
-            </label>
-          </div>
-
-          {selectedFile && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-subtle px-3.5 py-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <FileSpreadsheet aria-hidden className="size-5 shrink-0 text-primary-text" />
-                <div className="min-w-0">
-                  <div className="text-caption text-text-muted">{t("upload.selectedFileLabel")}</div>
-                  {/* Tên tệp chỉ hiện ở đây: xuống dòng cho đủ, không cắt mất phần đuôi .xlsx (DESIGN.md 5.13). */}
-                  <div className="text-body font-semibold wrap-anywhere text-text">
-                    {selectedFile.name}
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="text-caption text-text-muted tabular-nums">
-                  {t("upload.fileSizeKb", {
+          <FileDropzone
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={uploadMutation.isPending}
+            title={t("upload.dropzoneTitle")}
+            hint={t("upload.dropzoneHint")}
+            chooseFileLabel={t("upload.chooseFile")}
+            changeFileLabel={t("upload.changeFile")}
+            selectedFile={selectedFile}
+            selectedFileLabel={t("upload.selectedFileLabel")}
+            fileSizeText={
+              selectedFile
+                ? t("upload.fileSizeKb", {
                     size: Math.max(1, Math.round(selectedFile.size / 1024)),
-                  })}
-                </span>
-                <IconButton
-                  icon={<X />}
-                  aria-label={t("upload.removeFile", { name: selectedFile.name })}
-                  tooltip={t("upload.removeFileTooltip")}
-                  disabled={uploadMutation.isPending}
-                  onClick={handleRemoveFile}
-                />
-              </div>
-            </div>
-          )}
+                  })
+                : undefined
+            }
+            removeFileLabel={
+              selectedFile ? t("upload.removeFile", { name: selectedFile.name }) : undefined
+            }
+            removeFileTooltip={t("upload.removeFileTooltip")}
+            onFileSelect={acceptFile}
+            onRemoveFile={handleRemoveFile}
+          />
 
           <div className="flex min-h-10 items-center gap-2">
             <Checkbox
