@@ -37,6 +37,7 @@ import vn.unicom.thi360.commerce.refund.domain.RefundKind;
 import vn.unicom.thi360.commerce.refund.domain.RefundState;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.realtime.RealtimeProperties;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
 import vn.unicom.thi360.realtime.spi.Audience;
@@ -53,7 +54,7 @@ import vn.unicom.thi360.shared.security.SecurityProperties;
 @Import(OrderSignalsIT.TransportConfig.class)
 @TestPropertySource(properties = {
     "thi360.realtime.windows.default=250ms",
-    "thi360.realtime.windows.ops.queues=700ms"
+    "thi360.realtime.windows.[ops.queues]=700ms"
 })
 class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -107,6 +108,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private SecurityProperties securityProperties;
+
+    @Autowired
+    private RealtimeProperties realtimeProperties;
 
     private CommerceTestFixtures fixtures;
 
@@ -221,8 +225,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(clearedOnly).isGreaterThanOrEqualTo(1);
         assertThat(signalSink.awaitQuiet(Duration.ofMillis(300))).isTrue();
 
+        var lateBuyer = fixtures.createLearner();
         var lateOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                lateBuyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
                 180_000L, Instant.now().plusSeconds(900), null);
         var latePayment = fixtures.insertStubPayment(lateOrder, 1, 180_000L, PaymentState.CREATED);
         paymentOutcomeApplier.applyIpnOutcome(
@@ -253,7 +258,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
         List<Signal> lateOrderSignals = awaitTopicSignals(Topic.ORDER_STATUS, 1, Duration.ofMillis(500));
         assertThat(lateOrderSignals).anySatisfy(s -> {
             assertThat(s.key()).isEqualTo(lateOrder.code());
-            assertThat(s.audience()).isEqualTo(new Audience.Owner(buyer.id(), Realm.APP, null));
+            assertThat(s.audience()).isEqualTo(new Audience.Owner(lateBuyer.id(), Realm.APP, null));
         });
         List<Signal> lateOpsSignals = awaitTopicSignals(Topic.OPS_QUEUES, 1, Duration.ofMillis(500));
         assertThat(lateOpsSignals).isNotEmpty();
@@ -296,11 +301,12 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
         jdbcTemplate.update(
                 """
                 INSERT INTO commerce.refund
-                    (id, payment_id, order_id, amount_vnd, kind, state, reason, requested_by, requested_at,
+                    (id, vnp_request_id, payment_id, order_id, amount_vnd, kind, state, reason, requested_by, requested_at,
                      idempotency_key, created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                 """,
                 refundId,
+                refundId.toString().replace("-", ""),
                 paymentId,
                 paidOrder.id(),
                 120_000L,
@@ -332,6 +338,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
     @Test
     void realStreamRecipients() throws Exception {
+        assertThat(realtimeProperties.windowFor(Topic.OPS_QUEUES)).isEqualTo(Duration.ofMillis(700));
         LiveSession buyer = provisionLearnerAndLogin("rt.ord.buyer");
         LiveSession otherLearner = provisionLearnerAndLogin("rt.ord.other");
         LiveSession staffOrder = provisionStaffAndLogin("rt.ord.staff", StaffPermissionCodes.ORDER_VIEW);
@@ -341,15 +348,6 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
         var product = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
         var learnerAccount = new CommerceTestFixtures.LearnerAccount(
                 buyer.userId(), buyer.username(), "Realtime User", buyer.username() + "@test.local");
-        var order1 = fixtures.insertStubOrder(
-                learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                100_000L, Instant.now().minusSeconds(60), null);
-        var order2 = fixtures.insertStubOrder(
-                learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                100_000L, Instant.now().minusSeconds(60), null);
-        var order3 = fixtures.insertStubOrder(
-                learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                100_000L, Instant.now().minusSeconds(60), null);
 
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
@@ -359,6 +357,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                 var connStaffAudit = openAndAwaitReady("/api/v1/admin/events", staffAudit.cookieHeader());
                 var connPlatform = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
 
+            var order1 = fixtures.insertStubOrder(
+                    learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                    100_000L, Instant.now().minusSeconds(60), null);
             assertRecipients(
                     () -> tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order1.id(), Instant.now())),
                     Topic.ORDER_STATUS,
@@ -373,6 +374,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
             // Wait past the 700ms ops.queues coalescing window so order2 emits a fresh leading ops.queues frame
             Thread.sleep(800);
 
+            var order2 = fixtures.insertStubOrder(
+                    learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                    100_000L, Instant.now().minusSeconds(60), null);
             assertRecipients(
                     () -> tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order2.id(), Instant.now())),
                     Topic.OPS_QUEUES,
@@ -385,6 +389,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
             assertThat(buyerFrame2.key()).isEqualTo(order2.code());
 
             // Revoke ORDER.VIEW mid-coalescing window (700ms): staffOrder must NOT receive trailing ops.queues frame
+            var order3 = fixtures.insertStubOrder(
+                    learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                    100_000L, Instant.now().minusSeconds(60), null);
             tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order3.id(), Instant.now()));
             revokeDirectPermission(staffOrder.userId(), StaffPermissionCodes.ORDER_VIEW);
 

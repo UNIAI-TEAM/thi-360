@@ -25,6 +25,7 @@ import vn.unicom.thi360.audit.infrastructure.AuditPartitionManager;
 import vn.unicom.thi360.audit.infrastructure.AuditStoreRepository;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
+import vn.unicom.thi360.realtime.RealtimeProperties;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
 import vn.unicom.thi360.realtime.spi.Audience;
@@ -38,7 +39,7 @@ import vn.unicom.thi360.shared.ids.Ids;
 
 @Import(AuditSignalsIT.TransportConfig.class)
 @TestPropertySource(properties = {
-    "thi360.realtime.windows.audit.feed=700ms"
+    "thi360.realtime.windows.[audit.feed]=700ms"
 })
 class AuditSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -96,6 +97,9 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private RealtimeProperties realtimeProperties;
 
     @BeforeEach
     void resetState() {
@@ -165,6 +169,7 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
 
     @Test
     void realStreamRecipients() throws Exception {
+        assertThat(realtimeProperties.windowFor(Topic.AUDIT_FEED)).isEqualTo(Duration.ofMillis(700));
         LiveSession staffAudit = provisionStaffAndLogin("rt.aud.view", StaffPermissionCodes.AUDIT_VIEW);
         LiveSession staffOrder = provisionStaffAndLogin("rt.aud.order", StaffPermissionCodes.ORDER_VIEW);
         LiveSession platform = loginPlatformAdmin();

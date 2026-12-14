@@ -8,7 +8,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +26,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.exam.application.ExamCheckJobStore;
+import vn.unicom.thi360.exam.application.ExamCheckResultStore;
 import vn.unicom.thi360.exam.application.ExamCheckScope;
 import vn.unicom.thi360.exam.realtime.ExamCheckKeyAccess;
 import vn.unicom.thi360.identity.application.ImportBatchProcessorJob;
@@ -100,6 +100,9 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private ExamCheckJobStore examCheckJobStore;
+
+    @Autowired
+    private ExamCheckResultStore examCheckResultStore;
 
     @Autowired
     private ExamCheckKeyAccess examCheckKeyAccess;
@@ -231,16 +234,15 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
                 null,
                 true,
                 List.of()));
-        jdbcTemplate.update(
-                """
-                INSERT INTO exam.exam_check_run
-                    (id, exam_id, exam_revision, structure_hash, status, issue_count, result, witness,
-                     checked_at, duration_ms, rules_evaluated)
-                VALUES (?, ?, 0, 'h', 'VALID', 0, '{}'::jsonb, '{}'::jsonb, ?, 10, true)
-                """,
-                Ids.newId(),
-                examId,
-                Timestamp.from(Instant.now()));
+        var empty = objectMapper.createObjectNode();
+        assertThat(examCheckResultStore.save(
+                new ExamCheckResultStore.Input(examId, 0, "h", empty, 1L, 1L, "fp", empty),
+                "VALID",
+                0,
+                Instant.now(),
+                10L,
+                objectMapper.createObjectNode().put("status", "VALID").put("issueCount", 0),
+                empty)).isTrue();
         assertThat(signalSink.awaitQuiet(Duration.ofMillis(300))).isTrue();
 
         jdbcTemplate.update("UPDATE exam.exam SET deleted_at = now() WHERE id = ?", examId);
