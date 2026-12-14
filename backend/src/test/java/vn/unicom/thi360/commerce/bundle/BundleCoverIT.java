@@ -2,6 +2,10 @@ package vn.unicom.thi360.commerce.bundle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -23,11 +27,15 @@ import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.unicom.thi360.commerce.bundle.application.BundleCoverCleanup;
 import vn.unicom.thi360.commerce.bundle.domain.BundleCoverAsset;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjector;
@@ -40,9 +48,10 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
  * UNI-1786 + A1 AC-1, AC-2 (SPEC-A AC-30..AC-33): bundle cover upload normalization, validation boundaries,
  * attach/detach/cross-bundle rejection, public storefront serving, and orphan cleanup.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class BundleCoverIT extends AbstractBundleIT {
 
-    @Autowired
+    @MockitoSpyBean
     private ObjectStorage storage;
 
     @Autowired
@@ -51,8 +60,14 @@ class BundleCoverIT extends AbstractBundleIT {
     private final List<UUID> trackedCoverIds = new ArrayList<>();
     private final List<UUID> coverBundleIds = new ArrayList<>();
 
+    @BeforeEach
+    void resetStorageSpy() {
+        Mockito.reset(storage);
+    }
+
     @AfterEach
     void cleanCovers() {
+        Mockito.reset(storage);
         for (UUID bundleId : coverBundleIds) {
             jdbc.update("UPDATE commerce.bundle SET cover_asset_id = NULL WHERE id = ?", bundleId);
         }
@@ -204,6 +219,8 @@ class BundleCoverIT extends AbstractBundleIT {
                 Long.class);
 
         byte[] png = CoverTestImages.rgbPng(600, 600);
+        byte[] directPng = CoverTestImages.rgbPng(640, 1440);
+        byte[] bandedPng = CoverTestImages.rgbPng(2561, 1440);
         byte[] over20MiB = new byte[(int) ImageLimits.MAX_BYTES + 1];
         System.arraycopy(png, 0, over20MiB, 0, png.length);
 
@@ -212,7 +229,11 @@ class BundleCoverIT extends AbstractBundleIT {
                 new Object[] {"over20.png", "image/png", over20MiB, "TOO_LARGE"},
                 new Object[] {"anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
                 new Object[] {"over50mp.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
-                new Object[] {"corrupt.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"})) {
+                new Object[] {"corrupt.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
+                new Object[] {"direct-cut1.png", "image/png", Arrays.copyOf(directPng, directPng.length - 1), "CORRUPT"},
+                new Object[] {"direct-cut20.png", "image/png", Arrays.copyOf(directPng, directPng.length - 20), "CORRUPT"},
+                new Object[] {"banded-cut12.png", "image/png", Arrays.copyOf(bandedPng, bandedPng.length - 12), "CORRUPT"},
+                new Object[] {"banded-cut20.png", "image/png", Arrays.copyOf(bandedPng, bandedPng.length - 20), "CORRUPT"})) {
             mockMvc.perform(multipart(ADMIN_BASE + "/covers")
                             .file(new MockMultipartFile("file", (String) sample[0], (String) sample[1], (byte[]) sample[2]))
                             .with(auth))
@@ -227,6 +248,7 @@ class BundleCoverIT extends AbstractBundleIT {
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM shared.outbox_event WHERE topic = 'audit' AND payload->>'action' = 'BUNDLE_COVER_UPLOADED'",
                 Long.class)).isEqualTo(auditsBefore);
+        verify(storage, never()).put(anyString(), any(), anyString());
     }
 
     @Test

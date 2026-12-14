@@ -10,7 +10,11 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -262,5 +266,215 @@ class SubsampledImageDecoderTest {
         assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
                 Arrays.copyOf(webpLossless, webpLossless.length - 24), "image/webp", ImageLimits.COVER_MAX_LONG_EDGE))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void neverAllocatesFullSourceBufferForThinStripsAndTransposedAndPreservesEdgeColors() throws IOException {
+        int[][] dims = new int[][] {
+                {2561, 1}, {2561, 2}, {2561, 3}, {4032, 4},
+                {1, 2561}, {2, 2561}, {3, 2561}
+        };
+        for (int[] d : dims) {
+            int srcW = d[0];
+            int srcH = d[1];
+            boolean wide = srcW > srcH;
+            ImageNormalizer.Dimensions expected =
+                    ImageNormalizer.targetDimensions(srcW, srcH, 0, ImageLimits.COVER_MAX_LONG_EDGE);
+            BufferedImage img = new BufferedImage(srcW, srcH, BufferedImage.TYPE_3BYTE_BGR);
+            Graphics2D g = img.createGraphics();
+            try {
+                if (wide) {
+                    int b1 = srcW / 3;
+                    int b2 = (srcW * 2) / 3;
+                    g.setColor(Color.RED);
+                    g.fillRect(0, 0, b1, srcH);
+                    g.setColor(Color.GREEN);
+                    g.fillRect(b1, 0, b2 - b1, srcH);
+                    g.setColor(Color.BLUE);
+                    g.fillRect(b2, 0, srcW - b2, srcH);
+                } else {
+                    int b1 = srcH / 3;
+                    int b2 = (srcH * 2) / 3;
+                    g.setColor(Color.RED);
+                    g.fillRect(0, 0, srcW, b1);
+                    g.setColor(Color.GREEN);
+                    g.fillRect(0, b1, srcW, b2 - b1);
+                    g.setColor(Color.BLUE);
+                    g.fillRect(0, b2, srcW, srcH - b2);
+                }
+            } finally {
+                g.dispose();
+            }
+
+            ByteArrayOutputStream jpgOut = new ByteArrayOutputStream();
+            assertThat(ImageIO.write(img, "jpeg", jpgOut)).isTrue();
+            ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+            assertThat(ImageIO.write(img, "png", pngOut)).isTrue();
+
+            for (Object[] sample : new Object[][] {
+                    {"image/jpeg", jpgOut.toByteArray()},
+                    {"image/png", pngOut.toByteArray()}
+            }) {
+                String mime = (String) sample[0];
+                byte[] bytes = (byte[]) sample[1];
+                List<int[]> allocated = new ArrayList<>();
+                SubsampledImageDecoder.DecodedImage decoded = SubsampledImageDecoder.decodeForBounds(
+                        bytes,
+                        mime,
+                        0,
+                        ImageLimits.COVER_MAX_LONG_EDGE,
+                        (w, h) -> allocated.add(new int[] {w, h}));
+
+                assertThat(decoded.image().getWidth()).as("%s %dx%d width", mime, srcW, srcH)
+                        .isEqualTo(expected.width());
+                assertThat(decoded.image().getHeight()).as("%s %dx%d height", mime, srcW, srcH)
+                        .isEqualTo(expected.height());
+                assertThat(allocated).as("%s %dx%d recorded buffer allocations", mime, srcW, srcH).isNotEmpty();
+
+                long fullPixels = (long) srcW * srcH;
+                for (int[] buf : allocated) {
+                    long bufPixels = (long) buf[0] * buf[1];
+                    assertThat(bufPixels)
+                            .as("%s %dx%d allocated buffer %dx%d must be strictly smaller than full source",
+                                    mime, srcW, srcH, buf[0], buf[1])
+                            .isLessThan(fullPixels);
+                }
+
+                BufferedImage out = decoded.image();
+                int lastX = out.getWidth() - 1;
+                int lastY = out.getHeight() - 1;
+                if (wide) {
+                    assertRed(out.getRGB(0, 0), mime, srcW, srcH, "left-top");
+                    assertRed(out.getRGB(0, lastY), mime, srcW, srcH, "left-bottom");
+                    assertGreen(out.getRGB(out.getWidth() / 2, 0), mime, srcW, srcH, "mid-top");
+                    assertGreen(out.getRGB(out.getWidth() / 2, lastY), mime, srcW, srcH, "mid-bottom");
+                    assertBlue(out.getRGB(lastX, 0), mime, srcW, srcH, "right-top");
+                    assertBlue(out.getRGB(lastX, lastY), mime, srcW, srcH, "right-bottom");
+                } else {
+                    assertRed(out.getRGB(0, 0), mime, srcW, srcH, "top-left");
+                    assertRed(out.getRGB(lastX, 0), mime, srcW, srcH, "top-right");
+                    assertGreen(out.getRGB(0, out.getHeight() / 2), mime, srcW, srcH, "mid-left");
+                    assertGreen(out.getRGB(lastX, out.getHeight() / 2), mime, srcW, srcH, "mid-right");
+                    assertBlue(out.getRGB(0, lastY), mime, srcW, srcH, "bottom-left");
+                    assertBlue(out.getRGB(lastX, lastY), mime, srcW, srcH, "bottom-right");
+                }
+            }
+        }
+    }
+
+    @Test
+    void rejectsTruncatedAndCorruptedPngTailOnDirectAndBandedPathsWithoutFullRaster() throws IOException {
+        byte[] directPng = CoverTestImages.rgbPng(640, 1440);
+        byte[] bandedPng = CoverTestImages.rgbPng(2561, 1440);
+
+        SubsampledImageDecoder.DecodedImage intactDirect = SubsampledImageDecoder.decodeForLongEdge(
+                directPng, "image/png", ImageLimits.COVER_MAX_LONG_EDGE);
+        assertThat(intactDirect.image().getWidth()).isEqualTo(640);
+        assertThat(intactDirect.image().getHeight()).isEqualTo(1440);
+
+        SubsampledImageDecoder.DecodedImage intactBanded = SubsampledImageDecoder.decodeForLongEdge(
+                bandedPng, "image/png", ImageLimits.COVER_MAX_LONG_EDGE);
+        assertThat(intactBanded.image().getWidth()).isEqualTo(2560);
+        assertThat(intactBanded.image().getHeight()).isEqualTo(1439);
+
+        for (Object[] pathCase : new Object[][] {
+                {"direct-640x1440", directPng, 640, 1440},
+                {"banded-2561x1440", bandedPng, 2561, 1440},
+                {"subsampled-48mp", png48Mp, FULL_W, FULL_H}
+        }) {
+            String label = (String) pathCase[0];
+            byte[] valid = (byte[]) pathCase[1];
+            long fullPixels = (long) (Integer) pathCase[2] * (Integer) pathCase[3];
+
+            for (int cut : new int[] {1, 12, 16, 20, 24}) {
+                byte[] truncated = Arrays.copyOf(valid, valid.length - cut);
+                List<int[]> allocated = new ArrayList<>();
+                assertThatThrownBy(() -> SubsampledImageDecoder.decodeForBounds(
+                        truncated,
+                        "image/png",
+                        0,
+                        ImageLimits.COVER_MAX_LONG_EDGE,
+                        (w, h) -> allocated.add(new int[] {w, h})))
+                        .as("%s cut=%d bytes must fail", label, cut)
+                        .isInstanceOf(IOException.class);
+                for (int[] buf : allocated) {
+                    assertThat((long) buf[0] * buf[1])
+                            .as("%s cut=%d must not allocate full source raster", label, cut)
+                            .isLessThan(fullPixels);
+                }
+            }
+        }
+
+        // Flip 1 bit in IEND CRC while keeping length and literal "IEND" intact -> must fail.
+        byte[] badIendCrc = Arrays.copyOf(bandedPng, bandedPng.length);
+        badIendCrc[badIendCrc.length - 1] ^= 0x01;
+        assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
+                badIendCrc, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
+                .isInstanceOf(IOException.class);
+
+        // Flip 1 bit in last IDAT CRC (16..13 bytes before end) while IEND is intact -> must fail.
+        byte[] badIdatCrc = Arrays.copyOf(bandedPng, bandedPng.length);
+        badIdatCrc[badIdatCrc.length - 13] ^= 0x01;
+        assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
+                badIdatCrc, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
+                .isInstanceOf(IOException.class);
+
+        // Truncate last 4 bytes of zlib stream (Adler-32) inside IDAT, forge valid IDAT length & CRC + valid IEND -> must fail.
+        byte[] forgedTruncatedZlib = forgeTruncatedZlibPngWithValidChunks(bandedPng, 4);
+        assertThatThrownBy(() -> SubsampledImageDecoder.decodeForLongEdge(
+                forgedTruncatedZlib, "image/png", ImageLimits.COVER_MAX_LONG_EDGE))
+                .isInstanceOf(IOException.class);
+    }
+
+    private static byte[] forgeTruncatedZlibPngWithValidChunks(byte[] png, int trimIdatDataBytes) {
+        int pos = 8;
+        int lastIdatPos = -1;
+        int lastIdatLen = -1;
+        while (pos + 12 <= png.length) {
+            int len = ByteBuffer.wrap(png, pos, 4).getInt();
+            if (png[pos + 4] == 'I' && png[pos + 5] == 'D' && png[pos + 6] == 'A' && png[pos + 7] == 'T') {
+                lastIdatPos = pos;
+                lastIdatLen = len;
+            }
+            pos += 12 + len;
+        }
+        assertThat(lastIdatPos).isPositive();
+        assertThat(lastIdatLen).isGreaterThan(trimIdatDataBytes);
+
+        int newLen = lastIdatLen - trimIdatDataBytes;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(png.length);
+        out.write(png, 0, lastIdatPos);
+        out.writeBytes(ByteBuffer.allocate(4).putInt(newLen).array());
+        byte[] idatType = new byte[] {'I', 'D', 'A', 'T'};
+        out.writeBytes(idatType);
+        out.write(png, lastIdatPos + 8, newLen);
+        CRC32 crc = new CRC32();
+        crc.update(idatType);
+        crc.update(png, lastIdatPos + 8, newLen);
+        out.writeBytes(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+        // Append valid IEND chunk.
+        out.writeBytes(new byte[] {0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82});
+        return out.toByteArray();
+    }
+
+    private static void assertRed(int rgb, String mime, int w, int h, String pos) {
+        Color c = new Color(rgb);
+        assertThat(c.getRed()).as("%s %dx%d %s red", mime, w, h, pos).isGreaterThan(200);
+        assertThat(c.getGreen()).as("%s %dx%d %s red-g", mime, w, h, pos).isLessThan(60);
+        assertThat(c.getBlue()).as("%s %dx%d %s red-b", mime, w, h, pos).isLessThan(60);
+    }
+
+    private static void assertGreen(int rgb, String mime, int w, int h, String pos) {
+        Color c = new Color(rgb);
+        assertThat(c.getGreen()).as("%s %dx%d %s green", mime, w, h, pos).isGreaterThan(200);
+        assertThat(c.getRed()).as("%s %dx%d %s green-r", mime, w, h, pos).isLessThan(60);
+        assertThat(c.getBlue()).as("%s %dx%d %s green-b", mime, w, h, pos).isLessThan(60);
+    }
+
+    private static void assertBlue(int rgb, String mime, int w, int h, String pos) {
+        Color c = new Color(rgb);
+        assertThat(c.getBlue()).as("%s %dx%d %s blue", mime, w, h, pos).isGreaterThan(200);
+        assertThat(c.getRed()).as("%s %dx%d %s blue-r", mime, w, h, pos).isLessThan(60);
+        assertThat(c.getGreen()).as("%s %dx%d %s blue-g", mime, w, h, pos).isLessThan(60);
     }
 }

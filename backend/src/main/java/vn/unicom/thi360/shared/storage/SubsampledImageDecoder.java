@@ -43,6 +43,11 @@ public final class SubsampledImageDecoder {
         }
     }
 
+    @FunctionalInterface
+    interface BufferObserver {
+        void onBufferAllocated(int width, int height);
+    }
+
     private SubsampledImageDecoder() { }
 
     public static int computeSubsampling(int sourceWidth, int sourceHeight, int maxShortEdge, int maxLongEdge) {
@@ -68,17 +73,29 @@ public final class SubsampledImageDecoder {
 
     public static DecodedImage decodeForBounds(byte[] content, String contentType, int maxShortEdge, int maxLongEdge)
             throws IOException {
+        return decodeForBounds(content, contentType, maxShortEdge, maxLongEdge, null);
+    }
+
+    static DecodedImage decodeForBounds(
+            byte[] content, String contentType, int maxShortEdge, int maxLongEdge, BufferObserver observer)
+            throws IOException {
         Objects.requireNonNull(content, "content");
         try (ImageInputStream input = new FixedByteArrayImageInputStream(content)) {
-            return decode(input, contentType, maxShortEdge, maxLongEdge);
+            return decode(input, contentType, maxShortEdge, maxLongEdge, observer);
         }
     }
 
     public static DecodedImage decode(ImageInputStream input, String contentType, int maxLongEdge) throws IOException {
-        return decode(input, contentType, 0, maxLongEdge);
+        return decode(input, contentType, 0, maxLongEdge, null);
     }
 
     public static DecodedImage decode(ImageInputStream input, String contentType, int maxShortEdge, int maxLongEdge)
+            throws IOException {
+        return decode(input, contentType, maxShortEdge, maxLongEdge, null);
+    }
+
+    static DecodedImage decode(
+            ImageInputStream input, String contentType, int maxShortEdge, int maxLongEdge, BufferObserver observer)
             throws IOException {
         Objects.requireNonNull(input, "input");
         if ("image/webp".equals(contentType)) {
@@ -114,6 +131,7 @@ public final class SubsampledImageDecoder {
             BufferedImage image;
             if (target.width() >= width && target.height() >= height) {
                 image = reader.read(0, reader.getDefaultReadParam());
+                recordBuffer(observer, image);
             } else {
                 int subW = (width + xStep - 1) / xStep;
                 int subH = (height + yStep - 1) / yStep;
@@ -124,8 +142,9 @@ public final class SubsampledImageDecoder {
                     ImageReadParam param = reader.getDefaultReadParam();
                     param.setSourceSubsampling(xStep, yStep, 0, 0);
                     image = reader.read(0, param);
+                    recordBuffer(observer, image);
                 } else {
-                    image = decodeBanded(reader, width, height, target, xStep, yStep, subW, subH);
+                    image = decodeBanded(reader, width, height, target, xStep, yStep, subW, subH, observer);
                 }
             }
             if (image == null) {
@@ -148,7 +167,8 @@ public final class SubsampledImageDecoder {
             int xStep,
             int yStep,
             int subW,
-            int subH)
+            int subH,
+            BufferObserver observer)
             throws IOException {
         ImageTypeSpecifier stripType = resolveStripImageType(reader);
         boolean hasAlpha = stripType != null && stripType.getColorModel().hasAlpha();
@@ -156,6 +176,7 @@ public final class SubsampledImageDecoder {
                 target.width(),
                 target.height(),
                 hasAlpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_3BYTE_BGR);
+        recordBuffer(observer, dst);
 
         Graphics2D g = dst.createGraphics();
         try {
@@ -164,9 +185,11 @@ public final class SubsampledImageDecoder {
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
 
             if (target.height() > 1 && subH >= 2) {
-                decodeHorizontalBands(reader, g, stripType, sourceW, sourceH, target, xStep, yStep, subW, subH);
+                decodeHorizontalBands(
+                        reader, g, stripType, sourceW, sourceH, target, xStep, yStep, subW, subH, observer);
             } else {
-                decodeVerticalBands(reader, g, stripType, sourceW, sourceH, target, xStep, yStep, subW, subH);
+                decodeVerticalBands(
+                        reader, g, stripType, sourceW, sourceH, target, xStep, yStep, subW, subH, observer);
             }
         } finally {
             g.dispose();
@@ -184,7 +207,8 @@ public final class SubsampledImageDecoder {
             int xStep,
             int yStep,
             int subW,
-            int subH)
+            int subH,
+            BufferObserver observer)
             throws IOException {
         long stripPixelCap = Math.min(MAX_STRIP_PIXELS, Math.max(1L, ((long) subW * subH) / 2L));
         int maxSubStripH = Math.max(1, (int) (stripPixelCap / Math.max(1, subW)));
@@ -201,6 +225,7 @@ public final class SubsampledImageDecoder {
 
         // Reuse one strip buffer across all bands so total thread allocations stay well below the full source raster.
         BufferedImage reusableBuf = stripType != null ? stripType.createBufferedImage(subW, maxBufH) : null;
+        recordBuffer(observer, reusableBuf);
         double scaleX = (double) target.width() / subW;
         double scaleY = (double) target.height() / subH;
 
@@ -222,6 +247,9 @@ public final class SubsampledImageDecoder {
             BufferedImage strip = reader.read(0, bandParam);
             if (strip == null) {
                 throw new IOException("ImageReader returned null strip");
+            }
+            if (strip != reusableBuf) {
+                recordBuffer(observer, strip);
             }
             int actualW = Math.min(strip.getWidth(), subW);
             int actualH = Math.min(strip.getHeight(), (srcY1 - srcY0 + yStep - 1) / yStep);
@@ -248,7 +276,8 @@ public final class SubsampledImageDecoder {
             int xStep,
             int yStep,
             int subW,
-            int subH)
+            int subH,
+            BufferObserver observer)
             throws IOException {
         long stripPixelCap = Math.min(MAX_STRIP_PIXELS, Math.max(1L, ((long) subW * subH) / 2L));
         int maxSubStripW = Math.max(1, (int) (stripPixelCap / Math.max(1, subH)));
@@ -264,6 +293,7 @@ public final class SubsampledImageDecoder {
         }
 
         BufferedImage reusableBuf = stripType != null ? stripType.createBufferedImage(maxBufW, subH) : null;
+        recordBuffer(observer, reusableBuf);
         double scaleX = (double) target.width() / subW;
         double scaleY = (double) target.height() / subH;
 
@@ -286,6 +316,9 @@ public final class SubsampledImageDecoder {
             if (strip == null) {
                 throw new IOException("ImageReader returned null strip");
             }
+            if (strip != reusableBuf) {
+                recordBuffer(observer, strip);
+            }
             int actualW = Math.min(strip.getWidth(), (srcX1 - srcX0 + xStep - 1) / xStep);
             int actualH = Math.min(strip.getHeight(), subH);
             BufferedImage view = (actualW == strip.getWidth() && actualH == strip.getHeight())
@@ -299,6 +332,12 @@ public final class SubsampledImageDecoder {
             g.drawImage(view, at, null);
         }
         g.setClip(null);
+    }
+
+    private static void recordBuffer(BufferObserver observer, BufferedImage image) {
+        if (observer != null && image != null) {
+            observer.onBufferAllocated(image.getWidth(), image.getHeight());
+        }
     }
 
     private static ImageTypeSpecifier resolveStripImageType(ImageReader reader) throws IOException {

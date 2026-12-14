@@ -214,6 +214,8 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
         long auditsBefore = uploadAudits();
         byte[] jpeg = CoverTestImages.rgbJpeg(600, 600);
         byte[] png = CoverTestImages.rgbPng(600, 600);
+        byte[] directPng = CoverTestImages.rgbPng(640, 1440);
+        byte[] bandedPng = CoverTestImages.rgbPng(2561, 1440);
         byte[] webp = new ClassPathResource("exam/cover-600x500.webp").getContentAsByteArray();
 
         var cases = List.of(
@@ -223,6 +225,10 @@ class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
                 new Object[] {"animated webp", "anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
                 new Object[] {"over 50 MP valid png", "huge.png", "image/png", CoverTestImages.validOver50MpPng(), "DIMENSIONS_TOO_LARGE"},
                 new Object[] {"png cut after header", "cover.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
+                new Object[] {"png direct cut 1 byte", "cover.png", "image/png", Arrays.copyOf(directPng, directPng.length - 1), "CORRUPT"},
+                new Object[] {"png direct cut 20 bytes", "cover.png", "image/png", Arrays.copyOf(directPng, directPng.length - 20), "CORRUPT"},
+                new Object[] {"png banded cut 12 bytes", "cover.png", "image/png", Arrays.copyOf(bandedPng, bandedPng.length - 12), "CORRUPT"},
+                new Object[] {"png banded cut 20 bytes", "cover.png", "image/png", Arrays.copyOf(bandedPng, bandedPng.length - 20), "CORRUPT"},
                 new Object[] {"jpeg truncated tail", "cover.jpg", "image/jpeg", Arrays.copyOf(jpeg, jpeg.length - 16), "CORRUPT"},
                 new Object[] {"webp truncated", "cover.webp", "image/webp", Arrays.copyOf(webp, webp.length - 12), "CORRUPT"});
         for (Object[] sample : cases) {

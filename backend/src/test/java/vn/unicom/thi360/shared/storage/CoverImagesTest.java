@@ -169,6 +169,26 @@ class CoverImagesTest {
         assertRejected(Arrays.copyOf(smallJpeg, smallJpeg.length - 16), "CORRUPT");
     }
 
+    @Test
+    void rejectsTruncatedPngTailsOnBothDirectAndBandedPathsWhileAcceptingIntactPng() throws IOException {
+        byte[] directPng = CoverTestImages.rgbPng(640, 1440);
+        byte[] bandedPng = CoverTestImages.rgbPng(2561, 1440);
+
+        CoverImages.StoredCover directStored = CoverImages.normalize(directPng);
+        assertThat(directStored.width()).isEqualTo(640);
+        assertThat(directStored.height()).isEqualTo(1440);
+
+        CoverImages.StoredCover bandedStored = CoverImages.normalize(bandedPng);
+        assertThat(bandedStored.width()).isEqualTo(2560);
+        assertThat(bandedStored.height()).isEqualTo(1439);
+
+        for (byte[] sample : new byte[][] {directPng, bandedPng}) {
+            for (int cut : new int[] {1, 12, 20, 24}) {
+                assertRejected(Arrays.copyOf(sample, sample.length - cut), "CORRUPT");
+            }
+        }
+    }
+
     private static void assertValidDecodablePng(byte[] pngBytes, int expectedW, int expectedH) throws IOException {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(pngBytes))) {
             ImageReader reader = ImageIO.getImageReaders(input).next();
