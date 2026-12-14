@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,12 @@ import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.realtime.RealtimeProperties;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
+import vn.unicom.thi360.realtime.channel.Channel;
+import vn.unicom.thi360.realtime.channel.ChannelTimers;
+import vn.unicom.thi360.realtime.channel.Coalescer;
+import vn.unicom.thi360.realtime.channel.FrameWriter;
+import vn.unicom.thi360.realtime.channel.RecipientPolicy;
+import vn.unicom.thi360.realtime.channel.WindowScheduler;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.Signal;
 import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
@@ -54,7 +61,7 @@ import vn.unicom.thi360.shared.security.SecurityProperties;
 @Import(OrderSignalsIT.TransportConfig.class)
 @TestPropertySource(properties = {
     "thi360.realtime.windows.default=250ms",
-    "thi360.realtime.windows.[ops.queues]=700ms"
+    "thi360.realtime.windows.[ops.queues]=1500ms"
 })
 class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -83,10 +90,211 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                 }
             };
         }
+
+        @Bean
+        @Primary
+        CoalescerProbe orderCoalescerProbe(
+                RecipientPolicy recipientPolicy,
+                RealtimeProperties realtimeProperties,
+                ChannelTimers channelTimers,
+                FrameWriter frameWriter) {
+            return new CoalescerProbe(recipientPolicy, realtimeProperties, channelTimers, frameWriter);
+        }
+    }
+
+    static final class CoalescerProbe extends Coalescer {
+
+        private record ProbeKey(UUID accountId, Topic topic, String key) {}
+
+        private static final class Tracker {
+            private int completedOffers;
+            private int scheduledWindows;
+            private int flushStarted;
+            private int flushCompleted;
+            private int leadingEmits;
+            private int trailingEmits;
+
+            synchronized void recordOfferCompleted() {
+                completedOffers++;
+                notifyAll();
+            }
+
+            synchronized void recordWindowScheduled() {
+                scheduledWindows++;
+                notifyAll();
+            }
+
+            synchronized void recordFlushStarted() {
+                flushStarted++;
+                notifyAll();
+            }
+
+            synchronized void recordFlushCompleted() {
+                flushCompleted++;
+                notifyAll();
+            }
+
+            synchronized void recordEmit(boolean leading) {
+                if (leading) {
+                    leadingEmits++;
+                } else {
+                    trailingEmits++;
+                }
+                notifyAll();
+            }
+
+            synchronized boolean awaitOffers(int minCount, Duration timeout) throws InterruptedException {
+                long deadline = System.nanoTime() + timeout.toNanos();
+                while (completedOffers < minCount) {
+                    long remainingNanos = deadline - System.nanoTime();
+                    if (remainingNanos <= 0) {
+                        return false;
+                    }
+                    wait(remainingNanos / 1_000_000L, (int) (remainingNanos % 1_000_000L));
+                }
+                return true;
+            }
+
+            synchronized boolean awaitFlushCompleted(int minCount, Duration timeout) throws InterruptedException {
+                long deadline = System.nanoTime() + timeout.toNanos();
+                while (flushCompleted < minCount) {
+                    long remainingNanos = deadline - System.nanoTime();
+                    if (remainingNanos <= 0) {
+                        return false;
+                    }
+                    wait(remainingNanos / 1_000_000L, (int) (remainingNanos % 1_000_000L));
+                }
+                return true;
+            }
+
+            synchronized int scheduledWindows() {
+                return scheduledWindows;
+            }
+
+            synchronized int flushStarted() {
+                return flushStarted;
+            }
+
+            synchronized int leadingEmits() {
+                return leadingEmits;
+            }
+
+            synchronized int trailingEmits() {
+                return trailingEmits;
+            }
+        }
+
+        private static final class State {
+            private final ConcurrentHashMap<ProbeKey, Tracker> trackers = new ConcurrentHashMap<>();
+            private final ThreadLocal<ProbeKey> activeOfferKey = new ThreadLocal<>();
+
+            Tracker trackerFor(ProbeKey key) {
+                return trackers.computeIfAbsent(key, ignored -> new Tracker());
+            }
+
+            WindowScheduler.Handle schedule(ChannelTimers channelTimers, Duration delay, Runnable task) {
+                ProbeKey probeKey = activeOfferKey.get();
+                Tracker tracker = probeKey == null ? null : trackerFor(probeKey);
+                if (tracker != null) {
+                    tracker.recordWindowScheduled();
+                }
+                return channelTimers.scheduleOnce(delay, () -> {
+                    if (tracker != null) {
+                        tracker.recordFlushStarted();
+                    }
+                    try {
+                        task.run();
+                    } finally {
+                        if (tracker != null) {
+                            tracker.recordFlushCompleted();
+                        }
+                    }
+                });
+            }
+
+            void emit(FrameWriter frameWriter, Channel channel, Topic topic, String key, Set<Audience> audiences) {
+                ProbeKey probeKey = new ProbeKey(channel.accountId(), topic, key);
+                trackerFor(probeKey).recordEmit(activeOfferKey.get() != null);
+                frameWriter.enqueueData(channel, topic, key, audiences);
+            }
+        }
+
+        private final State state;
+
+        CoalescerProbe(
+                RecipientPolicy recipientPolicy,
+                RealtimeProperties properties,
+                ChannelTimers channelTimers,
+                FrameWriter frameWriter) {
+            this(new State(), recipientPolicy, properties, channelTimers, frameWriter);
+        }
+
+        private CoalescerProbe(
+                State state,
+                RecipientPolicy recipientPolicy,
+                RealtimeProperties properties,
+                ChannelTimers channelTimers,
+                FrameWriter frameWriter) {
+            super(
+                    recipientPolicy,
+                    properties,
+                    (delay, task) -> state.schedule(channelTimers, delay, task),
+                    (channel, topic, key, audiences) -> state.emit(frameWriter, channel, topic, key, audiences));
+            this.state = state;
+        }
+
+        @Override
+        public void offer(Channel channel, Signal signal) {
+            ProbeKey key = channel != null && signal != null
+                    ? new ProbeKey(channel.accountId(), signal.topic(), signal.key())
+                    : null;
+            state.activeOfferKey.set(key);
+            try {
+                super.offer(channel, signal);
+            } finally {
+                state.activeOfferKey.remove();
+                if (key != null) {
+                    state.trackerFor(key).recordOfferCompleted();
+                }
+            }
+        }
+
+        void reset() {
+            state.trackers.clear();
+        }
+
+        boolean awaitCompletedOffers(UUID accountId, Topic topic, String key, int minCount, Duration timeout)
+                throws InterruptedException {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).awaitOffers(minCount, timeout);
+        }
+
+        boolean awaitFlushCompleted(UUID accountId, Topic topic, String key, int minCount, Duration timeout)
+                throws InterruptedException {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).awaitFlushCompleted(minCount, timeout);
+        }
+
+        int scheduledWindows(UUID accountId, Topic topic, String key) {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).scheduledWindows();
+        }
+
+        int flushStarted(UUID accountId, Topic topic, String key) {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).flushStarted();
+        }
+
+        int leadingEmits(UUID accountId, Topic topic, String key) {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).leadingEmits();
+        }
+
+        int trailingEmits(UUID accountId, Topic topic, String key) {
+            return state.trackerFor(new ProbeKey(accountId, topic, key)).trailingEmits();
+        }
     }
 
     @Autowired
     private RecordingSignalSink signalSink;
+
+    @Autowired
+    private CoalescerProbe coalescerProbe;
 
     @Autowired
     private PaymentOutcomeApplier paymentOutcomeApplier;
@@ -118,6 +326,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
     void setUp() {
         fixtures = new CommerceTestFixtures(jdbcTemplate, objectMapper, catalogLookup, promotionRepository, testSecuritySupport);
         signalSink.clear();
+        coalescerProbe.reset();
     }
 
     @AfterEach
@@ -338,7 +547,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
     @Test
     void realStreamRecipients() throws Exception {
-        assertThat(realtimeProperties.windowFor(Topic.OPS_QUEUES)).isEqualTo(Duration.ofMillis(700));
+        assertThat(realtimeProperties.windowFor(Topic.OPS_QUEUES)).isEqualTo(Duration.ofMillis(1500));
         LiveSession buyer = provisionLearnerAndLogin("rt.ord.buyer");
         LiveSession otherLearner = provisionLearnerAndLogin("rt.ord.other");
         LiveSession staffOrder = provisionStaffAndLogin("rt.ord.staff", StaffPermissionCodes.ORDER_VIEW);
@@ -357,6 +566,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                 var connStaffAudit = openAndAwaitReady("/api/v1/admin/events", staffAudit.cookieHeader());
                 var connPlatform = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
 
+            coalescerProbe.reset();
             var order1 = fixtures.insertStubOrder(
                     learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
                     100_000L, Instant.now().minusSeconds(60), null);
@@ -370,10 +580,14 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                     .isEqualTo(Topic.OPS_QUEUES.wireName());
             assertThat(connPlatform.nextNonPingFrame(Duration.ofSeconds(5)).event())
                     .isEqualTo(Topic.OPS_QUEUES.wireName());
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffOrder.userId(), Topic.OPS_QUEUES, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            platform.userId(), Topic.OPS_QUEUES, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
 
-            // Wait past the 700ms ops.queues coalescing window so order2 emits a fresh leading ops.queues frame
-            Thread.sleep(800);
-
+            coalescerProbe.reset();
             var order2 = fixtures.insertStubOrder(
                     learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
                     100_000L, Instant.now().minusSeconds(60), null);
@@ -387,24 +601,95 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
             assertThat(buyerFrame2).isNotNull();
             assertThat(buyerFrame2.event()).isEqualTo(Topic.ORDER_STATUS.wireName());
             assertThat(buyerFrame2.key()).isEqualTo(order2.code());
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffOrder.userId(), Topic.OPS_QUEUES, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            platform.userId(), Topic.OPS_QUEUES, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
 
-            // Revoke ORDER.VIEW mid-coalescing window (700ms): staffOrder must NOT receive trailing ops.queues frame
+            var otherLearnerAccount = new CommerceTestFixtures.LearnerAccount(
+                    otherLearner.userId(),
+                    otherLearner.username(),
+                    "Realtime Other User",
+                    otherLearner.username() + "@test.local");
             var order3 = fixtures.insertStubOrder(
                     learnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
                     100_000L, Instant.now().minusSeconds(60), null);
-            tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order3.id(), Instant.now()));
-            revokeDirectPermission(staffOrder.userId(), StaffPermissionCodes.ORDER_VIEW);
+            var order4 = fixtures.insertStubOrder(
+                    otherLearnerAccount, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                    100_000L, Instant.now().minusSeconds(60), null);
+            coalescerProbe.reset();
+            assertThat(authzSnapshotService.resolve(staffOrder.userId(), staffOrder.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.ORDER_VIEW))
+                    .isTrue();
 
+            tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order3.id(), Instant.now()));
+            RealtimeStreamClient.SseFrame staffLeading = connStaffOrder.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(staffLeading).isNotNull();
+            assertThat(staffLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+            assertThat(staffLeading.key()).isNull();
+            RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(platformLeading).isNotNull();
+            assertThat(platformLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+            assertThat(platformLeading.key()).isNull();
             RealtimeStreamClient.SseFrame buyerFrame3 = connBuyer.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(buyerFrame3).isNotNull();
             assertThat(buyerFrame3.event()).isEqualTo(Topic.ORDER_STATUS.wireName());
             assertThat(buyerFrame3.key()).isEqualTo(order3.code());
 
-            RealtimeStreamClient.SseFrame platformOpsFrame3 = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(platformOpsFrame3).isNotNull();
-            assertThat(platformOpsFrame3.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+            tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order4.id(), Instant.now()));
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staffOrder.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
+                    .as("order4 ops.queues signal must reach staffOrder coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            platform.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
+                    .as("order4 ops.queues signal must reach platform coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isZero();
 
-            assertThat(connStaffOrder.pollNonPingFrame(Duration.ofMillis(1000))).isNull();
+            revokeDirectPermission(staffOrder.userId(), StaffPermissionCodes.ORDER_VIEW);
+            assertThat(authzSnapshotService.resolve(staffOrder.userId(), staffOrder.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.ORDER_VIEW))
+                    .isTrue();
+            assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isZero();
+
+            RealtimeStreamClient.SseFrame otherBuyerFrame4 = connOther.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(otherBuyerFrame4).isNotNull();
+            assertThat(otherBuyerFrame4.event()).isEqualTo(Topic.ORDER_STATUS.wireName());
+            assertThat(otherBuyerFrame4.key()).isEqualTo(order4.code());
+
+            RealtimeStreamClient.SseFrame platformTrailing = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(platformTrailing).isNotNull();
+            assertThat(platformTrailing.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+            assertThat(platformTrailing.key()).isNull();
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(platform.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(platform.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffOrder.userId(), Topic.OPS_QUEUES, null, 1, Duration.ofSeconds(5)))
+                    .as("staffOrder ops.queues coalescing window must complete trailing flush")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                    .isZero();
+            assertThat(connStaffOrder.pollNonPingFrame(Duration.ofMillis(400))).isNull();
         }
     }
 

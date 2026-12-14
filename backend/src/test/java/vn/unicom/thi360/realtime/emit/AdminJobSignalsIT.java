@@ -38,8 +38,12 @@ import vn.unicom.thi360.identity.infrastructure.ImportBatchRepository;
 import vn.unicom.thi360.identity.infrastructure.ImportRowRepository;
 import vn.unicom.thi360.identity.realtime.ImportBatchKeyAccess;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.realtime.RealtimeProperties;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
+import vn.unicom.thi360.realtime.channel.ChannelTimers;
+import vn.unicom.thi360.realtime.channel.FrameWriter;
+import vn.unicom.thi360.realtime.channel.RecipientPolicy;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.ResourceRef;
 import vn.unicom.thi360.realtime.spi.Signal;
@@ -52,7 +56,7 @@ import vn.unicom.thi360.shared.ids.Ids;
 
 @Import(AdminJobSignalsIT.TransportConfig.class)
 @TestPropertySource(properties = {
-    "thi360.realtime.windows.default=500ms"
+    "thi360.realtime.windows.default=1500ms"
 })
 class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -81,10 +85,26 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
                 }
             };
         }
+
+        @Bean
+        @Primary
+        OrderSignalsIT.CoalescerProbe adminJobCoalescerProbe(
+                RecipientPolicy recipientPolicy,
+                RealtimeProperties realtimeProperties,
+                ChannelTimers channelTimers,
+                FrameWriter frameWriter) {
+            return new OrderSignalsIT.CoalescerProbe(recipientPolicy, realtimeProperties, channelTimers, frameWriter);
+        }
     }
 
     @Autowired
     private RecordingSignalSink signalSink;
+
+    @Autowired
+    private OrderSignalsIT.CoalescerProbe coalescerProbe;
+
+    @Autowired
+    private RealtimeProperties realtimeProperties;
 
     @Autowired
     private ImportBatchRepository importBatchRepository;
@@ -117,6 +137,7 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
     @BeforeEach
     void clearSink() {
         signalSink.clear();
+        coalescerProbe.reset();
     }
 
     @AfterEach
@@ -261,36 +282,64 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
             assertThat(httpGetStatus("/api/v1/admin/import-batches/" + batchId, staff)).isEqualTo(403);
 
             UUID batch1 = insertConfirmedBatchWithoutRows(staff.userId(), staff.username());
+            coalescerProbe.reset();
             importBatchProcessorJob.processBatch(batch1);
-            assertThat(conn.pollNonPingFrame(Duration.ofMillis(700))).isNull();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staff.userId(), Topic.ADMIN_IMPORT_BATCH, batch1.toString(), 2, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.leadingEmits(staff.userId(), Topic.ADMIN_IMPORT_BATCH, batch1.toString()))
+                    .isZero();
+            assertThat(conn.pollNonPingFrame(Duration.ofMillis(400))).isNull();
 
-            // 2. Evict snapshot so snapshot refreshes with USER.MODIFY -> GET 200 and RECEIVES frame
+            // 2. Evict snapshot so snapshot refreshes with USER.MODIFY -> GET 200 and RECEIVES frames
             authzSnapshotService.evict(staff.userId());
             assertThat(httpGetStatus("/api/v1/admin/import-batches/" + batchId, staff)).isEqualTo(200);
 
             UUID batch2 = insertConfirmedBatchWithoutRows(staff.userId(), staff.username());
+            coalescerProbe.reset();
             importBatchProcessorJob.processBatch(batch2);
-            RealtimeStreamClient.SseFrame frame = conn.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(frame).isNotNull();
-            assertThat(frame.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
-            assertThat(frame.key()).isEqualTo(batch2.toString());
+            RealtimeStreamClient.SseFrame leadingFrame = conn.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(leadingFrame).isNotNull();
+            assertThat(leadingFrame.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(leadingFrame.key()).isEqualTo(batch2.toString());
+            RealtimeStreamClient.SseFrame secondFrame = conn.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(secondFrame).isNotNull();
+            assertThat(secondFrame.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(secondFrame.key()).isEqualTo(batch2.toString());
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staff.userId(), Topic.ADMIN_IMPORT_BATCH, batch2.toString(), 1, Duration.ofSeconds(5)))
+                    .isTrue();
 
-            // 3. Revoke USER.MODIFY in DB WITHOUT evicting snapshot (snapshot still stale-has USER.MODIFY) -> NO frame
+            // 3. AC-3 revoke before emit while snapshot still stale-has USER.MODIFY -> NO frame
             revokeDirectPermission(staff.userId(), StaffPermissionCodes.USER_MODIFY);
+            assertThat(authzSnapshotService.resolve(staff.userId(), staff.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.USER_MODIFY))
+                    .isTrue();
             UUID batch3 = insertConfirmedBatchWithoutRows(staff.userId(), staff.username());
+            coalescerProbe.reset();
             importBatchProcessorJob.processBatch(batch3);
-            assertThat(conn.pollNonPingFrame(Duration.ofMillis(700))).isNull();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staff.userId(), Topic.ADMIN_IMPORT_BATCH, batch3.toString(), 2, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.leadingEmits(staff.userId(), Topic.ADMIN_IMPORT_BATCH, batch3.toString()))
+                    .isZero();
+            assertThat(conn.pollNonPingFrame(Duration.ofMillis(400))).isNull();
         }
     }
 
     @Test
     void realStreamRecipients() throws Exception {
+        assertThat(realtimeProperties.windowFor(Topic.ADMIN_IMPORT_BATCH)).isEqualTo(Duration.ofMillis(1500));
+        assertThat(realtimeProperties.windowFor(Topic.ADMIN_EXAM_CHECK)).isEqualTo(Duration.ofMillis(1500));
+
         LiveSession staffUserMod = provisionStaffAndLogin("rt.job.umod", StaffPermissionCodes.USER_MODIFY);
         LiveSession staffExamView = provisionStaffAndLogin("rt.job.eview", StaffPermissionCodes.EXAM_VIEW);
         LiveSession staffAudit = provisionStaffAndLogin("rt.job.audit", StaffPermissionCodes.AUDIT_VIEW);
         LiveSession platform = loginPlatformAdmin();
 
         UUID batchId = insertConfirmedBatchWithoutRows(staffUserMod.userId(), staffUserMod.username());
+        UUID batchRevokeId = insertConfirmedBatchWithoutRows(staffUserMod.userId(), staffUserMod.username());
         UUID examId = insertExam();
 
         try (var connUserMod = openAndAwaitReady("/api/v1/admin/events", staffUserMod.cookieHeader());
@@ -298,17 +347,107 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
                 var connAudit = openAndAwaitReady("/api/v1/admin/events", staffAudit.cookieHeader());
                 var connPlatform = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
 
+            coalescerProbe.reset();
             assertRecipients(
                     () -> importBatchProcessorJob.processBatch(batchId),
                     Topic.ADMIN_IMPORT_BATCH,
                     batchId.toString(),
                     List.of(connUserMod, connPlatform),
                     List.of(connExamView, connAudit));
+            RealtimeStreamClient.SseFrame batchSecondUserMod = connUserMod.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(batchSecondUserMod).isNotNull();
+            assertThat(batchSecondUserMod.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(batchSecondUserMod.key()).isEqualTo(batchId.toString());
+            RealtimeStreamClient.SseFrame batchSecondPlatform = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(batchSecondPlatform).isNotNull();
+            assertThat(batchSecondPlatform.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(batchSecondPlatform.key()).isEqualTo(batchId.toString());
 
-            // Drain any trailing frame from processBatch's second status write (PROCESSING -> COMPLETED)
-            connUserMod.pollNonPingFrame(Duration.ofMillis(700));
-            connPlatform.pollNonPingFrame(Duration.ofMillis(700));
+            coalescerProbe.reset();
+            assertThat(authzSnapshotService.resolve(staffUserMod.userId(), staffUserMod.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.USER_MODIFY))
+                    .isTrue();
 
+            importBatchProcessorJob.processBatch(batchRevokeId);
+            RealtimeStreamClient.SseFrame batchLeadingUserMod = connUserMod.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(batchLeadingUserMod).isNotNull();
+            assertThat(batchLeadingUserMod.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(batchLeadingUserMod.key()).isEqualTo(batchRevokeId.toString());
+            RealtimeStreamClient.SseFrame batchLeadingPlatform = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(batchLeadingPlatform).isNotNull();
+            assertThat(batchLeadingPlatform.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(batchLeadingPlatform.key()).isEqualTo(batchRevokeId.toString());
+
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staffUserMod.userId(),
+                            Topic.ADMIN_IMPORT_BATCH,
+                            batchRevokeId.toString(),
+                            2,
+                            Duration.ofSeconds(5)))
+                    .as("second admin.import-batch signal must reach staffUserMod coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            platform.userId(),
+                            Topic.ADMIN_IMPORT_BATCH,
+                            batchRevokeId.toString(),
+                            2,
+                            Duration.ofSeconds(5)))
+                    .as("second admin.import-batch signal must reach platform coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.scheduledWindows(
+                            platform.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.flushStarted(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isZero();
+
+            revokeDirectPermission(staffUserMod.userId(), StaffPermissionCodes.USER_MODIFY);
+            assertThat(authzSnapshotService.resolve(staffUserMod.userId(), staffUserMod.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.USER_MODIFY))
+                    .isTrue();
+            assertThat(coalescerProbe.flushStarted(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isZero();
+
+            RealtimeStreamClient.SseFrame batchTrailingPlatform = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(batchTrailingPlatform).isNotNull();
+            assertThat(batchTrailingPlatform.event()).isEqualTo(Topic.ADMIN_IMPORT_BATCH.wireName());
+            assertThat(batchTrailingPlatform.key()).isEqualTo(batchRevokeId.toString());
+            assertThat(coalescerProbe.scheduledWindows(
+                            platform.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(
+                            platform.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(
+                            platform.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffUserMod.userId(),
+                            Topic.ADMIN_IMPORT_BATCH,
+                            batchRevokeId.toString(),
+                            1,
+                            Duration.ofSeconds(5)))
+                    .as("staffUserMod admin.import-batch coalescing window must finish flushing")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(
+                            staffUserMod.userId(), Topic.ADMIN_IMPORT_BATCH, batchRevokeId.toString()))
+                    .isZero();
+            assertThat(connUserMod.pollNonPingFrame(Duration.ofMillis(400))).isNull();
+
+            coalescerProbe.reset();
             var started = examCheckJobStore.startOrGet(
                     examId, staffExamView.userId(), ExamCheckScope.from(null, null, null));
             UUID runId = started.runId();
@@ -322,9 +461,13 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
             assertThat(startPlatformFrame.key()).isEqualTo(runId.toString());
             assertThat(connUserMod.pollNonPingFrame(Duration.ofMillis(350))).isNull();
             assertThat(connAudit.pollNonPingFrame(Duration.ofMillis(350))).isNull();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId.toString(), 1, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            platform.userId(), Topic.ADMIN_EXAM_CHECK, runId.toString(), 1, Duration.ofSeconds(5)))
+                    .isTrue();
 
-            // Wait for 500ms coalescing window of startOrGet to pass, then start a second job and revoke mid-window
-            Thread.sleep(600);
             assertRecipients(
                     () -> examCheckJobStore.complete(runId, "{\"status\":\"VALID\"}"),
                     Topic.ADMIN_EXAM_CHECK,
@@ -332,23 +475,69 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
                     List.of(connExamView, connPlatform),
                     List.of(connUserMod, connAudit));
 
-            // Start a fresh job and revoke EXAM.VIEW mid-coalescing window between start (leading) and fail (trailing)
+            coalescerProbe.reset();
+            assertThat(authzSnapshotService.resolve(staffExamView.userId(), staffExamView.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.EXAM_VIEW))
+                    .isTrue();
             var secondStart = examCheckJobStore.startOrGet(
                     examId, staffExamView.userId(), ExamCheckScope.from(null, null, null));
             UUID runId2 = secondStart.runId();
             RealtimeStreamClient.SseFrame leading = connExamView.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(leading).isNotNull();
+            assertThat(leading.event()).isEqualTo(Topic.ADMIN_EXAM_CHECK.wireName());
             assertThat(leading.key()).isEqualTo(runId2.toString());
-            assertThat(connPlatform.nextNonPingFrame(Duration.ofSeconds(5))).isNotNull();
+            RealtimeStreamClient.SseFrame leadingPlatformExam = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(leadingPlatformExam).isNotNull();
+            assertThat(leadingPlatformExam.event()).isEqualTo(Topic.ADMIN_EXAM_CHECK.wireName());
+            assertThat(leadingPlatformExam.key()).isEqualTo(runId2.toString());
 
             examCheckJobStore.fail(runId2, "CHECK_RUN_FAILED");
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString(), 2, Duration.ofSeconds(5)))
+                    .as("second admin.exam-check signal must reach staffExamView coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            platform.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString(), 2, Duration.ofSeconds(5)))
+                    .as("second admin.exam-check signal must reach platform coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.flushStarted(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isZero();
+
             revokeDirectPermission(staffExamView.userId(), StaffPermissionCodes.EXAM_VIEW);
+            assertThat(authzSnapshotService.resolve(staffExamView.userId(), staffExamView.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.EXAM_VIEW))
+                    .isTrue();
+            assertThat(coalescerProbe.flushStarted(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isZero();
 
             RealtimeStreamClient.SseFrame trailingPlatform = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(trailingPlatform).isNotNull();
             assertThat(trailingPlatform.event()).isEqualTo(Topic.ADMIN_EXAM_CHECK.wireName());
             assertThat(trailingPlatform.key()).isEqualTo(runId2.toString());
-            assertThat(connExamView.pollNonPingFrame(Duration.ofMillis(800))).isNull();
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(platform.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(platform.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString(), 1, Duration.ofSeconds(5)))
+                    .as("staffExamView admin.exam-check coalescing window must finish flushing")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(staffExamView.userId(), Topic.ADMIN_EXAM_CHECK, runId2.toString()))
+                    .isZero();
+            assertThat(connExamView.pollNonPingFrame(Duration.ofMillis(400))).isNull();
         }
     }
 

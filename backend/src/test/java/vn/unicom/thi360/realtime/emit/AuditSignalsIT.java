@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +31,9 @@ import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.realtime.RealtimeProperties;
 import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalTransport;
+import vn.unicom.thi360.realtime.channel.ChannelTimers;
+import vn.unicom.thi360.realtime.channel.FrameWriter;
+import vn.unicom.thi360.realtime.channel.RecipientPolicy;
 import vn.unicom.thi360.realtime.spi.Audience;
 import vn.unicom.thi360.realtime.spi.Signal;
 import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
@@ -39,9 +45,36 @@ import vn.unicom.thi360.shared.ids.Ids;
 
 @Import(AuditSignalsIT.TransportConfig.class)
 @TestPropertySource(properties = {
-    "thi360.realtime.windows.[audit.feed]=700ms"
+    "thi360.realtime.windows.[audit.feed]=1500ms"
 })
 class AuditSignalsIT extends AbstractRealtimeStreamIT {
+
+    static final class TransportFailureHook {
+        private final AtomicBoolean failPublish = new AtomicBoolean(false);
+        private final AtomicReference<CountDownLatch> failureHit = new AtomicReference<>();
+
+        CountDownLatch armFailure() {
+            CountDownLatch latch = new CountDownLatch(1);
+            failureHit.set(latch);
+            failPublish.set(true);
+            return latch;
+        }
+
+        void reset() {
+            failPublish.set(false);
+            failureHit.set(null);
+        }
+
+        void throwIfArmed() {
+            if (failPublish.get()) {
+                CountDownLatch latch = failureHit.get();
+                if (latch != null) {
+                    latch.countDown();
+                }
+                throw new RuntimeException("simulated redis publish failure");
+            }
+        }
+    }
 
     @TestConfiguration
     static class TransportConfig {
@@ -51,22 +84,20 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
         }
 
         @Bean
-        AtomicBoolean failAuditSignalPublish() {
-            return new AtomicBoolean(false);
+        TransportFailureHook auditTransportFailureHook() {
+            return new TransportFailureHook();
         }
 
         @Bean
         @Primary
         SignalTransport auditForwardingTransport(
                 RecordingSignalSink auditSignalSink,
-                AtomicBoolean failAuditSignalPublish,
+                TransportFailureHook auditTransportFailureHook,
                 RedisSignalTransport redisSignalTransport) {
             return new SignalTransport() {
                 @Override
                 public void publishSignal(Signal signal) {
-                    if (failAuditSignalPublish.get()) {
-                        throw new RuntimeException("simulated redis publish failure");
-                    }
+                    auditTransportFailureHook.throwIfArmed();
                     auditSignalSink.publishSignal(signal);
                     redisSignalTransport.publishSignal(signal);
                 }
@@ -78,13 +109,26 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
                 }
             };
         }
+
+        @Bean
+        @Primary
+        OrderSignalsIT.CoalescerProbe auditCoalescerProbe(
+                RecipientPolicy recipientPolicy,
+                RealtimeProperties realtimeProperties,
+                ChannelTimers channelTimers,
+                FrameWriter frameWriter) {
+            return new OrderSignalsIT.CoalescerProbe(recipientPolicy, realtimeProperties, channelTimers, frameWriter);
+        }
     }
 
     @Autowired
     private RecordingSignalSink signalSink;
 
     @Autowired
-    private AtomicBoolean failAuditSignalPublish;
+    private TransportFailureHook transportFailureHook;
+
+    @Autowired
+    private OrderSignalsIT.CoalescerProbe coalescerProbe;
 
     @Autowired
     private AuditStoreRepository auditStoreRepository;
@@ -103,8 +147,9 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
 
     @BeforeEach
     void resetState() {
-        failAuditSignalPublish.set(false);
+        transportFailureHook.reset();
         signalSink.clear();
+        coalescerProbe.reset();
     }
 
     @Test
@@ -136,19 +181,25 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
     }
 
     @Test
-    void publishFailureNeverFailsAuditTransaction() {
+    void publishFailureNeverFailsAuditTransaction() throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
-        failAuditSignalPublish.set(true);
+        CountDownLatch failureThrown = transportFailureHook.armFailure();
         AuditOutboxPayload transportFailPayload = samplePayload("AUDIT.TRANSPORT_FAIL");
-        boolean inserted1 = Boolean.TRUE.equals(
-                tx.execute(status -> auditStoreRepository.insertIdempotent(transportFailPayload)));
-        assertThat(inserted1).isTrue();
+        try {
+            boolean inserted1 = Boolean.TRUE.equals(
+                    tx.execute(status -> auditStoreRepository.insertIdempotent(transportFailPayload)));
+            assertThat(inserted1).isTrue();
+            assertThat(failureThrown.await(5, TimeUnit.SECONDS))
+                    .as("async publish worker must hit the transport failure branch before flag is cleared")
+                    .isTrue();
+        } finally {
+            transportFailureHook.reset();
+        }
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM audit.audit_event WHERE id = ?",
                 Integer.class,
                 transportFailPayload.id())).isEqualTo(1);
-        failAuditSignalPublish.set(false);
 
         AuditStoreRepository failingPublisherRepo = new AuditStoreRepository(
                 namedParameterJdbcTemplate,
@@ -169,7 +220,7 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
 
     @Test
     void realStreamRecipients() throws Exception {
-        assertThat(realtimeProperties.windowFor(Topic.AUDIT_FEED)).isEqualTo(Duration.ofMillis(700));
+        assertThat(realtimeProperties.windowFor(Topic.AUDIT_FEED)).isEqualTo(Duration.ofMillis(1500));
         LiveSession staffAudit = provisionStaffAndLogin("rt.aud.view", StaffPermissionCodes.AUDIT_VIEW);
         LiveSession staffOrder = provisionStaffAndLogin("rt.aud.order", StaffPermissionCodes.ORDER_VIEW);
         LiveSession platform = loginPlatformAdmin();
@@ -179,6 +230,7 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
                 var connOrder = openAndAwaitReady("/api/v1/admin/events", staffOrder.cookieHeader());
                 var connPlatform = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
 
+            coalescerProbe.reset();
             assertRecipients(
                     () -> tx.executeWithoutResult(
                             status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_1"))),
@@ -186,18 +238,77 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
                     null,
                     List.of(connAudit, connPlatform),
                     List.of(connOrder));
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffAudit.userId(), Topic.AUDIT_FEED, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            platform.userId(), Topic.AUDIT_FEED, null, 1, Duration.ofSeconds(5)))
+                    .isTrue();
 
-            // Mid-coalescing window (700ms): enqueue second insert, revoke AUDIT.VIEW -> staffAudit gets no trailing frame
+            coalescerProbe.reset();
+            assertThat(authzSnapshotService.resolve(staffAudit.userId(), staffAudit.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.AUDIT_VIEW))
+                    .isTrue();
+
             tx.executeWithoutResult(
                     status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_2")));
+            RealtimeStreamClient.SseFrame auditLeading = connAudit.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(auditLeading).isNotNull();
+            assertThat(auditLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
+            assertThat(auditLeading.key()).isNull();
+            RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+            assertThat(platformLeading).isNotNull();
+            assertThat(platformLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
+            assertThat(platformLeading.key()).isNull();
+
+            tx.executeWithoutResult(
+                    status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_3")));
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            staffAudit.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
+                    .as("second audit.feed signal must reach staffAudit coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.awaitCompletedOffers(
+                            platform.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
+                    .as("second audit.feed signal must reach platform coalescer before revocation")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isZero();
+
             revokeDirectPermission(staffAudit.userId(), StaffPermissionCodes.AUDIT_VIEW);
+            assertThat(authzSnapshotService.resolve(staffAudit.userId(), staffAudit.realm())
+                            .permissions()
+                            .hasCode(StaffPermissionCodes.AUDIT_VIEW))
+                    .isTrue();
+            assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isZero();
 
             RealtimeStreamClient.SseFrame platformTrailing = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(platformTrailing).isNotNull();
             assertThat(platformTrailing.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
             assertThat(platformTrailing.key()).isNull();
+            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(platform.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(platform.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
 
-            assertThat(connAudit.pollNonPingFrame(Duration.ofMillis(1000))).isNull();
+            assertThat(coalescerProbe.awaitFlushCompleted(
+                            staffAudit.userId(), Topic.AUDIT_FEED, null, 1, Duration.ofSeconds(5)))
+                    .as("staffAudit audit.feed coalescing window must finish flushing")
+                    .isTrue();
+            assertThat(coalescerProbe.scheduledWindows(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.leadingEmits(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isEqualTo(1);
+            assertThat(coalescerProbe.trailingEmits(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                    .isZero();
+            assertThat(connAudit.pollNonPingFrame(Duration.ofMillis(400))).isNull();
         }
     }
 
