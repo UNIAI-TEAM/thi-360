@@ -20,6 +20,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -37,6 +38,7 @@ public class FrameWriter implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(FrameWriter.class);
     private static final String EMPTY_JSON = "{}";
+    private static final long REJECT_WARN_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private final SlotStore slotStore;
     private final RecipientPolicy recipientPolicy;
@@ -44,7 +46,10 @@ public class FrameWriter implements DisposableBean {
     private final ObjectMapper objectMapper;
     private final ThreadPoolExecutor writerExecutor;
     private final ScheduledExecutorService watchdogExecutor;
+    private final ThreadPoolExecutor closeExecutor;
     private final ConcurrentHashMap<String, ChannelQueue> queues = new ConcurrentHashMap<>();
+    private final AtomicLong rejectedDispatchCount = new AtomicLong(0);
+    private final AtomicLong lastRejectWarnNanos = new AtomicLong(0);
     private volatile BooleanSupplier busReadySupplier = () -> true;
     private volatile BiConsumer<Channel, CloseReason> closeCallback = (ch, reason) -> ch.close(reason);
 
@@ -66,7 +71,16 @@ public class FrameWriter implements DisposableBean {
                 daemonFactory("rt-writer-"),
                 new ThreadPoolExecutor.AbortPolicy());
         this.writerExecutor.allowCoreThreadTimeOut(true);
-        this.watchdogExecutor = Executors.newSingleThreadScheduledExecutor(daemonFactory("rt-watchdog-"));
+        this.watchdogExecutor = Executors.newScheduledThreadPool(2, daemonFactory("rt-watchdog-"));
+        this.closeExecutor = new ThreadPoolExecutor(
+                2,
+                4,
+                60L,
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(4096),
+                daemonFactory("rt-close-"),
+                new ThreadPoolExecutor.CallerRunsPolicy());
+        this.closeExecutor.allowCoreThreadTimeOut(true);
     }
 
     public void configureHooks(BooleanSupplier busReadySupplier, BiConsumer<Channel, CloseReason> closeCallback) {
@@ -78,7 +92,12 @@ public class FrameWriter implements DisposableBean {
         try {
             writerExecutor.execute(task);
         } catch (RejectedExecutionException ex) {
-            log.atWarn().log("Realtime writer executor rejected dispatch task");
+            long total = rejectedDispatchCount.incrementAndGet();
+            long now = System.nanoTime();
+            long prev = lastRejectWarnNanos.get();
+            if (now - prev >= REJECT_WARN_INTERVAL_NANOS && lastRejectWarnNanos.compareAndSet(prev, now)) {
+                log.atWarn().log("Realtime writer executor rejected dispatch tasks so far: {}", total);
+            }
         }
     }
 
@@ -296,12 +315,12 @@ public class FrameWriter implements DisposableBean {
         ScheduledFuture<?> watchdog = watchdogExecutor.schedule(
                 () -> {
                     if (stalled.compareAndSet(false, true)) {
-                        closeCallback.accept(channel, CloseReason.WRITE_STALLED);
-                        transport.completeWithError(new IOException("SSE write stalled"));
+                        transport.abort(new IOException("SSE write stalled"));
                         Thread active = q.activeWriterThread;
                         if (active != null) {
                             active.interrupt();
                         }
+                        closeExecutor.execute(() -> closeCallback.accept(channel, CloseReason.WRITE_STALLED));
                     }
                 },
                 stallMs,
@@ -346,6 +365,7 @@ public class FrameWriter implements DisposableBean {
     public void destroy() {
         writerExecutor.shutdownNow();
         watchdogExecutor.shutdownNow();
+        closeExecutor.shutdownNow();
     }
 
     private sealed interface FrameAction permits FrameAction.Ready, FrameAction.Control, FrameAction.Data, FrameAction.Evict {

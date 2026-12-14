@@ -1,15 +1,16 @@
 package vn.unicom.thi360.realtime.channel;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -25,6 +26,11 @@ import vn.unicom.thi360.shared.security.Realm;
 @Component
 public class ChannelRegistry implements DisposableBean {
 
+    @FunctionalInterface
+    public interface OpenCommitter {
+        void commit() throws IOException;
+    }
+
     private static final Logger log = LoggerFactory.getLogger(ChannelRegistry.class);
 
     private final SlotStore slotStore;
@@ -35,7 +41,6 @@ public class ChannelRegistry implements DisposableBean {
     private final RealtimeProperties properties;
     private final Clock clock;
     private final ConcurrentHashMap<String, Channel> channels = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, CloseReason> lastClosedReasons = new ConcurrentHashMap<>();
     private volatile BooleanSupplier busReadySupplier = () -> true;
     private volatile Consumer<String> evictPublisher = ignored -> {};
 
@@ -68,34 +73,37 @@ public class ChannelRegistry implements DisposableBean {
             UUID accountId,
             String sid,
             Instant accessExpiresAt) {
-        Objects.requireNonNull(kind, "kind must not be null");
-        Objects.requireNonNull(realm, "realm must not be null");
-        Objects.requireNonNull(accountId, "accountId must not be null");
-        Objects.requireNonNull(sid, "sid must not be null");
-        Objects.requireNonNull(accessExpiresAt, "accessExpiresAt must not be null");
-
-        Instant now = clock.instant();
-        Instant maxCloseAt = now.plus(properties.maxAge());
-        Instant closeAt = accessExpiresAt.isBefore(maxCloseAt) ? accessExpiresAt : maxCloseAt;
-
-        String channelId = Ids.newId().toString();
-        List<String> evicted = slotStore.acquire(realm, accountId, channelId, closeAt);
-        for (String evictedId : evicted) {
-            evictPublisher.accept(evictedId);
-            handleEvict(evictedId);
+        try {
+            return open(kind, realm, accountId, sid, accessExpiresAt, () -> {});
+        } catch (IOException ex) {
+            throw new IllegalStateException("Unexpected I/O failure on no-op open committer", ex);
         }
+    }
 
+    public SseEmitter open(
+            ChannelKind kind,
+            Realm realm,
+            UUID accountId,
+            String sid,
+            Instant accessExpiresAt,
+            OpenCommitter beforeActivate)
+            throws IOException {
+        Objects.requireNonNull(beforeActivate, "beforeActivate must not be null");
         SseEmitter emitter = transportFactory.createEmitter();
-        Channel channel = new Channel(channelId, kind, realm, accountId, sid, accessExpiresAt, closeAt);
-        channel.attachTransport(transportFactory.create(channel, emitter));
-
-        emitter.onCompletion(() -> closeChannel(channel, CloseReason.CLIENT_GONE));
-        emitter.onTimeout(() -> closeChannel(channel, CloseReason.EXPIRED));
-        emitter.onError(ex -> closeChannel(channel, CloseReason.CLIENT_GONE));
-
-        channels.put(channelId, channel);
-        channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
-        frameWriter.enqueueReady(channel);
+        registerChannel(
+                kind,
+                realm,
+                accountId,
+                sid,
+                accessExpiresAt,
+                ch -> {
+                    emitter.onCompletion(() -> closeChannel(ch, CloseReason.CLIENT_GONE));
+                    emitter.onTimeout(() -> closeChannel(ch, CloseReason.EXPIRED));
+                    emitter.onError(ex -> closeChannel(ch, CloseReason.CLIENT_GONE));
+                    return transportFactory.create(ch, emitter);
+                },
+                beforeActivate,
+                true);
         return emitter;
     }
 
@@ -117,6 +125,31 @@ public class ChannelRegistry implements DisposableBean {
             Instant accessExpiresAt,
             FrameTransport transport,
             boolean enqueueReadyNow) {
+        Objects.requireNonNull(transport, "transport must not be null");
+        try {
+            return registerChannel(
+                    kind, realm, accountId, sid, accessExpiresAt, ignored -> transport, () -> {}, enqueueReadyNow);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Unexpected I/O failure on no-op open committer", ex);
+        }
+    }
+
+    private Channel registerChannel(
+            ChannelKind kind,
+            Realm realm,
+            UUID accountId,
+            String sid,
+            Instant accessExpiresAt,
+            Function<Channel, FrameTransport> transportBuilder,
+            OpenCommitter beforeActivate,
+            boolean enqueueReadyNow)
+            throws IOException {
+        Objects.requireNonNull(kind, "kind must not be null");
+        Objects.requireNonNull(realm, "realm must not be null");
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(sid, "sid must not be null");
+        Objects.requireNonNull(accessExpiresAt, "accessExpiresAt must not be null");
+
         Instant now = clock.instant();
         Instant maxCloseAt = now.plus(properties.maxAge());
         Instant closeAt = accessExpiresAt.isBefore(maxCloseAt) ? accessExpiresAt : maxCloseAt;
@@ -129,11 +162,19 @@ public class ChannelRegistry implements DisposableBean {
         }
 
         Channel channel = new Channel(channelId, kind, realm, accountId, sid, accessExpiresAt, closeAt);
-        channel.attachTransport(transport);
+        channel.attachTransport(transportBuilder.apply(channel));
         channels.put(channelId, channel);
-        channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
-        if (enqueueReadyNow) {
-            frameWriter.enqueueReady(channel);
+        try {
+            beforeActivate.commit();
+        } catch (IOException | RuntimeException ex) {
+            closeChannel(channel, CloseReason.CLIENT_GONE);
+            throw ex;
+        }
+        if (!channel.isClosed()) {
+            channelTimers.start(channel, frameWriter::enqueuePing, this::closeChannel);
+            if (enqueueReadyNow) {
+                frameWriter.enqueueReady(channel);
+            }
         }
         return channel;
     }
@@ -206,19 +247,22 @@ public class ChannelRegistry implements DisposableBean {
         if (channel == null || !channel.close(reason)) {
             return;
         }
-        lastClosedReasons.put(channel.id(), reason);
         channels.remove(channel.id(), channel);
         channelTimers.cancel(channel.id());
         coalescer.clearChannel(channel.id());
         frameWriter.removeChannel(channel.id());
-        FrameTransport transport = channel.transport();
-        if (transport != null) {
-            transport.complete();
-        }
         try {
             slotStore.release(channel.realm(), channel.accountId(), channel.id());
         } catch (RuntimeException ex) {
             log.atWarn().setCause(ex).log("Failed to release realtime slot on channel close");
+        }
+        FrameTransport transport = channel.transport();
+        if (transport != null) {
+            if (reason == CloseReason.WRITE_STALLED) {
+                transport.abort(new IOException("SSE write stalled"));
+            } else {
+                transport.complete();
+            }
         }
     }
 
@@ -230,14 +274,6 @@ public class ChannelRegistry implements DisposableBean {
 
     public Collection<Channel> activeChannels() {
         return List.copyOf(channels.values());
-    }
-
-    public int activeCount() {
-        return channels.size();
-    }
-
-    public Optional<CloseReason> lastCloseReason(String channelId) {
-        return Optional.ofNullable(lastClosedReasons.get(channelId));
     }
 
     @Override

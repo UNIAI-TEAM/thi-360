@@ -28,7 +28,6 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
     private static final Logger log = LoggerFactory.getLogger(AfterCommitPublisher.class);
     private static final long DROP_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
 
-    private final Object txResourceKey = new Object();
     private final SignalTransport transport;
     private final PerfMarkSink perfMarkSink;
     private final Clock clock;
@@ -63,24 +62,30 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
         Objects.requireNonNull(signal, "signal must not be null");
         if (TransactionSynchronizationManager.isSynchronizationActive()
                 && TransactionSynchronizationManager.isActualTransactionActive()) {
-            TxBatch batch = (TxBatch) TransactionSynchronizationManager.getResource(txResourceKey);
-            if (batch == null) {
-                batch = new TxBatch();
-                TransactionSynchronizationManager.bindResource(txResourceKey, batch);
-                TransactionSynchronizationManager.registerSynchronization(batch);
+            TxBatch batch = findOrRegisterTxBatch();
+            if (batch != null) {
+                batch.add(signal);
+                return;
             }
-            batch.add(signal);
-            return;
         }
         enqueue(signal, clock.instant());
     }
 
-    public long droppedCount() {
-        return droppedCount.get();
+    private TxBatch findOrRegisterTxBatch() {
+        // Spring suspends/resumes the synchronizations list automatically across REQUIRES_NEW,
+        // keeping each physical transaction's signal batch isolated without ThreadLocal resources.
+        for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+            if (sync instanceof TxBatch batch && batch.owner() == this) {
+                return batch.committed ? null : batch;
+            }
+        }
+        TxBatch batch = new TxBatch();
+        TransactionSynchronizationManager.registerSynchronization(batch);
+        return batch;
     }
 
-    public int queuedCount() {
-        return queue.size();
+    public long droppedCount() {
+        return droppedCount.get();
     }
 
     private void enqueue(Signal signal, Instant commitAt) {
@@ -171,6 +176,11 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
 
     private final class TxBatch implements TransactionSynchronization {
         private final Set<Signal> signals = new LinkedHashSet<>();
+        private boolean committed;
+
+        AfterCommitPublisher owner() {
+            return AfterCommitPublisher.this;
+        }
 
         void add(Signal signal) {
             signals.add(signal);
@@ -178,15 +188,11 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
 
         @Override
         public void afterCommit() {
+            committed = true;
             Instant commitAt = clock.instant();
             for (Signal signal : signals) {
                 enqueue(signal, commitAt);
             }
-        }
-
-        @Override
-        public void afterCompletion(int status) {
-            TransactionSynchronizationManager.unbindResourceIfPossible(txResourceKey);
         }
     }
 }

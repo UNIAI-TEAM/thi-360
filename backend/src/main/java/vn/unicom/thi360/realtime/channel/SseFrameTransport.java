@@ -9,6 +9,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class SseFrameTransport implements FrameTransport {
 
     private final SseEmitter emitter;
+    private final Object stateLock = new Object();
+    private boolean sending;
+    private boolean closeRequested;
+    private boolean emitterCompleted;
+    private Throwable closeError;
 
     public SseFrameTransport(SseEmitter emitter) {
         this.emitter = Objects.requireNonNull(emitter, "emitter must not be null");
@@ -16,21 +21,76 @@ public class SseFrameTransport implements FrameTransport {
 
     @Override
     public void send(String eventName, String jsonData) throws IOException {
-        emitter.send(SseEmitter.event().name(eventName).data(jsonData, MediaType.TEXT_PLAIN));
-    }
-
-    @Override
-    public void complete() {
+        synchronized (stateLock) {
+            if (closeRequested) {
+                throw new IOException("SSE transport already closed");
+            }
+            sending = true;
+        }
         try {
-            emitter.complete();
-        } catch (RuntimeException ignored) {
+            emitter.send(SseEmitter.event().name(eventName).data(jsonData, MediaType.TEXT_PLAIN));
+        } finally {
+            boolean completeNow = false;
+            Throwable pendingError = null;
+            synchronized (stateLock) {
+                sending = false;
+                if (closeRequested && !emitterCompleted) {
+                    emitterCompleted = true;
+                    completeNow = true;
+                    pendingError = closeError;
+                }
+            }
+            if (completeNow) {
+                completeEmitterNow(pendingError);
+            }
         }
     }
 
     @Override
+    public void complete() {
+        requestClose(null);
+    }
+
+    @Override
     public void completeWithError(Throwable ex) {
+        requestClose(ex);
+    }
+
+    @Override
+    public void abort(Throwable ex) {
+        requestClose(ex);
+    }
+
+    private void requestClose(Throwable error) {
+        boolean completeNow = false;
+        Throwable effectiveError;
+        synchronized (stateLock) {
+            if (!closeRequested) {
+                closeRequested = true;
+                closeError = error;
+            } else if (closeError == null && error != null) {
+                closeError = error;
+            }
+            effectiveError = closeError;
+            // SseEmitter.complete/completeWithError acquire writeLock, which is held for the duration
+            // of send(). Defer emitter completion to send()'s finally block while sending is active.
+            if (!sending && !emitterCompleted) {
+                emitterCompleted = true;
+                completeNow = true;
+            }
+        }
+        if (completeNow) {
+            completeEmitterNow(effectiveError);
+        }
+    }
+
+    private void completeEmitterNow(Throwable error) {
         try {
-            emitter.completeWithError(ex);
+            if (error != null) {
+                emitter.completeWithError(error);
+            } else {
+                emitter.complete();
+            }
         } catch (RuntimeException ignored) {
         }
     }

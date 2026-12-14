@@ -70,17 +70,22 @@ public class AdminEventsController {
             throw new UnauthenticatedException("ACCESS_EXPIRED", null);
         }
 
-        // Flush SSE response headers upfront so Cache-Control is not overwritten by Spring Security
-        // and clients receive HTTP 200 immediately even while ready waits on bus resubscription.
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
-        response.setCharacterEncoding("UTF-8");
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        response.setHeader("X-Accel-Buffering", "no");
-        response.flushBuffer();
-
+        // Acquire slot before committing HTTP 200; flush headers immediately after so Cache-Control
+        // is preserved and clients receive 200 without waiting on bus resubscription.
         SseEmitter emitter = channelRegistry.open(
-                ChannelKind.STAFF, user.realm(), user.id(), sid, accessExpiresAt);
+                ChannelKind.STAFF,
+                user.realm(),
+                user.id(),
+                sid,
+                accessExpiresAt,
+                () -> {
+                    response.setStatus(HttpServletResponse.SC_OK);
+                    response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+                    response.setCharacterEncoding("UTF-8");
+                    response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+                    response.setHeader("X-Accel-Buffering", "no");
+                    response.flushBuffer();
+                });
         return ResponseEntity.ok()
                 .contentType(MediaType.TEXT_EVENT_STREAM)
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")

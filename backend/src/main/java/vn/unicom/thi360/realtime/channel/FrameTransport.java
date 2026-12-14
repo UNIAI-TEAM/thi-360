@@ -9,4 +9,8 @@ public interface FrameTransport {
     void complete();
 
     void completeWithError(Throwable ex);
+
+    default void abort(Throwable ex) {
+        completeWithError(ex);
+    }
 }

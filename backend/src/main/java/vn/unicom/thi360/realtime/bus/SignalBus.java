@@ -1,7 +1,11 @@
 package vn.unicom.thi360.realtime.bus;
 
-import io.lettuce.core.AbstractRedisClient;
-import io.lettuce.core.event.connection.DisconnectedEvent;
+import io.lettuce.core.RedisChannelHandler;
+import io.lettuce.core.RedisConnectionStateListener;
+import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
+import io.lettuce.core.pubsub.api.async.RedisPubSubAsyncCommands;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -18,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.SubscriptionListener;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -25,7 +30,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.stereotype.Component;
-import reactor.core.Disposable;
 import vn.unicom.thi360.realtime.channel.ChannelRegistry;
 
 @Component
@@ -45,9 +49,9 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
     private final AtomicBoolean busReady = new AtomicBoolean(false);
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicReference<CountDownLatch> readyLatch = new AtomicReference<>(new CountDownLatch(1));
+    private final AtomicReference<PubSubBinding> activePubSub = new AtomicReference<>();
     private final ScheduledExecutorService recoveryScheduler;
     private volatile RedisMessageListenerContainer container;
-    private volatile Disposable eventBusSubscription;
 
     public SignalBus(
             RedisConnectionFactory connectionFactory,
@@ -129,8 +133,6 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
         if (wasReady) {
             channelRegistry.onBusLost();
         }
-        // Safeguard: if a non-pubsub connection disconnected and Lettuce does not re-emit
-        // onChannelSubscribed automatically, re-establish the listener container subscription.
         recoveryScheduler.schedule(this::recoverIfStillNotReady, 2, TimeUnit.SECONDS);
     }
 
@@ -160,21 +162,8 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
         CountDownLatch latch = new CountDownLatch(1);
         readyLatch.set(latch);
 
-        if (connectionFactory instanceof LettuceConnectionFactory lettuce) {
-            AbstractRedisClient nativeClient = lettuce.getNativeClient();
-            if (nativeClient != null) {
-                this.eventBusSubscription = nativeClient.getResources().eventBus().get()
-                        .filter(DisconnectedEvent.class::isInstance)
-                        .subscribe(ignored -> {
-                            if (running.get()) {
-                                handleDisconnect();
-                            }
-                        });
-            }
-        }
-
         RedisMessageListenerContainer listenerContainer = new RedisMessageListenerContainer();
-        listenerContainer.setConnectionFactory(connectionFactory);
+        listenerContainer.setConnectionFactory(subscriptionConnectionFactory());
         listenerContainer.setRecoveryInterval(500L);
         listenerContainer.setErrorHandler(ex -> {
             if (running.get()) {
@@ -201,11 +190,7 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
         }
         busReady.set(false);
         subscribedChannels.clear();
-        Disposable sub = this.eventBusSubscription;
-        this.eventBusSubscription = null;
-        if (sub != null) {
-            sub.dispose();
-        }
+        detachActivePubSub();
         RedisMessageListenerContainer current = this.container;
         this.container = null;
         if (current != null) {
@@ -217,6 +202,73 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
             }
         }
         channelRegistry.onBusLost();
+    }
+
+    private RedisConnectionFactory subscriptionConnectionFactory() {
+        if (!(connectionFactory instanceof LettuceConnectionFactory)) {
+            return connectionFactory;
+        }
+        // Subclass LettuceConnectionFactory so ConnectionUtils.isAsync() stays true while
+        // letting us bind disconnect tracking strictly to this container's pub/sub connection.
+        return new LettuceConnectionFactory() {
+            @Override
+            public RedisConnection getConnection() {
+                return wrapSubscriptionConnection(connectionFactory.getConnection());
+            }
+        };
+    }
+
+    private RedisConnection wrapSubscriptionConnection(RedisConnection delegate) {
+        return (RedisConnection) Proxy.newProxyInstance(
+                RedisConnection.class.getClassLoader(),
+                new Class<?>[] {RedisConnection.class},
+                (proxy, method, args) -> {
+                    try {
+                        Object result = method.invoke(delegate, args);
+                        String name = method.getName();
+                        if ("subscribe".equals(name) || "pSubscribe".equals(name)) {
+                            bindPubSubConnection(delegate);
+                        }
+                        return result;
+                    } catch (InvocationTargetException ex) {
+                        throw ex.getTargetException();
+                    }
+                });
+    }
+
+    private void bindPubSubConnection(RedisConnection delegate) {
+        Object nativeConn = delegate.getNativeConnection();
+        if (!(nativeConn instanceof RedisPubSubAsyncCommands<?, ?> pubSubAsync)) {
+            return;
+        }
+        StatefulRedisPubSubConnection<?, ?> stateful = pubSubAsync.getStatefulConnection();
+        if (stateful == null) {
+            return;
+        }
+        RedisConnectionStateListener listener = new RedisConnectionStateListener() {
+            @Override
+            public void onRedisDisconnected(RedisChannelHandler<?, ?> connection) {
+                PubSubBinding current = activePubSub.get();
+                if (running.get() && current != null && current.connection() == stateful) {
+                    handleDisconnect();
+                }
+            }
+        };
+        PubSubBinding previous = activePubSub.getAndSet(new PubSubBinding(stateful, listener));
+        if (previous != null) {
+            previous.detach();
+        }
+        stateful.addListener(listener);
+        if (!stateful.isOpen() && running.get()) {
+            handleDisconnect();
+        }
+    }
+
+    private void detachActivePubSub() {
+        PubSubBinding previous = activePubSub.getAndSet(null);
+        if (previous != null) {
+            previous.detach();
+        }
     }
 
     public boolean awaitReady(long timeout, TimeUnit unit) throws InterruptedException {
@@ -240,5 +292,15 @@ public class SignalBus implements MessageListener, SubscriptionListener, SmartLi
     void shutdownScheduler() {
         stop();
         recoveryScheduler.shutdownNow();
+    }
+
+    private record PubSubBinding(
+            StatefulRedisPubSubConnection<?, ?> connection, RedisConnectionStateListener listener) {
+        void detach() {
+            try {
+                connection.removeListener(listener);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 }
