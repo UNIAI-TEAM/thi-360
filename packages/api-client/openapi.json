@@ -5158,6 +5158,10 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa"
+          },
           "coverUrl" : {
             "type" : [ "string", "null" ]
           },
@@ -7611,6 +7615,10 @@
             "description" : "Mã ảnh bìa đã tải qua POST /api/v1/admin/bundles/covers; bỏ trống dùng ảnh mặc định",
             "format" : "uuid",
             "type" : "string"
+          },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa"
           },
           "description" : {
             "maxLength" : 4000,
@@ -10543,6 +10551,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa"
+          },
           "coverUrl" : {
             "description" : "Where the admin web reads the draft cover",
             "type" : "string"
@@ -10674,6 +10686,10 @@
           "coverAssetId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa đã công bố (0–1); null khi căn giữa"
           },
           "coverUrl" : {
             "type" : "string"
@@ -13290,6 +13306,25 @@
         "required" : [ "flagged", "itemId" ],
         "type" : "object"
       },
+      "FocusPoint" : {
+        "description" : "Vị trí hiển thị ảnh trong khung (0–1, tương ứng object-position)",
+        "properties" : {
+          "x" : {
+            "description" : "Vị trí ngang (0 = trái, 0.5 = giữa, 1 = phải)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "y" : {
+            "description" : "Vị trí dọc (0 = trên, 0.5 = giữa, 1 = dưới)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "x", "y" ],
+        "type" : "object"
+      },
       "FormatFilter" : {
         "description" : "Hình thức; tham số format của danh sách là code (FULL, PART, SUBJECT)",
         "properties" : {
@@ -15570,6 +15605,10 @@
           "code" : {
             "type" : "string"
           },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa bộ đề trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
+          },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa bộ đề; trống thì dùng biểu tượng mặc định",
             "type" : [ "string", "null" ]
@@ -15642,6 +15681,10 @@
           "code" : {
             "description" : "Mã sản phẩm, cũng là mã bài thi",
             "type" : "string"
+          },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định",
@@ -19575,6 +19618,10 @@
             "description" : "Mã sản phẩm, cũng là mã bài thi hoặc mã bộ đề",
             "type" : "string"
           },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
+          },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định",
             "type" : "string"
@@ -19687,6 +19734,10 @@
           },
           "code" : {
             "type" : "string"
+          },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
             "type" : "string"
@@ -24401,6 +24452,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa"
+          },
           "description" : {
             "maxLength" : 4000,
             "minLength" : 0,
@@ -24873,6 +24928,10 @@
             "description" : "A cover uploaded for this exam; null clears",
             "format" : "uuid",
             "type" : "string"
+          },
+          "coverFocus" : {
+            "$ref" : "#/components/schemas/FocusPoint",
+            "description" : "Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa"
           },
           "description" : {
             "description" : "exam.description, at most 4.000 characters; blank clears",
@@ -29499,7 +29558,7 @@
     },
     "/api/v1/admin/bundles/covers" : {
       "post" : {
-        "description" : "Chỉ tạo ảnh. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.",
+        "description" : "Chỉ tạo ảnh đã chuẩn hóa. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.",
         "operationId" : "uploadBundleCover",
         "requestBody" : {
           "content" : {
@@ -29640,7 +29699,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Tải ảnh bìa bộ đề (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)",
+        "summary" : "Tải ảnh bìa bộ đề (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)",
         "tags" : [ "Bundles" ]
       }
     },
@@ -38719,7 +38778,7 @@
     },
     "/api/v1/admin/exams/{examId}/cover" : {
       "post" : {
-        "description" : "Chỉ tạo ảnh. PUT listing mới gắn ảnh vào bài.",
+        "description" : "Chỉ tạo ảnh đã chuẩn hóa. PUT listing mới gắn ảnh vào bài.",
         "operationId" : "uploadExamCover",
         "parameters" : [ {
           "in" : "path",
@@ -38869,7 +38928,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Tải ảnh bìa (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)",
+        "summary" : "Tải ảnh bìa (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)",
         "tags" : [ "Exam listing" ]
       }
     },
