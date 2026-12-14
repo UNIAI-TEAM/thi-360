@@ -1,6 +1,7 @@
 package vn.unicom.thi360.notification.announcement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -207,6 +209,35 @@ class AnnouncementIdempotencyIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+    }
+
+    @Test
+    void openApiDeclaresIdempotencyKeyHeaderRequired() throws Exception {
+        String raw = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode params = objectMapper.readTree(raw)
+                .path("paths")
+                .path("/api/v1/admin/announcements")
+                .path("post")
+                .path("parameters");
+        assertThat(params.isArray()).isTrue();
+        JsonNode idempotencyParam = null;
+        for (JsonNode param : params) {
+            if ("Idempotency-Key".equals(param.path("name").asText())) {
+                idempotencyParam = param;
+                break;
+            }
+        }
+        assertThat(idempotencyParam)
+                .as("POST /api/v1/admin/announcements must declare Idempotency-Key parameter")
+                .isNotNull();
+        assertThat(idempotencyParam.path("in").asText()).isEqualTo("header");
+        assertThat(idempotencyParam.path("required").asBoolean())
+                .as("Idempotency-Key header must be required in OpenAPI")
+                .isTrue();
     }
 
     @Test
