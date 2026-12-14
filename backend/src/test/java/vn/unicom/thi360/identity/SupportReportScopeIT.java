@@ -1,23 +1,44 @@
 package vn.unicom.thi360.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jwt.JWTParser;
+import jakarta.servlet.http.Cookie;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration;
+import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.ActorRef;
+import vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.QueueScope;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
 import vn.unicom.thi360.identity.spi.SupportReportScope;
 import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.shared.security.AuthCookieService;
+import vn.unicom.thi360.shared.security.ClientIpResolver;
+import vn.unicom.thi360.shared.security.Realm;
 
 @Import(SupportReportScopeIT.Aggregates.class)
 class SupportReportScopeIT extends OperationsAccessFixture {
     @Autowired SupportReportScope scope;
+    @Autowired SupportGroupAdministration groupAdmin;
+    @Autowired OperationsScopeAdministration scopeAdmin;
+    @Autowired ObjectMapper mapper;
 
     @Test
     void aggregateOnlyReaderKeepsExactlyItsOwnCurrentQueuesWithoutSourceDetail() throws Exception {
@@ -76,6 +97,98 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                 """, reader.role());
         request(reader, "/aggregate/" + queue).andExpect(status().isForbidden());
         assertThatThrownBy(() -> scope.requireAggregateQueue(reader.session(), queue)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void reportTeamFilterAndTotalsWorkWithoutSupportViewAndStopImmediatelyAfterRevocation() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        SupportGroupRecord group1 = groupAdmin.create("Tiếp nhận báo cáo " + suffix, "Report intake " + suffix);
+        SupportGroupRecord group2 = groupAdmin.create("Nhóm ngoài báo cáo " + suffix, "Report other " + suffix);
+
+        Actor reader = actor("REPORT.VIEW");
+        group(reader, "METRIC", "SUPPORT");
+        group(reader, "QUEUE", group1.id().toString());
+
+        // Filter API returns ONLY group1 with bilingual names, without requiring SUPPORT.VIEW
+        var teamsRes = mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(reader.cookie()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        JsonNode teams = mapper.readTree(teamsRes);
+        assertThat(teams).hasSize(1);
+        assertThat(teams.get(0).required("id").asText()).isEqualTo(group1.id().toString());
+        assertThat(teams.get(0).required("nameVi").asText()).isEqualTo(group1.nameVi());
+        assertThat(teams.get(0).required("nameEn").asText()).isEqualTo(group1.nameEn());
+
+        // Reader can apply SUPPORT totals for group1, blocked on group2 and blocked on desk tickets
+        String applyGroup1Body = mapper.writeValueAsString(Map.of(
+                "filterVersion", 1,
+                "filter", Map.of(
+                        "group", "SUPPORT",
+                        "fromDate", "2026-12-01",
+                        "toDate", "2026-12-15",
+                        "zone", "Asia/Ho_Chi_Minh",
+                        "teamId", group1.id().toString())));
+        var snapshotRes = mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .cookie(reader.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(applyGroup1Body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.snapshotId").isNotEmpty())
+                .andReturn().getResponse().getContentAsByteArray();
+        String snapshotId = mapper.readTree(snapshotRes).required("snapshotId").asText();
+
+        String applyGroup2Body = mapper.writeValueAsString(Map.of(
+                "filterVersion", 1,
+                "filter", Map.of(
+                        "group", "SUPPORT",
+                        "fromDate", "2026-12-01",
+                        "toDate", "2026-12-15",
+                        "zone", "Asia/Ho_Chi_Minh",
+                        "teamId", group2.id().toString())));
+        mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .cookie(reader.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(applyGroup2Body))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/support/tickets").cookie(reader.cookie()))
+                .andExpect(status().isForbidden());
+
+        // Revoke group1 -> next request returns 200 [] for filter and 403 for new/saved totals
+        ActorRef platform = loginPlatformAdminRef();
+        scopeAdmin.revoke(platform, reader.id(), new QueueScope(group1.id()), "Thu hồi phạm vi nhóm báo cáo");
+
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(reader.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(post("/api/v1/admin/reports/snapshots")
+                        .cookie(reader.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(applyGroup1Body))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/reports/snapshots/" + snapshotId).cookie(reader.cookie()))
+                .andExpect(status().isForbidden());
+
+        // Actor with REPORT.VIEW + COMMERCE metric (without SUPPORT metric) gets 403 on support-teams
+        Actor commerceOnly = actor("REPORT.VIEW");
+        group(commerceOnly, "METRIC", "COMMERCE");
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(commerceOnly.cookie()))
+                .andExpect(status().isForbidden());
+    }
+
+    private ActorRef loginPlatformAdminRef() throws Exception {
+        var response = mockMvc.perform(post("/api/v1/auth/login")
+                        .header(ClientIpResolver.X_FORWARDED_FOR, SelfRegistrationSupport.freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"platform\",\"password\":\"" + TEST_PLATFORM_PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        Cookie at = response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        var claims = JWTParser.parse(at.getValue()).getJWTClaimsSet();
+        return new ActorRef(Realm.MASTER, UUID.fromString(claims.getSubject()), "platform", claims.getStringClaim("sid"));
     }
 
     @TestComponent
