@@ -17,6 +17,7 @@ final class SessionStore {
     let sessionCleanup: SessionCleanup
     var onSessionCleared: (@MainActor () -> Void)?
     var onSessionReplaced: (@MainActor () -> Void)?
+    var onBeforeSignOut: (@Sendable (PushSessionContext?) async -> Void)?
 
     private let logger: RedactingAppLogger
     private let skipsLaunchValidation: Bool
@@ -44,7 +45,8 @@ final class SessionStore {
         sessionCleanup: SessionCleanup? = nil,
         logger: RedactingAppLogger = RedactingAppLogger(),
         initialStateOverride: SessionState? = nil,
-        skipsLaunchValidation: Bool = false
+        skipsLaunchValidation: Bool = false,
+        onBeforeSignOut: (@Sendable (PushSessionContext?) async -> Void)? = nil
     ) {
         self.tokenStore = tokenStore
         self.apiClient = apiClient
@@ -53,6 +55,7 @@ final class SessionStore {
         self.sessionCleanup = sessionCleanup ?? SessionCleanup(storeProvider: storeProvider, logger: logger)
         self.logger = logger
         self.skipsLaunchValidation = skipsLaunchValidation
+        self.onBeforeSignOut = onBeforeSignOut
 
         if let initialStateOverride {
             self.state = initialStateOverride
@@ -137,9 +140,9 @@ final class SessionStore {
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
-                onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
+                onSessionCleared?()
                 logger.log(.info, category: "session", message: "Login rejected: APP_STUDENT_ONLY")
                 return
             }
@@ -185,9 +188,9 @@ final class SessionStore {
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
-                onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
+                onSessionCleared?()
                 await apiClient.refresher.invalidate()
                 if let previousRefreshToken, !previousRefreshToken.isEmpty {
                     _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
@@ -214,6 +217,37 @@ final class SessionStore {
 
     var currentRefreshToken: String? {
         (try? tokenStore.read())?.refreshToken
+    }
+
+    var currentPushSessionContext: PushSessionContext? {
+        guard let stored = try? tokenStore.read() else { return nil }
+        return Self.pushSessionContext(from: stored)
+    }
+
+    static func pushSessionContext(from tokens: SessionTokens) -> PushSessionContext {
+        let sid = extractJWTSessionId(from: tokens.accessToken)
+            ?? "tok:\(AccountScopedStore.digest(tokens.refreshToken))"
+        return PushSessionContext(sessionId: sid, accountId: tokens.accountId)
+    }
+
+    private static func extractJWTSessionId(from jwt: String) -> String? {
+        let parts = jwt.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var base64 = String(parts[1])
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let remainder = base64.count % 4
+        if remainder != 0 {
+            base64.append(String(repeating: "=", count: 4 - remainder))
+        }
+        guard let data = Data(base64Encoded: base64),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sid = json["sid"] as? String
+        else {
+            return nil
+        }
+        let trimmed = sid.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : "sid:\(trimmed)"
     }
 
     func currentAccountStore() -> AccountScopedStore? {
@@ -255,9 +289,9 @@ final class SessionStore {
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
-        onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
+        onSessionCleared?()
         await apiClient.refresher.invalidate()
     }
 
@@ -280,15 +314,20 @@ final class SessionStore {
         isSigningOut = true
         defer { isSigningOut = false }
 
+        if reason != .accountDeleted {
+            let pushSession = storedTokens.map(Self.pushSessionContext(from:))
+            await onBeforeSignOut?(pushSession)
+        }
+
         // Run per-account cleanup before clearing tokens so an interrupted logout can resume cleanly on next launch.
         await sessionCleanup.runLogout(accountId: accountId)
 
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
-        onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
+        onSessionCleared?()
         await apiClient.refresher.invalidate()
 
         if reason != .accountDeleted, let refreshToken, !refreshToken.isEmpty {
@@ -310,15 +349,15 @@ final class SessionStore {
         case .expired:
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
-            onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .expired)
+            onSessionCleared?()
         case let .studentOnly(username):
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
-            onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .studentOnly(username: username))
+            onSessionCleared?()
         }
     }
 

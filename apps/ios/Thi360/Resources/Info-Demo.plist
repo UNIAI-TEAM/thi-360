@@ -23,6 +23,8 @@
 	<string>$(THI360_ENV)</string>
 	<key>THI360_WEB_BASE_URL</key>
 	<string>$(THI360_WEB_BASE_URL)</string>
+	<key>Thi360APSEnvironment</key>
+	<string>$(THI360_APS_ENVIRONMENT)</string>
 	<key>THI360_SUPPORT_PHONE</key>
 	<string>$(THI360_SUPPORT_PHONE)</string>
 	<key>THI360_SUPPORT_EMAIL</key>

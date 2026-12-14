@@ -57,6 +57,8 @@ struct AccountView: View {
 
                 displaySection
 
+                notificationSettingsSection
+
                 legalSection
 
                 logoutSection
@@ -84,6 +86,7 @@ struct AccountView: View {
         }
         .task {
             await viewModel.loadProfileIfNeeded()
+            await viewModel.refreshNotificationPermissionStatus()
         }
         .alert(
             AccountStrings.text("account.logout.confirmTitle", locale: locale),
@@ -481,6 +484,120 @@ struct AccountView: View {
             }
             .background(cardSurface)
         }
+    }
+
+    private var notificationSettingsSection: some View {
+        let state = viewModel.notificationRowState
+        let title = AccountStrings.text("account.notifications.title", locale: locale)
+        let subtitle: String
+        let statusLabel: String
+        let statusFg: Color
+        let statusBg: Color
+        let iconName: String
+        let iconColor: Color
+        let trailingSymbol: String?
+        let isEnabled: Bool
+
+        switch state {
+        case .granted:
+            subtitle = AccountStrings.text("account.notifications.actionGranted", locale: locale)
+            statusLabel = AccountStrings.text("account.notifications.statusGranted", locale: locale)
+            statusFg = statusPalette.successColor
+            statusBg = statusPalette.successBgColor
+            iconName = "bell.fill"
+            iconColor = palette.primaryTextColor
+            trailingSymbol = "chevron.right"
+            isEnabled = true
+        case .deferred:
+            subtitle = AccountStrings.text("account.notifications.actionDeferred", locale: locale)
+            statusLabel = AccountStrings.text("account.notifications.statusDeferred", locale: locale)
+            statusFg = palette.textMutedColor
+            statusBg = palette.bgSubtleColor
+            iconName = "bell"
+            iconColor = palette.textSecondaryColor
+            trailingSymbol = "chevron.right"
+            isEnabled = true
+        case .denied:
+            subtitle = AccountStrings.text("account.notifications.actionDenied", locale: locale)
+            statusLabel = AccountStrings.text("account.notifications.statusDenied", locale: locale)
+            statusFg = statusPalette.warningColor
+            statusBg = statusPalette.warningBgColor
+            iconName = "bell.slash.fill"
+            iconColor = statusPalette.warningColor
+            trailingSymbol = "arrow.up.right.square"
+            isEnabled = true
+        case .unavailable:
+            subtitle = AccountStrings.text("account.notifications.actionUnavailable", locale: locale)
+            statusLabel = AccountStrings.text("account.notifications.statusUnavailable", locale: locale)
+            statusFg = palette.textMutedColor
+            statusBg = palette.bgSubtleColor
+            iconName = "bell.slash"
+            iconColor = palette.textMutedColor
+            trailingSymbol = nil
+            isEnabled = false
+        }
+
+        let rowLabel = "\(title), \(statusLabel), \(subtitle)"
+
+        return Button {
+            Task {
+                await viewModel.handleNotificationRowTap()
+            }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(palette.primaryContainerStrongColor)
+                        .frame(width: 30, height: 30)
+                    Image(systemName: iconName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(isEnabled ? palette.textColor : palette.textMutedColor)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(palette.textMutedColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Text(statusLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(statusFg)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(statusBg))
+                    .accessibilityIdentifier("account.notificationsRow.status")
+
+                if let trailingSymbol {
+                    Image(systemName: trailingSymbol)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(palette.textMutedColor)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.75)
+        .background(cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(rowLabel)
+        .accessibilityIdentifier("account.notificationsRow")
+        .accountProbe(id: "account.notificationsRow", label: rowLabel)
     }
 
     private var legalSection: some View {

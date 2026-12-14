@@ -6,6 +6,7 @@ enum AppRoute: Hashable, Sendable {
     case order(orderCode: String)
     case myExams
     case notifications
+    case announcementDetail(AnnouncementNotificationData)
     case history(resetFilters: Bool = false)
     case analysis(AnalysisRouteTarget = AnalysisRouteTarget())
     case prepare(entitlementId: String)
@@ -25,6 +26,7 @@ enum AppRoute: Hashable, Sendable {
         case .order: "shell.route.name.order"
         case .myExams: "shell.route.name.myExams"
         case .notifications: "notifications.title"
+        case .announcementDetail: "notifications.announcement.detailTitle"
         case .history: "shell.route.name.history"
         case .analysis: "shell.route.name.analysis"
         case .prepare: "shell.route.name.prepare"
@@ -45,6 +47,7 @@ enum AppRoute: Hashable, Sendable {
         case .order: "order"
         case .myExams: "my-exams"
         case .notifications: "notifications"
+        case .announcementDetail: "notifications/detail"
         case .history: "history"
         case .analysis: "analysis"
         case .prepare: "prepare"
@@ -65,6 +68,8 @@ enum AppRoute: Hashable, Sendable {
         case .support: return []
         case .orders, .myExams, .notifications, .profile, .profileVerifyEmail, .deleteAccount:
             return []
+        case let .announcementDetail(announcement):
+            return [("id", announcement.id)]
         case let .order(orderCode):
             return [("orderCode", orderCode)]
         case let .history(resetFilters):

@@ -37,6 +37,7 @@ final class AppRouter {
     var signedOutRoute: SignedOutRoute = .login
     var recoveryOverlay: RecoveryOverlay?
     var isPresentingChangePassword: Bool
+    var notificationsUnavailableBanner: Bool = false
 
     let routeStateStore = RouteStateStore()
     let inboundLinkRouter = InboundLinkRouter()
@@ -195,17 +196,20 @@ final class AppRouter {
 
     func accountViewModel(
         sessionStore: SessionStore,
-        biometricManager: BiometricManager
+        biometricManager: BiometricManager,
+        pushPermissionController: PushPermissionController? = nil
     ) -> AccountViewModel {
         if let existing = cachedAccountVM,
            existing.sessionStore === sessionStore,
-           existing.biometricManager === biometricManager
+           existing.biometricManager === biometricManager,
+           existing.pushPermissionController === pushPermissionController
         {
             return existing
         }
         let viewModel = AccountViewModel(
             sessionStore: sessionStore,
-            biometricManager: biometricManager
+            biometricManager: biometricManager,
+            pushPermissionController: pushPermissionController
         )
         cachedAccountVM = viewModel
         return viewModel
@@ -255,7 +259,7 @@ final class AppRouter {
         isPresentingChangePassword = false
     }
 
-    func resetForSessionCleared() {
+    func resetForSessionCleared(reason: SignedOutReason = .none) {
         dismissChangePassword()
         cachedAccountVM?.resetForSessionChange()
         cachedAccountVM = nil
@@ -270,7 +274,12 @@ final class AppRouter {
         analysisTargetVersion = 0
         signedOutPath.removeAll()
         routeStateStore.removeAll()
-        inboundLinkRouter.resetPendingWorkForSignOut()
+        if reason == .expired {
+            inboundLinkRouter.resetPendingWorkForSessionExpired()
+        } else {
+            inboundLinkRouter.resetPendingWorkForSignOut()
+        }
+        notificationsUnavailableBanner = false
         selectedDestination = .myExams
     }
 
@@ -289,6 +298,7 @@ final class AppRouter {
         analysisTargetVersion = 0
         signedOutPath.removeAll()
         routeStateStore.removeAll()
+        notificationsUnavailableBanner = false
         selectedDestination = .myExams
     }
 
@@ -336,6 +346,9 @@ struct AppRootView: View {
     var imageLoader: ImageLoader? = nil
     var catalogOptionsCache: CatalogOptionsCache? = nil
     var connectivityMonitor: ConnectivityMonitor? = nil
+    var pushCoordinator: PushRegistrationCoordinator? = nil
+    var pushPermissionController: PushPermissionController? = nil
+    var pushTapCoordinator: PushNotificationTapCoordinator? = nil
     var legalRepository: LegalRepository = LegalRepository()
     var webBaseURL: URL = AppEnvironment.current.webBaseURL
     var paletteSet: BrandPaletteSet = .defaultThi360Green
@@ -381,6 +394,11 @@ struct AppRootView: View {
         ZStack {
             rootContent
 
+            if let tapCoordinator = pushTapCoordinator, tapCoordinator.loadFailure != nil {
+                pushTapFailureOverlay(tapCoordinator)
+                    .zIndex(90)
+            }
+
             if showsPrivacyShield {
                 PrivacyShieldView(locale: preferences.locale)
                     .zIndex(100)
@@ -401,11 +419,33 @@ struct AppRootView: View {
             if newState.isAuthenticated {
                 router.signedOutRoute = .login
                 router.clearRegisterViewModel()
-            } else {
-                router.resetForSessionCleared()
+            } else if case let .signedOut(reason) = newState {
+                router.resetForSessionCleared(reason: reason)
+                pushTapCoordinator?.handleSessionCleared(reason: reason)
             }
+            let sessionContext = sessionStore?.currentPushSessionContext
+            pushTapCoordinator?.notifySessionChanged(
+                state: newState,
+                sessionId: sessionContext?.sessionId
+            )
+            let isBiometricPromptActive = resolvedBiometricManager?.isPromptingEnable == true
             Task {
                 await router.inboundLinkRouter.notifySessionStateChanged(newState)
+                await pushCoordinator?.updateSession(newState.isAuthenticated ? sessionContext : nil)
+                await pushPermissionController?.evaluateOnEligibleSession(
+                    sessionState: newState,
+                    isBiometricPromptActive: isBiometricPromptActive
+                )
+            }
+        }
+        .onChange(of: resolvedBiometricManager?.isPromptingEnable) { _, isPrompting in
+            guard let sessionStore else { return }
+            let state = sessionStore.state
+            Task {
+                await pushPermissionController?.evaluateOnEligibleSession(
+                    sessionState: state,
+                    isBiometricPromptActive: isPrompting == true
+                )
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -416,12 +456,17 @@ struct AppRootView: View {
                 }
             }
             let currentState = sessionStore?.state ?? .active
+            let isBiometricPromptActive = resolvedBiometricManager?.isPromptingEnable == true
             Task {
                 await router.inboundLinkRouter.notifyScenePhaseChanged(newPhase, sessionState: currentState)
             }
             if newPhase == .active {
                 Task {
                     await appearanceRepository?.refreshOnForegroundIfNeeded()
+                    await pushPermissionController?.handleForegroundReturn(
+                        sessionState: currentState,
+                        isBiometricPromptActive: isBiometricPromptActive
+                    )
                 }
             }
         }
@@ -433,8 +478,19 @@ struct AppRootView: View {
                 await sessionStore?.validateSessionOnLaunch()
             }()
             _ = await (appearanceTask, sessionTask)
+            let state = sessionStore?.state ?? .active
+            let sessionContext = sessionStore?.currentPushSessionContext
+            pushTapCoordinator?.notifySessionChanged(
+                state: state,
+                sessionId: sessionContext?.sessionId
+            )
             await router.inboundLinkRouter.notifyAppStarted(
-                sessionState: sessionStore?.state ?? .active
+                sessionState: state
+            )
+            await pushCoordinator?.updateSession(state.isAuthenticated ? sessionContext : nil)
+            await pushPermissionController?.evaluateOnEligibleSession(
+                sessionState: state,
+                isBiometricPromptActive: resolvedBiometricManager?.isPromptingEnable == true
             )
         }
     }
@@ -521,6 +577,18 @@ struct AppRootView: View {
                         preferences: preferences,
                         sessionStore: sessionStore
                     )
+                } else if let pushPermissionController, pushPermissionController.isPresentingPrime {
+                    PushPrimeView(
+                        locale: preferences.locale,
+                        onEnable: {
+                            Task {
+                                await pushPermissionController.confirmEnableFromPrime()
+                            }
+                        },
+                        onLater: {
+                            pushPermissionController.deferFromPrime()
+                        }
+                    )
                 } else {
                     VStack(spacing: 0) {
                         if sessionStore.connectivityState == .offline {
@@ -558,7 +626,11 @@ struct AppRootView: View {
                                 idiom: resolvedIdiom,
                                 sessionStore: sessionStore,
                                 accountViewModel: resolvedBiometricManager.map {
-                                    router.accountViewModel(sessionStore: sessionStore, biometricManager: $0)
+                                    router.accountViewModel(
+                                        sessionStore: sessionStore,
+                                        biometricManager: $0,
+                                        pushPermissionController: pushPermissionController
+                                    )
                                 },
                                 serverDefaultThemeMode: resolvedPaletteSet.defaultMode,
                                 legalRepository: legalRepository,
@@ -640,6 +712,68 @@ struct AppRootView: View {
                 }
             )
         }
+    }
+
+    private func pushTapFailureOverlay(_ tapCoordinator: PushNotificationTapCoordinator) -> some View {
+        let title = PushStrings.text("push.tap.errorTitle", locale: preferences.locale)
+        let desc = PushStrings.text("push.tap.errorDescription", locale: preferences.locale)
+        let retry = AppStrings.common("common.retry", locale: preferences.locale)
+        let close = AppStrings.common("common.close", locale: preferences.locale)
+
+        return VStack {
+            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "wifi.slash")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(activePalette.dangerTextColor)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(activePalette.textColor)
+                        Text(desc)
+                            .font(.footnote)
+                            .foregroundStyle(activePalette.textSecondaryColor)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        tapCoordinator.dismissFailure()
+                    } label: {
+                        Text(close)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(activePalette.textSecondaryColor)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activePalette.bgSubtleColor))
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityIdentifier("push.tap.error.closeButton")
+
+                    Button {
+                        tapCoordinator.retryFailedTap()
+                    } label: {
+                        Text(retry)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(activePalette.onPrimaryColor)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activePalette.primaryFillColor))
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityIdentifier("push.tap.error.retryButton")
+                }
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(activePalette.bgSurfaceColor))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(activePalette.borderStrongColor, lineWidth: 1))
+            .shadow(radius: 10, y: 4)
+            .padding(16)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("push.tap.errorOverlay")
     }
 }
 

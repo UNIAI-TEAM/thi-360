@@ -17,6 +17,10 @@ actor NotificationsRepository {
         try await api.listNotifications(page: page, size: size)
     }
 
+    func getNotification(id: String) async throws -> StudentNotification {
+        try await api.getNotification(id: id)
+    }
+
     func unreadCount() async throws -> Int {
         try await api.unreadCount()
     }
