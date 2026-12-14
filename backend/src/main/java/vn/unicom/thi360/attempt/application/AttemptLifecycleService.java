@@ -77,8 +77,57 @@ public class AttemptLifecycleService {
     private final TransactionTemplate txTemplate;
     private final Clock clock;
     private final Thi360Metrics metrics;
+    private final AttemptSignals attemptSignals;
 
     @Autowired
+    public AttemptLifecycleService(
+            AttemptAccessGate accessGate,
+            AttemptRepository attemptRepository,
+            AttemptPartRepository attemptPartRepository,
+            AttemptItemRepository attemptItemRepository,
+            AttemptEventRepository attemptEventRepository,
+            PublishedExamPort publishedExamPort,
+            EntitlementPort entitlementPort,
+            OutboxPublisher outboxPublisher,
+            IdempotentCommand idempotentCommand,
+            OverdueAttemptCloser overdueAttemptCloser,
+            AttemptSessionChecker attemptSessionChecker,
+            FinalAnswerWriter finalAnswerWriter,
+            ObjectProvider<PartTransitionHook> partTransitionHookProvider,
+            AttemptAudioPlayRepository attemptAudioPlayRepository,
+            AttemptNavigationPolicy navigationPolicy,
+            AttemptGuard attemptGuard,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            Thi360Metrics metrics,
+            AttemptSignals attemptSignals) {
+        this(
+                accessGate,
+                attemptRepository,
+                attemptPartRepository,
+                attemptItemRepository,
+                attemptEventRepository,
+                publishedExamPort,
+                entitlementPort,
+                outboxPublisher,
+                idempotentCommand,
+                overdueAttemptCloser,
+                attemptSessionChecker,
+                finalAnswerWriter,
+                Objects.requireNonNull(partTransitionHookProvider)
+                        .getIfAvailable(() -> PartTransitionHook.NOOP),
+                Objects.requireNonNull(
+                        attemptAudioPlayRepository,
+                        "attemptAudioPlayRepository must not be null"),
+                Objects.requireNonNull(navigationPolicy, "navigationPolicy must not be null"),
+                Objects.requireNonNull(attemptGuard, "attemptGuard must not be null"),
+                transactionManager,
+                clock,
+                metrics,
+                true,
+                attemptSignals);
+    }
+
     public AttemptLifecycleService(
             AttemptAccessGate accessGate,
             AttemptRepository attemptRepository,
@@ -112,17 +161,14 @@ public class AttemptLifecycleService {
                 overdueAttemptCloser,
                 attemptSessionChecker,
                 finalAnswerWriter,
-                Objects.requireNonNull(partTransitionHookProvider)
-                        .getIfAvailable(() -> PartTransitionHook.NOOP),
-                Objects.requireNonNull(
-                        attemptAudioPlayRepository,
-                        "attemptAudioPlayRepository must not be null"),
-                Objects.requireNonNull(navigationPolicy, "navigationPolicy must not be null"),
-                Objects.requireNonNull(attemptGuard, "attemptGuard must not be null"),
+                partTransitionHookProvider,
+                attemptAudioPlayRepository,
+                navigationPolicy,
+                attemptGuard,
                 transactionManager,
                 clock,
                 metrics,
-                true);
+                AttemptSignals.noop());
     }
 
     public AttemptLifecycleService(
@@ -167,7 +213,8 @@ public class AttemptLifecycleService {
                 transactionManager,
                 clock,
                 metrics,
-                true);
+                true,
+                AttemptSignals.noop());
     }
 
     public AttemptLifecycleService(
@@ -211,7 +258,8 @@ public class AttemptLifecycleService {
                 transactionManager,
                 clock,
                 metrics,
-                true);
+                true,
+                AttemptSignals.noop());
     }
 
     public AttemptLifecycleService(
@@ -251,7 +299,8 @@ public class AttemptLifecycleService {
                 transactionManager,
                 clock,
                 metrics,
-                false);
+                false,
+                AttemptSignals.noop());
     }
 
     public AttemptLifecycleService(
@@ -292,7 +341,8 @@ public class AttemptLifecycleService {
                 transactionManager,
                 clock,
                 metrics,
-                true);
+                true,
+                AttemptSignals.noop());
     }
 
     private AttemptLifecycleService(
@@ -315,7 +365,8 @@ public class AttemptLifecycleService {
             PlatformTransactionManager transactionManager,
             Clock clock,
             Thi360Metrics metrics,
-            boolean requireAudioPlayRepository) {
+            boolean requireAudioPlayRepository,
+            AttemptSignals attemptSignals) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
@@ -341,6 +392,7 @@ public class AttemptLifecycleService {
         this.navigationPolicy = effectivePolicy;
         this.clock = Objects.requireNonNull(clock);
         this.metrics = Objects.requireNonNull(metrics);
+        this.attemptSignals = attemptSignals == null ? AttemptSignals.noop() : attemptSignals;
         this.attemptGuard =
                 attemptGuard != null
                         ? attemptGuard
@@ -465,6 +517,7 @@ public class AttemptLifecycleService {
         }
 
         attemptPartRepository.saveAllAndFlush(parts);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         closePlayingAudioForParts(attempt.getId(), List.of(part.getId()), lockNow);
         return buildFinishPartResponse(lockNow, attempt, part, nextPart, results);
     }
@@ -717,6 +770,7 @@ public class AttemptLifecycleService {
 
         if (mutated && attempt.getState() == AttemptState.IN_PROGRESS) {
             attemptPartRepository.saveAllAndFlush(parts);
+            attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
             closePlayingAudioForParts(attempt.getId(), closedPartIds, now);
         }
         return mutated;
@@ -788,6 +842,7 @@ public class AttemptLifecycleService {
         attempt.close(endReason, finishedAt, now);
         attemptRepository.saveAndFlush(attempt);
         attemptPartRepository.saveAllAndFlush(parts);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         closePlayingAudioForParts(attempt.getId(), closedPartIds, now);
 
         recordAttemptClosedEvent(attempt, endReason, finishedAt, sessionId, safeChanges, now);

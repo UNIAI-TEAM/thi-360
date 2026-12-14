@@ -79,6 +79,7 @@ public class AttemptGradingService {
     private final EssayAiDraftRepository essayAiDraftRepository;
     private final OutboxPublisher outboxPublisher;
     private final List<EssayPendingListener> essayPendingListeners;
+    private final AttemptSignals attemptSignals;
 
     @Autowired
     public AttemptGradingService(
@@ -93,7 +94,8 @@ public class AttemptGradingService {
             Thi360Metrics metrics,
             EssayAiDraftRepository essayAiDraftRepository,
             OutboxPublisher outboxPublisher,
-            List<EssayPendingListener> essayPendingListeners) {
+            List<EssayPendingListener> essayPendingListeners,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
@@ -105,6 +107,7 @@ public class AttemptGradingService {
         this.essayAiDraftRepository = essayAiDraftRepository;
         this.outboxPublisher = outboxPublisher;
         this.essayPendingListeners = essayPendingListeners == null ? List.of() : List.copyOf(essayPendingListeners);
+        this.attemptSignals = attemptSignals == null ? AttemptSignals.noop() : attemptSignals;
         TransactionTemplate tx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tx;
@@ -132,7 +135,8 @@ public class AttemptGradingService {
                 metrics,
                 null,
                 null,
-                List.of());
+                List.of(),
+                AttemptSignals.noop());
     }
 
     /** Grades a finished attempt idempotently inside a dedicated {@code REQUIRES_NEW} transaction. */
@@ -209,6 +213,7 @@ public class AttemptGradingService {
                     null,
                     now,
                     Map.of("error", safeError(errorMessage))));
+            attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         });
     }
 
@@ -239,6 +244,7 @@ public class AttemptGradingService {
         if (!aggregated.pendingReview()) {
             attemptRepository.captureOfficialGrade(attempt.getId(), Ids.newId(), publicationKind, firstGrade, null);
         }
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         return aggregated;
     }
 
@@ -357,6 +363,9 @@ public class AttemptGradingService {
                         "pendingReview", aggregated.pendingReview())));
 
         notifyPendingEssaysIfUntracked(attempt, inScopeItems, aggregated, now);
+        if (aggregated.pendingReview()) {
+            attemptSignals.gradingQueueChanged();
+        }
         return aggregated;
     }
 
@@ -582,6 +591,7 @@ public class AttemptGradingService {
         var score = projection.score();
         locked.applyGradingResult(false, score.rawMaxScore(), score.rawScore(), score.displayScore(), score.toResultJson(), now, now);
         attemptRepository.saveAndFlush(locked);
+        attemptSignals.attemptChanged(locked.getId(), locked.getUserId());
     }
 
     private static String safeError(String errorMessage) {

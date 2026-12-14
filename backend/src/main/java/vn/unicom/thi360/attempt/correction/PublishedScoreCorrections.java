@@ -17,6 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
@@ -55,10 +56,11 @@ public class PublishedScoreCorrections {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final AttemptSignals attemptSignals;
 
     public PublishedScoreCorrections(JdbcTemplate db, AttemptRepository attempts, AttemptGradingService grading,
             OperationsAccess access, OperationsDelegationReader delegations, AuditRecorder audit,
-            ObjectMapper json, Clock clock, PlatformTransactionManager manager) {
+            ObjectMapper json, Clock clock, PlatformTransactionManager manager, AttemptSignals attemptSignals) {
         this.db = db;
         this.attempts = attempts;
         this.grading = grading;
@@ -69,6 +71,7 @@ public class PublishedScoreCorrections {
         this.clock = clock;
         this.tx = new TransactionTemplate(manager);
         this.tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.attemptSignals = attemptSignals;
     }
 
     @Transactional
@@ -189,6 +192,7 @@ public class PublishedScoreCorrections {
                 """, publication, id, attemptId, target.baseVersion(), resultVersion, before, snapshot(attempt),
                 actor.principalId(), actor.realm().name(), Timestamp.from(now));
         attempts.captureOfficialGrade(attemptId, publication, "CORRECTION", false, publication);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         audit.record(AuditEvent.builder("attempt", "SCORE_CORRECTED").target("RESULT", attemptId.toString(), null)
                 .transition(publication).reason("SOURCE_CORRECTION").after(Map.of("attemptId", attemptId.toString(),
                         "versionId", publication.toString(), "grantId", attempt.getGrantId().toString())).build());
