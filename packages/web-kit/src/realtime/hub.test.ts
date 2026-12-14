@@ -681,4 +681,170 @@ describe("createRealtimeHub", () => {
       hub.dispose();
     }
   });
+
+  it("preserves backoff and stays poll-only when shared storage throws QuotaExceededError or is unavailable until writable again", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const entries = new Map<string, string>();
+      let quotaFull = true;
+      const storage = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (quotaFull) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          entries.set(key, value);
+        },
+      };
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 503,
+        code: null,
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+        storage,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      vis.setVisible(false);
+      await flushMicrotasks();
+      vis.setVisible(true);
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hub.health().kind).toBe("unhealthy");
+
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(open).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      quotaFull = false;
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(open).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(open).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(open).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(4);
+
+      hub.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const entries = new Map<string, string>();
+      let quotaFull = true;
+      const storage = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (quotaFull) {
+            throw new DOMException("full", "QuotaExceededError");
+          }
+          entries.set(key, value);
+        },
+      };
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 503,
+        code: null,
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+        storage,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      vis.setVisible(false);
+      await flushMicrotasks();
+      quotaFull = false;
+      vis.setVisible(true);
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(open).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(open).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(3);
+
+      hub.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 503,
+        code: null,
+      });
+
+      const noStorageHub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage: null,
+      });
+      noStorageHub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(noStorageHub.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+      expect(open).toHaveBeenCalledTimes(0);
+      noStorageHub.dispose();
+
+      const securityHub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        locks: new FakeWebLocks(),
+        createChannel: new FakeBroadcastBus().createChannel,
+        visibility: new FakeVisibility(true),
+        storage: {
+          getItem: () => {
+            throw new DOMException("denied", "SecurityError");
+          },
+          setItem: () => {
+            throw new DOMException("denied", "SecurityError");
+          },
+        },
+      });
+      securityHub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      expect(securityHub.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+      expect(open).toHaveBeenCalledTimes(0);
+      securityHub.dispose();
+    }
+  });
 });

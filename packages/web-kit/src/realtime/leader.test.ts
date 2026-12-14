@@ -1108,4 +1108,376 @@ describe("Multi-tab leader coordination (AC-5)", () => {
       hubB.dispose();
     }
   });
+
+  it("stops peer tabs after 401 when tabs have different local guard epoch counters, and reopens on new session while ignoring late old stop", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 401,
+        code: null,
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 3,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+      expect(locks.isHeld(REALTIME_CHANNEL_NAME)).toBe(false);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (name, sender, message) => {
+        if (
+          typeof message === "object" &&
+          message !== null &&
+          "type" in message &&
+          message.type === "session-stopped"
+        ) {
+          setTimeout(() => send(name, sender, message), 50);
+          return;
+        }
+        send(name, sender, message);
+      };
+
+      const locks = new FakeWebLocks();
+      let epochA = 3;
+      let epochB = 1;
+      const streams: FakeStreamController[] = [];
+      let allowOpen = false;
+      const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+        if (!allowOpen) {
+          return { kind: "rejected", status: 401, code: null };
+        }
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => epochA,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => epochB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+      await vi.advanceTimersByTimeAsync(10);
+      allowOpen = true;
+      epochB = 2;
+      hubB.notifySessionChange();
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(2);
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+      expect(hubB.health().kind).toBe("healthy");
+
+      await vi.advanceTimersByTimeAsync(50);
+      await flushMicrotasks();
+      expect(hubB.health().kind).toBe("healthy");
+      expect(streams[0]!.closed).toBe(false);
+
+      epochA = 4;
+      hubA.notifySessionChange();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(2);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+  });
+
+  it("does not reopen stream when a new tab joins after 401 or 403 in the same session", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+        kind: "rejected",
+        status: 401,
+        code: null,
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      hubA.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(1);
+
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 1,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const streams: FakeStreamController[] = [];
+      let epochB = 1;
+      const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+        if (epochB === 1) {
+          return { kind: "rejected", status: 403, code: "FORBIDDEN" };
+        }
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => 3,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      hubA.subscribe("ops.queues", null, () => {});
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(1);
+
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        epoch: () => epochB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      hubB.subscribe("ops.queues", null, () => {});
+      await flushMicrotasks();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "forbidden" });
+
+      hubA.dispose();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      epochB = 2;
+      hubB.notifySessionChange();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(2);
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+      expect(hubB.health().kind).toBe("healthy");
+
+      hubB.dispose();
+    }
+  });
+
+  it("stays poll-only and prevents lock-acquiring peer from reopening after 401 when shared storage throws QuotaExceededError", async () => {
+    const bus = new FakeBroadcastBus();
+    const send = bus.deliver.bind(bus);
+    bus.deliver = (...args) => {
+      setTimeout(() => send(...args), 20);
+    };
+
+    const locks = new FakeWebLocks();
+    const entries = new Map<string, string>();
+    let quotaFull = true;
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (quotaFull) {
+          throw new DOMException("full", "QuotaExceededError");
+        }
+        entries.set(key, value);
+      },
+    };
+
+    let epochB = 1;
+    const streams: FakeStreamController[] = [];
+    const open = vi.fn(async (signal: AbortSignal): Promise<StreamOpen> => {
+      if (epochB === 1) {
+        return { kind: "rejected", status: 401, code: null };
+      }
+      const s = createFakeStream("P1", signal);
+      streams.push(s);
+      return s.openResult;
+    });
+
+    const hubA = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      epoch: () => 1,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+      storage,
+    });
+    const hubB = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      epoch: () => epochB,
+      locks,
+      createChannel: bus.createChannel,
+      visibility: new FakeVisibility(true),
+      storage,
+    });
+
+    hubA.subscribe("attempt", null, () => {});
+    hubB.subscribe("attempt", null, () => {});
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+    expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+    quotaFull = false;
+    epochB = 2;
+    hubB.notifySessionChange();
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(open).toHaveBeenCalledTimes(2);
+    streams[0]!.push({ event: "ready", key: null });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(hubB.health().kind).toBe("healthy");
+
+    hubA.dispose();
+    hubB.dispose();
+  });
+
+  it("keeps origin poll-only across async tab swap when shared storage is full and resumes preserved backoff once writable", async () => {
+    const bus = new FakeBroadcastBus();
+    const send = bus.deliver.bind(bus);
+    bus.deliver = (...args) => {
+      setTimeout(() => send(...args), 1);
+    };
+
+    const locks = new FakeWebLocks();
+    const entries = new Map<string, string>();
+    let quotaFull = true;
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (quotaFull) {
+          throw new DOMException("full", "QuotaExceededError");
+        }
+        entries.set(key, value);
+      },
+    };
+
+    const visA = new FakeVisibility(true);
+    const visB = new FakeVisibility(false);
+    const open = vi.fn<() => Promise<StreamOpen>>().mockResolvedValue({
+      kind: "rejected",
+      status: 503,
+      code: null,
+    });
+
+    const hubA = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: visA,
+      storage,
+    });
+    const hubB = createRealtimeHub({
+      open,
+      principal: () => "P1",
+      locks,
+      createChannel: bus.createChannel,
+      visibility: visB,
+      storage,
+    });
+
+    hubA.subscribe("attempt", null, () => {});
+    hubB.subscribe("attempt", null, () => {});
+    await vi.advanceTimersByTimeAsync(100);
+    visA.setVisible(false);
+    await vi.advanceTimersByTimeAsync(100);
+    visB.setVisible(true);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(hubA.health().kind).toBe("unhealthy");
+    expect(hubB.health().kind).toBe("unhealthy");
+
+    await vi.advanceTimersByTimeAsync(4_699);
+    expect(open).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    quotaFull = false;
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(open).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(open).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(open).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(4);
+
+    hubA.dispose();
+    hubB.dispose();
+  });
 });
