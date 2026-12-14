@@ -68,6 +68,28 @@ class SupportOwnedReferenceIT extends SupportHttpFixture {
         assertThat(ok(read(a, TICKETS + "/" + id)).path("source").isObject()).isFalse();
     }
 
+    @Test
+    void supportSourcesIncludeDeskLabelWhenAvailable() throws Exception {
+        var session = login(false, ANDROID);
+        UUID labeled = UUID.randomUUID();
+        UUID unlabeled = UUID.randomUUID();
+        results.scoreOnlyOwners.put(labeled, account.getId());
+        results.labels.put(labeled, "Đề thi HSA mẫu 01");
+        results.scoreOnlyOwners.put(unlabeled, account.getId());
+        try {
+            var list = ok(read(session, ROOT + "/sources?kind=RESULT"));
+            assertThat(list).hasSize(2);
+            var byId = new HashMap<String, com.fasterxml.jackson.databind.JsonNode>();
+            list.forEach(item -> byId.put(item.required("id").asText(), item));
+            assertThat(byId.get(labeled.toString()).path("label").asText()).isEqualTo("Đề thi HSA mẫu 01");
+            assertThat(byId.get(unlabeled.toString()).has("label")).isFalse();
+        } finally {
+            results.scoreOnlyOwners.remove(labeled);
+            results.labels.remove(labeled);
+            results.scoreOnlyOwners.remove(unlabeled);
+        }
+    }
+
     private ObjectNode error(ResultActions result) throws Exception {
         var body =
                 (ObjectNode)

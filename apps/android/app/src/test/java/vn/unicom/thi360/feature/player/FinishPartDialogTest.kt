@@ -116,6 +116,7 @@ class FinishPartDialogTest {
 
         composeRule.onNodeWithText("Còn 1/3 câu chưa trả lời").assertIsDisplayed()
         composeRule.onNodeWithText("Có 1 câu đang làm dở").assertIsDisplayed()
+        composeRule.onNodeWithText("Đã trả lời đủ", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Phần tiếp theo sẽ mở ngay và không thể quay lại phần này.").assertIsDisplayed()
 
         composeRule.runOnIdle {
@@ -127,8 +128,23 @@ class FinishPartDialogTest {
                 ),
             )
         }
-        composeRule.onNodeWithText("Còn 0/3 câu chưa trả lời").assertIsDisplayed()
+        composeRule.onNodeWithText("Còn 0/3 câu chưa trả lời").assertDoesNotExist()
+        composeRule.onNodeWithText("Đã trả lời đủ", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Có 1 câu đang làm dở").assertIsDisplayed()
         composeRule.onNodeWithText("Tiếp theo là bước chọn phần 3", substring = true).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            answers = answers + (
+                partialItem.itemId to LocalAnswer(
+                    TrueFalseAnswer(mapOf("s1" to true, "s2" to false)),
+                    2L,
+                    false,
+                    AnswerSyncStatus.Saved,
+                )
+            )
+        }
+        composeRule.onNodeWithText("Còn 0/3 câu chưa trả lời").assertDoesNotExist()
+        composeRule.onNodeWithText("Có 1 câu đang làm dở").assertDoesNotExist()
+        composeRule.onNodeWithText("Đã trả lời đủ 3/3 câu").assertIsDisplayed()
     }
 }

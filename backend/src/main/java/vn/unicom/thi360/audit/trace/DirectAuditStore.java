@@ -87,7 +87,7 @@ class DirectAuditStore {
         var c = f.direct();
         var where = new ArrayList<String>();
         var params = new MapSqlParameterSource();
-        add(where, params, "target_type", "=", c.targetType());
+        addIgnoreCase(where, params, "target_type", c.targetType());
         if (target == null || !target.replacesTypedCode()) {
             add(where, params, "target_id", "=", c.targetId());
         }
@@ -97,8 +97,8 @@ class DirectAuditStore {
             add(where, params, "target_id", "=", target.id().toString());
         }
         add(where, params, "actor_id", "=", c.actorId());
-        add(where, params, "action", "=", c.action());
-        add(where, params, "module", "=", f.module());
+        addIgnoreCase(where, params, "action", c.action());
+        addIgnoreCase(where, params, "module", f.module());
         add(where, params, "trace_id", "=", f.correlationId());
         add(where, params, "actor_type", "=", f.actorType() == null ? null : f.actorType().code());
         add(where, params, "outcome", "=", f.outcome() == null ? null : f.outcome().code());
@@ -110,9 +110,9 @@ class DirectAuditStore {
         }
         String columns=SUMMARY;
         if (f.targetVersion()!=null) {
-            boolean exam="exam".equals(c.targetType());
+            boolean exam="exam".equalsIgnoreCase(c.targetType());
             columns += exam ? ", after->>'version' AS direct_version" : ", after->>'versionId' AS direct_version";
-            where.add(exam ? "module='EXAM' AND action='EXAM.PUBLISH'" : "module='attempt' AND action='SCORE_CORRECTED'");
+            where.add(exam ? "LOWER(module)='exam' AND action='EXAM.PUBLISH'" : "LOWER(module)='attempt' AND action='SCORE_CORRECTED'");
             where.add("direct_version=:version");
             params.addValue("version",f.targetVersion());
         }
@@ -142,6 +142,16 @@ class DirectAuditStore {
         String key = "p" + predicates.size();
         predicates.add(column + " " + operator + " :" + key);
         params.addValue(key, value instanceof String s ? s.trim() : value);
+    }
+
+    private static void addIgnoreCase(List<String> predicates, MapSqlParameterSource params, String column,
+            String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        String key = "p" + predicates.size();
+        predicates.add("LOWER(" + column + ") = LOWER(:" + key + ")");
+        params.addValue(key, value.trim());
     }
 
     Optional<AuditEventSummary> byId(UUID id) {

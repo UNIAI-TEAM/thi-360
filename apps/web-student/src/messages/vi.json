@@ -2241,6 +2241,20 @@
     "category": "Loại vấn đề (bắt buộc)",
     "choose": "Chọn loại vấn đề",
     "source": "Thông tin liên quan",
+    "sourceFallback": {
+      "ORDER": "Đơn hàng #{index}",
+      "ATTEMPT": "Lượt thi #{index}",
+      "RESULT": "Kết quả thi #{index}",
+      "AI": "Nội dung AI #{index}",
+      "OTHER": "Mục liên quan #{index}"
+    },
+    "sourceFallbackSingle": {
+      "ORDER": "Đơn hàng",
+      "ATTEMPT": "Lượt thi",
+      "RESULT": "Kết quả thi",
+      "AI": "Nội dung AI",
+      "OTHER": "Mục liên quan"
+    },
     "none": "Không liên kết",
     "description": "Mô tả (bắt buộc)",
     "text": "Nội dung bổ sung (bắt buộc)",

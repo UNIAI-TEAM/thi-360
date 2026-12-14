@@ -102,7 +102,7 @@ export function BulkImportBatchView({ batchId, deps }: BulkImportBatchViewProps)
   if (sessionState.status === "error") {
     return (
       <div className="flex flex-col gap-4">
-        <BulkImportHeader deps={apiDeps} />
+        <BulkImportHeader deps={apiDeps} showHistoryLink />
         <BulkImportStepper currentStep={2} />
         <Card>
           <EmptyState
@@ -787,7 +787,7 @@ function BulkImportBatchContent({
     const isNotFound = getErrorStatus(batchQuery.error) === 404;
     return (
       <div className="flex flex-col gap-4">
-        <BulkImportHeader deps={deps} />
+        <BulkImportHeader deps={deps} showHistoryLink />
         <Card>
           <EmptyState
             icon={<FileSpreadsheet />}
@@ -826,7 +826,7 @@ function BulkImportBatchContent({
   return (
     <div className="@container flex flex-col gap-4">
       <LiveStatus message={announcement} />
-      <BulkImportHeader deps={deps} title={batch.originalFilename} />
+      <BulkImportHeader deps={deps} title={batch.originalFilename} showHistoryLink />
       <BulkImportStepper currentStep={currentStep} />
 
       {actionError && (

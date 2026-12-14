@@ -40,12 +40,32 @@ final class SupportChannelTests: XCTestCase {
         XCTAssertEqual(SupportInbox.time(Date(timeIntervalSince1970: 1_796_698_800)), "10:00, 08/12/2026")
     }
 
-    func testSourceLabelShowsTheKindAndAShortReference() throws {
+    func testSourceDisplayLabelUsesServerLabelAndFallsBackToCategoryWithoutId() throws {
         let id = try XCTUnwrap(UUID(uuidString: "3F2A9C1B-0000-4000-8000-000000000001"))
-        let label = SupportSource(kind: .order, id: id).label(.en)
-        XCTAssertTrue(label.hasSuffix(" · 3f2a9c1b"))
-        XCTAssertFalse(label.contains(id.uuidString.lowercased()))
-        XCTAssertNotEqual(label, "support.ORDER · 3f2a9c1b")
+        let labeled = SupportSource(kind: .order, id: id, label: "  Đơn DH261214A1 · Đề HSA  ")
+        XCTAssertEqual(labeled.displayLabel(.vi), "Đơn DH261214A1 · Đề HSA")
+        XCTAssertFalse(labeled.displayLabel(.vi).contains("3f2a9c1b"))
+
+        let unlabeled = SupportSource(kind: .order, id: id)
+        let fallback = unlabeled.displayLabel(.en)
+        XCTAssertEqual(fallback, SupportStrings.text("support.ORDER", .en))
+        XCTAssertFalse(fallback.contains("3f2a9c1b"))
+        XCTAssertFalse(fallback.contains(id.uuidString.lowercased()))
+        XCTAssertEqual(SupportSource(kind: .order, id: id, label: "   ").displayLabel(.en), fallback)
+
+        let decoded = try JSONDecoder().decode(
+            [SupportSource].self,
+            from: Data("""
+            [{"kind":"ORDER","id":"\(id.uuidString)","label":"Đơn DH261214A1"},{"kind":"RESULT","id":"\(id.uuidString)"}]
+            """.utf8)
+        )
+        XCTAssertEqual(decoded.count, 2)
+        XCTAssertEqual(decoded[0].label, "Đơn DH261214A1")
+        XCTAssertNil(decoded[1].label)
+
+        let resolved = SupportEditor.resolvedSourceChoices(choices: [decoded[0]], selected: unlabeled, category: .order)
+        XCTAssertEqual(resolved.count, 1)
+        XCTAssertEqual(resolved[0].displayLabel(.vi), "Đơn DH261214A1")
     }
 
     func testEvidenceTypeSizeAndCount() throws {

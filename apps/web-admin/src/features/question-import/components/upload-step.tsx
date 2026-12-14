@@ -2,19 +2,17 @@
 
 import {
   Button,
-  buttonVariants,
   Card,
   CardList,
   CardListItem,
-  cn,
-  IconButton,
+  FileDropzone,
   ListCard,
   StatusChip,
   useCardMode,
 } from "@thi360/ui";
-import { FileSpreadsheet, Upload, X } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ChangeEvent, type DragEvent, type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useId, useState } from "react";
 import { importApiErrorCode, type QuestionImportApiDeps } from "../api";
 import { checkImportFile, isImportFileErrorCode, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS } from "../files";
 import { useUploadQuestionFile } from "../queries";
@@ -34,6 +32,7 @@ const TEMPLATE_ROWS = [
   { key: "correctAnswer", required: true },
   { key: "scoring", required: false },
   { key: "inputHint", required: false },
+  { key: "answerFormat", required: false },
   { key: "gradingGuide", required: false },
   { key: "rubric", required: false },
   { key: "solution", required: false },
@@ -59,14 +58,9 @@ export interface UploadStepProps {
  */
 export function UploadStep({ deps, headingRef, onUploaded }: UploadStepProps) {
   const t = useTranslations("questionImport");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const fileInputId = useId();
-  const chooseFileLabelId = useId();
-  const dropzoneHintId = useId();
   const columnsHeadingId = useId();
   const [columnsFrameRef, columnsAsCards] = useCardMode(true, TEMPLATE_COLUMNS_CARD_BREAKPOINT);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const uploadMutation = useUploadQuestionFile(deps);
 
@@ -82,21 +76,9 @@ export function UploadStep({ deps, headingRef, onUploaded }: UploadStepProps) {
     setSelectedFile(file);
   }
 
-  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    acceptFile(event.target.files?.[0]);
-    event.target.value = "";
-  }
-
-  function handleDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-    acceptFile(event.dataTransfer.files?.[0]);
-  }
-
   function handleRemoveFile() {
     setSelectedFile(null);
     setErrorMessage(null);
-    fileInputRef.current?.focus();
   }
 
   function handleSubmit() {
@@ -124,77 +106,32 @@ export function UploadStep({ deps, headingRef, onUploaded }: UploadStepProps) {
           {t("upload.heading")}
         </h2>
 
-        {/* Một điều khiển: ô chọn tệp ẩn về hình ảnh, cả vùng thả là nhãn của nó (DESIGN.md mục 5.2). */}
-        <div className="relative">
-          <input
-            ref={fileInputRef}
-            id={fileInputId}
-            type="file"
-            aria-labelledby={chooseFileLabelId}
-            aria-describedby={dropzoneHintId}
-            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={handleInputChange}
-            className="peer sr-only"
-          />
-          <label
-            htmlFor={fileInputId}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            className={cn(
-              "flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-2 border-dashed px-5 py-9 text-center transition-colors duration-150 motion-reduce:transition-none",
-              "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
-              isDragging ? "border-primary-text bg-primary-50" : "border-primary-text/40 bg-surface hover:bg-primary-50",
-            )}
-          >
-            <span aria-hidden className="flex size-13 items-center justify-center rounded-xl bg-primary-50 text-primary-text">
-              <Upload className="size-6" />
-            </span>
-            <span className="text-body font-semibold text-text">{t("upload.dropzoneTitle")}</span>
-            <span id={dropzoneHintId} className="text-body text-text-muted">
-              {t("upload.dropzoneHint", {
-                maxRows: MAX_IMPORT_ROWS,
-                maxMb: MAX_IMPORT_FILE_BYTES / (1024 * 1024),
-              })}
-            </span>
-            <span
-              id={chooseFileLabelId}
-              className={cn(buttonVariants({ variant: selectedFile ? "secondary" : "primary" }), "gap-2")}
-            >
-              <Upload aria-hidden className="size-4" />
-              <span>{selectedFile ? t("upload.changeFile") : t("upload.chooseFile")}</span>
-            </span>
-          </label>
-        </div>
+        <FileDropzone
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          disabled={uploadMutation.isPending}
+          title={t("upload.dropzoneTitle")}
+          hint={t("upload.dropzoneHint", {
+            maxRows: MAX_IMPORT_ROWS,
+            maxMb: MAX_IMPORT_FILE_BYTES / (1024 * 1024),
+          })}
+          chooseFileLabel={t("upload.chooseFile")}
+          changeFileLabel={t("upload.changeFile")}
+          selectedFile={selectedFile}
+          selectedFileLabel={t("upload.selectedFileLabel")}
+          fileSizeText={
+            selectedFile
+              ? t("upload.fileSizeKb", { size: Math.max(1, Math.round(selectedFile.size / 1024)) })
+              : undefined
+          }
+          removeFileLabel={
+            selectedFile ? t("upload.removeFile", { name: selectedFile.name }) : undefined
+          }
+          removeFileTooltip={t("upload.removeFileTooltip")}
+          onFileSelect={acceptFile}
+          onRemoveFile={handleRemoveFile}
+        />
 
         <p className="text-caption text-text-muted">{t("upload.readNote")}</p>
-
-        {selectedFile && (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-subtle px-3.5 py-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <FileSpreadsheet aria-hidden className="size-5 shrink-0 text-primary-text" />
-              <div className="min-w-0">
-                <div className="text-caption text-text-muted">{t("upload.selectedFileLabel")}</div>
-                <div className="text-body font-semibold wrap-anywhere text-text">{selectedFile.name}</div>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <span className="text-caption text-text-muted tabular-nums">
-                {t("upload.fileSizeKb", { size: Math.max(1, Math.round(selectedFile.size / 1024)) })}
-              </span>
-              <IconButton
-                icon={<X />}
-                aria-label={t("upload.removeFile", { name: selectedFile.name })}
-                tooltip={t("upload.removeFileTooltip")}
-                disabled={uploadMutation.isPending}
-                onClick={handleRemoveFile}
-              />
-            </div>
-          </div>
-        )}
 
         {errorMessage && (
           <div

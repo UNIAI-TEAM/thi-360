@@ -11,6 +11,7 @@ public final class ExamErrorCodes {
     public static final String SCOPE_NOT_ALLOWED = "EXAM_SCOPE_NOT_ALLOWED";
     public static final String PART_OR_SUBJECT_REQUIRED = "EXAM_PART_OR_SUBJECT_REQUIRED";
     public static final String PART_NOT_FOUND = "EXAM_PART_NOT_FOUND";
+    public static final String REVIEW_TEMPLATE_NOT_FOUND = "EXAM_REVIEW_TEMPLATE_NOT_FOUND";
     /** 422 — mẫu không khớp kỳ thi/phạm vi/phần/môn của bài. */
     public static final String TEMPLATE_MISMATCH = "EXAM_TEMPLATE_MISMATCH";
     /** 422 — thang điểm không dương hoặc bắt buộc mà thiếu. */

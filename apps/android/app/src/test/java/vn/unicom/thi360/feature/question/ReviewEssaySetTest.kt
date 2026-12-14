@@ -168,6 +168,10 @@ class ReviewEssaySetTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(QuestionTestTags.ESSAY_CRITERIA_TABLE).assertIsDisplayed()
+        composeRule.onNodeWithText("Tiêu chí 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Tiêu chí 2").assertIsDisplayed()
+        composeRule.onNodeWithText("c1").assertDoesNotExist()
+        composeRule.onNodeWithText("c2").assertDoesNotExist()
         composeRule.onNodeWithText("0,0417 / 0,0417", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("0,0833 / 0,0833", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("0,04 / 0,04", substring = true).assertDoesNotExist()

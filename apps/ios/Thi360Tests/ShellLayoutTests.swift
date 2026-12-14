@@ -64,7 +64,7 @@ final class ShellLayoutTests: XCTestCase {
         )
         defer { window.isHidden = true }
 
-        XCTAssertTrue(findViews(ofType: UITabBar.self, in: controller.view).isEmpty)
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1, "Duo two-pane book must render exactly one navigation menu")
         XCTAssertEqual(controller.view.bounds.size, CGSize(width: 951, height: 669))
     }
 
@@ -91,7 +91,7 @@ final class ShellLayoutTests: XCTestCase {
         pumpLayout(window: window)
         defer { window.isHidden = true }
 
-        XCTAssertTrue(findViews(ofType: UITabBar.self, in: controller.view).isEmpty)
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1, "Duo two-pane book must render exactly one navigation menu")
         let defaultNavControllers = findViewControllers(ofType: UINavigationController.self, in: controller)
         XCTAssertEqual(defaultNavControllers.count, 2)
         let combinedPaneWidth = defaultNavControllers.reduce(CGFloat(0)) { $0 + $1.view.bounds.width }
@@ -190,14 +190,19 @@ final class ShellLayoutTests: XCTestCase {
         let barY = max(0, hostSize.height - 64)
         let bottomLeadingBarRect = CGRect(x: 20, y: barY, width: 100, height: 50)
         let bottomTrailingEmptyRect = CGRect(x: hostSize.width - 120, y: barY, width: 100, height: 50)
-        XCTAssertTrue(
-            hasNonUniformPixels(in: rootImage, rect: bottomLeadingBarRect),
-            "Full-span Duo root must render duoLeftTabBar at bottom-leading"
-        )
-        XCTAssertFalse(
-            hasNonUniformPixels(in: rootImage, rect: bottomTrailingEmptyRect),
-            "Full-span Duo root must keep bottom-trailing clear of duoLeftTabBar"
-        )
+        // Khi hệ thống có thanh dọc, menu là thanh tab hệ thống ở mép bên, không có duoLeftTabBar ở đáy.
+        let usesSystemTabBar = !findViews(ofType: UITabBar.self, in: controller.view).isEmpty
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1)
+        if !usesSystemTabBar {
+            XCTAssertTrue(
+                hasNonUniformPixels(in: rootImage, rect: bottomLeadingBarRect),
+                "Full-span Duo root must render duoLeftTabBar at bottom-leading"
+            )
+            XCTAssertFalse(
+                hasNonUniformPixels(in: rootImage, rect: bottomTrailingEmptyRect),
+                "Full-span Duo root must keep bottom-trailing clear of duoLeftTabBar"
+            )
+        }
 
         let prevAnimationsEnabled = UIView.areAnimationsEnabled
         UIView.setAnimationsEnabled(false)
@@ -230,14 +235,17 @@ final class ShellLayoutTests: XCTestCase {
         XCTAssertEqual(router.path(for: .myExams), [])
         XCTAssertEqual(navControllers.first?.viewControllers.count, 1)
         let restoredImage = renderWindow(window, size: hostSize)
-        XCTAssertTrue(
-            hasNonUniformPixels(in: restoredImage, rect: bottomLeadingBarRect),
-            "Returning to full-span Duo root must restore duoLeftTabBar"
-        )
-        XCTAssertFalse(
-            hasNonUniformPixels(in: restoredImage, rect: bottomTrailingEmptyRect),
-            "Returning to full-span Duo root must restore trailing bottom clearance"
-        )
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1)
+        if !usesSystemTabBar {
+            XCTAssertTrue(
+                hasNonUniformPixels(in: restoredImage, rect: bottomLeadingBarRect),
+                "Returning to full-span Duo root must restore duoLeftTabBar"
+            )
+            XCTAssertFalse(
+                hasNonUniformPixels(in: restoredImage, rect: bottomTrailingEmptyRect),
+                "Returning to full-span Duo root must restore trailing bottom clearance"
+            )
+        }
 
         router.switchTab(.account)
         pumpLayout(window: window)
@@ -301,7 +309,7 @@ final class ShellLayoutTests: XCTestCase {
 
         XCTAssertEqual(router.selectedDestination, .account)
         XCTAssertEqual(router.draftProbeText, "Keep across transition")
-        XCTAssertTrue(findViews(ofType: UITabBar.self, in: controller.view).isEmpty)
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1, "Duo two-pane book must render exactly one navigation menu")
 
         controller.traitOverrides.horizontalSizeClass = .compact
         window.frame = CGRect(origin: .zero, size: CGSize(width: 466, height: 678))
@@ -481,7 +489,8 @@ final class ShellLayoutTests: XCTestCase {
         in root: UIViewController
     ) -> [T] {
         var found: [T] = []
-        if let typed = root as? T {
+        // TabView giữ controller của tab không chọn ngoài cửa sổ; chỉ đếm controller đang hiển thị.
+        if let typed = root as? T, root.viewIfLoaded?.window != nil {
             found.append(typed)
         }
         for child in root.children {

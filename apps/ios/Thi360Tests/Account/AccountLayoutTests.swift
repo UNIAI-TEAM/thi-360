@@ -137,7 +137,7 @@ final class AccountLayoutTests: XCTestCase {
         defer { window.isHidden = true }
 
         XCTAssertEqual(ShellLayoutResolver.resolve(idiom: .phone, horizontalSizeClass: .regular), .phoneTwoPaneBook)
-        XCTAssertTrue(RecoveryViewTestHelper.findViews(ofType: UITabBar.self, in: controller.view).isEmpty)
+        XCTAssertEqual(RecoveryViewTestHelper.duoBookMenuCount(in: controller.view), 1, "Duo two-pane book must render exactly one navigation menu")
         XCTAssertEqual(accountVM.selectedDetail, .profile)
 
         let duoReady = await ProfileFixtureHelper.waitUntil(timeout: 5.0) {

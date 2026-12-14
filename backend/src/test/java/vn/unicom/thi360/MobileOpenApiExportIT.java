@@ -97,7 +97,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(68);
+        assertThat(MOBILE_OPERATIONS).hasSize(69);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -159,6 +159,20 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.path("/api/v1/me/notifications/unread-count").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/{id}/read").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/read-all").has("post")).isTrue();
+        JsonNode putPushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("put");
+        assertThat(putPushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("200", "400", "401", "403", "409")) {
+            assertThat(putPushDeviceOp.path("responses").has(code))
+                    .as("PUT /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
+        JsonNode deletePushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("delete");
+        assertThat(deletePushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("204", "400", "401", "403")) {
+            assertThat(deletePushDeviceOp.path("responses").has(code))
+                    .as("DELETE /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
 
         JsonNode schemas = exportedRoot.path("components").path("schemas");
         for (String requiredSchema : List.of(
@@ -195,6 +209,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "AnnouncementNotificationLink",
                 "PageResponseStudentNotificationView",
                 "UnreadNotificationCountResponse",
+                "RegisterPushDeviceRequest",
+                "RegisterPushDeviceResponse",
                 "SubmitAppealRequest",
                 "AppealView",
                 "AttemptPreliminaryResult",
@@ -210,6 +226,12 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
         assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("max"))
                 .as("AttemptReviewEssayCriterionScore.max must exist")
+                .isTrue();
+        assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("name"))
+                .as("AttemptReviewEssayCriterionScore.name must exist")
+                .isTrue();
+        assertThat(schemas.path("SourceRef").path("properties").has("label"))
+                .as("SourceRef.label must exist")
                 .isTrue();
         for (String studentSchema : List.of(
                 "AttemptResultResponse",
@@ -986,6 +1008,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/notifications/unread-count", List.of("get"));
         ops.put("/api/v1/me/notifications/{id}/read", List.of("post"));
         ops.put("/api/v1/me/notifications/read-all", List.of("post"));
+        ops.put("/api/v1/me/push-devices/{installationId}", List.of("put", "delete"));
         ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
         return ops;
     }

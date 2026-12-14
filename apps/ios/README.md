@@ -6,7 +6,7 @@ Native Swift / SwiftUI student app for Thi360 (`vn.unicom.thi360`, iOS 18.0+).
 
 | Tool / Item | Value | Notes |
 | --- | --- | --- |
-| Xcode | `27.1` (`27A9275`) | Installed at `/Applications/Xcode-27.1.0.app` (required for `iPhone Duo` simulator) |
+| Xcode | `27.1` (`27A9275`) | The only Xcode on `devin-mac` and `devin-mac-ci`, at `/Applications/Xcode.app` (required for the `iPhone Duo` simulator). CI (`.github/workflows/ios.yml`, runner label `xcode-27`, and `devin-mac-ci`) and App Store builds use Xcode 27.1 (iOS 27 SDK); the app no longer builds with Xcode 26 |
 | XcodeGen | `2.48.0` | Installed via Homebrew (`/opt/homebrew/bin/xcodegen`) |
 | iOS Deployment Target | `18.0` | Swift 5 / SwiftUI (`@Observable`), verified by `DeploymentTargetTests` and `BundleInfoTests` |
 | Simulators | `iPhone 17` (iOS 26.5), `iPad Air 11-inch (M4)` (iOS 26.5), `iPhone Duo` (iOS 27.1) | Boot cleanly before each test step; parallel lanes use a dedicated simulator named `<Device> <TASK>` |
@@ -14,10 +14,9 @@ Native Swift / SwiftUI student app for Thi360 (`vn.unicom.thi360`, iOS 18.0+).
 
 ## Environment Setup on `devin-mac`
 
-The default `xcode-select` on `devin-mac` points to Xcode 26.6. Export `DEVELOPER_DIR` and `PATH` before every iOS command:
+`xcode-select` on `devin-mac` points to Xcode 27.1 (`/Applications/Xcode.app`). Export `PATH` before every iOS command:
 
 ```bash
-export DEVELOPER_DIR=/Applications/Xcode-27.1.0.app/Contents/Developer
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 ```
 

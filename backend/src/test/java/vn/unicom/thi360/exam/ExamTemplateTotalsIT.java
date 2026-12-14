@@ -68,8 +68,8 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                         assertThat(path.questions()).as("%s part required count", code)
                                 .isEqualTo(part.path("questionCountRequired").asInt());
                     }
-                    if (part.hasNonNull("maxPoints") && path.declaredPoints() != null) {
-                        assertThat(path.declaredPoints()).as("%s part declared points", code)
+                    if (part.hasNonNull("maxPoints") && path.points() != null) {
+                        assertThat(path.points()).as("%s part points", code)
                                 .isEqualByComparingTo(part.path("maxPoints").decimalValue());
                     }
                 }
@@ -310,8 +310,12 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 assertThat((BigDecimal) row.get("max_score")).as("%s scale", code).isEqualByComparingTo(scale);
             } else if ("SPT".equals(kind)) {
                 String subject = (String) row.get("subject_code");
-                String scale = "VAN".equals(subject) ? "3"
-                        : Set.of("ANH", "HOA").contains(subject) ? "8" : "7";
+                String scale = switch (subject) {
+                    case "VAN" -> "5";
+                    case "DIA" -> "8";
+                    case "TOAN", "SINH", "SU", "INFORMATICS" -> "10";
+                    default -> "9";
+                };
                 assertThat((BigDecimal) row.get("max_score")).as("%s scale", code).isEqualByComparingTo(scale);
             } else if (Set.of("HSA", "QDA", "BCA").contains(kind)) {
                 String scope = (String) row.get("scope");
@@ -395,8 +399,10 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
                 Map.entry("SPT_TECH_INDUSTRY_2025", new int[]{24, 7, 9}),
                 Map.entry("SPT_TECH_AGRICULTURE_2025", new int[]{24, 7, 9}));
         for (var entry : expected.entrySet()) {
-            var row = jdbc.queryForMap("select duration_minutes, structure::text as document from exam.exam_template where code = ?", entry.getKey());
+            var row = jdbc.queryForMap("select duration_minutes, max_score, structure::text as document from exam.exam_template where code = ?", entry.getKey());
             assertThat(row.get("duration_minutes")).as("%s duration", entry.getKey()).isNull();
+            assertThat((BigDecimal) row.get("max_score")).as("%s max_score", entry.getKey())
+                    .isEqualByComparingTo(BigDecimal.valueOf(entry.getValue()[2]));
             JsonNode parts = mapper.readTree((String) row.get("document")).path("parts");
             for (JsonNode part : parts) {
                 assertThat(part.path("durationMinutes").isMissingNode() || part.path("durationMinutes").isNull())

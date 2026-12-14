@@ -130,7 +130,8 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
         JsonNode template = template("HSCA_SUBJECT_VAN");
         assertThat(totals(template).questions).isEqualTo(22);
         assertThat(totals(template).points).isEqualByComparingTo("20");
-        assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("20");
+        assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("22");
+        assertThat(template.path("summary").asText()).isEqualTo("22 câu, thang 22 điểm.");
         assertThat(template.hasNonNull("durationMinutes")).isFalse();
         assertThat(template.has("omittedLocked")).isFalse();
         assertThat(template.has("fixedBlockCounts")).isFalse();
