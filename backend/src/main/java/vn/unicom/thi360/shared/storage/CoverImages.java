@@ -11,9 +11,9 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
  * Validates and normalizes cover images (SPEC-A §7, AC-30..AC-33): jpg, png or static webp by magic bytes, up to
- * {@link ImageLimits#MAX_BYTES} and {@link ImageLimits#MAX_PIXELS} (with {@link ImageLimits#WEBP_SAFE_MAX_PIXELS} for
- * WEBP while Q-6 is pending), no minimum dimension. Rotates by EXIF, strips metadata, scales long edge to at most
- * {@link ImageLimits#COVER_MAX_LONG_EDGE}, and encodes to PNG when transparency is present or JPEG 0.85 otherwise.
+ * {@link ImageLimits#MAX_BYTES} and {@link ImageLimits#MAX_PIXELS}, no minimum dimension. Rotates by EXIF, strips
+ * metadata, scales long edge to at most {@link ImageLimits#COVER_MAX_LONG_EDGE}, and encodes to PNG when transparency
+ * is present or JPEG 0.85 otherwise.
  */
 public final class CoverImages {
     public static final long MAX_BYTES = ImageLimits.MAX_BYTES;
@@ -87,8 +87,7 @@ public final class CoverImages {
             throw new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT");
         }
         long pixels = (long) probe.width() * (long) probe.height();
-        long maxPixels = "image/webp".equals(type) ? ImageLimits.WEBP_SAFE_MAX_PIXELS : ImageLimits.MAX_PIXELS;
-        if (pixels > maxPixels) {
+        if (pixels > ImageLimits.MAX_PIXELS) {
             throw new RejectedException("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
         }
         if ("image/webp".equals(type) && ImageNormalizer.isAnimatedWebp(content)) {

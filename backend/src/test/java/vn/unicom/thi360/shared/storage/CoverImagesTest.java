@@ -151,11 +151,17 @@ class CoverImagesTest {
         assertThat(stored50Mp.width()).isEqualTo(2560);
         assertThat(stored50Mp.height()).isEqualTo(1280);
 
-        // 7071 * 7072 = 50,006,112 and 50,000,001 x 1 = 50,000,001
+        // Static WEBP up to 50 MP is also accepted under D-13 (e.g. 5000 x 4000 = 20 MP > legacy 16 MP)
+        CoverImages.StoredCover largeWebp = CoverImages.normalize(CoverTestImages.rgbWebp(5000, 4000, false));
+        assertThat(largeWebp.contentType()).isEqualTo("image/jpeg");
+        assertThat(largeWebp.width()).isEqualTo(2560);
+        assertThat(largeWebp.height()).isEqualTo(2048);
+
+        // 50,000,001 x 1 = 50,000,001 rejected
         assertRejected(CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE");
 
-        // Precedence: animated WEBP that ALSO exceeds dimension limit must fail with DIMENSIONS_TOO_LARGE first (AC-33)
-        assertRejected(CoverTestImages.animatedWebp(5000, 5000), "DIMENSIONS_TOO_LARGE");
+        // Precedence: animated WEBP that ALSO exceeds 50 MP must fail with DIMENSIONS_TOO_LARGE first (AC-33)
+        assertRejected(CoverTestImages.animatedWebp(8000, 7000), "DIMENSIONS_TOO_LARGE");
 
         // 5. Animated WEBP within dimension cap -> UNSUPPORTED_TYPE
         assertRejected(CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE");

@@ -1,5 +1,7 @@
 package vn.unicom.thi360.shared.storage;
 
+import com.luciad.imageio.webp.WebPImageWriterSpi;
+import com.luciad.imageio.webp.WebPWriteParam;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -10,10 +12,15 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 /**
  * Synthesizes test images on the fly in memory so no multi-megabyte binary fixtures need to be committed.
@@ -50,6 +57,38 @@ public final class CoverTestImages {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if (!ImageIO.write(img, "jpeg", out)) {
             throw new IOException("JPEG writer unavailable");
+        }
+        return out.toByteArray();
+    }
+
+    /** Encodes a static opaque WEBP (VP8 lossy or VP8L lossless) via {@code com.github.usefulness:webp-imageio}. */
+    public static byte[] rgbWebp(int width, int height, boolean lossless) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_3BYTE_BGR);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(new Color(40, 120, 200));
+            g.fillRect(0, 0, width, height);
+            for (int x = 0; x < width; x += 256) {
+                g.setColor(new Color((x * 7) & 0xFF, (x * 13) & 0xFF, (x * 29) & 0xFF));
+                g.fillRect(x, 0, Math.min(64, width - x), height);
+            }
+        } finally {
+            g.dispose();
+        }
+        ImageWriter writer = new WebPImageWriterSpi().createWriterInstance(null);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(ios);
+            WebPWriteParam param = new WebPWriteParam(Locale.ROOT);
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionType(param.getCompressionTypes()[
+                    lossless ? WebPWriteParam.LOSSLESS_COMPRESSION : WebPWriteParam.LOSSY_COMPRESSION]);
+            if (!lossless) {
+                param.setCompressionQuality(0.75f);
+            }
+            writer.write(null, new IIOImage(img, null, null), param);
+        } finally {
+            writer.dispose();
         }
         return out.toByteArray();
     }
