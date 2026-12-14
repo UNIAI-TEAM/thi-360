@@ -13,8 +13,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
 
-@org.springframework.test.context.TestPropertySource(
-        properties = "thi360.operations.intake.queue-id=eb5ad7e8-80ba-4453-ad54-91dd3be84f66")
 class SupportReceiptReplayIT extends IntakeSessionFixture {
     static final String ROOT = "/api/v1/me/support";
 
