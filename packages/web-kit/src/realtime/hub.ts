@@ -7,7 +7,10 @@ import {
   createBrowserVisibilitySource,
   createLeaderCoordinator,
   createOriginStateStore,
+  hasSeenSessionEventId,
+  normalizeSessionEventId,
   REALTIME_CHANNEL_NAME,
+  recordRecentSessionEventId,
   resolveEnvironmentPrimitives,
   resolveSharedStorage,
   type BroadcastChannelLike,
@@ -129,6 +132,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   let disposed = false;
   let visible = visibility.isVisible();
   let lastEpoch: number | undefined = options.epoch ? options.epoch() : undefined;
+  let lastSessionEventId: string | null | undefined = options.sessionEventId
+    ? normalizeSessionEventId(options.sessionEventId())
+    : undefined;
   let lastPrincipal: string | null = options.principal();
 
   const initialRead = originState.read();
@@ -140,6 +146,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   let pendingSessionStop: SharedSessionStopState | null = null;
   let pendingForbidden: SharedForbiddenState | null = null;
   let pendingSessionGenerationBump = false;
+  let pendingSessionEventId: string | null = null;
 
   let activeStream: ActiveStream | null = null;
   let hiddenCloseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -444,11 +451,21 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
 
     const normalizedBackoff = normalizeBackoff(reconnect.snapshot());
+    let adoptedExisting = false;
 
     const result = originState.update((current) => {
       if (pendingSessionGenerationBump) {
+        if (pendingSessionEventId !== null && hasSeenSessionEventId(current, pendingSessionEventId)) {
+          adoptedExisting = true;
+          return current;
+        }
         return {
           sessionGeneration: Math.max(current.sessionGeneration + 1, knownSessionGeneration),
+          sessionEventId: pendingSessionEventId,
+          recentSessionEventIds:
+            pendingSessionEventId !== null
+              ? recordRecentSessionEventId(current.recentSessionEventIds, pendingSessionEventId)
+              : current.recentSessionEventIds,
           sessionStop: pendingSessionStop,
           forbidden: pendingForbidden,
           backoff: normalizedBackoff,
@@ -501,10 +518,28 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     knownSessionGeneration = Math.max(knownSessionGeneration, result.state.sessionGeneration);
     pendingSessionGenerationBump = false;
+    pendingSessionEventId = null;
     pendingSessionStop = null;
     pendingForbidden = null;
     ownedPendingOpenGeneration = null;
     storageDegraded = false;
+    if (adoptedExisting) {
+      const livePrincipal = options.principal();
+      if (hasUnsettledOpen(result.state)) {
+        enterUnsettledOpenDegraded();
+        return false;
+      }
+      if (matchesSharedRecord(result.state.sessionStop, result.state.sessionGeneration, livePrincipal)) {
+        stopSessionForLoss(result.state.sessionStop!.reason, false, livePrincipal);
+        return false;
+      }
+      if (matchesSharedRecord(result.state.forbidden, result.state.sessionGeneration, livePrincipal)) {
+        forbidden = true;
+        reconnect.reset();
+        healthTracker.markUnhealthy("forbidden");
+        return false;
+      }
+    }
     return true;
   }
 
@@ -847,14 +882,32 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     const openingPrincipal = options.principal();
     if (openingPrincipal === null) return;
 
+    const activeEventId = options.sessionEventId
+      ? normalizeSessionEventId(options.sessionEventId())
+      : null;
     reconnect.cancel();
     const preOpenBackoff = normalizeBackoff(reconnect.snapshot());
     const reserveResult = originState.update(
-      (current) => ({
-        ...current,
-        backoff: preOpenBackoff,
-        pendingOpen: { generation: current.sessionGeneration },
-      }),
+      (current) => {
+        const recordInitialEvent =
+          activeEventId !== null &&
+          current.sessionEventId === null &&
+          !hasSeenSessionEventId(current, activeEventId);
+        return {
+          ...current,
+          ...(recordInitialEvent
+            ? {
+                sessionEventId: activeEventId,
+                recentSessionEventIds: recordRecentSessionEventId(
+                  current.recentSessionEventIds,
+                  activeEventId,
+                ),
+              }
+            : {}),
+          backoff: preOpenBackoff,
+          pendingOpen: { generation: current.sessionGeneration },
+        };
+      },
       { reserveForPrincipal: openingPrincipal },
     );
     if (reserveResult.kind === "failed") {
@@ -1151,6 +1204,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     ownedPendingOpenGeneration = null;
     pendingForbidden = null;
     pendingSessionGenerationBump = false;
+    pendingSessionEventId = null;
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
@@ -1167,7 +1221,93 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
   }
 
-  function applyNewSession(principal: string): void {
+  function adoptExistingSession(principal: string, shared: SharedOriginState): void {
+    const switchedGeneration = shared.sessionGeneration > knownSessionGeneration;
+    const wasInactiveOrStopped = sessionState !== "active" || lastPrincipal !== principal;
+    lastPrincipal = principal;
+    knownSessionGeneration = Math.max(knownSessionGeneration, shared.sessionGeneration);
+    pendingSessionGenerationBump = false;
+    pendingSessionEventId = null;
+    storageDegraded = false;
+
+    if (activeStream !== null && activeStream.generation < shared.sessionGeneration) {
+      closeActiveStream();
+      clearHiddenCloseTimer();
+      reconnect.reset();
+    }
+    if (
+      ownedPendingOpenGeneration !== null &&
+      ownedPendingOpenGeneration < shared.sessionGeneration
+    ) {
+      ownedPendingOpenGeneration = null;
+    }
+
+    if (matchesSharedRecord(shared.sessionStop, shared.sessionGeneration, principal)) {
+      pendingSessionStop = null;
+      pendingForbidden = null;
+      forbidden = false;
+      evicted = false;
+      unsettledOpen = false;
+      stopSessionForLoss(shared.sessionStop!.reason, false, principal);
+      return;
+    }
+
+    if (matchesSharedRecord(shared.forbidden, shared.sessionGeneration, principal)) {
+      sessionState = "active";
+      evicted = false;
+      unsettledOpen = false;
+      pendingSessionStop = null;
+      pendingForbidden = null;
+      forbidden = true;
+      closeActiveStream();
+      clearHiddenCloseTimer();
+      reconnect.reset();
+      healthTracker.markUnhealthy("forbidden");
+      coordinator.broadcastPresence(false);
+      ensureDesiredParticipation();
+      return;
+    }
+
+    if (
+      switchedGeneration ||
+      wasInactiveOrStopped ||
+      forbidden ||
+      evicted ||
+      (unsettledOpen && !hasUnsettledOpen(shared))
+    ) {
+      sessionState = "active";
+      evicted = false;
+      forbidden = false;
+      pendingSessionStop = null;
+      pendingForbidden = null;
+      if (!hasUnsettledOpen(shared)) {
+        unsettledOpen = false;
+      }
+      reconnect.reset();
+      if (
+        activeStream === null &&
+        (wasInactiveOrStopped || healthTracker.current().kind === "unhealthy")
+      ) {
+        healthTracker.markIdle();
+      }
+    }
+
+    coordinator.broadcastPresence(false);
+    if (!coordinator.isLeader() && subscribers.size > 0) {
+      coordinator.queryState();
+    }
+    ensureDesiredParticipation();
+  }
+
+  function applyNewSession(principal: string, eventId: string | null): void {
+    if (eventId !== null) {
+      const preRead = originState.read();
+      if (preRead.kind === "present" && hasSeenSessionEventId(preRead.state, eventId)) {
+        adoptExistingSession(principal, preRead.state);
+        return;
+      }
+    }
+
     lastPrincipal = principal;
     sessionState = "active";
     evicted = false;
@@ -1179,21 +1319,30 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
+
     const writeResult = originState.update((current) => ({
       sessionGeneration: Math.max(current.sessionGeneration, knownSessionGeneration) + 1,
+      sessionEventId: eventId,
+      recentSessionEventIds:
+        eventId !== null
+          ? recordRecentSessionEventId(current.recentSessionEventIds, eventId)
+          : current.recentSessionEventIds,
       sessionStop: null,
       forbidden: null,
       backoff: null,
       pendingOpen: null,
     }));
+
     if (writeResult.kind === "failed") {
       knownSessionGeneration += 1;
       pendingSessionGenerationBump = true;
+      pendingSessionEventId = eventId;
       storageDegraded = true;
       healthTracker.markUnhealthy("closed");
     } else {
       knownSessionGeneration = writeResult.state.sessionGeneration;
       pendingSessionGenerationBump = false;
+      pendingSessionEventId = null;
       storageDegraded = false;
       healthTracker.markIdle();
     }
@@ -1213,6 +1362,19 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
     if (readResult.kind === "empty") return;
     const shared = readResult.state;
+    const currentEventId = options.sessionEventId
+      ? normalizeSessionEventId(options.sessionEventId())
+      : null;
+    if (
+      !storageDegraded &&
+      currentEventId !== null &&
+      shared.sessionEventId !== null &&
+      pendingSessionEventId !== currentEventId &&
+      !hasSeenSessionEventId(shared, currentEventId)
+    ) {
+      applyNewSession(currentPrincipal, currentEventId);
+      return;
+    }
     if (shared.sessionGeneration > knownSessionGeneration) {
       knownSessionGeneration = shared.sessionGeneration;
       if (unsettledOpen && !hasUnsettledOpen(shared)) {
@@ -1230,41 +1392,59 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
   }
 
-  function syncSession(explicitNotification: boolean): void {
+  function syncSession(explicitNotification: boolean, explicitEventId?: string): void {
     if (disposed) return;
     const currentPrincipal = options.principal();
-
+    const explicitId = normalizeSessionEventId(explicitEventId);
+    const optionId = options.sessionEventId
+      ? normalizeSessionEventId(options.sessionEventId())
+      : null;
+    const epochChanged = options.epoch !== undefined && options.epoch() !== lastEpoch;
     if (options.epoch) {
-      const currentEpoch = options.epoch();
-      if (currentEpoch !== lastEpoch) {
-        lastEpoch = currentEpoch;
-        if (currentPrincipal === null) {
-          lastPrincipal = null;
-          applyLogout();
-        } else {
-          applyNewSession(currentPrincipal);
-        }
-        return;
-      }
-      if (currentPrincipal === null && sessionState !== "logged-out") {
+      lastEpoch = options.epoch();
+    }
+    const eventIdChanged =
+      options.sessionEventId !== undefined &&
+      optionId !== null &&
+      optionId !== lastSessionEventId;
+    if (options.sessionEventId) {
+      lastSessionEventId = optionId;
+    }
+
+    if (currentPrincipal === null) {
+      if (epochChanged || sessionState !== "logged-out" || lastPrincipal !== null) {
         lastPrincipal = null;
         applyLogout();
+      }
+      return;
+    }
+
+    if (explicitId !== null) {
+      applyNewSession(currentPrincipal, explicitId);
+      return;
+    }
+
+    if (eventIdChanged) {
+      applyNewSession(currentPrincipal, optionId);
+      return;
+    }
+
+    if (options.epoch) {
+      if (epochChanged) {
+        applyNewSession(currentPrincipal, optionId);
         return;
       }
       syncSharedSessionState(currentPrincipal);
       return;
     }
 
-    if (currentPrincipal === null) {
-      if (sessionState !== "logged-out" || lastPrincipal !== null) {
-        lastPrincipal = null;
-        applyLogout();
-      }
+    if (options.sessionEventId && optionId !== null) {
+      syncSharedSessionState(currentPrincipal);
       return;
     }
 
     if (explicitNotification || currentPrincipal !== lastPrincipal) {
-      applyNewSession(currentPrincipal);
+      applyNewSession(currentPrincipal, null);
       return;
     }
 
@@ -1355,11 +1535,14 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     subscribe,
     health: () => healthTracker.current(),
     onHealth: (listener) => healthTracker.onChange(listener),
-    notifySessionChange: (_sessionEventId?: string) => syncSession(true),
+    notifySessionChange: (sessionEventId?: string) => syncSession(true, sessionEventId),
     notifyLogout: () => {
       if (disposed) return;
       if (options.epoch) {
         lastEpoch = options.epoch();
+      }
+      if (options.sessionEventId) {
+        lastSessionEventId = normalizeSessionEventId(options.sessionEventId());
       }
       lastPrincipal = null;
       applyLogout();

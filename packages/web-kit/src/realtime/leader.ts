@@ -45,12 +45,38 @@ export interface SharedPendingOpenState {
   readonly generation: number;
 }
 
+export const MAX_RECENT_SESSION_EVENT_IDS = 16;
+
 export interface SharedOriginState {
   readonly sessionGeneration: number;
+  readonly sessionEventId: string | null;
+  readonly recentSessionEventIds: readonly string[];
   readonly sessionStop: SharedSessionStopState | null;
   readonly forbidden: SharedForbiddenState | null;
   readonly backoff: ReconnectSnapshot | null;
   readonly pendingOpen: SharedPendingOpenState | null;
+}
+
+export function normalizeSessionEventId(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function hasSeenSessionEventId(state: SharedOriginState, eventId: string): boolean {
+  return state.sessionEventId === eventId || state.recentSessionEventIds.includes(eventId);
+}
+
+export function recordRecentSessionEventId(
+  existing: readonly string[],
+  eventId: string,
+): readonly string[] {
+  const next = existing.filter((id) => id !== eventId);
+  next.push(eventId);
+  if (next.length > MAX_RECENT_SESSION_EVENT_IDS) {
+    return next.slice(next.length - MAX_RECENT_SESSION_EVENT_IDS);
+  }
+  return next;
 }
 
 export type OriginStateReadResult =
@@ -168,6 +194,8 @@ const inMemoryStorageByLocks = new WeakMap<WebLocksLike, StorageLike>();
 
 const EMPTY_ORIGIN_STATE: SharedOriginState = {
   sessionGeneration: 0,
+  sessionEventId: null,
+  recentSessionEventIds: [],
   sessionStop: null,
   forbidden: null,
   backoff: null,
@@ -236,6 +264,25 @@ function parseSharedOriginState(raw: string): SharedOriginState | null {
     if (!isRecord(parsed)) return null;
 
     const sessionGeneration = parseNonNegativeInt(parsed.sessionGeneration) ?? 0;
+    const sessionEventId =
+      typeof parsed.sessionEventId === "string"
+        ? normalizeSessionEventId(parsed.sessionEventId)
+        : null;
+
+    let recentSessionEventIds: readonly string[] = [];
+    if (Array.isArray(parsed.recentSessionEventIds)) {
+      let acc: readonly string[] = [];
+      for (const entry of parsed.recentSessionEventIds) {
+        const normalized = typeof entry === "string" ? normalizeSessionEventId(entry) : null;
+        if (normalized !== null) {
+          acc = recordRecentSessionEventId(acc, normalized);
+        }
+      }
+      recentSessionEventIds = acc;
+    }
+    if (sessionEventId !== null && !recentSessionEventIds.includes(sessionEventId)) {
+      recentSessionEventIds = recordRecentSessionEventId(recentSessionEventIds, sessionEventId);
+    }
 
     let sessionStop: SharedSessionStopState | null = null;
     if (
@@ -282,7 +329,15 @@ function parseSharedOriginState(raw: string): SharedOriginState | null {
       }
     }
 
-    return { sessionGeneration, sessionStop, forbidden, backoff, pendingOpen };
+    return {
+      sessionGeneration,
+      sessionEventId,
+      recentSessionEventIds,
+      sessionStop,
+      forbidden,
+      backoff,
+      pendingOpen,
+    };
   } catch {
     return null;
   }

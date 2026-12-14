@@ -30,6 +30,15 @@ export interface StreamReaderOwner {
 const mismatchNotifiers = new WeakMap<PrincipalGuard, () => void>();
 const epochSubscribers = new WeakMap<PrincipalGuard, (listener: () => void) => () => void>();
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+let fallbackSessionEventSeq = 0;
+
+function generateSessionEventId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  fallbackSessionEventSeq += 1;
+  return `se-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${fallbackSessionEventSeq}`;
+}
 
 export function readPrincipalHeader(headers: Headers): string | null {
   const value = headers.get(PRINCIPAL_HEADER_NAME)?.trim();
@@ -214,6 +223,7 @@ class EpochGuardedResponse extends Response {
 export function createPrincipalGuard(): PrincipalGuard {
   let bound: string | null = null;
   let currentEpoch = 0;
+  let currentSessionEventId: string | null = null;
   const listeners = new Set<() => void>();
   const epochListeners = new Set<() => void>();
   const abortRefs = new Set<WeakRef<() => void>>();
@@ -296,18 +306,30 @@ export function createPrincipalGuard(): PrincipalGuard {
   const guard: PrincipalGuard = {
     current: () => bound,
     epoch: () => currentEpoch,
-    sessionEventId: () => null,
-    bind(value: string, _sessionEventId?: string) {
+    sessionEventId: () => currentSessionEventId,
+    bind(value: string, sessionEventId?: string) {
       const trimmed = value.trim();
       if (!trimmed) {
         throw new TypeError("Principal value must be non-empty");
       }
+      let resolvedEventId: string;
+      if (sessionEventId === undefined) {
+        resolvedEventId = generateSessionEventId();
+      } else {
+        const trimmedEventId = sessionEventId.trim();
+        if (!trimmedEventId) {
+          throw new TypeError("Session event ID must be non-empty");
+        }
+        resolvedEventId = trimmedEventId;
+      }
       bound = trimmed;
+      currentSessionEventId = resolvedEventId;
       currentEpoch += 1;
       emitEpochChange();
     },
     reset() {
       bound = null;
+      currentSessionEventId = null;
       currentEpoch += 1;
       emitEpochChange();
     },

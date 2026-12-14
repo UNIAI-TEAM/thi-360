@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRealtimeHub } from "./hub";
-import { REALTIME_CHANNEL_NAME } from "./leader";
+import {
+  createOriginStateStore,
+  MAX_RECENT_SESSION_EVENT_IDS,
+  REALTIME_CHANNEL_NAME,
+} from "./leader";
 import { createFallbackTracker } from "./schedule";
 import {
   createFakeStream,
@@ -2109,6 +2113,124 @@ describe("Multi-tab leader coordination (AC-5)", () => {
 
       hubA.dispose();
       hubB.dispose();
+    }
+  });
+
+  it("handles follower-first login event, sessionEventId-only 403 guard, and caps recentSessionEventIds at 16", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const send = bus.deliver.bind(bus);
+      bus.deliver = (...args) => {
+        setTimeout(() => send(...args), 20);
+      };
+
+      const locks = new FakeWebLocks();
+      let eventIdA: string | null = "login-1";
+      let eventIdB: string | null = "login-1";
+      let end: ((result: StreamOpen) => void) | undefined;
+      const open = vi.fn(
+        () =>
+          new Promise<StreamOpen>((resolve) => {
+            end = resolve;
+          }),
+      );
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdA,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      eventIdB = "login-2";
+      hubB.notifySessionChange();
+      await vi.advanceTimersByTimeAsync(10);
+
+      eventIdA = "login-2";
+      hubA.notifySessionChange();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(open).toHaveBeenCalledTimes(2);
+
+      end!({ kind: "rejected", status: 401, code: null });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const entries = new Map<string, string>();
+      const storage = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          entries.set(key, value);
+        },
+      };
+      let currentEventId = "evt-0";
+      const open = vi.fn(async (): Promise<StreamOpen> => ({
+        kind: "rejected",
+        status: 403,
+        code: "FORBIDDEN",
+      }));
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => currentEventId,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+        storage,
+      });
+
+      hub.subscribe("ops.queues", null, () => {});
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(hub.health()).toEqual({ kind: "unhealthy", reason: "forbidden" });
+
+      hub.notifySessionChange();
+      hub.notifySessionChange();
+      await flushMicrotasks();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      for (let i = 1; i <= 20; i += 1) {
+        currentEventId = `evt-${i}`;
+        hub.notifySessionChange();
+        await flushMicrotasks();
+      }
+      expect(open).toHaveBeenCalledTimes(21);
+
+      const store = createOriginStateStore(storage, REALTIME_CHANNEL_NAME);
+      const saved = store.read();
+      expect(saved.kind).toBe("present");
+      if (saved.kind === "present") {
+        expect(saved.state.sessionEventId).toBe("evt-20");
+        expect(saved.state.recentSessionEventIds).toHaveLength(MAX_RECENT_SESSION_EVENT_IDS);
+        expect(saved.state.recentSessionEventIds[0]).toBe("evt-5");
+        expect(saved.state.recentSessionEventIds[MAX_RECENT_SESSION_EVENT_IDS - 1]).toBe("evt-20");
+      }
+
+      hub.dispose();
     }
   });
 });
