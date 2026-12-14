@@ -245,18 +245,20 @@ struct FinishPartDialog: View {
                 .playerProbe("player.finishPart.warning", label: warningText)
 
             VStack(alignment: .leading, spacing: 6) {
-                let missingText = PlayerStrings.text(
-                    "attempt.dialogs.finishPart.missingSummary",
-                    locale: locale,
-                    replacements: [
-                        "missing": String(summary.missingCount),
-                        "total": String(summary.totalCount)
-                    ]
-                )
-                Text(missingText)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(summary.missingCount > 0 ? statusPalette.warningColor : statusPalette.successColor)
-                    .playerProbe("player.finishPart.missingSummary", label: missingText)
+                if summary.missingCount > 0 {
+                    let missingText = PlayerStrings.text(
+                        "attempt.dialogs.finishPart.missingSummary",
+                        locale: locale,
+                        replacements: [
+                            "missing": String(summary.missingCount),
+                            "total": String(summary.totalCount)
+                        ]
+                    )
+                    Text(missingText)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(statusPalette.warningColor)
+                        .playerProbe("player.finishPart.missingSummary", label: missingText)
+                }
 
                 if summary.partialCount > 0 {
                     let partialText = PlayerStrings.text(
@@ -265,9 +267,21 @@ struct FinishPartDialog: View {
                         replacements: ["partial": String(summary.partialCount)]
                     )
                     Text(partialText)
-                        .font(.footnote.weight(.medium).monospacedDigit())
+                        .font((summary.missingCount > 0 ? Font.footnote.weight(.medium) : Font.subheadline.weight(.semibold)).monospacedDigit())
                         .foregroundStyle(statusPalette.warningColor)
                         .playerProbe("player.finishPart.partialSummary", label: partialText)
+                }
+
+                if summary.missingCount == 0 && summary.partialCount == 0 {
+                    let allAnsweredText = PlayerStrings.text(
+                        "attempt.dialogs.finishPart.allAnsweredSummary",
+                        locale: locale,
+                        replacements: ["total": String(summary.totalCount)]
+                    )
+                    Text(allAnsweredText)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(statusPalette.successColor)
+                        .playerProbe("player.finishPart.allAnsweredSummary", label: allAnsweredText)
                 }
             }
             .padding(12)

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20475e"/><stop offset="1" stop-color="#386682"/></linearGradient></defs>
+  <rect width="1920" height="1080" fill="url(#g)"/>
+  <g fill="none" stroke="#a7d5f5" stroke-opacity=".35" stroke-width="3">
+    <path d="M0 200 H1920 M0 400 H1920 M0 600 H1920 M0 800 H1920 M320 0 V1080 M640 0 V1080 M960 0 V1080 M1280 0 V1080 M1600 0 V1080"/>
+  </g>
+  <text x="140" y="250" font-family="Arial" font-weight="700" font-size="150" fill="#ffffff">Đề luyện HSA</text>
+  <text x="140" y="350" font-family="Arial" font-size="70" fill="#cde9ff">Toán học · Xử lí số liệu</text>
+  <circle cx="1500" cy="640" r="230" fill="#eebd92"/>
+  <path d="M1380 640 h240 M1500 520 v240" stroke="#472a0a" stroke-width="34" stroke-linecap="round"/>
+  <text x="140" y="1000" font-family="Arial" font-size="60" fill="#ffd836">Dòng chữ ở mép dưới</text>
+</svg>

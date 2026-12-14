@@ -16,6 +16,7 @@ import { IntakeDenied, deliver, supportError, type Category, type Intent, type J
 
 const fields = z.object({ category: z.enum(["ORDER", "ATTEMPT", "RESULT", "AI", "OTHER"]), text: z.string().trim().min(1).max(8000) });
 type Fields = z.infer<typeof fields>;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const control = "min-h-11 w-full rounded-md border border-border bg-surface px-3 py-2 text-text";
 export function SupportForm({ api, owner, journal, authorize, denied, onSent, ticketId, related, initialKind, initialSource, from, cancel, embedded = false }: {
   api: SupportApi; owner: string; journal: Journal; authorize: () => Promise<void>; denied: (err: unknown) => void;
@@ -127,7 +128,9 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
   async function submit(values: Fields) {
     if (pending) return;
     if (files.some(f => f.state !== "READY" || !f.fileId)) { setError("notReady"); return; }
-    const ref = suggested ?? (source && entry.isSuccess && entry.data ? { kind: values.category, id: source } : undefined);
+    const ref = suggested
+      ? { kind: suggested.kind, id: suggested.id }
+      : (source && entry.isSuccess && entry.data ? { kind: values.category, id: source } : undefined);
     if (!ticketId && (source || values.category === "AI") && !ref) { setError("sourceError"); return; }
     const fileIds = files.flatMap(f => f.fileId ? [f.fileId] : []);
     await send(ticketId ? { kind: "message", ticketId, command: { messageKey: key, text: values.text, fileIds } }
@@ -136,6 +139,17 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
   }
   const frozen = !ready || busy || fileBusy;
   const textField = form.register("text");
+  function formatSourceLabel(kind: Category, label: string | null | undefined, index: number) {
+    const trimmed = label?.trim();
+    if (trimmed && !UUID_RE.test(trimmed)) return trimmed;
+    return t(`sourceFallback.${kind}`, { index: index + 1 });
+  }
+  const entryLabel =
+    entry.data && entry.data.trim() && entry.data.trim() !== source && !UUID_RE.test(entry.data.trim())
+      ? entry.data.trim()
+      : entry.data && category
+        ? t(`sourceFallbackSingle.${category}`)
+        : t(entry.isFetching ? "loading" : "sourceError");
   return <section className={cn("grid min-w-0", embedded ? "gap-3" : "gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6")}>
     {error && <p role="alert" className="text-danger">{t(error)}</p>}
     {pending ? <>
@@ -154,8 +168,8 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
         {category && category !== "OTHER" && <FormField label={t("source")}>
           {props => <select {...props} value={source} onChange={e => setSource(e.target.value)} disabled={frozen} className={control}>
             <option value="">{t("none")}</option>
-            {source && !suggested && <option value={source}>{entry.data || t(entry.isFetching ? "loading" : "sourceError")}</option>}
-            {options.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
+            {source && !suggested && <option value={source}>{entryLabel}</option>}
+            {options.map((s, index) => <option key={s.id} value={s.id}>{formatSourceLabel(s.kind, s.label, index)}</option>)}
           </select>}
         </FormField>}
         {sources.isError && <p role="alert">{t("sourceError")} <button type="button" onClick={() => void sources.refetch()}>{t("retry")}</button></p>}

@@ -11,13 +11,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FileDropzone,
   FormField,
   ListCard,
   useCardMode,
 } from "@thi360/ui";
-import { Check, Download, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
+import { Check, Download, TriangleAlert, Upload } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type ChangeEvent } from "react";
+import { useState } from "react";
 import { StepTransition } from "@/components/motion/step-transition";
 import { getErrorStatus } from "@/lib/api/query-client";
 import {
@@ -142,15 +143,27 @@ function ExcelImportBody({
     return null;
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function handleFileSelect(file: File | undefined) {
     setServerError(null);
-    const file = event.target.files?.[0] ?? null;
-    setSelectedFile(file);
     if (!file) {
+      setSelectedFile(null);
       setFileError(null);
       return;
     }
-    setFileError(validateFileSelection(file));
+    const validationError = validateFileSelection(file);
+    if (validationError) {
+      setSelectedFile(null);
+      setFileError(validationError);
+      return;
+    }
+    setFileError(null);
+    setSelectedFile(file);
+  }
+
+  function handleRemoveFile() {
+    setSelectedFile(null);
+    setFileError(null);
+    setServerError(null);
   }
 
   async function handleTemplateClick() {
@@ -334,31 +347,36 @@ function ExcelImportBody({
           <FormField
             label={t("importDialog.fileLabel")}
             required
-            hint={t("importDialog.dropHint")}
             error={fileError ?? undefined}
           >
             {(fieldProps) => (
-              <div className="flex flex-col gap-2">
-                <input
-                  {...fieldProps}
-                  type="file"
-                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                  onChange={handleFileChange}
-                  disabled={submitting}
-                  className="block w-full cursor-pointer rounded-md border border-border bg-surface px-3 py-2 text-field-label text-text file:mr-3 file:cursor-pointer file:rounded-sm file:border-0 file:bg-primary-50 file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary-text hover:file:bg-primary-100"
-                />
-                {selectedFile && !fileError && (
-                  <div className="flex items-center gap-2 text-caption text-text-secondary">
-                    <FileSpreadsheet aria-hidden="true" className="size-4 text-primary-text" />
-                    <span className="font-medium text-text">{selectedFile.name}</span>
-                    <span>
-                      ({t("importDialog.fileSizeNote", {
+              <FileDropzone
+                {...fieldProps}
+                compact
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={submitting}
+                title={t("importDialog.dropzoneTitle")}
+                hint={t("importDialog.dropHint")}
+                chooseFileLabel={t("importDialog.chooseFile")}
+                changeFileLabel={t("importDialog.chooseAnotherFile")}
+                selectedFile={fileError ? null : selectedFile}
+                selectedFileLabel={t("importDialog.selectedFileLabel")}
+                fileSizeText={
+                  selectedFile
+                    ? t("importDialog.fileSizeNote", {
                         size: Math.max(1, Math.round(selectedFile.size / 1024)),
-                      })})
-                    </span>
-                  </div>
-                )}
-              </div>
+                      })
+                    : undefined
+                }
+                removeFileLabel={
+                  selectedFile
+                    ? t("importDialog.removeFile", { name: selectedFile.name })
+                    : undefined
+                }
+                removeFileTooltip={t("importDialog.removeFileTooltip")}
+                onFileSelect={handleFileSelect}
+                onRemoveFile={handleRemoveFile}
+              />
             )}
           </FormField>
 

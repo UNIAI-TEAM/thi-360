@@ -765,9 +765,9 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
 
     // Đổi sang AUTO -> câu giải thích mức giảm tối đa và giới hạn mỗi tài khoản đổi theo AUTO
     const autoView = renderWithPermissions(<PromotionForm mode="create" initialKind="AUTO" />);
-    expect(within(autoView.container).getByText(/Mức giảm tối đa tính cho mỗi đơn vị sản phẩm/i)).toBeInTheDocument();
+    expect(within(autoView.container).getByText(/Mức giảm tối đa tính cho mỗi sản phẩm/i)).toBeInTheDocument();
     expect(
-      within(autoView.container).getByText(/Giới hạn mỗi tài khoản: khuyến mãi tự động đếm theo đơn vị/i),
+      within(autoView.container).getByText(/Giới hạn mỗi tài khoản: khuyến mãi tự động đếm theo số lượng/i),
     ).toBeInTheDocument();
   });
 

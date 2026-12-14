@@ -104,6 +104,37 @@ class CashLedgerPersistenceIT extends CashLedgerReadFixture {
         assertEquals(afterFirst.commerceWatermark(), afterSecond.commerceWatermark());
     }
 
+    @Test
+    void missingCheckpointReturnsEmptyCutAndImporterReseedsWithoutCollidingOnObserved() {
+        UUID firstOrder = order(false);
+        pay(firstOrder, T);
+        attempt(db, firstOrder, 1, "SUCCEEDED", false);
+        importer.reconcile();
+        long initialWatermark = cut().commerceWatermark();
+        assertTrue(initialWatermark >= 2L);
+
+        db.update("DELETE FROM reporting.cash_checkpoint");
+
+        var missingCut = ledger.pin();
+        assertNull(missingCut.asOf());
+        assertEquals(0L, missingCut.commerceWatermark());
+        var emptyResult = ledger.read(missingCut, PERIOD);
+        assertTrue(emptyResult.rows().isEmpty());
+        assertEquals(0L, emptyResult.totals().net());
+
+        UUID secondOrder = order(false);
+        pay(secondOrder, T.plusSeconds(60));
+        attempt(db, secondOrder, 1, "SUCCEEDED", false);
+        importer.reconcile();
+
+        var recovered = ledger.pin();
+        assertNotNull(recovered.asOf());
+        assertTrue(recovered.commerceWatermark() > initialWatermark);
+        var recoveredResult = ledger.read(recovered, PERIOD);
+        assertEquals(Set.of(firstOrder, secondOrder), recoveredResult.paidOrderIds());
+        assertEquals(240000L, recoveredResult.totals().net());
+    }
+
     private int count(String table) {
         return db.queryForObject("SELECT count(*) FROM reporting." + table, Integer.class);
     }

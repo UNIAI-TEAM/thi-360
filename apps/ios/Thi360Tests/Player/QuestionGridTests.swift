@@ -186,4 +186,41 @@ final class QuestionGridTests: XCTestCase {
         harness.engine.position(partId: harness.server.partId(at: 0), itemId: targetId)
         XCTAssertEqual(harness.engine.state.position?.itemId, targetId)
     }
+
+    func testCurrentDisplayIndexUsesPartRelativePositionNotGlobalDisplayNo() throws {
+        let (attempt, bodies) = try PlayerTestFixtures.decodeAttemptState(variant: "in-progress-per-part") { json in
+            if var parts = json["parts"] as? [[String: Any]], parts.count >= 2,
+               let p0Items = parts[0]["items"] as? [[String: Any]], let template = p0Items.first
+            {
+                parts[0]["state"] = "CLOSED"
+                parts[1]["state"] = "OPEN"
+                parts[1]["items"] = (0..<5).map { idx -> [String: Any] in
+                    var item = template
+                    item["itemId"] = "p2-item-\(idx + 1)"
+                    item["displayNo"] = 16 + idx
+                    item["ord"] = idx + 1
+                    item["questionType"] = "SINGLE_CHOICE"
+                    item["answer"] = NSNull()
+                    item["answerSeq"] = 0
+                    return item
+                }
+                json["parts"] = parts
+            }
+        }
+        let part2 = try XCTUnwrap(attempt.parts?[1])
+        var state = EngineState.initial(isOnline: true)
+        state.load = .loaded(value: (), stale: false)
+        state.attempt = attempt
+        state.session = .editing(sessionId: "sess-1")
+        state.position = Position(partId: part2.partId ?? "", itemId: "p2-item-1")
+
+        let firstUI = PlayerUI.make(state: state, layout: .compact, local: PlayerLocalUI(), bodies: bodies)
+        XCTAssertEqual(firstUI.currentDisplayIndex, 1)
+        XCTAssertEqual(firstUI.totalInActivePart, 5)
+
+        state.position = Position(partId: part2.partId ?? "", itemId: "p2-item-3")
+        let thirdUI = PlayerUI.make(state: state, layout: .compact, local: PlayerLocalUI(), bodies: bodies)
+        XCTAssertEqual(thirdUI.currentDisplayIndex, 3)
+        XCTAssertEqual(thirdUI.totalInActivePart, 5)
+    }
 }

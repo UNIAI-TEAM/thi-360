@@ -441,6 +441,10 @@ final class ReviewMapperTests: XCTestCase {
 
         let row1 = try XCTUnwrap(sink.nodes["review.essayCriteria.\(criteriaSection.id).row.1"]?.label)
         let row2 = try XCTUnwrap(sink.nodes["review.essayCriteria.\(criteriaSection.id).row.2"]?.label)
+        XCTAssertTrue(row1.contains("Tiêu chí: Tiêu chí 1"), "Must fallback without showing raw id; got: \(row1)")
+        XCTAssertFalse(row1.contains("c1"), "Must not show raw criterion id; got: \(row1)")
+        XCTAssertTrue(row2.contains("Tiêu chí: Tiêu chí 2"), "Must fallback without showing raw id; got: \(row2)")
+        XCTAssertFalse(row2.contains("c2"), "Must not show raw criterion id; got: \(row2)")
         XCTAssertTrue(row1.contains("0,0417 / 0,0417 điểm"), "Got: \(row1)")
         XCTAssertTrue(row2.contains("0,0833 / 0,0833 điểm"), "Got: \(row2)")
     }

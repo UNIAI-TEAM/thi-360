@@ -241,9 +241,10 @@ describe("mục nội dung theo quyền (B8: bỏ cờ dữ liệu mẫu)", () =
       ["content", ["grading"]],
     ]);
 
-    // Breadcrumb khớp các tab con /grading/stats và /grading/settings.
+    // Breadcrumb khớp các tab con /grading/approvals, /grading/appeals và /grading/stats.
+    expect(resolveBreadcrumb(NAVIGATION, "/grading/approvals")?.item.id).toBe("grading");
+    expect(resolveBreadcrumb(NAVIGATION, "/grading/appeals")?.item.id).toBe("grading");
     expect(resolveBreadcrumb(NAVIGATION, "/grading/stats")?.item.id).toBe("grading");
-    expect(resolveBreadcrumb(NAVIGATION, "/grading/settings")?.item.id).toBe("grading");
   });
 });
 
