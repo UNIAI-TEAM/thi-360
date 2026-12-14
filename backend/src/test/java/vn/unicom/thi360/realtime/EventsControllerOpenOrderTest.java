@@ -10,10 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,14 +30,24 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.async.StandardServletAsyncWebRequest;
+import org.springframework.web.context.request.async.WebAsyncUtils;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitterReturnValueHandler;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.realtime.api.AdminEventsController;
 import vn.unicom.thi360.realtime.api.MeEventsController;
+import vn.unicom.thi360.realtime.api.RealtimeSseReturnValueHandler;
 import vn.unicom.thi360.realtime.bus.SlotStore;
 import vn.unicom.thi360.realtime.channel.Channel;
 import vn.unicom.thi360.realtime.channel.ChannelKind;
@@ -504,10 +516,137 @@ class EventsControllerOpenOrderTest {
         }
     }
 
+    @Test
+    void writeGateStaysClosedDuringStartAsyncAndAttachedStreamIsNotCapped() throws Exception {
+        UUID userId = UUID.randomUUID();
+        RecipientAccess access = allowAllAccess();
+        CurrentUserProvider userProvider = mock(CurrentUserProvider.class);
+        when(userProvider.requireCurrentUser())
+                .thenReturn(new CurrentUser(userId, "learner", Realm.APP, Access.EXAM, PermissionSet.empty()));
+        when(userProvider.getCurrentSessionId()).thenReturn(Optional.of("sid-r3-gap"));
+
+        try (Harness h = createHarness(access)) {
+            when(h.slotStore().acquire(eq(Realm.APP), eq(userId), anyString(), any())).thenReturn(List.of());
+            when(h.slotStore().isMember(eq(Realm.APP), eq(userId), anyString())).thenReturn(true);
+
+            MeEventsController controller = new MeEventsController(userProvider, access, h.registry(), FIXED_CLOCK);
+            MockHttpServletRequest req = requestWithExp(NOW.plusSeconds(300));
+            req.setAsyncSupported(true);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+
+            ResponseEntity<SseEmitter> entity = controller.streamMyEvents(req, res);
+            SseEmitter emitter = entity.getBody();
+            assertThat(emitter).isNotNull();
+            Channel ch = h.registry().activeChannels().iterator().next();
+
+            AtomicReference<Object> handlerInStartAsync = new AtomicReference<>();
+            AtomicBoolean readyInStartAsync = new AtomicBoolean(true);
+            AtomicBoolean closedInStartAsync = new AtomicBoolean(true);
+            AtomicInteger pendingInStartAsync = new AtomicInteger(-1);
+
+            StandardServletAsyncWebRequest asyncWebRequest = new StandardServletAsyncWebRequest(req, res) {
+                @Override
+                public void startAsync() {
+                    try {
+                        Set<?> pending = earlySendAttempts(emitter);
+                        h.registry().onBusReady();
+                        awaitCondition(ch::isReady, Duration.ofMillis(120));
+                        for (int i = 0; i < 20 && !ch.isClosed(); i++) {
+                            int before = pending.size();
+                            h.registry().dispatchResync();
+                            if (ch.isReady()) {
+                                awaitCondition(() -> ch.isClosed() || pending.size() > before, Duration.ofMillis(200));
+                            }
+                        }
+                        handlerInStartAsync.set(emitterHandler(emitter));
+                        readyInStartAsync.set(ch.isReady());
+                        closedInStartAsync.set(ch.isClosed());
+                        pendingInStartAsync.set(pending.size());
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                    super.startAsync();
+                }
+            };
+            WebAsyncUtils.getAsyncManager(req).setAsyncWebRequest(asyncWebRequest);
+
+            RealtimeSseReturnValueHandler returnValueHandler = new RealtimeSseReturnValueHandler(
+                    new ResponseBodyEmitterReturnValueHandler(
+                            List.of(new StringHttpMessageConverter(StandardCharsets.UTF_8))),
+                    h.registry());
+            MethodParameter returnType = new MethodParameter(
+                    MeEventsController.class.getDeclaredMethod(
+                            "streamMyEvents", HttpServletRequest.class, HttpServletResponse.class),
+                    -1);
+
+            returnValueHandler.handleReturnValue(entity, returnType, new ModelAndViewContainer(), new ServletWebRequest(req, res));
+
+            assertThat(handlerInStartAsync.get())
+                    .as("ResponseBodyEmitter.handler must still be null during startAsync")
+                    .isNull();
+            assertThat(readyInStartAsync.get())
+                    .as("channel must not become READY while MVC is paused in startAsync before handler attachment")
+                    .isFalse();
+            assertThat(pendingInStartAsync.get())
+                    .as("SseEmitter.earlySendAttempts must remain empty while MVC is paused in startAsync")
+                    .isZero();
+            assertThat(closedInStartAsync.get())
+                    .as("channel must remain open while waiting for MVC handler attachment")
+                    .isFalse();
+
+            assertThat(emitterHandler(emitter))
+                    .as("Spring MVC must have attached ResponseBodyEmitter.handler")
+                    .isNotNull();
+            assertThat(awaitCondition(ch::isReady, Duration.ofSeconds(3)))
+                    .as("channel must become READY once MVC handler attachment succeeds")
+                    .isTrue();
+            assertThat(awaitCondition(
+                            () -> countOccurrences(responseText(res), "event:ready") == 1,
+                            Duration.ofSeconds(3)))
+                    .as("attached channel must flush ready frame")
+                    .isTrue();
+
+            int targetResyncs = 20;
+            for (int i = 1; i <= targetResyncs; i++) {
+                int expected = i;
+                h.registry().dispatchResync();
+                assertThat(awaitCondition(
+                                () -> countOccurrences(responseText(res), "event:resync") >= expected,
+                                Duration.ofSeconds(2)))
+                        .as("attached stream must deliver resync frame #%d without false early-frame cap", expected)
+                        .isTrue();
+            }
+            assertThat(ch.isClosed()).isFalse();
+            assertThat(countOccurrences(responseText(res), "event:ready")).isEqualTo(1);
+            assertThat(countOccurrences(responseText(res), "event:resync")).isEqualTo(targetResyncs);
+            assertThat(earlySendAttempts(emitter)).isEmpty();
+        }
+    }
+
+    private static String responseText(MockHttpServletResponse res) {
+        return new String(res.getContentAsByteArray(), StandardCharsets.UTF_8);
+    }
+
     private static Set<?> earlySendAttempts(SseEmitter emitter) throws Exception {
         Field field = ResponseBodyEmitter.class.getDeclaredField("earlySendAttempts");
         field.setAccessible(true);
         return (Set<?>) field.get(emitter);
+    }
+
+    private static Object emitterHandler(SseEmitter emitter) throws Exception {
+        Field field = ResponseBodyEmitter.class.getDeclaredField("handler");
+        field.setAccessible(true);
+        return field.get(emitter);
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        int idx = 0;
+        while ((idx = text.indexOf(needle, idx)) >= 0) {
+            count++;
+            idx += needle.length();
+        }
+        return count;
     }
 
     private static boolean awaitCondition(java.util.function.BooleanSupplier condition, Duration timeout)
