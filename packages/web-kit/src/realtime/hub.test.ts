@@ -715,35 +715,35 @@ describe("createRealtimeHub", () => {
 
       hub.subscribe("attempt", null, () => {});
       await flushMicrotasks();
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
 
       vis.setVisible(false);
       await flushMicrotasks();
       vis.setVisible(true);
       await flushMicrotasks();
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
       expect(hub.health().kind).toBe("unhealthy");
 
       await vi.advanceTimersByTimeAsync(4_999);
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
       await vi.advanceTimersByTimeAsync(1);
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
 
       quotaFull = false;
       await vi.advanceTimersByTimeAsync(9_999);
+      expect(open).toHaveBeenCalledTimes(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(29_999);
       expect(open).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(1);
       expect(open).toHaveBeenCalledTimes(2);
 
-      await vi.advanceTimersByTimeAsync(29_999);
+      await vi.advanceTimersByTimeAsync(59_999);
       expect(open).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(1);
       expect(open).toHaveBeenCalledTimes(3);
-
-      await vi.advanceTimersByTimeAsync(59_999);
-      expect(open).toHaveBeenCalledTimes(3);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(open).toHaveBeenCalledTimes(4);
 
       hub.dispose();
     }
@@ -780,24 +780,24 @@ describe("createRealtimeHub", () => {
 
       hub.subscribe("attempt", null, () => {});
       await flushMicrotasks();
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
 
       vis.setVisible(false);
       await flushMicrotasks();
       quotaFull = false;
       vis.setVisible(true);
       await flushMicrotasks();
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(0);
 
       await vi.advanceTimersByTimeAsync(4_999);
+      expect(open).toHaveBeenCalledTimes(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(9_999);
       expect(open).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(1);
       expect(open).toHaveBeenCalledTimes(2);
-
-      await vi.advanceTimersByTimeAsync(9_999);
-      expect(open).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(open).toHaveBeenCalledTimes(3);
 
       hub.dispose();
     }

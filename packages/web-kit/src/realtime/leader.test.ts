@@ -1381,7 +1381,7 @@ describe("Multi-tab leader coordination (AC-5)", () => {
     hubB.subscribe("attempt", null, () => {});
     await vi.advanceTimersByTimeAsync(25);
 
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(0);
     expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "closed" });
     expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "closed" });
 
@@ -1390,7 +1390,7 @@ describe("Multi-tab leader coordination (AC-5)", () => {
     hubB.notifySessionChange();
     await vi.advanceTimersByTimeAsync(25);
 
-    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledTimes(1);
     streams[0]!.push({ event: "ready", key: null });
     await vi.advanceTimersByTimeAsync(25);
     expect(hubB.health().kind).toBe("healthy");
@@ -1452,30 +1452,30 @@ describe("Multi-tab leader coordination (AC-5)", () => {
     visB.setVisible(true);
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(0);
     expect(hubA.health().kind).toBe("unhealthy");
     expect(hubB.health().kind).toBe("unhealthy");
 
     await vi.advanceTimersByTimeAsync(4_699);
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(0);
     await vi.advanceTimersByTimeAsync(1);
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(0);
 
     quotaFull = false;
     await vi.advanceTimersByTimeAsync(9_999);
+    expect(open).toHaveBeenCalledTimes(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(29_999);
     expect(open).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(open).toHaveBeenCalledTimes(2);
 
-    await vi.advanceTimersByTimeAsync(29_999);
+    await vi.advanceTimersByTimeAsync(59_999);
     expect(open).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(open).toHaveBeenCalledTimes(3);
-
-    await vi.advanceTimersByTimeAsync(59_999);
-    expect(open).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(open).toHaveBeenCalledTimes(4);
 
     hubA.dispose();
     hubB.dispose();

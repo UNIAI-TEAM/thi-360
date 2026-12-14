@@ -14,6 +14,7 @@ import {
   type LeaderCoordinator,
   type SessionStopReason,
   type SharedForbiddenState,
+  type SharedOriginState,
   type SharedSessionStopState,
   type StorageLike,
   type VisibilitySource,
@@ -59,11 +60,16 @@ interface Subscriber {
 
 interface ActiveStream {
   readonly abort: AbortController;
+  readonly generation: number;
   principal: string | null;
   closeFn: (() => void) | null;
 }
 
 type SessionState = "active" | "logged-out" | SessionStopReason;
+
+function hasUnsettledOpen(state: SharedOriginState): boolean {
+  return state.pendingOpen !== null && state.pendingOpen.generation === state.sessionGeneration;
+}
 
 function frameMatchesSubscriber(frame: SseFrame, sub: Subscriber): boolean {
   if (frame.event !== sub.topic) return false;
@@ -128,6 +134,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   let knownSessionGeneration =
     initialRead.kind === "present" ? initialRead.state.sessionGeneration : 0;
   let storageDegraded = initialRead.kind === "unavailable";
+  let unsettledOpen = false;
+  let ownedPendingOpenGeneration: number | null = null;
   let pendingSessionStop: SharedSessionStopState | null = null;
   let pendingForbidden: SharedForbiddenState | null = null;
   let pendingSessionGenerationBump = false;
@@ -145,9 +153,10 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     onTimeout() {
       if (disposed) return;
       if (coordinator.isLeader()) {
+        const streamGeneration = activeStream?.generation;
         closeActiveStream();
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
-        scheduleReconnectAfterFailure();
+        scheduleReconnectAfterFailure(streamGeneration);
       }
     },
   });
@@ -193,6 +202,14 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (readResult.kind === "unavailable") {
         enterStorageDegraded("closed");
         evaluateLeaderState();
+        return;
+      }
+      if (
+        readResult.kind === "present" &&
+        hasUnsettledOpen(readResult.state) &&
+        ownedPendingOpenGeneration !== readResult.state.sessionGeneration
+      ) {
+        enterUnsettledOpenDegraded();
         return;
       }
       if (!forbidden) {
@@ -255,6 +272,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         }
         evicted = false;
         forbidden = false;
+        unsettledOpen = false;
         healthTracker.applyFollowerSnapshot(msg.health);
         return;
       }
@@ -328,12 +346,38 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       hasActiveSession() &&
       !evicted &&
       !forbidden &&
+      !unsettledOpen &&
       coordinator.originHasSubscriber()
     );
   }
 
   function canScheduleReconnect(): boolean {
     return shouldMaintainReconnect() && coordinator.originHasVisibleTab();
+  }
+
+  function enterUnsettledOpenDegraded(): void {
+    unsettledOpen = true;
+    closeActiveStream();
+    clearHiddenCloseTimer();
+    reconnect.reset();
+    healthTracker.markUnhealthy("closed");
+    if (coordinator.isLeader()) {
+      coordinator.broadcastState(null, healthTracker.current(), clock.now(), true);
+      coordinator.releaseLock();
+    }
+  }
+
+  function handleStaleStreamOutcome(originGeneration: number): void {
+    knownSessionGeneration = Math.max(knownSessionGeneration, originGeneration);
+    if (ownedPendingOpenGeneration !== null && ownedPendingOpenGeneration < originGeneration) {
+      ownedPendingOpenGeneration = null;
+    }
+    closeActiveStream();
+    clearHiddenCloseTimer();
+    reconnect.reset();
+    healthTracker.markIdle();
+    coordinator.releaseLock();
+    ensureDesiredParticipation();
   }
 
   function enterStorageDegraded(reason: "closed" | "error" | "forbidden" = "closed"): void {
@@ -362,12 +406,38 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
 
     if (
+      currentRead.kind === "present" &&
+      hasUnsettledOpen(currentRead.state) &&
+      !pendingSessionGenerationBump &&
+      ownedPendingOpenGeneration !== currentRead.state.sessionGeneration
+    ) {
+      storageDegraded = false;
+      enterUnsettledOpenDegraded();
+      return false;
+    }
+
+    if (
+      currentRead.kind === "present" &&
+      !pendingSessionGenerationBump &&
+      currentRead.state.sessionGeneration > knownSessionGeneration
+    ) {
+      knownSessionGeneration = currentRead.state.sessionGeneration;
+      pendingSessionStop = null;
+      pendingForbidden = null;
+      ownedPendingOpenGeneration = null;
+      reconnect.reset();
+      storageDegraded = false;
+      return true;
+    }
+
+    if (
       pendingSessionStop !== null &&
       currentRead.kind === "present" &&
       currentRead.state.sessionGeneration > pendingSessionStop.generation
     ) {
       pendingSessionStop = null;
       pendingForbidden = null;
+      ownedPendingOpenGeneration = null;
       storageDegraded = false;
       return true;
     }
@@ -381,8 +451,14 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
           sessionStop: pendingSessionStop,
           forbidden: pendingForbidden,
           backoff: normalizedBackoff,
+          pendingOpen: null,
         };
       }
+      const nextPendingOpen =
+        ownedPendingOpenGeneration !== null &&
+        current.pendingOpen?.generation === ownedPendingOpenGeneration
+          ? null
+          : current.pendingOpen;
       if (pendingSessionStop !== null) {
         if (current.sessionGeneration > pendingSessionStop.generation) {
           return current;
@@ -394,6 +470,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
             generation: current.sessionGeneration,
           },
           backoff: null,
+          pendingOpen: nextPendingOpen,
         };
       }
       if (pendingForbidden !== null) {
@@ -407,11 +484,13 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
             generation: current.sessionGeneration,
           },
           backoff: null,
+          pendingOpen: nextPendingOpen,
         };
       }
       return {
         ...current,
         backoff: normalizedBackoff,
+        pendingOpen: nextPendingOpen,
       };
     });
 
@@ -423,37 +502,116 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     pendingSessionGenerationBump = false;
     pendingSessionStop = null;
     pendingForbidden = null;
+    ownedPendingOpenGeneration = null;
     storageDegraded = false;
     return true;
   }
 
-  function writeSharedBackoff(snapshot: ReconnectSnapshot | null): boolean {
-    const normalized = normalizeBackoff(snapshot);
-    if (normalized === null) {
-      const currentRead = originState.read();
-      if (currentRead.kind === "unavailable") {
-        enterStorageDegraded("closed");
-        return false;
-      }
-      if (currentRead.kind === "empty" || currentRead.state.backoff === null) {
-        return true;
-      }
+  function clearSharedBackoff(clearPendingGeneration?: number): boolean {
+    const currentRead = originState.read();
+    if (currentRead.kind === "unavailable") {
+      enterStorageDegraded("closed");
+      return false;
+    }
+    if (currentRead.kind === "empty") {
+      return true;
+    }
+    const shouldClearPending =
+      clearPendingGeneration !== undefined &&
+      currentRead.state.pendingOpen?.generation === clearPendingGeneration;
+    if (currentRead.state.backoff === null && !shouldClearPending) {
+      return true;
     }
     const result = originState.update((current) => ({
       ...current,
-      backoff: normalized,
+      backoff: null,
+      pendingOpen:
+        clearPendingGeneration !== undefined &&
+        current.pendingOpen?.generation === clearPendingGeneration
+          ? null
+          : current.pendingOpen,
     }));
     if (result.kind === "failed") {
-      enterStorageDegraded("error");
+      if (shouldClearPending) {
+        ownedPendingOpenGeneration = clearPendingGeneration;
+      }
+      enterStorageDegraded("closed");
       return false;
+    }
+    if (shouldClearPending && ownedPendingOpenGeneration === clearPendingGeneration) {
+      ownedPendingOpenGeneration = null;
     }
     return true;
   }
 
-  function scheduleReconnectAfterFailure(): void {
-    if (!shouldMaintainReconnect()) return;
+  function writeSettledBackoff(
+    snapshot: ReconnectSnapshot | null,
+    clearPendingGeneration?: number,
+  ): boolean {
+    const normalized = normalizeBackoff(snapshot);
+    const result = originState.update((current) => ({
+      ...current,
+      backoff: normalized,
+      pendingOpen:
+        clearPendingGeneration !== undefined &&
+        current.pendingOpen?.generation === clearPendingGeneration
+          ? null
+          : current.pendingOpen,
+    }));
+    if (result.kind === "failed") {
+      if (clearPendingGeneration !== undefined) {
+        ownedPendingOpenGeneration = clearPendingGeneration;
+      }
+      enterStorageDegraded("error");
+      return false;
+    }
+    if (clearPendingGeneration !== undefined && ownedPendingOpenGeneration === clearPendingGeneration) {
+      ownedPendingOpenGeneration = null;
+    }
+    return true;
+  }
+
+  function settlePendingOpen(streamGeneration: number): boolean {
+    const currentRead = originState.read();
+    if (currentRead.kind === "unavailable") {
+      ownedPendingOpenGeneration = streamGeneration;
+      enterStorageDegraded("closed");
+      return false;
+    }
+    if (
+      currentRead.kind === "present" &&
+      currentRead.state.pendingOpen?.generation !== streamGeneration
+    ) {
+      if (ownedPendingOpenGeneration === streamGeneration) {
+        ownedPendingOpenGeneration = null;
+      }
+      return true;
+    }
+    const result = originState.update((current) =>
+      current.pendingOpen?.generation === streamGeneration
+        ? { ...current, pendingOpen: null }
+        : current,
+    );
+    if (result.kind === "failed") {
+      ownedPendingOpenGeneration = streamGeneration;
+      enterStorageDegraded("closed");
+      return false;
+    }
+    if (ownedPendingOpenGeneration === streamGeneration) {
+      ownedPendingOpenGeneration = null;
+    }
+    return true;
+  }
+
+  function scheduleReconnectAfterFailure(streamGeneration?: number): void {
+    if (!shouldMaintainReconnect()) {
+      if (streamGeneration !== undefined) {
+        clearSharedBackoff(streamGeneration);
+      }
+      return;
+    }
     reconnect.schedule();
-    if (!writeSharedBackoff(reconnect.snapshot())) {
+    if (!writeSettledBackoff(reconnect.snapshot(), streamGeneration)) {
       return;
     }
     if (!coordinator.originHasVisibleTab()) {
@@ -465,40 +623,64 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     reason: SessionStopReason,
     broadcast: boolean,
     stoppedPrincipal: string | null = options.principal(),
+    expectedGeneration?: number,
   ): void {
-    sessionState = reason;
-    closeActiveStream();
-    clearHiddenCloseTimer();
-    reconnect.reset();
-    for (const sub of subscribers) {
-      sub.hiddenReasons.clear();
-    }
-    healthTracker.markUnhealthy("closed");
     const now = clock.now();
     if (broadcast && coordinator.isLeader()) {
-      const writeResult = originState.update((current) => ({
-        ...current,
-        sessionStop: {
-          reason,
-          principal: stoppedPrincipal,
-          generation: current.sessionGeneration,
-        },
-        backoff: null,
-      }));
+      const targetGeneration = expectedGeneration ?? knownSessionGeneration;
+      const writeResult = originState.update((current) => {
+        if (expectedGeneration !== undefined && current.sessionGeneration !== expectedGeneration) {
+          return current;
+        }
+        return {
+          ...current,
+          sessionStop: {
+            reason,
+            principal: stoppedPrincipal,
+            generation: current.sessionGeneration,
+          },
+          backoff: null,
+          pendingOpen:
+            current.pendingOpen?.generation === current.sessionGeneration
+              ? null
+              : current.pendingOpen,
+        };
+      });
+      if (
+        writeResult.kind === "ok" &&
+        expectedGeneration !== undefined &&
+        writeResult.state.sessionGeneration !== expectedGeneration
+      ) {
+        handleStaleStreamOutcome(writeResult.state.sessionGeneration);
+        return;
+      }
+
+      sessionState = reason;
+      closeActiveStream();
+      clearHiddenCloseTimer();
+      reconnect.reset();
+      for (const sub of subscribers) {
+        sub.hiddenReasons.clear();
+      }
+      healthTracker.markUnhealthy("closed");
+
       if (writeResult.kind === "failed") {
-        const stoppedGeneration = knownSessionGeneration;
         pendingSessionStop = {
           reason,
           principal: stoppedPrincipal,
-          generation: stoppedGeneration,
+          generation: targetGeneration,
         };
+        if (expectedGeneration !== undefined) {
+          ownedPendingOpenGeneration = expectedGeneration;
+        }
         storageDegraded = true;
-        coordinator.broadcastSessionStopped(stoppedPrincipal, reason, now, stoppedGeneration);
+        coordinator.broadcastSessionStopped(stoppedPrincipal, reason, now, targetGeneration);
         coordinator.broadcastState(null, healthTracker.current(), now, true);
         return;
       }
       knownSessionGeneration = writeResult.state.sessionGeneration;
       pendingSessionStop = null;
+      ownedPendingOpenGeneration = null;
       storageDegraded = false;
       coordinator.broadcastSessionStopped(
         stoppedPrincipal,
@@ -507,7 +689,18 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         writeResult.state.sessionGeneration,
       );
       coordinator.broadcastState(null, healthTracker.current(), now, false);
+      coordinator.releaseLock();
+      return;
     }
+
+    sessionState = reason;
+    closeActiveStream();
+    clearHiddenCloseTimer();
+    reconnect.reset();
+    for (const sub of subscribers) {
+      sub.hiddenReasons.clear();
+    }
+    healthTracker.markUnhealthy("closed");
     coordinator.releaseLock();
   }
 
@@ -593,12 +786,13 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
 
     if (frame.event === "evicted") {
+      const streamGeneration = activeStream?.generation;
       evicted = true;
       reconnect.reset();
       closeActiveStream();
       healthTracker.markUnhealthy("evicted");
       if (isFromLeaderStream) {
-        writeSharedBackoff(null);
+        clearSharedBackoff(streamGeneration);
         coordinator.broadcastState(options.principal(), healthTracker.current(), frameAt, storageDegraded);
       }
       return;
@@ -613,24 +807,71 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
   function openLeaderStream(): void {
     if (disposed || !coordinator.isLeader() || activeStream !== null) return;
-    if (!hasActiveSession() || evicted || forbidden) return;
+    if (!hasActiveSession() || evicted || forbidden || unsettledOpen) return;
     if (!coordinator.originHasSubscriber() || !coordinator.originHasVisibleTab()) return;
     if (storageDegraded && !tryRecoverStorage()) {
       return;
     }
 
+    const currentRead = originState.read();
+    if (currentRead.kind === "unavailable") {
+      enterStorageDegraded("closed");
+      if (shouldMaintainReconnect()) {
+        reconnect.schedule();
+      }
+      return;
+    }
+    if (currentRead.kind === "present") {
+      const shared = currentRead.state;
+      if (shared.sessionGeneration > knownSessionGeneration) {
+        knownSessionGeneration = shared.sessionGeneration;
+      }
+      if (hasUnsettledOpen(shared)) {
+        enterUnsettledOpenDegraded();
+        return;
+      }
+      const livePrincipal = options.principal();
+      if (matchesSharedRecord(shared.sessionStop, shared.sessionGeneration, livePrincipal)) {
+        stopSessionForLoss(shared.sessionStop!.reason, false, livePrincipal);
+        return;
+      }
+      if (matchesSharedRecord(shared.forbidden, shared.sessionGeneration, livePrincipal)) {
+        forbidden = true;
+        reconnect.reset();
+        healthTracker.markUnhealthy("forbidden");
+        return;
+      }
+    }
+
+    const openingPrincipal = options.principal();
+    if (openingPrincipal === null) return;
+
     reconnect.cancel();
-    if (!writeSharedBackoff(reconnect.snapshot())) {
+    const preOpenBackoff = normalizeBackoff(reconnect.snapshot());
+    const reserveResult = originState.update(
+      (current) => ({
+        ...current,
+        backoff: preOpenBackoff,
+        pendingOpen: { generation: current.sessionGeneration },
+      }),
+      { reserveForPrincipal: openingPrincipal },
+    );
+    if (reserveResult.kind === "failed") {
+      enterStorageDegraded("closed");
       if (shouldMaintainReconnect()) {
         reconnect.schedule();
       }
       return;
     }
 
+    const streamGeneration = reserveResult.state.sessionGeneration;
+    knownSessionGeneration = Math.max(knownSessionGeneration, streamGeneration);
+
     const abort = new AbortController();
     const stream: ActiveStream = {
       abort,
-      principal: options.principal(),
+      generation: streamGeneration,
+      principal: openingPrincipal,
       closeFn: null,
     };
     activeStream = stream;
@@ -654,48 +895,63 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
         if (result.kind === "mismatch") {
           activeStream = null;
-          stopSessionForLoss("mismatch", true, stream.principal);
+          stopSessionForLoss("mismatch", true, stream.principal, stream.generation);
           return;
         }
 
         if (result.kind === "rejected") {
           activeStream = null;
           if (result.status === 403) {
-            forbidden = true;
-            reconnect.reset();
             const now = clock.now();
             const currentPrincipal = options.principal();
-            const writeResult = originState.update((current) => ({
-              ...current,
-              forbidden: {
-                principal: currentPrincipal,
-                generation: current.sessionGeneration,
-              },
-              backoff: null,
-            }));
+            const writeResult = originState.update((current) => {
+              if (current.sessionGeneration !== stream.generation) {
+                return current;
+              }
+              return {
+                ...current,
+                forbidden: {
+                  principal: currentPrincipal,
+                  generation: current.sessionGeneration,
+                },
+                backoff: null,
+                pendingOpen:
+                  current.pendingOpen?.generation === stream.generation
+                    ? null
+                    : current.pendingOpen,
+              };
+            });
+            if (writeResult.kind === "ok" && writeResult.state.sessionGeneration !== stream.generation) {
+              handleStaleStreamOutcome(writeResult.state.sessionGeneration);
+              return;
+            }
+            forbidden = true;
+            reconnect.reset();
             healthTracker.markUnhealthy("forbidden");
             if (writeResult.kind === "failed") {
               pendingForbidden = {
                 principal: currentPrincipal,
-                generation: knownSessionGeneration,
+                generation: stream.generation,
               };
+              ownedPendingOpenGeneration = stream.generation;
               storageDegraded = true;
               coordinator.broadcastState(currentPrincipal, healthTracker.current(), now, true);
               return;
             }
             knownSessionGeneration = writeResult.state.sessionGeneration;
             pendingForbidden = null;
+            ownedPendingOpenGeneration = null;
             storageDegraded = false;
             coordinator.broadcastState(currentPrincipal, healthTracker.current(), now, false);
             return;
           }
           if (result.status === 401) {
-            stopSessionForLoss("unauthorized", true, stream.principal);
+            stopSessionForLoss("unauthorized", true, stream.principal, stream.generation);
             return;
           }
           healthTracker.markUnhealthy("error");
           coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
-          scheduleReconnectAfterFailure();
+          scheduleReconnectAfterFailure(stream.generation);
           return;
         }
 
@@ -704,7 +960,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
         const currentPrincipal = options.principal();
         if (currentPrincipal === null || result.principal !== currentPrincipal) {
-          stopSessionForLoss("mismatch", true, currentPrincipal);
+          stopSessionForLoss("mismatch", true, currentPrincipal, stream.generation);
+          return;
+        }
+
+        if (!settlePendingOpen(stream.generation)) {
           return;
         }
 
@@ -714,7 +974,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
           }
           const livePrincipal = options.principal();
           if (livePrincipal === null || stream.principal !== livePrincipal) {
-            stopSessionForLoss("mismatch", true, livePrincipal);
+            stopSessionForLoss("mismatch", true, livePrincipal, stream.generation);
             return;
           }
           handleIncomingFrame(frame, true);
@@ -729,7 +989,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         closeActiveStream();
         healthTracker.markUnhealthy("eof");
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
-        scheduleReconnectAfterFailure();
+        scheduleReconnectAfterFailure(stream.generation);
       } catch {
         if (disposed || abort.signal.aborted || activeStream !== stream) {
           return;
@@ -737,7 +997,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         closeActiveStream();
         healthTracker.markUnhealthy("error");
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now(), storageDegraded);
-        scheduleReconnectAfterFailure();
+        scheduleReconnectAfterFailure(stream.generation);
       }
     })();
   }
@@ -747,9 +1007,10 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     hiddenCloseTimer = clock.setTimeout(() => {
       hiddenCloseTimer = null;
       if (disposed || !coordinator.isLeader() || coordinator.originHasVisibleTab()) return;
+      const streamGeneration = activeStream?.generation;
       closeActiveStream();
       reconnect.reset();
-      if (!writeSharedBackoff(null)) return;
+      if (!clearSharedBackoff(streamGeneration)) return;
       healthTracker.markIdle();
       coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
       coordinator.releaseLock();
@@ -801,10 +1062,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
 
     if (!coordinator.originHasSubscriber()) {
+      const streamGeneration = activeStream?.generation;
       closeActiveStream();
       clearHiddenCloseTimer();
       reconnect.reset();
-      if (!writeSharedBackoff(null)) return;
+      if (!clearSharedBackoff(streamGeneration)) return;
       healthTracker.markIdle();
       coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
       coordinator.releaseLock();
@@ -827,7 +1089,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     if (evicted || forbidden) {
       reconnect.reset();
-      writeSharedBackoff(null);
+      return;
+    }
+
+    if (unsettledOpen) {
+      enterUnsettledOpenDegraded();
       return;
     }
 
@@ -852,8 +1118,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
   function ensureDesiredParticipation(): void {
     if (disposed) return;
-    if (!hasActiveSession()) {
-      if (coordinator.isLeader() && storageDegraded) {
+    if (!hasActiveSession() || unsettledOpen) {
+      if (coordinator.isLeader() && storageDegraded && !unsettledOpen) {
         evaluateLeaderState();
         return;
       }
@@ -880,13 +1146,15 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     sessionState = "logged-out";
     evicted = false;
     forbidden = false;
+    unsettledOpen = false;
+    ownedPendingOpenGeneration = null;
     pendingForbidden = null;
     pendingSessionGenerationBump = false;
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
     if (!storageDegraded) {
-      writeSharedBackoff(null);
+      clearSharedBackoff();
     }
     for (const sub of subscribers) {
       sub.hiddenReasons.clear();
@@ -903,6 +1171,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     sessionState = "active";
     evicted = false;
     forbidden = false;
+    unsettledOpen = false;
+    ownedPendingOpenGeneration = null;
     pendingSessionStop = null;
     pendingForbidden = null;
     closeActiveStream();
@@ -913,6 +1183,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       sessionStop: null,
       forbidden: null,
       backoff: null,
+      pendingOpen: null,
     }));
     if (writeResult.kind === "failed") {
       knownSessionGeneration += 1;
@@ -943,6 +1214,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     const shared = readResult.state;
     if (shared.sessionGeneration > knownSessionGeneration) {
       knownSessionGeneration = shared.sessionGeneration;
+      if (unsettledOpen && !hasUnsettledOpen(shared)) {
+        unsettledOpen = false;
+      }
     }
     if (matchesSharedRecord(shared.sessionStop, shared.sessionGeneration, currentPrincipal)) {
       stopSessionForLoss(shared.sessionStop!.reason, false, currentPrincipal);

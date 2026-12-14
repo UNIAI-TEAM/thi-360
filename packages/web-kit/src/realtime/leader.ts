@@ -41,11 +41,16 @@ export interface SharedForbiddenState {
   readonly generation: number;
 }
 
+export interface SharedPendingOpenState {
+  readonly generation: number;
+}
+
 export interface SharedOriginState {
   readonly sessionGeneration: number;
   readonly sessionStop: SharedSessionStopState | null;
   readonly forbidden: SharedForbiddenState | null;
   readonly backoff: ReconnectSnapshot | null;
+  readonly pendingOpen: SharedPendingOpenState | null;
 }
 
 export type OriginStateReadResult =
@@ -57,9 +62,16 @@ export type OriginStateWriteResult =
   | { readonly kind: "ok"; readonly state: SharedOriginState }
   | { readonly kind: "failed" };
 
+export interface OriginStateUpdateOptions {
+  readonly reserveForPrincipal?: string | null;
+}
+
 export interface OriginStateStore {
   read(): OriginStateReadResult;
-  update(updater: (current: SharedOriginState) => SharedOriginState): OriginStateWriteResult;
+  update(
+    updater: (current: SharedOriginState) => SharedOriginState,
+    options?: OriginStateUpdateOptions,
+  ): OriginStateWriteResult;
 }
 
 export type LeaderWireMessage =
@@ -159,6 +171,12 @@ const EMPTY_ORIGIN_STATE: SharedOriginState = {
   sessionStop: null,
   forbidden: null,
   backoff: null,
+  pendingOpen: null,
+};
+
+const MAX_BACKOFF_PLACEHOLDER: ReconnectSnapshot = {
+  attemptCount: 999_999,
+  nextAttemptAt: 9_999_999_999_999_999,
 };
 
 function createMemoryStorage(): StorageLike {
@@ -256,10 +274,63 @@ function parseSharedOriginState(raw: string): SharedOriginState | null {
       }
     }
 
-    return { sessionGeneration, sessionStop, forbidden, backoff };
+    let pendingOpen: SharedPendingOpenState | null = null;
+    if (isRecord(parsed.pendingOpen)) {
+      const generation = parseNonNegativeInt(parsed.pendingOpen.generation);
+      if (generation !== null) {
+        pendingOpen = { generation };
+      }
+    }
+
+    return { sessionGeneration, sessionStop, forbidden, backoff, pendingOpen };
   } catch {
     return null;
   }
+}
+
+function serializeOriginState(
+  state: SharedOriginState,
+  reserveForPrincipal?: string | null,
+): string {
+  const baseJson = JSON.stringify(state);
+  if (state.pendingOpen === null) {
+    return baseJson;
+  }
+
+  const generation = state.pendingOpen.generation;
+  const settledBackoffLen = JSON.stringify({
+    ...state,
+    backoff: MAX_BACKOFF_PLACEHOLDER,
+    pendingOpen: null,
+  }).length;
+  const settledStopLen = JSON.stringify({
+    ...state,
+    sessionStop: {
+      reason: "unauthorized" as const,
+      principal: reserveForPrincipal ?? null,
+      generation,
+    },
+    backoff: null,
+    pendingOpen: null,
+  }).length;
+  const settledForbiddenLen = JSON.stringify({
+    ...state,
+    forbidden: {
+      principal: reserveForPrincipal ?? null,
+      generation,
+    },
+    backoff: null,
+    pendingOpen: null,
+  }).length;
+
+  const targetLen = Math.max(settledBackoffLen, settledStopLen, settledForbiddenLen);
+  if (baseJson.length >= targetLen) {
+    return baseJson;
+  }
+
+  const withEmptyPad = JSON.stringify({ ...state, pad: "" });
+  const padLen = Math.max(0, targetLen - withEmptyPad.length);
+  return JSON.stringify({ ...state, pad: "0".repeat(padLen) });
 }
 
 export function createOriginStateStore(storage: StorageLike, channelName: string): OriginStateStore {
@@ -279,15 +350,21 @@ export function createOriginStateStore(storage: StorageLike, channelName: string
     return parsed ? { kind: "present", state: parsed } : { kind: "empty" };
   }
 
-  function update(updater: (current: SharedOriginState) => SharedOriginState): OriginStateWriteResult {
+  function update(
+    updater: (current: SharedOriginState) => SharedOriginState,
+    options?: OriginStateUpdateOptions,
+  ): OriginStateWriteResult {
     const currentResult = read();
     if (currentResult.kind === "unavailable") {
       return { kind: "failed" };
     }
     const base = currentResult.kind === "present" ? currentResult.state : EMPTY_ORIGIN_STATE;
     const next = updater(base);
+    if (next === base && currentResult.kind === "present") {
+      return { kind: "ok", state: base };
+    }
     try {
-      storage.setItem(storageKey, JSON.stringify(next));
+      storage.setItem(storageKey, serializeOriginState(next, options?.reserveForPrincipal));
       return { kind: "ok", state: next };
     } catch {
       return { kind: "failed" };

@@ -110,18 +110,8 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
   function restore(input: ReconnectRestoreInput): void {
     if (disposed) return;
     clearTimer();
-    if (input.kind === "unavailable") {
+    if (input.kind === "unavailable" || input.kind === "empty") {
       waiting = dueAt !== null;
-      return;
-    }
-    if (input.kind === "empty") {
-      if (attemptCount > 0 || dueAt !== null) {
-        waiting = dueAt !== null;
-        return;
-      }
-      attemptCount = 0;
-      dueAt = null;
-      waiting = false;
       return;
     }
     const state = input.snapshot;
