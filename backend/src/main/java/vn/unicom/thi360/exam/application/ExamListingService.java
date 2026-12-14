@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.VersionConflictException;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /** Reads and saves the working sale listing of an exam (TM 6.3). */
@@ -100,6 +102,9 @@ public class ExamListingService {
         if (request.attemptsGranted() != null && (request.attemptsGranted() < 1 || request.attemptsGranted() > MAX_ATTEMPTS_GRANTED)) {
             errors.add(fieldError("attemptsGranted", "OUT_OF_RANGE", messages.get("EXAM_LISTING_FIELD_OUT_OF_RANGE", 1, MAX_ATTEMPTS_GRANTED)));
         }
+        if (request.coverFocus() != null && !request.coverFocus().isValid()) {
+            errors.add(fieldError("coverFocus", "OUT_OF_RANGE", messages.get("cover.focus.outOfRange")));
+        }
         // The cover row is locked until this transaction ends: the cleanup sweep claims rows with SKIP LOCKED and its
         // claim marks the row, so either this save sees the claim (not found) or the sweep skips the row.
         if (request.coverAssetId() != null && covers.lockAttachable(request.coverAssetId(), examId).isEmpty()) {
@@ -112,10 +117,16 @@ public class ExamListingService {
         UUID actor = currentUser.requireCurrentUser().id();
         ExamListing listing = listings.findById(examId).orElseGet(() -> new ExamListing(examId, now));
         Map<String, Object> before = auditView(exam, listing.fields());
+        FocusPoint resolvedFocus = resolveCoverFocus(
+                exam.getCoverAssetId(),
+                listing.fields().coverFocus(),
+                request.coverAssetId(),
+                request.coverFocus(),
+                request.coverFocusPresent());
         listing.replace(new ExamListing.Fields(summary, objectives, audience, request.listPriceVnd(),
                 request.attemptsGranted(), Boolean.TRUE.equals(request.benefitAiExplanation()),
                 Boolean.TRUE.equals(request.benefitStrengthWeakness()),
-                benefitNote), actor, now);
+                benefitNote, resolvedFocus), actor, now);
         listings.save(listing);
         exam.changeListing(description, request.coverAssetId(), actor, now);
         exams.saveAndFlush(exam);
@@ -183,7 +194,27 @@ public class ExamListingService {
                 fields != null && fields.benefitAiExplanation(), fields != null && fields.benefitStrengthWeakness(),
                 fields == null ? null : fields.benefitNote(),
                 exam.getDescription(), cover, cover == null ? null : ExamCoverService.urlOf(exam.getId(), cover),
+                cover == null || fields == null ? null : fields.coverFocus(),
                 listing == null ? null : listing.getUpdatedAt(), published(exam.getId()), issues, checks.minPriceVnd());
+    }
+
+    private static FocusPoint resolveCoverFocus(
+            UUID existingCoverAssetId,
+            FocusPoint existingFocus,
+            UUID nextCoverAssetId,
+            FocusPoint requestedFocus,
+            boolean focusFieldPresent) {
+        if (nextCoverAssetId == null) {
+            return null;
+        }
+        if (requestedFocus != null) {
+            return requestedFocus.normalized();
+        }
+        boolean sameCover = Objects.equals(existingCoverAssetId, nextCoverAssetId);
+        if (sameCover && !focusFieldPresent) {
+            return existingFocus;
+        }
+        return null;
     }
 
     /** The listing of the latest version that still serves a path (E24); empty for a version older than EX-1. */
@@ -226,6 +257,9 @@ public class ExamListingService {
         view.put("benefitNote", fields.benefitNote());
         view.put("description", exam.getDescription());
         view.put("coverAssetId", exam.getCoverAssetId() == null ? null : exam.getCoverAssetId().toString());
+        view.put("coverFocus", fields.coverFocus() == null
+                ? null
+                : Map.of("x", fields.coverFocus().x(), "y", fields.coverFocus().y()));
         return view;
     }
 }

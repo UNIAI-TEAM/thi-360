@@ -1,0 +1,118 @@
+{
+  "code" : "BUNDLE-FOCUS-01",
+  "name" : "Bộ đề HSA có vị trí ảnh bìa",
+  "summary" : "Tóm tắt bộ đề BUNDLE-FOCUS",
+  "coverUrl" : "/api/v1/public/storefront/covers/00000000-0000-7000-8000-000000000902",
+  "coverFocus" : {
+    "x" : 0.35,
+    "y" : 0.65
+  },
+  "examKind" : {
+    "code" : "HSA",
+    "nameVi" : "Đánh giá năng lực ĐHQGHN",
+    "nameEn" : "HSA"
+  },
+  "format" : "BUNDLE",
+  "scopeLabel" : null,
+  "buildMode" : "STANDARD",
+  "questionCount" : {
+    "min" : 90,
+    "max" : 90
+  },
+  "durationMinutes" : {
+    "min" : 135,
+    "max" : 135
+  },
+  "maxPoints" : {
+    "min" : 100,
+    "max" : 100
+  },
+  "attemptsGranted" : 4,
+  "listPrice" : 320000,
+  "price" : 320000,
+  "promotion" : null,
+  "versionNo" : 1,
+  "description" : "Mô tả bộ đề BUNDLE-FOCUS",
+  "objectives" : "Ôn luyện trọn bộ",
+  "audience" : "Thí sinh thi HSA",
+  "parts" : [ ],
+  "choices" : [ ],
+  "scoring" : {
+    "timing" : "PER_PART",
+    "maxScore" : 100,
+    "referenceMax" : null,
+    "practiceScoring" : "RAW"
+  },
+  "benefits" : {
+    "aiExplanation" : true,
+    "strengthWeakness" : true,
+    "note" : "Kèm giải thích chi tiết"
+  },
+  "productType" : "BUNDLE",
+  "items" : [
+    {
+      "examId" : "00000000-0000-7000-8000-000000000001",
+      "code" : "EXAM-FOCUS-01",
+      "name" : "Phần Tư duy định lượng",
+      "scope" : "PART",
+      "partCode" : "P1",
+      "partName" : "Toán học và Xử lí số liệu",
+      "subjectName" : {
+        "nameVi" : "Toán học",
+        "nameEn" : "Mathematics"
+      },
+      "buildMode" : "STANDARD",
+      "questionCount" : {
+        "min" : 50,
+        "max" : 50
+      },
+      "durationMinutes" : {
+        "min" : 75,
+        "max" : 75
+      },
+      "maxPoints" : {
+        "min" : 50,
+        "max" : 50
+      },
+      "attemptsGranted" : 4,
+      "benefits" : {
+        "aiExplanation" : true,
+        "strengthWeakness" : true,
+        "note" : "Kèm giải thích chi tiết"
+      },
+      "versionNo" : 1
+    },
+    {
+      "examId" : "00000000-0000-7000-8000-000000000003",
+      "code" : "SUB-VAN-01",
+      "name" : "Môn Ngữ văn",
+      "scope" : "SUBJECT",
+      "partCode" : null,
+      "partName" : null,
+      "subjectName" : {
+        "nameVi" : "Ngữ văn",
+        "nameEn" : "Literature"
+      },
+      "buildMode" : "STANDARD",
+      "questionCount" : {
+        "min" : 40,
+        "max" : 40
+      },
+      "durationMinutes" : {
+        "min" : 60,
+        "max" : 60
+      },
+      "maxPoints" : {
+        "min" : 50,
+        "max" : 50
+      },
+      "attemptsGranted" : 4,
+      "benefits" : {
+        "aiExplanation" : true,
+        "strengthWeakness" : true,
+        "note" : "Kèm giải thích chi tiết"
+      },
+      "versionNo" : 1
+    }
+  ]
+}

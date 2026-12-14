@@ -6,6 +6,7 @@ import java.util.UUID;
 import vn.unicom.thi360.commerce.storefront.api.DecimalRange;
 import vn.unicom.thi360.commerce.storefront.api.IntRange;
 import vn.unicom.thi360.commerce.storefront.api.LocalizedName;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Immutable snapshot stored in {@code commerce.bundle_version.snapshot} at bundle publish time (TM 16.1).
@@ -18,6 +19,7 @@ public record BundleSnapshot(
         String summary,
         String description,
         UUID coverAssetId,
+        FocusPoint coverFocus,
         long listPriceVnd,
         int attemptsPerExam,
         BundleBenefits benefits,
@@ -28,6 +30,21 @@ public record BundleSnapshot(
     }
 
     public BundleSnapshot(
+            String code,
+            UUID examKindItemId,
+            String name,
+            String summary,
+            String description,
+            UUID coverAssetId,
+            long listPriceVnd,
+            int attemptsPerExam,
+            BundleBenefits benefits,
+            List<SnapshotItem> items) {
+        this(code, examKindItemId, name, summary, description, coverAssetId, null, listPriceVnd, attemptsPerExam,
+                benefits, items);
+    }
+
+    public BundleSnapshot(
             String name,
             String summary,
             String description,
@@ -35,7 +52,7 @@ public record BundleSnapshot(
             int attemptsPerExam,
             BundleBenefits benefits,
             List<SnapshotItem> items) {
-        this(null, null, name, summary, description, null, listPriceVnd, attemptsPerExam, benefits, items);
+        this(null, null, name, summary, description, null, null, listPriceVnd, attemptsPerExam, benefits, items);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -42,6 +42,7 @@ import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepo
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Builds and persists {@code commerce.storefront_product} rows for bundles from {@link BundleVersion} snapshots and
@@ -197,12 +198,14 @@ public class BundleStorefrontProjector {
         String bundleBuildMode = hasReviewItem ? "REVIEW" : "STANDARD";
         UUID coverAssetId = snap.coverAssetId();
         String coverUrl = coverAssetId == null ? null : StorefrontProjector.COVER_URL_PREFIX + coverAssetId;
+        FocusPoint coverFocus = FocusPoint.forDisplay(snap.coverFocus(), coverAssetId != null);
 
         ProductCard card = new ProductCard(
                 effectiveCode,
                 snap.name(),
                 snap.summary(),
                 coverUrl,
+                coverFocus,
                 kindRef,
                 "BUNDLE",
                 null,
@@ -214,13 +217,16 @@ public class BundleStorefrontProjector {
                 snap.listPriceVnd(),
                 null,
                 version.getVersionNo(),
-                "BUNDLE");
+                "BUNDLE",
+                null,
+                null);
 
         ProductDetail detail = new ProductDetail(
                 effectiveCode,
                 snap.name(),
                 snap.summary(),
                 coverUrl,
+                coverFocus,
                 kindRef,
                 "BUNDLE",
                 null,
@@ -270,6 +276,7 @@ public class BundleStorefrontProjector {
                 snap.listPriceVnd(),
                 snap.attemptsPerExam(),
                 coverAssetId,
+                coverFocus,
                 json(card),
                 json(detail),
                 "",
@@ -328,6 +335,7 @@ public class BundleStorefrontProjector {
                 row.listPriceVnd(),
                 row.attemptsGranted(),
                 row.coverAssetId(),
+                row.coverFocus(),
                 row.card(),
                 row.detail(),
                 hash,

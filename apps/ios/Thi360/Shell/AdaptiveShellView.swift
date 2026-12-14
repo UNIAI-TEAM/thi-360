@@ -764,6 +764,9 @@ private struct DuoTabBar: View {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(palette.bgSurfaceColor)
         )
+        #if DEBUG
+        .background(ShellInspection.duoTabBarAnchor())
+        #endif
         .overlay(
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .strokeBorder(palette.borderColor, lineWidth: 1)
