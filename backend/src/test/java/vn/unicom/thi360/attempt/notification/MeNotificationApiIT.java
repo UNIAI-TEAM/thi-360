@@ -368,11 +368,13 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
             throw new IllegalStateException("simulated audit failure");
         };
         ProxyFactory proxyFactory = new ProxyFactory(
-                new StudentNotificationQuery(repository, jdbc, failingRecorder, clock));
+                new StudentNotificationQuery(
+                        repository, jdbc, failingRecorder, clock, realtimePublisher, principalKeyProperties));
         proxyFactory.addAdvice(new TransactionInterceptor(
                 transactionManager, new AnnotationTransactionAttributeSource()));
         StudentNotificationQuery failingQuery = (StudentNotificationQuery) proxyFactory.getProxy();
 
+        signalSink.clear();
         assertThatThrownBy(() -> failingQuery.markRead(student.id(), n1))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("simulated audit failure");
@@ -383,6 +385,7 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
                 .hasMessage("simulated audit failure");
         assertThat(readAtOf(n1)).isNull();
         assertThat(readAtOf(n2)).isNull();
+        assertThat(signalSink.recorded()).isEmpty();
     }
 
     @Test
