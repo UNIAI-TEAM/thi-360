@@ -46,7 +46,17 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
 
         String assetId = upload(owner, AvatarTestImages.png(400, 200));
         String sourceId = sourceIdOf(owner.id());
+        String expectedSourceUrl = "/api/v1/me/avatar/source/" + sourceId;
         assertThat(sourceId).isNotBlank().isNotEqualTo(assetId);
+
+        mockMvc.perform(get("/api/v1/me").with(sessionOf(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value(expectedSourceUrl))
+                .andExpect(jsonPath("$.avatarFocus").doesNotExist());
+        mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value(expectedSourceUrl))
+                .andExpect(jsonPath("$.avatarFocus").doesNotExist());
 
         mockMvc.perform(get("/api/v1/me/avatar/source/{id}", sourceId)).andExpect(status().isUnauthorized());
 
@@ -76,6 +86,10 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
         mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(owner))).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/me/avatar/source/{id}", newSourceId).with(sessionOf(owner)))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/me").with(sessionOf(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").doesNotExist())
+                .andExpect(jsonPath("$.avatarFocus").doesNotExist());
     }
 
     @Test
@@ -103,11 +117,20 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
         MvcResult updated = mockMvc.perform(putAvatarFocus(assetId, new BigDecimal("0.000"), new BigDecimal("0.500"))
                         .with(sessionOf(account)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                .andExpect(jsonPath("$.avatarFocus.x").value(0.0))
+                .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                 .andReturn();
         String newAssetId = objectMapper.readTree(updated.getResponse().getContentAsString())
                 .get("avatarAssetId").asText();
         assertThat(newAssetId).isNotEqualTo(assetId);
         assertThat(sourceIdOf(account.id())).isEqualTo(sourceId);
+        mockMvc.perform(get("/api/v1/me").with(sessionOf(account)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value("/api/v1/avatars/" + newAssetId))
+                .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                .andExpect(jsonPath("$.avatarFocus.x").value(0.0))
+                .andExpect(jsonPath("$.avatarFocus.y").value(0.5));
         assertThat(jdbc.queryForObject(
                 "SELECT focus_x FROM identity.user_avatar WHERE user_id = ?", BigDecimal.class, account.id()))
                 .isEqualByComparingTo("0.000");
@@ -125,6 +148,9 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
         jdbc.update(
                 "UPDATE identity.user_avatar SET source_id = NULL, source_object_key = NULL WHERE user_id = ?",
                 account.id());
+        mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(account)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").doesNotExist());
         mockMvc.perform(putAvatarFocus(newAssetId, new BigDecimal("0.500"), new BigDecimal("0.500"))
                         .with(sessionOf(account)))
                 .andExpect(status().isConflict())
@@ -211,6 +237,9 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
         MvcResult focus = mockMvc.perform(
                         putAvatarFocus(assetId, BigDecimal.ONE, new BigDecimal("0.500")).with(asPlatformAdmin()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                .andExpect(jsonPath("$.avatarFocus.x").value(1.0))
+                .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                 .andReturn();
         JsonNode body = objectMapper.readTree(focus.getResponse().getContentAsString());
         assertThat(body.get("avatarAssetId").asText()).isNotEqualTo(assetId);

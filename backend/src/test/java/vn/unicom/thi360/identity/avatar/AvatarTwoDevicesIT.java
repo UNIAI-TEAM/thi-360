@@ -41,6 +41,9 @@ class AvatarTwoDevicesIT extends AbstractAvatarMinioIT {
         MvcResult deviceBSave = mockMvc.perform(putAvatarFocus(assetB, focusP, new BigDecimal("0.500"))
                         .with(sessionOf(account)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceB))
+                .andExpect(jsonPath("$.avatarFocus.x").value(0.25))
+                .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                 .andReturn();
         String assetBAfterP = objectMapper.readTree(deviceBSave.getResponse().getContentAsString())
                 .get("avatarAssetId").asText();
@@ -66,6 +69,9 @@ class AvatarTwoDevicesIT extends AbstractAvatarMinioIT {
                         putAvatarFocus(initialAsset, new BigDecimal("0.800"), new BigDecimal("0.500"))
                                 .with(sessionOf(account)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                .andExpect(jsonPath("$.avatarFocus.x").value(0.8))
+                .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                 .andReturn();
         String assetAfterQ = objectMapper.readTree(deviceB.getResponse().getContentAsString())
                 .get("avatarAssetId").asText();
@@ -100,7 +106,9 @@ class AvatarTwoDevicesIT extends AbstractAvatarMinioIT {
         mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(account)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarAssetId").doesNotExist())
-                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist())
+                .andExpect(jsonPath("$.avatarSourceUrl").doesNotExist())
+                .andExpect(jsonPath("$.avatarFocus").doesNotExist());
     }
 
     @Test
@@ -129,6 +137,9 @@ class AvatarTwoDevicesIT extends AbstractAvatarMinioIT {
                                 putAvatarFocus(asset0, BigDecimal.ZERO, new BigDecimal("0.500"))
                                         .with(sessionOf(account)))
                         .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                        .andExpect(jsonPath("$.avatarFocus.x").value(0.0))
+                        .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                         .andReturn()
                         .getResponse()
                         .getContentAsString())
@@ -140,6 +151,9 @@ class AvatarTwoDevicesIT extends AbstractAvatarMinioIT {
                                 putAvatarFocus(asset1, BigDecimal.ONE, new BigDecimal("0.500"))
                                         .with(sessionOf(account)))
                         .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.avatarSourceUrl").value("/api/v1/me/avatar/source/" + sourceId))
+                        .andExpect(jsonPath("$.avatarFocus.x").value(1.0))
+                        .andExpect(jsonPath("$.avatarFocus.y").value(0.5))
                         .andReturn()
                         .getResponse()
                         .getContentAsString())
