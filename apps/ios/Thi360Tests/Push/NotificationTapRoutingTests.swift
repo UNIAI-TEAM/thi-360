@@ -182,6 +182,179 @@ final class NotificationTapRoutingTests: XCTestCase {
         XCTAssertEqual(bell.unreadCount, 3)
     }
 
+    func testColdStartTapBeforeExpiredSessionProbeSurvivesReloginForAccountAAndB() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let notFoundData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-404-not-found.json")
+        let revokedData = try ContractFixtureLoader.loadAuthFixture("refresh-401-session-revoked.json")
+        let loginData = try ContractFixtureLoader.loadAuthFixture("login-200.json")
+        let meData = try MyExamsTestFixtures.makeMePayload(fullName: "Nguyễn Minh Anh", username: "student.a")
+        let sysId = "00000000-0000-4000-8000-000000000002"
+
+        do {
+            let refreshGate = TestAsyncGate()
+            let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+            ) { transport in
+                transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+                    await refreshGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: revokedData)
+                }
+                transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginData)
+                transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", statusCode: 204)
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            var openedResults: [String] = []
+            let tapCoordinator = PushNotificationTapCoordinator(
+                repositoryProvider: { repo },
+                bellModelProvider: { bell },
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: {}
+            )
+
+            let (win, _, _, _) = ResultViewTestHelper.host(
+                AppRootView(
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    pushTapCoordinator: tapCoordinator
+                ),
+                size: CGSize(width: 390, height: 844),
+                settleSeconds: 0.05
+            )
+            defer { win.isHidden = true }
+
+            await refreshGate.waitUntilEntered()
+            tapCoordinator.receiveTap(PendingNotificationTap(notificationId: sysId)!)
+            await refreshGate.release()
+
+            try await waitUntil { sessionStore.state == .signedOut(reason: .expired) }
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 0)
+
+            try await sessionStore.login(identifier: "student.a", password: "Password123!")
+            try await Task.sleep(for: .milliseconds(250))
+
+            XCTAssertEqual(
+                transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"),
+                1,
+                "Pending tap from cold launch must survive session .expired and GET after re-login"
+            )
+            XCTAssertEqual(openedResults, ["00000000-0000-4000-8000-000000000012"])
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(bell.unreadCount, 2)
+        }
+
+        do {
+            let refreshGate = TestAsyncGate()
+            let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+            ) { transport in
+                transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+                    await refreshGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: revokedData)
+                }
+                transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginData)
+                transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 404, data: notFoundData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", statusCode: 204)
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(2)
+
+            var unavailableCount = 0
+            let tapCoordinator = PushNotificationTapCoordinator(
+                repositoryProvider: { repo },
+                bellModelProvider: { bell },
+                onOpenAttemptResult: { _ in },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: { unavailableCount += 1 }
+            )
+
+            let (win, _, _, _) = ResultViewTestHelper.host(
+                AppRootView(
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    pushTapCoordinator: tapCoordinator
+                ),
+                size: CGSize(width: 390, height: 844),
+                settleSeconds: 0.05
+            )
+            defer { win.isHidden = true }
+
+            await refreshGate.waitUntilEntered()
+            tapCoordinator.receiveTap(PendingNotificationTap(notificationId: sysId)!)
+            await refreshGate.release()
+
+            try await waitUntil { sessionStore.state == .signedOut(reason: .expired) }
+            try await sessionStore.login(identifier: "student.b", password: "Password123!")
+            try await Task.sleep(for: .milliseconds(250))
+
+            XCTAssertEqual(
+                transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"),
+                1,
+                "Pending tap must survive .expired and GET under Account B to trigger 404 unavailable banner"
+            )
+            XCTAssertEqual(unavailableCount, 1)
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 0)
+            XCTAssertEqual(bell.unreadCount, 2)
+        }
+    }
+
+    func testFailedMarkReadDoesNotDecrementBadgeAndRetriesOnNextTapWithoutDoubleDecrement() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let sysId = "00000000-0000-4000-8000-000000000002"
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+            transport.enqueue(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", handlers: [
+                { _ in throw URLError(.notConnectedToInternet) },
+                { _ in ContractFakeTransport.emptyResponse(statusCode: 204) }
+            ])
+        }
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        bell.applyUnreadCount(3)
+
+        var openedResults: [String] = []
+        let tapCoordinator = PushNotificationTapCoordinator(
+            repositoryProvider: { repo },
+            bellModelProvider: { bell },
+            onOpenAttemptResult: { openedResults.append($0) },
+            onOpenAnnouncementDetail: { _ in },
+            onOpenUnavailableNotificationsList: {}
+        )
+        tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+
+        tapCoordinator.receiveTap(PendingNotificationTap(notificationId: sysId)!)
+        try await waitUntil { openedResults.count == 1 }
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+        XCTAssertEqual(bell.unreadCount, 3, "Failed POST /read must not decrement unread badge")
+
+        tapCoordinator.receiveTap(PendingNotificationTap(notificationId: sysId)!)
+        try await waitUntil { openedResults.count == 2 }
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 2, "Must retry POST /read when prior POST failed and GET is still unread")
+        XCTAssertEqual(bell.unreadCount, 2, "Badge must decrement exactly once after POST /read succeeds")
+
+        tapCoordinator.receiveTap(PendingNotificationTap(notificationId: sysId)!)
+        try await waitUntil { openedResults.count == 3 }
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 2, "Confirmed read must not send POST /read again")
+        XCTAssertEqual(bell.unreadCount, 2, "Badge must not decrement twice")
+    }
+
     private func waitUntil(timeout: TimeInterval = 3.0, condition: @escaping @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

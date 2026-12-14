@@ -271,4 +271,50 @@ final class NotificationBellTests: XCTestCase {
         XCTAssertTrue(unreadReq.path.contains("supports=ANNOUNCEMENT"), "Unread-count must send supports=ANNOUNCEMENT: \(unreadReq.path)")
         XCTAssertTrue(readAllReq.path.contains("supports=ANNOUNCEMENT"), "Read-all must send supports=ANNOUNCEMENT: \(readAllReq.path)")
     }
+
+    func testFailedMarkReadInListDoesNotDecrementBadgeAndRetriesWithoutDoubleDecrement() async throws {
+        let listData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-with-announcement.json")
+        let annId = "00000000-0000-4000-8000-000000000001"
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+            transport.enqueue(method: .post, path: "/api/v1/me/notifications/\(annId)/read", handlers: [
+                { _ in throw URLError(.notConnectedToInternet) },
+                { _ in ContractFakeTransport.emptyResponse(statusCode: 204) }
+            ])
+        }
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        bell.applyUnreadCount(3)
+
+        let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+        await listVM.loadInitial()
+
+        guard case let .loaded(items, _) = listVM.loadState, let annItem = items.first else {
+            return XCTFail("Expected loaded announcement item")
+        }
+
+        var openedCount = 0
+        await listVM.openNotification(annItem, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { _ in openedCount += 1 })
+        XCTAssertEqual(openedCount, 1)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(annId)/read"), 1)
+        XCTAssertEqual(bell.unreadCount, 3, "Failed POST /read must not decrement unread badge")
+
+        if case let .loaded(itemsAfterFailure, _) = listVM.loadState, let itemAfterFailure = itemsAfterFailure.first {
+            await listVM.openNotification(itemAfterFailure, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { _ in openedCount += 1 })
+        }
+        XCTAssertEqual(openedCount, 2)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(annId)/read"), 2, "Re-opening after failed POST /read must retry")
+        XCTAssertEqual(bell.unreadCount, 2, "Badge must decrement exactly once when retry succeeds")
+
+        if case let .loaded(itemsAfterSuccess, _) = listVM.loadState, let itemAfterSuccess = itemsAfterSuccess.first {
+            await listVM.openNotification(itemAfterSuccess, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { _ in openedCount += 1 })
+        }
+        XCTAssertEqual(openedCount, 3)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(annId)/read"), 2)
+        XCTAssertEqual(bell.unreadCount, 2, "Confirmed read must not decrement badge a second time")
+    }
 }

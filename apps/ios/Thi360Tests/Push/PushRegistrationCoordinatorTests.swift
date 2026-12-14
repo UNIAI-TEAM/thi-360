@@ -505,4 +505,154 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             XCTAssertEqual(api.puts[0].payload.sequence, 2, "Must allocate new sequence for B, never replay A")
         }
     }
+
+    func testColdStartAppOrderSessionBeforePermissionPreservesV1AndDeletesWhenRevoked() async {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let install = InstallationIdStore(directoryURL: dir)
+        let seq1 = install.nextSequence()
+        let token1 = "test-token-10101010-1010-4010-8010-101010101010"
+        let state = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: install.installationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: "sid:A1",
+                    accountId: "acc-A",
+                    token: token1,
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: seq1
+                )
+            )
+        )
+        let api = RecordingPushDeviceAPI()
+        let envReader = BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+
+        let coord = PushRegistrationCoordinator(
+            installationStore: install,
+            stateStore: state,
+            api: api,
+            apsEnvironmentReader: envReader
+        )
+
+        await coord.updateSession(PushSessionContext(sessionId: "sid:A1", accountId: "acc-A"))
+        await coord.setPermissionGranted(true)
+        await coord.onDeviceToken(token1)
+
+        XCTAssertEqual(api.deletes.count, 0, "Cold start with session before permission must not DELETE active v1")
+        XCTAssertEqual(api.puts.count, 0, "Cold start with same session+token must not PUT again")
+        let activeAfterLaunch = await coord.activeRegistration
+        XCTAssertEqual(activeAfterLaunch?.registrationVersion, 1)
+
+        await coord.setPermissionGranted(false)
+        XCTAssertEqual(api.deletes.count, 1, "Explicitly revoked permission must send 1 DELETE")
+        XCTAssertEqual(api.deletes.first?.registrationVersion, 1)
+    }
+
+    func testLogoutWhileInitialOrTokenChangePutInFlightDeletesResolvedVersion() async {
+        do {
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let install = InstallationIdStore(directoryURL: dir)
+            let state = InMemoryPushStateStore()
+            let api = RecordingPushDeviceAPI()
+            let gate = TestAsyncGate()
+            let session = PushSessionContext(sessionId: "sid:logout-initial", accountId: "acc-1")
+
+            api.setPutHandler { _, _ in
+                await gate.enterAndWait()
+                return .registered(version: 1)
+            }
+
+            let coord = PushRegistrationCoordinator(
+                installationStore: install,
+                stateStore: state,
+                api: api,
+                apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+            )
+            await coord.setPermissionGranted(true)
+            await coord.updateSession(session)
+
+            let putTask = Task {
+                await coord.onDeviceToken("test-token-20202020-2020-4020-8020-202020202021")
+            }
+            await gate.waitUntilEntered()
+
+            let logoutTask = Task {
+                await coord.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            await gate.release()
+
+            await putTask.value
+            await logoutTask.value
+
+            XCTAssertEqual(api.deletes.count, 1, "Logout during in-flight initial PUT must DELETE resolved v1")
+            XCTAssertEqual(api.deletes.first?.registrationVersion, 1)
+            let active = await coord.activeRegistration
+            XCTAssertNil(active)
+        }
+
+        do {
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let install = InstallationIdStore(directoryURL: dir)
+            let state = InMemoryPushStateStore()
+            let api = RecordingPushDeviceAPI()
+            let gate = TestAsyncGate()
+            let session = PushSessionContext(sessionId: "sid:logout-rotate", accountId: "acc-1")
+            let callLock = NSLock()
+            var callCount = 0
+
+            api.setPutHandler { _, _ in
+                let idx: Int = {
+                    callLock.lock()
+                    defer { callLock.unlock() }
+                    callCount += 1
+                    return callCount
+                }()
+                if idx == 1 {
+                    return .registered(version: 1)
+                }
+                await gate.enterAndWait()
+                return .registered(version: 2)
+            }
+
+            let coord = PushRegistrationCoordinator(
+                installationStore: install,
+                stateStore: state,
+                api: api,
+                apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+            )
+            await coord.setPermissionGranted(true)
+            await coord.updateSession(session)
+            await coord.onDeviceToken("test-token-20202020-2020-4020-8020-202020202022")
+            let v1 = await coord.activeRegistration
+            XCTAssertEqual(v1?.registrationVersion, 1)
+
+            let rotateTask = Task {
+                await coord.onDeviceToken("test-token-20202020-2020-4020-8020-202020202023")
+            }
+            await gate.waitUntilEntered()
+
+            let logoutTask = Task {
+                await coord.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            await gate.release()
+
+            await rotateTask.value
+            await logoutTask.value
+
+            XCTAssertEqual(api.deletes.count, 1, "Logout during token-change PUT must DELETE resolved v2")
+            XCTAssertEqual(api.deletes.first?.registrationVersion, 2, "Must DELETE v2 returned by in-flight PUT, not stale v1")
+            let active = await coord.activeRegistration
+            XCTAssertNil(active)
+        }
+    }
 }
