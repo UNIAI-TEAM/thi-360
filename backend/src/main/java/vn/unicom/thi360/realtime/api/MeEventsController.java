@@ -1,0 +1,92 @@
+package vn.unicom.thi360.realtime.api;
+
+import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import vn.unicom.thi360.realtime.channel.ChannelKind;
+import vn.unicom.thi360.realtime.channel.ChannelRegistry;
+import vn.unicom.thi360.realtime.spi.RecipientAccess;
+import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.shared.api.UnauthenticatedException;
+import vn.unicom.thi360.shared.security.Access;
+import vn.unicom.thi360.shared.security.CurrentUser;
+import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.shared.security.SessionFilter;
+
+@RestController
+@Hidden
+public class MeEventsController {
+
+    private final CurrentUserProvider currentUserProvider;
+    private final RecipientAccess recipientAccess;
+    private final ChannelRegistry channelRegistry;
+    private final Clock clock;
+
+    public MeEventsController(
+            CurrentUserProvider currentUserProvider,
+            RecipientAccess recipientAccess,
+            ChannelRegistry channelRegistry,
+            Clock clock) {
+        this.currentUserProvider = Objects.requireNonNull(currentUserProvider, "currentUserProvider must not be null");
+        this.recipientAccess = Objects.requireNonNull(recipientAccess, "recipientAccess must not be null");
+        this.channelRegistry = Objects.requireNonNull(channelRegistry, "channelRegistry must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    @GetMapping("/api/v1/me/events")
+    public ResponseEntity<SseEmitter> streamMyEvents(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        CurrentUser user = currentUserProvider.requireCurrentUser();
+        String sid = currentUserProvider.getCurrentSessionId().orElseThrow(UnauthenticatedException::new);
+
+        if (user.realm() != Realm.APP || user.access() != Access.EXAM) {
+            throw new ForbiddenException("FORBIDDEN", null);
+        }
+        if (!recipientAccess.learnerActive(user.id(), sid)) {
+            throw new ForbiddenException("FORBIDDEN", null);
+        }
+
+        Instant accessExpiresAt = extractAccessExpiresAt(request);
+        if (accessExpiresAt == null || !accessExpiresAt.isAfter(clock.instant())) {
+            throw new UnauthenticatedException("ACCESS_EXPIRED", null);
+        }
+
+        // Acquire slot before committing HTTP 200; flush headers immediately after so Cache-Control
+        // is preserved and clients receive 200 without waiting on bus resubscription.
+        SseEmitter emitter = channelRegistry.open(
+                ChannelKind.LEARNER,
+                user.realm(),
+                user.id(),
+                sid,
+                accessExpiresAt,
+                () -> {
+                    response.setStatus(HttpServletResponse.SC_OK);
+                    response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+                    response.setCharacterEncoding("UTF-8");
+                    response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+                    response.setHeader("X-Accel-Buffering", "no");
+                    response.flushBuffer();
+                });
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
+    }
+
+    private static Instant extractAccessExpiresAt(HttpServletRequest request) {
+        Object attr = request.getAttribute(SessionFilter.ACCESS_EXPIRES_AT_ATTRIBUTE);
+        return attr instanceof Instant instant ? instant : null;
+    }
+}
