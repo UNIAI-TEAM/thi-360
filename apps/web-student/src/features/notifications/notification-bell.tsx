@@ -191,6 +191,24 @@ function NotificationBellInner({
   const triggerAriaLabel =
     count > 0 ? t("bellAriaUnread", { count: badgeText ?? String(count) }) : t("bellAria");
 
+  function invalidateOwnerQueries() {
+    void queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+    void queryClient.invalidateQueries({ queryKey: listQueryKey });
+  }
+
+  function cancelActiveQueriesAndTrackReconcile() {
+    const unreadWasFetching = queryClient.isFetching({ queryKey: unreadQueryKey }) > 0;
+    const listWasFetching = queryClient.isFetching({ queryKey: listQueryKey }) > 0;
+    void queryClient.cancelQueries({ queryKey: unreadQueryKey });
+    void queryClient.cancelQueries({ queryKey: listQueryKey });
+    if (unreadWasFetching) {
+      needsUnreadReconcileRef.current = true;
+    }
+    if (listWasFetching) {
+      needsListReconcileRef.current = true;
+    }
+  }
+
   function reconcileIfIdle(forceUnread = false, forceList = false) {
     if (forceUnread) {
       needsUnreadReconcileRef.current = true;
@@ -215,16 +233,7 @@ function NotificationBellInner({
     const alreadyRead =
       markingAllRef.current || item.readAt != null || pendingReadsRef.current.has(item.id);
     if (!alreadyRead) {
-      const unreadWasFetching = queryClient.isFetching({ queryKey: unreadQueryKey }) > 0;
-      const listWasFetching = queryClient.isFetching({ queryKey: listQueryKey }) > 0;
-      void queryClient.cancelQueries({ queryKey: unreadQueryKey });
-      void queryClient.cancelQueries({ queryKey: listQueryKey });
-      if (unreadWasFetching) {
-        needsUnreadReconcileRef.current = true;
-      }
-      if (listWasFetching) {
-        needsListReconcileRef.current = true;
-      }
+      cancelActiveQueriesAndTrackReconcile();
 
       const token = ++nextWriteTokenRef.current;
       const startedServerUnreadEpoch = serverUnreadEpochRef.current;
@@ -234,14 +243,14 @@ function NotificationBellInner({
       void markRead(item.id)
         .then(() => {
           const currentEntry = pendingReadsRef.current.get(item.id);
-          if (mountedRef.current && currentEntry?.token !== token) {
+          if (currentEntry?.token !== token) {
             return;
           }
-          const unreadFetchingAtResolve =
-            queryClient.isFetching({ queryKey: unreadQueryKey }) > 0;
-          const listFetchingAtResolve = queryClient.isFetching({ queryKey: listQueryKey }) > 0;
-          void queryClient.cancelQueries({ queryKey: unreadQueryKey });
-          void queryClient.cancelQueries({ queryKey: listQueryKey });
+          if (!mountedRef.current) {
+            invalidateOwnerQueries();
+            return;
+          }
+          cancelActiveQueriesAndTrackReconcile();
 
           const readTimestamp = new Date().toISOString();
           if (serverUnreadEpochRef.current === startedServerUnreadEpoch) {
@@ -251,28 +260,22 @@ function NotificationBellInner({
           }
           patchListItemRead(queryClient, listQueryKey, item.id, readTimestamp);
 
-          if (mountedRef.current) {
-            pendingReadsRef.current.delete(item.id);
-            setPendingReads(new Map(pendingReadsRef.current));
-            reconcileIfIdle(unreadFetchingAtResolve, listFetchingAtResolve);
-          } else {
-            void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
-            void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
-          }
+          pendingReadsRef.current.delete(item.id);
+          setPendingReads(new Map(pendingReadsRef.current));
+          reconcileIfIdle();
         })
         .catch(() => {
-          if (mountedRef.current) {
-            const currentEntry = pendingReadsRef.current.get(item.id);
-            if (currentEntry?.token !== token) {
-              return;
-            }
-            pendingReadsRef.current.delete(item.id);
-            setPendingReads(new Map(pendingReadsRef.current));
-            reconcileIfIdle(true, true);
-          } else {
-            void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
-            void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+          const currentEntry = pendingReadsRef.current.get(item.id);
+          if (currentEntry?.token !== token) {
+            return;
           }
+          if (!mountedRef.current) {
+            invalidateOwnerQueries();
+            return;
+          }
+          pendingReadsRef.current.delete(item.id);
+          setPendingReads(new Map(pendingReadsRef.current));
+          reconcileIfIdle(true, true);
         });
     }
     if (item.kind === "ANNOUNCEMENT") {
@@ -286,13 +289,15 @@ function NotificationBellInner({
     markingAllRef.current = true;
     setMarkingAll(true);
     const markAllToken = ++nextWriteTokenRef.current;
-    void queryClient.cancelQueries({ queryKey: unreadQueryKey });
-    void queryClient.cancelQueries({ queryKey: listQueryKey });
+    cancelActiveQueriesAndTrackReconcile();
     let failed = false;
     try {
       await markAllRead();
-      void queryClient.cancelQueries({ queryKey: unreadQueryKey });
-      void queryClient.cancelQueries({ queryKey: listQueryKey });
+      if (!mountedRef.current) {
+        invalidateOwnerQueries();
+        return;
+      }
+      cancelActiveQueriesAndTrackReconcile();
       const readTimestamp = new Date().toISOString();
       queryClient.setQueryData<UnreadNotificationCountResponse>(unreadQueryKey, { count: 0 });
       queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
@@ -310,22 +315,17 @@ function NotificationBellInner({
           };
         },
       );
-      if (mountedRef.current) {
-        for (const [id, entry] of pendingReadsRef.current.entries()) {
-          if (entry.token < markAllToken) {
-            pendingReadsRef.current.delete(id);
-          }
+      for (const [id, entry] of pendingReadsRef.current.entries()) {
+        if (entry.token < markAllToken) {
+          pendingReadsRef.current.delete(id);
         }
-        setPendingReads(new Map(pendingReadsRef.current));
-      } else {
-        void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
-        void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
       }
+      setPendingReads(new Map(pendingReadsRef.current));
     } catch {
       failed = true;
       if (!mountedRef.current) {
-        void queryClient.invalidateQueries({ queryKey: unreadQueryKey, refetchType: "none" });
-        void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+        invalidateOwnerQueries();
+        return;
       }
     } finally {
       if (mountedRef.current) {
@@ -336,7 +336,8 @@ function NotificationBellInner({
     }
   }
 
-  const isLoading = listQuery.isLoading && !listQuery.data;
+  const isLoading =
+    (listQuery.isLoading || (open && Boolean(userId) && listQuery.isPending)) && !listQuery.data;
   const isError = listQuery.isError && !listQuery.data;
   const isEmpty = !isLoading && !isError && items.length === 0;
   const announcementCreatedText = selectedAnnouncement

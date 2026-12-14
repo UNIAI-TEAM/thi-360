@@ -47,7 +47,9 @@ export function useUnreadCount({
   useEffect(() => {
     if (!pauseRefetch && active && deferredVisibilityRefetchRef.current) {
       deferredVisibilityRefetchRef.current = false;
-      void latestRef.current.refetch();
+      if (!readDocumentHidden()) {
+        void latestRef.current.refetch();
+      }
     }
   }, [active, pauseRefetch]);
 
@@ -56,7 +58,11 @@ export function useUnreadCount({
     function onVisibilityChange() {
       const nextHidden = readDocumentHidden();
       setIsHidden(nextHidden);
-      if (!nextHidden && latestRef.current.active) {
+      if (nextHidden) {
+        deferredVisibilityRefetchRef.current = false;
+        return;
+      }
+      if (latestRef.current.active) {
         if (latestRef.current.pauseRefetch) {
           deferredVisibilityRefetchRef.current = true;
         } else {

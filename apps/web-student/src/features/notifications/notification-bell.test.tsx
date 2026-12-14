@@ -1756,7 +1756,7 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
   });
 
   it("P8 (nhịp 60s sau lỗi ghi và khi quay lại tab): khôi phục poll 60 giây và tải lại ngay khi hiện lại tab", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const postRead = createDeferred<void>();
     let unreadCount = 2;
 
@@ -1783,18 +1783,12 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
       />,
     );
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(20);
-    });
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
     expect(loadUnreadCount).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(20);
-    });
-    await user.click(screen.getByRole("menuitem", { name: /Tin kiểm tra poll sau lỗi/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /Tin kiểm tra poll sau lỗi/ }));
     expect(markRead).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -1816,8 +1810,10 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
     });
-    expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsAfterReject);
-    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("3");
+    await waitFor(() => {
+      expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsAfterReject);
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("3");
+    });
 
     const callsBeforeTabReturn = loadUnreadCount.mock.calls.length;
     unreadCount = 4;
@@ -1826,8 +1822,10 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
       setVisibility("visible");
       await vi.advanceTimersByTimeAsync(20);
     });
-    expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsBeforeTabReturn);
-    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("4");
+    await waitFor(() => {
+      expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsBeforeTabReturn);
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("4");
+    });
     view.unmount();
   });
 });
