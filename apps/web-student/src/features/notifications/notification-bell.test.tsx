@@ -1236,4 +1236,598 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     );
     expect(getFooterCloseButton(dialog, "Close")).toBeInTheDocument();
   });
+
+  it("P8/R1-1 (đọc tất cả khi GET danh sách còn chờ, POST 204): không báo rỗng, tải lại 2 dòng đã đọc và tắt huy hiệu", async () => {
+    const user = userEvent.setup();
+    const initialListFetch = createDeferred<PageResponseStudentNotificationView>();
+    const postMarkAll = createDeferred<void>();
+    let allReadOnServer = false;
+    let listCalls = 0;
+
+    const item1: AnnouncementNotificationView = {
+      id: "ann-p8-r11-1",
+      kind: "ANNOUNCEMENT",
+      title: "Thông báo mở đề số 1",
+      body: "Nội dung thông báo 1.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+    const item2: AnnouncementNotificationView = {
+      id: "ann-p8-r11-2",
+      kind: "ANNOUNCEMENT",
+      title: "Thông báo mở đề số 2",
+      body: "Nội dung thông báo 2.",
+      link: null,
+      createdAt: "2026-12-13T01:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadCount = vi.fn(async () => ({ count: allReadOnServer ? 0 : 2 }));
+    const loadNotifications = vi.fn(() => {
+      listCalls += 1;
+      if (listCalls === 1) {
+        return initialListFetch.promise;
+      }
+      const readAt = allReadOnServer ? "2026-12-13T02:10:00Z" : null;
+      return Promise.resolve(
+        makePage([
+          { ...item1, readAt },
+          { ...item2, readAt },
+        ]),
+      );
+    });
+    const markAllRead = vi.fn(() => postMarkAll.promise);
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-p8-r11-ok"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+        markAllRead={markAllRead}
+      />,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    expect(await screen.findByRole("status", { name: "Đang tải thông báo" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    expect(markAllRead).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Chưa có thông báo nào")).not.toBeInTheDocument();
+
+    allReadOnServer = true;
+    await act(async () => {
+      postMarkAll.resolve();
+      await postMarkAll.promise;
+    });
+    await act(async () => {
+      initialListFetch.resolve(makePage([item1, item2]));
+      await initialListFetch.promise;
+    });
+
+    const row1 = await screen.findByRole("menuitem", { name: /Thông báo mở đề số 1/ });
+    const row2 = await screen.findByRole("menuitem", { name: /Thông báo mở đề số 2/ });
+    expect(hasUnreadDot(row1)).toBe(false);
+    expect(hasUnreadDot(row2)).toBe(false);
+    expect(screen.queryByText("Chưa có thông báo nào")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
+    expect(loadNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it("P8/R1-1 (đọc tất cả khi GET danh sách còn chờ, POST 500): khôi phục huy hiệu và tải lại 2 dòng chưa đọc để thử lại được", async () => {
+    const user = userEvent.setup();
+    const initialListFetch = createDeferred<PageResponseStudentNotificationView>();
+    const postMarkAllFirst = createDeferred<void>();
+    const postMarkAllSecond = createDeferred<void>();
+    let allReadOnServer = false;
+    let listCalls = 0;
+    let markAllCalls = 0;
+
+    const item1: AnnouncementNotificationView = {
+      id: "ann-p8-r11-err-1",
+      kind: "ANNOUNCEMENT",
+      title: "Tin lỗi đánh dấu tất cả 1",
+      body: "Nội dung 1.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+    const item2: AnnouncementNotificationView = {
+      id: "ann-p8-r11-err-2",
+      kind: "ANNOUNCEMENT",
+      title: "Tin lỗi đánh dấu tất cả 2",
+      body: "Nội dung 2.",
+      link: null,
+      createdAt: "2026-12-13T01:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadCount = vi.fn(async () => ({ count: allReadOnServer ? 0 : 2 }));
+    const loadNotifications = vi.fn(() => {
+      listCalls += 1;
+      if (listCalls === 1) {
+        return initialListFetch.promise;
+      }
+      const readAt = allReadOnServer ? "2026-12-13T02:10:00Z" : null;
+      return Promise.resolve(
+        makePage([
+          { ...item1, readAt },
+          { ...item2, readAt },
+        ]),
+      );
+    });
+    const markAllRead = vi.fn(() => {
+      markAllCalls += 1;
+      return markAllCalls === 1 ? postMarkAllFirst.promise : postMarkAllSecond.promise;
+    });
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-p8-r11-err"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+        markAllRead={markAllRead}
+      />,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    expect(await screen.findByRole("status", { name: "Đang tải thông báo" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    expect(screen.queryByText("Chưa có thông báo nào")).not.toBeInTheDocument();
+
+    await act(async () => {
+      postMarkAllFirst.reject(new Error("500"));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      initialListFetch.resolve(makePage([item1, item2]));
+      await initialListFetch.promise;
+    });
+
+    const row1AfterError = await screen.findByRole("menuitem", { name: /Tin lỗi đánh dấu tất cả 1/ });
+    const row2AfterError = await screen.findByRole("menuitem", { name: /Tin lỗi đánh dấu tất cả 2/ });
+    expect(hasUnreadDot(row1AfterError)).toBe(true);
+    expect(hasUnreadDot(row2AfterError)).toBe(true);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    await user.click(await screen.findByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    allReadOnServer = true;
+    await act(async () => {
+      postMarkAllSecond.resolve();
+      await postMarkAllSecond.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
+    });
+    expect(
+      hasUnreadDot(screen.getByRole("menuitem", { name: /Tin lỗi đánh dấu tất cả 1/ })),
+    ).toBe(false);
+    expect(
+      hasUnreadDot(screen.getByRole("menuitem", { name: /Tin lỗi đánh dấu tất cả 2/ })),
+    ).toBe(false);
+    expect(markAllRead).toHaveBeenCalledTimes(2);
+  });
+
+  it("P8/R1-2 (tháo/gắn A -> B -> A khi POST đọc chậm, GET mới trả 1 trước 204): giữ huy hiệu 1, không đụng B, mở lại không POST lặp", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const postA = createDeferred<void>();
+    const readIdsA = new Set<string>();
+
+    const itemA1: AnnouncementNotificationView = {
+      id: "ann-p8-r12-a1",
+      kind: "ANNOUNCEMENT",
+      title: "Thông báo A số 1",
+      body: "Nội dung A1.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+    const itemA2: AnnouncementNotificationView = {
+      id: "ann-p8-r12-a2",
+      kind: "ANNOUNCEMENT",
+      title: "Thông báo A số 2",
+      body: "Nội dung A2.",
+      link: null,
+      createdAt: "2026-12-13T01:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadA = vi.fn(async () => ({ count: Math.max(0, 2 - readIdsA.size) }));
+    const loadListA = vi.fn(async () =>
+      makePage([
+        { ...itemA1, readAt: readIdsA.has(itemA1.id) ? "2026-12-13T02:06:00Z" : null },
+        { ...itemA2, readAt: readIdsA.has(itemA2.id) ? "2026-12-13T02:07:00Z" : null },
+      ]),
+    );
+    const markReadA = vi.fn<(id: string) => Promise<void>>(() => postA.promise);
+
+    const loadUnreadB = vi.fn(async () => ({ count: 3 }));
+    const loadListB = vi.fn(async () => makePage([]));
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="p8-user-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markRead={markReadA}
+      />,
+      { client: queryClient },
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Thông báo A số 1/ }));
+    expect(markReadA).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-user-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+
+    readIdsA.add(itemA1.id);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-user-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markRead={markReadA}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    });
+
+    await act(async () => {
+      postA.resolve();
+      await postA.promise;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    const rowA1 = await screen.findByRole("menuitem", { name: /Thông báo A số 1/ });
+    const rowA2 = await screen.findByRole("menuitem", { name: /Thông báo A số 2/ });
+    expect(hasUnreadDot(rowA1)).toBe(false);
+    expect(hasUnreadDot(rowA2)).toBe(true);
+
+    await user.click(rowA1);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Thông báo A số 1");
+    expect(markReadA).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-user-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+  });
+
+  it("P8/R1-2 (biến thể GET mới còn chờ khi POST cũ trả 204): buộc đối soát observer đang mở, hội tụ đúng 1 chưa đọc", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const postA = createDeferred<void>();
+    const pendingUnreadA = createDeferred<{ count: number }>();
+    const pendingListA = createDeferred<PageResponseStudentNotificationView>();
+    const readIdsA = new Set<string>();
+    let unreadCallsA = 0;
+    let listCallsA = 0;
+
+    const itemA1: AnnouncementNotificationView = {
+      id: "ann-p8-r12-pending-a1",
+      kind: "ANNOUNCEMENT",
+      title: "Tin A đang chờ GET 1",
+      body: "Nội dung A1.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+    const itemA2: AnnouncementNotificationView = {
+      id: "ann-p8-r12-pending-a2",
+      kind: "ANNOUNCEMENT",
+      title: "Tin A đang chờ GET 2",
+      body: "Nội dung A2.",
+      link: null,
+      createdAt: "2026-12-13T01:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadA = vi.fn(() => {
+      unreadCallsA += 1;
+      if (unreadCallsA === 2) {
+        return pendingUnreadA.promise;
+      }
+      return Promise.resolve({ count: Math.max(0, 2 - readIdsA.size) });
+    });
+    const loadListA = vi.fn(() => {
+      listCallsA += 1;
+      if (listCallsA === 2) {
+        return pendingListA.promise;
+      }
+      return Promise.resolve(
+        makePage([
+          { ...itemA1, readAt: readIdsA.has(itemA1.id) ? "2026-12-13T02:06:00Z" : null },
+          { ...itemA2, readAt: readIdsA.has(itemA2.id) ? "2026-12-13T02:07:00Z" : null },
+        ]),
+      );
+    });
+    const markReadA = vi.fn<(id: string) => Promise<void>>(() => postA.promise);
+
+    const loadUnreadB = vi.fn(async () => ({ count: 3 }));
+    const loadListB = vi.fn(async () => makePage([]));
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="p8-pending-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markRead={markReadA}
+      />,
+      { client: queryClient },
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Tin A đang chờ GET 1/ }));
+    expect(markReadA).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-pending-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-pending-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markRead={markReadA}
+      />,
+    );
+    await waitFor(() => {
+      expect(loadUnreadA).toHaveBeenCalledTimes(2);
+    });
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await waitFor(() => {
+      expect(loadListA).toHaveBeenCalledTimes(2);
+    });
+
+    readIdsA.add(itemA1.id);
+    await act(async () => {
+      postA.resolve();
+      await postA.promise;
+    });
+    await act(async () => {
+      pendingUnreadA.resolve({ count: 2 });
+      pendingListA.resolve(makePage([itemA1, itemA2]));
+      await Promise.all([pendingUnreadA.promise, pendingListA.promise]);
+    });
+
+    await waitFor(() => {
+      expect(loadUnreadA).toHaveBeenCalledTimes(3);
+      expect(loadListA).toHaveBeenCalledTimes(3);
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    });
+
+    const rowA1 = await screen.findByRole("menuitem", { name: /Tin A đang chờ GET 1/ });
+    const rowA2 = await screen.findByRole("menuitem", { name: /Tin A đang chờ GET 2/ });
+    expect(hasUnreadDot(rowA1)).toBe(false);
+    expect(hasUnreadDot(rowA2)).toBe(true);
+
+    await user.click(rowA1);
+    expect(markReadA).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-pending-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+  });
+
+  it("P8/R1-2 (đọc tất cả chậm qua tháo/gắn A -> B -> A): phản hồi 204 muộn không xóa tin mới đến của A", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const postAllA = createDeferred<void>();
+    let newNotificationArrived = false;
+
+    const itemA1: AnnouncementNotificationView = {
+      id: "ann-p8-all-a1",
+      kind: "ANNOUNCEMENT",
+      title: "Tin cũ A1",
+      body: "Nội dung cũ A1.",
+      link: null,
+      createdAt: "2026-12-13T01:05:00Z",
+      readAt: null,
+    };
+    const itemA3: AnnouncementNotificationView = {
+      id: "ann-p8-all-a3",
+      kind: "ANNOUNCEMENT",
+      title: "Tin mới vừa gửi cho A",
+      body: "Nội dung mới A3.",
+      link: null,
+      createdAt: "2026-12-13T03:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadA = vi.fn(async () => ({ count: newNotificationArrived ? 1 : 2 }));
+    const loadListA = vi.fn(async () =>
+      newNotificationArrived
+        ? makePage([itemA3, { ...itemA1, readAt: "2026-12-13T02:06:00Z" }])
+        : makePage([itemA1, SAMPLE_ITEMS[2]!]),
+    );
+    const markAllReadA = vi.fn(() => postAllA.promise);
+
+    const loadUnreadB = vi.fn(async () => ({ count: 3 }));
+    const loadListB = vi.fn(async () => makePage([]));
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="p8-all-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markAllRead={markAllReadA}
+      />,
+      { client: queryClient },
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await screen.findByRole("menuitem", { name: /Tin cũ A1/ });
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    expect(markAllReadA).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-all-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+
+    newNotificationArrived = true;
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-all-A"
+        loadUnreadCount={loadUnreadA}
+        loadNotifications={loadListA}
+        markAllRead={markAllReadA}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    });
+
+    await act(async () => {
+      postAllA.resolve();
+      await postAllA.promise;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    const newRow = await screen.findByRole("menuitem", { name: /Tin mới vừa gửi cho A/ });
+    const oldRow = await screen.findByRole("menuitem", { name: /Tin cũ A1/ });
+    expect(hasUnreadDot(newRow)).toBe(true);
+    expect(hasUnreadDot(oldRow)).toBe(false);
+
+    view.rerender(
+      <NotificationBell
+        userId="p8-all-B"
+        loadUnreadCount={loadUnreadB}
+        loadNotifications={loadListB}
+      />,
+    );
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+  });
+
+  it("P8 (nhịp 60s sau lỗi ghi và khi quay lại tab): khôi phục poll 60 giây và tải lại ngay khi hiện lại tab", async () => {
+    vi.useFakeTimers();
+    const postRead = createDeferred<void>();
+    let unreadCount = 2;
+
+    const item: AnnouncementNotificationView = {
+      id: "ann-p8-poll-after-err",
+      kind: "ANNOUNCEMENT",
+      title: "Tin kiểm tra poll sau lỗi",
+      body: "Nội dung kiểm tra.",
+      link: null,
+      createdAt: "2026-12-13T02:05:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadCount = vi.fn(async () => ({ count: unreadCount }));
+    const loadNotifications = vi.fn(async () => makePage([item, SAMPLE_ITEMS[2]!]));
+    const markRead = vi.fn<(id: string) => Promise<void>>(() => postRead.promise);
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="u-p8-poll-err"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+        markRead={markRead}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadUnreadCount).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    await user.click(screen.getByRole("menuitem", { name: /Tin kiểm tra poll sau lỗi/ }));
+    expect(markRead).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      setVisibility("hidden");
+      setVisibility("visible");
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadUnreadCount).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      postRead.reject(new Error("500"));
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    const callsAfterReject = loadUnreadCount.mock.calls.length;
+    expect(callsAfterReject).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    unreadCount = 3;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
+    });
+    expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsAfterReject);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("3");
+
+    const callsBeforeTabReturn = loadUnreadCount.mock.calls.length;
+    unreadCount = 4;
+    await act(async () => {
+      setVisibility("hidden");
+      setVisibility("visible");
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(callsBeforeTabReturn);
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("4");
+    view.unmount();
+  });
 });
