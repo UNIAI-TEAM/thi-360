@@ -14,6 +14,8 @@ public interface SupportGroupDirectory {
 
     Optional<SupportGroupRef> find(UUID id);
 
+    Optional<SupportGroupRef> findForShare(UUID id);
+
     Map<UUID, SupportGroupRef> byIds(Collection<UUID> ids);
 
     List<SupportGroupRef> listActive();
