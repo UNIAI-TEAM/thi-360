@@ -25,6 +25,7 @@ import vn.unicom.thi360.shared.security.*;
 import vn.unicom.thi360.support.intake.SupportRecords.Message;
 import vn.unicom.thi360.support.intake.SupportRecords.Ticket;
 import vn.unicom.thi360.support.intake.spi.*;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -49,6 +50,7 @@ class TicketIntake implements SupportCaseChanges {
     private final ObjectProvider<SupportFileAccess> files;
     private final ObjectProvider<AiSourceReader> aiSources;
     private final SupportGroupDirectory supportGroups;
+    private final SupportSignals signals;
 
     TicketIntake(
             SupportRecords records,
@@ -63,7 +65,8 @@ class TicketIntake implements SupportCaseChanges {
             List<SupportReferenceSource> sources,
             ObjectProvider<SupportFileAccess> files,
             ObjectProvider<AiSourceReader> aiSources,
-            SupportGroupDirectory supportGroups) {
+            SupportGroupDirectory supportGroups,
+            SupportSignals signals) {
         this.records = records;
         this.codes = codes;
         this.db = db;
@@ -76,6 +79,7 @@ class TicketIntake implements SupportCaseChanges {
         this.files = files;
         this.aiSources = aiSources;
         this.supportGroups = supportGroups;
+        this.signals = signals;
         for (var source : sources) {
             if (this.sources.put(Category.valueOf(source.kind().name()), source) != null)
                 throw new IllegalStateException("Duplicate support reference source");
@@ -156,6 +160,7 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                             ids,
                             at);
             event(AuditEvent.Operation.TICKET_RECEIVED, saved, message);
+            signals.ticketThread(saved.id(), saved.owner());
         }
         return replayTicket(saved, fingerprint);
     }
@@ -499,7 +504,10 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
         if (expectedVersion != null && expectedVersion != t.version())
             throw new ConflictException("VERSION_CONFLICT");
         UUID message = insertMessage(t, actor, key, fingerprint, kind, body, ids, clock.instant());
-        db.sql("UPDATE support.ticket SET version=version+1 WHERE id=?").param(t.id()).update();
+        if (db.sql("UPDATE support.ticket SET version=version+1 WHERE id=?").param(t.id()).update() > 0) {
+            if (kind == MessageKind.NOTE) signals.deskTickets();
+            else signals.ticketThread(t.id(), t.owner());
+        }
         event(AuditEvent.Operation.TICKET_SUPPLEMENTED, t, message);
         return receipt(records.sent(t.id(), actor, key, clock.instant()).orElseThrow(), actor);
     }
@@ -514,13 +522,17 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
             List<UUID> ids,
             Instant at) {
         UUID id = Ids.newId();
-        db.sql(
-                        """
+        if (db.sql(
+                                """
 INSERT INTO support.message(id,ticket_id,author_id,message_key,fingerprint,kind,body,received_at)
 VALUES (?,?,?,?,?,?,?,?)
 """)
-                .params(id, t.id(), author, key, digest, kind.name(), text, Timestamp.from(at))
-                .update();
+                        .params(id, t.id(), author, key, digest, kind.name(), text, Timestamp.from(at))
+                        .update()
+                > 0) {
+            if (kind == MessageKind.NOTE) signals.deskTickets();
+            else signals.ticketThread(t.id(), t.owner());
+        }
         var context =
                 new SupportFileAccess.Context(
                         t.owner(), author, t.id(), key, kind == MessageKind.NOTE);
@@ -534,6 +546,8 @@ VALUES (?,?,?,?,?,?,?,?)
                             .params(id, file)
                             .update()
                     != 1) throw missing();
+            if (kind == MessageKind.NOTE) signals.deskTickets();
+            else signals.ticketUpload(t.id(), t.owner());
         }
         return id;
     }
@@ -604,6 +618,13 @@ VALUES (?,?,?,?,?,?,?,?)
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void startOrTransfer(UUID id, long version, UUID queue) {
+        record TicketState(UUID ownerId, String state) {}
+        TicketState before =
+                db.sql("SELECT owner_id, state FROM support.ticket WHERE id=?")
+                        .param(id)
+                        .query((r, i) -> new TicketState(r.getObject("owner_id", UUID.class), r.getString("state")))
+                        .optional()
+                        .orElse(null);
         if (db.sql(
                                 "UPDATE support.ticket SET"
                                     + " state='IN_PROGRESS',queue_id=?,version=version+1 WHERE id=?"
@@ -611,6 +632,11 @@ VALUES (?,?,?,?,?,?,?,?)
                         .params(queue, id, version)
                         .update()
                 != 1) throw new VersionConflictException();
+        if (before != null && before.ownerId() != null && !"IN_PROGRESS".equals(before.state())) {
+            signals.ticketThread(id, before.ownerId());
+        } else {
+            signals.deskTickets();
+        }
     }
 
     @Override
@@ -631,31 +657,64 @@ VALUES (?,?,?,?,?,?,?,?)
                 conclusion.strip(),
                 List.of(),
                 now);
-        db.sql(
-                        "UPDATE support.ticket SET state='RESOLVED',version=version+1,closed_at=?"
-                            + " WHERE id=?")
-                .params(Timestamp.from(now), id)
-                .update();
-        db.sql("UPDATE support.question_conflict SET open=false WHERE ticket_id=? AND open")
-                .param(id)
-                .update();
+        if (db.sql(
+                                "UPDATE support.ticket SET state='RESOLVED',version=version+1,closed_at=?"
+                                    + " WHERE id=?")
+                        .params(Timestamp.from(now), id)
+                        .update()
+                > 0) {
+            signals.ticketThread(id, t.owner());
+        }
+        if (db.sql("UPDATE support.question_conflict SET open=false WHERE ticket_id=? AND open")
+                        .param(id)
+                        .update()
+                > 0) {
+            signals.deskTickets();
+        }
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hideMessage(UUID ticket, UUID message) {
-        if (db.sql("UPDATE support.message SET hidden=true WHERE ticket_id=? AND id=?")
+        List<String> kinds =
+                db.sql("UPDATE support.message SET hidden=true WHERE ticket_id=? AND id=? RETURNING kind")
                         .params(ticket, message)
-                        .update()
-                != 1) throw missing();
+                        .query(String.class)
+                        .list();
+        if (kinds.size() != 1) throw missing();
+        emitMessageVisibilityChange(ticket, message, kinds.getFirst());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseMessage(UUID ticket, UUID message) {
-        if (db.sql("UPDATE support.message SET body=NULL,hidden=true WHERE ticket_id=? AND id=?")
+        List<String> kinds =
+                db.sql("UPDATE support.message SET body=NULL,hidden=true WHERE ticket_id=? AND id=? RETURNING kind")
                         .params(ticket, message)
-                        .update()
-                != 1) throw missing();
+                        .query(String.class)
+                        .list();
+        if (kinds.size() != 1) throw missing();
+        emitMessageVisibilityChange(ticket, message, kinds.getFirst());
+    }
+
+    private void emitMessageVisibilityChange(UUID ticket, UUID message, String kind) {
+        if ("NOTE".equals(kind)) {
+            signals.deskTickets();
+            return;
+        }
+        UUID ownerId =
+                db.sql("SELECT owner_id FROM support.ticket WHERE id=?")
+                        .param(ticket)
+                        .query(UUID.class)
+                        .optional()
+                        .orElse(null);
+        boolean hasFiles =
+                Boolean.TRUE.equals(
+                        db.sql("SELECT EXISTS (SELECT 1 FROM support.message_file WHERE message_id=?)")
+                                .param(message)
+                                .query(Boolean.class)
+                                .single());
+        if (hasFiles) signals.ticketThreadAndUpload(ticket, ownerId);
+        else signals.ticketThread(ticket, ownerId);
     }
 }

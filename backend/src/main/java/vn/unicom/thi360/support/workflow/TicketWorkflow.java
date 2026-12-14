@@ -15,6 +15,7 @@ import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 import vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.Action;
 
 import java.sql.Timestamp;
@@ -32,6 +33,7 @@ class TicketWorkflow {
     private final QueueCommandGuard authority;
     private final Clock clock;
     private final RefundCorrespondence refundClocks;
+    private final SupportSignals signals;
 
     TicketWorkflow(
             JdbcClient db,
@@ -40,7 +42,8 @@ class TicketWorkflow {
             AuditRecorder audit,
             Clock clock,
             QueueCommandGuard authority,
-            RefundCorrespondence refundClocks) {
+            RefundCorrespondence refundClocks,
+            SupportSignals signals) {
         this.db = db;
         this.cases = cases;
         this.access = access;
@@ -48,6 +51,7 @@ class TicketWorkflow {
         this.clock = clock;
         this.authority = authority;
         this.refundClocks = refundClocks;
+        this.signals = signals;
     }
 
     private record Row(Recipient assignee, UUID incident, String state) {}
@@ -145,15 +149,18 @@ class TicketWorkflow {
                                 throw new ConflictException("SUPPORT_ALREADY_LINKED");
                         } else if (!c.incidentId().equals(row.incident()))
                             throw new NotFoundException(null);
-                        db.sql(
-                                        "UPDATE support.ticket SET incident_id=?,version=version+1"
-                                                + " WHERE id=?")
-                                .param(
-                                        1,
-                                        c.action() == LinkAction.LINK ? c.incidentId() : null,
-                                        Types.OTHER)
-                                .param(2, id)
-                                .update();
+                        if (db.sql(
+                                                "UPDATE support.ticket SET incident_id=?,version=version+1"
+                                                        + " WHERE id=?")
+                                        .param(
+                                                1,
+                                                c.action() == LinkAction.LINK ? c.incidentId() : null,
+                                                Types.OTHER)
+                                        .param(2, id)
+                                        .update()
+                                > 0) {
+                            signals.deskTickets();
+                        }
                         yield new Transition(
                                 c.action() == LinkAction.LINK ? Action.LINK : Action.UNLINK,
                                 "TICKET_LINKED",
@@ -245,6 +252,7 @@ WHERE id=? AND ticket_id=? AND responded_at IS NULL AND received_at<=?
                         != 1) throw new ConflictException("SUPPORT_INTENT_CONFLICT");
         if (command instanceof RefundClockStamp c)
             refundClocks.record(id, change, c, now.toInstant());
+        signals.deskTickets();
         recordEvent(
                 next.event(),
                 "TICKET",
@@ -259,15 +267,20 @@ WHERE id=? AND ticket_id=? AND responded_at IS NULL AND received_at<=?
     }
 
     private void advance(UUID ticket) {
-        db.sql("UPDATE support.ticket SET version=version+1 WHERE id=?").param(ticket).update();
+        if (db.sql("UPDATE support.ticket SET version=version+1 WHERE id=?").param(ticket).update() > 0) {
+            signals.deskTickets();
+        }
     }
 
     private void assign(UUID id, Recipient recipient) {
-        db.sql("UPDATE support.ticket SET assignee_id=?,assignee_realm=? WHERE id=?")
-                .param(1, recipient == null ? null : recipient.id(), Types.OTHER)
-                .param(2, recipient == null ? null : recipient.realm().name(), Types.VARCHAR)
-                .param(3, id)
-                .update();
+        if (db.sql("UPDATE support.ticket SET assignee_id=?,assignee_realm=? WHERE id=?")
+                        .param(1, recipient == null ? null : recipient.id(), Types.OTHER)
+                        .param(2, recipient == null ? null : recipient.realm().name(), Types.VARCHAR)
+                        .param(3, id)
+                        .update()
+                > 0) {
+            signals.deskTickets();
+        }
     }
 
     static final String VISIBLE_INCIDENT =
