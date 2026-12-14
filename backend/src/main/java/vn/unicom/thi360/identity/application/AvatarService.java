@@ -1,8 +1,11 @@
 package vn.unicom.thi360.identity.application;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,24 +27,25 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.domain.PlatformAdmin;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.domain.UserAvatar;
+import vn.unicom.thi360.identity.domain.UserAvatar.PreviousObjects;
 import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAvatarRepository;
+import vn.unicom.thi360.shared.api.BusinessRuleException;
+import vn.unicom.thi360.shared.api.ConflictException;
+import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
+import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
- * Ảnh đại diện của tài khoản (TM 5.5, E20) — dùng chung bảng {@code identity.user_avatar} cho cả tài khoản realm
- * {@code APP} và quản trị nền tảng realm {@code MASTER}. Thứ tự để lỗi lưu trữ không làm mất ảnh hiện tại và không
- * giữ khóa dòng khi gọi mạng (plan B2): xử lý ảnh, ghi đối tượng mới lên MinIO, rồi một transaction đổi dòng
- * {@code identity.user_avatar} (khóa dòng tài khoản), sau commit mới xóa đối tượng cũ. DB lỗi thì xóa đối tượng
- * mới; MinIO lỗi ở bước ghi thì chưa có gì thay đổi.
- *
- * <p>Hai lần thay đồng thời chạy lần lượt nhờ khóa dòng tài khoản; mỗi lần xóa đúng đối tượng của dòng nó thay,
- * nên cuối cùng chỉ còn một đối tượng.
+ * Manages user avatar rendered and source objects across {@code APP} and {@code MASTER} realms.
+ * Storage I/O stays outside DB transactions so row locks are never held across network calls;
+ * any object left behind by a failed second upload, DB failure, or lost concurrency race is
+ * deleted or queued in {@code identity.avatar_object_cleanup}.
  */
 @Service
 public class AvatarService {
@@ -49,6 +53,7 @@ public class AvatarService {
     private static final Logger log = LoggerFactory.getLogger(AvatarService.class);
     private static final String MODULE = "identity";
     private static final int SWEEP_BATCH = 100;
+    private static final int FOCUS_SCALE = 3;
 
     private record Owner(UUID id, String username, AuditActorType actorType, String targetType) {
     }
@@ -62,6 +67,7 @@ public class AvatarService {
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final AppMessages messages;
 
     public AvatarService(
             UserAvatarRepository avatarRepository,
@@ -72,7 +78,8 @@ public class AvatarService {
             AuditRecorder auditRecorder,
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            AppMessages messages) {
         this.avatarRepository = Objects.requireNonNull(avatarRepository);
         this.userAccountRepository = Objects.requireNonNull(userAccountRepository);
         this.platformAdminRepository = Objects.requireNonNull(platformAdminRepository);
@@ -82,72 +89,125 @@ public class AvatarService {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
         this.transactionTemplate = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.clock = Objects.requireNonNull(clock);
+        this.messages = Objects.requireNonNull(messages);
     }
 
-    /**
-     * Đặt ảnh đại diện mới cho {@code currentUser} (realm APP hoặc MASTER).
-     *
-     * @return {@code assetId} của ảnh mới
-     * @throws AvatarRejectedException khi ảnh bị từ chối (413 hoặc 422)
-     */
     public UUID replace(CurrentUser currentUser, byte[] content) {
-        byte[] png = imageProcessor.process(content);
+        AvatarImageProcessor.SourceImage source = imageProcessor.prepareSource(content);
+        byte[] renderedPng = imageProcessor.render(source, null, null);
         ObjectStorage storage = storage();
         UUID assetId = Ids.newId();
-        String objectKey = objectKey(assetId);
-        // Ngoài transaction: MinIO lỗi ở đây thì ảnh hiện tại giữ nguyên (chưa ghi gì vào DB).
-        storage.put(objectKey, png, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
+        String renderedKey = objectKey(assetId);
+        UUID sourceId = Ids.newId();
+        String sourceKey = sourceObjectKey(sourceId);
 
-        UUID previousAssetId;
+        storage.put(renderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
         try {
-            previousAssetId = transactionTemplate.execute(status -> swapRow(currentUser, assetId, objectKey, png.length));
+            storage.put(sourceKey, source.png(), AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
         } catch (RuntimeException ex) {
-            deleteOrQueue(storage, objectKey, true);
+            deleteOrQueue(storage, renderedKey, true);
             throw ex;
         }
-        if (previousAssetId != null) {
-            deleteOrQueue(storage, objectKey(previousAssetId), false);
+
+        PreviousObjects previous;
+        try {
+            previous = transactionTemplate.execute(
+                    status -> swapRow(currentUser, assetId, renderedKey, renderedPng.length, sourceId, sourceKey));
+        } catch (RuntimeException ex) {
+            deleteOrQueue(storage, renderedKey, true);
+            deleteOrQueue(storage, sourceKey, true);
+            throw ex;
+        }
+        if (previous != null) {
+            deleteOrQueue(storage, previous.objectKey(), false);
+            if (previous.sourceObjectKey() != null) {
+                deleteOrQueue(storage, previous.sourceObjectKey(), false);
+            }
         }
         return assetId;
     }
 
-    /**
-     * Xóa ảnh đại diện của {@code currentUser}: dòng và đối tượng. Không có ảnh thì không làm gì (idempotent).
-     */
+    public UUID updateFocus(CurrentUser currentUser, UUID expectedAssetId, BigDecimal rawX, BigDecimal rawY) {
+        validateFocusCoordinates(rawX, rawY);
+        BigDecimal focusX = rawX.setScale(FOCUS_SCALE, RoundingMode.HALF_UP);
+        BigDecimal focusY = rawY.setScale(FOCUS_SCALE, RoundingMode.HALF_UP);
+
+        UserAvatar snapshot = avatarRepository.findById(currentUser.id()).orElse(null);
+        if (snapshot == null || !snapshot.getAssetId().equals(expectedAssetId)) {
+            throw new ConflictException("AVATAR_CHANGED");
+        }
+        if (!snapshot.hasSource()) {
+            throw new ConflictException("AVATAR_SOURCE_MISSING");
+        }
+
+        UUID expectedSourceId = snapshot.getSourceId();
+        ObjectStorage storage = storage();
+        byte[] sourceBytes = storage.get(snapshot.getSourceObjectKey())
+                .orElseThrow(() -> new ConflictException("AVATAR_SOURCE_MISSING"));
+        byte[] renderedPng = imageProcessor.render(sourceBytes, focusX, focusY);
+
+        UUID newAssetId = Ids.newId();
+        String newRenderedKey = objectKey(newAssetId);
+        storage.put(newRenderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
+
+        PreviousObjects previous;
+        try {
+            previous = transactionTemplate.execute(status -> swapFocusRow(
+                    currentUser, expectedAssetId, expectedSourceId, newAssetId, newRenderedKey, renderedPng.length,
+                    focusX, focusY));
+        } catch (RuntimeException ex) {
+            deleteOrQueue(storage, newRenderedKey, true);
+            throw ex;
+        }
+        if (previous != null) {
+            deleteOrQueue(storage, previous.objectKey(), false);
+        }
+        return newAssetId;
+    }
+
     public void remove(CurrentUser currentUser) {
         ObjectStorage storage = storage();
-        UUID removedAssetId = transactionTemplate.execute(status -> {
+        PreviousObjects removed = transactionTemplate.execute(status -> {
             Owner owner = lockOwner(currentUser, false);
-            UserAvatar current = avatarRepository.findById(currentUser.id()).orElse(null);
+            UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
             if (current == null) {
                 return null;
             }
+            PreviousObjects keys = new PreviousObjects(
+                    current.getAssetId(), current.getObjectKey(), current.getSourceObjectKey());
             avatarRepository.delete(current);
             avatarRepository.flush();
-            queueObjectDeletion(objectKey(current.getAssetId()));
-            recordAudit(owner, "AVATAR_REMOVED", current.getAssetId(), null);
-            return current.getAssetId();
+            queueObjectDeletion(keys.objectKey());
+            if (keys.sourceObjectKey() != null) {
+                queueObjectDeletion(keys.sourceObjectKey());
+            }
+            recordAudit(owner, "AVATAR_REMOVED", keys.assetId(), null);
+            return keys;
         });
-        if (removedAssetId != null) {
-            deleteOrQueue(storage, objectKey(removedAssetId), false);
+        if (removed != null) {
+            deleteOrQueue(storage, removed.objectKey(), false);
+            if (removed.sourceObjectKey() != null) {
+                deleteOrQueue(storage, removed.sourceObjectKey(), false);
+            }
         }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeInCurrentTransaction(UUID userId) {
-        UserAvatar current = avatarRepository.findById(userId).orElse(null);
+        UserAvatar current = avatarRepository.findByUserIdForUpdate(userId).orElse(null);
         if (current == null) {
             return;
         }
+        String renderedKey = current.getObjectKey();
+        String sourceKey = current.getSourceObjectKey();
         avatarRepository.delete(current);
         avatarRepository.flush();
-        queueObjectDeletion(current.getObjectKey());
+        queueObjectDeletion(renderedKey);
+        if (sourceKey != null) {
+            queueObjectDeletion(sourceKey);
+        }
     }
 
-    /**
-     * Đọc ảnh theo {@code assetId} (mọi tài khoản đã đăng nhập đều xem được ảnh đại diện). 404 khi {@code assetId}
-     * không có hoặc đối tượng đã mất.
-     */
     public byte[] read(UUID assetId) {
         UserAvatar avatar = avatarRepository.findByAssetId(assetId)
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
@@ -155,22 +215,83 @@ public class AvatarService {
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
     }
 
-    /** Đổi dòng ảnh của tài khoản dưới khóa dòng; trả {@code assetId} cũ (hoặc {@code null} nếu chưa có ảnh). */
-    private UUID swapRow(CurrentUser currentUser, UUID assetId, String objectKey, long sizeBytes) {
+    public byte[] readSource(CurrentUser currentUser, UUID sourceId) {
+        UserAvatar avatar = avatarRepository.findByUserIdAndSourceId(currentUser.id(), sourceId)
+                .filter(UserAvatar::hasSource)
+                .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
+        return storage().get(avatar.getSourceObjectKey())
+                .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
+    }
+
+    private PreviousObjects swapRow(
+            CurrentUser currentUser,
+            UUID assetId,
+            String renderedKey,
+            long sizeBytes,
+            UUID sourceId,
+            String sourceKey) {
         Owner owner = lockOwner(currentUser, true);
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-        UserAvatar current = avatarRepository.findById(owner.id()).orElse(null);
-        UUID previousAssetId;
+        UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
+        PreviousObjects previous;
         if (current == null) {
-            avatarRepository.saveAndFlush(new UserAvatar(owner.id(), assetId, objectKey, sizeBytes, now));
-            previousAssetId = null;
+            avatarRepository.saveAndFlush(
+                    new UserAvatar(owner.id(), assetId, renderedKey, sizeBytes, sourceId, sourceKey, now));
+            previous = null;
         } else {
-            previousAssetId = current.replace(assetId, objectKey, sizeBytes, now);
+            previous = current.replace(assetId, renderedKey, sizeBytes, sourceId, sourceKey, now);
             avatarRepository.saveAndFlush(current);
-            queueObjectDeletion(objectKey(previousAssetId));
+            queueObjectDeletion(previous.objectKey());
+            if (previous.sourceObjectKey() != null) {
+                queueObjectDeletion(previous.sourceObjectKey());
+            }
         }
-        recordAudit(owner, "AVATAR_CHANGED", previousAssetId, assetId);
-        return previousAssetId;
+        recordAudit(owner, "AVATAR_CHANGED", previous == null ? null : previous.assetId(), assetId);
+        return previous;
+    }
+
+    private PreviousObjects swapFocusRow(
+            CurrentUser currentUser,
+            UUID expectedAssetId,
+            UUID expectedSourceId,
+            UUID newAssetId,
+            String newRenderedKey,
+            long sizeBytes,
+            BigDecimal focusX,
+            BigDecimal focusY) {
+        Owner owner = lockOwner(currentUser, false);
+        UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
+        if (current == null || !current.getAssetId().equals(expectedAssetId)) {
+            throw new ConflictException("AVATAR_CHANGED");
+        }
+        if (!current.hasSource()) {
+            throw new ConflictException("AVATAR_SOURCE_MISSING");
+        }
+        if (!expectedSourceId.equals(current.getSourceId())) {
+            throw new ConflictException("AVATAR_CHANGED");
+        }
+        BigDecimal beforeFocusX = current.getFocusX();
+        BigDecimal beforeFocusY = current.getFocusY();
+        Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+        PreviousObjects previous = current.updateFocus(newAssetId, newRenderedKey, sizeBytes, focusX, focusY, now);
+        avatarRepository.saveAndFlush(current);
+        queueObjectDeletion(previous.objectKey());
+        recordFocusAudit(owner, previous.assetId(), beforeFocusX, beforeFocusY, newAssetId, focusX, focusY);
+        return previous;
+    }
+
+    private void validateFocusCoordinates(BigDecimal x, BigDecimal y) {
+        List<FieldError> errors = new ArrayList<>(2);
+        String msg = messages.get("avatar.focus.outOfRange");
+        if (x == null || x.compareTo(BigDecimal.ZERO) < 0 || x.compareTo(BigDecimal.ONE) > 0) {
+            errors.add(new FieldError("x", "OUT_OF_RANGE", msg));
+        }
+        if (y == null || y.compareTo(BigDecimal.ZERO) < 0 || y.compareTo(BigDecimal.ONE) > 0) {
+            errors.add(new FieldError("y", "OUT_OF_RANGE", msg));
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessRuleException("AVATAR_FOCUS_INVALID", null, errors);
+        }
     }
 
     private Owner lockOwner(CurrentUser currentUser, boolean ensurePlatformRow) {
@@ -205,6 +326,30 @@ public class AvatarService {
                 .build());
     }
 
+    private void recordFocusAudit(
+            Owner owner,
+            UUID beforeAssetId,
+            BigDecimal beforeFocusX,
+            BigDecimal beforeFocusY,
+            UUID afterAssetId,
+            BigDecimal afterFocusX,
+            BigDecimal afterFocusY) {
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        before.put("avatarAssetId", beforeAssetId == null ? null : beforeAssetId.toString());
+        before.put("focusX", beforeFocusX);
+        before.put("focusY", beforeFocusY);
+        after.put("avatarAssetId", afterAssetId == null ? null : afterAssetId.toString());
+        after.put("focusX", afterFocusX);
+        after.put("focusY", afterFocusY);
+        auditRecorder.record(AuditEvent.builder(MODULE, "AVATAR_FOCUS_CHANGED")
+                .actor(owner.id(), owner.username(), List.of(), owner.actorType())
+                .target(owner.targetType(), owner.id().toString(), owner.username())
+                .before(before)
+                .after(after)
+                .build());
+    }
+
     private ObjectStorage storage() {
         ObjectStorage storage = avatarStorage.getIfAvailable();
         if (storage == null) {
@@ -213,22 +358,20 @@ public class AvatarService {
         return storage;
     }
 
-    /** Khóa đối tượng trong bucket ảnh đại diện (bucket riêng nên không cần tiền tố). */
     static String objectKey(UUID assetId) {
         return assetId + ".png";
     }
 
-    /** Ghi ý định xóa đối tượng (cùng transaction với việc đổi/xóa dòng ảnh). */
+    static String sourceObjectKey(UUID sourceId) {
+        return "source/" + sourceId + ".png";
+    }
+
     private void queueObjectDeletion(String objectKey) {
         jdbcTemplate.update(
                 "INSERT INTO identity.avatar_object_cleanup (object_key) VALUES (?) ON CONFLICT (object_key) DO NOTHING",
                 objectKey);
     }
 
-    /**
-     * Xóa đối tượng sau khi DB đã commit. Thành công thì bỏ dòng chờ xóa; lỗi thì dòng chờ xóa được giữ (hoặc, với ảnh
-     * mới của lần thay thất bại chưa có dòng, ghi mới) để {@link #sweepPendingDeletes} thử lại.
-     */
     private void deleteOrQueue(ObjectStorage storage, String objectKey, boolean needsQueueRow) {
         try {
             storage.delete(objectKey);
@@ -262,10 +405,6 @@ public class AvatarService {
         }
     }
 
-    /**
-     * Xóa các đối tượng đã ghi nhận chờ xóa mà lần xóa trực tiếp bị lỗi. Chỉ xóa khóa không còn được
-     * {@code user_avatar} tham chiếu (không bao giờ xóa ảnh hiện tại). Trả số đối tượng đã dọn.
-     */
     public int sweepPendingDeletes() {
         ObjectStorage storage = avatarStorage.getIfAvailable();
         if (storage == null) {
@@ -277,7 +416,10 @@ public class AvatarService {
         int cleaned = 0;
         for (String key : keys) {
             Boolean referenced = jdbcTemplate.queryForObject(
-                    "SELECT EXISTS (SELECT 1 FROM identity.user_avatar WHERE object_key = ?)", Boolean.class, key);
+                    "SELECT EXISTS (SELECT 1 FROM identity.user_avatar WHERE object_key = ? OR source_object_key = ?)",
+                    Boolean.class,
+                    key,
+                    key);
             try {
                 if (!Boolean.TRUE.equals(referenced)) {
                     storage.delete(key);
