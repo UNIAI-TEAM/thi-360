@@ -2236,6 +2236,13 @@
     "category": "Issue type (required)",
     "choose": "Choose an issue type",
     "source": "Related item",
+    "sourceFallback": {
+      "ORDER": "Order #{index}",
+      "ATTEMPT": "Exam attempt #{index}",
+      "RESULT": "Exam result #{index}",
+      "AI": "AI content #{index}",
+      "OTHER": "Related item #{index}"
+    },
     "none": "No related item",
     "description": "Description (required)",
     "text": "Message (required)",
