@@ -133,8 +133,8 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     private SecurityProperties securityProperties;
 
     @BeforeEach
-    void clearSink() {
-        signalSink.clear();
+    void clearSink() throws InterruptedException {
+        drainWithBarrier();
     }
 
     @Test
@@ -146,7 +146,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         UUID questionId = insertSingleChoiceQuestionTwoVersions();
         UUID attemptId = insertAndGradeSingleChoiceAttempt(learner.userId(), questionId, 1, "b", 1);
 
-        signalSink.clear();
+        drainWithBarrier();
 
         JsonNode created = postAdmin(
                 maker,
@@ -215,7 +215,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
         UUID questionId = insertSingleChoiceQuestionTwoVersions();
         OpenAttemptFixture open = insertOpenAttemptWithMultipleQuestions(learner.userId(), questionId, 3);
-        signalSink.clear();
+        drainWithBarrier();
 
         // Pure answer + position save must not emit attempt signal (AC-1 / AC-5 exemption)
         putLearner(
@@ -256,7 +256,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
         // Compensate (COMPENSATED event on attempt_event) emits attempt signal to owner
         CompensatableAttemptFixture comp = insertFaultedCompensatableAttempt(learner.userId());
-        signalSink.clear();
+        drainWithBarrier();
         postAdminWithIdempotency(
                 opsAdmin,
                 "/api/v1/admin/attempts/" + comp.attemptId() + "/compensate",
@@ -281,7 +281,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
         UUID essayQuestionId = insertEssayQuestionWithRubric();
         EssayFixture essay = insertGradingEssayAttempt(learner.userId(), essayQuestionId);
-        signalSink.clear();
+        drainWithBarrier();
 
         // Auto-grading moves essay attempt to PENDING_REVIEW -> emits attempt + ops.queues
         attemptGradingService.gradeFinishedAttempt(essay.attemptId());
@@ -315,7 +315,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                 grader,
                 "/api/v1/admin/grading/items/" + essay.itemId(),
                 Map.of(
-                        "criteria", List.of(Map.of("criterionId", "c1", "points", 7.0)),
+                        "criteria", List.of(Map.of("id", "c1", "points", 7.0)),
                         "points", 7.0,
                         "comment", "Nháp chấm",
                         "expectedVersion", draftVersion));
@@ -323,12 +323,11 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(draftSignals).filteredOn(s -> s.topic() == Topic.OPS_QUEUES).hasSize(1);
         assertThat(draftSignals).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // Finalize essay emits ops.queues + attempt + learner.bell
         postAdmin(
                 grader,
                 "/api/v1/admin/grading/items/" + essay.itemId() + "/finalize",
                 Map.of(
-                        "criteria", List.of(Map.of("criterionId", "c1", "points", 8.0)),
+                        "criteria", List.of(Map.of("id", "c1", "points", 8.0)),
                         "points", 8.0,
                         "comment", "Đạt yêu cầu"));
         List<Signal> finalizeSignals = drainWithBarrier();
@@ -376,7 +375,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         UUID ownerId = Ids.newId();
         UUID questionId = insertSingleChoiceQuestionTwoVersions();
         UUID attemptId = insertAndGradeSingleChoiceAttempt(ownerId, questionId, 1, "a", 2);
-        signalSink.clear();
+        drainWithBarrier();
 
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(status -> {
@@ -395,7 +394,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     void lostLeaseEmitsNothing() throws Exception {
         // 0-row sweep on non-stale attempt emits nothing
         assertThat(attemptStaleWorker.sweepStaleStarting()).isGreaterThanOrEqualTo(0);
-        signalSink.clear();
+        drainWithBarrier();
 
         UUID ownerId = Ids.newId();
         UUID attemptId = Ids.newId();
@@ -698,9 +697,14 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     }
 
     private OpenAttemptFixture insertOpenAttemptWithMultipleQuestions(UUID ownerId, UUID questionId, int count) {
+        UUID examId = Ids.newId();
         UUID attemptId = Ids.newId();
         UUID partId = Ids.newId();
         UUID editSessionId = Ids.newId();
+        AttemptTestFixtures.bindJdbc(jdbcTemplate);
+        var grant = AttemptTestFixtures.grantExam(entitlementGrantService, ownerId, examId, 1, List.of(), 1);
+        entitlementPort.reserve(ownerId, grant.entitlementId(), attemptId);
+
         BigDecimal maxScore = BigDecimal.valueOf(count);
         Timestamp now = Timestamp.from(Instant.now());
         Timestamp deadline = Timestamp.from(Instant.now().plus(Duration.ofMinutes(30)));
@@ -716,7 +720,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                     ?, ?, ?, ?, 'RAW', ?
                 )
                 """,
-                attemptId, ownerId, Ids.newId(), Ids.newId(), Ids.newId(), Ids.newId(),
+                attemptId, ownerId, examId, grant.entitlementId(), grant.grantId(), Ids.newId(),
                 now, deadline, editSessionId, now, maxScore);
         jdbcTemplate.update(
                 """

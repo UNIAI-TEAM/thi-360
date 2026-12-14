@@ -94,8 +94,8 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
     private final List<UUID> createdTasks = new ArrayList<>();
 
     @BeforeEach
-    void clearSink() {
-        signalSink.clear();
+    void clearSink() throws InterruptedException {
+        drainWithBarrier();
     }
 
     @AfterEach
@@ -130,7 +130,7 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         String resultKey = "ESSAY_DRAFT:" + fixture.itemId() + ":v1";
 
         essayDraftSink.markGenerating(fixture.itemId(), resultKey);
-        signalSink.clear();
+        drainWithBarrier();
 
         DraftResult draftResult = new DraftResult(
                 List.of(new DraftCriterion("c1", new BigDecimal("8.00"), "Đạt yêu cầu")),
@@ -160,7 +160,7 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         UUID questionId = insertEssayQuestionWithRubric();
         EssayAttemptFixture fixture = insertPendingEssayAttempt(ownerId, questionId);
         String resultKey = "ESSAY_DRAFT:" + fixture.itemId() + ":v1";
-        signalSink.clear();
+        drainWithBarrier();
 
         // recordAutoDecision writes state=NONE -> exempt, emits nothing
         assertThat(essayDraftSink.recordAutoDecision(fixture.itemId(), DraftAutoDecision.REQUESTED)).isTrue();
@@ -200,7 +200,7 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         // Re-enter GENERATING and publish invalid rubric points -> transitions to FAILED(INVALID_RESULT) -> emits 1 attempt signal
         String key2 = "ESSAY_DRAFT:" + fixture.itemId() + ":v2";
         essayDraftSink.markGenerating(fixture.itemId(), key2);
-        signalSink.clear();
+        drainWithBarrier();
         essayDraftSink.publish(
                 fixture.itemId(),
                 key2,
@@ -318,7 +318,7 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                 Map.of("examKindCode", "HSA", "range", "ALL"),
                 now);
         assertThat(leasedTaskWriter.failTask(
-                new LeaseToken(failedComm.id(), failedComm.leaseEpoch() - 1),
+                new LeaseToken(failedComm.id(), failedComm.leaseEpoch() + 1),
                 failedComm,
                 Failure.TIMEOUT,
                 now,

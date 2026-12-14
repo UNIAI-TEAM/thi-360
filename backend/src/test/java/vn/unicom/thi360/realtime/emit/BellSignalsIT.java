@@ -89,8 +89,8 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
     private final List<UUID> createdNotificationUsers = new ArrayList<>();
 
     @BeforeEach
-    void clearSink() {
-        signalSink.clear();
+    void clearSink() throws InterruptedException {
+        drainWithBarrier();
     }
 
     @AfterEach
