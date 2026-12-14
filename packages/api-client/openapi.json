@@ -27530,9 +27530,10 @@
       "post" : {
         "operationId" : "createAdminAnnouncement",
         "parameters" : [ {
+          "description" : "Khóa chống gửi lặp bắt buộc cho thao tác tạo lần gửi thông báo",
           "in" : "header",
           "name" : "Idempotency-Key",
-          "required" : false,
+          "required" : true,
           "schema" : {
             "type" : "string"
           }

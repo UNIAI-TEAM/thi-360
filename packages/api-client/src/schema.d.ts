@@ -18580,8 +18580,9 @@ export interface operations {
     createAdminAnnouncement: {
         parameters: {
             query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
+            header: {
+                /** @description Khóa chống gửi lặp bắt buộc cho thao tác tạo lần gửi thông báo */
+                "Idempotency-Key": string;
             };
             path?: never;
             cookie?: never;
