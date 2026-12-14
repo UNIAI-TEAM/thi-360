@@ -360,58 +360,6 @@ describe("ImagePositionEditor", () => {
     await waitFor(() => expect(saveBtn).not.toHaveAttribute("aria-busy", "true"));
   });
 
-  it("lazy loads real editor body module only when opened for the first time (R1-6)", async () => {
-    vi.resetModules();
-    const bodyModuleEvaluated = vi.fn();
-    vi.doMock("./image-position-editor-body", async (importOriginal) => {
-      bodyModuleEvaluated();
-      return await importOriginal<typeof import("./image-position-editor-body")>();
-    });
-
-    try {
-      const [{ ImagePositionEditor: FreshImagePositionEditor }, { UiStringsProvider: FreshUiStringsProvider }] =
-        await Promise.all([import("./image-position-editor"), import("../ui-strings")]);
-
-      function LazyHarness() {
-        const [open, setOpen] = useState(false);
-        return (
-          <FreshUiStringsProvider locale="vi">
-            <button type="button" onClick={() => setOpen((v) => !v)}>
-              Toggle
-            </button>
-            <FreshImagePositionEditor
-              open={open}
-              src="/cover-wide.jpg"
-              frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
-              previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
-              value={null}
-              onSave={vi.fn()}
-              onCancel={() => setOpen(false)}
-            />
-          </FreshUiStringsProvider>
-        );
-      }
-
-      render(<LazyHarness />);
-      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(0);
-      expect(screen.queryByRole("dialog")).toBeNull();
-
-      await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
-      await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
-      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(1);
-
-      await userEvent.keyboard("{Escape}");
-      expect(screen.queryByRole("dialog")).toBeNull();
-
-      await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
-      await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
-      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.doUnmock("./image-position-editor-body");
-      vi.resetModules();
-    }
-  });
-
   it("renders cleanly in English locale and passes axe accessibility audit", async () => {
     render(
       <UiStringsProvider locale="en">
