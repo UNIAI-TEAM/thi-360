@@ -3,6 +3,7 @@ import { extractFilenameFromDisposition } from "@/features/bulk-import/api";
 import { ContentApiError, toContentApiError } from "@/features/content/api-error";
 import { withIdempotencyKey } from "@/features/content/idempotency";
 import { QUESTION_TYPES, type QuestionType } from "@/features/content/types";
+import { isAnswerFormat } from "@/features/questions/types";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { importFileType } from "./files";
 import {
@@ -142,6 +143,7 @@ function mapDraft(draft: ApiDraft | undefined): ImportQuestionDraft {
     commonMistakes: mistakes.length > 0 ? mistakes.join("; ") : null,
     keepOptionOrder: (type === "SINGLE_CHOICE" || type === "MULTIPLE_CHOICE") && body.shuffleOptions === false,
     inputHint: draft?.inputHint ?? null,
+    answerFormat: isAnswerFormat(draft?.answerFormat) ? draft.answerFormat : null,
     gradingGuide: draft?.gradingGuide ?? null,
     rubric: (draft?.rubric ?? []).map((criterion) => ({ description: criterion.description ?? "", points: criterion.points ?? 0 })),
     sampleAnswer: draft?.sampleAnswer ?? null,
