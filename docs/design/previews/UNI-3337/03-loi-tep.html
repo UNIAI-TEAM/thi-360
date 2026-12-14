@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNI-3337 · Lỗi tệp ảnh</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="chung.css">
+<style>
+.page { width: 1280px; padding: 28px 32px; display: grid; gap: 18px; }
+.page > p { margin: 0; color: var(--text-muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.box { padding: 20px; display: grid; gap: 8px; }
+.box h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); display: flex; justify-content: space-between; gap: 12px; }
+.box h3 span:last-child { letter-spacing: 0; text-transform: none; font-weight: 500; text-align: right; }
+.cover-row { display: flex; gap: 16px; align-items: center; }
+.thumb { width: 160px; aspect-ratio: 16/9; border-radius: 8px; border: 1px solid var(--border); }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.state { margin: 0 0 8px; font-weight: 600; }
+</style></head><body>
+<div class="demo"><span>UNI-3337 · Màn 3 · Lỗi tệp ảnh bìa (kiểm ở trình duyệt và máy chủ). Câu lỗi nêu tên tệp, lý do và cách xử lý; ảnh hiện tại giữ nguyên.</span>
+<label>Tình huống <select id="scene"><option value="tat-ca">Bốn lỗi và lỗi máy chủ</option></select></label></div>
+<div class="stage"><div class="shot page" id="shot"></div></div>
+<script src="chung.js"></script>
+<script>
+const HINT = 'Ảnh hiện trong khung 16:9, giống ảnh mặc định. Ảnh khác tỉ lệ vẫn dùng được, bạn bấm Điều chỉnh để chọn phần muốn hiện. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).';
+const KEEP = ' Ảnh hiện tại vẫn được giữ nguyên.';
+const cases = [
+  { t: 'Quá 20 MB', where: 'Trình duyệt chặn, không gửi', has: true, msg: 'Ảnh anh-bia-goc.png nặng 23,4 MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.' },
+  { t: 'Quá 50 triệu điểm ảnh', where: 'Máy chủ trả DIMENSIONS_TOO_LARGE', has: true, msg: 'Ảnh panorama-12000x6000.jpg có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.' },
+  { t: 'Ảnh động', where: 'Trình duyệt chặn (WEBP có khối ANIM)', has: false, msg: 'Ảnh banner-dong.webp là ảnh động nên chưa dùng được. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP.' },
+  { t: 'Sai định dạng', where: 'Trình duyệt chặn (HEIC, GIF, PDF đổi đuôi)', has: false, msg: 'Tệp IMG_2041.heic không phải ảnh JPG, PNG hoặc WEBP. Bạn hãy chọn ảnh khác.' },
+];
+function box(c, i) {
+  const alert = `<p class="alert new" role="alert" id="err-${i}" style="margin:2px 0 0;padding:2px 4px"><span class="new-tag">CHỮ MỚI</span>${icon('alert')}<span>${c.msg}${c.has ? KEEP : ''}</span></p>`;
+  // Đã có ảnh: bố cục hôm nay + Điều chỉnh. Chưa có ảnh: FileDropzone ở trạng thái lỗi (viền đỏ, aria-invalid).
+  const field = c.has
+    ? `<div class="cover-row"><div class="frame thumb"><img src="mau/anh-bia-rong.svg" alt="" style="object-position:86% 50%"></div><div><p class="state">Ảnh bìa đang chọn</p>
+        <div class="btns"><button class="btn outline sm">${icon('upload')} Đổi ảnh</button><button class="btn secondary sm">${icon('move')} Điều chỉnh</button><button class="btn secondary sm">Bỏ ảnh</button></div></div></div>
+       <p class="caption" style="margin:4px 0 0">${HINT}</p>`
+    : `<input id="f-${i}" type="file" class="sr-only" aria-invalid="true" aria-describedby="h-${i} err-${i}">
+       <label class="dropzone invalid" for="f-${i}"><span class="dz-icon">${icon('upload')}</span><span class="dz-title">Kéo ảnh bìa vào đây, hoặc bấm Chọn ảnh</span>
+       <span class="dz-hint" id="h-${i}">${HINT}</span><span class="btn primary sm">${icon('upload')} Chọn ảnh</span></label>`;
+  return `<section class="card box"><h3><span>${c.t}</span><span>${c.where}</span></h3>
+    <span class="field-label">Ảnh bìa</span>${field}${alert}</section>`;
+}
+scenes(() => {
+  document.querySelector('#shot').innerHTML = `
+  <p>Lỗi hiện ở cùng chỗ như hôm nay (dòng đỏ có biểu tượng dưới ô, <code>role="alert"</code>). Chỉ câu chữ đổi: thêm lý do mới (ảnh động, quá nhiều điểm ảnh), bỏ ngưỡng cũ 2 MB / 480 px / 4.096 px, nói rõ cách xử lý. Ô chưa có ảnh là FileDropzone nên viền đỏ theo trạng thái lỗi sẵn có của thành phần.</p>
+  <div class="grid2">${cases.map(box).join('')}</div>
+  <section class="card box"><h3><span>Tệp vượt trần ở tầng truyền tải</span><span>413 UPLOAD_TOO_LARGE hoặc 413 của proxy</span></h3>
+    <p style="margin:0">Tệp trên 21 MB bị chặn trước khi tới máy chủ ứng dụng. Ô coi đây cũng là "quá 20 MB" và hiện câu "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn." kèm "Ảnh hiện tại vẫn được giữ nguyên." (không hiện mã lỗi kỹ thuật). Mất mạng thì hiện "Chưa tải được ảnh lên. Bạn hãy thử lại."</p>
+  </section>`;
+});
+</script>
+</body></html>

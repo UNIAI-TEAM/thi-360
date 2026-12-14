@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNI-3337 · Ảnh bìa theo vị trí đã lưu ở web học viên</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="chung.css">
+<style>
+.page { width: 1360px; padding: 28px 32px; display: grid; gap: 28px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.pair > div { display: grid; gap: 10px; align-content: start; }
+.pair h3, .section-h { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.section-h { font-size: 15px; color: var(--text); letter-spacing: 0; text-transform: none; font-weight: 700; display: flex; justify-content: space-between; }
+.section-h span:last-child { font-weight: 500; color: var(--text-muted); font-size: 13px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pc { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pc .body { padding: 14px 16px 16px; display: grid; gap: 6px; }
+.pc .kind { font-size: 12.5px; font-weight: 600; color: var(--primary-text); }
+.pc .name { font-size: 18px; line-height: 26px; font-weight: 700; }
+.pc .meta { font-size: 13px; color: var(--text-muted); }
+.pc .foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
+.pc .price { font-size: 18px; font-weight: 700; }
+.pc .more { color: var(--primary-text); font-weight: 600; font-size: 13px; }
+.detail { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.detail .body { padding: 18px 20px; display: grid; gap: 4px; }
+.detail h1 { margin: 0; font-size: 24px; line-height: 32px; }
+.mx { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.mx .body { padding: 12px 14px; display: grid; gap: 4px; }
+.bundle { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.bundle .frame { width: 80px; aspect-ratio: 16/9; border-radius: 8px; border: 1px solid var(--border); flex: none; }
+.note { margin: 0; color: var(--text-muted); }
+.grid43 { display: grid; grid-template-columns: 120px 220px 300px 200px 80px; gap: 14px 20px; align-items: center; }
+.grid43 .h { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.grid43 .h span { display: block; font-weight: 400; color: var(--text-muted); }
+.grid43 .frame { border-radius: 8px; outline: 1px solid var(--border); outline-offset: -1px; }
+.focus-tag { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--warn); font-weight: 600; }
+</style></head><body>
+<div class="demo"><span>UNI-3337 · Màn 6 · Web học viên hiện ảnh bìa theo vị trí đã lưu. Không thêm nút hay khối nào; chỉ phần ảnh hiện ra đổi.</span>
+<label>Tình huống <select id="scene">
+<option value="cua-hang">Thẻ cửa hàng và đầu trang chi tiết · trước / sau</option>
+<option value="bai-cua-toi">Bài thi của tôi và ảnh nhỏ nhóm bộ đề · trước / sau</option>
+<option value="anh-4-3">Ảnh 4:3 · vị trí dọc 0 / 50% / 100% ở bốn khung</option>
+</select></label></div>
+<div class="stage"><div class="shot page" id="shot"></div></div>
+<script src="chung.js"></script>
+<script>
+const A = { img: 'mau/anh-bia-16-9.svg', focus: '50% 4%', name: 'Luyện chuyên sâu Toán học & Xử lí số liệu', kind: 'HSA · Bài thi theo phần', meta: '50 câu · 75 phút · 5 lượt', price: '89.000 đ', note: 'Ảnh 16:9 có tiêu đề ở mép trên; lưu vị trí dọc 4%' };
+const B = { img: 'mau/anh-bia-rong.svg', focus: '90% 50%', name: 'Đề thi thử ĐGNL HSA số 01', kind: 'HSA · Bài thi FULL', meta: '150 câu · 195 phút · 3 lượt', price: '199.000 đ', note: 'Ảnh 2:1, chủ thể bên phải, lưu vị trí ngang 90%. Ảnh này gần bằng khung 2,05 nên thẻ cửa hàng gần như không đổi; khác biệt hiện ở "Bài thi của tôi" (16:9)' };
+const pos = (p, after) => (after ? p.focus : '50% 50%');
+const card = (p, after) => `<article class="pc"><div class="frame" style="aspect-ratio:2.05"><img src="${p.img}" alt="" style="object-position:${pos(p, after)}"></div>
+  <div class="body"><span class="kind">${p.kind}</span><span class="name">${p.name}</span><span class="meta tabnum">${p.meta}</span>
+  <div class="foot"><span class="price tabnum">${p.price}</span><span class="more">Xem chi tiết ↗</span></div></div></article>`;
+const detail = (p, after) => `<article class="detail"><div class="frame" style="aspect-ratio:16/6"><img src="${p.img}" alt="" style="object-position:${pos(p, after)}"></div>
+  <div class="body"><span class="kind" style="color:var(--primary-text);font-weight:600;font-size:12.5px">${p.kind}</span><h1>${p.name}</h1><span class="caption tabnum">${p.meta}</span></div></article>`;
+const mx = (p, after) => `<article class="mx"><div class="frame" style="aspect-ratio:16/9"><img src="${p.img}" alt="" style="object-position:${pos(p, after)}"></div>
+  <div class="body"><span style="font-weight:700">${p.name}</span><span class="caption">Còn 2 lượt · Hết hạn 31/12/2027</span></div></article>`;
+const bundle = (p, after) => `<div class="bundle"><div class="frame"><img src="${p.img}" alt="" style="object-position:${pos(p, after)}"></div><div><div style="font-weight:700">Bộ đề luyện HSA 2027</div><div class="caption">3 bài thi</div></div></div>`;
+scenes((s) => {
+  const col = (t, html) => `<div><h3>${t}</h3>${html}</div>`;
+  const shot = document.querySelector('#shot');
+  if (s === 'anh-4-3') {
+    const IMG43 = 'mau/anh-bia-4-3.svg';
+    const f = (ratio, w, y) => `<div class="frame" style="width:${w}px;aspect-ratio:${ratio}"><img src="${IMG43}" alt="" style="object-position:50% ${y * 100}%"></div>`;
+    const row = (y, label) => `<div class="h">${label}</div>${f('2.05', 220, y)}${f('16/6', 300, y)}${f('16/9', 200, y)}${f('16/9', 80, y)}`;
+    shot.innerHTML = `<p class="note">Ảnh 4:3 có dải "MÉP TRÊN" và "MÉP DƯỚI". Mọi khung ở web học viên đều rộng hơn 4:3 nên ảnh chỉ dư theo chiều dọc. Một vị trí dùng chung (D-8): dọc 0 luôn thấy mép trên, dọc 100% luôn thấy mép dưới, ở cả bốn khung (AC-46).</p>
+      <div class="grid43">
+        <div></div><div class="h">Thẻ cửa hàng<span>2,05 : 1</span></div><div class="h">Đầu trang chi tiết<span>16 : 6</span></div><div class="h">Bài thi của tôi<span>16 : 9</span></div><div class="h">Ảnh nhóm<span>80 px</span></div>
+        ${row(0, 'Dọc 0%')}${row(0.5, 'Dọc 50% (mặc định)')}${row(1, 'Dọc 100%')}
+      </div>`;
+  } else if (s === 'bai-cua-toi') {
+    shot.innerHTML = `<p class="note">"Bài thi của tôi" khung 16 : 9 và ảnh nhỏ nhóm bộ đề 16 : 9 (64/80 px). Ảnh 16:9 (A) không dư theo khung này nên trước/sau giống nhau; ảnh 2:1 (B) hiện đúng chồng sách.</p>
+      <div class="section-h"><span>Thẻ "Bài thi của tôi"</span><span>16 : 9</span></div>
+      <div class="pair">${col('Trước · căn giữa', `<div class="cards">${mx(A, false)}${mx(B, false)}</div>`)}${col('Sau · theo vị trí đã lưu', `<div class="cards">${mx(A, true)}${mx(B, true)}</div>`)}</div>
+      <div class="section-h"><span>Ảnh nhỏ nhóm bộ đề</span><span>16 : 9 · 80 px</span></div>
+      <div class="pair">${col('Trước', bundle(B, false))}${col('Sau', bundle(B, true))}</div>`;
+  } else {
+    shot.innerHTML = `<p class="note">A: ${A.note}. B: ${B.note}. Không lưu vị trí thì hiện như hôm nay (căn giữa).</p>
+      <div class="section-h"><span>Thẻ cửa hàng</span><span>2,05 : 1</span></div>
+      <div class="pair">${col('Trước · căn giữa', `<div class="cards">${card(A, false)}${card(B, false)}</div>`)}${col('Sau · theo vị trí đã lưu', `<div class="cards">${card(A, true)}${card(B, true)}</div>`)}</div>
+      <div class="section-h"><span>Đầu trang chi tiết</span><span>16 : 6</span></div>
+      <div class="pair">${col('Trước', detail(A, false))}${col('Sau', detail(A, true))}</div>`;
+  }
+});
+</script>
+</body></html>
