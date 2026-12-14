@@ -211,7 +211,7 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
             long remainingBeforeStallDeadline =
                     Math.max(TimeUnit.MILLISECONDS.toNanos(1), WRITE_STALL_NANOS - (System.nanoTime() - stallTriggerNanos));
             RealtimeStreamClient.SseFrame frameB =
-                    connB.nextNonPingFrame(Duration.ofNanos(remainingBeforeStallDeadline));
+                    connB.pollNonPingFrame(Duration.ofNanos(remainingBeforeStallDeadline));
             long bReceivedNanos = System.nanoTime();
             assertThat(frameB)
                     .as("healthy channel B must receive frame before A's write-stall deadline expires")
