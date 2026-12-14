@@ -1014,6 +1014,169 @@ final class NotificationTapRoutingTests: XCTestCase {
         }
     }
 
+    func testRetappingSameNotificationWhenSecondGetReturnsAlreadyReadWaitsForInFlightPostAndDecrementsOnce() async throws {
+        let sysUnreadData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        var sysReadObject = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: sysUnreadData) as? [String: Any]
+        )
+        sysReadObject["readAt"] = "2026-01-01T00:05:00Z"
+        let sysReadData = try JSONSerialization.data(withJSONObject: sysReadObject)
+        let sysId = "00000000-0000-4000-8000-000000000002"
+
+        let postGate = TestAsyncGate()
+        let postObservedCancellation = TestFlagBox()
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.enqueue(method: .get, path: "/api/v1/me/notifications/\(sysId)", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: sysUnreadData) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: sysReadData) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: sysReadData) }
+            ])
+            transport.register(method: .post, path: "/api/v1/me/notifications/\(sysId)/read") { _ in
+                await postGate.enterAndWait()
+                await postObservedCancellation.set(Task.isCancelled)
+                return ContractFakeTransport.emptyResponse(statusCode: 204)
+            }
+        }
+
+        let router = AppRouter()
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        bell.applyUnreadCount(3)
+
+        var openedResults: [String] = []
+        let (runtime, tapCoordinator) = makeBoundPipeline(
+            sessionStore: sessionStore,
+            router: router,
+            repo: repo,
+            bell: bell,
+            onOpenAttemptResult: { openedResults.append($0) },
+            onOpenAnnouncementDetail: { _ in },
+            onOpenUnavailableNotificationsList: {}
+        )
+        tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+        await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+        await TestNotificationResponseFactory.deliverTap(
+            to: runtime.notificationCenterDelegate,
+            userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+        )
+        await postGate.waitUntilEntered()
+
+        await TestNotificationResponseFactory.deliverTap(
+            to: runtime.notificationCenterDelegate,
+            userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+        )
+        try await waitUntil { transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)") == 2 }
+        try await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertTrue(
+            openedResults.isEmpty,
+            "Second tap whose GET returns already-read must wait for in-flight POST /read before processing read state"
+        )
+
+        await postGate.release()
+        try await waitUntil { openedResults.count == 1 }
+        try await Task.sleep(for: .milliseconds(40))
+
+        let wasCancelled = await postObservedCancellation.get()
+        XCTAssertFalse(wasCancelled, "Retapping same notification must not cancel in-flight POST /read")
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+        XCTAssertEqual(openedResults, ["00000000-0000-4000-8000-000000000012"])
+        XCTAssertEqual(
+            bell.unreadCount,
+            2,
+            "In-flight POST /read finishing with 204 after second GET returned read must decrement badge 3->2"
+        )
+
+        await TestNotificationResponseFactory.deliverTap(
+            to: runtime.notificationCenterDelegate,
+            userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+        )
+        try await waitUntil { openedResults.count == 2 }
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+        XCTAssertEqual(bell.unreadCount, 2, "Subsequent tap must keep badge at 2 without another decrement")
+    }
+
+    func testLatePostCompletionAfterOverlappingUnreadCountRefreshReconcilesInsteadOfDoubleDecrementing() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let annData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-announcement.json")
+        let sysId = "00000000-0000-4000-8000-000000000002"
+        let annId = "00000000-0000-4000-8000-000000000001"
+
+        let postAGate = TestAsyncGate()
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+            transport.register(method: .post, path: "/api/v1/me/notifications/\(sysId)/read") { _ in
+                await postAGate.enterAndWait()
+                return ContractFakeTransport.emptyResponse(statusCode: 204)
+            }
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(annId)", statusCode: 200, data: annData)
+            transport.registerNetworkError(method: .post, path: "/api/v1/me/notifications/\(annId)/read", code: .notConnectedToInternet)
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: Data(#"{"count":2}"#.utf8))
+        }
+
+        let router = AppRouter()
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        bell.applyUnreadCount(3)
+
+        var openedResults: [String] = []
+        var openedAnnouncements: [AnnouncementNotificationData] = []
+        let (runtime, tapCoordinator) = makeBoundPipeline(
+            sessionStore: sessionStore,
+            router: router,
+            repo: repo,
+            bell: bell,
+            onOpenAttemptResult: { openedResults.append($0) },
+            onOpenAnnouncementDetail: { openedAnnouncements.append($0) },
+            onOpenUnavailableNotificationsList: {}
+        )
+        tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+        await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+        await TestNotificationResponseFactory.deliverTap(
+            to: runtime.notificationCenterDelegate,
+            userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+        )
+        await postAGate.waitUntilEntered()
+
+        await TestNotificationResponseFactory.deliverTap(
+            to: runtime.notificationCenterDelegate,
+            userInfo: ["notificationId": annId, "kind": "ANNOUNCEMENT"]
+        )
+        try await waitUntil { openedAnnouncements.count == 1 }
+        XCTAssertEqual(bell.unreadCount, 2)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 1)
+
+        await postAGate.release()
+        try await waitUntil {
+            !bell.isRefreshing && (
+                transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count") >= 2
+                    || bell.unreadCount != 2
+            )
+        }
+        try await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertTrue(openedResults.isEmpty, "Superseded notification A must not navigate")
+        XCTAssertEqual(openedAnnouncements.map(\.id), [annId])
+        XCTAssertEqual(
+            bell.unreadCount,
+            2,
+            "Late 204 for A after overlapping unread-count refresh must resync to 2 instead of decrementing 2->1"
+        )
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+            2,
+            "Late 204 overlapping an absolute unread-count refresh must trigger a post-POST server resync"
+        )
+    }
+
     private func waitUntil(timeout: TimeInterval = 3.0, condition: @escaping @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
