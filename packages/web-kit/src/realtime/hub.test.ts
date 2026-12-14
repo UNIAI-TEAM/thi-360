@@ -234,6 +234,108 @@ describe("createRealtimeHub", () => {
     hub.dispose();
   });
 
+  it("keeps evicted blocked on duplicate same-generation session notification and reopens once on hidden -> visible or genuinely new session (evicted-duplicate)", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => "E",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      streams[0]!.push({ event: "evicted", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hub.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+      expect(streams).toHaveLength(1);
+
+      hub.notifySessionChange("E");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(1);
+      expect(hub.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+
+      vis.setVisible(false);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(streams).toHaveLength(1);
+
+      vis.setVisible(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(2);
+
+      streams[1]!.push({ event: "ready", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hub.health().kind).toBe("healthy");
+      expect(streams).toHaveLength(2);
+
+      hub.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const vis = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+      let eventId = "E1";
+
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hub = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventId,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: vis,
+      });
+
+      hub.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      streams[0]!.push({ event: "evicted", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hub.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+      expect(streams).toHaveLength(1);
+
+      hub.notifySessionChange("E1");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(1);
+
+      eventId = "E2";
+      hub.notifySessionChange("E2");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(2);
+
+      streams[1]!.push({ event: "ready", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hub.health().kind).toBe("healthy");
+
+      hub.dispose();
+    }
+  });
+
   it("stops retrying on 403 across same-session /me polls and reopens on new session epoch even with same principal", async () => {
     const bus = new FakeBroadcastBus();
     const locks = new FakeWebLocks();

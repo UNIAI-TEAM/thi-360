@@ -2233,4 +2233,132 @@ describe("Multi-tab leader coordination (AC-5)", () => {
       hub.dispose();
     }
   });
+
+  it("keeps evicted blocked across tabs on duplicate same-generation session event and reopens on peer hidden -> visible or genuinely newer peer session (evicted-duplicate-tabs)", async () => {
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const visA = new FakeVisibility(true);
+      const visB = new FakeVisibility(true);
+      const streams: FakeStreamController[] = [];
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => "E1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: visA,
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => "E1",
+        locks,
+        createChannel: bus.createChannel,
+        visibility: visB,
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      streams[0]!.push({ event: "evicted", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+      expect(streams).toHaveLength(1);
+
+      hubA.notifySessionChange("E1");
+      hubB.notifySessionChange("E1");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(1);
+      expect(hubA.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+      expect(hubB.health()).toEqual({ kind: "unhealthy", reason: "evicted" });
+
+      visB.setVisible(false);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(streams).toHaveLength(1);
+
+      visB.setVisible(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(2);
+
+      streams[1]!.push({ event: "ready", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hubA.health().kind).toBe("healthy");
+      expect(hubB.health().kind).toBe("healthy");
+      expect(streams).toHaveLength(2);
+
+      hubA.dispose();
+      hubB.dispose();
+    }
+
+    {
+      const bus = new FakeBroadcastBus();
+      const locks = new FakeWebLocks();
+      const streams: FakeStreamController[] = [];
+      let eventIdA = "E1";
+      let eventIdB = "E1";
+      const open = vi.fn(async (signal: AbortSignal) => {
+        const s = createFakeStream("P1", signal);
+        streams.push(s);
+        return s.openResult;
+      });
+
+      const hubA = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdA,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+      const hubB = createRealtimeHub({
+        open,
+        principal: () => "P1",
+        sessionEventId: () => eventIdB,
+        locks,
+        createChannel: bus.createChannel,
+        visibility: new FakeVisibility(true),
+      });
+
+      hubA.subscribe("attempt", null, () => {});
+      hubB.subscribe("attempt", null, () => {});
+      await flushMicrotasks();
+      streams[0]!.push({ event: "ready", key: null });
+      await flushMicrotasks();
+
+      streams[0]!.push({ event: "evicted", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(streams).toHaveLength(1);
+
+      eventIdB = "E2";
+      hubB.notifySessionChange("E2");
+      await vi.advanceTimersByTimeAsync(20);
+
+      const offExtra = hubA.subscribe("learner.bell", null, () => {});
+      eventIdA = "E2";
+      hubA.notifySessionChange("E2");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(streams).toHaveLength(2);
+
+      streams[1]!.push({ event: "ready", key: null });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(hubA.health().kind).toBe("healthy");
+      expect(hubB.health().kind).toBe("healthy");
+      expect(streams).toHaveLength(2);
+
+      offExtra();
+      hubA.dispose();
+      hubB.dispose();
+    }
+  });
 });
