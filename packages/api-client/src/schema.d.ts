@@ -6767,6 +6767,7 @@ export interface components {
             comment?: string;
             id?: string;
             max?: number;
+            name?: string;
             points?: number;
         };
         AttemptReviewEssayFeedback: {
@@ -15752,6 +15753,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+            label?: string;
         };
         StaffMessage: {
             /** Format: int64 */
