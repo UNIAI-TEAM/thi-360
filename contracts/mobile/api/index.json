@@ -1096,6 +1096,14 @@
     "variant": "validation-failed"
   },
   {
+    "file": "api/me-200-with-avatar-source.json",
+    "operationId": "me",
+    "method": "GET",
+    "path": "/api/v1/me",
+    "status": 200,
+    "variant": "with-avatar-source"
+  },
+  {
     "file": "api/me-200.json",
     "operationId": "me",
     "method": "GET",
@@ -1216,6 +1224,46 @@
     "variant": "account-deletion-not-allowed"
   },
   {
+    "file": "api/me-avatar-focus-200.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/me-avatar-focus-409-changed.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 409,
+    "variant": "changed"
+  },
+  {
+    "file": "api/me-avatar-focus-409-missing.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 409,
+    "variant": "missing"
+  },
+  {
+    "file": "api/me-avatar-focus-422.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 422,
+    "variant": ""
+  },
+  {
+    "file": "api/me-avatar-put-200-with-avatar-source.json",
+    "operationId": "replaceMyAvatar",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar",
+    "status": 200,
+    "variant": "with-avatar-source"
+  },
+  {
     "file": "api/me-avatar-put-200.json",
     "operationId": "replaceMyAvatar",
     "method": "PUT",
@@ -1254,6 +1302,14 @@
     "path": "/api/v1/me/avatar",
     "status": 422,
     "variant": "avatar-invalid-image"
+  },
+  {
+    "file": "api/me-avatar-source-404.json",
+    "operationId": "getMyAvatarSource",
+    "method": "GET",
+    "path": "/api/v1/me/avatar/source/{sourceId}",
+    "status": 404,
+    "variant": ""
   },
   {
     "file": "api/me-email-change-400-new-email.json",
@@ -1430,6 +1486,14 @@
     "path": "/api/v1/me/profile",
     "status": 200,
     "variant": "no-email"
+  },
+  {
+    "file": "api/me-profile-200-with-avatar-source.json",
+    "operationId": "getMyProfile",
+    "method": "GET",
+    "path": "/api/v1/me/profile",
+    "status": 200,
+    "variant": "with-avatar-source"
   },
   {
     "file": "api/me-profile-200.json",
