@@ -282,3 +282,18 @@ export * from "./admin-desk";
 export * from "./admin-reports";
 
 export * from "./me-profile";
+
+export {
+  PRINCIPAL_HEADER_NAME,
+  PrincipalMismatchError,
+  createPrincipalGuard,
+  type PrincipalGuard,
+  type PrincipalMismatchReason,
+} from "./principal";
+
+export {
+  openEventStream,
+  type OpenEventStreamOptions,
+  type SseFrame,
+  type StreamOpen,
+} from "./events";

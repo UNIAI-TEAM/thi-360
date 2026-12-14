@@ -12,6 +12,8 @@ export interface NavigationSession {
   setCookies: string[];
   /** Header `Cookie` đã cập nhật cho phần xử lý phía sau; `null` khi không có gì đổi. */
   cookieHeader: string | null;
+  /** `true` khi làm mới phiên gặp lỗi tạm thời (5xx, mạng, quá thời gian) nên không được coi là mất phiên. */
+  unavailable: boolean;
 }
 
 /**
@@ -21,13 +23,13 @@ export interface NavigationSession {
 export async function resolveNavigationSession(request: NextRequest): Promise<NavigationSession> {
   const current = await verifyCtxCookie(request.cookies.get(CTX_COOKIE_NAME)?.value);
   if (current) {
-    return { claims: current, setCookies: [], cookieHeader: null };
+    return { claims: current, setCookies: [], cookieHeader: null, unavailable: false };
   }
 
   const cookieHeader = request.headers.get("cookie") ?? "";
   const apiBase = resolveApiBase();
   if (!apiBase || !readCookieValue(cookieHeader, REFRESH_TOKEN_COOKIE_NAME)) {
-    return { claims: null, setCookies: [], cookieHeader: null };
+    return { claims: null, setCookies: [], cookieHeader: null, unavailable: false };
   }
 
   const result = await refreshSessionOnServer({
@@ -36,12 +38,46 @@ export async function resolveNavigationSession(request: NextRequest): Promise<Na
     locale: parseLocaleCookie(readCookieValue(cookieHeader, LOCALE_COOKIE_NAME)),
     clientIp: resolveIncomingClientIp(request),
   });
+  if (result.kind === "transient") {
+    return { claims: null, setCookies: [], cookieHeader: null, unavailable: true };
+  }
   if (!result.ok) {
-    return { claims: null, setCookies: result.setCookies, cookieHeader: null };
+    return { claims: null, setCookies: result.setCookies, cookieHeader: null, unavailable: false };
   }
 
   const claims = await verifyCtxCookie(readCookieValue(result.cookieHeader, CTX_COOKIE_NAME));
-  return { claims, setCookies: result.setCookies, cookieHeader: result.cookieHeader };
+  return { claims, setCookies: result.setCookies, cookieHeader: result.cookieHeader, unavailable: false };
+}
+
+const UNAVAILABLE_COPY = {
+  vi: {
+    lang: "vi",
+    title: "Tạm gián đoạn dịch vụ — Thi 360",
+    heading: "Hệ thống đang tạm gián đoạn",
+    body: "Không thể xác minh phiên đăng nhập lúc này. Vui lòng tải lại trang sau ít phút.",
+  },
+  en: {
+    lang: "en",
+    title: "Service temporarily unavailable — Thi 360",
+    heading: "Service temporarily unavailable",
+    body: "We could not verify your session right now. Please reload the page in a moment.",
+  },
+} as const;
+
+export function sessionUnavailableResponse(request?: NextRequest): NextResponse {
+  const cookieHeader = request?.headers.get("cookie") ?? "";
+  const rawLocale =
+    request?.cookies.get(LOCALE_COOKIE_NAME)?.value ?? readCookieValue(cookieHeader, LOCALE_COOKIE_NAME);
+  const locale = parseLocaleCookie(rawLocale);
+  const copy = UNAVAILABLE_COPY[locale];
+  const html = `<!doctype html><html lang="${copy.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${copy.title}</title></head><body><main><h1>${copy.heading}</h1><p>${copy.body}</p></main></body></html>`;
+  return new NextResponse(html, {
+    status: 503,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+    },
+  });
 }
 
 /** Gắn `Set-Cookie` của lượt làm mới (nếu có) vào một phản hồi của middleware. */

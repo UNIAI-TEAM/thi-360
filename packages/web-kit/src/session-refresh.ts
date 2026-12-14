@@ -28,8 +28,9 @@ export interface ServerRefreshInput {
   origin?: string | null;
 }
 
-export type ServerRefreshResult =
+export type RefreshOutcome =
   | {
+      kind: "refreshed";
       ok: true;
       /** Các `Set-Cookie` backend trả, chuyển nguyên văn về trình duyệt. */
       setCookies: string[];
@@ -37,16 +38,31 @@ export type ServerRefreshResult =
       cookieHeader: string;
     }
   | {
+      kind: "rejected";
       ok: false;
-      /** Mã HTTP của backend; `null` khi không gọi được (mạng, quá thời gian, thiếu refresh token). */
+      /** Mã HTTP của backend; `null` khi thiếu hoặc sai định dạng refresh token. */
       status: number | null;
       /** `Set-Cookie` xóa phiên khi backend từ chối refresh token; rỗng ở các lỗi khác. */
       setCookies: string[];
+    }
+  | {
+      kind: "transient";
+      ok: false;
+      /** Mã 5xx của backend, hoặc `null` khi lỗi mạng / quá thời gian. */
+      status: number | null;
+      setCookies: string[];
     };
+
+export type ServerRefreshResult = RefreshOutcome;
+
+type RefreshCallResult =
+  | { kind: "refreshed"; ok: true; setCookies: string[] }
+  | { kind: "rejected"; ok: false; status: number | null; setCookies: string[] }
+  | { kind: "transient"; ok: false; status: number | null; setCookies: string[] };
 
 interface SharedRefresh {
   expiresAt: number;
-  promise: Promise<{ ok: true; setCookies: string[] } | { ok: false; status: number | null; setCookies: string[] }>;
+  promise: Promise<RefreshCallResult>;
 }
 
 /** Refresh token của Keycloak dài khoảng 1 KB; giá trị dài bất thường không được dùng làm khóa. */
@@ -110,10 +126,6 @@ export function applySetCookies(cookieHeader: string, setCookies: readonly strin
 /** Token XSRF do backend sinh chỉ gồm ký tự ASCII in được; giá trị khác không được đưa vào header. */
 const HEADER_SAFE_TOKEN = /^[!-~]{1,512}$/;
 
-type RefreshCallResult =
-  | { ok: true; setCookies: string[] }
-  | { ok: false; status: number | null; setCookies: string[] };
-
 async function callRefresh(input: ServerRefreshInput): Promise<RefreshCallResult> {
   let response: Response;
   try {
@@ -136,7 +148,7 @@ async function callRefresh(input: ServerRefreshInput): Promise<RefreshCallResult
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });
   } catch {
-    return { ok: false, status: null, setCookies: [] };
+    return { kind: "transient", ok: false, status: null, setCookies: [] };
   }
 
   const setCookies = response.headers.getSetCookie();
@@ -146,10 +158,18 @@ async function callRefresh(input: ServerRefreshInput): Promise<RefreshCallResult
     // thân phản hồi không cần đọc
   }
   if (response.ok) {
-    return { ok: true, setCookies };
+    return { kind: "refreshed", ok: true, setCookies };
+  }
+  if (response.status >= 500) {
+    return { kind: "transient", ok: false, status: response.status, setCookies: [] };
   }
   // Chỉ chuyển lệnh xóa cookie về trình duyệt khi backend thực sự từ chối phiên.
-  return { ok: false, status: response.status, setCookies: response.status === 401 ? setCookies : [] };
+  return {
+    kind: "rejected",
+    ok: false,
+    status: response.status,
+    setCookies: response.status === 401 ? setCookies : [],
+  };
 }
 
 /**
@@ -159,7 +179,7 @@ async function callRefresh(input: ServerRefreshInput): Promise<RefreshCallResult
 export async function refreshSessionOnServer(input: ServerRefreshInput): Promise<ServerRefreshResult> {
   const refreshToken = readCookieValue(input.cookieHeader, REFRESH_TOKEN_COOKIE_NAME);
   if (!refreshToken || refreshToken.length > MAX_REFRESH_TOKEN_LENGTH) {
-    return { ok: false, status: null, setCookies: [] };
+    return { kind: "rejected", ok: false, status: null, setCookies: [] };
   }
 
   const shared = registry();
@@ -173,19 +193,19 @@ export async function refreshSessionOnServer(input: ServerRefreshInput): Promise
     const created: SharedRefresh = {
       expiresAt: Number.POSITIVE_INFINITY,
       promise: callRefresh(input)
-        .catch((): RefreshCallResult => ({ ok: false, status: null, setCookies: [] }))
+        .catch((): RefreshCallResult => ({ kind: "transient", ok: false, status: null, setCookies: [] }))
         .then((result) => {
-        if (result.ok) {
-          created.expiresAt = Date.now() + REUSE_WINDOW_MS;
-          const timer = setTimeout(() => {
-            if (shared.get(refreshToken) === created) shared.delete(refreshToken);
-          }, REUSE_WINDOW_MS);
-          (timer as { unref?: () => void }).unref?.();
-        } else if (shared.get(refreshToken) === created) {
-          shared.delete(refreshToken);
-        }
-        return result;
-      }),
+          if (result.ok) {
+            created.expiresAt = Date.now() + REUSE_WINDOW_MS;
+            const timer = setTimeout(() => {
+              if (shared.get(refreshToken) === created) shared.delete(refreshToken);
+            }, REUSE_WINDOW_MS);
+            (timer as { unref?: () => void }).unref?.();
+          } else if (shared.get(refreshToken) === created) {
+            shared.delete(refreshToken);
+          }
+          return result;
+        }),
     };
     shared.set(refreshToken, created);
     entry = created;
@@ -194,6 +214,7 @@ export async function refreshSessionOnServer(input: ServerRefreshInput): Promise
   const result = await entry.promise;
   if (!result.ok) return result;
   return {
+    kind: "refreshed",
     ok: true,
     setCookies: result.setCookies,
     cookieHeader: applySetCookies(input.cookieHeader, result.setCookies),
