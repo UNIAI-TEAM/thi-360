@@ -7,13 +7,14 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.identity.AvatarTestImages;
 import vn.unicom.thi360.identity.application.AvatarImageProcessor.SourceImage;
 import vn.unicom.thi360.identity.application.AvatarRejectedException.Reason;
+import vn.unicom.thi360.shared.storage.CoverTestImages;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 class AvatarImageProcessorTests {
 
@@ -45,7 +46,7 @@ class AvatarImageProcessorTests {
         SourceImage overOldLimit = processor.prepareSource(AvatarTestImages.png(4097, 4096));
         assertThat(overOldLimit.width()).isEqualTo(1024);
         assertThat(overOldLimit.height()).isEqualTo(1024);
-        BufferedImage rendered = decode(processor.render(overOldLimit, null, null));
+        BufferedImage rendered = decode(processor.render(overOldLimit, null));
         assertThat(rendered.getWidth()).isEqualTo(256);
         assertThat(rendered.getHeight()).isEqualTo(256);
 
@@ -72,7 +73,7 @@ class AvatarImageProcessorTests {
         SourceImage longEdgeCapped = processor.prepareSource(AvatarTestImages.png(8192, 256));
         assertThat(longEdgeCapped.width()).isEqualTo(4096);
         assertThat(longEdgeCapped.height()).isEqualTo(128);
-        BufferedImage upscaled = decode(processor.render(longEdgeCapped, null, null));
+        BufferedImage upscaled = decode(processor.render(longEdgeCapped, null));
         assertThat(upscaled.getWidth()).isEqualTo(256);
         assertThat(upscaled.getHeight()).isEqualTo(256);
 
@@ -108,10 +109,10 @@ class AvatarImageProcessorTests {
         assertThat(source.width()).isEqualTo(800);
         assertThat(source.height()).isEqualTo(100);
 
-        BufferedImage left = decode(processor.render(source, BigDecimal.ZERO, new BigDecimal("0.500")));
-        BufferedImage center = decode(processor.render(source, new BigDecimal("0.500"), new BigDecimal("0.500")));
-        BufferedImage defaultCenter = decode(processor.render(source, null, null));
-        BufferedImage right = decode(processor.render(source, BigDecimal.ONE, new BigDecimal("0.500")));
+        BufferedImage left = decode(processor.render(source, FocusPoint.of(0.0, 0.5)));
+        BufferedImage center = decode(processor.render(source, FocusPoint.of(0.5, 0.5)));
+        BufferedImage defaultCenter = decode(processor.render(source, null));
+        BufferedImage right = decode(processor.render(source, FocusPoint.of(1.0, 0.5)));
 
         assertDominantChannel(new Color(left.getRGB(128, 128)), 'R');
         assertDominantChannel(new Color(center.getRGB(128, 128)), 'G');
@@ -127,7 +128,10 @@ class AvatarImageProcessorTests {
             AvatarTestImages.png(1000, 1000),
             AvatarTestImages.jpeg(640, 360),
             AvatarTestImages.png(10, 10),
-            AvatarTestImages.webp()
+            AvatarTestImages.webp(),
+            CoverTestImages.rgbWebp(640, 360, false),
+            CoverTestImages.rgbWebp(360, 640, true),
+            CoverTestImages.webpAlphaWithTransparentCorner(256, 256, 64)
         }) {
             BufferedImage out = decode(processor.process(source));
             assertThat(out.getWidth()).isEqualTo(256);
@@ -150,7 +154,7 @@ class AvatarImageProcessorTests {
     }
 
     @Test
-    void refusesNonImagesAnimatedWebpAndBrokenImages() {
+    void refusesNonImagesAnimatedWebpAnimatedPngAndBrokenImages() throws IOException {
         assertThatThrownBy(() -> processor.prepareSource(AvatarTestImages.text()))
                 .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));
         assertThatThrownBy(() -> processor.prepareSource(new byte[0]))
@@ -158,6 +162,10 @@ class AvatarImageProcessorTests {
         assertThatThrownBy(() -> processor.prepareSource(null))
                 .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));
         assertThatThrownBy(() -> processor.prepareSource(AvatarTestImages.animatedWebp()))
+                .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));
+        assertThatThrownBy(() -> processor.prepareSource(CoverTestImages.animatedWebp(256, 256)))
+                .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));
+        assertThatThrownBy(() -> processor.prepareSource(CoverTestImages.animatedPng(64, 64)))
                 .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));
         assertThatThrownBy(() -> processor.prepareSource(AvatarTestImages.truncatedJpeg(256, 256)))
                 .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.INVALID_IMAGE));

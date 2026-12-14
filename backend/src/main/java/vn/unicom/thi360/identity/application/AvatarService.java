@@ -1,7 +1,6 @@
 package vn.unicom.thi360.identity.application;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +37,7 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.shared.web.AppMessages;
 
@@ -53,7 +53,6 @@ public class AvatarService {
     private static final Logger log = LoggerFactory.getLogger(AvatarService.class);
     private static final String MODULE = "identity";
     private static final int SWEEP_BATCH = 100;
-    private static final int FOCUS_SCALE = 3;
 
     private record Owner(UUID id, String username, AuditActorType actorType, String targetType) {
     }
@@ -94,7 +93,7 @@ public class AvatarService {
 
     public UUID replace(CurrentUser currentUser, byte[] content) {
         AvatarImageProcessor.SourceImage source = imageProcessor.prepareSource(content);
-        byte[] renderedPng = imageProcessor.render(source, null, null);
+        byte[] renderedPng = imageProcessor.render(source, null);
         ObjectStorage storage = storage();
         UUID assetId = Ids.newId();
         String renderedKey = objectKey(assetId);
@@ -129,8 +128,7 @@ public class AvatarService {
 
     public UUID updateFocus(CurrentUser currentUser, UUID expectedAssetId, BigDecimal rawX, BigDecimal rawY) {
         validateFocusCoordinates(rawX, rawY);
-        BigDecimal focusX = rawX.setScale(FOCUS_SCALE, RoundingMode.HALF_UP);
-        BigDecimal focusY = rawY.setScale(FOCUS_SCALE, RoundingMode.HALF_UP);
+        FocusPoint focus = new FocusPoint(rawX, rawY).normalized();
 
         UserAvatar snapshot = avatarRepository.findById(currentUser.id()).orElse(null);
         if (snapshot == null || !snapshot.getAssetId().equals(expectedAssetId)) {
@@ -144,7 +142,7 @@ public class AvatarService {
         ObjectStorage storage = storage();
         byte[] sourceBytes = storage.get(snapshot.getSourceObjectKey())
                 .orElseThrow(() -> new ConflictException("AVATAR_SOURCE_MISSING"));
-        byte[] renderedPng = imageProcessor.render(sourceBytes, focusX, focusY);
+        byte[] renderedPng = imageProcessor.render(sourceBytes, focus);
 
         UUID newAssetId = Ids.newId();
         String newRenderedKey = objectKey(newAssetId);
@@ -154,7 +152,7 @@ public class AvatarService {
         try {
             previous = transactionTemplate.execute(status -> swapFocusRow(
                     currentUser, expectedAssetId, expectedSourceId, newAssetId, newRenderedKey, renderedPng.length,
-                    focusX, focusY));
+                    focus));
         } catch (RuntimeException ex) {
             deleteOrQueue(storage, newRenderedKey, true);
             throw ex;
@@ -257,8 +255,7 @@ public class AvatarService {
             UUID newAssetId,
             String newRenderedKey,
             long sizeBytes,
-            BigDecimal focusX,
-            BigDecimal focusY) {
+            FocusPoint focus) {
         Owner owner = lockOwner(currentUser, false);
         UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
         if (current == null || !current.getAssetId().equals(expectedAssetId)) {
@@ -273,10 +270,11 @@ public class AvatarService {
         BigDecimal beforeFocusX = current.getFocusX();
         BigDecimal beforeFocusY = current.getFocusY();
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-        PreviousObjects previous = current.updateFocus(newAssetId, newRenderedKey, sizeBytes, focusX, focusY, now);
+        PreviousObjects previous =
+                current.updateFocus(newAssetId, newRenderedKey, sizeBytes, focus.x(), focus.y(), now);
         avatarRepository.saveAndFlush(current);
         queueObjectDeletion(previous.objectKey());
-        recordFocusAudit(owner, previous.assetId(), beforeFocusX, beforeFocusY, newAssetId, focusX, focusY);
+        recordFocusAudit(owner, previous.assetId(), beforeFocusX, beforeFocusY, newAssetId, focus.x(), focus.y());
         return previous;
     }
 

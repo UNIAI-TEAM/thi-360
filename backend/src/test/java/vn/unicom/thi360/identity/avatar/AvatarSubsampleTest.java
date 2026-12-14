@@ -7,6 +7,7 @@ import com.sun.management.ThreadMXBean;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.util.Arrays;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.identity.application.AvatarImageProcessor;
@@ -39,6 +40,14 @@ class AvatarSubsampleTest {
         png48Mp = CoverTestImages.streamedRgbPng(FULL_W, FULL_H);
         webp48MpLossy = CoverTestImages.rgbWebp(FULL_W, FULL_H, false);
         webp48MpLossless = CoverTestImages.rgbWebp(FULL_W, FULL_H, true);
+    }
+
+    @AfterAll
+    static void releaseSamples() {
+        jpeg48Mp = null;
+        png48Mp = null;
+        webp48MpLossy = null;
+        webp48MpLossless = null;
     }
 
     @Test
