@@ -9,7 +9,6 @@ import java.util.UUID
 import vn.unicom.thi360.R
 
 class NotificationRequestCodeAllocator(
-    @Suppress("UNUSED_PARAMETER")
     private val prefs: SharedPreferences,
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
 ) {
@@ -22,14 +21,32 @@ class NotificationRequestCodeAllocator(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>): Boolean =
             size > MAX_TRACKED_REQUEST_CODES
     }
-    private var nextCode: Int = 1
+    private var nextCode: Int = 0
+    private var remainingInBatch: Int = 0
 
     fun requestCodeFor(notificationId: String): Int = synchronized(lock) {
         codesByNotificationId.getOrPut(notificationId) {
-            val allocated = nextCode
-            nextCode = if (nextCode == Int.MAX_VALUE) 1 else nextCode + 1
-            allocated
+            allocateNextCodeLocked()
         }
+    }
+
+    private fun allocateNextCodeLocked(): Int {
+        if (remainingInBatch <= 0) {
+            val persisted = prefs.getInt(KEY_WATERMARK, 0).coerceAtLeast(0)
+            val batchStart = if (persisted >= Int.MAX_VALUE) 1 else persisted + 1
+            val count = minOf(batchSize, Int.MAX_VALUE - batchStart + 1)
+            val batchEnd = batchStart + (count - 1)
+            // Persist synchronously before posting so process recreation cannot reuse active tray codes.
+            prefs.edit().putInt(KEY_WATERMARK, batchEnd).commit()
+            nextCode = batchStart
+            remainingInBatch = count
+        }
+        val allocated = nextCode
+        remainingInBatch -= 1
+        if (remainingInBatch > 0) {
+            nextCode += 1
+        }
+        return allocated
     }
 
     companion object {

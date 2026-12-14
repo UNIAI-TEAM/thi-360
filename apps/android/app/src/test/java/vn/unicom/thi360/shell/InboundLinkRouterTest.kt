@@ -111,4 +111,28 @@ class InboundLinkRouterTest {
         router.onSessionStateChanged(SessionState.SignedOut(SignOutReason.UserInitiated))
         assertEquals(null, router.pendingNotificationTap.value)
     }
+
+    @Test
+    fun consumingNotificationTapClearsExtrasAndResetsPrefixActionWithoutAffectingUriHandling() {
+        val router = InboundLinkRouter { "thi360.zone17.click" }
+        val id = java.util.UUID.randomUUID()
+        val tapIntent = Intent(vn.unicom.thi360.core.push.PushNotificationChannel.notificationTapAction(id.toString()))
+            .putExtra(vn.unicom.thi360.core.push.PushNotificationChannel.EXTRA_NOTIFICATION_ID, id.toString())
+            .putExtra(vn.unicom.thi360.core.push.PushNotificationChannel.EXTRA_NOTIFICATION_KIND, "ANNOUNCEMENT")
+
+        assertTrue(router.handleIntent(tapIntent))
+        assertEquals(id, router.pendingNotificationTap.value?.notificationId)
+        assertFalse(tapIntent.hasExtra(vn.unicom.thi360.core.push.PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertFalse(tapIntent.hasExtra(vn.unicom.thi360.core.push.PushNotificationChannel.EXTRA_NOTIFICATION_KIND))
+        assertEquals(Intent.ACTION_MAIN, tapIntent.action)
+        assertFalse(router.handleIntent(tapIntent))
+
+        val resetIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://thi360.zone17.click/reset-password?token=valid-tok"),
+        )
+        assertTrue(router.handleIntent(resetIntent))
+        assertEquals(Intent.ACTION_MAIN, resetIntent.action)
+        assertEquals(null, resetIntent.data)
+    }
 }

@@ -233,4 +233,38 @@ class Thi360MessagingServiceTest {
         assertEquals(idB, piB.savedIntent.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
         assertEquals(setOf(NotificationRequestCodeAllocator.KEY_WATERMARK), sharedPrefs.all.keys)
     }
+
+    @Test
+    fun requestCodeAllocatorPersistsBatchWatermarkAdvancesOnExhaustionAndWrapsAtIntMaxValue() {
+        val prefs = app.getSharedPreferences("test_request_code_batching", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val allocator = NotificationRequestCodeAllocator(prefs, batchSize = 2)
+        assertEquals(1, allocator.requestCodeFor("id-1"))
+        assertEquals(2, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+        assertEquals(1, allocator.requestCodeFor("id-1"))
+        assertEquals(2, allocator.requestCodeFor("id-2"))
+        assertEquals(2, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+        assertEquals(3, allocator.requestCodeFor("id-3"))
+        assertEquals(4, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+
+        val restarted = NotificationRequestCodeAllocator(prefs, batchSize = 2)
+        assertEquals(5, restarted.requestCodeFor("id-4"))
+        assertEquals(6, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+
+        prefs.edit().putInt(NotificationRequestCodeAllocator.KEY_WATERMARK, Int.MAX_VALUE - 1).commit()
+        val wrapping = NotificationRequestCodeAllocator(prefs, batchSize = 4)
+        assertEquals(Int.MAX_VALUE, wrapping.requestCodeFor("near-max"))
+        assertEquals(Int.MAX_VALUE, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+        assertEquals(1, wrapping.requestCodeFor("wrapped"))
+        assertEquals(4, prefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0))
+
+        val defaultPrefs = app.getSharedPreferences(SharedPreferencesInstallationIdStore.PREFS_NAME, Context.MODE_PRIVATE)
+        defaultPrefs.edit().remove(NotificationRequestCodeAllocator.KEY_WATERMARK).commit()
+        PushNotificationChannel.requestCodeAllocator(app).requestCodeFor("default-wired")
+        assertEquals(
+            NotificationRequestCodeAllocator.DEFAULT_BATCH_SIZE,
+            defaultPrefs.getInt(NotificationRequestCodeAllocator.KEY_WATERMARK, 0),
+        )
+    }
 }
