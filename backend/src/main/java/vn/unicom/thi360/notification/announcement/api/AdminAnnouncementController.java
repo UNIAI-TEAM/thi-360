@@ -2,6 +2,7 @@ package vn.unicom.thi360.notification.announcement.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -89,6 +90,11 @@ public class AdminAnnouncementController {
     @PostMapping
     @RequirePermission(Permissions.ANNOUNCEMENT_MODIFY)
     public ResponseEntity<AnnouncementDetail> create(
+            @Parameter(
+                    in = ParameterIn.HEADER,
+                    name = "Idempotency-Key",
+                    required = true,
+                    description = "Khóa chống gửi lặp bắt buộc cho thao tác tạo lần gửi thông báo")
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody AnnouncementRequest request) {
         AnnouncementAdminService.CreateResult result = adminService.create(idempotencyKey, request);
