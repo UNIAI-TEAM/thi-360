@@ -19,7 +19,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,8 +63,9 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         SecurityContextHolder.clearContext();
     }
 
-    @Test
-    void suspendedGroupAllowsExistingWorkAndBlocksNewTransfersAndIncidentsIncludingPlatformAdmin() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void suspendedGroupAllowsExistingWorkAndBlocksNewTransfersAndIncidents(boolean platformActor) throws Exception {
         UUID activeGroup = directory.intakeGroupId();
         var platform = createPlatformAdmin();
         setSecurity(platform);
@@ -74,6 +74,10 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         SecurityContextHolder.clearContext();
 
         var staffP = createStaff(List.of(activeGroup, paymentGroup.id()), "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        var colleague = createStaff(List.of(activeGroup, paymentGroup.id()), "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        ActorSession actor = platformActor ? platform : staffP;
+        ActorSession assigneeInGroup = platformActor ? staffP : colleague;
+
         UUID learnerId = createLearnerAccount();
         UUID ticketInPayment1 = insertTicket(learnerId, paymentGroup.id());
         UUID ticketInPayment2 = insertTicket(learnerId, paymentGroup.id());
@@ -85,34 +89,46 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         SecurityContextHolder.clearContext();
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/assignments")
-                        .with(asActor(staffP))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of("expectedVersion", 0))))
                 .andExpect(status().isOk());
+        assertThat(ticketAssigneeOf(ticketInPayment1)).isEqualTo(actor.id());
 
-        mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/replies")
-                        .with(asActor(staffP))
+        mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/assignments")
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
                                 "expectedVersion", 1,
+                                "recipient", Map.of("realm", "APP", "id", assigneeInGroup.id())))))
+                .andExpect(status().isOk());
+        assertThat(ticketAssigneeOf(ticketInPayment1)).isEqualTo(assigneeInGroup.id());
+
+        mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/replies")
+                        .with(asActor(actor))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "expectedVersion", 2,
                                 "messageKey", UUID.randomUUID().toString(),
                                 "text", "Đã tiếp nhận và kiểm tra"))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/closure")
-                        .with(asActor(staffP))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
-                                "expectedVersion", 2,
+                                "expectedVersion", 3,
                                 "conclusion", "Hoàn tất xử lý",
                                 "publicResponse", "Phiếu của bạn đã được xử lý xong"))))
                 .andExpect(status().isOk());
+        assertThat(ticketStateOf(ticketInPayment1)).isEqualTo("RESOLVED");
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment2 + "/transfers")
-                        .with(asActor(staffP))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
@@ -123,7 +139,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         assertThat(ticketQueueOf(ticketInPayment2)).isEqualTo(activeGroup);
 
         mockMvc.perform(patch(DESK_INCIDENTS + "/" + incidentInPayment)
-                        .with(asActor(staffP))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
@@ -131,50 +147,54 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                                 "title", "Cập nhật sự cố cũ",
                                 "scopeIds", List.of()))))
                 .andExpect(status().isOk());
+        assertThat(incidentTitleOf(incidentInPayment)).isEqualTo("Cập nhật sự cố cũ");
 
-        for (var actor : List.of(staffP, platform)) {
-            mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
-                            .with(asActor(actor))
-                            .header("Origin", adminOrigin)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsBytes(Map.of(
-                                    "expectedVersion", 0,
-                                    "destinationQueueId", paymentGroup.id(),
-                                    "reason", "Thử chuyển vào nhóm tạm ngưng"))))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
+        long incidentsBeforeReject = countIncidentsInQueue(paymentGroup.id());
+        long supportAuditsBeforeReject = countSupportAudits();
 
-            mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
-                            .with(asActor(actor))
-                            .header("Origin", adminOrigin)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsBytes(Map.of(
-                                    "expectedVersion", 0,
-                                    "destinationQueueId", paymentGroup.id(),
-                                    "recipient", Map.of("realm", "APP", "id", staffP.id()),
-                                    "reason", "Thử chuyển kèm người nhận vào nhóm tạm ngưng"))))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
+        mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
+                        .with(asActor(actor))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "expectedVersion", 0,
+                                "destinationQueueId", paymentGroup.id(),
+                                "reason", "Thử chuyển vào nhóm tạm ngưng"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
 
-            mockMvc.perform(post(DESK_INCIDENTS)
-                            .with(asActor(actor))
-                            .header("Origin", adminOrigin)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(mapper.writeValueAsBytes(Map.of(
-                                    "queueId", paymentGroup.id(),
-                                    "title", "Sự cố mới trong nhóm tạm ngưng"))))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
-        }
+        mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
+                        .with(asActor(actor))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "expectedVersion", 0,
+                                "destinationQueueId", paymentGroup.id(),
+                                "recipient", Map.of("realm", "APP", "id", staffP.id()),
+                                "reason", "Thử chuyển kèm người nhận vào nhóm tạm ngưng"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
+
+        mockMvc.perform(post(DESK_INCIDENTS)
+                        .with(asActor(actor))
+                        .header("Origin", adminOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "queueId", paymentGroup.id(),
+                                "title", "Sự cố mới trong nhóm tạm ngưng"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
 
         assertThat(ticketQueueOf(ticketInActive)).isEqualTo(activeGroup);
+        assertThat(countIncidentsInQueue(paymentGroup.id())).isEqualTo(incidentsBeforeReject);
+        assertThat(countSupportAudits()).isEqualTo(supportAuditsBeforeReject);
 
         setSecurity(platform);
         administration.reopen(paymentGroup.id(), suspended.version());
         SecurityContextHolder.clearContext();
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
-                        .with(asActor(staffP))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
@@ -185,13 +205,14 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         assertThat(ticketQueueOf(ticketInActive)).isEqualTo(paymentGroup.id());
 
         mockMvc.perform(post(DESK_INCIDENTS)
-                        .with(asActor(platform))
+                        .with(asActor(actor))
                         .header("Origin", adminOrigin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of(
                                 "queueId", paymentGroup.id(),
                                 "title", "Sự cố sau khi mở lại nhóm"))))
                 .andExpect(status().isOk());
+        assertThat(countIncidentsInQueue(paymentGroup.id())).isEqualTo(incidentsBeforeReject + 1);
     }
 
     @ParameterizedTest
@@ -379,6 +400,18 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
 
     private UUID ticketQueueOf(UUID ticketId) {
         return jdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id = ?", UUID.class, ticketId);
+    }
+
+    private UUID ticketAssigneeOf(UUID ticketId) {
+        return jdbc.queryForObject("SELECT assignee_id FROM support.ticket WHERE id = ?", UUID.class, ticketId);
+    }
+
+    private String ticketStateOf(UUID ticketId) {
+        return jdbc.queryForObject("SELECT state FROM support.ticket WHERE id = ?", String.class, ticketId);
+    }
+
+    private String incidentTitleOf(UUID incidentId) {
+        return jdbc.queryForObject("SELECT title FROM support.incident WHERE id = ?", String.class, incidentId);
     }
 
     private long countIncidentsInQueue(UUID queueId) {

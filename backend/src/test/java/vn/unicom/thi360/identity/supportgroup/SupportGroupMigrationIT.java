@@ -20,28 +20,19 @@ import vn.unicom.thi360.support.PublishedExamSetSupport;
 class SupportGroupMigrationIT extends AbstractIntegrationTest {
 
     private static final String PRE_SUPPORT_GROUP_VERSION = "202612150120";
-    private static final UUID DEMO_INTAKE_UUID = UUID.fromString("d15691d1-54c0-42b9-a3e8-dc44167a0d95");
 
     @Autowired private JdbcTemplate jdbc;
 
     @Test
     void migratesPreExistingTicketsIncidentsAndGrantsPreservingLinksAndCreatingLegacyGroups() throws Exception {
+        UUID seededIntakeId = migrateEmptyDatabaseAndReadSeededIntakeId();
+
         String dbName = "sg_mig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String url = PublishedExamSetSupport.createDatabase(POSTGRES, dbName);
         try {
             var dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
 
-            Flyway.configure()
-                    .dataSource(dataSource)
-                    .outOfOrder(false)
-                    .defaultSchema("shared")
-                    .schemas(ApplicationFlyway.schemas())
-                    .table("flyway_schema_history")
-                    .locations("classpath:db/migration")
-                    .target(PRE_SUPPORT_GROUP_VERSION)
-                    .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()))
-                    .load()
-                    .migrate();
+            flyway(dataSource).target(PRE_SUPPORT_GROUP_VERSION).load().migrate();
 
             var targetJdbc = new JdbcTemplate(dataSource);
             UUID ownerId = Ids.newId();
@@ -59,14 +50,14 @@ class SupportGroupMigrationIT extends AbstractIntegrationTest {
             targetJdbc.update("""
                     INSERT INTO identity.ops_group_grant(realm, principal_id, kind, group_key)
                     VALUES ('APP', ?, 'QUEUE', ?), ('APP', ?, 'QUEUE', ?)
-                    """, staffId, DEMO_INTAKE_UUID.toString(), staffId, legacyFirst.toString());
+                    """, staffId, seededIntakeId.toString(), staffId, legacyFirst.toString());
 
             targetJdbc.update("""
                     INSERT INTO support.ticket(id, owner_id, request_key, fingerprint, queue_id, category, channel, received_at)
                     VALUES (?, ?, 'req-intake', ?, ?, 'OTHER', 'WEB', ?),
                            (?, ?, 'req-legacy', ?, ?, 'OTHER', 'WEB', ?)
                     """,
-                    intakeTicketId, ownerId, fp1, DEMO_INTAKE_UUID, now,
+                    intakeTicketId, ownerId, fp1, seededIntakeId, now,
                     legacyTicketId, ownerId, fp2, legacyFirst, now);
 
             targetJdbc.update("""
@@ -74,33 +65,14 @@ class SupportGroupMigrationIT extends AbstractIntegrationTest {
                     VALUES (?, ?, ?, 'APP', ?, 'Sự cố tiếp nhận'),
                            (?, ?, ?, 'APP', ?, 'Sự cố nhóm cũ')
                     """,
-                    intakeIncidentId, DEMO_INTAKE_UUID, staffId, now,
+                    intakeIncidentId, seededIntakeId, staffId, now,
                     legacyIncidentId, legacySecond, staffId, now);
 
-            Flyway latest = Flyway.configure()
-                    .dataSource(dataSource)
-                    .outOfOrder(false)
-                    .defaultSchema("shared")
-                    .schemas(ApplicationFlyway.schemas())
-                    .table("flyway_schema_history")
-                    .locations("classpath:db/migration")
-                    .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()))
-                    .load();
-            latest.migrate();
+            flyway(dataSource).load().migrate();
 
-            List<GroupRow> groups = targetJdbc.query("""
-                    SELECT id, name_vi, name_en, status, intake
-                    FROM identity.support_group
-                    ORDER BY intake DESC, id ASC
-                    """, (rs, i) -> new GroupRow(
-                    rs.getObject("id", UUID.class),
-                    rs.getString("name_vi"),
-                    rs.getString("name_en"),
-                    rs.getString("status"),
-                    rs.getBoolean("intake")));
-
+            List<GroupRow> groups = queryGroups(targetJdbc);
             assertThat(groups).containsExactly(
-                    new GroupRow(DEMO_INTAKE_UUID, "Tiếp nhận chung", "General intake", "ACTIVE", true),
+                    new GroupRow(seededIntakeId, "Tiếp nhận chung", "General intake", "ACTIVE", true),
                     new GroupRow(legacyFirst, "Nhóm cũ 1", "Legacy group 1", "INACTIVE", false),
                     new GroupRow(legacySecond, "Nhóm cũ 2", "Legacy group 2", "INACTIVE", false));
 
@@ -112,9 +84,11 @@ class SupportGroupMigrationIT extends AbstractIntegrationTest {
                     .isEqualTo("Tiếp nhận chung");
 
             assertThat(targetJdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id = ?",
+                    UUID.class, intakeTicketId)).isEqualTo(seededIntakeId);
+            assertThat(targetJdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id = ?",
                     UUID.class, legacyTicketId)).isEqualTo(legacyFirst);
             assertThat(targetJdbc.queryForObject("SELECT queue_id FROM support.incident WHERE id = ?",
-                    UUID.class, intakeIncidentId)).isEqualTo(DEMO_INTAKE_UUID);
+                    UUID.class, intakeIncidentId)).isEqualTo(seededIntakeId);
             assertThat(targetJdbc.queryForObject("SELECT queue_id FROM support.incident WHERE id = ?",
                     UUID.class, legacyIncidentId)).isEqualTo(legacySecond);
 
@@ -122,10 +96,56 @@ class SupportGroupMigrationIT extends AbstractIntegrationTest {
                     SELECT group_key::uuid FROM identity.ops_group_grant
                     WHERE principal_id = ? AND kind = 'QUEUE'
                     """, UUID.class, staffId))
-                    .containsExactlyInAnyOrder(DEMO_INTAKE_UUID, legacyFirst);
+                    .containsExactlyInAnyOrder(seededIntakeId, legacyFirst);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
+    }
+
+    private UUID migrateEmptyDatabaseAndReadSeededIntakeId() throws Exception {
+        String emptyDbName = "sg_seed_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String url = PublishedExamSetSupport.createDatabase(POSTGRES, emptyDbName);
+        try {
+            var dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+            flyway(dataSource).load().migrate();
+
+            var emptyJdbc = new JdbcTemplate(dataSource);
+            List<GroupRow> seeded = queryGroups(emptyJdbc);
+            assertThat(seeded).hasSize(1);
+            GroupRow intake = seeded.getFirst();
+            assertThat(intake.id()).isNotNull();
+            assertThat(intake.nameVi()).isEqualTo("Tiếp nhận chung");
+            assertThat(intake.nameEn()).isEqualTo("General intake");
+            assertThat(intake.status()).isEqualTo("ACTIVE");
+            assertThat(intake.intake()).isTrue();
+            return intake.id();
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + emptyDbName + " WITH (FORCE)");
+        }
+    }
+
+    private org.flywaydb.core.api.configuration.FluentConfiguration flyway(DriverManagerDataSource dataSource) {
+        return Flyway.configure()
+                .dataSource(dataSource)
+                .outOfOrder(false)
+                .defaultSchema("shared")
+                .schemas(ApplicationFlyway.schemas())
+                .table("flyway_schema_history")
+                .locations("classpath:db/migration")
+                .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()));
+    }
+
+    private static List<GroupRow> queryGroups(JdbcTemplate targetJdbc) {
+        return targetJdbc.query("""
+                SELECT id, name_vi, name_en, status, intake
+                FROM identity.support_group
+                ORDER BY intake DESC, id ASC
+                """, (rs, i) -> new GroupRow(
+                rs.getObject("id", UUID.class),
+                rs.getString("name_vi"),
+                rs.getString("name_en"),
+                rs.getString("status"),
+                rs.getBoolean("intake")));
     }
 
     private record GroupRow(UUID id, String nameVi, String nameEn, String status, boolean intake) {}
