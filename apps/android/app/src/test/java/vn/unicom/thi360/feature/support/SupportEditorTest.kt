@@ -58,7 +58,8 @@ class SupportEditorTest {
             compose.waitUntil(5_000) { server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") } }
             compose.waitForIdle()
             compose.onNodeWithText("Saved text").assertExists()
-            compose.onNodeWithText(text(R.string.support_result) + " · 12345678").assertExists()
+            compose.onAllNodesWithText(text(R.string.support_result)).assertCountEquals(2)
+            compose.onAllNodesWithText("12345678", substring = true).assertCountEquals(0)
             compose.onNodeWithText(text(R.string.support_error)).assertDoesNotExist()
             // A checked file has nothing left to re-check, and no "Chưa gửi" status is rendered.
             compose.onNodeWithText(text(R.string.support_ready)).assertExists()
@@ -175,5 +176,35 @@ class SupportEditorTest {
         assertEquals("HT261210WZX5C8", normalizedTicketCode("  HT261210WZX5C8  "))
         assertNull(normalizedTicketCode(null))
         assertNull(normalizedTicketCode("   "))
+    }
+
+    @Test fun sourceSelectorShowsServerLabelAndFallsBackToCategoryWithoutId() {
+        val server = ContractFakeServer(false).start()
+        try {
+            val labeledId = UUID.fromString("aaaaaaaa-0000-7000-8000-000000000001")
+            val unlabeledId = UUID.fromString("bbbbbbbb-0000-7000-8000-000000000002")
+            val route = AppRoute.SupportForm("ORDER", labeledId)
+            val repo = syntheticRepo(server, AccountScopedStore(folder.root, "A")) { true }
+            server.respondJson(
+                "GET",
+                "/api/v1/me/support/sources",
+                200,
+                """[{"kind":"ORDER","id":"$labeledId","label":"Đơn DH261214A1 · Đề HSA"},{"kind":"ORDER","id":"$unlabeledId","label":null}]""",
+            )
+            compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("Đơn DH261214A1 · Đề HSA").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Đơn DH261214A1 · Đề HSA").assertExists()
+            compose.onAllNodesWithText("aaaaaaaa", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithText("bbbbbbbb", substring = true).assertCountEquals(0)
+
+            compose.onNodeWithText("Đơn DH261214A1 · Đề HSA").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(text(R.string.support_none)).assertExists()
+            compose.onAllNodesWithText(text(R.string.support_order)).assertCountEquals(2)
+            compose.onAllNodesWithText("aaaaaaaa", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithText("bbbbbbbb", substring = true).assertCountEquals(0)
+        } finally { server.shutdown() }
     }
 }

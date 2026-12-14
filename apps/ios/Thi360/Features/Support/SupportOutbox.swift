@@ -64,6 +64,22 @@ enum SupportFormatting {
 struct SupportSource: Codable, Hashable, Sendable {
     let kind: SupportCategory
     let id: UUID
+    let label: String?
+
+    init(kind: SupportCategory, id: UUID, label: String? = nil) {
+        self.kind = kind
+        self.id = id
+        self.label = label
+    }
+
+    static func == (lhs: SupportSource, rhs: SupportSource) -> Bool {
+        lhs.kind == rhs.kind && lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(id)
+    }
 }
 
 enum SupportTarget: Codable, Hashable, Sendable {
