@@ -620,6 +620,69 @@ class PushDispatchIT extends AbstractIntegrationTest {
                 .isNotNull();
     }
 
+    @Test
+    void sameNotificationTwoDevicesDeviceAAcceptedOnceWhileDeviceBExpiresAtDeadline() throws Exception {
+        TestStudent student = createStudent("push-2dev-dl");
+        String sid = PushDeviceTestSupport.createMobileSession(sessionStore, student.id());
+        Instant now = mutableClock.instant();
+
+        String tokenA = PushDeviceTestSupport.mockToken();
+        String tokenB = PushDeviceTestSupport.mockToken();
+        UUID regA = PushDeviceTestSupport.insertDeviceRow(
+                jdbc, UUID.randomUUID(), student.id(), sid, "ANDROID", tokenA, null, "vi", "1.0.1", 1, 1L, true, null, now);
+        UUID regB = PushDeviceTestSupport.insertDeviceRow(
+                jdbc, UUID.randomUUID(), student.id(), sid, "ANDROID", tokenB, null, "vi", "1.0.1", 1, 1L, true, null, now);
+
+        UUID notifId = PushJobTestSupport.insertSystemNotification(
+                jdbc, student.id(), "ESSAY_GRADED", UUID.randomUUID(), Map.of("examName", "Đề 2 máy hết hạn"), now);
+        UUID jobA = PushJobTestSupport.insertPendingPushJob(
+                jdbc, notifId, student.id(), null, regA, 1, "ANDROID", now, now.plus(Duration.ofHours(1)), now);
+        UUID jobB = PushJobTestSupport.insertPendingPushJob(
+                jdbc, notifId, student.id(), null, regB, 1, "ANDROID", now, now.plus(Duration.ofHours(1)), now);
+
+        AtomicInteger sentToA = new AtomicInteger();
+        AtomicInteger sentToB = new AtomicInteger();
+        fakeAndroidPushChannel.setSendHandler(msg -> {
+            if (msg.token().equals(tokenA)) {
+                sentToA.incrementAndGet();
+                return java.util.concurrent.CompletableFuture.completedFuture(new PushOutcome.Accepted());
+            }
+            sentToB.incrementAndGet();
+            return java.util.concurrent.CompletableFuture.completedFuture(PushOutcome.Retry.withoutDelay());
+        });
+
+        pushDispatcher.runOnce();
+        assertCountsForNotification(notifId, 1, 1, 0);
+        assertThat(sentToA.get()).isEqualTo(1);
+        assertThat(sentToB.get()).isEqualTo(1);
+
+        mutableClock.advance(Duration.ofSeconds(15));
+        pushDispatcher.runOnce();
+        assertCountsForNotification(notifId, 1, 1, 0);
+        assertThat(sentToA.get()).isEqualTo(1);
+        assertThat(sentToB.get()).isEqualTo(2);
+
+        mutableClock.setAt(now.plus(Duration.ofHours(1)).plusSeconds(1));
+        pushDispatcher.runOnce();
+        assertCountsForNotification(notifId, 1, 0, 1);
+        assertThat(sentToA.get()).isEqualTo(1);
+        assertThat(sentToB.get()).isEqualTo(2);
+
+        pushDispatcher.runOnce();
+        assertCountsForNotification(notifId, 1, 0, 1);
+        assertThat(sentToA.get()).isEqualTo(1);
+        assertThat(sentToB.get()).isEqualTo(2);
+
+        PushJobRow rowA = PushJobTestSupport.findById(jdbc, jobA).orElseThrow();
+        PushJobRow rowB = PushJobTestSupport.findById(jdbc, jobB).orElseThrow();
+        assertThat(rowA.status()).isEqualTo("ACCEPTED");
+        assertThat(rowA.finalReason()).isNull();
+        assertThat(rowA.attempts()).isEqualTo(1);
+        assertThat(rowB.status()).isEqualTo("FAILED");
+        assertThat(rowB.finalReason()).isEqualTo("DEADLINE_EXCEEDED");
+        assertThat(rowB.attempts()).isEqualTo(2);
+    }
+
     private void assertCountsForNotification(UUID notifId, int accepted, int pending, int failed) {
         List<PushJobRow> rows = PushJobTestSupport.findByNotificationId(jdbc, notifId);
         assertThat(rows.stream().filter(r -> r.status().equals("ACCEPTED")).count()).isEqualTo(accepted);

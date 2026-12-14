@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -398,6 +399,83 @@ class PushEnqueueIT extends AbstractIntegrationTest {
                 student);
         assertThat(notifAfterRetry).isEqualTo(1);
         assertThat(PushJobTestSupport.findByUserId(jdbc, student)).hasSize(2);
+    }
+
+    @Test
+    void enqueueUsesDatabaseTransactionNowAndFixedOneHourDeadlineAcrossClockShift() {
+        UUID student = createStudent("push-enq-pgnow");
+        String sid1 = PushDeviceTestSupport.createMobileSession(sessionStore, student);
+        String sid2 = PushDeviceTestSupport.createMobileSession(sessionStore, student);
+        Instant deviceCreated = mutableClock.instant();
+        PushDeviceTestSupport.insertDeviceRow(
+                jdbc,
+                UUID.randomUUID(),
+                student,
+                sid1,
+                "IOS",
+                PushDeviceTestSupport.mockToken(),
+                "development",
+                "vi",
+                "1.0.1",
+                1,
+                1L,
+                true,
+                null,
+                deviceCreated);
+        PushDeviceTestSupport.insertDeviceRow(
+                jdbc,
+                UUID.randomUUID(),
+                student,
+                sid2,
+                "ANDROID",
+                PushDeviceTestSupport.mockToken(),
+                null,
+                "vi",
+                "1.0.1",
+                1,
+                1L,
+                true,
+                null,
+                deviceCreated);
+
+        mutableClock.setAt(Instant.parse("2020-01-01T00:00:00Z"));
+
+        record TxResult(Instant txNow, UUID notif1, UUID notif2) {}
+        TxResult result = new TransactionTemplate(transactionManager).execute(status -> {
+            Instant txNow = jdbc.queryForObject("SELECT now()", OffsetDateTime.class).toInstant();
+            UUID attempt1 = UUID.randomUUID();
+            UUID notif1 = studentNotificationWriter
+                    .record(student, Kind.ESSAY_GRADED, "PG_NOW_1:" + attempt1, attempt1, Map.of("examName", "Đề 1"))
+                    .orElseThrow();
+            mutableClock.advance(Duration.ofSeconds(45));
+            UUID attempt2 = UUID.randomUUID();
+            UUID notif2 = studentNotificationWriter
+                    .record(student, Kind.ESSAY_GRADED, "PG_NOW_2:" + attempt2, attempt2, Map.of("examName", "Đề 2"))
+                    .orElseThrow();
+            return new TxResult(txNow, notif1, notif2);
+        });
+
+        assertThat(result).isNotNull();
+        List<PushJobRow> jobs1 = PushJobTestSupport.findByNotificationId(jdbc, result.notif1());
+        List<PushJobRow> jobs2 = PushJobTestSupport.findByNotificationId(jdbc, result.notif2());
+        assertThat(jobs1).hasSize(2);
+        assertThat(jobs2).hasSize(2);
+
+        List<PushJobRow> allJobs = new ArrayList<>(4);
+        allJobs.addAll(jobs1);
+        allJobs.addAll(jobs2);
+        assertThat(allJobs).allSatisfy(job -> {
+            assertThat(job.createdAt())
+                    .as("created_at must equal PostgreSQL transaction now()")
+                    .isEqualTo(result.txNow());
+            assertThat(job.deadlineAt())
+                    .as("deadline_at must equal PostgreSQL transaction now() + 1 hour")
+                    .isEqualTo(result.txNow().plus(Duration.ofHours(1)));
+            assertThat(job.nextAttemptAt())
+                    .as("next_attempt_at must equal PostgreSQL transaction now()")
+                    .isEqualTo(result.txNow());
+        });
+        assertThat(jobs1.getFirst().createdAt()).isEqualTo(jobs2.getFirst().createdAt());
     }
 
     private record EssaySubmission(UUID examId, UUID attemptId, UUID essayItemId) {}
