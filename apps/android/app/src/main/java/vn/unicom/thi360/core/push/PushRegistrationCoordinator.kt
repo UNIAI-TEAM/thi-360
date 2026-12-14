@@ -134,7 +134,7 @@ class PushRegistrationCoordinator(
                 registered.sessionId == session.sessionId &&
                 registered.token == token &&
                 state.pendingPut == null &&
-                state.pendingDeleteSessionId == null
+                state.pendingDelete == null
             ) {
                 return
             }
@@ -157,7 +157,7 @@ class PushRegistrationCoordinator(
             val stateWithPending = PersistedPushState(
                 registered = registered,
                 pendingPut = command,
-                pendingDeleteSessionId = null,
+                pendingDelete = null,
             )
             store.writeState(stateWithPending)
 
@@ -178,7 +178,7 @@ class PushRegistrationCoordinator(
                                 registrationVersion = result.data.registrationVersion,
                             ),
                             pendingPut = null,
-                            pendingDeleteSessionId = null,
+                            pendingDelete = null,
                         ),
                     )
                 }
@@ -190,7 +190,7 @@ class PushRegistrationCoordinator(
                             PersistedPushState(
                                 registered = nextRegistered,
                                 pendingPut = null,
-                                pendingDeleteSessionId = null,
+                                pendingDelete = null,
                             ),
                         )
                     }
@@ -211,8 +211,10 @@ class PushRegistrationCoordinator(
 
         val pendingPut = currentState.pendingPut
         if (pendingPut != null && pendingPut.sessionId == session.sessionId) {
-            if (persistPendingDeleteOnFailure) {
-                currentState = currentState.copy(pendingDeleteSessionId = session.sessionId)
+            if (persistPendingDeleteOnFailure && currentState.pendingDelete == null) {
+                currentState = currentState.copy(
+                    pendingDelete = PendingDeleteState.AwaitingVersion(session.sessionId),
+                )
                 store.writeState(currentState)
             }
             val replayResult = gateway.register(installationId, pendingPut.toRequest())
@@ -228,7 +230,11 @@ class PushRegistrationCoordinator(
                             registrationVersion = replayResult.data.registrationVersion,
                         ),
                         pendingPut = null,
-                        pendingDeleteSessionId = if (persistPendingDeleteOnFailure) session.sessionId else null,
+                        pendingDelete = if (persistPendingDeleteOnFailure) {
+                            PendingDeleteState.AwaitingVersion(session.sessionId)
+                        } else {
+                            null
+                        },
                     )
                     store.writeState(currentState)
                 }
@@ -248,22 +254,34 @@ class PushRegistrationCoordinator(
 
         val registered = currentState.registered
         if (registered == null) {
-            if (currentState.pendingDeleteSessionId != null) {
-                store.writeState(currentState.copy(pendingDeleteSessionId = null))
+            if (currentState.pendingDelete != null) {
+                store.writeState(currentState.copy(pendingDelete = null))
             }
             return
         }
 
-        if (persistPendingDeleteOnFailure && currentState.pendingDeleteSessionId != session.sessionId) {
-            currentState = currentState.copy(pendingDeleteSessionId = session.sessionId)
+        val existingAllocated = currentState.pendingDelete as? PendingDeleteState.Allocated
+        val deleteCommand = if (existingAllocated != null &&
+            existingAllocated.sessionId == session.sessionId &&
+            existingAllocated.registrationVersion == registered.registrationVersion
+        ) {
+            existingAllocated
+        } else {
+            PendingDeleteState.Allocated(
+                sessionId = session.sessionId,
+                registrationVersion = registered.registrationVersion,
+                sequence = store.nextSequence(),
+            )
+        }
+        if (currentState.pendingDelete != deleteCommand) {
+            currentState = currentState.copy(pendingDelete = deleteCommand)
             store.writeState(currentState)
         }
 
-        val deleteSequence = store.nextSequence()
         val deleteResult = gateway.unregister(
             installationId = installationId,
-            registrationVersion = registered.registrationVersion,
-            sequence = deleteSequence,
+            registrationVersion = deleteCommand.registrationVersion,
+            sequence = deleteCommand.sequence,
         )
 
         if (sessionProvider()?.sessionId != session.sessionId) {
@@ -279,7 +297,7 @@ class PushRegistrationCoordinator(
                 if (deleteResult.statusCode in 400..499) {
                     store.writeState(
                         currentState.copy(
-                            pendingDeleteSessionId = null,
+                            pendingDelete = null,
                         ),
                     )
                 }
@@ -310,7 +328,7 @@ class PushRegistrationCoordinator(
         val cleaned = PersistedPushState(
             registered = state.registered?.takeIf { it.sessionId == currentSessionId },
             pendingPut = state.pendingPut?.takeIf { it.sessionId == currentSessionId },
-            pendingDeleteSessionId = state.pendingDeleteSessionId?.takeIf { it == currentSessionId },
+            pendingDelete = state.pendingDelete?.takeIf { it.sessionId == currentSessionId },
         )
         if (cleaned != state) {
             store.writeState(cleaned)

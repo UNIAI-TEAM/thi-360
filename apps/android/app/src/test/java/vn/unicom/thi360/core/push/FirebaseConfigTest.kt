@@ -152,7 +152,6 @@ internal class InMemoryInstallationIdStore(
     override fun setPermissionDeferred(deferred: Boolean) { this.deferred = deferred }
     override fun hasRequestedOsPermission(): Boolean = requestedOs
     override fun markRequestedOsPermission() { requestedOs = true }
-    override fun currentSequence(): Long = seq
     override fun nextSequence(): Long = ++seq
     override fun readState(): PersistedPushState = state
     override fun writeState(state: PersistedPushState) { this.state = state }

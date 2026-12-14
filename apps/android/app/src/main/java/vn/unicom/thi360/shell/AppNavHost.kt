@@ -37,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +64,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import java.time.Clock
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
@@ -434,10 +435,22 @@ internal fun AppSessionContent(
     val latestForgotPasswordClick by rememberUpdatedState(onForgotPasswordClick)
     val latestRegisterClick by rememberUpdatedState(onRegisterClick)
     val coroutineScope = rememberCoroutineScope()
+    val tapFetchJobRef = remember(sessionManager) { AtomicReference<Job?>(null) }
     var isRetryingOffline by remember { mutableStateOf(false) }
     var pendingSignedOutRoute by remember { mutableStateOf<String?>(null) }
 
     val sessionGeneration by sessionManager.sessionGeneration.collectAsStateWithLifecycle()
+
+    LaunchedEffect(sessionGeneration, sessionState is SessionState.Active) {
+        if (sessionState !is SessionState.Active) {
+            tapFetchJobRef.getAndSet(null)?.cancel()
+        }
+    }
+    DisposableEffect(sessionManager) {
+        onDispose {
+            tapFetchJobRef.getAndSet(null)?.cancel()
+        }
+    }
     val biometricState by (biometricController?.state
         ?: remember { MutableStateFlow<BiometricState>(BiometricState.Unavailable(BiometricUnavailableReason.NO_HARDWARE)) })
         .collectAsStateWithLifecycle()
@@ -1008,8 +1021,63 @@ internal fun AppSessionContent(
             ?: remember { MutableStateFlow(null) })
             .collectAsStateWithLifecycle()
         var tapErrorNotificationId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
-        var inFlightTapId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
-        var tapRetryCounter by remember(sessionGeneration) { mutableIntStateOf(0) }
+
+        val startTapFetch: (UUID) -> Unit = { targetId ->
+            val capturedGeneration = sessionGeneration
+            tapErrorNotificationId = null
+            val job = coroutineScope.launch {
+                if (sessionManager.sessionGeneration.value != capturedGeneration ||
+                    sessionManager.state.value !is SessionState.Active
+                ) {
+                    return@launch
+                }
+
+                val stack = AppSessionContainer.get(context)
+                val memory = NotificationSessionMemory.forSession(
+                    sessionStack = stack,
+                    connectivityMonitor = app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true),
+                    sessionCleanup = sessionCleanup,
+                )
+                val vm = notificationsOverride ?: memory.viewModel
+                val result = memory.repository.getById(targetId)
+
+                if (sessionManager.sessionGeneration.value != capturedGeneration ||
+                    sessionManager.state.value !is SessionState.Active
+                ) {
+                    return@launch
+                }
+
+                when (result) {
+                    is ApiResult.Success -> {
+                        tapErrorNotificationId = null
+                        val item = result.data
+                        vm.markRead(item)
+                        when (item) {
+                            is NotificationItem.System -> activeShellNavigator.openResult(item.attemptId.toString())
+                            is NotificationItem.Announcement -> {
+                                memory.cacheAnnouncement(item)
+                                activeShellNavigator.openAnnouncementDetail(item.id.toString())
+                            }
+                        }
+                    }
+
+                    is ApiResult.HttpFailure -> {
+                        if (result.statusCode == 404) {
+                            tapErrorNotificationId = null
+                            memory.triggerUnavailableBanner()
+                            activeShellNavigator.openNotifications()
+                        } else {
+                            tapErrorNotificationId = targetId
+                        }
+                    }
+
+                    is ApiResult.NetworkFailure -> {
+                        tapErrorNotificationId = targetId
+                    }
+                }
+            }
+            tapFetchJobRef.getAndSet(job)?.cancel()
+        }
 
         LaunchedEffect(pushRuntime, sessionGeneration, notificationsOverride) {
             val runtime = pushRuntime ?: return@LaunchedEffect
@@ -1028,62 +1096,7 @@ internal fun AppSessionContent(
             val tap = pendingNotificationTap ?: return@LaunchedEffect
             val router = inboundLinkRouter ?: return@LaunchedEffect
             if (!router.consumePendingNotificationTap(tap.notificationId)) return@LaunchedEffect
-            tapErrorNotificationId = null
-            inFlightTapId = tap.notificationId
-            tapRetryCounter++
-        }
-
-        LaunchedEffect(inFlightTapId, tapRetryCounter) {
-            val targetId = inFlightTapId ?: return@LaunchedEffect
-            val capturedGeneration = sessionGeneration
-            if (sessionManager.sessionGeneration.value != capturedGeneration) return@LaunchedEffect
-
-            val stack = AppSessionContainer.get(context)
-            val memory = NotificationSessionMemory.forSession(
-                sessionStack = stack,
-                connectivityMonitor = app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true),
-                sessionCleanup = sessionCleanup,
-            )
-            val vm = notificationsOverride ?: memory.viewModel
-            val result = memory.repository.getById(targetId)
-
-            if (sessionManager.sessionGeneration.value != capturedGeneration ||
-                sessionManager.state.value !is SessionState.Active
-            ) {
-                return@LaunchedEffect
-            }
-            if (inFlightTapId == targetId) {
-                inFlightTapId = null
-            }
-
-            when (result) {
-                is ApiResult.Success -> {
-                    tapErrorNotificationId = null
-                    val item = result.data
-                    vm.markRead(item)
-                    when (item) {
-                        is NotificationItem.System -> activeShellNavigator.openResult(item.attemptId.toString())
-                        is NotificationItem.Announcement -> {
-                            memory.cacheAnnouncement(item)
-                            activeShellNavigator.openAnnouncementDetail(item.id.toString())
-                        }
-                    }
-                }
-
-                is ApiResult.HttpFailure -> {
-                    if (result.statusCode == 404) {
-                        tapErrorNotificationId = null
-                        memory.triggerUnavailableBanner()
-                        activeShellNavigator.openNotifications()
-                    } else {
-                        tapErrorNotificationId = targetId
-                    }
-                }
-
-                is ApiResult.NetworkFailure -> {
-                    tapErrorNotificationId = targetId
-                }
-            }
+            startTapFetch(tap.notificationId)
         }
 
         CompositionLocalProvider(
@@ -1142,9 +1155,7 @@ internal fun AppSessionContent(
                     ) {
                         PushTapErrorDialog(
                             onRetry = {
-                                tapErrorNotificationId = null
-                                inFlightTapId = failedId
-                                tapRetryCounter++
+                                startTapFetch(failedId)
                             },
                             onDismiss = {
                                 tapErrorNotificationId = null

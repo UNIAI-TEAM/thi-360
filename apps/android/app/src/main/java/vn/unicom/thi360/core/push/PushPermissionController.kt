@@ -83,8 +83,6 @@ class PushPermissionController(
     private val _accountRowState = MutableStateFlow(computeAccountRowState(_state.value))
     val accountRowState: StateFlow<AccountNotificationRowState> = _accountRowState.asStateFlow()
 
-    fun isGranted(): Boolean = _state.value == PushPermissionState.Granted
-
     fun refresh(): PushPermissionRefreshResult {
         val previous = _state.value
         val next = computePermissionState()

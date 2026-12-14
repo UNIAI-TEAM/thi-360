@@ -46,6 +46,7 @@ class ForegroundPushHandler(
 
         PushNotificationChannel.ensureCreated(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
+            action = PushNotificationChannel.notificationTapAction(cleanId)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID, cleanId)
             if (!kind.isNullOrBlank()) {

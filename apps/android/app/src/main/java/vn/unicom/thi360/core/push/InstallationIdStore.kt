@@ -33,10 +33,32 @@ data class PendingPutCommand(
 }
 
 @Serializable
+sealed interface PendingDeleteState {
+    val sessionId: String
+
+    @Serializable
+    data class AwaitingVersion(
+        override val sessionId: String,
+    ) : PendingDeleteState {
+        override fun toString(): String = "AwaitingVersion(sessionId=[REDACTED])"
+    }
+
+    @Serializable
+    data class Allocated(
+        override val sessionId: String,
+        val registrationVersion: Int,
+        val sequence: Long,
+    ) : PendingDeleteState {
+        override fun toString(): String =
+            "Allocated(sessionId=[REDACTED], registrationVersion=$registrationVersion, sequence=$sequence)"
+    }
+}
+
+@Serializable
 data class PersistedPushState(
     val registered: RegisteredDeviceState? = null,
     val pendingPut: PendingPutCommand? = null,
-    val pendingDeleteSessionId: String? = null,
+    val pendingDelete: PendingDeleteState? = null,
 )
 
 interface InstallationIdStore {
@@ -47,7 +69,6 @@ interface InstallationIdStore {
     fun setPermissionDeferred(deferred: Boolean)
     fun hasRequestedOsPermission(): Boolean
     fun markRequestedOsPermission()
-    fun currentSequence(): Long
     fun nextSequence(): Long
     fun readState(): PersistedPushState
     fun writeState(state: PersistedPushState)
@@ -95,10 +116,6 @@ class SharedPreferencesInstallationIdStore(
 
     override fun markRequestedOsPermission() = synchronized(lock) {
         prefs.edit().putBoolean(KEY_REQUESTED_OS_PERMISSION, true).apply()
-    }
-
-    override fun currentSequence(): Long = synchronized(lock) {
-        prefs.getLong(KEY_SEQUENCE, 0L)
     }
 
     override fun nextSequence(): Long = synchronized(lock) {

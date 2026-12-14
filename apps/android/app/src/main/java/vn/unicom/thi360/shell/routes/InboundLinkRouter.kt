@@ -103,12 +103,6 @@ class InboundLinkRouter(
             }
         }
 
-    fun clearPendingNotificationTap() {
-        synchronized(lock) {
-            _pendingNotificationTap.value = null
-        }
-    }
-
     fun handleIntent(intent: Intent?, activity: ComponentActivity? = null): Boolean {
         if (intent == null) {
             return false
@@ -229,9 +223,15 @@ class InboundLinkRouter(
     private fun clearConsumedNotificationExtras(activity: ComponentActivity?, intent: Intent) {
         intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID)
         intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND)
+        if (intent.action?.startsWith(PushNotificationChannel.ACTION_OPEN_NOTIFICATION_PREFIX) == true) {
+            intent.action = Intent.ACTION_MAIN
+        }
         if (activity != null && activity.intent === intent) {
             activity.intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID)
             activity.intent.removeExtra(PushNotificationChannel.EXTRA_NOTIFICATION_KIND)
+            if (activity.intent.action?.startsWith(PushNotificationChannel.ACTION_OPEN_NOTIFICATION_PREFIX) == true) {
+                activity.intent.action = Intent.ACTION_MAIN
+            }
         }
     }
 

@@ -1,9 +1,12 @@
 package vn.unicom.thi360.shell
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,9 +30,25 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.MainActivity
 import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.appearance.AppearanceCache
+import vn.unicom.thi360.core.appearance.AppearanceFetchResponse
+import vn.unicom.thi360.core.appearance.AppearanceRemoteSource
+import vn.unicom.thi360.core.appearance.AppearanceRepository
+import vn.unicom.thi360.core.appearance.CachedAppearance
+import vn.unicom.thi360.core.appearance.PaletteApplicationTest
+import vn.unicom.thi360.core.biometric.BiometricAvailability
+import vn.unicom.thi360.core.biometric.BiometricController
+import vn.unicom.thi360.core.biometric.BiometricUnavailableReason
+import vn.unicom.thi360.core.biometric.FakeBiometricAvailabilityChecker
+import vn.unicom.thi360.core.biometric.FakeBiometricVault
+import vn.unicom.thi360.core.biometric.InMemoryBiometricPromptMemoryStore
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
@@ -70,6 +89,7 @@ class NotificationTapRoutingTest {
         server = ContractFakeServer().start()
         ResultTestFixtures.installCatalogRoutes(server)
         server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
+        server.respondAuthFixture("POST", "/api/v1/auth/mobile/refresh", 200, "refresh-200.json")
         server.respondJson(
             "GET",
             "/api/v1/me/notifications",
@@ -79,7 +99,11 @@ class NotificationTapRoutingTest {
                 PageResponseStudentNotificationView(emptyList(), 0, 20, 0L, 0),
             ),
         )
-        app.setTestOverrides(connectivityMonitor = MutableConnectivityMonitor(initialOnline = true))
+        app.setTestOverrides(
+            appearanceRepository = offlineAppearanceRepository(),
+            biometricController = disabledBiometricController(),
+            connectivityMonitor = MutableConnectivityMonitor(initialOnline = true),
+        )
     }
 
     @After
@@ -91,11 +115,60 @@ class NotificationTapRoutingTest {
         server.shutdown()
     }
 
-    private fun pushIntent(notificationId: UUID): Intent =
-        Intent(Intent.ACTION_MAIN).putExtra(
-            PushNotificationChannel.EXTRA_NOTIFICATION_ID,
-            notificationId.toString(),
+    private fun offlineAppearanceRepository(): AppearanceRepository = AppearanceRepository(
+        remoteSource = object : AppearanceRemoteSource {
+            override suspend fun fetch(ifNoneMatch: String?): AppearanceFetchResponse =
+                AppearanceFetchResponse.Ok(PaletteApplicationTest.NAVY_TEAL_JSON, "\"1\"")
+        },
+        cache = object : AppearanceCache {
+            private var stored: CachedAppearance? = null
+            override fun read(): CachedAppearance? = stored
+            override fun write(snapshot: CachedAppearance) {
+                stored = snapshot
+            }
+        },
+        clockMillis = SystemClock::elapsedRealtime,
+    )
+
+    private fun disabledBiometricController(): BiometricController = BiometricController(
+        availabilityChecker = FakeBiometricAvailabilityChecker(
+            BiometricAvailability.Unavailable(BiometricUnavailableReason.NOT_ENROLLED),
+        ),
+        vault = FakeBiometricVault(),
+        promptMemoryStore = InMemoryBiometricPromptMemoryStore(),
+    )
+
+    private fun launchMainActivity(
+        initialIntent: Intent,
+        router: InboundLinkRouter = InboundLinkRouter { "10.0.2.2" },
+    ): ActivityController<MainActivity> {
+        app.setTestOverrides(
+            appearanceRepository = offlineAppearanceRepository(),
+            biometricController = disabledBiometricController(),
+            connectivityMonitor = MutableConnectivityMonitor(initialOnline = true),
+            inboundLinkRouter = router,
         )
+        val controller = Robolectric.buildActivity(MainActivity::class.java, initialIntent).setup()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+        return controller
+    }
+
+    private fun deliverNewIntent(
+        controller: ActivityController<MainActivity>,
+        intent: Intent,
+    ) {
+        controller.newIntent(intent)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+    }
+
+    private fun pushIntent(notificationId: UUID): Intent =
+        Intent(app, MainActivity::class.java).apply {
+            action = PushNotificationChannel.notificationTapAction(notificationId.toString())
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID, notificationId.toString())
+        }
 
     @Test
     fun heldAcrossLockAndThreeTapsLastWinsAndRetapMarksReadOnlyOnceForBothKinds() {
@@ -150,6 +223,16 @@ class NotificationTapRoutingTest {
             ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"),
         )
 
+        val activityInfo = app.packageManager.getActivityInfo(
+            Intent(app, MainActivity::class.java).component!!,
+            0,
+        )
+        assertEquals(
+            "MainActivity must declare singleTop launchMode for notification onNewIntent routing",
+            ActivityInfo.LAUNCH_SINGLE_TOP,
+            activityInfo.launchMode,
+        )
+
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
@@ -161,83 +244,70 @@ class NotificationTapRoutingTest {
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
-        val router = InboundLinkRouter { "10.0.2.2" }
+        val controller = launchMainActivity(pushIntent(id1))
+        try {
+            deliverNewIntent(controller, pushIntent(id2))
+            deliverNewIntent(controller, pushIntent(id3System))
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id1"))
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id2"))
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id3System"))
 
-        composeRule.setContent {
-            val navController = rememberNavController()
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                navController = navController,
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                initialIntent = pushIntent(id1),
-                inboundLinkRouter = router,
-            )
-        }
+            runBlocking {
+                stack.sessionManager.adoptSession(
+                    Tokens("acc-2", "ref-2", 300, 604800, mustChangePassword = false, username = "hv01", accountId = "acc-1"),
+                )
+            }
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(ResultTestTags.screenFor(ResultTestFixtures.ATTEMPT_UUID_1)))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id1"))
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id2"))
+            assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$id3System"))
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("POST", "/api/v1/me/notifications/$id3System/read") == 1
+            }
+            val memory = NotificationSessionMemory.forSession(stack, app.connectivityMonitor)
+            assertEquals(2L, unreadCount.get())
+            memory.viewModel.refreshUnreadCount()
+            composeRule.waitUntil(5_000L) {
+                memory.viewModel.state.value.unreadCount == 2L
+            }
 
-        composeRule.waitForIdle()
-        router.handleIntent(pushIntent(id2))
-        router.handleIntent(pushIntent(id3System))
-        composeRule.waitForIdle()
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id1"))
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id2"))
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id3System"))
+            deliverNewIntent(controller, pushIntent(id3System))
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/$id3System") == 2
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/$id3System/read"))
+            assertEquals(2L, unreadCount.get())
+            assertEquals(2L, memory.viewModel.state.value.unreadCount)
 
-        runBlocking {
-            stack.sessionManager.adoptSession(
-                Tokens("acc-2", "ref-2", 300, 604800, mustChangePassword = false, username = "hv01", accountId = "acc-1"),
-            )
-        }
-        composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(hasTestTag(ResultTestTags.screenFor(ResultTestFixtures.ATTEMPT_UUID_1)))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id1"))
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$id2"))
-        assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$id3System"))
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("POST", "/api/v1/me/notifications/$id3System/read") == 1
-        }
-        val memory = NotificationSessionMemory.forSession(stack, app.connectivityMonitor)
-        assertEquals(2L, unreadCount.get())
-        memory.viewModel.refreshUnreadCount()
-        composeRule.waitUntil(5_000L) {
-            memory.viewModel.state.value.unreadCount == 2L
-        }
+            deliverNewIntent(controller, pushIntent(id4Announcement))
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Thông báo quan trọng").assertIsDisplayed()
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("POST", "/api/v1/me/notifications/$id4Announcement/read") == 1
+            }
+            assertEquals(1L, unreadCount.get())
+            composeRule.waitUntil(5_000L) {
+                memory.viewModel.state.value.unreadCount == 1L
+            }
 
-        router.handleIntent(pushIntent(id3System))
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$id3System") == 2
+            deliverNewIntent(controller, pushIntent(id4Announcement))
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/$id4Announcement") == 2
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/$id4Announcement/read"))
+            assertEquals(1L, unreadCount.get())
+            assertEquals(1L, memory.viewModel.state.value.unreadCount)
+        } finally {
+            controller.pause().stop().destroy()
         }
-        composeRule.waitForIdle()
-        assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/$id3System/read"))
-        assertEquals(2L, unreadCount.get())
-        assertEquals(2L, memory.viewModel.state.value.unreadCount)
-
-        router.handleIntent(pushIntent(id4Announcement))
-        composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Thông báo quan trọng").assertIsDisplayed()
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("POST", "/api/v1/me/notifications/$id4Announcement/read") == 1
-        }
-        assertEquals(1L, unreadCount.get())
-        composeRule.waitUntil(5_000L) {
-            memory.viewModel.state.value.unreadCount == 1L
-        }
-
-        router.handleIntent(pushIntent(id4Announcement))
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$id4Announcement") == 2
-        }
-        composeRule.waitForIdle()
-        assertEquals(1, server.requestCount("POST", "/api/v1/me/notifications/$id4Announcement/read"))
-        assertEquals(1L, unreadCount.get())
-        assertEquals(1L, memory.viewModel.state.value.unreadCount)
     }
 
     @Test
@@ -371,65 +441,56 @@ class NotificationTapRoutingTest {
         )
         AppSessionContainer.setTestStack(app, stack)
         val router = InboundLinkRouter { "10.0.2.2" }
+        val controller = launchMainActivity(pushIntent(droppedId), router = router)
+        try {
+            composeRule.onNodeWithTag(LockTestTags.OTHER_ACCOUNT_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                router.pendingNotificationTap.value == null
+            }
 
-        composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                initialIntent = pushIntent(droppedId),
-                inboundLinkRouter = router,
+            runBlocking {
+                stack.sessionManager.adoptSession(
+                    Tokens("acc-b", "ref-b", 300, 604800, false, "hv.b", "acc-B"),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$droppedId"))
+
+            val slowId = UUID.fromString("00000000-0000-4000-8000-000000001077")
+            val requestStarted = CountDownLatch(1)
+            val releaseResponse = CountDownLatch(1)
+            val slowAnn = NotificationItem.Announcement(
+                id = slowId,
+                title = "Tin riêng của tài khoản B",
+                body = "Không được mở trên C",
+                createdAt = OffsetDateTime.parse("2026-12-13T09:00:00Z"),
             )
-        }
+            server.respondDynamic("GET", "/api/v1/me/notifications/$slowId") {
+                requestStarted.countDown()
+                releaseResponse.await(5, TimeUnit.SECONDS)
+                ContractFakeServer.jsonResponse(
+                    200,
+                    ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), slowAnn),
+                )
+            }
 
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(LockTestTags.OTHER_ACCOUNT_BUTTON).performClick()
-        composeRule.waitUntil(5_000L) {
-            router.pendingNotificationTap.value == null
-        }
+            deliverNewIntent(controller, pushIntent(slowId))
+            composeRule.waitUntil(5_000L) {
+                requestStarted.count == 0L
+            }
+            runBlocking {
+                stack.sessionManager.adoptSession(
+                    Tokens("acc-c", "ref-c", 300, 604800, false, "hv.c", "acc-C"),
+                )
+            }
+            releaseResponse.countDown()
+            composeRule.waitForIdle()
 
-        runBlocking {
-            stack.sessionManager.adoptSession(
-                Tokens("acc-b", "ref-b", 300, 604800, false, "hv.b", "acc-B"),
-            )
+            composeRule.onNodeWithTag(NotificationTestTags.DETAIL_SCREEN).assertDoesNotExist()
+            assertEquals(0, server.requestCount("POST", "/api/v1/me/notifications/$slowId/read"))
+        } finally {
+            controller.pause().stop().destroy()
         }
-        composeRule.waitForIdle()
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$droppedId"))
-
-        val slowId = UUID.fromString("00000000-0000-4000-8000-000000001077")
-        val requestStarted = CountDownLatch(1)
-        val releaseResponse = CountDownLatch(1)
-        val slowAnn = NotificationItem.Announcement(
-            id = slowId,
-            title = "Tin riêng của tài khoản B",
-            body = "Không được mở trên C",
-            createdAt = OffsetDateTime.parse("2026-12-13T09:00:00Z"),
-        )
-        server.respondDynamic("GET", "/api/v1/me/notifications/$slowId") {
-            requestStarted.countDown()
-            releaseResponse.await(5, TimeUnit.SECONDS)
-            ContractFakeServer.jsonResponse(
-                200,
-                ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), slowAnn),
-            )
-        }
-
-        router.handleIntent(pushIntent(slowId))
-        composeRule.waitUntil(5_000L) {
-            requestStarted.count == 0L
-        }
-        runBlocking {
-            stack.sessionManager.adoptSession(
-                Tokens("acc-c", "ref-c", 300, 604800, false, "hv.c", "acc-C"),
-            )
-        }
-        releaseResponse.countDown()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(NotificationTestTags.DETAIL_SCREEN).assertDoesNotExist()
-        assertEquals(0, server.requestCount("POST", "/api/v1/me/notifications/$slowId/read"))
     }
 
     @Test
@@ -474,13 +535,12 @@ class NotificationTapRoutingTest {
         )
         handler.handleMessage(ann1Id.toString(), "ANNOUNCEMENT", ann1.title, ann1.body)
         handler.handleMessage(ann2Id.toString(), "ANNOUNCEMENT", ann2.title, ann2.body)
-        val shadowNm = org.robolectric.Shadows.shadowOf(nm)
-        val intentFor1 = org.robolectric.Shadows.shadowOf(
-            shadowNm.getNotification(ann1Id.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent,
-        ).savedIntent
-        val intentFor2 = org.robolectric.Shadows.shadowOf(
-            shadowNm.getNotification(ann2Id.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent,
-        ).savedIntent
+        val shadowNm = Shadows.shadowOf(nm)
+        val shadowApp = Shadows.shadowOf(app)
+        shadowNm.getNotification(ann1Id.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent.send()
+        val intentFor1 = shadowApp.nextStartedActivity
+        shadowNm.getNotification(ann2Id.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent.send()
+        val intentFor2 = shadowApp.nextStartedActivity
 
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
@@ -490,45 +550,37 @@ class NotificationTapRoutingTest {
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
-        val router = InboundLinkRouter { "10.0.2.2" }
+        val controller = launchMainActivity(intentFor1)
+        try {
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$ann1Id"))
 
-        composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                initialIntent = intentFor1,
-                inboundLinkRouter = router,
-            )
-        }
+            runBlocking {
+                stack.sessionManager.adoptSession(
+                    Tokens("acc-m", "ref-m", 300, 604800, mustChangePassword = true, username = "hv.m", accountId = "acc-M"),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$ann1Id"))
 
-        composeRule.waitForIdle()
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$ann1Id"))
+            runBlocking {
+                stack.sessionManager.markPasswordChanged()
+            }
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Thông báo số 1").assertIsDisplayed()
 
-        runBlocking {
-            stack.sessionManager.adoptSession(
-                Tokens("acc-m", "ref-m", 300, 604800, mustChangePassword = true, username = "hv.m", accountId = "acc-M"),
-            )
+            deliverNewIntent(controller, intentFor2)
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasText("Thông báo số 2"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$ann2Id"))
+            composeRule.onNodeWithText("Thông báo số 2").assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
         }
-        composeRule.waitForIdle()
-        assertEquals(0, server.requestCount("GET", "/api/v1/me/notifications/$ann1Id"))
-
-        runBlocking {
-            stack.sessionManager.markPasswordChanged()
-        }
-        composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(hasTestTag(NotificationTestTags.DETAIL_TITLE))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Thông báo số 1").assertIsDisplayed()
-
-        router.handleIntent(intentFor2)
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$ann2Id") == 1
-        }
-        composeRule.onNodeWithText("Thông báo số 2").assertIsDisplayed()
     }
 
     @Test
@@ -601,66 +653,47 @@ class NotificationTapRoutingTest {
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
-        val router = InboundLinkRouter { "10.0.2.2" }
+        val controller = launchMainActivity(Intent(app, MainActivity::class.java))
+        try {
+            val memory = NotificationSessionMemory.forSession(stack, app.connectivityMonitor)
+            composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 2L }
 
-        composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                inboundLinkRouter = router,
-            )
+            deliverNewIntent(controller, pushIntent(sysId))
+            composeRule.waitUntil(5_000L) { sysReadCalls.get() == 1 }
+            composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 2L }
+
+            deliverNewIntent(controller, pushIntent(sysId))
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 2
+            }
+            composeRule.waitUntil(5_000L) { sysReadCalls.get() == 2 }
+            composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 1L }
+
+            deliverNewIntent(controller, pushIntent(sysId))
+            composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 3 }
+            composeRule.waitForIdle()
+            assertEquals(2, sysReadCalls.get())
+            assertEquals(1L, memory.viewModel.state.value.unreadCount)
+
+            deliverNewIntent(controller, pushIntent(annId))
+            composeRule.waitUntil(5_000L) { annReadCalls.get() == 1 }
+            composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 1L }
+
+            deliverNewIntent(controller, pushIntent(annId))
+            composeRule.waitUntil(5_000L) {
+                server.requestCount("GET", "/api/v1/me/notifications/$annId") == 2
+            }
+            composeRule.waitUntil(5_000L) { annReadCalls.get() == 2 }
+            composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 0L }
+
+            deliverNewIntent(controller, pushIntent(annId))
+            composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$annId") == 3 }
+            composeRule.waitForIdle()
+            assertEquals(2, annReadCalls.get())
+            assertEquals(0L, memory.viewModel.state.value.unreadCount)
+        } finally {
+            controller.pause().stop().destroy()
         }
-
-        val memory = NotificationSessionMemory.forSession(stack, app.connectivityMonitor)
-        memory.viewModel.refreshUnreadCount()
-        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 2L }
-
-        router.handleIntent(pushIntent(sysId))
-        composeRule.waitUntil(5_000L) { sysReadCalls.get() == 1 }
-        // Let the failed POST response propagate to ViewModel before asserting.
-        Thread.sleep(200L)
-        composeRule.waitForIdle()
-        assertEquals(
-            "Failed POST read must restore unread badge to 2",
-            2L,
-            memory.viewModel.state.value.unreadCount,
-        )
-
-        router.handleIntent(pushIntent(sysId))
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 2
-        }
-        composeRule.waitUntil(5_000L) { sysReadCalls.get() == 2 }
-        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 1L }
-
-        router.handleIntent(pushIntent(sysId))
-        composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$sysId") == 3 }
-        composeRule.waitForIdle()
-        assertEquals(2, sysReadCalls.get())
-        assertEquals(1L, memory.viewModel.state.value.unreadCount)
-
-        router.handleIntent(pushIntent(annId))
-        composeRule.waitUntil(5_000L) { annReadCalls.get() == 1 }
-        Thread.sleep(200L)
-        composeRule.waitForIdle()
-        assertEquals(
-            "Failed POST read for announcement must restore unread badge to 1",
-            1L,
-            memory.viewModel.state.value.unreadCount,
-        )
-
-        router.handleIntent(pushIntent(annId))
-        composeRule.waitUntil(5_000L) { annReadCalls.get() == 2 }
-        composeRule.waitUntil(5_000L) { memory.viewModel.state.value.unreadCount == 0L }
-
-        router.handleIntent(pushIntent(annId))
-        composeRule.waitUntil(5_000L) { server.requestCount("GET", "/api/v1/me/notifications/$annId") == 3 }
-        composeRule.waitForIdle()
-        assertEquals(2, annReadCalls.get())
-        assertEquals(0L, memory.viewModel.state.value.unreadCount)
     }
 
     @Test
@@ -708,11 +741,11 @@ class NotificationTapRoutingTest {
         handler.handleMessage(id1.toString(), "ANNOUNCEMENT", ann1.title, ann1.body)
         handler.handleMessage(id2.toString(), "ANNOUNCEMENT", ann2.title, ann2.body)
 
-        val shadowNm = org.robolectric.Shadows.shadowOf(nm)
+        val shadowNm = Shadows.shadowOf(nm)
         val pi1 = shadowNm.getNotification(id1.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
         val pi2 = shadowNm.getNotification(id2.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
 
-        val shadowApp = org.robolectric.Shadows.shadowOf(app)
+        val shadowApp = Shadows.shadowOf(app)
         pi1.send()
         val delivered1 = shadowApp.nextStartedActivity
         pi2.send()
@@ -728,35 +761,28 @@ class NotificationTapRoutingTest {
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
-        val router = InboundLinkRouter { "10.0.2.2" }
-
-        composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                initialIntent = delivered1,
-                inboundLinkRouter = router,
+        val controller = launchMainActivity(delivered1)
+        try {
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasText("Thông báo va chạm A"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(
+                "First PendingIntent must fetch notification id1, not colliding id2",
+                1,
+                server.requestCount("GET", "/api/v1/me/notifications/$id1"),
             )
-        }
+            composeRule.onNodeWithText("Thông báo va chạm A").assertIsDisplayed()
 
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$id1") +
-                server.requestCount("GET", "/api/v1/me/notifications/$id2") >= 1
+            deliverNewIntent(controller, delivered2)
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasText("Thông báo va chạm B"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$id2"))
+            composeRule.onNodeWithText("Thông báo va chạm B").assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
         }
-        assertEquals(
-            "First PendingIntent must fetch notification id1, not colliding id2",
-            1,
-            server.requestCount("GET", "/api/v1/me/notifications/$id1"),
-        )
-        composeRule.onNodeWithText("Thông báo va chạm A").assertIsDisplayed()
-
-        router.handleIntent(delivered2)
-        composeRule.waitUntil(5_000L) {
-            server.requestCount("GET", "/api/v1/me/notifications/$id2") == 1
-        }
-        composeRule.onNodeWithText("Thông báo va chạm B").assertIsDisplayed()
     }
 }

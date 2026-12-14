@@ -368,7 +368,6 @@ private fun AnnouncementDetailRoute(
         }
         val cached = notificationsMemory.getCachedAnnouncement(id)
         if (cached != null && reloadTick == 0) {
-            notificationsVm.markRead(cached)
             uiState = AnnouncementDetailUiState.Loaded(cached)
             return@LaunchedEffect
         }

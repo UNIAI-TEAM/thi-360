@@ -11,8 +11,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -371,8 +373,9 @@ class PushRegistrationCoordinatorTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun inFlightPutOfADiscardedOnSwitchToBAndBRunsAfterADeleteInQueue() = runTest {
+    fun inFlightPutOfADiscardedOnSwitchToBWithoutSendingACommandsUnderSessionB() = runTest {
         val token = "test-token-${UUID.randomUUID()}"
         var currentSession = PushActiveSession("sid-A", "acc-A")
         val store = InMemoryInstallationIdStore()
@@ -401,25 +404,103 @@ class PushRegistrationCoordinatorTest {
         val jobPutA = async { coordinator.syncOnColdStartOrForeground() }
         putAStarted.await()
 
+        currentSession = PushActiveSession("sid-B", "acc-B")
+        val jobPutB = async { coordinator.onSessionActivated() }
+        runCurrent()
+
+        assertEquals(
+            "PUT B must remain queued while PUT A holds the queue",
+            0,
+            server.putCalls.count { it.sessionIdAtCall == "sid-B" },
+        )
+
+        releasePutA.complete(Unit)
+        awaitAll(jobPutA, jobPutB)
+
+        assertTrue("No DELETE for A should be sent using session B", server.deleteCalls.isEmpty())
+        assertEquals(2, server.putCalls.size)
+        assertEquals("sid-A", server.putCalls[0].sessionIdAtCall)
+        assertEquals(1L, server.putCalls[0].request.sequence)
+        assertEquals("sid-B", server.putCalls[1].sessionIdAtCall)
+        assertEquals(2L, server.putCalls[1].request.sequence)
+        assertEquals("sid-B", store.readState().registered?.sessionId)
+        assertNull(store.readState().pendingPut)
+        assertTrue(events.indexOf("PUT_A_START(seq=1)") < events.indexOf("PUT_A_END"))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun putOfBWaitsUntilDeleteOfACompletesInQueue() = runTest {
+        val token = "test-token-${UUID.randomUUID()}"
+        var currentSession = PushActiveSession("sid-A", "acc-A")
+        val store = InMemoryInstallationIdStore()
+        val server = FakePushDeviceServer { currentSession.sessionId }
+        val deleteAStarted = CompletableDeferred<Unit>()
+        val releaseDeleteA = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+
+        val coordinator = PushRegistrationCoordinator(
+            pushEnabled = { true },
+            store = store,
+            gateway = server,
+            tokenProvider = { token },
+            sessionProvider = { currentSession },
+            permissionGrantedProvider = { true },
+        )
+
+        coordinator.syncOnColdStartOrForeground()
+        assertEquals(1, server.putCalls.size)
+        assertEquals("sid-A", server.putCalls[0].sessionIdAtCall)
+        assertEquals(1, store.readState().registered?.registrationVersion)
+
         server.nextDeleteHandler = { _, version, seq ->
-            events += "DELETE_A(v=$version,seq=$seq)"
+            events += "DELETE_A_START(v=$version,seq=$seq)"
+            deleteAStarted.complete(Unit)
+            releaseDeleteA.await()
+            events += "DELETE_A_END"
             ApiResult.Success(Unit)
         }
-        val jobDeleteA = async {
-            coordinator.unregisterForLogout()
+        server.nextPutHandler = { _, req ->
+            events += "PUT_B_START(seq=${req.sequence},sid=${currentSession.sessionId})"
+            server.applyServerPut(req, ageMillis = 0L)
         }
+
+        val jobDeleteA = async { coordinator.unregisterForLogout() }
+        deleteAStarted.await()
+
+        assertEquals(1, server.deleteCalls.size)
+        assertEquals("sid-A", server.deleteCalls[0].sessionIdAtCall)
+        assertEquals(1, server.deleteCalls[0].registrationVersion)
+        assertEquals(2L, server.deleteCalls[0].sequence)
 
         currentSession = PushActiveSession("sid-B", "acc-B")
         val jobPutB = async { coordinator.onSessionActivated() }
+        runCurrent()
 
-        releasePutA.complete(Unit)
-        awaitAll(jobPutA, jobDeleteA, jobPutB)
+        assertEquals(
+            "PUT B must not be sent while DELETE A is still in flight",
+            0,
+            server.putCalls.count { it.sessionIdAtCall == "sid-B" },
+        )
+        assertFalse(
+            "PUT B must not start before DELETE A finishes",
+            events.any { it.startsWith("PUT_B_START") },
+        )
 
-        assertEquals("sid-B", store.readState().registered?.sessionId)
+        releaseDeleteA.complete(Unit)
+        awaitAll(jobDeleteA, jobPutB)
+
+        assertEquals(1, server.deleteCalls.size)
+        assertEquals("sid-A", server.deleteCalls[0].sessionIdAtCall)
         assertEquals(2, server.putCalls.size)
-        assertEquals("sid-A", server.putCalls[0].sessionIdAtCall)
         assertEquals("sid-B", server.putCalls[1].sessionIdAtCall)
-        assertTrue(events.indexOf("PUT_A_START(seq=1)") < events.indexOf("PUT_A_END"))
+        assertEquals(3L, server.putCalls[1].request.sequence)
+        assertEquals("sid-B", store.readState().registered?.sessionId)
+        assertTrue(
+            "DELETE A must finish strictly before PUT B starts (events=$events)",
+            events.indexOf("DELETE_A_START(v=1,seq=2)") < events.indexOf("DELETE_A_END") &&
+                events.indexOf("DELETE_A_END") < events.indexOf("PUT_B_START(seq=3,sid=sid-B)"),
+        )
     }
 
     @Test
