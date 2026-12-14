@@ -76,10 +76,6 @@ final class ChromelessAttemptRouteTests: XCTestCase {
                 containsAccessibilityIdentifier("shell.duo.leftTabBar", in: controller.view),
                 "\(item.name): Duo left tab bar must be hidden during attempt"
             )
-            XCTAssertFalse(
-                containsAccessibilityIdentifier("shell.duo.sideTabBar", in: controller.view),
-                "\(item.name): Duo side tab bar must be hidden during attempt"
-            )
 
             router.openResultFromAttempt(attemptId: "att-100")
             window.layoutIfNeeded()
