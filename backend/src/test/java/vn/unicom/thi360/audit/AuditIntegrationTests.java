@@ -573,6 +573,106 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void caseInsensitiveForTargetActionAndModuleQueriesUseExpressionIndexes() {
+        Instant now = Instant.now();
+        partitionManager.ensureQuarterPartitionFor(now);
+        String targetId = UUID.randomUUID().toString();
+        insertAuditRowDirectly(UUID.randomUUID(), now, "commerce", "BUNDLE_CREATED", "bundle", targetId, "admin");
+
+        List<String> parentIndexes = jdbcTemplate.queryForList(
+                """
+                SELECT c.relname
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'audit'
+                  AND c.relname IN (
+                      'idx_audit_event_target_lower',
+                      'idx_audit_event_action_lower',
+                      'idx_audit_event_module_lower',
+                      'idx_audit_event_archive_target_lower',
+                      'idx_audit_event_archive_action_lower',
+                      'idx_audit_event_archive_module_lower'
+                  )
+                """,
+                String.class);
+        assertThat(parentIndexes).containsExactlyInAnyOrder(
+                "idx_audit_event_target_lower",
+                "idx_audit_event_action_lower",
+                "idx_audit_event_module_lower",
+                "idx_audit_event_archive_target_lower",
+                "idx_audit_event_archive_action_lower",
+                "idx_audit_event_archive_module_lower");
+
+        List<String> targetChildIndexes = childIndexesOf("idx_audit_event_target_lower");
+        List<String> actionChildIndexes = childIndexesOf("idx_audit_event_action_lower");
+        List<String> moduleChildIndexes = childIndexesOf("idx_audit_event_module_lower");
+        assertThat(targetChildIndexes).isNotEmpty();
+        assertThat(actionChildIndexes).isNotEmpty();
+        assertThat(moduleChildIndexes).isNotEmpty();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL enable_seqscan = off");
+
+            String forTargetPlan = String.join("\n", jdbcTemplate.queryForList(
+                    """
+                    EXPLAIN (FORMAT TEXT)
+                    SELECT id, occurred_at, actor_id, actor_username, actor_roles, actor_type,
+                           module, action, target_type, target_id, target_label,
+                           before, after, reason, outcome, error_code, trace_id, ip
+                    FROM audit.audit_event AS audit_rows
+                    WHERE LOWER(target_type) = LOWER(?) AND target_id = ?
+                    ORDER BY occurred_at DESC, id DESC
+                    LIMIT 20 OFFSET 0
+                    """,
+                    String.class,
+                    "BUNDLE",
+                    targetId));
+            assertThat(forTargetPlan).contains("Index Scan");
+            assertThat(targetChildIndexes).anyMatch(forTargetPlan::contains);
+
+            String actionPlan = String.join("\n", jdbcTemplate.queryForList(
+                    """
+                    EXPLAIN (FORMAT TEXT)
+                    SELECT id FROM audit.audit_event
+                    WHERE LOWER(action) = LOWER(?)
+                    ORDER BY occurred_at DESC, id DESC
+                    LIMIT 20 OFFSET 0
+                    """,
+                    String.class,
+                    "bundle_created"));
+            assertThat(actionPlan).contains("Index Scan");
+            assertThat(actionChildIndexes).anyMatch(actionPlan::contains);
+
+            String modulePlan = String.join("\n", jdbcTemplate.queryForList(
+                    """
+                    EXPLAIN (FORMAT TEXT)
+                    SELECT id FROM audit.audit_event
+                    WHERE LOWER(module) = LOWER(?)
+                    ORDER BY occurred_at DESC, id DESC
+                    LIMIT 20 OFFSET 0
+                    """,
+                    String.class,
+                    "COMMERCE"));
+            assertThat(modulePlan).contains("Index Scan");
+            assertThat(moduleChildIndexes).anyMatch(modulePlan::contains);
+        });
+    }
+
+    private List<String> childIndexesOf(String parentIndexName) {
+        return jdbcTemplate.queryForList(
+                """
+                SELECT child.relname
+                FROM pg_inherits i
+                JOIN pg_class parent ON parent.oid = i.inhparent
+                JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+                JOIN pg_class child ON child.oid = i.inhrelid
+                WHERE pn.nspname = 'audit' AND parent.relname = ?
+                """,
+                String.class,
+                parentIndexName);
+    }
+
+    @Test
     void nonSuperuserAppRole_cannotMutateOrDetachPartitionsWithoutMaintenanceRole_andJobsSucceedWithIt() {
         String dbName = "audit_distinct_roles_test";
         String migratorRole = "thi360_migrator_test";

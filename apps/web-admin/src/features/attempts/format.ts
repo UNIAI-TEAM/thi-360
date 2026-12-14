@@ -1,5 +1,6 @@
 import { pickName } from "@thi360/web-kit/i18n";
 import { isValidCalendarDate } from "@/features/grading/scoring";
+import { UUID_RE } from "@/lib/audit-labels";
 import { shortAttemptCode, shortSessionCode } from "./status";
 import {
   ATTEMPT_EVENT_TYPES,
@@ -16,7 +17,6 @@ import {
 
 export { isValidCalendarDate };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KNOWN_ATTEMPT_STATES = new Set<string>(ATTEMPT_STATES);
 const KNOWN_SCOPES = new Set(["FULL", "PART", "SUBJECT", "REVIEW"]);
 const KNOWN_EVENT_TYPES = new Set<string>(ATTEMPT_EVENT_TYPES);

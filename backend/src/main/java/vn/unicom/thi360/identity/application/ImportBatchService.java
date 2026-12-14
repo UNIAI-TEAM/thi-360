@@ -216,10 +216,7 @@ public class ImportBatchService {
 
     @Transactional(readOnly = true)
     public PageResponse<ImportBatchResponse> listBatches(ImportBatchStatus status, PageQuery pageQuery) {
-        Sort defaultSort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-        Sort sort = pageQuery.sort() == null || pageQuery.sort().isUnsorted()
-                ? defaultSort
-                : pageQuery.sort().and(Sort.by(Sort.Order.desc("id")));
+        Sort sort = pageQuery.sort().and(Sort.by(Sort.Order.desc("id")));
         PageRequest pageable = PageRequest.of(pageQuery.page(), pageQuery.size(), sort);
         Page<ImportBatch> page = status == null
                 ? importBatchRepository.findAll(pageable)
