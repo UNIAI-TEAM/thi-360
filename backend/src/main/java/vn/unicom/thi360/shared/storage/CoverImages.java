@@ -24,6 +24,48 @@ public final class CoverImages {
 
     public record Probe(String contentType, int width, int height) { }
 
+    public record StoredCover(byte[] bytes, String contentType, int width, int height) { }
+
+    public static final class RejectedException extends RuntimeException {
+        private final String code;
+        private final String messageKey;
+
+        public RejectedException(String code, String messageKey) {
+            super(code);
+            this.code = code;
+            this.messageKey = messageKey;
+        }
+
+        public String code() {
+            return code;
+        }
+
+        public String messageKey() {
+            return messageKey;
+        }
+    }
+
+    public static StoredCover normalize(byte[] content) {
+        if (content == null || content.length == 0) {
+            throw new RejectedException("EMPTY", "EXAM_COVER_EMPTY");
+        }
+        if (content.length > MAX_BYTES) {
+            throw new RejectedException("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
+        }
+        Probe probe = probe(content)
+                .orElseThrow(() -> new RejectedException("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE"));
+        if (probe.width() > MAX_SIDE_PX || probe.height() > MAX_SIDE_PX) {
+            throw new RejectedException("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
+        }
+        if (Math.min(probe.width(), probe.height()) < MIN_SHORT_SIDE_PX) {
+            throw new RejectedException("DIMENSIONS_TOO_SMALL", "EXAM_COVER_DIMENSIONS_TOO_SMALL");
+        }
+        if (!decodes(content, probe)) {
+            throw new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT");
+        }
+        return new StoredCover(content, probe.contentType(), probe.width(), probe.height());
+    }
+
     /** Content type of a jpg, png or webp by signature; empty for anything else. */
     public static Optional<String> contentType(byte[] head) {
         if (head == null) return Optional.empty();
