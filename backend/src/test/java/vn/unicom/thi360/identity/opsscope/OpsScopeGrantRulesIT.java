@@ -201,6 +201,26 @@ class OpsScopeGrantRulesIT extends OpsScopeTestSupport {
     }
 
     @Test
+    void missingGroupRejectsGrantWith409AndAllowsRevokeWithoutGroupNames() throws Exception {
+        ActorRef platform = loginPlatformAdmin();
+        UUID missingGroup = UUID.randomUUID();
+        UUID target = insertAppUser(2, false);
+
+        assertThatThrownBy(() -> scopeAdmin.grant(platform, target, new QueueScope(missingGroup), "Cấp nhóm không tồn tại"))
+                .isInstanceOf(SupportGroupInactiveException.class)
+                .extracting(ex -> ((ConflictException) ex).getCode())
+                .isEqualTo(SupportGroupInactiveException.CODE);
+        assertThat(hasGrant(target, "QUEUE", missingGroup.toString())).isFalse();
+        assertThat(auditCountForTarget(target)).isZero();
+
+        insertRawGrant(target, "QUEUE", missingGroup.toString());
+        assertThat(scopeAdmin.revoke(platform, target, new QueueScope(missingGroup), "Gỡ nhóm đã xoá"))
+                .isEqualTo(ScopeChange.CHANGED);
+        assertThat(hasGrant(target, "QUEUE", missingGroup.toString())).isFalse();
+        assertThat(auditCountForTarget(target)).isEqualTo(1);
+    }
+
+    @Test
     void idempotentGrantAndRevokeReturnUnchangedWithoutExtraAuditOrVersionBump() throws Exception {
         ActorRef platform = loginPlatformAdmin();
         UUID target = insertAppUser(2, false);

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +18,8 @@ import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupInactiveException;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -299,10 +302,11 @@ public class OperationsScopeAdministration {
     private GroupNames lockAndResolveGroupNames(ScopeKey key, Operation op) {
         return switch (key) {
             case QueueScope queue -> {
-                if (op == Operation.GRANT) {
-                    supportGroups.requireActiveForNewWork(queue.groupId());
+                Optional<SupportGroupRef> group = supportGroups.findForShare(queue.groupId());
+                if (op == Operation.GRANT && group.filter(SupportGroupRef::active).isEmpty()) {
+                    throw new SupportGroupInactiveException();
                 }
-                yield supportGroups.find(queue.groupId())
+                yield group
                         .map(ref -> new GroupNames(ref.nameVi(), ref.nameEn()))
                         .orElseGet(() -> new GroupNames(null, null));
             }

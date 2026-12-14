@@ -78,6 +78,18 @@ public class JdbcSupportGroupRepository implements SupportGroupDirectory {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<SupportGroupRef> findForShare(UUID id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return db.sql("SELECT id, name_vi, name_en, status, intake FROM identity.support_group WHERE id = ? FOR SHARE")
+                .param(id)
+                .query(JdbcSupportGroupRepository::toRef)
+                .optional();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Map<UUID, SupportGroupRef> byIds(Collection<UUID> ids) {
         if (ids == null || ids.isEmpty()) {
