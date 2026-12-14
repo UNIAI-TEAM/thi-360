@@ -10,12 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,11 +30,13 @@ import org.springframework.mock.web.MockMultipartFile;
 import vn.unicom.thi360.commerce.bundle.application.BundleCoverCleanup;
 import vn.unicom.thi360.commerce.bundle.domain.BundleCoverAsset;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjector;
+import vn.unicom.thi360.shared.storage.CoverTestImages;
+import vn.unicom.thi360.shared.storage.ImageLimits;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /**
- * UNI-1786: Kiểm thử tích hợp ảnh bìa bộ đề — tải lên, gắn/gỡ/chặn gắn chéo bộ đề, công khai storefront,
- * và dọn ảnh bỏ dở ({@link BundleCoverCleanup}).
+ * UNI-1786 + A1 AC-1, AC-2 (SPEC-A AC-30..AC-33): bundle cover upload normalization, validation boundaries,
+ * attach/detach/cross-bundle rejection, public storefront serving, and orphan cleanup.
  */
 class BundleCoverIT extends AbstractBundleIT {
 
@@ -60,7 +63,7 @@ class BundleCoverIT extends AbstractBundleIT {
     }
 
     @Test
-    void uploadAttachPublishServePubliclyAndRejectCrossBundleOrClaimedCover() throws Exception {
+    void uploadNormalizeAttachPublishServePubliclyAndRejectCrossBundleOrClaimedCover() throws Exception {
         var auth = bundleAdmin();
         UUID hsaId = kindItem("HSA");
         BundleExamBuilder e1 = partExam("HSA", "TOAN");
@@ -68,7 +71,7 @@ class BundleCoverIT extends AbstractBundleIT {
         serve(e1);
         serve(e2);
 
-        // 1. Tải ảnh (kể cả tệp đổi đuôi — nhận theo chữ ký byte) và xem trước admin với header an toàn
+        // 1. Opaque WEBP (renamed to .bin) is accepted by signature and normalized to JPEG 600x500
         byte[] webp = new ClassPathResource("exam/cover-600x500.webp").getContentAsByteArray();
         UUID cover1 = uploadCover("renamed.bin", "application/octet-stream", webp, auth);
         var preview = mockMvc.perform(get(ADMIN_BASE + "/covers/" + cover1).with(auth))
@@ -76,14 +79,32 @@ class BundleCoverIT extends AbstractBundleIT {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn().getResponse();
-        assertThat(preview.getContentType()).isEqualTo("image/webp");
-        assertThat(preview.getContentAsByteArray()).isEqualTo(webp);
+        assertThat(preview.getContentType()).isEqualTo("image/jpeg");
+        BufferedImage previewImg = ImageIO.read(new ByteArrayInputStream(preview.getContentAsByteArray()));
+        assertThat(previewImg.getWidth()).isEqualTo(600);
+        assertThat(previewImg.getHeight()).isEqualTo(500);
 
-        // Ảnh chưa công bố trên storefront -> endpoint công khai trả 404
+        // Transparent PNG 5120x2880 -> stored as PNG 2560x1440 preserving alpha
+        UUID alphaCover = uploadCover("alpha.png", "image/png",
+                CoverTestImages.streamedRgbaPngWithTransparentCorner(5120, 2880, 256), auth);
+        var alphaPreview = mockMvc.perform(get(ADMIN_BASE + "/covers/" + alphaCover).with(auth))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(alphaPreview.getContentType()).isEqualTo("image/png");
+        BufferedImage alphaImg = ImageIO.read(new ByteArrayInputStream(alphaPreview.getContentAsByteArray()));
+        assertThat(alphaImg.getWidth()).isEqualTo(2560);
+        assertThat(alphaImg.getHeight()).isEqualTo(1440);
+        assertThat((alphaImg.getRGB(64, 64) >>> 24) & 0xFF).isZero();
+        assertThat((alphaImg.getRGB(1280, 720) >>> 24) & 0xFF).isEqualTo(255);
+
+        // Small image 479x479 is accepted (no minimum dimension)
+        UUID smallCover = uploadCover("small.png", "image/png", CoverTestImages.rgbPng(479, 479), auth);
+        assertThat(coverExists(smallCover)).isTrue();
+
+        // Unpublished cover -> public endpoint returns 404
         mockMvc.perform(get(STOREFRONT_BASE + "/covers/" + cover1).header("X-Forwarded-For", newClientIp()))
                 .andExpect(status().isNotFound());
 
-        // 2. Tạo bộ đề gắn cover1 -> bundle_id được gán, trả coverAssetId & coverUrl
+        // 2. Create bundle with cover1 -> bundle_id attached
         String code1 = "CVR-B1-" + shortToken();
         Map<String, Object> req1 = createPayload(code1, "Bộ đề Có Ảnh 1", hsaId, List.of(e1.examId, e2.examId));
         req1.put("coverAssetId", cover1);
@@ -95,7 +116,7 @@ class BundleCoverIT extends AbstractBundleIT {
         assertThat(jdbc.queryForObject("SELECT bundle_id FROM commerce.bundle_cover_asset WHERE id = ?",
                 UUID.class, cover1)).isEqualTo(bundle1Id);
 
-        // 3. Chặn gắn cover1 đã thuộc bộ đề khác khi tạo bộ đề mới (422 BUNDLE_COVER_NOT_FOUND)
+        // 3. Reject cross-bundle reuse (422 BUNDLE_COVER_NOT_FOUND)
         Map<String, Object> stealReq = createPayload("CVR-ST-" + shortToken(), "Bộ đề Gắn Chéo", hsaId,
                 List.of(e1.examId, e2.examId));
         stealReq.put("coverAssetId", cover1);
@@ -104,8 +125,8 @@ class BundleCoverIT extends AbstractBundleIT {
                 .andExpect(jsonPath("$.code").value("BUNDLE_COVER_NOT_FOUND"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("coverAssetId"));
 
-        // 4. Chặn gắn ảnh đã bị đánh dấu xóa (delete_requested_at IS NOT NULL)
-        UUID claimedCover = uploadCover("claimed.png", "image/png", pngBytes(500, 500), auth);
+        // 4. Reject cover marked for deletion
+        UUID claimedCover = uploadCover("claimed.png", "image/png", CoverTestImages.rgbPng(500, 500), auth);
         jdbc.update("UPDATE commerce.bundle_cover_asset SET delete_requested_at = now() WHERE id = ?", claimedCover);
         Map<String, Object> claimedReq = createPayload("CVR-CL-" + shortToken(), "Bộ đề Ảnh Đang Xóa", hsaId,
                 List.of(e1.examId, e2.examId));
@@ -114,7 +135,7 @@ class BundleCoverIT extends AbstractBundleIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("BUNDLE_COVER_NOT_FOUND"));
 
-        // 5. Công bố bộ đề -> storefront trả coverUrl và phục vụ ảnh công khai 200
+        // 5. Publish -> storefront serves normalized JPEG publicly
         long rev1 = created1.path("revision").asLong();
         performPublish(bundle1Id, rev1, auth).andExpect(status().isOk());
         String expectedPublicUrl = StorefrontProjector.COVER_URL_PREFIX + cover1;
@@ -124,10 +145,10 @@ class BundleCoverIT extends AbstractBundleIT {
         var publicImg = mockMvc.perform(get(expectedPublicUrl).header("X-Forwarded-For", newClientIp()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();
-        assertThat(publicImg.getContentType()).isEqualTo("image/webp");
-        assertThat(publicImg.getContentAsByteArray()).isEqualTo(webp);
+        assertThat(publicImg.getContentType()).isEqualTo("image/jpeg");
+        assertThat(publicImg.getContentAsByteArray()).isEqualTo(preview.getContentAsByteArray());
 
-        // 6. Cập nhật bỏ ảnh (coverAssetId = null) -> chi tiết trả null
+        // 6. Detach cover -> coverAssetId, coverUrl, coverFocus are null
         JsonNode refreshed = mapper.readTree(mockMvc.perform(get(ADMIN_BASE + "/" + bundle1Id).with(auth))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         Map<String, Object> clearReq = createPayload(code1, "Bộ đề Đã Gỡ Ảnh", hsaId, List.of(e1.examId, e2.examId));
@@ -135,7 +156,42 @@ class BundleCoverIT extends AbstractBundleIT {
         performUpdate(bundle1Id, clearReq, auth)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coverAssetId").value(nullValue()))
-                .andExpect(jsonPath("$.coverUrl").value(nullValue()));
+                .andExpect(jsonPath("$.coverUrl").value(nullValue()))
+                .andExpect(jsonPath("$.coverFocus").value(nullValue()));
+    }
+
+    @Test
+    void rejectsInvalidBundleCoversWithBundleCoverInvalidAndNoSideEffects() throws Exception {
+        var auth = bundleAdmin();
+        long countBefore = jdbc.queryForObject("SELECT count(*) FROM commerce.bundle_cover_asset", Long.class);
+        long auditsBefore = jdbc.queryForObject(
+                "SELECT count(*) FROM shared.outbox_event WHERE topic = 'audit' AND payload->>'action' = 'BUNDLE_COVER_UPLOADED'",
+                Long.class);
+
+        byte[] png = CoverTestImages.rgbPng(600, 600);
+        byte[] over20MiB = new byte[(int) ImageLimits.MAX_BYTES + 1];
+        System.arraycopy(png, 0, over20MiB, 0, png.length);
+
+        for (Object[] sample : List.of(
+                new Object[] {"empty.png", "image/png", new byte[0], "EMPTY"},
+                new Object[] {"over20.png", "image/png", over20MiB, "TOO_LARGE"},
+                new Object[] {"anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
+                new Object[] {"over50mp.png", "image/png", CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE"},
+                new Object[] {"corrupt.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"})) {
+            mockMvc.perform(multipart(ADMIN_BASE + "/covers")
+                            .file(new MockMultipartFile("file", (String) sample[0], (String) sample[1], (byte[]) sample[2]))
+                            .with(auth))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.code").value("BUNDLE_COVER_INVALID"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("file"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value((String) sample[3]));
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.bundle_cover_asset", Long.class))
+                .isEqualTo(countBefore);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM shared.outbox_event WHERE topic = 'audit' AND payload->>'action' = 'BUNDLE_COVER_UPLOADED'",
+                Long.class)).isEqualTo(auditsBefore);
     }
 
     @Test
@@ -147,12 +203,11 @@ class BundleCoverIT extends AbstractBundleIT {
         serve(e1);
         serve(e2);
 
-        UUID freshAbandoned = uploadCover("fresh.png", "image/png", pngBytes(500, 500), auth);
-        UUID expiredAbandoned = uploadCover("expired.png", "image/png", pngBytes(500, 500), auth);
-        UUID publishedCover = uploadCover("published.png", "image/png", pngBytes(500, 500), auth);
-        UUID workingCover = uploadCover("working.png", "image/png", pngBytes(500, 500), auth);
+        UUID freshAbandoned = uploadCover("fresh.png", "image/png", CoverTestImages.rgbPng(500, 500), auth);
+        UUID expiredAbandoned = uploadCover("expired.png", "image/png", CoverTestImages.rgbPng(500, 500), auth);
+        UUID publishedCover = uploadCover("published.png", "image/png", CoverTestImages.rgbPng(500, 500), auth);
+        UUID workingCover = uploadCover("working.png", "image/png", CoverTestImages.rgbPng(500, 500), auth);
 
-        // Tạo và công bố bộ đề với publishedCover, sau đó đổi bản nháp sang workingCover
         String code = "CVR-CLN-" + shortToken();
         Map<String, Object> req = createPayload(code, "Bộ đề Dọn Rác", hsaId, List.of(e1.examId, e2.examId));
         req.put("coverAssetId", publishedCover);
@@ -168,23 +223,19 @@ class BundleCoverIT extends AbstractBundleIT {
         upd.put("coverAssetId", workingCover);
         performUpdate(bundleId, upd, auth).andExpect(status().isOk());
 
-        // Đặt orphaned_at > 7 ngày cho expiredAbandoned, publishedCover và workingCover
         Timestamp oldStamp = Timestamp.from(Instant.now().minus(Duration.ofDays(8)));
         jdbc.update("UPDATE commerce.bundle_cover_asset SET orphaned_at = ? WHERE id IN (?, ?, ?)",
                 oldStamp, expiredAbandoned, publishedCover, workingCover);
 
         cleanup.run();
 
-        // expiredAbandoned bị xóa cả dòng DB lẫn object storage
         assertThat(coverExists(expiredAbandoned)).isFalse();
         assertThat(storage.exists(BundleCoverAsset.KEY_PREFIX + expiredAbandoned)).isFalse();
 
-        // freshAbandoned mới được đóng dấu orphaned_at lần đầu, chưa bị xóa
         assertThat(coverExists(freshAbandoned)).isTrue();
         assertThat(jdbc.queryForObject("SELECT orphaned_at FROM commerce.bundle_cover_asset WHERE id = ?",
                 Timestamp.class, freshAbandoned)).isNotNull();
 
-        // publishedCover (trong bundle_version + storefront_product) và workingCover (trong bundle) đều được giữ và xóa dấu orphaned_at
         assertThat(coverExists(publishedCover)).isTrue();
         assertThat(storage.exists(BundleCoverAsset.KEY_PREFIX + publishedCover)).isTrue();
         assertThat(jdbc.queryForObject("SELECT orphaned_at FROM commerce.bundle_cover_asset WHERE id = ?",
@@ -213,12 +264,5 @@ class BundleCoverIT extends AbstractBundleIT {
 
     private boolean coverExists(UUID id) {
         return jdbc.queryForObject("SELECT count(*) FROM commerce.bundle_cover_asset WHERE id = ?", Long.class, id) == 1;
-    }
-
-    private static byte[] pngBytes(int width, int height) throws IOException {
-        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(img, "png", out);
-        return out.toByteArray();
     }
 }

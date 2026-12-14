@@ -161,11 +161,15 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
                 .as("English alone is the 50 questions of its path").containsExactly("SINGLE_CHOICE:35", "QUESTION_SET:15");
         assertThat(detail.path("choices").toString()).as("unserved essay option in P3 is excluded").doesNotContain("ESSAY");
         assertThat(detail.has("omittedEssayGroups")).isFalse();
+        assertThat(detail.has("coverFocus")).isTrue();
+        assertThat(detail.path("coverFocus").isNull()).isTrue();
 
         // The card says what the paths total: three parts of 50.
         JsonNode card = json(publicGet(BASE + "/products?q=" + fullCode, ip)).path("items").get(0);
         assertThat(card.path("questionCount").path("min").asInt()).isEqualTo(150);
         assertThat(card.path("questionCount").path("max").asInt()).isEqualTo(150);
+        assertThat(card.has("coverFocus")).isTrue();
+        assertThat(card.path("coverFocus").isNull()).isTrue();
 
         // The Phần facet: PART exams only. The FULL exam holds Toan hoc, but is found through its format.
         JsonNode facet = json(publicGet(BASE + "/filters", ip)).path("parts");

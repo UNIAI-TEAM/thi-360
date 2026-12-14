@@ -1,0 +1,60 @@
+{
+  "items" : [
+    {
+      "entitlementId" : "00000000-0000-7000-8000-000000000011",
+      "code" : "EXAM-FOCUS-01",
+      "name" : "Đề thi HSA có vị trí ảnh bìa",
+      "examKind" : {
+        "code" : "HSA",
+        "nameVi" : "Đánh giá năng lực ĐHQGHN",
+        "nameEn" : "HSA"
+      },
+      "format" : "FULL",
+      "scopeLabel" : null,
+      "buildMode" : "STANDARD",
+      "coverUrl" : "/api/v1/public/storefront/covers/00000000-0000-7000-8000-000000000901",
+      "coverFocus" : {
+        "x" : 0.25,
+        "y" : 0.75
+      },
+      "questionCount" : {
+        "min" : 50,
+        "max" : 50
+      },
+      "durationMinutes" : {
+        "min" : 75,
+        "max" : 75
+      },
+      "attemptsLeft" : 3,
+      "attemptsTotal" : 3,
+      "saleState" : "ON_SALE",
+      "state" : "CAN_START",
+      "activeAttemptId" : null,
+      "activeAttemptState" : null,
+      "resultAttemptId" : null,
+      "hasPendingFulfillment" : false,
+      "pendingOrderCode" : null,
+      "actions" : [
+        "START",
+        "BUY_MORE"
+      ],
+      "bundles" : [
+        {
+          "bundleId" : "00000000-0000-7000-8000-000000000013",
+          "code" : "BUNDLE-FOCUS-01",
+          "name" : "Bộ đề luyện thi HSA",
+          "coverUrl" : "/api/v1/public/storefront/covers/00000000-0000-7000-8000-000000000902",
+          "coverFocus" : {
+            "x" : 0.35,
+            "y" : 0.65
+          }
+        }
+      ],
+      "entitlementSource" : "PURCHASE",
+      "classId" : null,
+      "className" : null,
+      "examId" : "00000000-0000-7000-8000-000000000105",
+      "classes" : [ ]
+    }
+  ]
+}

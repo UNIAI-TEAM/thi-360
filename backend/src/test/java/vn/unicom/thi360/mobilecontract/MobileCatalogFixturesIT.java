@@ -54,6 +54,7 @@ import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
 import vn.unicom.thi360.shared.security.RateLimitFilter;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
     @DynamicPropertySource
@@ -68,10 +69,13 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 "api/storefront-filters-200.json",
                 "api/storefront-filters-429-rate-limited.json",
                 "api/storefront-products-list-200.json",
+                "api/storefront-products-list-200-with-cover-focus.json",
                 "api/storefront-products-list-200-empty.json",
                 "api/storefront-products-list-429-rate-limited.json",
                 "api/storefront-products-detail-200-exam.json",
+                "api/storefront-products-detail-200-exam-with-cover-focus.json",
                 "api/storefront-products-detail-200-bundle.json",
+                "api/storefront-products-detail-200-bundle-with-cover-focus.json",
                 "api/storefront-products-detail-404-not-found.json",
                 "api/storefront-products-detail-410-product-discontinued.json",
                 "api/exam-access-query-200.json",
@@ -172,13 +176,14 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                         .andReturn(),
                 Set.of());
 
-        certifier.certify("api/storefront-products-list-200.json", 200,
+        certifier.certifyLegacy("api/storefront-products-list-200.json", 200,
                 mockMvc.perform(get("/api/v1/public/storefront/products")
                                 .param("q", tag)
                                 .param("sort", "PRICE_ASC")
                                 .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                         .andReturn(),
-                Set.of("$.items[*].code", "$.items[*].name", "$.items[*].summary", "endsAt"));
+                Set.of("$.items[*].code", "$.items[*].name", "$.items[*].summary", "endsAt"),
+                Set.of("$.items[*].coverFocus"));
 
         certifier.certify("api/storefront-products-list-200-empty.json", 200,
                 mockMvc.perform(get("/api/v1/public/storefront/products")
@@ -187,17 +192,56 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                         .andReturn(),
                 Set.of());
 
-        certifier.certify("api/storefront-products-detail-200-exam.json", 200,
+        certifier.certifyLegacy("api/storefront-products-detail-200-exam.json", 200,
                 mockMvc.perform(get("/api/v1/public/storefront/products/{code}", examCode)
                                 .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                         .andReturn(),
-                Set.of("$.code", "$.name", "summary", "description", "endsAt"));
+                Set.of("$.code", "$.name", "summary", "description", "endsAt"),
+                Set.of("$.coverFocus"));
 
-        certifier.certify("api/storefront-products-detail-200-bundle.json", 200,
+        certifier.certifyLegacy("api/storefront-products-detail-200-bundle.json", 200,
                 mockMvc.perform(get("/api/v1/public/storefront/products/{code}", bundleCode)
                                 .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
                         .andReturn(),
-                Set.of("$.code", "$.name", "summary", "description", "examId", "$.items[*].code"));
+                Set.of("$.code", "$.name", "summary", "description", "examId", "$.items[*].code"),
+                Set.of("$.coverFocus"));
+
+        // A1 coverFocus variants (certified in full via certify)
+        String focusTag = "MFOC" + CommerceTestFixtures.shortToken();
+        UUID focusExamId = UUID.randomUUID();
+        String focusExamCode = "EXAM-FOCUS-" + focusTag;
+        UUID focusExamCoverId = UUID.fromString("00000000-0000-7000-8000-000000000901");
+        insertExamStorefrontRow(
+                focusExamId, hsaId, "HSA", toanId, focusExamCode, "Đề thi HSA có vị trí ảnh bìa",
+                "ON_SALE", 250_000L, 3, now.minusSeconds(120),
+                focusExamCoverId, FocusPoint.of(0.25, 0.75));
+        UUID focusBundleId = UUID.randomUUID();
+        String focusBundleCode = "BUNDLE-FOCUS-" + focusTag;
+        UUID focusBundleCoverId = UUID.fromString("00000000-0000-7000-8000-000000000902");
+        insertBundleStorefrontRow(
+                focusBundleId, hsaId, "HSA", List.of(toanId, vanId), focusBundleCode,
+                "Bộ đề HSA có vị trí ảnh bìa", 320_000L, 4, focusExamId, focusExamCode,
+                now.minusSeconds(60), focusBundleCoverId, FocusPoint.of(0.35, 0.65));
+
+        certifier.certify("api/storefront-products-list-200-with-cover-focus.json", 200,
+                mockMvc.perform(get("/api/v1/public/storefront/products")
+                                .param("q", focusTag)
+                                .param("sort", "PRICE_ASC")
+                                .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
+                        .andReturn(),
+                Set.of("$.items[*].code", "$.items[*].summary"));
+
+        certifier.certify("api/storefront-products-detail-200-exam-with-cover-focus.json", 200,
+                mockMvc.perform(get("/api/v1/public/storefront/products/{code}", focusExamCode)
+                                .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
+                        .andReturn(),
+                Set.of("$.code", "summary", "description"));
+
+        certifier.certify("api/storefront-products-detail-200-bundle-with-cover-focus.json", 200,
+                mockMvc.perform(get("/api/v1/public/storefront/products/{code}", focusBundleCode)
+                                .header(ClientIpResolver.X_FORWARDED_FOR, freshIp()))
+                        .andReturn(),
+                Set.of("$.code", "summary", "description", "examId", "$.items[*].code"));
 
         certifier.certify("api/storefront-products-detail-404-not-found.json", 404,
                 mockMvc.perform(get("/api/v1/public/storefront/products/{code}", "NO-SUCH-" + tag)
@@ -303,15 +347,33 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
             long listPriceVnd,
             int attemptsGranted,
             Instant publishedAt) throws Exception {
+        return insertExamStorefrontRow(examId, examKindItemId, kindCode, subjectItemId, code, name, saleState,
+                listPriceVnd, attemptsGranted, publishedAt, null, null);
+    }
+
+    private UUID insertExamStorefrontRow(
+            UUID examId,
+            UUID examKindItemId,
+            String kindCode,
+            UUID subjectItemId,
+            String code,
+            String name,
+            String saleState,
+            long listPriceVnd,
+            int attemptsGranted,
+            Instant publishedAt,
+            UUID coverAssetId,
+            FocusPoint coverFocus) throws Exception {
         DetailBenefits benefits = new DetailBenefits(true, true, "Kèm giải thích chi tiết");
+        String coverUrl = coverAssetId == null ? null : "/api/v1/public/storefront/covers/" + coverAssetId;
         ProductCard card = new ProductCard(
-                code, name, "Tóm tắt " + code, null,
+                code, name, "Tóm tắt " + code, coverUrl, coverFocus,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
                 "FULL", null, "STANDARD",
                 new IntRange(50, 50), new IntRange(75, 75),
-                attemptsGranted, listPriceVnd, listPriceVnd, null, 1, "EXAM");
+                attemptsGranted, listPriceVnd, listPriceVnd, null, 1, "EXAM", null, null);
         ProductDetail detail = new ProductDetail(
-                code, name, "Tóm tắt " + code, null,
+                code, name, "Tóm tắt " + code, coverUrl, coverFocus,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
                 "FULL", null, "STANDARD",
                 new IntRange(50, 50), new IntRange(75, 75),
@@ -335,12 +397,13 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                      exam_item_id, kind_code, scope, subject_item_ids, part_codes, part_names,
                      question_count, question_count_max, duration_minutes, duration_minutes_max,
                      max_points, max_points_max, build_mode, list_price_vnd, attempts_granted,
-                     card, detail, projection_hash, published_at, updated_at)
+                     cover_asset_id, cover_focus_x, cover_focus_y, card, detail, projection_hash, published_at, updated_at)
                 VALUES (?, ?, 'EXAM', ?, ?, 1, ?, ?, ?, ?, ?, 'FULL', ARRAY[?]::uuid[], ARRAY['P1']::text[], ARRAY['Phần 1']::text[],
-                        50, 50, 75, 75, 100.00, 100.00, 'STANDARD', ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
+                        50, 50, 75, 75, 100.00, 100.00, 'STANDARD', ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
                 """,
                 rowId, examId, code, code.toLowerCase(), saleState, name, (name + " " + code).toLowerCase(),
                 examKindItemId, kindCode, subjectItemId, listPriceVnd, attemptsGranted,
+                coverAssetId, coverFocus == null ? null : coverFocus.x(), coverFocus == null ? null : coverFocus.y(),
                 objectMapper.writeValueAsString(card), objectMapper.writeValueAsString(detail),
                 "hash-" + CommerceTestFixtures.shortToken(), Timestamp.from(publishedAt), Timestamp.from(publishedAt));
         extraStorefrontIds.add(rowId);
@@ -359,13 +422,32 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
             UUID memberExamId,
             String memberExamCode,
             Instant publishedAt) throws Exception {
+        insertBundleStorefrontRow(bundleId, examKindItemId, kindCode, subjectItemIds, code, name, listPriceVnd,
+                attemptsGranted, memberExamId, memberExamCode, publishedAt, null, null);
+    }
+
+    private void insertBundleStorefrontRow(
+            UUID bundleId,
+            UUID examKindItemId,
+            String kindCode,
+            List<UUID> subjectItemIds,
+            String code,
+            String name,
+            long listPriceVnd,
+            int attemptsGranted,
+            UUID memberExamId,
+            String memberExamCode,
+            Instant publishedAt,
+            UUID coverAssetId,
+            FocusPoint coverFocus) throws Exception {
         DetailBenefits benefits = new DetailBenefits(true, true, "Kèm giải thích chi tiết");
+        String coverUrl = coverAssetId == null ? null : "/api/v1/public/storefront/covers/" + coverAssetId;
         ProductCard card = new ProductCard(
-                code, name, "Tóm tắt bộ đề " + code, null,
+                code, name, "Tóm tắt bộ đề " + code, coverUrl, coverFocus,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
                 "BUNDLE", null, "STANDARD",
                 new IntRange(90, 90), new IntRange(135, 135),
-                attemptsGranted, listPriceVnd, listPriceVnd, null, 1, "BUNDLE");
+                attemptsGranted, listPriceVnd, listPriceVnd, null, 1, "BUNDLE", null, null);
         BundleDetailItem item1 = new BundleDetailItem(
                 memberExamId, memberExamCode, "Phần Tư duy định lượng", "PART", "P1", "Toán học và Xử lí số liệu",
                 new LocalizedName("Toán học", "Mathematics"), "STANDARD",
@@ -379,7 +461,7 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 new DecimalRange(BigDecimal.valueOf(50), BigDecimal.valueOf(50)),
                 attemptsGranted, benefits, 1);
         ProductDetail detail = new ProductDetail(
-                code, name, "Tóm tắt bộ đề " + code, null,
+                code, name, "Tóm tắt bộ đề " + code, coverUrl, coverFocus,
                 new ExamKindRef(kindCode, "Đánh giá năng lực ĐHQGHN", "HSA"),
                 "BUNDLE", null, "STANDARD",
                 new IntRange(90, 90), new IntRange(135, 135),
@@ -400,14 +482,15 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                      search_text, exam_item_id, kind_code, scope, subject_item_ids, part_codes, part_names,
                      question_count, question_count_max, duration_minutes, duration_minutes_max,
                      max_points, max_points_max, build_mode, list_price_vnd, attempts_granted,
-                     card, detail, projection_hash, published_at, updated_at)
+                     cover_asset_id, cover_focus_x, cover_focus_y, card, detail, projection_hash, published_at, updated_at)
                 VALUES (?, NULL, ?, 'BUNDLE', ?, ?, 1, 'ON_SALE', ?, ?, ?, ?, 'BUNDLE', ARRAY[?, ?]::uuid[],
                         '{}'::text[], '{}'::text[], 90, 90, 135, 135, 100.00, 100.00, 'STANDARD', ?, ?,
-                        ?::jsonb, ?::jsonb, ?, ?, ?)
+                        ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
                 """,
                 rowId, bundleId, code, code.toLowerCase(), name, (name + " " + code).toLowerCase(),
                 examKindItemId, kindCode, subjectItemIds.get(0), subjectItemIds.get(1),
                 listPriceVnd, attemptsGranted,
+                coverAssetId, coverFocus == null ? null : coverFocus.x(), coverFocus == null ? null : coverFocus.y(),
                 objectMapper.writeValueAsString(card), objectMapper.writeValueAsString(detail),
                 "hash-" + CommerceTestFixtures.shortToken(), Timestamp.from(publishedAt), Timestamp.from(publishedAt));
         extraStorefrontIds.add(rowId);

@@ -13,12 +13,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
@@ -26,26 +32,49 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import vn.unicom.thi360.AbstractIntegrationTest;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
+import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
+import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient.CreateUserCommand;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.shared.security.AuthCookieService;
+import vn.unicom.thi360.shared.storage.CoverTestImages;
+import vn.unicom.thi360.shared.storage.ImageLimits;
+import vn.unicom.thi360.shared.storage.ImageNormalizer;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /**
- * EX-1 AC-27 to AC-29. The upload commits in its own transaction (the object is stored before the row, plan B2), so
- * these tests run without a surrounding transaction. Each test uploads to exams it creates itself and removes only
- * those: the tables are not assumed empty. The object store is a spy, so "nothing stored" is asserted on the store.
+ * SPEC-A AC-30..AC-33 / A1 AC-1, AC-2: normalization, EXIF orientation & metadata stripping, transparency preservation,
+ * validation order, and real Tomcat multipart boundaries (20 MiB, 20 MiB + 1 byte, 22 MiB -> 413 UPLOAD_TOO_LARGE).
  */
-class ExamCoverApiIT extends AbstractIntegrationTest {
-    private static final long TWO_MB = 2L * 1024 * 1024;
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class ExamCoverApiIT extends AbstractKeycloakIntegrationTest {
+    private static final UUID SYSTEM_ADMIN_ROLE_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
+
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
+    @Autowired TestRestTemplate restTemplate;
+    @Autowired KeycloakIdentityClient keycloakClient;
     @MockitoSpyBean ObjectStorage storage;
+
     private final List<UUID> exams = new ArrayList<>();
+    private final List<UUID> createdUsers = new ArrayList<>();
     private UUID exam;
 
     @BeforeEach
@@ -58,7 +87,8 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
     void removeUploads() {
         Mockito.reset(storage);
         for (UUID owned : exams) {
-            for (String key : jdbc.queryForList("SELECT object_key FROM exam.exam_cover_asset WHERE exam_id = ?", String.class, owned)) {
+            for (String key : jdbc.queryForList(
+                    "SELECT object_key FROM exam.exam_cover_asset WHERE exam_id = ?", String.class, owned)) {
                 storage.delete(key);
             }
             jdbc.update("UPDATE exam.exam SET cover_asset_id = NULL WHERE id = ?", owned);
@@ -66,6 +96,16 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM exam.exam_cover_asset WHERE exam_id = ?", owned);
             jdbc.update("DELETE FROM exam.exam WHERE id = ?", owned);
         }
+        exams.clear();
+        for (UUID userId : createdUsers) {
+            jdbc.update("DELETE FROM identity.user_role WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM identity.user_account WHERE id = ?", userId);
+            try {
+                keycloakClient.deleteUser(userId);
+            } catch (Exception ignored) {
+            }
+        }
+        createdUsers.clear();
     }
 
     private UUID newExam() {
@@ -83,7 +123,8 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
         return out.toByteArray();
     }
 
-    private org.springframework.test.web.servlet.ResultActions upload(UUID target, String name, String type, byte[] bytes) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions upload(
+            UUID target, String name, String type, byte[] bytes) throws Exception {
         return mockMvc.perform(multipart("/api/v1/admin/exams/" + target + "/cover")
                 .file(new MockMultipartFile("file", name, type, bytes)).with(asUser(Permissions.EXAM_MODIFY)));
     }
@@ -92,60 +133,106 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
         return jdbc.queryForObject("SELECT count(*) FROM exam.exam_cover_asset WHERE exam_id = ?", Long.class, exam);
     }
 
+    private long uploadAudits() {
+        return jdbc.queryForObject("SELECT count(*) FROM shared.outbox_event WHERE topic='audit' "
+                + "AND payload->>'action' = 'EXAM_COVER_UPLOADED' AND payload->>'targetId' = ?",
+                Long.class, exam.toString());
+    }
+
     @Test
-    void acceptsEachSupportedFormat() throws Exception {
+    void normalizesExif6Gps12MbJpegAndTransparentOrOpaqueFormats() throws Exception {
+        long auditsBefore = uploadAudits();
+
+        // AC-30: 4032 x 3024, 12 MB, EXIF 6 + GPS -> JPEG 1920 x 2560, no EXIF, asset row records 1920 x 2560
+        BufferedImage raw = new BufferedImage(4032, 3024, BufferedImage.TYPE_3BYTE_BGR);
+        Graphics2D g = raw.createGraphics();
+        try {
+            g.setColor(Color.RED);
+            g.fillRect(0, 0, 2016, 1512);
+            g.setColor(Color.BLUE);
+            g.fillRect(0, 1512, 2016, 1512);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream rawOut = new ByteArrayOutputStream();
+        ImageIO.write(raw, "jpeg", rawOut);
+        byte[] exif6Jpeg12Mb = CoverTestImages.jpegWithExifAndMinSize(rawOut.toByteArray(), 6, 12 * 1024 * 1024);
+
+        JsonNode createdJpeg = mapper.readTree(upload(exam, "photo.jpg", "image/jpeg", exif6Jpeg12Mb)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        UUID jpegAsset = UUID.fromString(createdJpeg.path("assetId").asText());
+        assertThat(createdJpeg.path("url").asText()).isEqualTo("/api/v1/admin/exams/" + exam + "/cover/" + jpegAsset);
+        var jpegRow = jdbc.queryForMap(
+                "SELECT content_type, width, height FROM exam.exam_cover_asset WHERE id = ?", jpegAsset);
+        assertThat(jpegRow).containsEntry("content_type", "image/jpeg")
+                .containsEntry("width", 1920)
+                .containsEntry("height", 2560);
+        var servedJpeg = mockMvc.perform(get(createdJpeg.path("url").asText()).with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(servedJpeg.getContentType()).isEqualTo("image/jpeg");
+        assertThat(ImageNormalizer.exifOrientation(servedJpeg.getContentAsByteArray(), "image/jpeg")).isEqualTo(1);
+        BufferedImage servedJpegImg = ImageIO.read(new ByteArrayInputStream(servedJpeg.getContentAsByteArray()));
+        assertThat(servedJpegImg.getWidth()).isEqualTo(1920);
+        assertThat(servedJpegImg.getHeight()).isEqualTo(2560);
+
+        // AC-31: PNG RGBA, palette tRNS, and WEBP alpha 5120 x 2880 -> PNG 2560 x 1440 with alpha 0 at (64,64) & 255 center
+        for (byte[] sample : List.of(
+                CoverTestImages.streamedRgbaPngWithTransparentCorner(5120, 2880, 256),
+                CoverTestImages.paletteTrnsPngWithTransparentCorner(5120, 2880, 256),
+                CoverTestImages.webpAlphaWithTransparentCorner(5120, 2880, 256))) {
+            JsonNode created = mapper.readTree(upload(exam, "alpha.bin", "application/octet-stream", sample)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+            var served = mockMvc.perform(get(created.path("url").asText()).with(asUser(Permissions.EXAM_VIEW)))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(served.getContentType()).isEqualTo("image/png");
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(served.getContentAsByteArray()));
+            assertThat(img.getWidth()).isEqualTo(2560);
+            assertThat(img.getHeight()).isEqualTo(1440);
+            assertThat((img.getRGB(64, 64) >>> 24) & 0xFF).isZero();
+            assertThat((img.getRGB(1280, 720) >>> 24) & 0xFF).isEqualTo(255);
+        }
+
+        // Opaque PNG, opaque WEBP, and small images (640x360, 479x479) -> JPEG without upscaling
         byte[] webp = new ClassPathResource("exam/cover-600x500.webp").getContentAsByteArray();
-        long audits = jdbc.queryForObject("SELECT count(*) FROM shared.outbox_event WHERE topic='audit' "
-                + "AND payload->>'action' = 'EXAM_COVER_UPLOADED' AND payload->>'targetId' = ?", Long.class, exam.toString());
-        int n = 0;
-        for (var sample : List.of(
-                new Object[] {"cover.png", "image/png", image("png", 600, 600), "image/png"},
-                new Object[] {"cover.jpg", "image/jpeg", image("jpg", 480, 800), "image/jpeg"},
-                new Object[] {"cover.webp", "image/webp", webp, "image/webp"},
-                // The signature decides, not the extension or the declared type.
-                new Object[] {"renamed.bin", "application/octet-stream", image("png", 500, 500), "image/png"})) {
+        for (Object[] sample : List.of(
+                new Object[] {"opaque.png", "image/png", CoverTestImages.rgbPng(640, 360), 640, 360},
+                new Object[] {"small.png", "image/png", CoverTestImages.rgbPng(479, 479), 479, 479},
+                new Object[] {"renamed.bin", "application/octet-stream", webp, 600, 500})) {
             JsonNode created = mapper.readTree(upload(exam, (String) sample[0], (String) sample[1], (byte[]) sample[2])
                     .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
             UUID asset = UUID.fromString(created.path("assetId").asText());
-            assertThat(created.path("url").asText()).isEqualTo("/api/v1/admin/exams/" + exam + "/cover/" + asset);
             var served = mockMvc.perform(get(created.path("url").asText()).with(asUser(Permissions.EXAM_VIEW)))
                     .andExpect(status().isOk()).andReturn().getResponse();
-            assertThat(served.getContentType()).isEqualTo(sample[3]);
-            assertThat(served.getContentAsByteArray()).isEqualTo(sample[2]);
+            assertThat(served.getContentType()).isEqualTo("image/jpeg");
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(served.getContentAsByteArray()));
+            assertThat(img.getWidth()).isEqualTo((Integer) sample[3]);
+            assertThat(img.getHeight()).isEqualTo((Integer) sample[4]);
             assertThat(storage.exists("exam-covers/" + asset)).isTrue();
-            n++;
         }
-        assertThat(covers()).isEqualTo(n);
-        // The upload only creates the image; the exam keeps its cover until PUT listing attaches one.
+
+        assertThat(covers()).isEqualTo(7);
         assertThat(jdbc.queryForObject("SELECT cover_asset_id FROM exam.exam WHERE id = ?", UUID.class, exam)).isNull();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM shared.outbox_event WHERE topic='audit' "
-                + "AND payload->>'action' = 'EXAM_COVER_UPLOADED' AND payload->>'targetId' = ?", Long.class, exam.toString()))
-                .isEqualTo(audits + n);
+        assertThat(uploadAudits()).isEqualTo(auditsBefore + 7);
         mockMvc.perform(get("/api/v1/admin/exams/" + exam + "/cover/" + UUID.randomUUID()).with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void rejectsInvalidImages() throws Exception {
-        byte[] jpeg = image("jpg", 600, 600);
-        byte[] atLimit = Arrays.copyOf(jpeg, (int) TWO_MB);
-        byte[] overLimit = Arrays.copyOf(jpeg, (int) TWO_MB + 1);
-        byte[] text = "not an image at all".getBytes();
-        byte[] png = image("png", 600, 600);
+    void rejectsInvalidImagesWithoutStorageRowOrAudit() throws Exception {
+        long auditsBefore = uploadAudits();
+        byte[] jpeg = CoverTestImages.rgbJpeg(600, 600);
+        byte[] png = CoverTestImages.rgbPng(600, 600);
         byte[] webp = new ClassPathResource("exam/cover-600x500.webp").getContentAsByteArray();
+
         var cases = List.of(
-                new Object[] {"text with an image extension", "cover.jpg", "image/jpeg", text, "UNSUPPORTED_TYPE"},
-                new Object[] {"gif renamed to png", "cover.png", "image/png", image("gif", 600, 600), "UNSUPPORTED_TYPE"},
                 new Object[] {"empty file", "cover.png", "image/png", new byte[0], "EMPTY"},
-                new Object[] {"2 MB + 1 byte", "cover.jpg", "image/jpeg", overLimit, "TOO_LARGE"},
-                new Object[] {"width 4097", "cover.png", "image/png", image("png", 4097, 480), "DIMENSIONS_TOO_LARGE"},
-                new Object[] {"height 4097", "cover.png", "image/png", image("png", 480, 4097), "DIMENSIONS_TOO_LARGE"},
-                new Object[] {"short side 479", "cover.png", "image/png", image("png", 479, 900), "DIMENSIONS_TOO_SMALL"},
-                // R1-13: a valid header (signature, IHDR with 600 x 600) over a payload that stops early.
-                new Object[] {"png cut after its header", "cover.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
-                new Object[] {"png cut in the middle of its pixels", "cover.png", "image/png", Arrays.copyOf(png, png.length / 2), "CORRUPT"},
-                new Object[] {"jpeg cut in the middle of its pixels", "cover.jpg", "image/jpeg", Arrays.copyOf(jpeg, jpeg.length / 2), "CORRUPT"},
-                new Object[] {"webp cut after its header", "cover.webp", "image/webp", Arrays.copyOf(webp, webp.length - 12), "CORRUPT"});
+                new Object[] {"text with image extension", "cover.jpg", "image/jpeg", "not an image".getBytes(), "UNSUPPORTED_TYPE"},
+                new Object[] {"gif renamed to png", "cover.png", "image/png", image("gif", 600, 600), "UNSUPPORTED_TYPE"},
+                new Object[] {"animated webp", "anim.webp", "image/webp", CoverTestImages.animatedWebp(600, 400), "UNSUPPORTED_TYPE"},
+                new Object[] {"over 50 MP", "huge.png", "image/png", CoverTestImages.pngHeaderOnly(50_000_001, 1), "DIMENSIONS_TOO_LARGE"},
+                new Object[] {"png cut after header", "cover.png", "image/png", Arrays.copyOf(png, 60), "CORRUPT"},
+                new Object[] {"jpeg truncated tail", "cover.jpg", "image/jpeg", Arrays.copyOf(jpeg, jpeg.length - 16), "CORRUPT"},
+                new Object[] {"webp truncated", "cover.webp", "image/webp", Arrays.copyOf(webp, webp.length - 12), "CORRUPT"});
         for (Object[] sample : cases) {
             upload(exam, (String) sample[1], (String) sample[2], (byte[]) sample[3])
                     .andExpect(status().isUnprocessableEntity())
@@ -153,18 +240,45 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("file"))
                     .andExpect(jsonPath("$.fieldErrors[0].code").value((String) sample[4]));
         }
+
         assertThat(covers()).as("no row for a rejected image").isZero();
+        assertThat(uploadAudits()).as("no audit for a rejected image").isEqualTo(auditsBefore);
         verify(storage, never()).put(anyString(), any(), anyString());
-        // Exactly 2 MB, 4.096 px and 480 px are accepted.
-        upload(exam, "limit.jpg", "image/jpeg", atLimit).andExpect(status().isCreated());
-        upload(exam, "wide.png", "image/png", image("png", 4096, 480)).andExpect(status().isCreated());
-        upload(exam, "short.png", "image/png", image("png", 480, 480)).andExpect(status().isCreated());
-        assertThat(covers()).isEqualTo(3);
-        verify(storage, Mockito.times(3)).put(anyString(), any(), anyString());
+
+        // Non-existent exam returns 404 without writing to storage.
         mockMvc.perform(multipart("/api/v1/admin/exams/" + UUID.randomUUID() + "/cover")
-                .file(new MockMultipartFile("file", "a.png", "image/png", image("png", 600, 600)))
+                .file(new MockMultipartFile("file", "a.png", "image/png", png))
                 .with(asUser(Permissions.EXAM_MODIFY))).andExpect(status().isNotFound());
-        verify(storage, Mockito.times(3)).put(anyString(), any(), anyString());
+        verify(storage, never()).put(anyString(), any(), anyString());
+    }
+
+    @Test
+    void enforces20MiBAnd22MiBBoundariesOverRealTomcatMultipart() throws Exception {
+        String[] session = createAdminAndLogin();
+        String path = "/api/v1/admin/exams/" + exam + "/cover";
+        byte[] smallJpeg = CoverTestImages.rgbJpeg(640, 360);
+
+        // Exact 20 MiB -> 201 Created
+        byte[] exact20MiB = CoverTestImages.jpegOfExactSize(smallJpeg, (int) ImageLimits.MAX_BYTES);
+        ResponseEntity<String> okRes = uploadRealMultipart(path, "exact20.jpg", exact20MiB, session[0], session[1]);
+        assertThat(okRes.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(mapper.readTree(okRes.getBody()).path("assetId").asText()).isNotBlank();
+
+        // 20 MiB + 1 byte -> reaches service -> 422 EXAM_LISTING_INVALID / file TOO_LARGE
+        byte[] over20MiB = new byte[(int) ImageLimits.MAX_BYTES + 1];
+        System.arraycopy(smallJpeg, 0, over20MiB, 0, smallJpeg.length);
+        ResponseEntity<String> tooLargeService = uploadRealMultipart(path, "over20.jpg", over20MiB, session[0], session[1]);
+        assertThat(tooLargeService.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        JsonNode err422 = mapper.readTree(tooLargeService.getBody());
+        assertThat(err422.path("code").asText()).isEqualTo("EXAM_LISTING_INVALID");
+        assertThat(err422.path("fieldErrors").get(0).path("field").asText()).isEqualTo("file");
+        assertThat(err422.path("fieldErrors").get(0).path("code").asText()).isEqualTo("TOO_LARGE");
+
+        // 22 MiB -> rejected by servlet multipart (21 MB cap) -> 413 UPLOAD_TOO_LARGE
+        byte[] twentyTwoMiB = new byte[22 * 1024 * 1024];
+        ResponseEntity<String> tooLargeServlet = uploadRealMultipart(path, "over22.jpg", twentyTwoMiB, session[0], session[1]);
+        assertThat(tooLargeServlet.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(mapper.readTree(tooLargeServlet.getBody()).path("code").asText()).isEqualTo("UPLOAD_TOO_LARGE");
     }
 
     @Test
@@ -180,9 +294,74 @@ class ExamCoverApiIT extends AbstractIntegrationTest {
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("EXAM_LISTING_INVALID"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("coverAssetId"));
         assertThat(jdbc.queryForObject("SELECT revision FROM exam.exam WHERE id = ?", Long.class, exam)).isEqualTo(revision);
-        // The cover is not readable through another exam's route either.
         mockMvc.perform(get("/api/v1/admin/exams/" + exam + "/cover/" + asset).with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_listing WHERE exam_id = ?", Long.class, exam)).isZero();
+    }
+
+    private String[] createAdminAndLogin() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String username = "cover.mp." + suffix;
+        String password = "Valid@1234";
+        UUID userId = keycloakClient.createUser(new CreateUserCommand(
+                username, username + "@thi360.vn", "Cover", "Admin", password, true, false, true));
+        createdUsers.add(userId);
+        Long seq = jdbc.queryForObject("SELECT nextval('identity.user_code_seq')", Long.class);
+        Instant now = Instant.now();
+        jdbc.update("""
+                INSERT INTO identity.user_account
+                    (id, code, username, username_normalized, full_name, email, email_normalized,
+                     source, status, must_change_password, created_at, created_by, updated_at, updated_by, version)
+                VALUES (?, ?, ?, ?, 'Cover Admin', ?, ?, 1, 2, false, ?, ?, ?, ?, 0)
+                """,
+                userId, String.format("U%06d", seq), username, username.toLowerCase(),
+                username + "@thi360.vn", (username + "@thi360.vn").toLowerCase(),
+                Timestamp.from(now), userId, Timestamp.from(now), userId);
+        jdbc.update("INSERT INTO identity.user_role (user_id, role_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)",
+                userId, SYSTEM_ADMIN_ROLE_ID, userId, Timestamp.from(now));
+
+        HttpHeaders loginHeaders = new HttpHeaders();
+        loginHeaders.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> loginRes = restTemplate.exchange(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>(mapper.writeValueAsString(Map.of("identifier", username, "password", password)), loginHeaders),
+                String.class);
+        assertThat(loginRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        List<String> setCookies = loginRes.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertThat(setCookies).isNotNull();
+        StringBuilder cookieHeader = new StringBuilder();
+        String xsrfToken = null;
+        for (String sc : setCookies) {
+            String nameVal = sc.split(";", 2)[0];
+            if (!cookieHeader.isEmpty()) {
+                cookieHeader.append("; ");
+            }
+            cookieHeader.append(nameVal);
+            if (nameVal.startsWith(AuthCookieService.XSRF_COOKIE + "=")) {
+                xsrfToken = nameVal.substring((AuthCookieService.XSRF_COOKIE + "=").length());
+            }
+        }
+        assertThat(xsrfToken).isNotBlank();
+        return new String[] {cookieHeader.toString(), xsrfToken};
+    }
+
+    private ResponseEntity<String> uploadRealMultipart(
+            String path, String filename, byte[] bytes, String cookieHeader, String xsrfToken) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.add(HttpHeaders.COOKIE, cookieHeader);
+        headers.add(AuthCookieService.XSRF_HEADER, xsrfToken);
+        headers.add(HttpHeaders.ORIGIN, "http://localhost:3001");
+
+        ByteArrayResource resource = new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return filename;
+            }
+        };
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", resource);
+        return restTemplate.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 }

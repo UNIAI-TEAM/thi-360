@@ -23,14 +23,19 @@ import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
+import vn.unicom.thi360.commerce.storefront.api.ExamKindRef;
+import vn.unicom.thi360.commerce.storefront.api.IntRange;
+import vn.unicom.thi360.commerce.storefront.api.ProductCard;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
 
     public static final class Fixtures {
         public static final Set<String> SET = Set.of(
                 "api/my-exams-list-200.json",
+                "api/my-exams-list-200-with-cover-focus.json",
                 "api/my-exams-list-200-empty.json",
                 "api/my-exams-list-403-forbidden.json",
                 "api/attempts-list-200.json",
@@ -58,6 +63,7 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
     private final List<UUID> extraEntitlementIds = new ArrayList<>();
     private final List<UUID> extraOrderIds = new ArrayList<>();
     private final List<UUID> extraBundleIds = new ArrayList<>();
+    private final List<UUID> extraStorefrontIds = new ArrayList<>();
     private final List<UUID> extraAssignmentIds = new ArrayList<>();
 
     @BeforeEach
@@ -68,6 +74,7 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         extraEntitlementIds.clear();
         extraOrderIds.clear();
         extraBundleIds.clear();
+        extraStorefrontIds.clear();
         extraAssignmentIds.clear();
     }
 
@@ -94,6 +101,10 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
             CommerceTestFixtures.deleteStubOrder(jdbc, orderId);
         }
         extraOrderIds.clear();
+        for (UUID spId : extraStorefrontIds) {
+            jdbc.update("DELETE FROM commerce.storefront_product WHERE id = ?", spId);
+        }
+        extraStorefrontIds.clear();
         for (UUID bundleId : extraBundleIds) {
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", bundleId);
         }
@@ -241,7 +252,7 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
                 classGrantId, classEntitlementId, classProduct.examId(), classAssignmentId, classTime);
         extraEntitlementIds.add(classEntitlementId);
 
-        certifier.certify("api/my-exams-list-200.json", 200,
+        certifier.certifyLegacy("api/my-exams-list-200.json", 200,
                 mockMvc.perform(get("/api/v1/me/exams").with(fixtures.asLearner(learner))).andReturn(),
                 Set.of(
                         "entitlementId",
@@ -254,6 +265,136 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
                         "$.items[*].bundles[*].code",
                         "classId",
                         "className",
+                        "examId"),
+                Set.of("$.items[*].coverFocus", "$.items[*].bundles[*].coverFocus"));
+
+        // A1 coverFocus variant: covers both MyExamCard.coverFocus and nested MyExamBundleRef.coverFocus
+        var focusLearner = fixtures.createLearner();
+        UUID focusExamId = Ids.newId();
+        String focusExamCode = "EXAM-FOC-" + CommerceTestFixtures.shortToken();
+        UUID focusExamCoverId = UUID.fromString("00000000-0000-7000-8000-000000000901");
+        ProductCard focusCard = new ProductCard(
+                focusExamCode,
+                "Đề thi HSA có vị trí ảnh bìa",
+                "Tóm tắt",
+                "/api/v1/public/storefront/covers/" + focusExamCoverId,
+                FocusPoint.of(0.25, 0.75),
+                new ExamKindRef("HSA", "Đánh giá năng lực ĐHQGHN", "HSA"),
+                "FULL",
+                null,
+                "STANDARD",
+                new IntRange(50, 50),
+                new IntRange(75, 75),
+                3,
+                150_000L,
+                150_000L,
+                null,
+                1,
+                "EXAM",
+                null,
+                null);
+        UUID focusExamRowId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO commerce.storefront_product
+                    (id, exam_id, product_type, code, code_normalized, version_no, sale_state, name, search_text,
+                     exam_item_id, kind_code, scope, subject_item_ids, part_codes, part_names,
+                     question_count, question_count_max, duration_minutes, duration_minutes_max,
+                     build_mode, list_price_vnd, attempts_granted, cover_asset_id, cover_focus_x, cover_focus_y,
+                     card, detail, projection_hash, published_at, updated_at)
+                VALUES (?, ?, 'EXAM', ?, ?, 1, 'ON_SALE', 'Đề thi HSA có vị trí ảnh bìa', 'de thi hsa focus',
+                        ?, 'HSA', 'FULL', '{}'::uuid[], '{}'::text[], '{}'::text[],
+                        50, 50, 75, 75, 'STANDARD', 150000, 3, ?, 0.250, 0.750,
+                        ?::jsonb, '{}'::jsonb, ?, ?, ?)
+                """,
+                focusExamRowId, focusExamId, focusExamCode, focusExamCode.toLowerCase(),
+                hsaItemId, focusExamCoverId, objectMapper.writeValueAsString(focusCard),
+                "hash-fe-" + CommerceTestFixtures.shortToken(), Timestamp.from(baseTime), Timestamp.from(baseTime));
+        extraStorefrontIds.add(focusExamRowId);
+
+        UUID focusBundleId = Ids.newId();
+        String focusBundleCode = "BDFOC" + CommerceTestFixtures.shortToken();
+        UUID focusBundleCoverId = UUID.fromString("00000000-0000-7000-8000-000000000902");
+        jdbc.update("""
+                INSERT INTO commerce.bundle
+                    (id, code, code_normalized, name, cover_asset_id, cover_focus_x, cover_focus_y,
+                     exam_kind_item_id, list_price_vnd, attempts_per_exam,
+                     benefit_ai_explanation, benefit_strength_weakness, status,
+                     has_unpublished_changes, serving_version, revision, created_at, updated_at)
+                VALUES (?, ?, ?, 'Bộ đề luyện thi HSA', ?, 0.350, 0.650, ?, 300000, 3, true, true, 'PUBLISHED',
+                        false, 1, 1, ?, ?)
+                """,
+                focusBundleId, focusBundleCode, focusBundleCode.toLowerCase(), focusBundleCoverId, hsaItemId,
+                Timestamp.from(baseTime), Timestamp.from(baseTime));
+        extraBundleIds.add(focusBundleId);
+        UUID focusBundleSpId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO commerce.storefront_product
+                    (id, exam_id, bundle_id, product_type, code, code_normalized, version_no, sale_state, name,
+                     search_text, exam_item_id, kind_code, scope, subject_item_ids, part_codes, part_names,
+                     build_mode, list_price_vnd, attempts_granted, cover_asset_id, cover_focus_x, cover_focus_y,
+                     card, detail, projection_hash, published_at, updated_at)
+                VALUES (?, NULL, ?, 'BUNDLE', ?, ?, 1, 'ON_SALE', 'Bộ đề luyện thi HSA', 'bo de hsa focus',
+                        ?, 'HSA', 'BUNDLE', '{}'::uuid[], '{}'::text[], '{}'::text[],
+                        'STANDARD', 300000, 3, ?, 0.350, 0.650, '{}'::jsonb, '{}'::jsonb, ?, ?, ?)
+                """,
+                focusBundleSpId, focusBundleId, focusBundleCode, focusBundleCode.toLowerCase(), hsaItemId,
+                focusBundleCoverId, "hash-fb-" + CommerceTestFixtures.shortToken(),
+                Timestamp.from(baseTime), Timestamp.from(baseTime));
+        extraStorefrontIds.add(focusBundleSpId);
+
+        UUID focusOrderId = Ids.newId();
+        String focusOrderCode = "DH261121" + CommerceTestFixtures.shortToken().substring(0, 6);
+        UUID focusLineId = Ids.newId();
+        new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()))
+                .executeWithoutResult(status -> {
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order
+                                (id, code, user_id, buyer_username, buyer_full_name,
+                                 discount_applied, amount_due_vnd, payment_method, state, paid_at, fulfilled_at,
+                                 created_at, updated_at, version)
+                            VALUES (?, ?, ?, ?, ?,
+                                    'NONE', 300000, 'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
+                            """,
+                            focusOrderId, focusOrderCode, focusLearner.id(), focusLearner.username(), focusLearner.fullName(),
+                            Timestamp.from(baseTime), Timestamp.from(baseTime),
+                            Timestamp.from(baseTime), Timestamp.from(baseTime));
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_line
+                                (id, order_id, position, product_type, bundle_id, bundle_version_no,
+                                 product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at)
+                            VALUES (?, ?, 1, 'BUNDLE', ?, 1, ?, 'Bộ đề luyện thi HSA', '{}'::text[],
+                                    '{"aiExplanation":true}'::jsonb, 1, 3, ?)
+                            """,
+                            focusLineId, focusOrderId, focusBundleId, focusBundleCode, Timestamp.from(baseTime));
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_unit
+                                (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                                 voucher_discount_vnd, amount_due_vnd)
+                            VALUES (?, ?, ?, 1, 300000, 0, 0, 300000)
+                            """,
+                            Ids.newId(), focusLineId, focusOrderId);
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_item
+                                (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
+                                 attempts_granted, benefits, position)
+                            VALUES (?, ?, ?, ?, 1, ?, 'Đề thi HSA có vị trí ảnh bìa', '{}'::text[], 3,
+                                    '{"aiExplanation":true}'::jsonb, 1)
+                            """,
+                            Ids.newId(), focusOrderId, focusLineId, focusExamId, focusExamCode);
+                });
+        extraOrderIds.add(focusOrderId);
+        var focusGrant = fixtures.grantOrder(
+                grantService, focusOrderId, focusOrderCode, focusLearner.id(), focusExamId, 3);
+        extraEntitlementIds.add(focusGrant.entitlementId());
+
+        certifier.certify("api/my-exams-list-200-with-cover-focus.json", 200,
+                mockMvc.perform(get("/api/v1/me/exams").with(fixtures.asLearner(focusLearner))).andReturn(),
+                Set.of(
+                        "entitlementId",
+                        "$.items[*].code",
+                        "bundleId",
+                        "$.items[*].bundles[*].code",
                         "examId"));
 
         certifier.certify("api/my-exams-list-200-empty.json", 200,
