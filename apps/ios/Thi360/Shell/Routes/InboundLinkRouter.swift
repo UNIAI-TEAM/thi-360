@@ -135,6 +135,16 @@ final class InboundLinkRouter {
         pendingNotificationTap = nil
     }
 
+    func resetPendingWorkForSessionExpired() {
+        pendingForeground = false
+    }
+
+    func requeueNotificationTapIfEmpty(_ tap: PendingNotificationTap) {
+        if pendingNotificationTap == nil {
+            pendingNotificationTap = tap
+        }
+    }
+
     var hasPendingLink: Bool {
         pendingLink != nil
     }

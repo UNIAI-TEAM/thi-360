@@ -259,7 +259,7 @@ final class AppRouter {
         isPresentingChangePassword = false
     }
 
-    func resetForSessionCleared() {
+    func resetForSessionCleared(reason: SignedOutReason = .none) {
         dismissChangePassword()
         cachedAccountVM?.resetForSessionChange()
         cachedAccountVM = nil
@@ -274,7 +274,11 @@ final class AppRouter {
         analysisTargetVersion = 0
         signedOutPath.removeAll()
         routeStateStore.removeAll()
-        inboundLinkRouter.resetPendingWorkForSignOut()
+        if reason == .expired {
+            inboundLinkRouter.resetPendingWorkForSessionExpired()
+        } else {
+            inboundLinkRouter.resetPendingWorkForSignOut()
+        }
         notificationsUnavailableBanner = false
         selectedDestination = .myExams
     }
@@ -415,9 +419,9 @@ struct AppRootView: View {
             if newState.isAuthenticated {
                 router.signedOutRoute = .login
                 router.clearRegisterViewModel()
-            } else {
-                router.resetForSessionCleared()
-                pushTapCoordinator?.clearForSignOut()
+            } else if case let .signedOut(reason) = newState {
+                router.resetForSessionCleared(reason: reason)
+                pushTapCoordinator?.handleSessionCleared(reason: reason)
             }
             let sessionContext = sessionStore?.currentPushSessionContext
             pushTapCoordinator?.notifySessionChanged(

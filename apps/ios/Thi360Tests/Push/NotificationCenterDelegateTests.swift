@@ -37,10 +37,19 @@ final class NotificationCenterDelegateTests: XCTestCase {
             onNotificationTap: { _ in }
         )
 
-        let options = delegate.handleWillPresent(userInfo: [
+        let notification = TestNotificationResponseFactory.makeNotification(userInfo: [
             "notificationId": "00000000-0000-4000-8000-000000000001",
             "kind": "ANNOUNCEMENT"
         ])
+        let options: UNNotificationPresentationOptions = await withCheckedContinuation { continuation in
+            delegate.userNotificationCenter(
+                UNUserNotificationCenter.current(),
+                willPresent: notification,
+                withCompletionHandler: { resolved in
+                    continuation.resume(returning: resolved)
+                }
+            )
+        }
         XCTAssertEqual(options, [.banner, .list, .sound])
 
         let deadline = Date().addingTimeInterval(2.0)

@@ -43,8 +43,7 @@ final class Thi360NotificationCenterDelegate: NSObject, UNUserNotificationCenter
         completionHandler()
     }
 
-    @discardableResult
-    func handleWillPresent(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
+    private func handleWillPresent(userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
         _ = userInfo
         let callback: (@Sendable () -> Void)? = {
             lock.lock()
@@ -55,7 +54,7 @@ final class Thi360NotificationCenterDelegate: NSObject, UNUserNotificationCenter
         return [.banner, .list, .sound]
     }
 
-    func handleDidReceive(userInfo: [AnyHashable: Any]) {
+    private func handleDidReceive(userInfo: [AnyHashable: Any]) {
         guard let tap = PendingNotificationTap(userInfo: userInfo) else {
             return
         }

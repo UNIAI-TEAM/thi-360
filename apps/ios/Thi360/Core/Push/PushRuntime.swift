@@ -9,21 +9,21 @@ final class PushRuntime {
 
     private var coordinator: PushRegistrationCoordinator?
     private var permissionController: PushPermissionController?
-    private var tapCoordinator: PushNotificationTapCoordinator?
+    private weak var inboundLinkRouter: InboundLinkRouter?
     private var foregroundBellRefresh: (@MainActor () async -> Void)?
     private var bufferedDeviceTokenHex: String?
     private var bufferedTap: PendingNotificationTap?
 
-    private init() {
+    init() {
         notificationCenterDelegate.setHandlers(
-            onForegroundNotification: {
-                Task { @MainActor in
-                    await PushRuntime.shared.handleForegroundNotification()
+            onForegroundNotification: { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.handleForegroundNotification()
                 }
             },
-            onNotificationTap: { tap in
-                Task { @MainActor in
-                    PushRuntime.shared.handleNotificationTap(tap)
+            onNotificationTap: { [weak self] tap in
+                Task { @MainActor [weak self] in
+                    self?.handleNotificationTap(tap)
                 }
             }
         )
@@ -33,15 +33,63 @@ final class PushRuntime {
         UNUserNotificationCenter.current().delegate = notificationCenterDelegate
     }
 
-    func attach(
+    func bind(
+        sessionStore: SessionStore,
+        router: AppRouter,
         coordinator: PushRegistrationCoordinator,
         permissionController: PushPermissionController,
         tapCoordinator: PushNotificationTapCoordinator,
         foregroundBellRefresh: @escaping @MainActor () async -> Void
     ) {
+        router.inboundLinkRouter.registerNotificationTapHandler { [weak tapCoordinator] tap in
+            tapCoordinator?.resolveTap(tap)
+        }
+        tapCoordinator.onRequeueTapOnSessionExpired = { [weak router] tap in
+            router?.inboundLinkRouter.requeueNotificationTapIfEmpty(tap)
+        }
+
+        sessionStore.onBeforeSignOut = { session in
+            await coordinator.unregisterForLogout(session: session)
+        }
+        sessionStore.onSessionCleared = { [weak sessionStore, weak router, weak tapCoordinator] in
+            let reason: SignedOutReason
+            if case let .signedOut(signedOutReason) = sessionStore?.state {
+                reason = signedOutReason
+            } else {
+                reason = .none
+            }
+            router?.resetForSessionCleared(reason: reason)
+            tapCoordinator?.handleSessionCleared(reason: reason)
+        }
+        sessionStore.onSessionReplaced = { [weak sessionStore, weak router, weak tapCoordinator] in
+            router?.resetForSessionReplaced()
+            let ctx = sessionStore?.currentPushSessionContext
+            tapCoordinator?.notifySessionChanged(
+                state: sessionStore?.state ?? .signedOut(reason: .none),
+                sessionId: ctx?.sessionId
+            )
+            Task {
+                await coordinator.updateSession(ctx)
+            }
+        }
+
+        attach(
+            coordinator: coordinator,
+            permissionController: permissionController,
+            inboundLinkRouter: router.inboundLinkRouter,
+            foregroundBellRefresh: foregroundBellRefresh
+        )
+    }
+
+    func attach(
+        coordinator: PushRegistrationCoordinator,
+        permissionController: PushPermissionController,
+        inboundLinkRouter: InboundLinkRouter,
+        foregroundBellRefresh: @escaping @MainActor () async -> Void
+    ) {
         self.coordinator = coordinator
         self.permissionController = permissionController
-        self.tapCoordinator = tapCoordinator
+        self.inboundLinkRouter = inboundLinkRouter
         self.foregroundBellRefresh = foregroundBellRefresh
 
         if let token = bufferedDeviceTokenHex {
@@ -52,7 +100,7 @@ final class PushRuntime {
         }
         if let tap = bufferedTap {
             bufferedTap = nil
-            tapCoordinator.receiveTap(tap)
+            inboundLinkRouter.handleNotificationTap(tap)
         }
     }
 
@@ -82,8 +130,8 @@ final class PushRuntime {
     }
 
     func handleNotificationTap(_ tap: PendingNotificationTap) {
-        if let tapCoordinator {
-            tapCoordinator.receiveTap(tap)
+        if let inboundLinkRouter {
+            inboundLinkRouter.handleNotificationTap(tap)
         } else {
             bufferedTap = tap
         }

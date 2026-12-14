@@ -57,7 +57,11 @@ final class InstallationIdStoreTests: XCTestCase {
         let install2 = InstallationIdStore(directoryURL: dir2)
         XCTAssertNotEqual(install1.installationId, install2.installationId, "Fresh install must generate a new UUID")
 
-        let stateStore = InMemoryPushStateStore()
+        let service = "vn.unicom.thi360.tests.install.\(UUID().uuidString)"
+        let account = "state-\(UUID().uuidString)"
+        let stateStore = KeychainPushStateStore(service: service, account: account)
+        stateStore.clear()
+        defer { stateStore.clear() }
         stateStore.write(
             PushPersistedState(
                 installationId: install1.installationId,
@@ -74,12 +78,12 @@ final class InstallationIdStoreTests: XCTestCase {
         )
 
         XCTAssertNil(
-            stateStore.read(expectedInstallationId: install2.installationId),
+            KeychainPushStateStore(service: service, account: account).read(expectedInstallationId: install2.installationId),
             "Leftover Keychain state from old installation must be discarded on reinstall"
         )
         XCTAssertNil(
-            stateStore.read(expectedInstallationId: install1.installationId),
-            "Discarded state must be cleared from store"
+            KeychainPushStateStore(service: service, account: account).read(expectedInstallationId: install1.installationId),
+            "Discarded state must be cleared from Keychain"
         )
     }
 

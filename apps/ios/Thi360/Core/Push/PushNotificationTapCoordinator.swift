@@ -8,14 +8,17 @@ struct PushTapLoadFailure: Equatable, Sendable {
 @Observable
 @MainActor
 final class PushNotificationTapCoordinator {
-    private(set) var pendingTap: PendingNotificationTap?
     private(set) var isResolvingTap: Bool = false
     private(set) var loadFailure: PushTapLoadFailure?
+
+    @ObservationIgnored var onRequeueTapOnSessionExpired: (@MainActor (PendingNotificationTap) -> Void)?
 
     @ObservationIgnored private var currentSessionState: SessionState = .signedOut(reason: .none)
     @ObservationIgnored private var currentSessionId: String?
     @ObservationIgnored private var activeGeneration: UInt64 = 0
-    @ObservationIgnored private var markedReadIds: Set<String> = []
+    @ObservationIgnored private var inFlightNotificationId: String?
+    @ObservationIgnored private var inFlightReadGenerations: [String: UInt64] = [:]
+    @ObservationIgnored private var confirmedReadIds: Set<String> = []
     @ObservationIgnored private var resolveTask: Task<Void, Never>?
 
     @ObservationIgnored private let repositoryProvider: @MainActor () -> NotificationsRepository?
@@ -38,81 +41,25 @@ final class PushNotificationTapCoordinator {
         self.onOpenUnavailableNotificationsList = onOpenUnavailableNotificationsList
     }
 
-    var hasPendingTap: Bool {
-        pendingTap != nil
-    }
-
-    func receiveTap(_ tap: PendingNotificationTap) {
-        loadFailure = nil
-        pendingTap = tap
-        activeGeneration &+= 1
-        resolveTask?.cancel()
-        resolveTask = nil
-        flushIfEligible()
-    }
-
-    func notifySessionChanged(state: SessionState, sessionId: String?) {
-        let sessionChanged = (sessionId != currentSessionId)
-        currentSessionState = state
-        currentSessionId = sessionId
-
-        if sessionChanged {
-            activeGeneration &+= 1
-            resolveTask?.cancel()
-            resolveTask = nil
-            isResolvingTap = false
-            loadFailure = nil
-            markedReadIds.removeAll()
-        }
-
-        if state == .active {
-            flushIfEligible()
-        }
-    }
-
-    func clearForSignOut() {
-        activeGeneration &+= 1
-        resolveTask?.cancel()
-        resolveTask = nil
-        pendingTap = nil
-        isResolvingTap = false
-        loadFailure = nil
-        markedReadIds.removeAll()
-        currentSessionState = .signedOut(reason: .none)
-        currentSessionId = nil
-    }
-
-    func retryFailedTap() {
-        guard let failure = loadFailure else { return }
-        loadFailure = nil
-        pendingTap = PendingNotificationTap(notificationId: failure.notificationId)
-        activeGeneration &+= 1
-        resolveTask?.cancel()
-        resolveTask = nil
-        flushIfEligible()
-    }
-
-    func dismissFailure() {
-        loadFailure = nil
-    }
-
-    func markReadLocallyKnown(_ notificationId: String) {
-        markedReadIds.insert(notificationId)
-    }
-
     @discardableResult
-    func flushIfEligible() -> Task<Void, Never>? {
+    func resolveTap(_ tap: PendingNotificationTap) -> Task<Void, Never>? {
+        loadFailure = nil
+        activeGeneration &+= 1
+        resolveTask?.cancel()
+        resolveTask = nil
+        inFlightNotificationId = nil
+        isResolvingTap = false
+
         guard currentSessionState == .active,
-              let tap = pendingTap,
               let repository = repositoryProvider()
         else {
             return nil
         }
 
-        pendingTap = nil
         let expectedSessionId = currentSessionId
         let generation = activeGeneration
         isResolvingTap = true
+        inFlightNotificationId = tap.notificationId
 
         let task = Task<Void, Never> { [weak self] in
             guard let self else { return }
@@ -127,6 +74,57 @@ final class PushNotificationTapCoordinator {
         return task
     }
 
+    func notifySessionChanged(state: SessionState, sessionId: String?) {
+        let sessionChanged = (sessionId != currentSessionId)
+        currentSessionState = state
+        currentSessionId = sessionId
+
+        if sessionChanged || !state.isAuthenticated {
+            activeGeneration &+= 1
+            resolveTask?.cancel()
+            resolveTask = nil
+            inFlightNotificationId = nil
+            isResolvingTap = false
+            loadFailure = nil
+            inFlightReadGenerations.removeAll()
+            confirmedReadIds.removeAll()
+        }
+    }
+
+    func handleSessionCleared(reason: SignedOutReason) {
+        let interruptedId = inFlightNotificationId
+        activeGeneration &+= 1
+        resolveTask?.cancel()
+        resolveTask = nil
+        inFlightNotificationId = nil
+        isResolvingTap = false
+        loadFailure = nil
+        inFlightReadGenerations.removeAll()
+        confirmedReadIds.removeAll()
+        currentSessionState = .signedOut(reason: reason)
+        currentSessionId = nil
+
+        if reason == .expired,
+           let interruptedId,
+           let tap = PendingNotificationTap(notificationId: interruptedId)
+        {
+            onRequeueTapOnSessionExpired?(tap)
+        }
+    }
+
+    func retryFailedTap() {
+        guard let failure = loadFailure,
+              let tap = PendingNotificationTap(notificationId: failure.notificationId)
+        else {
+            return
+        }
+        resolveTap(tap)
+    }
+
+    func dismissFailure() {
+        loadFailure = nil
+    }
+
     private func resolve(
         notificationId: String,
         repository: NotificationsRepository,
@@ -136,6 +134,7 @@ final class PushNotificationTapCoordinator {
         defer {
             if self.activeGeneration == generation {
                 self.isResolvingTap = false
+                self.inFlightNotificationId = nil
                 self.resolveTask = nil
             }
         }
@@ -150,16 +149,34 @@ final class PushNotificationTapCoordinator {
                 return
             }
 
-            if notification.isUnread && !markedReadIds.contains(notification.id) {
-                markedReadIds.insert(notification.id)
-                bellModelProvider()?.decrementUnreadIfPositive()
-                try? await repository.markRead(id: notification.id)
+            if !notification.isUnread {
+                confirmedReadIds.insert(notification.id)
+            } else if !confirmedReadIds.contains(notification.id),
+                      inFlightReadGenerations[notification.id] == nil
+            {
+                inFlightReadGenerations[notification.id] = generation
+                let didMarkRead: Bool
+                do {
+                    try await repository.markRead(id: notification.id)
+                    didMarkRead = true
+                } catch {
+                    didMarkRead = false
+                }
+                if inFlightReadGenerations[notification.id] == generation {
+                    inFlightReadGenerations.removeValue(forKey: notification.id)
+                }
                 guard !Task.isCancelled,
                       activeGeneration == generation,
                       currentSessionState == .active,
                       currentSessionId == expectedSessionId
                 else {
                     return
+                }
+                if didMarkRead {
+                    confirmedReadIds.insert(notification.id)
+                    bellModelProvider()?.decrementUnreadIfPositive()
+                } else {
+                    await bellModelProvider()?.refreshUnreadCountNow()
                 }
             }
 

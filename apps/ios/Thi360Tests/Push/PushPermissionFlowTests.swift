@@ -218,4 +218,56 @@ final class PushPermissionFlowTests: XCTestCase {
         XCTAssertEqual(api.deleteCount, 1)
         XCTAssertFalse(controller.isPresentingPrime)
     }
+
+    func testColdStartAppOrderSessionBeforeEvaluatePreservesExistingRegistrationAndDeletesWhenDenied() async {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let install = InstallationIdStore(directoryURL: dir)
+        let seq1 = install.nextSequence()
+        let token1 = "test-token-dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        let state = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: install.installationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: "sid:1",
+                    accountId: "acc-1",
+                    token: token1,
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: seq1
+                )
+            )
+        )
+        let api = StubPushAPI()
+        let adapter = FakePushAuthorizationAdapter(status: .authorized)
+        let envReader = BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+
+        let coord = PushRegistrationCoordinator(installationStore: install, stateStore: state, api: api, apsEnvironmentReader: envReader)
+        let controller = PushPermissionController(
+            installationStore: install,
+            authorizationAdapter: adapter,
+            apsEnvironmentReader: envReader,
+            onPermissionEvaluated: { granted in
+                await coord.setPermissionGranted(granted)
+            }
+        )
+
+        await coord.updateSession(PushSessionContext(sessionId: "sid:1", accountId: "acc-1"))
+        await controller.evaluateOnEligibleSession(sessionState: .active, isBiometricPromptActive: false)
+        await coord.onDeviceToken(token1)
+
+        XCTAssertEqual(api.deleteCount, 0)
+        XCTAssertEqual(api.putCount, 0)
+        let active = await coord.activeRegistration
+        XCTAssertEqual(active?.registrationVersion, 1)
+
+        adapter.setStatus(.denied)
+        await controller.handleForegroundReturn(sessionState: .active, isBiometricPromptActive: false)
+        XCTAssertEqual(api.deleteCount, 1)
+        let activeAfterRevoke = await coord.activeRegistration
+        XCTAssertNil(activeAfterRevoke)
+    }
 }

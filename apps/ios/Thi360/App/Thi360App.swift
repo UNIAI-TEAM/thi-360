@@ -80,23 +80,9 @@ struct Thi360App: App {
             }
         )
 
-        sessionStore.onBeforeSignOut = { session in
-            await pushCoordinator.unregisterForLogout(session: session)
-        }
-        sessionStore.onSessionCleared = {
-            router.resetForSessionCleared()
-            pushTapCoordinator.clearForSignOut()
-        }
-        sessionStore.onSessionReplaced = {
-            router.resetForSessionReplaced()
-            let ctx = sessionStore.currentPushSessionContext
-            pushTapCoordinator.notifySessionChanged(state: sessionStore.state, sessionId: ctx?.sessionId)
-            Task {
-                await pushCoordinator.updateSession(ctx)
-            }
-        }
-
-        PushRuntime.shared.attach(
+        PushRuntime.shared.bind(
+            sessionStore: sessionStore,
+            router: router,
             coordinator: pushCoordinator,
             permissionController: pushPermissionController,
             tapCoordinator: pushTapCoordinator,

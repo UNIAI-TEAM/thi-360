@@ -140,9 +140,9 @@ final class SessionStore {
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
-                onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
+                onSessionCleared?()
                 logger.log(.info, category: "session", message: "Login rejected: APP_STUDENT_ONLY")
                 return
             }
@@ -188,9 +188,9 @@ final class SessionStore {
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
-                onSessionCleared?()
                 connectivityState = .online
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
+                onSessionCleared?()
                 await apiClient.refresher.invalidate()
                 if let previousRefreshToken, !previousRefreshToken.isEmpty {
                     _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
@@ -289,9 +289,9 @@ final class SessionStore {
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
-        onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
+        onSessionCleared?()
         await apiClient.refresher.invalidate()
     }
 
@@ -325,9 +325,9 @@ final class SessionStore {
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
-        onSessionCleared?()
         connectivityState = .online
         state = .signedOut(reason: reason)
+        onSessionCleared?()
         await apiClient.refresher.invalidate()
 
         if reason != .accountDeleted, let refreshToken, !refreshToken.isEmpty {
@@ -349,15 +349,15 @@ final class SessionStore {
         case .expired:
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
-            onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .expired)
+            onSessionCleared?()
         case let .studentOnly(username):
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
-            onSessionCleared?()
             connectivityState = .online
             state = .signedOut(reason: .studentOnly(username: username))
+            onSessionCleared?()
         }
     }
 

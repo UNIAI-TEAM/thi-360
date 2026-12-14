@@ -655,4 +655,127 @@ final class PushRegistrationCoordinatorTests: XCTestCase {
             XCTAssertNil(active)
         }
     }
+
+    func testKeychainStateStoreRoundTripReplaysLostPutAcrossRelaunchDeletesOnRevokeAndDropsWrongInstallation() async {
+        let dir1 = makeTempDir()
+        let dir2 = makeTempDir()
+        defer {
+            try? FileManager.default.removeItem(at: dir1)
+            try? FileManager.default.removeItem(at: dir2)
+        }
+
+        let service = "vn.unicom.thi360.tests.push.state.\(UUID().uuidString)"
+        let account = "state-\(UUID().uuidString)"
+        let cleanupStore = KeychainPushStateStore(service: service, account: account)
+        cleanupStore.clear()
+        defer { cleanupStore.clear() }
+
+        let envReader = BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        let token1 = "test-token-30303030-3030-4030-8030-303030303031"
+        let server = StatefulFakePushServer()
+        let api = RecordingPushDeviceAPI()
+
+        let callLock = NSLock()
+        var putCall = 0
+        api.setPutHandler { _, payload in
+            let idx: Int = {
+                callLock.lock()
+                defer { callLock.unlock() }
+                putCall += 1
+                return putCall
+            }()
+            if idx == 1 {
+                _ = await server.handlePut(sessionId: "sid:kc-1", payload: payload)
+                throw URLError(.networkConnectionLost)
+            }
+            return await server.handlePut(sessionId: "sid:kc-1", payload: payload, ageSeconds: 25)
+        }
+        api.setDeleteHandler { _, version, seq in
+            await server.handleDelete(registrationVersion: version, sequence: seq)
+        }
+
+        let install1 = InstallationIdStore(directoryURL: dir1)
+        let coord1 = PushRegistrationCoordinator(
+            installationStore: install1,
+            stateStore: KeychainPushStateStore(service: service, account: account),
+            api: api,
+            apsEnvironmentReader: envReader,
+            appVersionProvider: { "1.0.1" },
+            localeProvider: { .vi }
+        )
+        await coord1.setPermissionGranted(true)
+        await coord1.updateSession(PushSessionContext(sessionId: "sid:kc-1", accountId: "acc-kc"))
+        await coord1.onDeviceToken(token1)
+        XCTAssertEqual(api.puts.count, 1)
+        let firstPutPayload = api.puts[0].payload
+
+        let coord2 = PushRegistrationCoordinator(
+            installationStore: InstallationIdStore(directoryURL: dir1),
+            stateStore: KeychainPushStateStore(service: service, account: account),
+            api: api,
+            apsEnvironmentReader: envReader,
+            appVersionProvider: { "1.0.1" },
+            localeProvider: { .vi }
+        )
+        let decodedPending = await coord2.pendingPut
+        XCTAssertEqual(decodedPending?.sequence, firstPutPayload.sequence)
+        XCTAssertEqual(decodedPending?.token, token1)
+        XCTAssertEqual(decodedPending?.apnsEnvironment, .development)
+        XCTAssertEqual(decodedPending?.appVersion, "1.0.1")
+        XCTAssertEqual(decodedPending?.appLocale, "vi")
+
+        await coord2.updateSession(PushSessionContext(sessionId: "sid:kc-1", accountId: "acc-kc"))
+        await coord2.setPermissionGranted(true)
+        await coord2.onDeviceToken(token1)
+
+        XCTAssertEqual(api.puts.count, 2)
+        XCTAssertEqual(api.puts[1].payload, firstPutPayload, "Relaunched coordinator must replay identical sequence and payload from Keychain")
+        let activeAfterReplay = await coord2.activeRegistration
+        XCTAssertEqual(activeAfterReplay?.registrationVersion, 1)
+        let pendingAfterReplay = await coord2.pendingPut
+        XCTAssertNil(pendingAfterReplay)
+
+        let coord3 = PushRegistrationCoordinator(
+            installationStore: InstallationIdStore(directoryURL: dir1),
+            stateStore: KeychainPushStateStore(service: service, account: account),
+            api: api,
+            apsEnvironmentReader: envReader
+        )
+        let restoredActive = await coord3.activeRegistration
+        XCTAssertEqual(restoredActive?.registrationVersion, 1)
+        await coord3.updateSession(PushSessionContext(sessionId: "sid:kc-1", accountId: "acc-kc"))
+        await coord3.setPermissionGranted(false)
+
+        XCTAssertEqual(api.deletes.count, 1)
+        XCTAssertEqual(api.deletes[0].registrationVersion, 1)
+        XCTAssertEqual(api.deletes[0].sequence, 2)
+        let serverActive = await server.isActive
+        XCTAssertFalse(serverActive)
+
+        let writerStore = KeychainPushStateStore(service: service, account: account)
+        writerStore.write(
+            PushPersistedState(
+                installationId: install1.installationId,
+                pendingPut: PendingPushPut(
+                    sessionId: "sid:kc-1",
+                    accountId: "acc-kc",
+                    sequence: 3,
+                    token: token1,
+                    apnsEnvironment: .development,
+                    appVersion: "1.0.1",
+                    appLocale: "vi"
+                )
+            )
+        )
+        let install2 = InstallationIdStore(directoryURL: dir2)
+        let readerStore = KeychainPushStateStore(service: service, account: account)
+        XCTAssertNil(
+            readerStore.read(expectedInstallationId: install2.installationId),
+            "Keychain state belonging to another installationId must be discarded"
+        )
+        XCTAssertNil(
+            KeychainPushStateStore(service: service, account: account).read(expectedInstallationId: install1.installationId),
+            "Discarded mismatched state must be deleted from Keychain"
+        )
+    }
 }

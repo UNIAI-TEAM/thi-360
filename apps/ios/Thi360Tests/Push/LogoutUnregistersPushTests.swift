@@ -384,4 +384,160 @@ final class LogoutUnregistersPushTests: XCTestCase {
         XCTAssertNil(try tokenStore.read(), "Local tokens must be wiped after timeout")
         XCTAssertEqual(installationStore.installationId, originalInstallationId)
     }
+
+    func testLogoutWhileInFlightTokenChangePutCompletesBeforeTimeoutSendsDeleteV2BeforeWipe() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-inflight-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-inflight-1",
+            refreshToken: "refresh-token-inflight-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.inflight",
+            accountId: "account-inflight-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111120",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("draft".utf8),
+            accountId: "account-inflight-1",
+            namespace: "drafts",
+            key: "k1"
+        )
+
+        let putEntered = DispatchSemaphore(value: 0)
+        let putRelease = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var deleteRequests: [URLRequest] = []
+        var tokenStoreIntactDuringDelete = false
+        var accountDataIntactDuringDelete = false
+
+        LogoutPushStubURLProtocol.configure { request in
+            let url = request.url!
+            let method = request.httpMethod?.uppercased() ?? ""
+            if method == "PUT", url.path == "/api/v1/me/push-devices/\(originalInstallationId)" {
+                putEntered.signal()
+                _ = putRelease.wait(timeout: .now() + 5)
+                let body = Data(#"{"registrationVersion":2}"#.utf8)
+                let resp = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                return .success((resp, body))
+            }
+            if method == "DELETE", url.path == "/api/v1/me/push-devices/\(originalInstallationId)" {
+                let hasTokens = (try? tokenStore.read()) != nil
+                let hasAccountDir = storeProvider.accountDirectoryExists(for: "account-inflight-1")
+                lock.lock()
+                deleteRequests.append(request)
+                tokenStoreIntactDuringDelete = hasTokens
+                accountDataIntactDuringDelete = hasAccountDir
+                lock.unlock()
+                let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
+                return .success((resp, Data()))
+            }
+            if method == "POST", url.path == "/api/v1/auth/mobile/logout" {
+                let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)!
+                return .success((resp, Data()))
+            }
+            let resp = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!
+            return .success((resp, Data()))
+        }
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [LogoutPushStubURLProtocol.self]
+        let urlSession = URLSession(configuration: sessionConfig)
+        let transport = URLSessionTransport(configuration: .init(session: urlSession))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        await coordinator.updateSession(sessionContext)
+        await coordinator.setPermissionGranted(true)
+
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        let putTask = Task {
+            await coordinator.onDeviceToken("test-token-11111111-1111-4111-8111-111111111121")
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                _ = putEntered.wait(timeout: .now() + 3)
+                continuation.resume()
+            }
+        }
+
+        let start = Date()
+        let logoutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        putRelease.signal()
+
+        await putTask.value
+        await logoutTask.value
+        let elapsed = Date().timeIntervalSince(start)
+
+        let capturedDeletes: [URLRequest] = {
+            lock.lock()
+            defer { lock.unlock() }
+            return deleteRequests
+        }()
+        XCTAssertLessThan(elapsed, 5.0)
+        XCTAssertEqual(capturedDeletes.count, 1)
+        XCTAssertTrue(tokenStoreIntactDuringDelete)
+        XCTAssertTrue(accountDataIntactDuringDelete)
+        let queryItems = URLComponents(url: try XCTUnwrap(capturedDeletes.first?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(queryItems.first(where: { $0.name == "registrationVersion" })?.value, "2")
+        XCTAssertEqual(queryItems.first(where: { $0.name == "sequence" })?.value, "3")
+        XCTAssertNil(try tokenStore.read())
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-inflight-1"))
+    }
 }

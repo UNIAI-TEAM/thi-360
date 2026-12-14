@@ -15,6 +15,8 @@ final class NotificationsViewModel {
     @ObservationIgnored private let clock: any AppClock
     @ObservationIgnored private var currentPage: Int = 0
     @ObservationIgnored private var items: [StudentNotificationItem] = []
+    @ObservationIgnored private var inFlightReadIds: Set<String> = []
+    @ObservationIgnored private var confirmedReadIds: Set<String> = []
 
     init(
         repository: NotificationsRepository,
@@ -38,6 +40,7 @@ final class NotificationsViewModel {
             currentPage = page.page
             hasMorePages = page.hasMorePages
             items = page.items
+            confirmedReadIds.removeAll()
             loadState = items.isEmpty ? .empty : .loaded(value: items, stale: false)
         } catch {
             let classified = LoadFailureKind.classify(MobileApiError.classify(error))
@@ -70,19 +73,25 @@ final class NotificationsViewModel {
         onOpenAnnouncement: (AnnouncementNotificationData) -> Void = { _ in }
     ) async {
         actionErrorKey = nil
-        var resolvedItem = item
-        if item.isUnread {
-            let now = clock.now
-            resolvedItem = item.markedRead(at: now)
-            items = items.map { existing in
-                existing.id == item.id ? existing.markedRead(at: now) : existing
-            }
-            loadState = .loaded(value: items, stale: false)
-            bellModel?.decrementUnreadIfPositive()
+        let currentItem = items.first(where: { $0.id == item.id }) ?? item
+        var resolvedItem = currentItem
+        if currentItem.isUnread && !confirmedReadIds.contains(item.id) && !inFlightReadIds.contains(item.id) {
+            inFlightReadIds.insert(item.id)
+            defer { inFlightReadIds.remove(item.id) }
             do {
                 try await repository.markRead(id: item.id)
+                confirmedReadIds.insert(item.id)
+                let now = clock.now
+                resolvedItem = currentItem.markedRead(at: now)
+                items = items.map { existing in
+                    existing.id == item.id ? existing.markedRead(at: now) : existing
+                }
+                if !items.isEmpty {
+                    loadState = .loaded(value: items, stale: false)
+                }
+                bellModel?.decrementUnreadIfPositive()
             } catch {
-                // Keep navigation responsive; unread count resynchronizes on next foreground poll.
+                await bellModel?.refreshUnreadCountNow()
             }
         }
         switch resolvedItem {
@@ -102,6 +111,7 @@ final class NotificationsViewModel {
         do {
             try await repository.markAllRead()
             let now = clock.now
+            confirmedReadIds.formUnion(items.map(\.id))
             items = items.map { $0.markedRead(at: now) }
             if !items.isEmpty {
                 loadState = .loaded(value: items, stale: false)

@@ -14,10 +14,18 @@ actor PushRegistrationCoordinator {
     let localeProvider: @Sendable () async -> AppLocale
     let logger: RedactingAppLogger
 
+    private enum PermissionKnowledge: Equatable {
+        case unknown
+        case denied
+        case granted
+    }
+
     private var persisted: PushPersistedState
     private var currentSession: PushSessionContext?
-    private var permissionGranted: Bool = false
+    private var permissionKnowledge: PermissionKnowledge = .unknown
     private var latestToken: String?
+    private var closingSessionIds: Set<String> = []
+    private var closingResolvedVersions: [String: Int32] = [:]
     private var queueTail: Task<Void, Never>?
 
     init(
@@ -60,6 +68,9 @@ actor PushRegistrationCoordinator {
     }
 
     func updateSession(_ session: PushSessionContext?) async {
+        if let session, closingSessionIds.contains(session.sessionId) {
+            return
+        }
         currentSession = session
         await enqueue { [weak self] in
             await self?.reconcileLocked()
@@ -67,7 +78,7 @@ actor PushRegistrationCoordinator {
     }
 
     func setPermissionGranted(_ granted: Bool) async {
-        permissionGranted = granted
+        permissionKnowledge = granted ? .granted : .denied
         await enqueue { [weak self] in
             await self?.reconcileLocked()
         }
@@ -77,7 +88,7 @@ actor PushRegistrationCoordinator {
         let trimmed = hexToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         latestToken = trimmed
-        guard permissionGranted else { return }
+        guard permissionKnowledge == .granted else { return }
         await enqueue { [weak self] in
             await self?.reconcileLocked()
         }
@@ -100,11 +111,20 @@ actor PushRegistrationCoordinator {
 
     func unregisterForLogout(session: PushSessionContext?, timeout: Duration = .seconds(5)) async {
         let targetSession = session ?? currentSession
-        currentSession = nil
+        if currentSession?.sessionId == targetSession?.sessionId {
+            currentSession = nil
+        }
 
         guard let targetSession else {
             clearSessionBoundState()
             return
+        }
+
+        let sessionId = targetSession.sessionId
+        closingSessionIds.insert(sessionId)
+        defer {
+            closingSessionIds.remove(sessionId)
+            closingResolvedVersions.removeValue(forKey: sessionId)
         }
 
         final class RaceState: @unchecked Sendable {
@@ -175,23 +195,17 @@ actor PushRegistrationCoordinator {
 
     private func reconcileLocked() async {
         guard let session = currentSession else { return }
+        guard !closingSessionIds.contains(session.sessionId) else { return }
 
-        var dirty = false
-        if let pending = persisted.pendingPut, pending.sessionId != session.sessionId {
-            persisted.pendingPut = nil
-            dirty = true
-        }
-        if let unreg = persisted.pendingUnregister, unreg.sessionId != session.sessionId {
-            persisted.pendingUnregister = nil
-            dirty = true
-        }
-        if dirty {
-            persistState()
-        }
-
-        if !permissionGranted {
+        switch permissionKnowledge {
+        case .unknown:
+            return
+        case .denied:
+            clearStalePendingState(keepingSessionId: session.sessionId)
             await handlePermissionDisabledLocked(for: session)
             return
+        case .granted:
+            clearStalePendingState(keepingSessionId: session.sessionId)
         }
 
         if persisted.pendingUnregister != nil {
@@ -316,6 +330,9 @@ actor PushRegistrationCoordinator {
 
     private func executeLogoutUnregisterLocked(for session: PushSessionContext) async {
         var resolvedVersion: Int32? = {
+            if let closingVersion = closingResolvedVersions[session.sessionId] {
+                return closingVersion
+            }
             if let unreg = persisted.pendingUnregister, unreg.sessionId == session.sessionId, let v = unreg.registrationVersion {
                 return v
             }
@@ -392,7 +409,35 @@ actor PushRegistrationCoordinator {
                 installationId: installationStore.installationId,
                 payload: payload
             )
-            guard currentSession?.sessionId == expectedSessionId else {
+            if currentSession?.sessionId == expectedSessionId && !closingSessionIds.contains(expectedSessionId) {
+                switch result {
+                case let .registered(version):
+                    persisted.activeRegistration = ActivePushRegistration(
+                        sessionId: pending.sessionId,
+                        accountId: pending.accountId,
+                        token: pending.token,
+                        apnsEnvironment: pending.apnsEnvironment,
+                        registrationVersion: version,
+                        appVersion: pending.appVersion,
+                        appLocale: pending.appLocale,
+                        sequence: pending.sequence
+                    )
+                    persisted.pendingPut = nil
+                    persistState()
+                case .stale, .rejected:
+                    persisted.pendingPut = nil
+                    persistState()
+                }
+                return
+            }
+
+            if closingSessionIds.contains(expectedSessionId) {
+                if case let .registered(version) = result {
+                    closingResolvedVersions[expectedSessionId] = max(
+                        closingResolvedVersions[expectedSessionId] ?? 0,
+                        version
+                    )
+                }
                 if persisted.pendingPut?.sessionId == expectedSessionId {
                     persisted.pendingPut = nil
                     persistState()
@@ -400,29 +445,27 @@ actor PushRegistrationCoordinator {
                 return
             }
 
-            switch result {
-            case let .registered(version):
-                persisted.activeRegistration = ActivePushRegistration(
-                    sessionId: pending.sessionId,
-                    accountId: pending.accountId,
-                    token: pending.token,
-                    apnsEnvironment: pending.apnsEnvironment,
-                    registrationVersion: version,
-                    appVersion: pending.appVersion,
-                    appLocale: pending.appLocale,
-                    sequence: pending.sequence
-                )
-                persisted.pendingPut = nil
-                persistState()
-            case .stale:
-                persisted.pendingPut = nil
-                persistState()
-            case .rejected:
+            if persisted.pendingPut?.sessionId == expectedSessionId {
                 persisted.pendingPut = nil
                 persistState()
             }
         } catch {
             logger.log(.info, category: "push", message: "push_register_unknown_outcome_retained")
+        }
+    }
+
+    private func clearStalePendingState(keepingSessionId sessionId: String) {
+        var dirty = false
+        if let pending = persisted.pendingPut, pending.sessionId != sessionId {
+            persisted.pendingPut = nil
+            dirty = true
+        }
+        if let unreg = persisted.pendingUnregister, unreg.sessionId != sessionId {
+            persisted.pendingUnregister = nil
+            dirty = true
+        }
+        if dirty {
+            persistState()
         }
     }
 
