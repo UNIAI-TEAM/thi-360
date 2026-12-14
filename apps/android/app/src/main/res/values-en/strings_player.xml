@@ -172,6 +172,7 @@
     <string name="attempt_dialogs_closeLabel">Close</string>
     <string name="attempt_dialogs_finishPart_title">Finish section?</string>
     <string name="attempt_dialogs_finishPart_warningIrreversible">Once finished, you cannot return to this section.</string>
+    <string name="attempt_dialogs_finishPart_allAnsweredSummary">All %1$d/%1$d questions answered</string>
     <string name="attempt_dialogs_finishPart_missingSummary">%1$d/%2$d questions unanswered</string>
     <string name="attempt_dialogs_finishPart_partialSummary">%1$d questions partially answered</string>
     <string name="attempt_dialogs_finishPart_nextPartOpensNote">The next section will open right away and you cannot return to this section.</string>

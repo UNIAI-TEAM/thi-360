@@ -702,7 +702,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         drainOutbox();
         List<String> actions = jdbc.queryForList("""
                 SELECT action FROM audit.audit_event
-                WHERE module = 'COMMERCE' AND target_id = ? AND actor_id = ?
+                WHERE module = 'commerce' AND target_id = ? AND actor_id = ?
                 ORDER BY occurred_at ASC
                 """, String.class, promoId.toString(), actor);
         assertThat(actions).containsExactly(

@@ -256,6 +256,23 @@
         }
       }
     },
+    "attempt.dialogs.finishPart.allAnsweredSummary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All {total}/{total} questions answered"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã trả lời đủ {total}/{total} câu"
+          }
+        }
+      }
+    },
     "attempt.dialogs.finishPart.cancel" : {
       "extractionState" : "manual",
       "localizations" : {

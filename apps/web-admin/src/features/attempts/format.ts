@@ -1,5 +1,7 @@
 import { pickName } from "@thi360/web-kit/i18n";
 import { isValidCalendarDate } from "@/features/grading/scoring";
+import { UUID_RE } from "@/lib/audit-labels";
+import { shortAttemptCode, shortSessionCode } from "./status";
 import {
   ATTEMPT_EVENT_TYPES,
   ATTEMPT_STATES,
@@ -19,6 +21,12 @@ const KNOWN_ATTEMPT_STATES = new Set<string>(ATTEMPT_STATES);
 const KNOWN_SCOPES = new Set(["FULL", "PART", "SUBJECT", "REVIEW"]);
 const KNOWN_EVENT_TYPES = new Set<string>(ATTEMPT_EVENT_TYPES);
 const KNOWN_END_REASONS = new Set(["SUBMITTED", "TIME_UP", "CHOICE_TIMEOUT", "FAULT_CLOSED"]);
+const KNOWN_SAVE_REJECTED_REASONS = new Set([
+  "INVALID_ANSWER",
+  "NOT_IN_SCOPE",
+  "TIME_UP",
+  "PART_CLOSED",
+]);
 const KNOWN_ABORT_REASONS = new Set([
   "GENERATION_FAILED",
   "GENERATION_TIMEOUT",
@@ -89,6 +97,12 @@ export function isKnownCloseReason(
   reason: string | undefined,
 ): reason is "FINISHED" | "TIME_UP" | "CHOICE_TIMEOUT" | "ATTEMPT_SUBMITTED" | "FAULT_CLOSED" {
   return Boolean(reason && KNOWN_CLOSE_REASONS.has(reason));
+}
+
+export function isKnownSaveRejectedReason(
+  reason: string | undefined,
+): reason is "INVALID_ANSWER" | "NOT_IN_SCOPE" | "TIME_UP" | "PART_CLOSED" {
+  return Boolean(reason && KNOWN_SAVE_REJECTED_REASONS.has(reason));
 }
 
 export function isKnownTiming(timing: string | undefined): timing is "PER_PART" | "SHARED" {
@@ -347,20 +361,36 @@ function stringifyPrimitive(value: unknown): string | null {
 export function extractEventDetailInfo(
   event: AdminAttemptEventView,
   partNameById: ReadonlyMap<string, string>,
+  itemNumberById?: ReadonlyMap<string, number>,
 ): EventDetailInfo {
-  const partName = event.partId ? partNameById.get(event.partId) : undefined;
+  const data = event.data && typeof event.data === "object" ? event.data : undefined;
+  const rawPartId =
+    event.partId ?? (data && typeof data.partId === "string" ? data.partId.trim() : undefined);
+  const partName = rawPartId ? partNameById.get(rawPartId) : undefined;
   const entries: EventDetailEntry[] = [];
-  if (event.data && typeof event.data === "object") {
-    for (const [key, rawValue] of Object.entries(event.data)) {
+  if (data) {
+    for (const [key, rawValue] of Object.entries(data)) {
       const str = stringifyPrimitive(rawValue);
-      if (str !== null) {
-        entries.push({
-          key,
-          labelKey: KNOWN_EVENT_FIELD_KEY_SET.has(key) ? (key as KnownEventFieldKey) : undefined,
-          isExamContent: FREE_TEXT_EVENT_DATA_KEYS.has(key),
-          value: str,
-        });
+      if (str === null) continue;
+      if (partName && (key === "partId" || key === "partCode")) {
+        continue;
       }
+      let value = str;
+      if (key === "itemId") {
+        const questionNo = itemNumberById?.get(str);
+        value = questionNo != null ? String(questionNo) : UUID_RE.test(str) ? shortAttemptCode(str) : str;
+      } else if (key === "previousSessionId" || key === "sessionId") {
+        value = shortSessionCode(str) || str;
+      } else if (UUID_RE.test(str)) {
+        value = shortAttemptCode(str);
+      }
+      const isTranslatedReason = key === "reason" && isKnownSaveRejectedReason(str);
+      entries.push({
+        key,
+        labelKey: KNOWN_EVENT_FIELD_KEY_SET.has(key) ? (key as KnownEventFieldKey) : undefined,
+        isExamContent: FREE_TEXT_EVENT_DATA_KEYS.has(key) && !isTranslatedReason,
+        value,
+      });
     }
   }
   return { partName, entries };

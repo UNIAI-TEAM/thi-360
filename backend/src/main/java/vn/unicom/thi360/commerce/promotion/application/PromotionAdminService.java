@@ -102,7 +102,7 @@ import vn.unicom.thi360.shared.web.AppMessages;
 @Service
 public class PromotionAdminService {
 
-    private static final String AUDIT_MODULE = "COMMERCE";
+    private static final String AUDIT_MODULE = "commerce";
     private static final String TARGET_TYPE = "promotion";
     private static final String EXAM_CATALOG_GROUP = "EXAM";
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

@@ -133,4 +133,93 @@ final class FinishPartDialogTests: XCTestCase {
         XCTAssertEqual(harness.engine.state.position?.partId, part1Id)
         XCTAssertEqual(harness.engine.state.position?.itemId, harness.server.firstLeafItemId(inPartIndex: 1))
     }
+
+    func testFinishPartSummaryHidesZeroMissingShowsPartialAndShowsAllAnsweredWhenComplete() {
+        let missingAndPartial = FinishPartSummaryUI(
+            partId: "p1",
+            partName: "Phần 1",
+            answeredCount: 2,
+            partialCount: 1,
+            missingCount: 2,
+            totalCount: 5,
+            nextPartNeedsChoice: false,
+            hasNextPart: true
+        )
+        let (w1, vc1) = PlayerViewTestHost.host(
+            FinishPartDialog(
+                summary: missingAndPartial,
+                commandState: .idle,
+                locale: .vi,
+                onConfirm: {},
+                onReconcile: {},
+                onDismiss: {}
+            )
+        )
+        defer { w1.isHidden = true }
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.finishPart.missingSummary", in: vc1.view, window: w1)?.label,
+            "Còn 2/5 câu chưa trả lời"
+        )
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.finishPart.partialSummary", in: vc1.view, window: w1)?.label,
+            "Có 1 câu đang làm dở"
+        )
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.finishPart.allAnsweredSummary", in: vc1.view, window: w1))
+
+        let onlyPartial = FinishPartSummaryUI(
+            partId: "p1",
+            partName: "Phần 1",
+            answeredCount: 3,
+            partialCount: 2,
+            missingCount: 0,
+            totalCount: 5,
+            nextPartNeedsChoice: false,
+            hasNextPart: true
+        )
+        let (w2, vc2) = PlayerViewTestHost.host(
+            FinishPartDialog(
+                summary: onlyPartial,
+                commandState: .idle,
+                locale: .vi,
+                onConfirm: {},
+                onReconcile: {},
+                onDismiss: {}
+            )
+        )
+        defer { w2.isHidden = true }
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.finishPart.missingSummary", in: vc2.view, window: w2))
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.finishPart.partialSummary", in: vc2.view, window: w2)?.label,
+            "Có 2 câu đang làm dở"
+        )
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.finishPart.allAnsweredSummary", in: vc2.view, window: w2))
+
+        let allAnswered = FinishPartSummaryUI(
+            partId: "p1",
+            partName: "Phần 1",
+            answeredCount: 5,
+            partialCount: 0,
+            missingCount: 0,
+            totalCount: 5,
+            nextPartNeedsChoice: false,
+            hasNextPart: true
+        )
+        let (w3, vc3) = PlayerViewTestHost.host(
+            FinishPartDialog(
+                summary: allAnswered,
+                commandState: .idle,
+                locale: .vi,
+                onConfirm: {},
+                onReconcile: {},
+                onDismiss: {}
+            )
+        )
+        defer { w3.isHidden = true }
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.finishPart.missingSummary", in: vc3.view, window: w3))
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.finishPart.partialSummary", in: vc3.view, window: w3))
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.finishPart.allAnsweredSummary", in: vc3.view, window: w3)?.label,
+            "Đã trả lời đủ 5/5 câu"
+        )
+    }
 }

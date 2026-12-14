@@ -115,7 +115,11 @@ function messageReceipt(row: Schema["MessageReceipt"], id: string, key: string) 
 }
 
 function source(row: Schema["SourceRef"]) {
-  return { kind: category(row.kind), id: issued(row.id) };
+  return {
+    kind: category(row.kind),
+    id: issued(row.id),
+    ...(row.label === undefined ? {} : { label: row.label === null ? null : issued(row.label) }),
+  };
 }
 
 function category(value: TicketCommand["category"]) {

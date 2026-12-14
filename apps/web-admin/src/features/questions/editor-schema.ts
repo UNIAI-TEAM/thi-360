@@ -204,11 +204,15 @@ export function validateQuestionEditor(values: QuestionEditorValues): EditorIssu
 }
 
 const optionSchema = z.object({ id: z.string(), content: z.string(), correct: z.boolean() });
+const statementAnswerSchema = z.preprocess(
+  (value) => (value == null ? "" : value),
+  z.enum(["", "TRUE", "FALSE"], { error: "statementAnswerRequired" }),
+) as z.ZodType<"" | "TRUE" | "FALSE", "" | "TRUE" | "FALSE">;
 const bodySchema = z.object({
   options: z.array(optionSchema),
   keepOptionOrder: z.boolean(),
   statements: z.array(
-    z.object({ id: z.string(), content: z.string(), answer: z.enum(["", "TRUE", "FALSE"]) }),
+    z.object({ id: z.string(), content: z.string(), answer: statementAnswerSchema }),
   ),
   blanks: z.array(
     z.object({ id: z.string(), answers: z.array(z.object({ id: z.string(), value: z.string() })) }),

@@ -350,8 +350,11 @@ private fun EssayReviewBody(
                 ReviewTableRowData(
                     key = criterion.id ?: "c-$idx",
                     primaryCell = {
+                        val criterionLabel = criterion.description.trim().ifEmpty {
+                            stringResource(R.string.review_essayCriteria_criterionFallback, idx + 1)
+                        }
                         Text(
-                            text = criterion.description,
+                            text = criterionLabel,
                             color = brand.text,
                             fontSize = 14.sp,
                             lineHeight = 20.sp,

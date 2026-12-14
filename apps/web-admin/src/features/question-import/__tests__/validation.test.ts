@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import referenceFixture from "@/test/fixtures/content-reference.json";
 import type { ContentReference } from "@/features/content/types";
 import { sheetFromTable } from "../files";
@@ -6,7 +8,7 @@ import { checkMapping, normalizeHeader, suggestMapping } from "../mapping";
 import dictionaryFixture from "./fixtures/import-dictionary.json";
 import sampleSheet from "./fixtures/sample-sheet.json";
 import templateFixture from "./fixtures/template.json";
-import type { ColumnMapping, ImportDictionary, ImportRowResult } from "../types";
+import { IMPORT_FIELDS, type ColumnMapping, type ImportDictionary, type ImportRowResult } from "../types";
 import { bracesBalanced, parseRubric, summarizeImport, validateImportRows } from "../validation";
 
 const reference = referenceFixture as ContentReference;
@@ -79,6 +81,71 @@ describe("ánh xạ cột", () => {
     const mapping = suggestMapping(template.columns, dictionary.fieldAliases, dictionary.ignoreHeaders);
     expect(Object.values(mapping)).not.toContain("UNMAPPED");
     expect(checkMapping(template.columns, mapping).valid).toBe(true);
+  });
+
+  it("ánh xạ và kiểm tra cột answerFormat, không còn báo Chưa ánh xạ (UNI-3326 #15 & #16)", () => {
+    expect(IMPORT_FIELDS).toContain("answerFormat");
+    const columns = [
+      { key: "c0", header: "type", example: "SHORT_ANSWER" },
+      { key: "c1", header: "content", example: "2 + 2 = ?" },
+      { key: "c2", header: "correctAnswer", example: "4" },
+      { key: "c3", header: "answerFormat", example: "INTEGER" },
+      { key: "c4", header: "subject", example: "Toán" },
+      { key: "c5", header: "grade", example: "10" },
+      { key: "c6", header: "difficulty", example: "Nhận biết" },
+    ];
+    const mapping = suggestMapping(columns, dictionary.fieldAliases, dictionary.ignoreHeaders);
+    expect(mapping.c3).toBe("answerFormat");
+
+    const validRows = validateImportRows({
+      columns,
+      rows: [
+        {
+          rowNumber: 2,
+          cells: {
+            c0: "SHORT_ANSWER",
+            c1: "2 + 2 = ?",
+            c2: "4",
+            c3: "integer",
+            c4: "Toán",
+            c5: "10",
+            c6: "Nhận biết",
+          },
+        },
+        {
+          rowNumber: 3,
+          cells: {
+            c0: "SHORT_ANSWER",
+            c1: "2 + 2 = ?",
+            c2: "4",
+            c3: "NOT_A_FORMAT",
+            c4: "Toán",
+            c5: "10",
+            c6: "Nhận biết",
+          },
+        },
+      ],
+      mapping,
+      reference,
+      existingQuestions: [],
+      dictionary,
+    });
+    expect(validRows[0]?.draft).toMatchObject({ answerFormat: "INTEGER" });
+    expect(validRows[0]?.issues.filter((i) => i.severity === "error")).toEqual([]);
+    expect(validRows[1]?.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "CELL_SYNTAX", field: "answerFormat", severity: "error" }),
+      ]),
+    );
+
+    expect(viMessages.questionImport.upload.rules.points).toContain("bước Thiết lập điểm");
+    expect(viMessages.questionImport.upload.rules.points).not.toContain("bước Chấm điểm");
+    expect(viMessages.questionImport.fields).toHaveProperty("answerFormat");
+    expect(enMessages.questionImport.fields).toHaveProperty("answerFormat");
+    expect(viMessages.questionImport.upload.headers).toHaveProperty("answerFormat");
+    expect(enMessages.questionImport.upload.headers).toHaveProperty("answerFormat");
+    expect(viMessages.questionImport.upload.rules).toHaveProperty("answerFormat");
+    expect(enMessages.questionImport.upload.rules).toHaveProperty("answerFormat");
   });
 });
 

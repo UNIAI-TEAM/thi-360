@@ -35,7 +35,7 @@ public class DirectAuditReader {
             String correlationId, UUID relatedAccountId, String orderCode, String paymentCode, String targetVersion) {
         String typedPaymentCode() {
             String id = direct.targetId() == null ? "" : direct.targetId().trim();
-            return direct.targetType() != null && "PAYMENT".equals(direct.targetType().trim()) && PAYMENT_CODE.matcher(id).matches()
+            return direct.targetType() != null && "PAYMENT".equalsIgnoreCase(direct.targetType().trim()) && PAYMENT_CODE.matcher(id).matches()
                     ? id : null;
         }
 
@@ -72,8 +72,8 @@ public class DirectAuditReader {
         if (filters.targetVersion()!=null) {
             String type=filters.direct().targetType();
             if (AuditEventScope.exactUuid(filters.direct().targetId())==null
-                    || !("exam".equals(type) || "RESULT".equals(type))
-                    || ("exam".equals(type) && !viewer.mayReadExams())) {
+                    || !("exam".equalsIgnoreCase(type) || "RESULT".equalsIgnoreCase(type))
+                    || ("exam".equalsIgnoreCase(type) && !viewer.mayReadExams())) {
                 return PageResponse.from(new PageImpl<>(List.of(),pageable,0));
             }
         }
@@ -151,7 +151,7 @@ public class DirectAuditReader {
                         && AuditEventScope.kind(r) == AuditEventScope.Kind.LEGACY)
                 .map(AuditEventSummary::id).toList();
         var legacy = store.publishedFields(legacyIds, archive);
-        UUID ticket = filters.publishedList() && "TICKET".equals(filters.direct().targetType())
+        UUID ticket = filters.publishedList() && "TICKET".equalsIgnoreCase(filters.direct().targetType())
                 ? AuditEventScope.exactUuid(filters.direct().targetId()) : null;
         var pointers = ticket == null ? Map.<UUID,Map<String,Object>>of() : ticketEvidence(ticket, resolved, archive, viewer);
         var items = resolved.stream().map(r -> legacy.containsKey(r.id())

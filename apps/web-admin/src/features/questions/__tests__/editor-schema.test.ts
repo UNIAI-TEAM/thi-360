@@ -98,6 +98,27 @@ describe("lược đồ biểu mẫu soạn câu hỏi", () => {
     expect(messages(values)).toEqual([]);
   });
 
+  it("đúng/sai: questionEditorSchema quy null về chuỗi rỗng và dùng khóa lỗi riêng thay vì lỗi thô của z.enum", () => {
+    const values = classified(emptyEditorValues("TRUE_FALSE"));
+    values.body.statements = values.body.statements.map((statement, index) => ({
+      ...statement,
+      content: `Ý ${index + 1}`,
+      answer: index === 0 ? (null as unknown as "") : "TRUE",
+    }));
+    const nullResult = questionEditorSchema.safeParse(values);
+    expect(nullResult.success).toBe(false);
+    if (!nullResult.success) {
+      expect(nullResult.error.issues.map((issue) => issue.message)).toEqual(["statementAnswerRequired"]);
+    }
+
+    values.body.statements[0]!.answer = "MAYBE" as unknown as "";
+    const invalidResult = questionEditorSchema.safeParse(values);
+    expect(invalidResult.success).toBe(false);
+    if (!invalidResult.success) {
+      expect(invalidResult.error.issues.every((issue) => issue.message === "statementAnswerRequired")).toBe(true);
+    }
+  });
+
   it("điền khuyết: số chỗ trống ___ phải bằng số ô đáp án", () => {
     const values = classified(emptyEditorValues("CLOZE"));
     values.content = "Thủ đô của Việt Nam là ___ .";

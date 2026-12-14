@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useEffect, useRef } from "react";
+import { useId, useMemo, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getReportDictionary, ReportHttpError } from "@thi360/api-client";
 import {
@@ -38,8 +38,17 @@ import "./report-sheet.css";
 import { AppliedScope, ReportTime } from "./applied-scope";
 import { ExportDialog } from "./export-dialog";
 
-import { FilterInput, FilterSelect } from "@/components/list-filter/filter-fields";
+import { FilterSelect } from "@/components/list-filter/filter-fields";
 import { FILTER_FORM, FILTER_SELECT } from "@/features/users/components/list-filters";
+import {
+  REPORT_ATTEMPT_STATUSES,
+  fetchReportBundles,
+  fetchReportExamVersions,
+  fetchReportExams,
+  fetchReportSubjects,
+  fetchReportVouchers,
+  withAllOption,
+} from "./filter-options";
 
 const zone = VIETNAM_TIME_ZONE;
 type GroupDraft = {mode?: Mode; dimension?: string; extra?: Record<string,string>};
@@ -233,6 +242,132 @@ function BoardContent({
     productId: initial?.product?.id ?? "",
     productType: initial?.product?.type ?? "EXAM",
   };
+  const tRaw = useTranslations("reports");
+  const canViewExams = permissions.includes("EXAM.VIEW");
+  const canViewPromotions = permissions.includes("PROMOTION.VIEW");
+  const needsSubjects = advancedOpen || Boolean(extra.subjectId);
+  const needsExams =
+    canViewExams &&
+    (advancedOpen ||
+      Boolean(extra.examId) ||
+      (group === "COMMERCE" && extra.productType !== "BUNDLE" && Boolean(extra.productId)));
+  const needsBundles =
+    canViewExams &&
+    group === "COMMERCE" &&
+    ((advancedOpen && extra.productType === "BUNDLE") ||
+      (extra.productType === "BUNDLE" && Boolean(extra.productId)));
+  const needsVouchers =
+    canViewPromotions && group === "COMMERCE" && (advancedOpen || Boolean(extra.voucherId));
+  const versionExamId =
+    extra.examId ||
+    (group === "COMMERCE" && extra.productType !== "BUNDLE" ? (extra.productId ?? "") : "");
+  const needsVersions =
+    canViewExams && Boolean(versionExamId) && (advancedOpen || Boolean(extra.productVersionId));
+
+  const subjectsQuery = useQuery({
+    queryKey: ["report-filter-subjects", owner, locale],
+    queryFn: () => fetchReportSubjects(client, locale),
+    enabled: needsSubjects,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const examsQuery = useQuery({
+    queryKey: ["report-filter-exams", owner],
+    queryFn: () => fetchReportExams(client),
+    enabled: needsExams,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const bundlesQuery = useQuery({
+    queryKey: ["report-filter-bundles", owner],
+    queryFn: () => fetchReportBundles(client),
+    enabled: needsBundles,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const vouchersQuery = useQuery({
+    queryKey: ["report-filter-vouchers", owner],
+    queryFn: () => fetchReportVouchers(client),
+    enabled: needsVouchers,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const versionsQuery = useQuery({
+    queryKey: ["report-filter-versions", owner, versionExamId, locale],
+    queryFn: () =>
+      fetchReportExamVersions(client, versionExamId, (version, state) => {
+        const base = tRaw("versionLabel", { version });
+        const suffix =
+          state === "SERVING"
+            ? t("versionServing")
+            : state === "RETIRED"
+              ? t("versionRetired")
+              : "";
+        return suffix ? `${base} · ${suffix}` : base;
+      }),
+    enabled: needsVersions,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const subjectOptions = useMemo(
+    () => withAllOption(subjectsQuery.data ?? [], t("all"), extra.subjectId),
+    [subjectsQuery.data, t, extra.subjectId],
+  );
+  const examOptions = useMemo(
+    () => withAllOption(examsQuery.data ?? [], t("all"), extra.examId),
+    [examsQuery.data, t, extra.examId],
+  );
+  const productOptions = useMemo(
+    () =>
+      withAllOption(
+        extra.productType === "BUNDLE" ? (bundlesQuery.data ?? []) : (examsQuery.data ?? []),
+        t("all"),
+        extra.productId,
+      ),
+    [extra.productType, bundlesQuery.data, examsQuery.data, t, extra.productId],
+  );
+  const voucherOptions = useMemo(
+    () => withAllOption(vouchersQuery.data ?? [], t("all"), extra.voucherId),
+    [vouchersQuery.data, t, extra.voucherId],
+  );
+  const versionOptions = useMemo(
+    () =>
+      versionExamId
+        ? withAllOption(versionsQuery.data ?? [], t("all"), extra.productVersionId)
+        : [{ value: "", label: t("selectExamFirst"), textValue: t("selectExamFirst") }],
+    [versionExamId, versionsQuery.data, t, extra.productVersionId],
+  );
+  const statusOptions = useMemo(
+    () => [
+      { value: "", label: t("all"), textValue: t("all") },
+      ...REPORT_ATTEMPT_STATUSES.map((value) => ({
+        value,
+        label: t(value),
+        textValue: `${t(value)} ${value}`,
+      })),
+    ],
+    [t],
+  );
+  const resolvedFilterLabels = useMemo(() => {
+    const map: Record<string, string> = {};
+    const add = (key: string, id: string | undefined, opts: readonly { value: string; label: string }[]) => {
+      if (!id) return;
+      const found = opts.find((o) => o.value === id);
+      if (found) map[key] = found.label;
+    };
+    add("subjectId", filter?.dimensions?.subjectId, subjectsQuery.data ?? []);
+    add("examId", filter?.dimensions?.examId, examsQuery.data ?? []);
+    add(
+      "productId",
+      filter?.product?.id,
+      filter?.product?.type === "BUNDLE" ? (bundlesQuery.data ?? []) : (examsQuery.data ?? []),
+    );
+    add("voucherId", filter?.voucherId, vouchersQuery.data ?? []);
+    add("productVersionId", filter?.dimensions?.productVersionId, versionsQuery.data ?? []);
+    return map;
+  }, [filter, subjectsQuery.data, examsQuery.data, bundlesQuery.data, vouchersQuery.data, versionsQuery.data]);
+
   const setMode=(mode:Mode)=>edit({mode});
   const setDimension=(dimension:string)=>edit({dimension});
   const setExtra=(extra:Record<string,string>)=>edit({extra});
@@ -326,14 +461,27 @@ function BoardContent({
             {(group==="EXAM_LEARNING"||group==="COMMERCE")&&
               <ExpandablePanel id={advancedId} open={advancedOpen} className="border-t border-border">
                 <div className={FILTER_FORM+" mt-3"}>
-                  {(group==="COMMERCE"?["voucherId","productId","productVersionId","examId","subjectId"]:["productVersionId","examId","subjectId"]).map(k=>
-                    <FilterInput key={k} label={t(k)} value={extra[k]??""} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-                      onChange={e=>setExtra({...extra,[k]:e.target.value})}/>)}
-                  {group==="COMMERCE"&&<FilterSelect label={t("productType")} value={extra.productType??"EXAM"}
-                    onChange={v=>setExtra({...extra,productType:v})} options={["EXAM","BUNDLE"].map(value=>({value,label:t(value)}))}/>}
+                  {group==="COMMERCE"&&<>
+                    <FilterSelect label={t("voucherId")} value={extra.voucherId??""}
+                      onChange={v=>setExtra({...extra,voucherId:v})} options={voucherOptions} searchable/>
+                    <FilterSelect label={t("productType")} value={extra.productType??"EXAM"}
+                      onChange={v=>setExtra({...extra,productType:v,productId:"",productVersionId:extra.examId?(extra.productVersionId??""):""})}
+                      options={["EXAM","BUNDLE"].map(value=>({value,label:t(value)}))}/>
+                    <FilterSelect label={t("productId")} value={extra.productId??""}
+                      onChange={v=>setExtra({...extra,productId:v,productVersionId:extra.examId?(extra.productVersionId??""):""})}
+                      options={productOptions} searchable/>
+                  </>}
+                  <FilterSelect label={t("examId")} value={extra.examId??""}
+                    onChange={v=>setExtra({...extra,examId:v,productVersionId:""})} options={examOptions} searchable/>
+                  <FilterSelect label={t("productVersionId")} value={extra.productVersionId??""}
+                    onChange={v=>setExtra({...extra,productVersionId:v})} options={versionOptions}
+                    searchable disabled={!versionExamId}/>
+                  <FilterSelect label={t("subjectId")} value={extra.subjectId??""}
+                    onChange={v=>setExtra({...extra,subjectId:v})} options={subjectOptions} searchable/>
                   <FilterSelect label={t("form")} value={extra.form??""} onChange={v=>setExtra({...extra,form:v})}
                     options={[{value:"",label:t("all")},...["FULL","SECTION","SUBJECT","TOPIC"].map(value=>({value,label:t(value)}))]}/>
-                  <FilterInput label={t("status")} value={extra.status??""} pattern="[A-Z][A-Z0-9_]{0,39}" onChange={e=>setExtra({...extra,status:e.target.value})}/>
+                  <FilterSelect label={t("status")} value={extra.status??""} onChange={v=>setExtra({...extra,status:v})}
+                    options={statusOptions}/>
                 </div>
               </ExpandablePanel>}
           </form>
@@ -383,7 +531,7 @@ function BoardContent({
             <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border pt-4">
               <details className="min-w-0">
                 <summary className="cursor-pointer font-medium text-primary-text">{t("filters")}</summary>
-                <AppliedScope saved={result} mode={selected} t={t} />
+                <AppliedScope saved={result} mode={selected} t={t} resolvedLabels={resolvedFilterLabels} />
               </details>
             </div>
           </>

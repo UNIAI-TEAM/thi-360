@@ -1,8 +1,9 @@
 import * as apiClient from "@thi360/api-client";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { Board } from "./board";
+import * as filterOptions from "./filter-options";
 import * as reportModel from "./model";
 
 const searchParamsMock = vi.hoisted(() => ({ value: new URLSearchParams("group=COMMERCE") }));
@@ -17,7 +18,7 @@ vi.mock("@/features/session/session-provider", () => ({
     session: {
       id: "admin-1",
       realm: "MASTER",
-      permissions: ["REPORT.VIEW", "ORDER.VIEW", "REPORT.EXPORT"],
+      permissions: ["REPORT.VIEW", "ORDER.VIEW", "REPORT.EXPORT", "EXAM.VIEW", "PROMOTION.VIEW"],
     },
   }),
 }));
@@ -98,5 +99,100 @@ describe("Reports Board", () => {
     expect(await screen.findByText("28/11/2026")).toBeInTheDocument();
     expect(screen.getByText("04/12/2026")).toBeInTheDocument();
     expect(screen.getAllByText(/04\/12\/2026 09:15:09/).length).toBeGreaterThan(0);
+  });
+
+  it("Bộ lọc khác dùng ô chọn có tìm kiếm cho voucher/sản phẩm/phiên bản/đề/môn và select cho trạng thái (UNI-3326 #7)", async () => {
+    const voucherId = "11111111-1111-4111-8111-111111111111";
+    const examId = "22222222-2222-4222-8222-222222222222";
+    const versionId = "33333333-3333-4333-8333-333333333333";
+    const subjectId = "44444444-4444-4444-8444-444444444444";
+
+    searchParamsMock.value = new URLSearchParams("snapshot=snap-0&mode=totals&group=COMMERCE");
+    vi.spyOn(apiClient, "getReportDictionary").mockResolvedValue([
+      { group: "COMMERCE", key: "gross", family: "MONEY", unit: "VND" },
+      { group: "EXAM_LEARNING", key: "started", family: "ATTEMPT", unit: "attempt" },
+    ]);
+    vi.spyOn(reportModel, "reopen").mockResolvedValue({
+      kind: "totals",
+      group: "COMMERCE",
+      summary: {
+        snapshotId: "snap-0",
+        asOf: "2026-12-04T02:15:09Z",
+        filter: {
+          group: "COMMERCE",
+          fromDate: "2026-11-28",
+          toDate: "2026-12-04",
+          zone: "Asia/Ho_Chi_Minh",
+        },
+        dictionary: [{ group: "COMMERCE", key: "gross", family: "MONEY", unit: "VND" }],
+        totals: { gross: { availability: "DATA", value: 100000 } },
+      },
+    });
+    const applySpy = vi.spyOn(reportModel, "apply").mockResolvedValue("snap-1");
+    vi.spyOn(filterOptions, "fetchReportVouchers").mockResolvedValue([
+      { value: voucherId, label: "GIAM50 · Giảm 50%", textValue: "GIAM50 Giảm 50%" },
+    ]);
+    vi.spyOn(filterOptions, "fetchReportExams").mockResolvedValue([
+      { value: examId, label: "HSA-01 · Đề HSA số 1", textValue: "HSA-01 Đề HSA số 1" },
+    ]);
+    vi.spyOn(filterOptions, "fetchReportSubjects").mockResolvedValue([
+      { value: subjectId, label: "TOAN · Toán học", textValue: "TOAN Toán học" },
+    ]);
+    vi.spyOn(filterOptions, "fetchReportExamVersions").mockResolvedValue([
+      { value: versionId, label: "Phiên bản #2 · Đang phát hành", textValue: "Phiên bản #2 v2" },
+    ]);
+
+    renderWithProviders(<Board />);
+    const toggle = await screen.findByRole("button", { name: /Bộ lọc khác/ });
+    fireEvent.click(toggle);
+
+    const voucherSelect = await screen.findByRole("combobox", { name: "Mã voucher" });
+    const productSelect = screen.getByRole("combobox", { name: "Mã sản phẩm" });
+    const versionSelect = screen.getByRole("combobox", { name: "Phiên bản sản phẩm" });
+    const examSelect = screen.getByRole("combobox", { name: "Mã đề" });
+    const subjectSelect = screen.getByRole("combobox", { name: "Mã môn" });
+    const statusSelect = screen.getByRole("combobox", { name: "Trạng thái" });
+
+    expect(productSelect).toBeInTheDocument();
+    expect(versionSelect).toBeDisabled();
+
+    // Chọn voucher bằng ô tìm kiếm
+    fireEvent.click(voucherSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "GIAM50 · Giảm 50%" }));
+
+    // Chọn đề thi -> mở khóa ô chọn phiên bản
+    fireEvent.click(examSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "HSA-01 · Đề HSA số 1" }));
+    await waitFor(() => expect(versionSelect).toBeEnabled());
+
+    // Chọn phiên bản, môn và trạng thái thật
+    fireEvent.click(versionSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "Phiên bản #2 · Đang phát hành" }));
+
+    fireEvent.click(subjectSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "TOAN · Toán học" }));
+
+    fireEvent.click(statusSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "Đã có điểm" }));
+
+    applySpy.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo" }));
+
+    await waitFor(() => {
+      expect(applySpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          group: "COMMERCE",
+          voucherId,
+          dimensions: {
+            examId,
+            productVersionId: versionId,
+            subjectId,
+            status: "SCORED",
+          },
+        }),
+        "totals",
+      );
+    });
   });
 });

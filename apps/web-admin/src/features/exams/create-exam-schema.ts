@@ -97,6 +97,12 @@ export function latestTemplate(templates: readonly ExamTemplate[], selection: Te
   return matches.find((template) => template.isDefault) ?? matches[0];
 }
 
+export function hasReviewTemplate(templates: readonly ExamTemplate[], kind: ExamKind): boolean {
+  return templates.some(
+    (template) => template.active !== false && template.kind === kind && template.buildMode === "REVIEW",
+  );
+}
+
 const subjectPartCode = (order: number): string => `P${order}`;
 
 /** Cộng các số; `null` khi một số vắng. */
@@ -361,7 +367,11 @@ export function resolveScope(
       partCodes = first ? [first] : [];
     }
   }
-  const buildMode = scope === "SUBJECT" ? (change.buildMode ?? current.buildMode ?? "STANDARD") : undefined;
+  const requestedMode = change.buildMode ?? current.buildMode ?? "STANDARD";
+  const hasKindTemplates = templates.some((template) => template.active !== false && template.kind === kind);
+  const effectiveMode =
+    requestedMode === "REVIEW" && hasKindTemplates && !hasReviewTemplate(templates, kind) ? "STANDARD" : requestedMode;
+  const buildMode = scope === "SUBJECT" ? effectiveMode : undefined;
   return { kind, scope, partCodes, subjectCode, buildMode };
 }
 

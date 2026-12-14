@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { CatalogOption, ExamKindOption } from "@/features/content/types";
 import {
   hasDedicatedParts,
+  hasReviewTemplate,
   kindOptionFor,
   latestTemplate,
   partCodesForKind,
@@ -105,13 +106,17 @@ export function CreateExamScopeFields({
     offers.size === 0 ||
     !latestTemplate(templates, { kind: selection.kind, scope: "SUBJECT", partCode: "", subjectCode: selection.subjectCode, buildMode: selection.buildMode ?? "STANDARD" });
   const subjectName = subjects.find((subject) => subject.code === selection.subjectCode)?.name ?? selection.subjectCode;
+  const reviewAvailable = hasReviewTemplate(templates, selection.kind);
+  const showReviewOption = reviewAvailable || selection.buildMode === "REVIEW";
   const buildModes: Array<{ value: ExamBuildMode; label: string; description: string }> = [
     {
       value: "STANDARD",
       label: t("buildModeStandard", { kind: kindLabel(selection.kind) }),
       description: t("buildModeStandardHint"),
     },
-    { value: "REVIEW", label: t("buildModeReview"), description: t("buildModeReviewHint") },
+    ...(showReviewOption
+      ? [{ value: "REVIEW" as const, label: t("buildModeReview"), description: t("buildModeReviewHint") }]
+      : []),
   ];
 
   /** Phạm vi của kỳ thi chọn môn trước (V-SAT): Cả môn, Theo phần. */
@@ -235,7 +240,7 @@ export function CreateExamScopeFields({
           {text}
         </p>
       ))}
-      {selection.scope === "SUBJECT" && showBuildMode && (
+      {selection.scope === "SUBJECT" && showBuildMode && !templatesLoading && buildModes.length > 1 && (
         <ChoiceCardGroup
           legend={t("buildModeLegend")}
           name="buildMode"

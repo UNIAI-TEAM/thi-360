@@ -6,7 +6,7 @@ import en from "@/messages/en.json";
 import { ExamEditorLayout } from "../components/exam-editor-layout";
 import { ExamGeneralForm } from "../components/exam-general-form";
 import { FIXTURE_TEMPLATES } from "./exam-fixture";
-import { ExamsBackend, templateUuid } from "./fake-exams-backend";
+import { ExamsBackend, templateUuid, toWireTemplate } from "./fake-exams-backend";
 import { examDetailWire } from "./fake-exams-server";
 import { renderExamsUi } from "./render-exams-ui";
 
@@ -52,6 +52,27 @@ beforeEach(() => {
   backend = new ExamsBackend();
   backend.install();
 });
+
+const SPT_REVIEW_WIRE = {
+  ...toWireTemplate({
+    ...FIXTURE_TEMPLATES[0]!,
+    code: "SPT_REVIEW",
+    kind: "SPT",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: null,
+    name: "SPT REVIEW",
+    timing: "SHARED",
+    durationMinutes: null,
+    maxScore: null,
+    parts: [],
+  }),
+  buildMode: "REVIEW" as const,
+};
+
+function seedSptReviewTemplate() {
+  backend.withWireTemplates([SPT_REVIEW_WIRE]);
+}
 
 async function renderPage() {
   const user = userEvent.setup();
@@ -101,6 +122,7 @@ describe("trang Tạo bài thi, bước 1: phạm vi theo hồ sơ kỳ thi", ()
   }, 20_000);
 
   it("hai thẻ build_mode chỉ hiện khi Theo môn; bài ôn gửi buildMode REVIEW", async () => {
+    seedSptReviewTemplate();
     const user = await renderPage();
     expect(screen.queryByRole("radio", { name: /Tự thiết lập bài ôn/ })).toBeNull();
     await pickKind(user, "SPT");
@@ -279,6 +301,7 @@ describe("trang Tạo bài thi, bước 1: đổi lựa chọn nạp lại bản
   }, 20_000);
 
   it("đổi build_mode sau khi sửa bảng cũng áp dụng ngay lập tức, không hỏi xác nhận", async () => {
+    seedSptReviewTemplate();
     const user = await renderPage();
     await pickKind(user, "SPT");
     const count = await screen.findByRole("textbox", { name: /^Số câu của/ });

@@ -98,6 +98,11 @@
       "Hướng dẫn nhập",
       "Input hint"
     ],
+    "answerFormat": [
+      "Định dạng đáp án",
+      "Định dạng trả lời",
+      "Answer format"
+    ],
     "gradingGuide": [
       "Hướng dẫn chấm",
       "Grading guide"

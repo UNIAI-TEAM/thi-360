@@ -34,6 +34,7 @@ import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient.KeycloakA
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient.TokenResult;
 import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
+import vn.unicom.thi360.identity.push.application.PushDeviceService;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.RateLimitedException;
@@ -79,6 +80,7 @@ public class AuthService {
     private final PermissionCatalog permissionCatalog;
     private final RedirectResolver redirectResolver;
     private final AppMessages messages;
+    private final PushDeviceService pushDeviceService;
     public AuthService(
             UserAccountRepository userAccountRepository,
             PlatformAdminRepository platformAdminRepository,
@@ -94,7 +96,8 @@ public class AuthService {
             AuditRecorder auditRecorder,
             TransactionTemplate transactionTemplate,
             Clock clock,
-            SessionAuthzResolver authzResolver) {
+            SessionAuthzResolver authzResolver,
+            PushDeviceService pushDeviceService) {
         this(
                 userAccountRepository,
                 platformAdminRepository,
@@ -113,7 +116,8 @@ public class AuthService {
                 authzResolver,
                 null,
                 null,
-                null);
+                null,
+                pushDeviceService);
     }
 
     public AuthService(
@@ -133,7 +137,8 @@ public class AuthService {
             Clock clock,
             SessionAuthzResolver authzResolver,
             PermissionCatalog permissionCatalog,
-            RedirectResolver redirectResolver) {
+            RedirectResolver redirectResolver,
+            PushDeviceService pushDeviceService) {
         this(
                 userAccountRepository,
                 platformAdminRepository,
@@ -152,7 +157,8 @@ public class AuthService {
                 authzResolver,
                 permissionCatalog,
                 redirectResolver,
-                null);
+                null,
+                pushDeviceService);
     }
 
     @Autowired
@@ -174,7 +180,8 @@ public class AuthService {
             @Autowired(required = false) SessionAuthzResolver authzResolver,
             @Autowired(required = false) PermissionCatalog permissionCatalog,
             @Autowired(required = false) RedirectResolver redirectResolver,
-            @Autowired(required = false) AppMessages messages) {
+            @Autowired(required = false) AppMessages messages,
+            PushDeviceService pushDeviceService) {
         this.userAccountRepository = Objects.requireNonNull(userAccountRepository);
         this.platformAdminRepository = Objects.requireNonNull(platformAdminRepository);
         this.keycloakClient = Objects.requireNonNull(keycloakClient);
@@ -195,6 +202,7 @@ public class AuthService {
                 ? redirectResolver
                 : new RedirectResolver("http://localhost:3000", "http://localhost:3001", List.of());
         this.messages = messages != null ? messages : AppMessages.defaultInstance();
+        this.pushDeviceService = Objects.requireNonNull(pushDeviceService, "pushDeviceService must not be null");
     }
     /** Cookie của web đặt ngôn ngữ giao diện; đăng nhập thành công ghi giá trị hợp lệ vào {@code preferred_locale}. */
     public static final String LOCALE_COOKIE = "thi360_locale";
@@ -763,7 +771,12 @@ public class AuthService {
             throw new ForbiddenException("APP_STUDENT_ONLY", null);
         }
 
-        if (!sessionStore.refreshSession(session, newSid, revocationGeneration)) {
+        boolean refreshed = pushDeviceService.rotateSession(
+                userId,
+                oldSid,
+                newSid,
+                () -> sessionStore.refreshSession(session, newSid, revocationGeneration));
+        if (!refreshed) {
             keycloakClient.logout(appRealm, LoginChannel.MOBILE, tokens.refreshToken());
             throw new UnauthenticatedException("SESSION_REVOKED", null);
         }
@@ -829,6 +842,10 @@ public class AuthService {
         boolean deletedOld = sessionStore.deleteSessionIfOwner(oldSid, userId, Realm.APP);
         boolean deletedNew = newSid != null && !newSid.isBlank() && !newSid.equals(oldSid)
                 && sessionStore.deleteSessionIfOwner(newSid, userId, Realm.APP);
+        List<String> sidsToInvalidate = (newSid != null && !newSid.isBlank() && !newSid.equals(oldSid))
+                ? List.of(oldSid, newSid)
+                : List.of(oldSid);
+        pushDeviceService.invalidateBySessions(userId, sidsToInvalidate);
         keycloakClient.logout(appRealm, LoginChannel.MOBILE, tokens.refreshToken());
         if (deletedOld || deletedNew) {
             recordLogoutAudit(userId, username, Realm.APP);

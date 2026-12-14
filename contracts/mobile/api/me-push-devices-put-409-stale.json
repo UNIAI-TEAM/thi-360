@@ -1,0 +1,6 @@
+{
+  "code" : "PUSH_DEVICE_STALE",
+  "message" : "Yêu cầu đăng ký thiết bị đã cũ hoặc không còn hiệu lực",
+  "fieldErrors" : [ ],
+  "traceId" : "00000000-0000-4000-8000-000000000004"
+}

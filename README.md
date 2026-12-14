@@ -95,7 +95,7 @@ Kiểm tra không lệch OpenAPI sau `verify`: `diff -u packages/api-client/open
 | Android, sinh client & build | `cd apps/android && ./gradlew :app:generateMobileOpenApiClient` và `./gradlew :app:assembleDevDebug :app:assembleDemoDebug` |
 | Android, test JVM, ảnh chụp & lint | `cd apps/android && ./gradlew :app:testDevDebugUnitTest :app:testDemoDebugUnitTest`, `./gradlew :app:verifyRoborazziDevDebug`, `./gradlew :app:lintDevDebug` |
 | Android, trên máy ảo | `cd apps/android && ./gradlew :app:connectedDevDebugAndroidTest` (máy ảo Pixel 7 API 34) |
-| iOS, chọn Xcode & sinh dự án (`devin-mac`) | `export DEVELOPER_DIR=/Applications/Xcode-27.1.0.app/Contents/Developer` rồi `cd apps/ios && xcodegen generate` |
+| iOS, sinh dự án (`devin-mac`, Xcode 27.1 mặc định ở `/Applications/Xcode.app`) | `cd apps/ios && xcodegen generate` |
 | iOS, build & test (`devin-mac`) | `cd apps/ios && xcodebuild -project Thi360.xcodeproj -scheme Thi360Dev -derivedDataPath DerivedData -destination 'platform=iOS Simulator,name=iPhone 17' test` và `xcodebuild -project Thi360.xcodeproj -scheme Thi360Demo -derivedDataPath DerivedData -destination 'generic/platform=iOS Simulator' build` |
 
 ## Đăng nhập dev (tài khoản mẫu)
