@@ -1,7 +1,20 @@
 import Foundation
+import SwiftUI
 import UserNotifications
 import XCTest
 @testable import Thi360
+
+private actor TestFlagBox {
+    private var value = false
+
+    func set(_ newValue: Bool) {
+        value = newValue
+    }
+
+    func get() -> Bool {
+        value
+    }
+}
 
 enum TestNotificationResponseFactory {
     private final class KeyedStubCoder: NSCoder {
@@ -556,6 +569,449 @@ final class NotificationTapRoutingTests: XCTestCase {
         try await waitUntil { openedResults.count == 3 }
         XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 2, "Confirmed read must not send POST /read again")
         XCTAssertEqual(bell.unreadCount, 2, "Badge must not decrement twice")
+    }
+
+    func testUnreadRefreshAfterFailedMarkReadDiscardsStaleNavigationOnNewTapOrSessionSwitch() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let annData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-announcement.json")
+        let sysId = "00000000-0000-4000-8000-000000000002"
+        let annId = "00000000-0000-4000-8000-000000000001"
+
+        for throwCancellation in [false, true] {
+            let unreadGate = TestAsyncGate()
+            let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerNetworkError(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", code: .notConnectedToInternet)
+                transport.register(method: .get, path: "/api/v1/me/notifications/unread-count") { _ in
+                    await unreadGate.enterAndWait()
+                    if throwCancellation {
+                        throw CancellationError()
+                    }
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":9}"#.utf8))
+                }
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(annId)", statusCode: 200, data: annData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(annId)/read", statusCode: 204)
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(5)
+
+            var openedResults: [String] = []
+            var openedAnnouncements: [AnnouncementNotificationData] = []
+            let (runtime, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { openedAnnouncements.append($0) },
+                onOpenUnavailableNotificationsList: {}
+            )
+            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+            await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            await unreadGate.waitUntilEntered()
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": annId, "kind": "ANNOUNCEMENT"]
+            )
+            try await waitUntil { openedAnnouncements.count == 1 }
+
+            await unreadGate.release()
+            try await Task.sleep(for: .milliseconds(50))
+
+            XCTAssertTrue(
+                openedResults.isEmpty,
+                "Stale tap A must not navigate after tap B superseded it during unread-count refresh (throwCancellation=\(throwCancellation))"
+            )
+            XCTAssertEqual(openedAnnouncements.map(\.id), [annId])
+            XCTAssertEqual(bell.unreadCount, 4)
+        }
+
+        for throwCancellation in [false, true] {
+            let unreadGate = TestAsyncGate()
+            let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerNetworkError(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", code: .notConnectedToInternet)
+                transport.register(method: .get, path: "/api/v1/me/notifications/unread-count") { _ in
+                    await unreadGate.enterAndWait()
+                    if throwCancellation {
+                        throw CancellationError()
+                    }
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":9}"#.utf8))
+                }
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(5)
+
+            var openedResults: [String] = []
+            let (runtime, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: {}
+            )
+            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+            await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            await unreadGate.waitUntilEntered()
+
+            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:B")
+            await unreadGate.release()
+            try await Task.sleep(for: .milliseconds(50))
+
+            XCTAssertTrue(
+                openedResults.isEmpty,
+                "Stale tap A must not navigate after switching to account B during unread-count refresh (throwCancellation=\(throwCancellation))"
+            )
+            XCTAssertEqual(bell.unreadCount, 5)
+        }
+    }
+
+    func testColdStartSceneActivationDuringSessionProbePreservesLatestTapForValidAndExpiredSessions() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let annData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-announcement.json")
+        let refresh200Data = try ContractFixtureLoader.loadAuthFixture("refresh-200.json")
+        let revokedData = try ContractFixtureLoader.loadAuthFixture("refresh-401-session-revoked.json")
+        let loginData = try ContractFixtureLoader.loadAuthFixture("login-200.json")
+        let meData = try MyExamsTestFixtures.makeMePayload(fullName: "Nguyễn Minh Anh", username: "student.a")
+        let annId = "00000000-0000-4000-8000-000000000001"
+        let sysId = "00000000-0000-4000-8000-000000000002"
+
+        do {
+            let refreshGate = TestAsyncGate()
+            let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+            ) { transport in
+                transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+                    await refreshGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: refresh200Data)
+                }
+                transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(annId)", statusCode: 200, data: annData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(annId)/read", statusCode: 204)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", statusCode: 204)
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            var openedResults: [String] = []
+            var openedAnnouncements: [AnnouncementNotificationData] = []
+            let runtime = PushRuntime()
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": annId, "kind": "ANNOUNCEMENT"]
+            )
+            try await Task.sleep(for: .milliseconds(25))
+
+            let (_, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                runtime: runtime,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { openedAnnouncements.append($0) },
+                onOpenUnavailableNotificationsList: {}
+            )
+
+            let (win, _, _, _) = ResultViewTestHelper.host(
+                AppRootView(
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    pushTapCoordinator: tapCoordinator
+                ),
+                size: CGSize(width: 390, height: 844),
+                settleSeconds: 0.05
+            )
+            defer { win.isHidden = true }
+
+            await refreshGate.waitUntilEntered()
+            await router.inboundLinkRouter.notifyScenePhaseChanged(.inactive, sessionState: sessionStore.state)
+            await router.inboundLinkRouter.notifyScenePhaseChanged(.active, sessionState: sessionStore.state)
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(annId)"), 0)
+            XCTAssertEqual(
+                router.inboundLinkRouter.currentPendingNotificationTap?.notificationId,
+                annId,
+                "Scene activation before launch probe completes must not consume or drop pending tap"
+            )
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await Task.sleep(for: .milliseconds(30))
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(annId)"), 0)
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 0)
+            XCTAssertEqual(
+                router.inboundLinkRouter.currentPendingNotificationTap?.notificationId,
+                sysId,
+                "Tap arriving after scene activation while probe is still pending must stay queued"
+            )
+
+            await refreshGate.release()
+            try await waitUntil { openedResults.count == 1 }
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(annId)"), 0)
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 1)
+            XCTAssertTrue(openedAnnouncements.isEmpty)
+            XCTAssertEqual(openedResults, ["00000000-0000-4000-8000-000000000012"])
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(bell.unreadCount, 2)
+        }
+
+        do {
+            let refreshGate = TestAsyncGate()
+            let (sessionStore, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens(username: "student.a", accountId: "acc-a")
+            ) { transport in
+                transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+                    await refreshGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: revokedData)
+                }
+                transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginData)
+                transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(annId)", statusCode: 200, data: annData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", statusCode: 204)
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            var openedResults: [String] = []
+            let runtime = PushRuntime()
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": annId, "kind": "ANNOUNCEMENT"]
+            )
+            try await Task.sleep(for: .milliseconds(25))
+
+            let (_, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                runtime: runtime,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: {}
+            )
+
+            let (win, _, _, _) = ResultViewTestHelper.host(
+                AppRootView(
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    pushTapCoordinator: tapCoordinator
+                ),
+                size: CGSize(width: 390, height: 844),
+                settleSeconds: 0.05
+            )
+            defer { win.isHidden = true }
+
+            await refreshGate.waitUntilEntered()
+            await router.inboundLinkRouter.notifyScenePhaseChanged(.inactive, sessionState: sessionStore.state)
+            await router.inboundLinkRouter.notifyScenePhaseChanged(.active, sessionState: sessionStore.state)
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await Task.sleep(for: .milliseconds(30))
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 0)
+            XCTAssertEqual(router.inboundLinkRouter.currentPendingNotificationTap?.notificationId, sysId)
+
+            await refreshGate.release()
+            try await waitUntil { sessionStore.state == .signedOut(reason: .expired) }
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 0)
+            XCTAssertEqual(router.inboundLinkRouter.currentPendingNotificationTap?.notificationId, sysId)
+
+            try await sessionStore.login(identifier: "student.a", password: "Password123!")
+            try await waitUntil { openedResults.count == 1 }
+
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(annId)"), 0)
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)"), 1)
+            XCTAssertEqual(openedResults, ["00000000-0000-4000-8000-000000000012"])
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(bell.unreadCount, 2)
+        }
+    }
+
+    func testRetappingSameNotificationWhileMarkReadInFlightSharesResultAndRetriesAfterFailure() async throws {
+        let sysData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        let sysId = "00000000-0000-4000-8000-000000000002"
+
+        do {
+            let postGate = TestAsyncGate()
+            let postObservedCancellation = TestFlagBox()
+
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.register(method: .post, path: "/api/v1/me/notifications/\(sysId)/read") { _ in
+                    await postGate.enterAndWait()
+                    await postObservedCancellation.set(Task.isCancelled)
+                    return ContractFakeTransport.emptyResponse(statusCode: 204)
+                }
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            var openedResults: [String] = []
+            let (runtime, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: {}
+            )
+            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+            await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            await postGate.waitUntilEntered()
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await waitUntil { transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)") == 2 }
+            try await Task.sleep(for: .milliseconds(30))
+
+            await postGate.release()
+            try await waitUntil { openedResults.count == 1 }
+            try await Task.sleep(for: .milliseconds(40))
+
+            let wasCancelled = await postObservedCancellation.get()
+            XCTAssertFalse(wasCancelled, "Retapping same notification must not cancel in-flight POST /read")
+            XCTAssertEqual(openedResults, ["00000000-0000-4000-8000-000000000012"])
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(bell.unreadCount, 2, "Shared successful POST /read must decrement badge once")
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await waitUntil { openedResults.count == 2 }
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(bell.unreadCount, 2, "Confirmed read must not decrement badge a second time")
+        }
+
+        do {
+            let postGate = TestAsyncGate()
+
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/\(sysId)", statusCode: 200, data: sysData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: Data(#"{"count":3}"#.utf8))
+                transport.enqueue(method: .post, path: "/api/v1/me/notifications/\(sysId)/read", handlers: [
+                    { _ in
+                        await postGate.enterAndWait()
+                        throw CancellationError()
+                    },
+                    { _ in ContractFakeTransport.emptyResponse(statusCode: 204) }
+                ])
+            }
+
+            let router = AppRouter()
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            var openedResults: [String] = []
+            let (runtime, tapCoordinator) = makeBoundPipeline(
+                sessionStore: sessionStore,
+                router: router,
+                repo: repo,
+                bell: bell,
+                onOpenAttemptResult: { openedResults.append($0) },
+                onOpenAnnouncementDetail: { _ in },
+                onOpenUnavailableNotificationsList: {}
+            )
+            tapCoordinator.notifySessionChanged(state: .active, sessionId: "sid:A")
+            await router.inboundLinkRouter.notifySessionStateChanged(.active)
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            await postGate.waitUntilEntered()
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await waitUntil { transport.callCount(method: .get, path: "/api/v1/me/notifications/\(sysId)") == 2 }
+            try await Task.sleep(for: .milliseconds(30))
+
+            await postGate.release()
+            try await waitUntil { openedResults.count == 1 }
+            try await Task.sleep(for: .milliseconds(40))
+
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"), 1)
+            XCTAssertEqual(
+                transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+                1,
+                "Failed shared POST /read must refresh unread count"
+            )
+            XCTAssertEqual(bell.unreadCount, 3, "Failed POST /read must not decrement badge")
+
+            await TestNotificationResponseFactory.deliverTap(
+                to: runtime.notificationCenterDelegate,
+                userInfo: ["notificationId": sysId, "kind": "ESSAY_GRADED"]
+            )
+            try await waitUntil { openedResults.count == 2 }
+
+            XCTAssertEqual(
+                transport.callCount(method: .post, path: "/api/v1/me/notifications/\(sysId)/read"),
+                2,
+                "Next tap must retry POST /read when shared POST failed and item is still unread"
+            )
+            XCTAssertEqual(bell.unreadCount, 2, "Badge must decrement once after retry succeeds")
+        }
     }
 
     private func waitUntil(timeout: TimeInterval = 3.0, condition: @escaping @MainActor () -> Bool) async throws {
