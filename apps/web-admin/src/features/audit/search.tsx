@@ -1,5 +1,5 @@
 "use client";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { listAuditEvents } from "@thi360/api-client";
 import {
@@ -26,11 +26,13 @@ import { FILTER_FORM } from "@/features/users/components/list-filters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import {
+  formatFallbackAuditCode,
   resolveAuditActionLabel,
   resolveAuditActorDisplay,
   resolveAuditTargetTypeLabel,
   resolveReadableTargetLabel,
   useAuditActionLabels,
+  useAuditModuleLabels,
   useAuditTargetLabels,
 } from "@/lib/audit-labels";
 import { apiQuery, fields, readFilters, listParams } from "./query";
@@ -298,11 +300,71 @@ function EventRows({
   );
 }
 
+function buildAuditFilterOptions(
+  labels: ReadonlyMap<string, string>,
+  allLabel: string,
+  locale: string,
+  currentValue: string,
+  excludeKeys?: ReadonlySet<string>,
+): { value: string; label: string; textValue: string }[] {
+  const seen = new Map<string, string>();
+  for (const [code, label] of labels) {
+    if (excludeKeys?.has(code)) continue;
+    seen.set(code, label);
+  }
+  const trimmed = currentValue.trim();
+  if (trimmed) {
+    const exact =
+      seen.has(trimmed) ||
+      Array.from(seen.keys()).some((k) => k.toLowerCase() === trimmed.toLowerCase());
+    if (!exact) {
+      seen.set(trimmed, formatFallbackAuditCode(trimmed));
+    }
+  }
+  const sorted = Array.from(seen.entries())
+    .sort(([, a], [, b]) => a.localeCompare(b, locale))
+    .map(([value, label]) => ({ value, label, textValue: `${label} ${value}` }));
+  return [{ value: "", label: allLabel, textValue: allLabel }, ...sorted];
+}
+
+function resolveCanonicalKey(labels: ReadonlyMap<string, string>, raw: string | null): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "";
+  if (labels.has(trimmed)) return trimmed;
+  for (const key of labels.keys()) {
+    if (key.toLowerCase() === trimmed.toLowerCase()) return key;
+  }
+  return trimmed;
+}
+
+const EXCLUDED_MODULE_ALIASES: ReadonlySet<string> = new Set(["questionbank"]);
+
 function Results({ scope, search }: { scope: string; search: string }) {
   const t = useTranslations("journal"),
+    locale = useLocale(),
     format = useFormatter(),
     params = new URLSearchParams(search),
     q = readFilters(params);
+  const actionLabels = useAuditActionLabels();
+  const moduleLabels = useAuditModuleLabels();
+  const targetLabels = useAuditTargetLabels();
+  const actionInitial = resolveCanonicalKey(actionLabels, params.get("action"));
+  const moduleInitial = resolveCanonicalKey(moduleLabels, params.get("module"));
+  const targetTypeInitial = resolveCanonicalKey(targetLabels, params.get("targetType"));
+  const actionOptions = buildAuditFilterOptions(actionLabels, t("all"), locale, actionInitial);
+  const moduleOptions = buildAuditFilterOptions(
+    moduleLabels,
+    t("all"),
+    locale,
+    moduleInitial,
+    EXCLUDED_MODULE_ALIASES,
+  );
+  const targetTypeOptions = buildAuditFilterOptions(
+    targetLabels,
+    t("all"),
+    locale,
+    targetTypeInitial,
+  );
   const router = useRouter();
   const source = useReturnPath(params.get("returnTo"), scope);
   useEffect(() => {
@@ -394,10 +456,12 @@ function Results({ scope, search }: { scope: string; search: string }) {
               label={t("targetId")}
               defaultValue={params.get("targetId") ?? ""}
             />
-            <FilterInput
+            <QuerySelect
               name="action"
               label={t("action")}
-              defaultValue={params.get("action") ?? ""}
+              initial={actionInitial}
+              options={actionOptions}
+              searchable
             />
             <QuerySelect
               name="actorType"
@@ -440,6 +504,30 @@ function Results({ scope, search }: { scope: string; search: string }) {
           <ExpandablePanel id="audit-filter-options" open={moreOpen} className="border-t border-border pt-3">
             <div className={FILTER_FORM}>
               {otherFields.map((k) => {
+                if (k === "module") {
+                  return (
+                    <QuerySelect
+                      key={k}
+                      name={k}
+                      label={t(k)}
+                      initial={moduleInitial}
+                      options={moduleOptions}
+                      searchable
+                    />
+                  );
+                }
+                if (k === "targetType") {
+                  return (
+                    <QuerySelect
+                      key={k}
+                      name={k}
+                      label={t(k)}
+                      initial={targetTypeInitial}
+                      options={targetTypeOptions}
+                      searchable
+                    />
+                  );
+                }
                 const day = k === "from" || k === "to";
                 return (
                   <FilterInput

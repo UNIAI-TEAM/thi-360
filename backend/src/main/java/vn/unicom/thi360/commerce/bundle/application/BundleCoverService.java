@@ -108,7 +108,7 @@ public class BundleCoverService {
         try {
             transaction.executeWithoutResult(status -> {
                 covers.saveAndFlush(asset);
-                audit.record(AuditEvent.builder("COMMERCE", "BUNDLE_COVER_UPLOADED")
+                audit.record(AuditEvent.builder("commerce", "BUNDLE_COVER_UPLOADED")
                         .target("bundle", assetId.toString(), null)
                         .after(Map.of(
                                 "assetId", assetId.toString(),

@@ -33,6 +33,7 @@ import { usePermissions, useSession } from "@/features/session/session-provider"
 import { type BulkImportApiDeps, defaultBulkImportApiDeps } from "../api";
 import { resolveImportApiErrorMessage, validateSelectedExcelFile } from "../utils";
 import { BulkImportHeader } from "./bulk-import-header";
+import { BulkImportNavTabs } from "./bulk-import-nav-tabs";
 import { BulkImportStepper } from "./bulk-import-stepper";
 
 /**
@@ -221,6 +222,7 @@ function BulkImportUploadContent({ deps }: { deps: BulkImportApiDeps }) {
   return (
     <div className="@container flex flex-col gap-4">
       <BulkImportHeader deps={deps} />
+      <BulkImportNavTabs active="upload" />
       <BulkImportStepper currentStep={1} />
 
       {/*

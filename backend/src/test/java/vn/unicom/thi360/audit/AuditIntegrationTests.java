@@ -545,6 +545,34 @@ class AuditIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void filtersModuleActionAndTargetTypeCaseInsensitively() throws Exception {
+        Instant now = Instant.now();
+        partitionManager.ensureQuarterPartitionFor(now);
+        UUID upperRow = UUID.randomUUID();
+        UUID lowerRow = UUID.randomUUID();
+        String targetA = UUID.randomUUID().toString();
+        String targetB = UUID.randomUUID().toString();
+        insertAuditRowDirectly(upperRow, now.minusSeconds(2), "COMMERCE", "BUNDLE_CREATED", "bundle", targetA, "admin");
+        insertAuditRowDirectly(lowerRow, now.minusSeconds(1), "commerce", "BUNDLE_CREATED", "BUNDLE", targetB, "admin");
+
+        mockMvc.perform(get("/api/v1/admin/audit-events")
+                        .with(liveAudit.request())
+                        .param("module", "commerce")
+                        .param("action", "bundle_created")
+                        .param("targetType", "BUNDLE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/audit-events")
+                        .with(liveAudit.request())
+                        .param("module", "COMMERCE")
+                        .param("action", "BUNDLE_CREATED")
+                        .param("targetType", "bundle"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(2));
+    }
+
+    @Test
     void nonSuperuserAppRole_cannotMutateOrDetachPartitionsWithoutMaintenanceRole_andJobsSucceedWithIt() {
         String dbName = "audit_distinct_roles_test";
         String migratorRole = "thi360_migrator_test";

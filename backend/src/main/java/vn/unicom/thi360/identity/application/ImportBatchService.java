@@ -53,6 +53,8 @@ import vn.unicom.thi360.shared.storage.EncryptedObjectStorage;
 public class ImportBatchService {
 
     public static final java.util.Set<String> ALLOWED_ROW_SORT_FIELDS = java.util.Set.of("rowNo", "status");
+    public static final java.util.Set<String> ALLOWED_BATCH_SORT_FIELDS =
+            java.util.Set.of("createdAt", "updatedAt", "status");
 
     private static final String MODULE = "IDENTITY";
     private static final String TARGET_TYPE = "IMPORT_BATCH";
@@ -210,6 +212,22 @@ public class ImportBatchService {
             }
             throw ex;
         }
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ImportBatchResponse> listBatches(ImportBatchStatus status, PageQuery pageQuery) {
+        Sort defaultSort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        Sort sort = pageQuery.sort() == null || pageQuery.sort().isUnsorted()
+                ? defaultSort
+                : pageQuery.sort().and(Sort.by(Sort.Order.desc("id")));
+        PageRequest pageable = PageRequest.of(pageQuery.page(), pageQuery.size(), sort);
+        Page<ImportBatch> page = status == null
+                ? importBatchRepository.findAll(pageable)
+                : importBatchRepository.findByStatus(status, pageable);
+        List<ImportBatchResponse> items = page.getContent().stream()
+                .map(ImportBatchService::toBatchResponse)
+                .toList();
+        return PageResponse.from(new PageImpl<>(items, pageable, page.getTotalElements()));
     }
 
     @Transactional(readOnly = true)

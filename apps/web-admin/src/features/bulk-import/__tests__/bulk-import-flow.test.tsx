@@ -247,8 +247,8 @@ describe("BulkImportUploadView (Step 1)", () => {
     expect(zone).toHaveClass("peer-focus-visible:outline-3");
     expect(fileInput).toHaveAccessibleDescription("Chỉ nhận tệp .xlsx, tối đa 2.000 dòng, không quá 5 MB");
 
-    // Thứ tự Tab: nút tải mẫu → ô chọn tệp → ô đánh dấu; không có hai điểm dừng cùng tên.
-    screen.getByRole("button", { name: "Tải file mẫu" }).focus();
+    // Thứ tự Tab: tab cuối → ô chọn tệp → ô đánh dấu; không có hai điểm dừng cùng tên.
+    screen.getByRole("link", { name: "Lịch sử các đợt" }).focus();
     await userEvent.tab();
     expect(fileInput).toHaveFocus();
     await userEvent.tab();
