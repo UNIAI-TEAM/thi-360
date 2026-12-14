@@ -5,20 +5,19 @@ import java.io.IOException;
 import java.util.Iterator;
 import java.util.Optional;
 import javax.imageio.ImageIO;
-import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
- * Recognises a cover image (jpg, png or webp) by its signature bytes — never by extension or Content-Type — and
- * verifies its dimensions and pixel payload decode completely (TM 6.2).
+ * Validates and normalizes cover images (SPEC-A §7, AC-30..AC-33): jpg, png or static webp by magic bytes, up to
+ * {@link ImageLimits#MAX_BYTES} and {@link ImageLimits#MAX_PIXELS} (with {@link ImageLimits#WEBP_SAFE_MAX_PIXELS} for
+ * WEBP while Q-6 is pending), no minimum dimension. Rotates by EXIF, strips metadata, scales long edge to at most
+ * {@link ImageLimits#COVER_MAX_LONG_EDGE}, and encodes to PNG when transparency is present or JPEG 0.85 otherwise.
  */
 public final class CoverImages {
-    public static final long MAX_BYTES = 2L * 1024 * 1024;
-    public static final int MAX_SIDE_PX = 4096;
-    public static final int MIN_SHORT_SIDE_PX = 480;
-
-    private static final int SUBSAMPLE_TARGET_PX = 512;
+    public static final long MAX_BYTES = ImageLimits.MAX_BYTES;
+    public static final long MAX_PIXELS = ImageLimits.MAX_PIXELS;
 
     private CoverImages() { }
 
@@ -45,27 +44,6 @@ public final class CoverImages {
         }
     }
 
-    public static StoredCover normalize(byte[] content) {
-        if (content == null || content.length == 0) {
-            throw new RejectedException("EMPTY", "EXAM_COVER_EMPTY");
-        }
-        if (content.length > MAX_BYTES) {
-            throw new RejectedException("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
-        }
-        Probe probe = probe(content)
-                .orElseThrow(() -> new RejectedException("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE"));
-        if (probe.width() > MAX_SIDE_PX || probe.height() > MAX_SIDE_PX) {
-            throw new RejectedException("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
-        }
-        if (Math.min(probe.width(), probe.height()) < MIN_SHORT_SIDE_PX) {
-            throw new RejectedException("DIMENSIONS_TOO_SMALL", "EXAM_COVER_DIMENSIONS_TOO_SMALL");
-        }
-        if (!decodes(content, probe)) {
-            throw new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT");
-        }
-        return new StoredCover(content, probe.contentType(), probe.width(), probe.height());
-    }
-
     /** Content type of a jpg, png or webp by signature; empty for anything else. */
     public static Optional<String> contentType(byte[] head) {
         if (head == null) return Optional.empty();
@@ -83,53 +61,65 @@ public final class CoverImages {
         return Optional.empty();
     }
 
-    /** Signature and size; empty when the bytes are not a readable jpg, png or webp. Reads the header only. */
+    /** Signature and size; empty when the header cannot be read. Reads the header only. */
     public static Optional<Probe> probe(byte[] content) {
         Optional<String> type = contentType(content);
         if (type.isEmpty()) return Optional.empty();
-        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
+        return probeDimensions(content, type.get());
+    }
+
+    /**
+     * Validates in exact AC-33 order (empty -> >20 MiB -> bad signature -> >50 MP -> animated -> corrupt/undecodable)
+     * and normalizes the image for storage.
+     */
+    public static StoredCover normalize(byte[] content) {
+        if (content == null || content.length == 0) {
+            throw new RejectedException("EMPTY", "EXAM_COVER_EMPTY");
+        }
+        if (content.length > ImageLimits.MAX_BYTES) {
+            throw new RejectedException("TOO_LARGE", "EXAM_COVER_TOO_LARGE");
+        }
+        String type = contentType(content)
+                .orElseThrow(() -> new RejectedException("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE"));
+        Probe probe = probeDimensions(content, type)
+                .orElseThrow(() -> new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT"));
+        if (probe.width() <= 0 || probe.height() <= 0) {
+            throw new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT");
+        }
+        long pixels = (long) probe.width() * (long) probe.height();
+        long maxPixels = "image/webp".equals(type) ? ImageLimits.WEBP_SAFE_MAX_PIXELS : ImageLimits.MAX_PIXELS;
+        if (pixels > maxPixels) {
+            throw new RejectedException("DIMENSIONS_TOO_LARGE", "EXAM_COVER_DIMENSIONS_TOO_LARGE");
+        }
+        if ("image/webp".equals(type) && ImageNormalizer.isAnimatedWebp(content)) {
+            throw new RejectedException("UNSUPPORTED_TYPE", "EXAM_COVER_UNSUPPORTED_TYPE");
+        }
+        try {
+            ImageNormalizer.NormalizedImage normalized =
+                    ImageNormalizer.normalizeCover(content, type, probe.width(), probe.height());
+            return new StoredCover(normalized.bytes(), normalized.contentType(), normalized.width(), normalized.height());
+        } catch (IOException | RuntimeException e) {
+            throw new RejectedException("CORRUPT", "EXAM_COVER_CORRUPT");
+        }
+    }
+
+    private static Optional<Probe> probeDimensions(byte[] content, String contentType) {
+        if ("image/webp".equals(contentType)) {
+            return ImageNormalizer.readWebpDimensions(content)
+                    .map(d -> new Probe(contentType, d.width(), d.height()));
+        }
+        try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) return Optional.empty();
             ImageReader reader = readers.next();
             try {
                 reader.setInput(input, true, true);
-                return Optional.of(new Probe(type.get(), reader.getWidth(0), reader.getHeight(0)));
+                return Optional.of(new Probe(contentType, reader.getWidth(0), reader.getHeight(0)));
             } finally {
                 reader.dispose();
             }
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
-        }
-    }
-
-    /**
-     * Whether the whole pixel payload decodes. A header alone can carry a valid size over truncated or corrupt data
-     * (a PNG cut after IHDR, a JPEG that ends early); the size must already be within the cover limits. PNG and JPEG
-     * are read subsampled so the check does not hold the full bitmap; a JPEG that the decoder only warns about
-     * (premature end of file, corrupt data) counts as corrupt, because the decoder then fills the rest with grey.
-     */
-    public static boolean decodes(byte[] content, Probe probe) {
-        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) return false;
-            ImageReader reader = readers.next();
-            boolean[] warned = {false};
-            try {
-                reader.setInput(input, true, true);
-                if ("image/jpeg".equals(probe.contentType())) {
-                    reader.addIIOReadWarningListener((source, warning) -> warned[0] = true);
-                }
-                ImageReadParam param = reader.getDefaultReadParam();
-                if (!"image/webp".equals(probe.contentType())) {
-                    int step = Math.max(1, Math.max(probe.width(), probe.height()) / SUBSAMPLE_TARGET_PX);
-                    param.setSourceSubsampling(step, step, 0, 0);
-                }
-                return reader.read(0, param) != null && !warned[0];
-            } finally {
-                reader.dispose();
-            }
-        } catch (IOException | RuntimeException e) {
-            return false;
         }
     }
 }

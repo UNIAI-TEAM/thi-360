@@ -37,8 +37,8 @@ public class BundleCoverController {
     @ResponseStatus(HttpStatus.CREATED)
     @RequirePermission(Permissions.EXAM_MODIFY)
     @Operation(operationId = "uploadBundleCover",
-            summary = "Tải ảnh bìa bộ đề (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)",
-            description = "Chỉ tạo ảnh. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.")
+            summary = "Tải ảnh bìa bộ đề (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)",
+            description = "Chỉ tạo ảnh đã chuẩn hóa. POST hoặc PUT bộ đề với coverAssetId mới gắn ảnh vào bộ đề.")
     public BundleCoverResponse upload(
             @Parameter(description = "Tệp ảnh; loại nhận theo chữ ký byte, không theo đuôi", required = true)
             @RequestParam("file") MultipartFile file) {
