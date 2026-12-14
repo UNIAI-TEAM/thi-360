@@ -223,14 +223,5 @@ public record AttemptReviewResponse(
             BigDecimal max,
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(nullable = true)
-            String name) {
-
-        public ReviewEssayCriterionScore(String id, BigDecimal points, String comment) {
-            this(id, points, comment, null, null);
-        }
-
-        public ReviewEssayCriterionScore(String id, BigDecimal points, String comment, BigDecimal max) {
-            this(id, points, comment, max, null);
-        }
-    }
+            String name) {}
 }

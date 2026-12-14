@@ -147,8 +147,8 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
   const entryLabel =
     entry.data && entry.data.trim() && entry.data.trim() !== source && !UUID_RE.test(entry.data.trim())
       ? entry.data.trim()
-      : entry.data
-        ? t(`sourceFallback.${category}`, { index: 1 })
+      : entry.data && category
+        ? t(`sourceFallbackSingle.${category}`)
         : t(entry.isFetching ? "loading" : "sourceError");
   return <section className={cn("grid min-w-0", embedded ? "gap-3" : "gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6")}>
     {error && <p role="alert" className="text-danger">{t(error)}</p>}

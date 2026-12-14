@@ -221,3 +221,17 @@ it("renders human-readable source labels or localized kind fallbacks instead of 
   expect(screen.queryByRole("option", { name: orderId1 })).not.toBeInTheDocument();
   expect(screen.queryByRole("option", { name: orderId2 })).not.toBeInTheDocument();
 });
+
+it("uses a numberless kind fallback for entry source when entry label falls back to raw UUID", async () => {
+  const attemptId = "33333333-3333-4333-8333-333333333333";
+  const read = vi.spyOn(sourceReads, "readEntrySource").mockResolvedValue(attemptId);
+  try {
+    await mount(undefined, { initialKind: "ATTEMPT", initialSource: attemptId, from: "/history" });
+    const sourceSelect = screen.getByLabelText("Thông tin liên quan");
+    expect(await within(sourceSelect).findByRole("option", { name: "Lượt thi" })).toBeInTheDocument();
+    expect(within(sourceSelect).queryByRole("option", { name: "Lượt thi #1" })).not.toBeInTheDocument();
+    expect(within(sourceSelect).queryByRole("option", { name: attemptId })).not.toBeInTheDocument();
+  } finally {
+    read.mockRestore();
+  }
+});

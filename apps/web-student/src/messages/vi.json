@@ -2243,6 +2243,13 @@
       "AI": "Nội dung AI #{index}",
       "OTHER": "Mục liên quan #{index}"
     },
+    "sourceFallbackSingle": {
+      "ORDER": "Đơn hàng",
+      "ATTEMPT": "Lượt thi",
+      "RESULT": "Kết quả thi",
+      "AI": "Nội dung AI",
+      "OTHER": "Mục liên quan"
+    },
     "none": "Không liên kết",
     "description": "Mô tả (bắt buộc)",
     "text": "Nội dung bổ sung (bắt buộc)",

@@ -2243,6 +2243,13 @@
       "AI": "AI content #{index}",
       "OTHER": "Related item #{index}"
     },
+    "sourceFallbackSingle": {
+      "ORDER": "Order",
+      "ATTEMPT": "Exam attempt",
+      "RESULT": "Exam result",
+      "AI": "AI content",
+      "OTHER": "Related item"
+    },
     "none": "No related item",
     "description": "Description (required)",
     "text": "Message (required)",
