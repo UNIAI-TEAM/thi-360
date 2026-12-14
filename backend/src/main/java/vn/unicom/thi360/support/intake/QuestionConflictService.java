@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -21,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
-import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.support.intake.spi.QuestionConflictIntake;
 
@@ -34,7 +33,7 @@ class QuestionConflictService implements QuestionConflictIntake {
     private final AuditRecorder audit;
     private final Clock clock;
     private final ObjectMapper json;
-    private final Optional<UUID> initialQueue;
+    private final SupportGroupDirectory supportGroups;
 
     QuestionConflictService(
             JdbcClient db,
@@ -42,13 +41,13 @@ class QuestionConflictService implements QuestionConflictIntake {
             AuditRecorder audit,
             Clock clock,
             ObjectMapper json,
-            @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
+            SupportGroupDirectory supportGroups) {
         this.db = db;
         this.codes = codes;
         this.audit = audit;
         this.clock = clock;
         this.json = json;
-        this.initialQueue = initialQueue;
+        this.supportGroups = supportGroups;
     }
 
     @Override
@@ -59,7 +58,7 @@ class QuestionConflictService implements QuestionConflictIntake {
         if (existingReport.isPresent()) {
             return existingReport.get();
         }
-        UUID queue = initialQueue.orElseThrow(ForbiddenException::new);
+        UUID queue = supportGroups.intakeGroupId();
         for (int attempt = 0; attempt < 2; attempt++) {
             Optional<UUID> openTicket = lockOpenTicket(conflict.questionId(), conflict.versionNo());
             if (openTicket.isPresent()) {

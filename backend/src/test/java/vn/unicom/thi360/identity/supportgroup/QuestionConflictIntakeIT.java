@@ -66,18 +66,15 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
         administration.makeIntake(newIntake.id(), newIntake.version());
         SecurityContextHolder.clearContext();
 
-        // Branch 1: replay same output returns original ticket in original group.
         UUID replayed = conflictIntake.report(new QuestionConflict(question1, 1, "Sai đáp án câu 1", output1));
         assertThat(replayed).isEqualTo(firstTicket);
         assertThat(queueOf(firstTicket)).isEqualTo(originalIntakeId);
 
-        // Branch 2: different output on same open question/version merges into open ticket without changing its group.
         UUID merged = conflictIntake.report(new QuestionConflict(question1, 1, "Lặp lại xung đột câu 1", output2));
         assertThat(merged).isEqualTo(firstTicket);
         assertThat(queueOf(firstTicket)).isEqualTo(originalIntakeId);
         assertThat(reportCountOf(firstTicket)).isEqualTo(2);
 
-        // Branch 3: independent conflict creates a new ticket in the new intake group.
         UUID secondTicket = conflictIntake.report(new QuestionConflict(question2, 1, "Sai đề câu 2", output3));
         assertThat(secondTicket).isNotEqualTo(firstTicket);
         assertThat(queueOf(secondTicket)).isEqualTo(newIntake.id());

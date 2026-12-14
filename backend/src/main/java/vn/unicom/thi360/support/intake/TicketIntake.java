@@ -7,7 +7,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -17,6 +16,7 @@ import vn.unicom.thi360.audit.spi.*;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.VerifiedChannelProvider;
 import vn.unicom.thi360.shared.api.*;
@@ -48,7 +48,7 @@ class TicketIntake implements SupportCaseChanges {
     private final Map<Category, SupportReferenceSource> sources = new EnumMap<>(Category.class);
     private final ObjectProvider<SupportFileAccess> files;
     private final ObjectProvider<AiSourceReader> aiSources;
-    private final Optional<UUID> initialQueue;
+    private final SupportGroupDirectory supportGroups;
 
     TicketIntake(
             SupportRecords records,
@@ -63,7 +63,7 @@ class TicketIntake implements SupportCaseChanges {
             List<SupportReferenceSource> sources,
             ObjectProvider<SupportFileAccess> files,
             ObjectProvider<AiSourceReader> aiSources,
-            @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
+            SupportGroupDirectory supportGroups) {
         this.records = records;
         this.codes = codes;
         this.db = db;
@@ -75,7 +75,7 @@ class TicketIntake implements SupportCaseChanges {
         this.json = json;
         this.files = files;
         this.aiSources = aiSources;
-        this.initialQueue = initialQueue;
+        this.supportGroups = supportGroups;
         for (var source : sources) {
             if (this.sources.put(Category.valueOf(source.kind().name()), source) != null)
                 throw new IllegalStateException("Duplicate support reference source");
@@ -119,7 +119,7 @@ class TicketIntake implements SupportCaseChanges {
         Instant at = clock.instant();
         var existing = records.byKey(owner, cmd.requestKey());
         if (existing.isPresent()) return replayTicket(existing.get(), fingerprint);
-        UUID queue = initialQueue.orElseThrow(ForbiddenException::new);
+        UUID queue = supportGroups.intakeGroupId();
         permit();
         String code = codes.nextTicketCode();
         int inserted =
@@ -299,10 +299,11 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 .map(Ticket::id)
                 .toList();
         var conflicts = records.questionConflicts(questionIds);
+        UUID intakeQueueId = supportGroups.intakeGroupId();
         return p.project(
                 rows,
                 Ticket::id,
-                t -> desk(t, null, conflicts.get(t.id()), null, null, null, null, null, initialQueue));
+                t -> desk(t, null, conflicts.get(t.id()), null, null, null, null, null, intakeQueueId));
     }
 
     private static DeskTicket desk(
@@ -314,8 +315,8 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
             String summary,
             Instant responseDueAt,
             DeskIncidentSummary incident,
-            Optional<UUID> defaultIntakeQueueId) {
-        boolean isDefaultQueue = defaultIntakeQueueId.map(t.queue()::equals).orElse(false);
+            UUID defaultIntakeQueueId) {
+        boolean isDefaultQueue = defaultIntakeQueueId.equals(t.queue());
         return new DeskTicket(
                 new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related(), t.code()),
                 t.queue(),
@@ -376,7 +377,7 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 summary,
                 responseDueAt,
                 incident,
-                initialQueue);
+                supportGroups.intakeGroupId());
     }
 
     private DeskDestination resolveDestination(OperationsAccess.Session session, Ticket ticket) {

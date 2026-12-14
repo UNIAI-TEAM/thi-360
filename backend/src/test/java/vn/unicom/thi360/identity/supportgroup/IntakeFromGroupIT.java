@@ -50,18 +50,20 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
     private static final String TICKETS = "/api/v1/me/support/tickets";
     private static final String INTAKE_STATE = "/api/v1/me/support/intake-state";
 
+    record ChannelSettings(MockEnvironment env) {}
+
     @TestConfiguration
     static class ChannelPolicyConfig {
         @Bean
-        MockEnvironment intakeGroupChannelEnv() {
-            return new MockEnvironment();
+        ChannelSettings intakeGroupChannelSettings() {
+            return new ChannelSettings(new MockEnvironment());
         }
 
         @Bean
         @Primary
-        OpsChannelPolicy intakeGroupChannelPolicy(MockEnvironment intakeGroupChannelEnv, Clock clock) {
+        OpsChannelPolicy intakeGroupChannelPolicy(ChannelSettings settings, Clock clock) {
             return new OpsChannelPolicy(
-                    intakeGroupChannelEnv,
+                    settings.env(),
                     clock,
                     new ClassPathResource("ops-policy/fixture-publications.json"));
         }
@@ -72,7 +74,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
     @Autowired private SessionStore sessions;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
-    @Autowired private MockEnvironment intakeGroupChannelEnv;
+    @Autowired private ChannelSettings intakeGroupChannelSettings;
 
     private UUID originalIntakeId;
 
@@ -131,7 +133,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
                         .with(asLearner(learner, LoginChannel.MOBILE))
                         .header(VerifiedChannelProvider.PLATFORM_HEADER, "ANDROID"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.canSubmit").value(false));
+                .andExpect(jsonPath("$.intakeAllowed").value(false));
 
         mockMvc.perform(post(TICKETS)
                         .with(asLearner(learner, LoginChannel.MOBILE))
@@ -161,7 +163,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         }
         var response = mockMvc.perform(req).andExpect(status().isOk()).andReturn().getResponse();
         JsonNode json = mapper.readTree(response.getContentAsByteArray());
-        assertThat(json.required("status").asText()).isEqualTo("RECORDED");
+        assertThat(json.required("result").asText()).isEqualTo("RECORDED");
         assertThat(json.required("requestKey").asText()).isEqualTo(requestKey);
         assertThat(json.required("receivedAt").asText()).isNotBlank();
         return UUID.fromString(json.required("ticketId").asText());
@@ -197,8 +199,8 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
             VerifiedIntakeChannel.WEB, VerifiedIntakeChannel.ANDROID, VerifiedIntakeChannel.IOS
         }) {
             String prefix = "thi360.operations.intake." + channel.name().toLowerCase(Locale.ROOT);
-            intakeGroupChannelEnv.setProperty(prefix + ".enabled", Boolean.toString(openSet.contains(channel)));
-            intakeGroupChannelEnv.setProperty(prefix + ".version", "fixture-1");
+            intakeGroupChannelSettings.env().setProperty(prefix + ".enabled", Boolean.toString(openSet.contains(channel)));
+            intakeGroupChannelSettings.env().setProperty(prefix + ".version", "fixture-1");
         }
     }
 

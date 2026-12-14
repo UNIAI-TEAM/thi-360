@@ -84,7 +84,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         SupportGroupRecord suspended = administration.suspend(paymentGroup.id(), paymentGroup.version());
         SecurityContextHolder.clearContext();
 
-        // Existing ticket in suspended group: assign within group, reply, close all succeed.
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/assignments")
                         .with(asActor(staffP))
                         .header("Origin", adminOrigin)
@@ -112,7 +111,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                                 "publicResponse", "Phiếu của bạn đã được xử lý xong"))))
                 .andExpect(status().isOk());
 
-        // Transfer OUT of suspended group into active group succeeds.
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment2 + "/transfers")
                         .with(asActor(staffP))
                         .header("Origin", adminOrigin)
@@ -124,7 +122,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(ticketQueueOf(ticketInPayment2)).isEqualTo(activeGroup);
 
-        // Updating existing incident in suspended group succeeds.
         mockMvc.perform(patch(DESK_INCIDENTS + "/" + incidentInPayment)
                         .with(asActor(staffP))
                         .header("Origin", adminOrigin)
@@ -135,7 +132,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                                 "scopeIds", List.of()))))
                 .andExpect(status().isOk());
 
-        // Transfer INTO suspended group fails with 409 SUPPORT_GROUP_INACTIVE for both APP staff and platform admin.
         for (var actor : List.of(staffP, platform)) {
             mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
                             .with(asActor(actor))
@@ -173,7 +169,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
 
         assertThat(ticketQueueOf(ticketInActive)).isEqualTo(activeGroup);
 
-        // Reopen allows new work again.
         setSecurity(platform);
         administration.reopen(paymentGroup.id(), suspended.version());
         SecurityContextHolder.clearContext();
@@ -217,8 +212,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         long incidentsBefore = countIncidentsInQueue(targetGroup.id());
         long supportAuditsBefore = countSupportAudits();
 
-        // Race 1: transfer ticket into targetGroup while suspend commits first.
-        var transferPeerPid = new CompletableFuture<Integer>();
         try (var pool = Executors.newSingleThreadExecutor()) {
             var transferOutcome = tx.execute(status -> {
                 int leaderPid = pid();
@@ -247,7 +240,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                 }, pool);
 
                 await().atMost(Duration.ofSeconds(12)).until(() -> hasBlockedPeer(leaderPid));
-                transferPeerPid.complete(leaderPid);
                 return peer;
             });
 
@@ -258,7 +250,6 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         assertThat(ticketQueueOf(ticketId)).isEqualTo(activeGroup);
         assertThat(countSupportAudits()).isEqualTo(supportAuditsBefore);
 
-        // Reopen, then Race 2: create incident in targetGroup while suspend commits first.
         setSecurity(platform);
         SupportGroupRecord reopened = administration.reopen(targetGroup.id(), versionOf(targetGroup.id()));
         SecurityContextHolder.clearContext();

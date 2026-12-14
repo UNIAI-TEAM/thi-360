@@ -3,16 +3,13 @@ package vn.unicom.thi360.identity.application.scope;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,6 +19,7 @@ import vn.unicom.thi360.identity.application.AuthzSnapshotService;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.identity.spi.QueueCommandGuard;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.identity.spi.SupportReportScope;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
@@ -43,15 +41,15 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
     private final SessionStore sessions;
     private final JdbcTemplate jdbc;
     private final AuthzSnapshotService authz;
-    private final Optional<UUID> intakeQueue;
+    private final SupportGroupDirectory supportGroups;
 
     public LiveOperationsAccess(CurrentUserProvider current, SessionStore sessions, JdbcTemplate jdbc,
-            AuthzSnapshotService authz, @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> intakeQueue) {
+            AuthzSnapshotService authz, SupportGroupDirectory supportGroups) {
         this.current = current;
         this.sessions = sessions;
         this.jdbc = jdbc;
         this.authz = authz;
-        this.intakeQueue = intakeQueue;
+        this.supportGroups = supportGroups;
     }
 
     @Override
@@ -88,14 +86,9 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         return queueIds(session);
     }
 
-    // The platform admin bypasses every operations scope: all metric groups and every known queue
-    // (the configured intake queue plus any queue granted to anyone).
     private Set<UUID> queueIds(Session session) {
         if (session.realm() == Realm.MASTER) {
-            var all = new HashSet<>(jdbc.queryForList(
-                    "SELECT DISTINCT group_key::uuid FROM identity.ops_group_grant WHERE kind = 'QUEUE'", UUID.class));
-            intakeQueue.ifPresent(all::add);
-            return Set.copyOf(all);
+            return Set.copyOf(jdbc.queryForList("SELECT id FROM identity.support_group", UUID.class));
         }
         return Set.copyOf(jdbc.queryForList("""
                 SELECT group_key::uuid FROM identity.ops_group_grant
@@ -123,14 +116,22 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         Map<Principal, Set<UUID>> scopes = new TreeMap<>(Comparator.comparing(Principal::realm)
                 .thenComparing(Principal::id));
         addQueue(scopes, actor, actorQueueId);
-        switch (destination) {
-            case SourceOnly ignored -> { }
-            case NewIncident target -> addQueue(scopes, actor, target.queueId());
-            case Unassigned target -> addQueue(scopes, actor, target.queueId());
-            case Assigned target -> addQueue(scopes, new Principal(target.recipientRealm(), target.recipientId()),
-                    target.queueId());
+        UUID newWorkQueueId = switch (destination) {
+            case SourceOnly ignored -> null;
+            case NewIncident target -> {
+                addQueue(scopes, actor, target.queueId());
+                yield target.queueId();
+            }
+            case Unassigned target -> {
+                addQueue(scopes, actor, target.queueId());
+                yield target.queueId().equals(actorQueueId) ? null : target.queueId();
+            }
+            case Assigned target -> {
+                addQueue(scopes, new Principal(target.recipientRealm(), target.recipientId()), target.queueId());
+                yield target.queueId().equals(actorQueueId) ? null : target.queueId();
+            }
             case null -> throw new ForbiddenException();
-        }
+        };
         scopes.forEach((principal, queues) -> {
             if (!activePrincipal(principal.realm(), principal.id(), true)
                     || !queues.stream().allMatch(q -> hasQueue(principal.realm(), principal.id(), q, true))) {
@@ -147,6 +148,12 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         String sid = current.getCurrentSessionId().orElseThrow(UnauthenticatedException::new);
         if (!sessions.existsForUser(sid, actor.id(), actor.realm())) {
             throw new ForbiddenException();
+        }
+        if (newWorkQueueId != null) {
+            supportGroups.requireActiveForNewWork(newWorkQueueId);
+            if (!sessions.existsForUser(sid, actor.id(), actor.realm())) {
+                throw new ForbiddenException();
+            }
         }
     }
 
