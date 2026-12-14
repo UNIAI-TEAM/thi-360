@@ -150,7 +150,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
   let activeStream: ActiveStream | null = null;
   let hiddenCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  let evicted = false;
+  let evictedGeneration: number | null = null;
   let forbidden = false;
   let sessionState: SessionState = lastPrincipal === null ? "logged-out" : "active";
 
@@ -238,8 +238,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     },
     onPeerPresenceChanged({ becameVisible }) {
       if (disposed) return;
-      if (becameVisible && evicted) {
-        evicted = false;
+      if (becameVisible && evictedGeneration !== null) {
+        evictedGeneration = null;
       }
       ensureDesiredParticipation();
     },
@@ -278,7 +278,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         if (currentPrincipal === null || msg.principal !== currentPrincipal) {
           return;
         }
-        evicted = false;
+        evictedGeneration = null;
         forbidden = false;
         unsettledOpen = false;
         healthTracker.applyFollowerSnapshot(msg.health);
@@ -288,7 +288,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         return;
       }
       if (msg.health.kind === "unhealthy") {
-        if (msg.health.reason === "evicted") evicted = true;
+        if (msg.health.reason === "evicted") evictedGeneration = knownSessionGeneration;
         if (msg.health.reason === "forbidden") forbidden = true;
       }
       healthTracker.applyFollowerSnapshot(msg.health);
@@ -352,7 +352,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     return (
       !disposed &&
       hasActiveSession() &&
-      !evicted &&
+      evictedGeneration === null &&
       !forbidden &&
       !unsettledOpen &&
       coordinator.originHasSubscriber()
@@ -430,6 +430,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       currentRead.state.sessionGeneration > knownSessionGeneration
     ) {
       knownSessionGeneration = currentRead.state.sessionGeneration;
+      if (evictedGeneration !== null && currentRead.state.sessionGeneration > evictedGeneration) {
+        evictedGeneration = null;
+      }
       pendingSessionStop = null;
       pendingForbidden = null;
       ownedPendingOpenGeneration = null;
@@ -771,7 +774,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     frameAt: number = clock.now(),
   ): void {
     if (frame.event === "ready") {
-      evicted = false;
+      evictedGeneration = null;
       forbidden = false;
       reconnect.reset();
       if (isFromLeaderStream) {
@@ -823,7 +826,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     if (frame.event === "evicted") {
       const streamGeneration = activeStream?.generation;
-      evicted = true;
+      evictedGeneration = streamGeneration ?? knownSessionGeneration;
       reconnect.reset();
       closeActiveStream();
       healthTracker.markUnhealthy("evicted");
@@ -843,7 +846,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
   function openLeaderStream(): void {
     if (disposed || !coordinator.isLeader() || activeStream !== null) return;
-    if (!hasActiveSession() || evicted || forbidden || unsettledOpen) return;
+    if (!hasActiveSession() || evictedGeneration !== null || forbidden || unsettledOpen) return;
     if (!coordinator.originHasSubscriber() || !coordinator.originHasVisibleTab()) return;
     if (storageDegraded && !tryRecoverStorage()) {
       return;
@@ -1086,7 +1089,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
           reconnect.pause();
           return;
         }
-        if (evicted || forbidden) {
+        if (evictedGeneration !== null || forbidden) {
           reconnect.reset();
           return;
         }
@@ -1131,7 +1134,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       reconnect.pause();
       if (activeStream !== null) {
         scheduleHiddenCloseIfNeeded();
-      } else if (!evicted && !forbidden) {
+      } else if (evictedGeneration === null && !forbidden) {
         healthTracker.markIdle();
         coordinator.broadcastState(null, healthTracker.current(), clock.now(), false);
         coordinator.releaseLock();
@@ -1141,7 +1144,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     clearHiddenCloseTimer();
 
-    if (evicted || forbidden) {
+    if (evictedGeneration !== null || forbidden) {
       reconnect.reset();
       return;
     }
@@ -1198,7 +1201,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
   function applyLogout(): void {
     sessionState = "logged-out";
-    evicted = false;
+    evictedGeneration = null;
     forbidden = false;
     unsettledOpen = false;
     ownedPendingOpenGeneration = null;
@@ -1224,6 +1227,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   function adoptExistingSession(principal: string, shared: SharedOriginState): void {
     const switchedGeneration = shared.sessionGeneration > knownSessionGeneration;
     const wasInactiveOrStopped = sessionState !== "active" || lastPrincipal !== principal;
+    const evictedFromOlderGeneration =
+      evictedGeneration !== null && shared.sessionGeneration > evictedGeneration;
     lastPrincipal = principal;
     knownSessionGeneration = Math.max(knownSessionGeneration, shared.sessionGeneration);
     pendingSessionGenerationBump = false;
@@ -1246,7 +1251,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       pendingSessionStop = null;
       pendingForbidden = null;
       forbidden = false;
-      evicted = false;
+      evictedGeneration = null;
       unsettledOpen = false;
       stopSessionForLoss(shared.sessionStop!.reason, false, principal);
       return;
@@ -1254,7 +1259,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     if (matchesSharedRecord(shared.forbidden, shared.sessionGeneration, principal)) {
       sessionState = "active";
-      evicted = false;
+      evictedGeneration = null;
       unsettledOpen = false;
       pendingSessionStop = null;
       pendingForbidden = null;
@@ -1272,11 +1277,13 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       switchedGeneration ||
       wasInactiveOrStopped ||
       forbidden ||
-      evicted ||
+      evictedFromOlderGeneration ||
       (unsettledOpen && !hasUnsettledOpen(shared))
     ) {
       sessionState = "active";
-      evicted = false;
+      if (switchedGeneration || wasInactiveOrStopped || evictedFromOlderGeneration) {
+        evictedGeneration = null;
+      }
       forbidden = false;
       pendingSessionStop = null;
       pendingForbidden = null;
@@ -1286,6 +1293,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       reconnect.reset();
       if (
         activeStream === null &&
+        evictedGeneration === null &&
         (wasInactiveOrStopped || healthTracker.current().kind === "unhealthy")
       ) {
         healthTracker.markIdle();
@@ -1310,7 +1318,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     lastPrincipal = principal;
     sessionState = "active";
-    evicted = false;
+    evictedGeneration = null;
     forbidden = false;
     unsettledOpen = false;
     ownedPendingOpenGeneration = null;
@@ -1375,6 +1383,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       applyNewSession(currentPrincipal, currentEventId);
       return;
     }
+    const prevKnownGeneration = knownSessionGeneration;
     if (shared.sessionGeneration > knownSessionGeneration) {
       knownSessionGeneration = shared.sessionGeneration;
       if (unsettledOpen && !hasUnsettledOpen(shared)) {
@@ -1382,13 +1391,26 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       }
     }
     if (matchesSharedRecord(shared.sessionStop, shared.sessionGeneration, currentPrincipal)) {
+      evictedGeneration = null;
       stopSessionForLoss(shared.sessionStop!.reason, false, currentPrincipal);
       return;
     }
     if (!forbidden && matchesSharedRecord(shared.forbidden, shared.sessionGeneration, currentPrincipal)) {
+      evictedGeneration = null;
       forbidden = true;
       reconnect.reset();
       healthTracker.markUnhealthy("forbidden");
+      return;
+    }
+    if (
+      shared.sessionGeneration > prevKnownGeneration &&
+      evictedGeneration !== null &&
+      shared.sessionGeneration > evictedGeneration
+    ) {
+      evictedGeneration = null;
+      if (activeStream === null && healthTracker.current().kind === "unhealthy") {
+        healthTracker.markIdle();
+      }
     }
   }
 
@@ -1461,8 +1483,8 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     visible = nextVisible;
 
     if (becameVisible) {
-      if (evicted) {
-        evicted = false;
+      if (evictedGeneration !== null) {
+        evictedGeneration = null;
       }
       coordinator.broadcastPresence(true);
       syncSession(false);
