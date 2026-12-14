@@ -4,8 +4,48 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import java.util.UUID
 import vn.unicom.thi360.R
+
+class NotificationRequestCodeAllocator(
+    @Suppress("UNUSED_PARAMETER")
+    private val prefs: SharedPreferences,
+    private val batchSize: Int = DEFAULT_BATCH_SIZE,
+) {
+    init {
+        require(batchSize >= 1) { "batchSize must be >= 1" }
+    }
+
+    private val lock = Any()
+    private val codesByNotificationId = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>): Boolean =
+            size > MAX_TRACKED_REQUEST_CODES
+    }
+    private var nextCode: Int = 1
+
+    fun requestCodeFor(notificationId: String): Int = synchronized(lock) {
+        codesByNotificationId.getOrPut(notificationId) {
+            val allocated = nextCode
+            nextCode = if (nextCode == Int.MAX_VALUE) 1 else nextCode + 1
+            allocated
+        }
+    }
+
+    companion object {
+        const val KEY_WATERMARK: String = "notification_request_code_watermark"
+        const val DEFAULT_BATCH_SIZE: Int = 64
+        private const val MAX_TRACKED_REQUEST_CODES: Int = 512
+
+        fun create(context: Context): NotificationRequestCodeAllocator =
+            NotificationRequestCodeAllocator(
+                prefs = context.applicationContext.getSharedPreferences(
+                    SharedPreferencesInstallationIdStore.PREFS_NAME,
+                    Context.MODE_PRIVATE,
+                ),
+            )
+    }
+}
 
 object PushNotificationChannel {
     const val CHANNEL_ID: String = "thi360_notifications"
@@ -14,14 +54,9 @@ object PushNotificationChannel {
     const val EXTRA_NOTIFICATION_KIND: String = "kind"
     const val ACTION_OPEN_NOTIFICATION_PREFIX: String = "vn.unicom.thi360.action.OPEN_NOTIFICATION."
 
-    private const val MAX_TRACKED_REQUEST_CODES: Int = 512
-
-    private val requestCodeLock = Any()
-    private val requestCodesByNotificationId = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>): Boolean =
-            size > MAX_TRACKED_REQUEST_CODES
-    }
-    private var nextRequestCode: Int = 1
+    private val allocatorLock = Any()
+    private var cachedAppContext: Context? = null
+    private var cachedAllocator: NotificationRequestCodeAllocator? = null
 
     fun ensureCreated(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -45,11 +80,15 @@ object PushNotificationChannel {
         return runCatching { UUID.fromString(raw) }.getOrNull()
     }
 
-    fun requestCodeFor(notificationId: String): Int = synchronized(requestCodeLock) {
-        requestCodesByNotificationId.getOrPut(notificationId) {
-            val allocated = nextRequestCode
-            nextRequestCode = if (nextRequestCode == Int.MAX_VALUE) 1 else nextRequestCode + 1
-            allocated
+    fun requestCodeAllocator(context: Context): NotificationRequestCodeAllocator = synchronized(allocatorLock) {
+        val appContext = context.applicationContext
+        val existing = cachedAllocator
+        if (existing != null && cachedAppContext === appContext) {
+            return@synchronized existing
         }
+        val created = NotificationRequestCodeAllocator.create(appContext)
+        cachedAppContext = appContext
+        cachedAllocator = created
+        created
     }
 }

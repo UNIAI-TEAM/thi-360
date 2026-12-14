@@ -785,4 +785,104 @@ class NotificationTapRoutingTest {
             controller.pause().stop().destroy()
         }
     }
+
+    @Test
+    fun recreatedAllocatorNotificationsKeepDistinctRequestCodesAndOpenTheirRespectiveTargets() {
+        val idA = UUID.fromString("00000000-0000-4000-8000-000000002011")
+        val idB = UUID.fromString("00000000-0000-4000-8000-000000002012")
+        val annA = NotificationItem.Announcement(
+            id = idA,
+            title = "Thông báo giữ trên khay A",
+            body = "Nội dung thông báo A",
+            createdAt = OffsetDateTime.parse("2026-12-14T09:00:00Z"),
+        )
+        val annB = NotificationItem.Announcement(
+            id = idB,
+            title = "Thông báo sau khởi động lại B",
+            body = "Nội dung thông báo B",
+            createdAt = OffsetDateTime.parse("2026-12-14T09:05:00Z"),
+        )
+
+        server.respondJson("GET", "/api/v1/me/notifications/unread-count", 200, """{"count":2}""")
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$idA",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), annA),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/notifications/$idB",
+            200,
+            ResultTestFixtures.json.encodeToString(NotificationItem.serializer(), annB),
+        )
+        server.respondEmpty("POST", "/api/v1/me/notifications/$idA/read", 204)
+        server.respondEmpty("POST", "/api/v1/me/notifications/$idB/read", 204)
+
+        val nm = app.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.cancelAll()
+        val sharedPrefs = app.getSharedPreferences("test_tap_request_code_restart", android.content.Context.MODE_PRIVATE)
+        sharedPrefs.edit().clear().commit()
+
+        val firstProcessHandler = vn.unicom.thi360.core.push.ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+            requestCodeAllocator = vn.unicom.thi360.core.push.NotificationRequestCodeAllocator(sharedPrefs),
+        )
+        firstProcessHandler.handleMessage(idA.toString(), "ANNOUNCEMENT", annA.title, annA.body)
+
+        val secondProcessHandler = vn.unicom.thi360.core.push.ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+            requestCodeAllocator = vn.unicom.thi360.core.push.NotificationRequestCodeAllocator(sharedPrefs),
+        )
+        secondProcessHandler.handleMessage(idB.toString(), "ANNOUNCEMENT", annB.title, annB.body)
+
+        val shadowNm = Shadows.shadowOf(nm)
+        val piA = shadowNm.getNotification(idA.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
+        val piB = shadowNm.getNotification(idB.toString(), PushNotificationChannel.NOTIFICATION_ID_ZERO).contentIntent
+        org.junit.Assert.assertNotEquals(
+            "Active tray notifications across process recreation must not reuse the same requestCode",
+            Shadows.shadowOf(piA).requestCode,
+            Shadows.shadowOf(piB).requestCode,
+        )
+
+        val shadowApp = Shadows.shadowOf(app)
+        piA.send()
+        val deliveredA = shadowApp.nextStartedActivity
+        piB.send()
+        val deliveredB = shadowApp.nextStartedActivity
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("acc", "ref", 300, 604800, false, "hv01", "acc-restart"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        val controller = launchMainActivity(deliveredA)
+        try {
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasText("Thông báo giữ trên khay A"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$idA"))
+            composeRule.onNodeWithText("Thông báo giữ trên khay A").assertIsDisplayed()
+
+            deliverNewIntent(controller, deliveredB)
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasText("Thông báo sau khởi động lại B"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, server.requestCount("GET", "/api/v1/me/notifications/$idB"))
+            composeRule.onNodeWithText("Thông báo sau khởi động lại B").assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 }

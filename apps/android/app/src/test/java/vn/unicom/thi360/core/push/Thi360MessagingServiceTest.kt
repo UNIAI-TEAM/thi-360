@@ -179,4 +179,58 @@ class Thi360MessagingServiceTest {
             pi1.savedIntent.filterEquals(pi2.savedIntent),
         )
     }
+
+    @Test
+    fun recreatedAllocatorWithSamePrefsKeepsDistinctRequestCodesAcrossProcessRestartWithoutPersistingContent() {
+        val idA = UUID.fromString("00000000-0000-4000-8000-000000002001").toString()
+        val idB = UUID.fromString("00000000-0000-4000-8000-000000002002").toString()
+        val sharedPrefs = app.getSharedPreferences("test_request_code_restart", Context.MODE_PRIVATE)
+        sharedPrefs.edit().clear().commit()
+
+        val firstProcessHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(sharedPrefs),
+        )
+        firstProcessHandler.handleMessage(
+            notificationId = idA,
+            kind = "ESSAY_GRADED",
+            title = "Thông báo trước khi đóng tiến trình",
+            body = "Nội dung nhạy cảm A",
+        )
+
+        val secondProcessHandler = ForegroundPushHandler(
+            context = app,
+            onRefreshUnreadCount = {},
+            canPostBanner = { true },
+            requestCodeAllocator = NotificationRequestCodeAllocator(sharedPrefs),
+        )
+        secondProcessHandler.handleMessage(
+            notificationId = idB,
+            kind = "ANNOUNCEMENT",
+            title = "Thông báo sau khi dựng lại tiến trình",
+            body = "Nội dung nhạy cảm B",
+        )
+
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        assertEquals(2, shadowNm.size())
+        val nA = shadowNm.getNotification(idA, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        val nB = shadowNm.getNotification(idB, PushNotificationChannel.NOTIFICATION_ID_ZERO)
+        assertNotNull(nA)
+        assertNotNull(nB)
+
+        val piA = Shadows.shadowOf(nA.contentIntent)
+        val piB = Shadows.shadowOf(nB.contentIntent)
+        org.junit.Assert.assertNotEquals(
+            "Active tray notifications across process recreation must not reuse the same requestCode",
+            piA.requestCode,
+            piB.requestCode,
+        )
+        org.junit.Assert.assertNotEquals(nA.contentIntent, nB.contentIntent)
+        org.junit.Assert.assertFalse(piA.savedIntent.filterEquals(piB.savedIntent))
+        assertEquals(idA, piA.savedIntent.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertEquals(idB, piB.savedIntent.getStringExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID))
+        assertEquals(setOf(NotificationRequestCodeAllocator.KEY_WATERMARK), sharedPrefs.all.keys)
+    }
 }

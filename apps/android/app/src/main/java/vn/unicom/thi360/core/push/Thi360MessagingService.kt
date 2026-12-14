@@ -24,6 +24,8 @@ class ForegroundPushHandler(
     private val context: Context,
     private val onRefreshUnreadCount: () -> Unit,
     private val canPostBanner: () -> Boolean = { defaultCanPostBanner(context) },
+    private val requestCodeAllocator: NotificationRequestCodeAllocator =
+        PushNotificationChannel.requestCodeAllocator(context),
 ) {
     @SuppressLint("MissingPermission")
     fun handleMessage(
@@ -55,7 +57,7 @@ class ForegroundPushHandler(
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            PushNotificationChannel.requestCodeFor(cleanId),
+            requestCodeAllocator.requestCodeFor(cleanId),
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
