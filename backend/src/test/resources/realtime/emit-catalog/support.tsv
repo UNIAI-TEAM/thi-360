@@ -1,43 +1,43 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-EvidencePrivacy	deleteOwner	support.message	SQL_UPDATE	1	support.thread	xoa chu an tin phieu (+ support.upload neu co tep, + desk.tickets)
-EvidencePrivacy	deleteOwner	support.ticket	SQL_UPDATE	1	support.thread	xoa chu dong phieu (+ desk.tickets)
-EvidencePrivacy	hold	support.evidence_hold	SQL_INSERT	1	support.upload	giu tep phat support.upload + support.thread toi chu neu khong phai NOTE (+ desk.tickets)
-EvidencePrivacy	quarantine	support.message	SQL_UPDATE	1	support.thread	cach ly an tin trung noi dung (+ support.upload neu co tep, + desk.tickets)
-EvidencePrivacy	release	support.evidence_hold	SQL_DELETE	1	support.upload	go giu tep phat support.upload + support.thread toi chu neu khong phai NOTE (+ desk.tickets)
-EvidenceRetention	sweep	support.evidence_erasure	SQL_DELETE	1	desk.tickets	xoa hang doi xoa tep da thu hoi phat desk.tickets
-EvidenceRetention	sweep	support.message	SQL_UPDATE	1	support.thread	don tin het han phat support.thread (+ support.upload neu co tep, + desk.tickets)
-EvidenceService	bind	support.evidence	SQL_UPDATE	1	support.upload	gan tep vao tin cong khai phat support.upload khoa ticketId; tep NOTE chi desk.tickets
-EvidenceService	change	support.evidence	SQL_UPDATE	1	support.upload	doi trang thai tep nhap (messageKey) hoac tep gan (ticketId + support.thread); tep NOTE chi desk.tickets
-EvidenceService	enqueue	support.evidence_erasure	SQL_INSERT	1	support.upload	dua tep vao hang doi xoa khi chen that (+ support.thread neu gan tin cong khai, + desk.tickets)
-EvidenceService	upload	support.evidence	SQL_INSERT	1	support.upload	tai tep nhap chua gan phat support.upload khoa messageKey toi nguoi tai (+ desk.tickets)
-IncidentWorkflow	batchAssessOutage	support.incident	SQL_UPDATE	1	desk.tickets	danh gia bu hang loat tang revision su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	createIncident	support.incident	SQL_INSERT	1	desk.tickets	tao su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	createIncident	support.incident_scope	SQL_INSERT	1	desk.tickets	gan pham vi lop su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	recordChange	support.incident_change	SQL_INSERT	1	desk.tickets	ghi lich su doi su co phat desk.tickets
-IncidentWorkflow	setPlatformFault	support.incident	SQL_UPDATE	2	desk.tickets	xac nhan hoac huy loi nen tang phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	updateIncident	support.incident	SQL_UPDATE	1	desk.tickets	cap nhat su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	updateIncident	support.incident_scope	SQL_DELETE	1	desk.tickets	go pham vi lop su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	updateIncident	support.incident_scope	SQL_INSERT	1	desk.tickets	them pham vi lop su co phat desk.tickets qua recordChange cung giao dich
-IncidentWorkflow	updateStatus	support.incident	SQL_UPDATE	2	desk.tickets	dong hoac mo lai su co phat desk.tickets qua recordChange cung giao dich
-QuestionConflictService	incrementReportCount	support.question_conflict	SQL_UPDATE	1	desk.tickets	tang so bao cao mau thuan cau hoi (phieu SYSTEM) phat desk.tickets
-QuestionConflictService	recordReport	support.question_conflict_report	SQL_INSERT	1	desk.tickets	ghi bao cao mau thuan cau hoi phat desk.tickets khi chen that
-QuestionConflictService	tryCreateOpenTicket	support.question_conflict	SQL_INSERT	1	desk.tickets	tao chi tiet mau thuan cau hoi phat desk.tickets sau release savepoint
-QuestionConflictService	tryCreateOpenTicket	support.ticket	SQL_INSERT	1	desk.tickets	tao phieu SYSTEM mau thuan cau hoi phat desk.tickets sau release savepoint
-RefundCorrespondence	record	support.refund_clock_evidence	SQL_INSERT	1	desk.tickets	ghi bang chung dong ho hoan tien phat desk.tickets
-TicketIntake	create	support.ticket	SQL_INSERT	1	support.thread	tao phieu hoc vien phat support.thread toi chu (+ desk.tickets) khi chen that
-TicketIntake	eraseMessage	support.message	SQL_UPDATE	1	support.thread	xoa noi dung va an tin cong khai phat support.thread (+ support.upload neu co tep) va desk.tickets; NOTE chi desk.tickets
-TicketIntake	hideMessage	support.message	SQL_UPDATE	1	support.thread	an tin cong khai phat support.thread (+ support.upload neu co tep) va desk.tickets; NOTE chi desk.tickets
-TicketIntake	insertMessage	support.message	SQL_INSERT	1	support.thread	chen tin cong khai phat support.thread + desk.tickets; NOTE chi desk.tickets
-TicketIntake	insertMessage	support.message_file	SQL_INSERT	1	support.upload	gan tep vao tin cong khai phat support.upload + desk.tickets; NOTE chi desk.tickets
-TicketIntake	resolve	support.question_conflict	SQL_UPDATE	1	desk.tickets	dong mau thuan cau hoi khi giai quyet phieu phat desk.tickets
-TicketIntake	resolve	support.ticket	SQL_UPDATE	1	support.thread	dong phieu sang RESOLVED phat support.thread toi chu (+ desk.tickets)
-TicketIntake	startOrTransfer	support.ticket	SQL_UPDATE	1	support.thread	chuyen phieu sang IN_PROGRESS phat support.thread toi chu khi doi trang thai (+ desk.tickets)
-TicketIntake	submit	support.ticket	SQL_UPDATE	1	support.thread	tang version phieu khi them tin; tin cong khai phat support.thread + desk.tickets; NOTE chi desk.tickets
-TicketOutageAssessment	executeAssessment	support.ticket_outage_assessment	SQL_INSERT	1	desk.tickets	ghi quyet dinh bu su co phieu phat desk.tickets
-TicketWorkflow	advance	support.ticket	SQL_UPDATE	1	desk.tickets	tang version phieu tren thao tac desk phat desk.tickets
-TicketWorkflow	apply	support.channel_receipt	SQL_INSERT	1	desk.tickets	ghi bien nhan kenh ho tro phat desk.tickets
-TicketWorkflow	apply	support.channel_receipt	SQL_UPDATE	1	desk.tickets	ghi phan hoi ky thuat bien nhan kenh phat desk.tickets
-TicketWorkflow	apply	support.incident	SQL_UPDATE	1	desk.tickets	tang revision su co lien quan phat desk.tickets
-TicketWorkflow	apply	support.ticket	SQL_UPDATE	1	desk.tickets	lien ket hoac go lien ket su co tren phieu phat desk.tickets
-TicketWorkflow	apply	support.workflow_change	SQL_INSERT	1	desk.tickets	ghi lich su chuyen trang thai phieu phat desk.tickets
-TicketWorkflow	assign	support.ticket	SQL_UPDATE	1	desk.tickets	gan nguoi phu trach phieu phat desk.tickets
+EvidencePrivacy	deleteOwner	support.message	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	xoa chu an tin phieu (support.upload khi tin cong khai co tep; NOTE chi desk.tickets)
+EvidencePrivacy	deleteOwner	support.ticket	SQL_UPDATE	1	support.thread,desk.tickets	xoa chu dong phieu
+EvidencePrivacy	hold	support.evidence_hold	SQL_INSERT	1	support.thread,support.upload,desk.tickets	giu tep phat toi chu neu khong phai NOTE; tep NOTE chi desk.tickets
+EvidencePrivacy	quarantine	support.message	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	cach ly an tin trung noi dung (support.upload khi tin cong khai co tep; NOTE chi desk.tickets)
+EvidencePrivacy	release	support.evidence_hold	SQL_DELETE	1	support.thread,support.upload,desk.tickets	go giu tep phat toi chu neu khong phai NOTE; tep NOTE chi desk.tickets
+EvidenceRetention	sweep	support.evidence_erasure	SQL_DELETE	1	desk.tickets	xoa hang doi xoa tep da thu hoi
+EvidenceRetention	sweep	support.message	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	don tin het han (support.upload khi tin cong khai co tep; NOTE chi desk.tickets)
+EvidenceService	bind	support.evidence	SQL_UPDATE	1	support.upload,desk.tickets	gan tep vao tin cong khai khoa ticketId; tep NOTE chi desk.tickets
+EvidenceService	change	support.evidence	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	doi trang thai tep nhap (messageKey) hoac tep gan tin cong khai (ticketId); tep NOTE chi desk.tickets
+EvidenceService	enqueue	support.evidence_erasure	SQL_INSERT	1	support.thread,support.upload,desk.tickets	dua tep vao hang doi xoa khi chen that; tep NOTE chi desk.tickets
+EvidenceService	upload	support.evidence	SQL_INSERT	1	support.upload,desk.tickets	tai tep nhap chua gan khoa messageKey toi nguoi tai
+IncidentWorkflow	batchAssessOutage	support.incident	SQL_UPDATE	1	desk.tickets	danh gia bu hang loat tang revision su co qua recordChange cung giao dich
+IncidentWorkflow	createIncident	support.incident	SQL_INSERT	1	desk.tickets	tao su co qua recordChange cung giao dich
+IncidentWorkflow	createIncident	support.incident_scope	SQL_INSERT	1	desk.tickets	gan pham vi lop su co qua recordChange cung giao dich
+IncidentWorkflow	recordChange	support.incident_change	SQL_INSERT	1	desk.tickets	ghi lich su doi su co
+IncidentWorkflow	setPlatformFault	support.incident	SQL_UPDATE	2	desk.tickets	xac nhan hoac huy loi nen tang qua recordChange cung giao dich
+IncidentWorkflow	updateIncident	support.incident	SQL_UPDATE	1	desk.tickets	cap nhat su co qua recordChange cung giao dich
+IncidentWorkflow	updateIncident	support.incident_scope	SQL_DELETE	1	desk.tickets	go pham vi lop su co qua recordChange cung giao dich
+IncidentWorkflow	updateIncident	support.incident_scope	SQL_INSERT	1	desk.tickets	them pham vi lop su co qua recordChange cung giao dich
+IncidentWorkflow	updateStatus	support.incident	SQL_UPDATE	2	desk.tickets	dong hoac mo lai su co qua recordChange cung giao dich
+QuestionConflictService	incrementReportCount	support.question_conflict	SQL_UPDATE	1	desk.tickets	tang so bao cao mau thuan cau hoi (phieu SYSTEM)
+QuestionConflictService	recordReport	support.question_conflict_report	SQL_INSERT	1	desk.tickets	ghi bao cao mau thuan cau hoi khi chen that
+QuestionConflictService	tryCreateOpenTicket	support.question_conflict	SQL_INSERT	1	desk.tickets	tao chi tiet mau thuan cau hoi sau release savepoint
+QuestionConflictService	tryCreateOpenTicket	support.ticket	SQL_INSERT	1	desk.tickets	tao phieu SYSTEM mau thuan cau hoi sau release savepoint
+RefundCorrespondence	record	support.refund_clock_evidence	SQL_INSERT	1	desk.tickets	ghi bang chung dong ho hoan tien
+TicketIntake	create	support.ticket	SQL_INSERT	1	support.thread,desk.tickets	tao phieu hoc vien khi chen that
+TicketIntake	eraseMessage	support.message	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	xoa noi dung va an tin cong khai (support.upload khi co tep); NOTE chi desk.tickets
+TicketIntake	hideMessage	support.message	SQL_UPDATE	1	support.thread,support.upload,desk.tickets	an tin cong khai (support.upload khi co tep); NOTE chi desk.tickets
+TicketIntake	insertMessage	support.message	SQL_INSERT	1	support.thread,desk.tickets	chen tin cong khai; NOTE chi desk.tickets
+TicketIntake	insertMessage	support.message_file	SQL_INSERT	1	support.upload,desk.tickets	gan tep vao tin cong khai; NOTE chi desk.tickets
+TicketIntake	resolve	support.question_conflict	SQL_UPDATE	1	desk.tickets	dong mau thuan cau hoi khi giai quyet phieu
+TicketIntake	resolve	support.ticket	SQL_UPDATE	1	support.thread,desk.tickets	dong phieu sang RESOLVED
+TicketIntake	startOrTransfer	support.ticket	SQL_UPDATE	1	support.thread,desk.tickets	chuyen phieu sang IN_PROGRESS (support.thread khi trang thai doi)
+TicketIntake	submit	support.ticket	SQL_UPDATE	1	support.thread,desk.tickets	tang version phieu khi them tin; NOTE chi desk.tickets
+TicketOutageAssessment	executeAssessment	support.ticket_outage_assessment	SQL_INSERT	1	desk.tickets	ghi quyet dinh bu su co phieu
+TicketWorkflow	advance	support.ticket	SQL_UPDATE	1	desk.tickets	tang version phieu tren thao tac desk
+TicketWorkflow	apply	support.channel_receipt	SQL_INSERT	1	desk.tickets	ghi bien nhan kenh ho tro
+TicketWorkflow	apply	support.channel_receipt	SQL_UPDATE	1	desk.tickets	ghi phan hoi ky thuat bien nhan kenh
+TicketWorkflow	apply	support.incident	SQL_UPDATE	1	desk.tickets	tang revision su co lien quan
+TicketWorkflow	apply	support.ticket	SQL_UPDATE	1	desk.tickets	lien ket hoac go lien ket su co tren phieu
+TicketWorkflow	apply	support.workflow_change	SQL_INSERT	1	desk.tickets	ghi lich su chuyen trang thai phieu
+TicketWorkflow	assign	support.ticket	SQL_UPDATE	1	desk.tickets	gan nguoi phu trach phieu
