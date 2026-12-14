@@ -2,6 +2,7 @@ package vn.unicom.thi360.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEObjectType;
@@ -39,6 +40,7 @@ import vn.unicom.thi360.identity.domain.PasswordPolicy;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
+import vn.unicom.thi360.identity.push.application.PushDeviceService;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.CtxCookieSigner;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
@@ -131,7 +133,8 @@ class ExpiredTokenLogoutIT extends AbstractIntegrationTest {
                 auditRecorder,
                 transactionTemplate,
                 clock,
-                null);
+                null,
+                mock(PushDeviceService.class));
 
         UUID userId = UUID.randomUUID();
         String sid = "expired-sid-" + UUID.randomUUID();
