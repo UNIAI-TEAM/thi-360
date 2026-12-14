@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -52,30 +53,38 @@ public final class EmitCatalogScanner {
             "captureOfficialGrade", "attempt.official_grade_revision");
 
     private static final Pattern TABLE_ANN = Pattern.compile(
-            "@Table\\s*\\(([^)]*)\\)", Pattern.DOTALL);
-    private static final Pattern ANN_NAME = Pattern.compile("name\\s*=\\s*\"([^\"]+)\"");
-    private static final Pattern ANN_SCHEMA = Pattern.compile("schema\\s*=\\s*\"([^\"]+)\"");
+            "@Table\\s*+\\(([^)]*+)\\)", Pattern.DOTALL);
+    private static final Pattern ANN_NAME = Pattern.compile("name\\s*+=\\s*+\"([^\"]++)\"");
+    private static final Pattern ANN_SCHEMA = Pattern.compile("schema\\s*+=\\s*+\"([^\"]++)\"");
     private static final Pattern CLASS_DECL = Pattern.compile(
-            "\\b(?:class|record|enum)\\s+([A-Z][A-Za-z0-9_]*)\\b");
+            "\\b(?:class|record|enum)\\s++([A-Z][A-Za-z0-9_]*+)\\b");
     private static final Pattern REPO_DECL = Pattern.compile(
-            "\\binterface\\s+([A-Z][A-Za-z0-9_]*)\\s+extends\\s+[^{]*?(?:JpaRepository|CrudRepository|ListCrudRepository|Repository)\\s*<\\s*([A-Z][A-Za-z0-9_]*)\\s*,");
+            "\\binterface\\s++([A-Z][A-Za-z0-9_]*+)\\s++extends\\s++[^{;]*?(?:JpaRepository|CrudRepository|ListCrudRepository|Repository)\\s*+<\\s*+([A-Z][A-Za-z0-9_]*+)\\s*+,");
     private static final Pattern MODIFYING_METHOD = Pattern.compile(
-            "@Modifying(?:\\s*\\([^)]*\\))?(?:\\s*@\\w+(?:\\s*\\([^)]*\\))?)*\\s+(?:[A-Za-z0-9_<>,?\\[\\]\\s]+?)\\s+([a-z][A-Za-z0-9_]*)\\s*\\(",
+            "@Modifying(?:\\s*+\\([^)]*+\\))?(?:\\s*+@\\w++(?:\\s*+\\([^)]*+\\))?)*+\\s++(?:[A-Za-z0-9_<>,?\\[\\].]++\\s++)+?([a-z][A-Za-z0-9_]*+)\\s*+\\(",
             Pattern.DOTALL);
     private static final Pattern SQL_INSERT = Pattern.compile(
-            "(?i)\\bINSERT\\s+INTO\\s+(?:([a-z_][a-z0-9_]*)\\.)?([a-z_][a-z0-9_]*)");
+            "(?i)\\bINSERT\\s++INTO\\s++(?:([a-z_][a-z0-9_]*+)\\.)?([a-z_][a-z0-9_]*+)");
     private static final Pattern SQL_UPDATE = Pattern.compile(
-            "(?i)\\bUPDATE\\s+(?:ONLY\\s+)?(?:([a-z_][a-z0-9_]*)\\.)?([a-z_][a-z0-9_]*)");
+            "(?i)\\bUPDATE\\s++(?:ONLY\\s++)?(?:([a-z_][a-z0-9_]*+)\\.)?([a-z_][a-z0-9_]*+)");
     private static final Pattern SQL_DELETE = Pattern.compile(
-            "(?i)\\bDELETE\\s+FROM\\s+(?:ONLY\\s+)?(?:([a-z_][a-z0-9_]*)\\.)?([a-z_][a-z0-9_]*)");
-    private static final Pattern METHOD_HEADER = Pattern.compile(
-            "(?:public|protected|private|static|final|synchronized|default|\\s)+[A-Za-z0-9_<>,?\\[\\].@\\s]+?\\s+([a-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:throws\\s+[A-Za-z0-9_.,\\s]+)?\\{");
+            "(?i)\\bDELETE\\s++FROM\\s++(?:ONLY\\s++)?(?:([a-z_][a-z0-9_]*+)\\.)?([a-z_][a-z0-9_]*+)");
+    private static final Pattern METHOD_NAME_OPEN = Pattern.compile(
+            "\\b([a-z_][A-Za-z0-9_]*+)\\s*+\\(");
+    private static final Pattern THROWS_CLAUSE = Pattern.compile(
+            "\\s*+(?:throws\\s++[A-Za-z0-9_.]++(?:\\s*+,\\s*+[A-Za-z0-9_.]++)*+\\s*+)?\\{");
     private static final Pattern REPO_VAR = Pattern.compile(
-            "\\b([A-Z][A-Za-z0-9_]*)\\s+([a-z_][A-Za-z0-9_]*)\\s*[;=,)]");
+            "\\b([A-Z][A-Za-z0-9_]*+)\\s++([a-z_][A-Za-z0-9_]*+)\\s*+[;=,)]");
     private static final Pattern METHOD_CALL = Pattern.compile(
-            "\\b([a-z_][A-Za-z0-9_]*)\\s*\\.\\s*([a-z_][A-Za-z0-9_]*)\\s*\\(");
+            "\\b([a-z_][A-Za-z0-9_]*+)\\s*+\\.\\s*+([a-z_][A-Za-z0-9_]*+)\\s*+\\(");
     private static final Set<String> CONTROL_KEYWORDS = Set.of(
             "if", "for", "while", "switch", "catch", "try", "synchronized", "return", "new", "else");
+    private static final Set<String> NON_RETURN_TYPE_KEYWORDS = Set.of(
+            "abstract", "assert", "case", "catch", "class", "default", "do", "else", "enum",
+            "extends", "final", "finally", "for", "if", "implements", "import", "interface",
+            "native", "new", "package", "private", "protected", "public", "record", "return",
+            "static", "strictfp", "switch", "synchronized", "throw", "throws", "try", "while",
+            "yield");
 
     public record WriteSiteKey(String className, String methodName, String table, String kind)
             implements Comparable<WriteSiteKey> {
@@ -153,12 +162,7 @@ public final class EmitCatalogScanner {
             }
             String outcome = cols[5].trim();
             String reason = cols[6].trim();
-            if (!NO_EMIT_MARKER.equals(outcome) && Topic.fromWireName(outcome).isEmpty()) {
-                errors.add("Unknown topic/outcome '" + outcome + "' in TSV row: " + rawLine);
-            }
-            if (NO_EMIT_MARKER.equals(outcome) && reason.isEmpty()) {
-                errors.add("Missing reason for 'không phát' in TSV row: " + rawLine);
-            }
+            validateOutcome(outcome, reason, rawLine, errors);
             if ("IMPLICIT".equals(kind)) {
                 continue;
             }
@@ -169,7 +173,8 @@ public final class EmitCatalogScanner {
         List<SourceFile> parsedFiles = new ArrayList<>();
         for (Path file : javaFiles) {
             String raw = Files.readString(file, StandardCharsets.UTF_8);
-            parsedFiles.add(new SourceFile(file, raw, stripCommentsPreserveStrings(raw)));
+            String clean = stripCommentsPreserveStrings(raw);
+            parsedFiles.add(new SourceFile(file, clean, blankStringLiterals(clean)));
         }
 
         Map<String, String> entityToTable = discoverEntities(moduleName, parsedFiles);
@@ -260,7 +265,7 @@ public final class EmitCatalogScanner {
                 continue;
             }
             Set<String> modifying = new HashSet<>();
-            Matcher modMatcher = MODIFYING_METHOD.matcher(sf.clean());
+            Matcher modMatcher = MODIFYING_METHOD.matcher(sf.codeWithoutStrings());
             while (modMatcher.find()) {
                 modifying.add(modMatcher.group(1));
             }
@@ -277,8 +282,9 @@ public final class EmitCatalogScanner {
             Map<String, String> writeFunctions,
             Map<WriteSiteKey, Integer> actual) {
         String clean = sf.clean();
+        String codeWithoutStrings = sf.codeWithoutStrings();
         String className = sf.simpleName();
-        List<MethodSpan> methods = findMethodSpans(clean);
+        List<MethodSpan> methods = findMethodSpans(codeWithoutStrings);
 
         for (StringLiteral lit : extractStringLiterals(clean)) {
             String method = enclosingMethod(methods, lit.startOffset());
@@ -287,7 +293,6 @@ public final class EmitCatalogScanner {
             scanSqlPattern(SQL_DELETE, "SQL_DELETE", moduleName, className, method, lit.content(), sourceTables, actual);
         }
 
-        String codeWithoutStrings = blankStringLiterals(clean);
         Map<String, RepoMeta> varsToRepo = new LinkedHashMap<>();
         Matcher varMatcher = REPO_VAR.matcher(codeWithoutStrings);
         while (varMatcher.find()) {
@@ -360,22 +365,105 @@ public final class EmitCatalogScanner {
         return false;
     }
 
-    private static List<MethodSpan> findMethodSpans(String clean) {
-        String code = blankStringLiterals(clean);
+    private static void validateOutcome(String outcome, String reason, String rawLine, List<String> errors) {
+        if (NO_EMIT_MARKER.equals(outcome)) {
+            if (reason.isEmpty()) {
+                errors.add("Missing reason for 'không phát' in TSV row: " + rawLine);
+            }
+            return;
+        }
+        if (outcome.isEmpty()) {
+            errors.add("Unknown topic/outcome '" + outcome + "' in TSV row: " + rawLine);
+            return;
+        }
+        String[] parts = outcome.split(",", -1);
+        Set<Topic> seen = new HashSet<>();
+        for (String rawPart : parts) {
+            String part = rawPart.trim();
+            Optional<Topic> topic = Topic.fromWireName(part);
+            if (topic.isEmpty()) {
+                errors.add("Unknown topic/outcome '" + outcome + "' in TSV row: " + rawLine);
+                return;
+            }
+            if (!seen.add(topic.get())) {
+                errors.add("Duplicate topic '" + topic.get().wireName() + "' in TSV row: " + rawLine);
+                return;
+            }
+        }
+    }
+
+    private static List<MethodSpan> findMethodSpans(String code) {
         List<MethodSpan> spans = new ArrayList<>();
-        Matcher m = METHOD_HEADER.matcher(code);
+        Matcher m = METHOD_NAME_OPEN.matcher(code);
         while (m.find()) {
             String name = m.group(1);
-            if (CONTROL_KEYWORDS.contains(name)) {
+            if (CONTROL_KEYWORDS.contains(name) || !hasReturnTypeBefore(code, m.start(1))) {
                 continue;
             }
-            int openBrace = m.end() - 1;
+            int openParen = m.end() - 1;
+            int closeParen = findMatchingParen(code, openParen);
+            if (closeParen < 0) {
+                continue;
+            }
+            Matcher throwsMatcher = THROWS_CLAUSE.matcher(code);
+            throwsMatcher.region(closeParen + 1, code.length());
+            if (!throwsMatcher.lookingAt()) {
+                continue;
+            }
+            int openBrace = throwsMatcher.end() - 1;
             int closeBrace = findMatchingBrace(code, openBrace);
             if (closeBrace > openBrace) {
                 spans.add(new MethodSpan(name, openBrace, closeBrace));
             }
         }
         return spans;
+    }
+
+    private static boolean hasReturnTypeBefore(String code, int nameStart) {
+        if (nameStart <= 0 || !Character.isWhitespace(code.charAt(nameStart - 1))) {
+            return false;
+        }
+        int end = nameStart - 1;
+        while (end >= 0 && Character.isWhitespace(code.charAt(end))) {
+            end--;
+        }
+        if (end < 0) {
+            return false;
+        }
+        char prev = code.charAt(end);
+        if (prev == '>' || prev == ']') {
+            return true;
+        }
+        if (!Character.isJavaIdentifierPart(prev)) {
+            return false;
+        }
+        int start = end;
+        while (start > 0 && Character.isJavaIdentifierPart(code.charAt(start - 1))) {
+            start--;
+        }
+        if (!Character.isJavaIdentifierStart(code.charAt(start))) {
+            return false;
+        }
+        String token = code.substring(start, end + 1);
+        return !NON_RETURN_TYPE_KEYWORDS.contains(token);
+    }
+
+    private static int findMatchingParen(String code, int openParen) {
+        int depth = 0;
+        for (int i = openParen; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            } else if (c == ';') {
+                return -1;
+            }
+        }
+        return -1;
     }
 
     private static String enclosingMethod(List<MethodSpan> methods, int offset) {
@@ -592,7 +680,7 @@ public final class EmitCatalogScanner {
         return out.toString();
     }
 
-    private record SourceFile(Path path, String raw, String clean) {
+    private record SourceFile(Path path, String clean, String codeWithoutStrings) {
         String simpleName() {
             String fileName = path.getFileName().toString();
             return fileName.endsWith(".java") ? fileName.substring(0, fileName.length() - 5) : fileName;
