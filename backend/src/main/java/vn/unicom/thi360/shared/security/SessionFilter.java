@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SessionFilter extends OncePerRequestFilter {
 
     public static final String MDC_USER_ID = "userId";
+    public static final String ACCESS_EXPIRES_AT_ATTRIBUTE = "thi360.accessExpiresAt";
 
     private static final Logger securityLog = LoggerFactory.getLogger("thi360.security");
 
@@ -102,6 +104,10 @@ public class SessionFilter extends OncePerRequestFilter {
         CurrentUser currentUser = new CurrentUser(userId, username, realm, access, permissions);
         var session = sessionResult.session();
         var token = new CurrentUserAuthenticationToken(currentUser, sid, session.channel());
+        Instant expiresAt = jwt.getExpiresAt();
+        if (expiresAt != null) {
+            request.setAttribute(ACCESS_EXPIRES_AT_ATTRIBUTE, expiresAt);
+        }
         SecurityContextHolder.getContext().setAuthentication(token);
         request.setAttribute(CurrentUserAuthenticationToken.class.getName(), token);
         runWithUserMdc(currentUser, request, response, filterChain);

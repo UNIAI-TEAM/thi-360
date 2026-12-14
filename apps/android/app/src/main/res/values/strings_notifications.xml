@@ -26,4 +26,15 @@
     <string name="notifications_appealRejected_title">Phúc khảo không được chấp nhận</string>
     <string name="notifications_appealRejected_body">%1$s · Lý do: %2$s</string>
     <string name="notifications_appealRejected_bodyNoReason">%1$s không được chấp nhận phúc khảo.</string>
+    <string name="notifications_announcement_badge">Thông báo</string>
+    <string name="notifications_unread">Chưa đọc</string>
+    <string name="notifications_unavailable">Thông báo này không còn khả dụng</string>
+    <string name="notifications_detail_pageTitle">Chi tiết thông báo</string>
+    <string name="notifications_detail_loading">Đang tải thông báo…</string>
+    <string name="notifications_detail_opensInBrowser">Mở trong trình duyệt</string>
+    <string name="notifications_detail_linkedExam">Đề thi · %1$s</string>
+    <string name="notifications_detail_linkedBundle">Bộ đề · %1$s</string>
+    <string name="notifications_detail_viewExam">Xem bài thi</string>
+    <string name="notifications_detail_openBrowserError">Không mở được liên kết. Hãy kiểm tra trình duyệt mặc định.</string>
+    <string name="notifications_detail_retry">Thử lại</string>
 </resources>

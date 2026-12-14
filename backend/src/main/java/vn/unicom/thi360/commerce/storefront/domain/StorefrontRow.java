@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * One projected row of {@code commerce.storefront_product} (TM 10.1, 16.2) as the projection writes it. {@code card} and
@@ -38,10 +39,48 @@ public record StorefrontRow(
         long listPriceVnd,
         int attemptsGranted,
         UUID coverAssetId,
+        FocusPoint coverFocus,
         String card,
         String detail,
         String projectionHash,
         Instant publishedAt) {
+
+    public StorefrontRow(
+            UUID examId,
+            UUID bundleId,
+            ProductType productType,
+            String code,
+            String codeNormalized,
+            int versionNo,
+            SaleState saleState,
+            String name,
+            String searchText,
+            UUID examItemId,
+            String kindCode,
+            String scope,
+            UUID scopeItemId,
+            List<UUID> subjectItemIds,
+            List<String> partCodes,
+            List<String> partNames,
+            Integer questionCount,
+            Integer questionCountMax,
+            Integer durationMinutes,
+            Integer durationMinutesMax,
+            BigDecimal maxPoints,
+            BigDecimal maxPointsMax,
+            String buildMode,
+            long listPriceVnd,
+            int attemptsGranted,
+            UUID coverAssetId,
+            String card,
+            String detail,
+            String projectionHash,
+            Instant publishedAt) {
+        this(examId, bundleId, productType, code, codeNormalized, versionNo, saleState, name, searchText, examItemId,
+                kindCode, scope, scopeItemId, subjectItemIds, partCodes, partNames, questionCount, questionCountMax,
+                durationMinutes, durationMinutesMax, maxPoints, maxPointsMax, buildMode, listPriceVnd, attemptsGranted,
+                coverAssetId, null, card, detail, projectionHash, publishedAt);
+    }
 
     public StorefrontRow(
             UUID examId,
@@ -75,7 +114,7 @@ public record StorefrontRow(
         this(examId, null, ProductType.EXAM, code, codeNormalized, versionNo, saleState, name, searchText, examItemId,
                 kindCode, scope, scopeItemId, subjectItemIds, partCodes, partNames, questionCount, questionCountMax,
                 durationMinutes, durationMinutesMax, maxPoints, maxPointsMax, buildMode, listPriceVnd, attemptsGranted,
-                coverAssetId, card, detail, projectionHash, publishedAt);
+                coverAssetId, null, card, detail, projectionHash, publishedAt);
     }
 
     public StorefrontRow {

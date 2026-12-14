@@ -25,7 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.application.explanation.ExplanationTaskSpec;
@@ -58,7 +57,6 @@ import vn.unicom.thi360.shared.storage.ObjectStorage;
 import vn.unicom.thi360.shared.testapi.MutableClock;
 
 @Import(AttemptTestFixtures.MutableClockConfig.class)
-@TestPropertySource(properties = "thi360.operations.intake.queue-id=eb5ad7e8-80ba-4453-ad54-91dd3be84f66")
 public class MobileAiFixturesIT extends AbstractIntegrationTest {
 
     public static final class Fixtures {

@@ -6,8 +6,10 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 /**
  * Working copy of an exam bundle ({@code commerce.bundle}, TM 16.1).
@@ -39,6 +41,12 @@ public class Bundle {
 
     @Column(name = "cover_asset_id")
     private UUID coverAssetId;
+
+    @Column(name = "cover_focus_x", precision = 4, scale = 3)
+    private BigDecimal coverFocusX;
+
+    @Column(name = "cover_focus_y", precision = 4, scale = 3)
+    private BigDecimal coverFocusY;
 
     @Column(name = "exam_kind_item_id", nullable = false)
     private UUID examKindItemId;
@@ -114,6 +122,28 @@ public class Bundle {
             Instant now,
             UUID actorId,
             String actorUsername) {
+        return createDraft(id, code, name, summary, description, coverAssetId, null, examKindItemId, listPriceVnd,
+                attemptsPerExam, benefitAiExplanation, benefitStrengthWeakness, benefitNote, now, actorId,
+                actorUsername);
+    }
+
+    public static Bundle createDraft(
+            UUID id,
+            String code,
+            String name,
+            String summary,
+            String description,
+            UUID coverAssetId,
+            FocusPoint coverFocus,
+            UUID examKindItemId,
+            Long listPriceVnd,
+            Integer attemptsPerExam,
+            boolean benefitAiExplanation,
+            boolean benefitStrengthWeakness,
+            String benefitNote,
+            Instant now,
+            UUID actorId,
+            String actorUsername) {
         Bundle b = new Bundle();
         b.id = id;
         b.code = code.trim();
@@ -122,6 +152,9 @@ public class Bundle {
         b.summary = summary;
         b.description = description;
         b.coverAssetId = coverAssetId;
+        FocusPoint effectiveFocus = coverAssetId == null ? null : coverFocus;
+        b.coverFocusX = effectiveFocus == null ? null : effectiveFocus.x();
+        b.coverFocusY = effectiveFocus == null ? null : effectiveFocus.y();
         b.examKindItemId = examKindItemId;
         b.listPriceVnd = listPriceVnd;
         b.attemptsPerExam = attemptsPerExam;
@@ -156,12 +189,36 @@ public class Bundle {
             Instant now,
             UUID actorId,
             String actorUsername) {
+        updateWorkingCopy(code, name, summary, description, coverAssetId, null, examKindItemId, listPriceVnd,
+                attemptsPerExam, benefitAiExplanation, benefitStrengthWeakness, benefitNote, now, actorId,
+                actorUsername);
+    }
+
+    public void updateWorkingCopy(
+            String code,
+            String name,
+            String summary,
+            String description,
+            UUID coverAssetId,
+            FocusPoint coverFocus,
+            UUID examKindItemId,
+            Long listPriceVnd,
+            Integer attemptsPerExam,
+            boolean benefitAiExplanation,
+            boolean benefitStrengthWeakness,
+            String benefitNote,
+            Instant now,
+            UUID actorId,
+            String actorUsername) {
         this.code = code.trim();
         this.codeNormalized = BundleCodeNormalizer.normalize(code);
         this.name = name.trim();
         this.summary = summary;
         this.description = description;
         this.coverAssetId = coverAssetId;
+        FocusPoint effectiveFocus = coverAssetId == null ? null : coverFocus;
+        this.coverFocusX = effectiveFocus == null ? null : effectiveFocus.x();
+        this.coverFocusY = effectiveFocus == null ? null : effectiveFocus.y();
         this.examKindItemId = examKindItemId;
         this.listPriceVnd = listPriceVnd;
         this.attemptsPerExam = attemptsPerExam;
@@ -223,6 +280,10 @@ public class Bundle {
 
     public UUID getCoverAssetId() {
         return coverAssetId;
+    }
+
+    public FocusPoint getCoverFocus() {
+        return coverAssetId == null ? null : FocusPoint.ofNullable(coverFocusX, coverFocusY);
     }
 
     public UUID getExamKindItemId() {

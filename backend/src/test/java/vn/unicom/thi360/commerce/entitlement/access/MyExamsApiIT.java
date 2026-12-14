@@ -416,7 +416,7 @@ class MyExamsApiIT extends AbstractExamAccessIT {
         JsonNode item = only(myExams(learner(userId)));
 
         assertThat(fieldNames(item)).containsExactlyInAnyOrder("entitlementId", "examId", "code", "name", "examKind", "format",
-                "scopeLabel", "buildMode", "coverUrl", "questionCount", "durationMinutes", "attemptsLeft",
+                "scopeLabel", "buildMode", "coverUrl", "coverFocus", "questionCount", "durationMinutes", "attemptsLeft",
                 "attemptsTotal", "saleState", "state", "activeAttemptId", "activeAttemptState", "resultAttemptId",
                 "hasPendingFulfillment", "pendingOrderCode", "actions", "bundles", "entitlementSource", "classId",
                 "className", "classes");

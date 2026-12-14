@@ -18,8 +18,12 @@ import vn.unicom.thi360.core.image.Thi360ImageLoader
 import vn.unicom.thi360.core.legal.LegalRepository
 import vn.unicom.thi360.core.network.AndroidConnectivityMonitor
 import vn.unicom.thi360.core.network.ConnectivityMonitor
+import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferencesRepository
 import vn.unicom.thi360.core.preferences.DataStoreAppPreferencesRepository
+import vn.unicom.thi360.core.push.FirebaseInitializer
+import vn.unicom.thi360.core.push.PushNotificationChannel
+import vn.unicom.thi360.core.push.PushRuntime
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
@@ -97,9 +101,27 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
     val biometricController: BiometricController
         get() = testBiometricController ?: defaultBiometricController
 
+    @Volatile
+    private var currentLocaleForPush: AppLocale = AppLocale.Default
+
+    private var testPushRuntime: PushRuntime? = null
+    private val defaultPushRuntime: PushRuntime by lazy {
+        PushRuntime.create(
+            context = this,
+            localeProvider = { currentLocaleForPush },
+        )
+    }
+    val pushRuntime: PushRuntime
+        get() = testPushRuntime ?: defaultPushRuntime
+
+    fun updateLocaleForPush(locale: AppLocale) {
+        currentLocaleForPush = locale
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // Finish any interrupted logout cleanup before any screen or store reads account-scoped data.
+        PushNotificationChannel.ensureCreated(this)
+        FirebaseInitializer().initializeIfEnabled(this)
         runBlocking(Dispatchers.IO) {
             sessionCleanup.onAppStart()
         }
@@ -112,11 +134,13 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
         connectivityMonitor: ConnectivityMonitor? = null,
         inboundLinkRouter: InboundLinkRouter? = null,
         legalRepository: LegalRepository? = null,
+        pushRuntime: PushRuntime? = null,
     ) {
         testAppearanceRepository = appearanceRepository
         testBiometricController = biometricController
         testConnectivityMonitor = connectivityMonitor
         testInboundLinkRouter = inboundLinkRouter
         testLegalRepository = legalRepository
+        testPushRuntime = pushRuntime
     }
 }

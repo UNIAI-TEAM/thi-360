@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_name">Thi360 notifications</string>
+    <string name="push_channel_description">Notifications for essay scores, appeal results, and announcements from Thi360.</string>
+
+    <string name="push_prime_headline">Turn on notifications to know when scores and updates arrive</string>
+    <string name="push_prime_benefit_privacy">Scores stay off your lock screen.</string>
+    <string name="push_prime_benefit_settings">Change this in Account → Notifications.</string>
+    <string name="push_prime_action_enable">Turn on notifications</string>
+    <string name="push_prime_action_later">Later</string>
+    <string name="push_prime_a11y_enable">Turn on notifications, opens permission prompt</string>
+    <string name="push_prime_a11y_later">Later, no automatic reminders</string>
+
+    <string name="push_tap_error_title">Unable to load notification</string>
+    <string name="push_tap_error_description">Check your connection and try again.</string>
+    <string name="push_tap_error_retry">Retry</string>
+    <string name="push_tap_error_close">Close</string>
+</resources>

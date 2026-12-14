@@ -26,4 +26,15 @@
     <string name="notifications_appealRejected_title">Appeal rejected</string>
     <string name="notifications_appealRejected_body">%1$s · Reason: %2$s</string>
     <string name="notifications_appealRejected_bodyNoReason">Your appeal for %1$s was rejected.</string>
+    <string name="notifications_announcement_badge">Announcement</string>
+    <string name="notifications_unread">Unread</string>
+    <string name="notifications_unavailable">This notification is no longer available</string>
+    <string name="notifications_detail_pageTitle">Notification details</string>
+    <string name="notifications_detail_loading">Loading notification…</string>
+    <string name="notifications_detail_opensInBrowser">Opens in browser</string>
+    <string name="notifications_detail_linkedExam">Exam · %1$s</string>
+    <string name="notifications_detail_linkedBundle">Bundle · %1$s</string>
+    <string name="notifications_detail_viewExam">View exam</string>
+    <string name="notifications_detail_openBrowserError">Could not open the link. Check your default browser.</string>
+    <string name="notifications_detail_retry">Retry</string>
 </resources>

@@ -46,6 +46,7 @@ final class BundleInfoTests: XCTestCase {
             "THI360_SUPPORT_HOURS",
             "THI360_SUPPORT_PHONE",
             "THI360_WEB_BASE_URL",
+            "Thi360APSEnvironment",
             "UIApplicationSceneManifest",
             "UIApplicationSupportsIndirectInputEvents",
             "UILaunchScreen",

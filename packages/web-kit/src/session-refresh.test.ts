@@ -51,7 +51,7 @@ describe("applySetCookies", () => {
 describe("refreshSessionOnServer", () => {
   it("không gọi backend khi request không có thi360_rt", async () => {
     const result = await refreshSessionOnServer({ apiBase: API, cookieHeader: "thi360_locale=vi" });
-    expect(result).toEqual({ ok: false, status: null, setCookies: [] });
+    expect(result).toEqual({ kind: "rejected", ok: false, status: null, setCookies: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -147,8 +147,30 @@ describe("refreshSessionOnServer", () => {
       .mockRejectedValueOnce(new Error("ECONNREFUSED"));
     const input = { apiBase: API, cookieHeader: "thi360_rt=rt1" };
 
-    expect(await refreshSessionOnServer(input)).toEqual({ ok: false, status: 403, setCookies: [] });
-    expect(await refreshSessionOnServer(input)).toEqual({ ok: false, status: null, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "rejected", ok: false, status: 403, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "transient", ok: false, status: null, setCookies: [] });
+  });
+
+  it("phân loại 5xx và hết giờ là transient (không xóa cookie, không giữ cache), còn 400/401 là rejected", async () => {
+    const deletion = new Headers();
+    deletion.append("set-cookie", "thi360_rt=; Path=/; Max-Age=0; HttpOnly");
+    fetchMock
+      .mockResolvedValueOnce(new Response("{}", { status: 502, headers: deletion }))
+      .mockResolvedValueOnce(new Response("{}", { status: 503, headers: deletion }))
+      .mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"))
+      .mockResolvedValueOnce(new Response("{}", { status: 400, headers: deletion }))
+      .mockResolvedValueOnce(refreshedResponse());
+    const input = { apiBase: API, cookieHeader: "thi360_rt=rt-transient; thi360_xsrf=x1" };
+
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "transient", ok: false, status: 502, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "transient", ok: false, status: 503, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "transient", ok: false, status: null, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "rejected", ok: false, status: 400, setCookies: [] });
+
+    const recovered = await refreshSessionOnServer(input);
+    expect(recovered.kind).toBe("refreshed");
+    expect(recovered.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("cookie thi360_xsrf chứa ký tự không hợp lệ cho header: không ném lỗi, không gửi header, không kẹt sổ gộp", async () => {
@@ -158,7 +180,7 @@ describe("refreshSessionOnServer", () => {
     const input = { apiBase: API, cookieHeader: "thi360_rt=rt-bad-xsrf; thi360_xsrf=%E4%B8%AD%0D%0A" };
 
     const first = await refreshSessionOnServer(input);
-    expect(first).toEqual({ ok: false, status: 403, setCookies: [] });
+    expect(first).toEqual({ kind: "rejected", ok: false, status: 403, setCookies: [] });
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("x-xsrf-token")).toBeNull();
 
     const second = await refreshSessionOnServer(input);
@@ -173,7 +195,7 @@ describe("refreshSessionOnServer", () => {
     fetchMock.mockResolvedValueOnce(refreshedResponse());
     const input = { apiBase: API, cookieHeader: "thi360_rt=rt-throws; thi360_xsrf=x1" };
 
-    expect(await refreshSessionOnServer(input)).toEqual({ ok: false, status: null, setCookies: [] });
+    expect(await refreshSessionOnServer(input)).toEqual({ kind: "transient", ok: false, status: null, setCookies: [] });
     expect((await refreshSessionOnServer(input)).ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -183,7 +205,7 @@ describe("refreshSessionOnServer", () => {
       apiBase: API,
       cookieHeader: `thi360_rt=${"a".repeat(9000)}; thi360_xsrf=x1`,
     });
-    expect(result).toEqual({ ok: false, status: null, setCookies: [] });
+    expect(result).toEqual({ kind: "rejected", ok: false, status: null, setCookies: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

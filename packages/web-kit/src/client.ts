@@ -147,23 +147,30 @@ export function createUnauthorizedRecovery(options: UnauthorizedRecoveryOptions)
     if (!refreshPromise) {
       refreshPromise = options.refreshSession();
     }
+    const pending = refreshPromise;
 
     try {
-      await refreshPromise;
+      await pending;
       if (settled) return;
       settled = true;
       writeUnauthorizedMarker(currentHref);
       options.onReload(currentHref);
     } catch (error) {
       if (settled) return;
+      const status = options.getErrorStatus(error);
+      if (status === null || status >= 500) {
+        return;
+      }
       settled = true;
       writeUnauthorizedMarker(null);
-      if (options.getErrorStatus(error) !== 401) {
+      if (status !== 401) {
         await options.clearSessionBestEffort();
       }
       options.onRedirectLogin(currentHref);
     } finally {
-      refreshPromise = null;
+      if (refreshPromise === pending) {
+        refreshPromise = null;
+      }
     }
   }
 

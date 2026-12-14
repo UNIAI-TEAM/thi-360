@@ -1,6 +1,8 @@
 package vn.unicom.thi360.shared.security;
 
 import jakarta.annotation.PreDestroy;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,6 +95,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(SecurityConfig::isRealtimeAsyncDispatch).permitAll()
                         .requestMatchers(RateLimitFilter.RegistrationRoute::matches).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/login",
@@ -139,5 +142,18 @@ public class SecurityConfig {
                 .addFilterAfter(adminOriginFilter, CsrfFilter.class)
                 .addFilterAfter(uploadRateLimitFilter, AuthorizationFilter.class)
                 .build();
+    }
+
+    private static boolean isRealtimeAsyncDispatch(HttpServletRequest request) {
+        if (request.getDispatcherType() != DispatcherType.ASYNC
+                || !HttpMethod.GET.matches(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath))
+                ? uri.substring(contextPath.length())
+                : uri;
+        return "/api/v1/me/events".equals(path) || "/api/v1/admin/events".equals(path);
     }
 }

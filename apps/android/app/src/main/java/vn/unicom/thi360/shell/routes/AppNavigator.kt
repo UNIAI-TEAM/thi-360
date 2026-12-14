@@ -43,6 +43,10 @@ class AppNavigator(
         navigateInTab(Destination.MyExams, AppRoute.Notifications)
     }
 
+    fun openAnnouncementDetail(notificationId: String) {
+        navigateInTab(Destination.MyExams, AppRoute.AnnouncementDetail(notificationId))
+    }
+
     fun openOrder(orderCode: String) {
         navigateInTab(currentTab(), AppRoute.Order(orderCode))
     }

@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,9 +16,11 @@ import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.shared.api.NotFoundException;
 
@@ -39,6 +44,14 @@ class TraceIdFilterTests extends AbstractIntegrationTest {
         String fail() {
             OBSERVED_MDC_TRACE_ID.set(MDC.get(TraceIdFilter.MDC_TRACE_ID));
             throw new NotFoundException("Không tìm thấy");
+        }
+
+        @GetMapping(value = "/sse", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+        SseEmitter sse() throws IOException {
+            SseEmitter emitter = new SseEmitter(5_000L);
+            emitter.send(SseEmitter.event().name("ready").data("{}", MediaType.TEXT_PLAIN));
+            emitter.complete();
+            return emitter;
         }
     }
 
@@ -124,5 +137,40 @@ class TraceIdFilterTests extends AbstractIntegrationTest {
                         .header(TraceIdFilter.REQUEST_ID_HEADER, maxValidId))
                 .andExpect(status().isOk())
                 .andExpect(header().string(TraceIdFilter.REQUEST_ID_HEADER, maxValidId));
+    }
+
+    @Test
+    void logsSingleAccessLineForAsyncSseOpenWithoutTokenOrSid(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/api/v1/trace-probe/sse?token=secret-query-token")
+                        .with(asStudent())
+                        .header(TraceIdFilter.REQUEST_ID_HEADER, "sse-open-trace-1"))
+                .andExpect(request().asyncStarted())
+                .andExpect(status().isOk());
+
+        List<String> okLines = output.getOut().lines()
+                .filter(l -> l.contains("thi360.access") && l.contains("trace=sse-open-trace-1"))
+                .toList();
+
+        assertThat(okLines).hasSize(1);
+        assertThat(okLines.getFirst())
+                .contains("GET /api/v1/trace-probe/sse")
+                .contains("status=\"200\"")
+                .doesNotContain("secret-query-token")
+                .doesNotContain("test-sid");
+
+        mockMvc.perform(get("/api/v1/trace-probe/sse")
+                        .header(TraceIdFilter.REQUEST_ID_HEADER, "sse-denied-trace-1")
+                        .header("Authorization", "Bearer secret-jwt-token-value"))
+                .andExpect(status().isUnauthorized());
+
+        List<String> deniedLines = output.getOut().lines()
+                .filter(l -> l.contains("thi360.access") && l.contains("trace=sse-denied-trace-1"))
+                .toList();
+
+        assertThat(deniedLines).hasSize(1);
+        assertThat(deniedLines.getFirst())
+                .contains("GET /api/v1/trace-probe/sse")
+                .contains("status=\"401\"")
+                .doesNotContain("secret-jwt-token-value");
     }
 }

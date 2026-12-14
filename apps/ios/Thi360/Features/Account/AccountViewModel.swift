@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import UIKit
 
+enum AccountNotificationRowState: Equatable, Sendable {
+    case granted
+    case deferred
+    case denied
+    case unavailable
+}
+
 @Observable
 @MainActor
 final class AccountViewModel {
@@ -25,6 +32,8 @@ final class AccountViewModel {
 
     let sessionStore: SessionStore
     let biometricManager: BiometricManager
+    let pushPermissionController: PushPermissionController?
+    var notificationRowStateOverride: AccountNotificationRowState?
 
     @ObservationIgnored private var cachedProfileVM: ProfileViewModel?
     @ObservationIgnored private var cachedVerifyEmailModel: VerifyEmailModel?
@@ -35,6 +44,7 @@ final class AccountViewModel {
     init(
         sessionStore: SessionStore,
         biometricManager: BiometricManager,
+        pushPermissionController: PushPermissionController? = nil,
         profileService: (any ProfileServiceProtocol)? = nil,
         accountDeletionService: (any AccountDeletionServiceProtocol)? = nil,
         profileLoader: ProfileLoader? = nil,
@@ -45,6 +55,7 @@ final class AccountViewModel {
     ) {
         self.sessionStore = sessionStore
         self.biometricManager = biometricManager
+        self.pushPermissionController = pushPermissionController
         let resolvedProfileService: any ProfileServiceProtocol = profileService
             ?? OpenAPIProfileService(apiClient: sessionStore.apiClient)
         self.profileService = resolvedProfileService
@@ -92,6 +103,40 @@ final class AccountViewModel {
 
     var isBiometricSwitchDisabled: Bool {
         !biometricManager.capability.isAvailable || isUpdatingBiometric
+    }
+
+    var notificationRowState: AccountNotificationRowState {
+        if let notificationRowStateOverride {
+            return notificationRowStateOverride
+        }
+        guard let controller = pushPermissionController else {
+            return .deferred
+        }
+        guard controller.isPushAvailable else {
+            return .unavailable
+        }
+        switch controller.permissionState {
+        case .granted:
+            return .granted
+        case .denied:
+            return .denied
+        case .deferred, .notDetermined:
+            return .deferred
+        }
+    }
+
+    func refreshNotificationPermissionStatus() async {
+        await pushPermissionController?.refreshStatusOnly()
+    }
+
+    func handleNotificationRowTap() async {
+        guard let controller = pushPermissionController else {
+            if notificationRowState == .granted || notificationRowState == .denied {
+                openSettings()
+            }
+            return
+        }
+        await controller.handleAccountRowTap(openSettings: openSettings)
     }
 
     func ensureCleanupRegistered() async {

@@ -37,8 +37,8 @@ public class ExamCoverController {
     @ResponseStatus(HttpStatus.CREATED)
     @RequirePermission(Permissions.EXAM_MODIFY)
     @Operation(operationId = "uploadExamCover",
-            summary = "Tải ảnh bìa (jpg, png, webp; tối đa 2 MB, 4.096 px; cạnh ngắn từ 480 px)",
-            description = "Chỉ tạo ảnh. PUT listing mới gắn ảnh vào bài.")
+            summary = "Tải ảnh bìa (jpg, png, webp tĩnh; tối đa 20 MB, 50 triệu điểm ảnh)",
+            description = "Chỉ tạo ảnh đã chuẩn hóa. PUT listing mới gắn ảnh vào bài.")
     public ExamCoverResponse upload(@PathVariable UUID examId,
             @Parameter(description = "Tệp ảnh; loại nhận theo chữ ký byte, không theo đuôi", required = true)
             @RequestParam("file") MultipartFile file) {
