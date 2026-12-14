@@ -81,7 +81,7 @@ class OperationsDeliveryRoleIT extends AbstractIntegrationTest {
                 var entities = SharedEntityManagerCreator.createSharedEntityManager(factory);
                 var outbox = new JpaRepositoryFactory(entities).getRepository(OutboxEventRepository.class);
                 var relay = new OutboxRelay(outbox, manager, Clock.systemUTC());
-                var handler = new AuditOutboxHandler(relay, new AuditStoreRepository(named, partitions, mapper),
+                var handler = new AuditOutboxHandler(relay, new AuditStoreRepository(named, partitions, mapper, signal -> {}),
                         mapper, new OperationTransitions(jdbc), partitions);
                 relay.register("audit", row -> {
                     assertThat(row.getId()).isEqualTo(delivery);
