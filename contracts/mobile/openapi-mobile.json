@@ -3589,7 +3589,11 @@
             "type" : "string"
           },
           "coverFocus" : {
-            "$ref" : "#/components/schemas/FocusPoint",
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
             "description" : "Vị trí hiển thị ảnh bìa bộ đề trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
@@ -3666,7 +3670,11 @@
             "type" : "string"
           },
           "coverFocus" : {
-            "$ref" : "#/components/schemas/FocusPoint",
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
             "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
@@ -5853,7 +5861,11 @@
             "type" : "string"
           },
           "coverFocus" : {
-            "$ref" : "#/components/schemas/FocusPoint",
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
             "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
@@ -5970,7 +5982,11 @@
             "type" : "string"
           },
           "coverFocus" : {
-            "$ref" : "#/components/schemas/FocusPoint",
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
             "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {

@@ -7570,7 +7570,7 @@ export interface components {
             /** Format: uuid */
             coverAssetId?: string | null;
             /** @description Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -8878,7 +8878,7 @@ export interface components {
              */
             coverAssetId?: string;
             /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             description?: string;
             /** @description Danh sách 2–12 bài thi trong bộ theo thứ tự */
             examIds: string[];
@@ -10154,7 +10154,7 @@ export interface components {
             /** Format: uuid */
             coverAssetId?: string;
             /** @description Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Where the admin web reads the draft cover */
             coverUrl?: string;
             /** @description exam.description; lives on the exam row */
@@ -10223,7 +10223,7 @@ export interface components {
             /** Format: uuid */
             coverAssetId?: string;
             /** @description Vị trí hiển thị ảnh bìa đã công bố (0–1); null khi căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string;
             description?: string;
             /** Format: int64 */
@@ -12296,7 +12296,7 @@ export interface components {
             bundleId: string;
             code: string;
             /** @description Vị trí hiển thị ảnh bìa bộ đề trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa bộ đề; trống thì dùng biểu tượng mặc định */
             coverUrl?: string | null;
             name: string;
@@ -12341,7 +12341,7 @@ export interface components {
             /** @description Mã sản phẩm, cũng là mã bài thi */
             code: string;
             /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định */
             coverUrl?: string | null;
             /** @description Thời lượng một lượt, phút, theo các đường đã mua; khoảng khi các đường khác nhau */
@@ -14344,7 +14344,7 @@ export interface components {
             /** @description Mã sản phẩm, cũng là mã bài thi hoặc mã bộ đề */
             code: string;
             /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định */
             coverUrl?: string;
             /** @description Thời lượng, phút; khoảng khi các đường khác nhau */
@@ -14401,7 +14401,7 @@ export interface components {
             choices: components["schemas"]["DetailChoiceGroup"][];
             code: string;
             /** @description Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             coverUrl?: string;
             /** @description Mô tả sản phẩm */
             description?: string;
@@ -16469,7 +16469,7 @@ export interface components {
              */
             coverAssetId?: string;
             /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             description?: string;
             /** @description Danh sách 2–12 bài thi trong bộ theo thứ tự */
             examIds: string[];
@@ -16717,7 +16717,7 @@ export interface components {
              */
             coverAssetId?: string;
             /** @description Vị trí hiển thị ảnh bìa (0–1); null đặt về giữa */
-            coverFocus?: components["schemas"]["FocusPoint"];
+            coverFocus?: components["schemas"]["FocusPoint"] | null;
             /** @description exam.description, at most 4.000 characters; blank clears */
             description?: string;
             /**
