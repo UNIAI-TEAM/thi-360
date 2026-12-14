@@ -82,7 +82,10 @@ final class PushSnapshotTests: XCTestCase {
         let vm = NotificationsViewModel(repository: repo, bellModel: bellModel)
         vm.setStateForTesting(loadState: .loaded(value: page.items, stale: false), hasMorePages: false)
 
-        let bannerMessage = NotificationsStrings.text("notifications.unavailableBanner", locale: .vi)
+        let bannerKey = "notifications.unavailable"
+        let bannerMessage = NotificationsStrings.text(bannerKey, locale: .vi)
+        XCTAssertNotEqual(bannerMessage, bannerKey, "Unavailable banner must resolve to localized copy, not raw key")
+        XCTAssertFalse(bannerMessage.isEmpty)
         let light = try capture(
             name: "notifications-push-unavailable-light",
             style: .light,
