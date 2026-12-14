@@ -58,7 +58,6 @@ class QuestionConflictService implements QuestionConflictIntake {
         if (existingReport.isPresent()) {
             return existingReport.get();
         }
-        UUID queue = supportGroups.intakeGroupId();
         for (int attempt = 0; attempt < 2; attempt++) {
             Optional<UUID> openTicket = lockOpenTicket(conflict.questionId(), conflict.versionNo());
             if (openTicket.isPresent()) {
@@ -69,7 +68,7 @@ class QuestionConflictService implements QuestionConflictIntake {
                 }
                 return findReportedTicket(conflict.outputId()).orElse(ticketId);
             }
-            UUID created = tryCreateOpenTicket(conflict, queue);
+            UUID created = tryCreateOpenTicket(conflict);
             if (created != null) {
                 return created;
             }
@@ -115,7 +114,8 @@ class QuestionConflictService implements QuestionConflictIntake {
                 .update();
     }
 
-    private UUID tryCreateOpenTicket(QuestionConflict conflict, UUID queue) {
+    private UUID tryCreateOpenTicket(QuestionConflict conflict) {
+        UUID queue = supportGroups.lockIntakeGroupForWrite();
         UUID ticketId = Ids.newId();
         String code = codes.nextTicketCode();
         Instant at = clock.instant();

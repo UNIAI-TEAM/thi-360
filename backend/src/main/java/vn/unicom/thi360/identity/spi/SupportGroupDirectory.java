@@ -10,6 +10,8 @@ public interface SupportGroupDirectory {
 
     UUID intakeGroupId();
 
+    UUID lockIntakeGroupForWrite();
+
     Optional<SupportGroupRef> find(UUID id);
 
     Map<UUID, SupportGroupRef> byIds(Collection<UUID> ids);

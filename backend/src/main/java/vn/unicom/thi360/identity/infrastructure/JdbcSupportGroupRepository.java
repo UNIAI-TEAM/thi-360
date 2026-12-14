@@ -44,6 +44,21 @@ public class JdbcSupportGroupRepository implements SupportGroupDirectory {
     @Override
     @Transactional(readOnly = true)
     public UUID intakeGroupId() {
+        return selectActiveIntakeGroupId();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID lockIntakeGroupForWrite() {
+        db.sql("SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0))")
+                .param(INTAKE_MUTEX_KEY)
+                .query()
+                .singleRow();
+        // Separate statement so READ COMMITTED takes a fresh snapshot after acquiring the lock.
+        return selectActiveIntakeGroupId();
+    }
+
+    private UUID selectActiveIntakeGroupId() {
         return db.sql("SELECT id FROM identity.support_group WHERE intake = true AND status = 'ACTIVE'")
                 .query(UUID.class)
                 .optional()

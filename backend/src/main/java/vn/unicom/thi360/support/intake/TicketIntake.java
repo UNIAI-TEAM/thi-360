@@ -119,7 +119,7 @@ class TicketIntake implements SupportCaseChanges {
         Instant at = clock.instant();
         var existing = records.byKey(owner, cmd.requestKey());
         if (existing.isPresent()) return replayTicket(existing.get(), fingerprint);
-        UUID queue = supportGroups.intakeGroupId();
+        UUID queue = supportGroups.lockIntakeGroupForWrite();
         permit();
         String code = codes.nextTicketCode();
         int inserted =
