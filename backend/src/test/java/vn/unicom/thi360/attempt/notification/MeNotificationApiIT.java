@@ -12,15 +12,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,10 +37,19 @@ import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.Topic;
+import vn.unicom.thi360.realtime.support.RecordingSignalSink;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
+import vn.unicom.thi360.shared.security.PrincipalKeyProperties;
+import vn.unicom.thi360.shared.security.PrincipalTag;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
+@Import(RecordingSignalSink.Config.class)
 class MeNotificationApiIT extends AbstractIntegrationTest {
 
     @Autowired private StudentNotificationWriter writer;
@@ -46,8 +59,16 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private OutboxRelay outboxRelay;
     @Autowired private Clock clock;
+    @Autowired private RecordingSignalSink signalSink;
+    @Autowired private RealtimePublisher realtimePublisher;
+    @Autowired private PrincipalKeyProperties principalKeyProperties;
 
     private final List<UUID> createdUserIds = new ArrayList<>();
+
+    @BeforeEach
+    void clearSignals() {
+        signalSink.clear();
+    }
 
     @AfterEach
     void cleanup() {
@@ -409,6 +430,134 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
 
         assertThat(readAtOf(sysId)).isNotNull();
         assertThat(readAtOf(annNotifId)).isNotNull();
+    }
+
+    @Test
+    void readAllMismatchKeepsUnread() throws Exception {
+        Learner student = createActiveLearner("notif-mismatch");
+        Instant now = Instant.parse("2026-12-12T06:00:00Z");
+        UUID n1 = recordNotification(
+                student.id(), Kind.ESSAY_GRADED, "MIS_1:" + Ids.newId(), Ids.newId(), Map.of("examName", "Đề 1"), now);
+        UUID annNotifId = insertAnnouncementNotification(student.id(), now.plusSeconds(10));
+        signalSink.clear();
+
+        String expectedHeader = PrincipalTag.of(Realm.APP, student.id(), principalKeyProperties.keyBytes()).value();
+
+        mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("supports", "ANNOUNCEMENT")
+                        .param("expectedPrincipal", "wrong-principal-tag")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(asLearner(student)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRINCIPAL_MISMATCH"))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(result -> assertThat(result.getResponse().getHeader(PrincipalTag.HEADER_NAME))
+                        .isEqualTo(expectedHeader));
+
+        mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("expectedPrincipal", "")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                        .with(asLearner(student)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRINCIPAL_MISMATCH"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(readAtOf(n1)).isNull();
+        assertThat(readAtOf(annNotifId)).isNull();
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
+        assertThat(signalSink.recorded()).isEmpty();
+    }
+
+    @Test
+    void readAllMatchingPrincipalMarksReadAndSignals() throws Exception {
+        Learner student = createActiveLearner("notif-match");
+        Instant now = Instant.parse("2026-12-12T06:10:00Z");
+        UUID n1 = recordNotification(
+                student.id(), Kind.ESSAY_GRADED, "MAT_1:" + Ids.newId(), Ids.newId(), Map.of("examName", "Đề 1"), now);
+        UUID annNotifId = insertAnnouncementNotification(student.id(), now.plusSeconds(10));
+        String matchingPrincipal = PrincipalTag.of(Realm.APP, student.id(), principalKeyProperties.keyBytes()).value();
+        signalSink.clear();
+
+        mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("supports", "ANNOUNCEMENT")
+                        .param("expectedPrincipal", matchingPrincipal)
+                        .with(asLearner(student)))
+                .andExpect(status().isNoContent())
+                .andExpect(result -> assertThat(result.getResponse().getHeader(PrincipalTag.HEADER_NAME))
+                        .isEqualTo(matchingPrincipal));
+
+        assertThat(readAtOf(n1)).isNotNull();
+        assertThat(readAtOf(annNotifId)).isNotNull();
+        awaitRecordedSignalCount(1);
+        assertThat(signalSink.recorded())
+                .containsExactly(new Signal(
+                        Topic.LEARNER_BELL, null, new Audience.Owner(student.id(), Realm.APP, null)));
+    }
+
+    @Test
+    void markReadSignalsOwner() throws Exception {
+        Learner student = createActiveLearner("notif-sig-one");
+        Instant now = Instant.parse("2026-12-12T06:20:00Z");
+        UUID n1 = recordNotification(
+                student.id(), Kind.ESSAY_GRADED, "SIG_1:" + Ids.newId(), Ids.newId(), Map.of("examName", "Đề 1"), now);
+        signalSink.clear();
+
+        mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
+                .andExpect(status().isNoContent());
+
+        awaitRecordedSignalCount(1);
+        assertThat(signalSink.recorded())
+                .containsExactly(new Signal(
+                        Topic.LEARNER_BELL, null, new Audience.Owner(student.id(), Realm.APP, null)));
+    }
+
+    @Test
+    void markReadAlreadyReadAndReadAllNoMatchingRowsDoNotSignal() throws Exception {
+        Learner student = createActiveLearner("notif-nosig");
+        Instant now = Instant.parse("2026-12-12T06:30:00Z");
+        UUID n1 = recordNotification(
+                student.id(), Kind.ESSAY_GRADED, "NSIG_1:" + Ids.newId(), Ids.newId(), Map.of("examName", "Đề 1"), now);
+        UUID annNotifId = insertAnnouncementNotification(student.id(), now.plusSeconds(10));
+
+        mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
+                .andExpect(status().isNoContent());
+        awaitRecordedSignalCount(1);
+        signalSink.clear();
+
+        mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
+                .andExpect(status().isNoContent());
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
+        assertThat(signalSink.recorded()).isEmpty();
+
+        mockMvc.perform(post("/api/v1/me/notifications/read-all").with(asLearner(student)))
+                .andExpect(status().isNoContent());
+        assertThat(readAtOf(annNotifId)).isNull();
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
+        assertThat(signalSink.recorded()).isEmpty();
+    }
+
+    private UUID insertAnnouncementNotification(UUID userId, Instant createdAt) {
+        UUID annId = Ids.newId();
+        UUID annNotifId = Ids.newId();
+        jdbc.update(
+                """
+                INSERT INTO attempt.student_notification
+                    (id, user_id, kind, source_key, attempt_id, announcement_id, payload, created_at)
+                VALUES (?, ?, 'ANNOUNCEMENT', ?, NULL, ?, '{"title":"Tin mới","body":"Nội dung"}'::jsonb, ?)
+                """,
+                annNotifId,
+                userId,
+                "ANNOUNCEMENT:" + annId + ":" + userId,
+                annId,
+                Timestamp.from(createdAt));
+        return annNotifId;
+    }
+
+    private void awaitRecordedSignalCount(int expectedCount) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (signalSink.recorded().size() < expectedCount && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
     }
 
     private UUID recordNotification(
