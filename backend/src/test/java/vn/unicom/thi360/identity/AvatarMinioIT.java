@@ -169,6 +169,19 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     }
 
     @Test
+    void acceptsSixMegabyteFile() throws Exception {
+        Account account = support.eligible("avatar.sixmb");
+        byte[] sixMbPng = AvatarTestImages.padded(AvatarTestImages.png(64, 64), 6 * 1024 * 1024);
+
+        MvcResult result = mockMvc.perform(putAvatar(sixMbPng, "six-mb.png", "image/png").with(sessionOf(account)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("avatarAssetId").asText()).isNotBlank();
+    }
+
+    @Test
     void fakeExtensionRefused() throws Exception {
         Account account = support.eligible("avatar.fake");
 
