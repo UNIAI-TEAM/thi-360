@@ -66,7 +66,7 @@ import vn.unicom.thi360.shared.security.SecurityProperties;
 @TestPropertySource(properties = {
     "thi360.attempt.score-corrections.enabled=true",
     "thi360.realtime.windows.default=500ms",
-    "thi360.realtime.windows.ops.queues=500ms"
+    "thi360.realtime.windows.[ops.queues]=500ms"
 })
 class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -217,7 +217,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         OpenAttemptFixture open = insertOpenAttemptWithMultipleQuestions(learner.userId(), questionId, 3);
         drainWithBarrier();
 
-        // Pure answer + position save must not emit attempt signal (AC-1 / AC-5 exemption)
         putLearner(
                 learner,
                 "/api/v1/me/attempts/" + open.attemptId() + "/answers",
@@ -232,7 +231,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                 .filteredOn(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
                 .isEmpty();
 
-        // Closing attempt emits 1 attempt signal to owner
         attemptLifecycleService.closeAttempt(open.attemptId(), EndReason.SUBMITTED, Instant.now());
         List<Signal> closeSignals = drainWithBarrier().stream()
                 .filter(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
@@ -243,7 +241,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         open.attemptId().toString(),
                         new Audience.Owner(learner.userId(), Realm.APP, null)));
 
-        // Grading 3 questions in one real transaction delivers exactly 1 attempt signal (QC-1 b)
         attemptGradingService.gradeFinishedAttempt(open.attemptId());
         List<Signal> gradeSignals = drainWithBarrier().stream()
                 .filter(s -> s.topic() == Topic.ATTEMPT && open.attemptId().toString().equals(s.key()))
@@ -254,7 +251,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         open.attemptId().toString(),
                         new Audience.Owner(learner.userId(), Realm.APP, null)));
 
-        // Compensate (COMPENSATED event on attempt_event) emits attempt signal to owner
         CompensatableAttemptFixture comp = insertFaultedCompensatableAttempt(learner.userId());
         drainWithBarrier();
         postAdminWithIdempotency(
@@ -283,7 +279,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         EssayFixture essay = insertGradingEssayAttempt(learner.userId(), essayQuestionId);
         drainWithBarrier();
 
-        // Auto-grading moves essay attempt to PENDING_REVIEW -> emits attempt + ops.queues
         attemptGradingService.gradeFinishedAttempt(essay.attemptId());
         List<Signal> pendingSignals = drainWithBarrier();
         assertThat(pendingSignals)
@@ -293,7 +288,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         new Audience.Owner(learner.userId(), Realm.APP, null)))
                 .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
 
-        // Assigning essay item emits ops.queues and NOT attempt
         putAdmin(
                 manager,
                 "/api/v1/admin/grading/assignments",
@@ -304,7 +298,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                 .containsExactly(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
         assertThat(assignSignals).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // Claiming and saving draft emit ops.queues and NEVER emit attempt (AC-5 exemption)
         JsonNode claimed = postAdmin(grader, "/api/v1/admin/grading/items/" + essay.itemId() + "/claim", Map.of());
         long draftVersion = claimed.required("version").asLong();
         List<Signal> claimSignals = drainWithBarrier();
@@ -340,7 +333,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                 .contains(new Signal(
                         Topic.LEARNER_BELL, null, new Audience.Owner(learner.userId(), Realm.APP, null)));
 
-        // Appeal submission and decision emit both attempt and ops.queues
         regradeCaseService.submitAppeal(
                 learner.userId(),
                 essay.attemptId(),
@@ -392,7 +384,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
     @Test
     void lostLeaseEmitsNothing() throws Exception {
-        // 0-row sweep on non-stale attempt emits nothing
         assertThat(attemptStaleWorker.sweepStaleStarting()).isGreaterThanOrEqualTo(0);
         drainWithBarrier();
 
@@ -462,6 +453,9 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         UUID essayQuestionId = insertEssayQuestionWithRubric();
         OpenAttemptFixture openAttempt = insertOpenAttemptWithMultipleQuestions(owner.userId(), questionId, 1);
         EssayFixture essay = insertGradingEssayAttempt(owner.userId(), essayQuestionId);
+        attemptGradingService.gradeFinishedAttempt(essay.attemptId());
+        UUID lockAttemptId = insertAndGradeSingleChoiceAttempt(owner.userId(), questionId, 1, "a", 1);
+        drainWithBarrier();
 
         try (var ownerConn = openAndAwaitReady("/api/v1/me/events", owner.cookieHeader());
                 var otherConn = openAndAwaitReady("/api/v1/me/events", otherLearner.cookieHeader());
@@ -469,7 +463,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                 var auditConn = openAndAwaitReady("/api/v1/admin/events", auditOnly.cookieHeader());
                 var platformConn = openAndAwaitReady("/api/v1/admin/events", platform.cookieHeader())) {
 
-            // 1. Real attempt signal reaches only owner over real Redis pub/sub bus
             assertRecipients(
                     () -> attemptLifecycleService.closeAttempt(
                             openAttempt.attemptId(), EndReason.SUBMITTED, Instant.now()),
@@ -477,14 +470,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                     openAttempt.attemptId().toString(),
                     List.of(ownerConn),
                     List.of(otherConn, graderConn, platformConn));
-
-            // 2. Real ops.queues signal from grading queue reaches GRADING_VIEW staff and platform admin, not AUDIT_VIEW or learner
-            attemptGradingService.gradeFinishedAttempt(essay.attemptId());
-            // Drain initial attempt/ops.queues frames before testing targeted ops.queues write
-            ownerConn.nextNonPingFrame(Duration.ofSeconds(5));
-            graderConn.nextNonPingFrame(Duration.ofSeconds(5));
-            platformConn.nextNonPingFrame(Duration.ofSeconds(5));
-            Thread.sleep(600);
 
             long assignmentVersion = jdbcTemplate.queryForObject(
                     "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
@@ -506,13 +491,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                     List.of(graderConn, platformConn),
                     List.of(auditConn, ownerConn));
 
-            // 3. QC-1 mid-window learner account lock: queued trailing frame must not be delivered
-            UUID lockAttemptId = insertAndGradeSingleChoiceAttempt(owner.userId(), questionId, 1, "a", 1);
-            ownerConn.nextNonPingFrame(Duration.ofSeconds(5));
-            Thread.sleep(600);
-
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            // Write #1 opens 500ms coalescing window and delivers leading frame
             tx.executeWithoutResult(status -> {
                 Attempt locked = attemptRepository.findByIdForUpdate(lockAttemptId).orElseThrow();
                 attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());
@@ -522,7 +501,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
             assertThat(leading.event()).isEqualTo("attempt");
             assertThat(leading.key()).isEqualTo(lockAttemptId.toString());
 
-            // Write #2 queues trailing frame inside 500ms window; lock learner immediately before flush
             tx.executeWithoutResult(status -> {
                 Attempt locked = attemptRepository.findByIdForUpdate(lockAttemptId).orElseThrow();
                 attemptGradingService.reaggregateLockedAttempt(locked, Instant.now());

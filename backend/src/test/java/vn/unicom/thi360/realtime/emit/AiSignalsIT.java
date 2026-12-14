@@ -49,7 +49,7 @@ import vn.unicom.thi360.shared.security.Realm;
 @Import(AiSignalsIT.ForwardingSinkConfig.class)
 @TestPropertySource(properties = {
     "thi360.realtime.windows.default=500ms",
-    "thi360.realtime.windows.ops.queues=500ms"
+    "thi360.realtime.windows.[ops.queues]=500ms"
 })
 class AiSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -162,11 +162,9 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         String resultKey = "ESSAY_DRAFT:" + fixture.itemId() + ":v1";
         drainWithBarrier();
 
-        // recordAutoDecision writes state=NONE -> exempt, emits nothing
         assertThat(essayDraftSink.recordAutoDecision(fixture.itemId(), DraftAutoDecision.REQUESTED)).isTrue();
         assertThat(drainWithBarrier()).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // markGenerating transitions state -> emits 1 attempt signal with attemptId
         essayDraftSink.markGenerating(fixture.itemId(), resultKey);
         assertThat(drainWithBarrier())
                 .filteredOn(s -> s.topic() == Topic.ATTEMPT)
@@ -175,7 +173,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                         fixture.attemptId().toString(),
                         new Audience.Owner(ownerId, Realm.APP, null)));
 
-        // Early returns (wrong resultKey) must emit nothing
         essayDraftSink.markFailed(fixture.itemId(), "wrong-key", "TIMEOUT");
         essayDraftSink.publish(
                 fixture.itemId(),
@@ -188,7 +185,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                 Ids.newId());
         assertThat(drainWithBarrier()).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // Valid markFailed mutates row -> emits 1 attempt signal
         essayDraftSink.markFailed(fixture.itemId(), resultKey, "TIMEOUT");
         assertThat(drainWithBarrier())
                 .filteredOn(s -> s.topic() == Topic.ATTEMPT)
@@ -197,7 +193,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                         fixture.attemptId().toString(),
                         new Audience.Owner(ownerId, Realm.APP, null)));
 
-        // Re-enter GENERATING and publish invalid rubric points -> transitions to FAILED(INVALID_RESULT) -> emits 1 attempt signal
         String key2 = "ESSAY_DRAFT:" + fixture.itemId() + ":v2";
         essayDraftSink.markGenerating(fixture.itemId(), key2);
         drainWithBarrier();
@@ -224,7 +219,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         UUID attemptId = Ids.newId();
         Instant now = Instant.now();
 
-        // 1. EXPLANATION with stillCurrent=false -> published=false -> emits nothing (P-16, AC-2)
         TaskRow staleExpl = insertAndClaimTask(
                 TaskFeature.EXPLANATION,
                 "EXPL:stale:" + Ids.newId(),
@@ -243,7 +237,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(staleRes.published()).isFalse();
         assertThat(drainWithBarrier()).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // 2. EXPLANATION with stillCurrent=true -> emits attempt(attemptId) to owner
         String explKey = "EXPL:ok:" + Ids.newId();
         TaskRow okExpl = insertAndClaimTask(
                 TaskFeature.EXPLANATION,
@@ -265,7 +258,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                         attemptId.toString(),
                         new Audience.Owner(ownerId, Realm.APP, null)));
 
-        // 3. Conflict on same (feature, resultKey) -> published=false -> emits nothing
         TaskRow dupExpl = insertAndClaimTask(
                 TaskFeature.EXPLANATION,
                 explKey,
@@ -282,7 +274,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(dupRes.published()).isFalse();
         assertThat(drainWithBarrier()).filteredOn(s -> s.topic() == Topic.ATTEMPT).isEmpty();
 
-        // 4. STRENGTH_WEAKNESS publish -> emits practice.commentary(null) to owner
         TaskRow commentary = insertAndClaimTask(
                 TaskFeature.STRENGTH_WEAKNESS,
                 "COMM:ok:" + Ids.newId(),
@@ -310,7 +301,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                         null,
                         new Audience.Owner(ownerId, Realm.APP, null)));
 
-        // 5. STRENGTH_WEAKNESS failTask -> emits practice.commentary; stale lease -> emits nothing
         TaskRow failedComm = insertAndClaimTask(
                 TaskFeature.STRENGTH_WEAKNESS,
                 "COMM:fail:" + Ids.newId(),
@@ -338,7 +328,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                         null,
                         new Audience.Owner(ownerId, Realm.APP, null)));
 
-        // 6. ESSAY_DRAFT in LeasedTaskWriter does NOT emit directly (emitted by EssayDraftSinkAdapter in attempt, P-16)
         TaskRow essayDraftTask = insertAndClaimTask(
                 TaskFeature.ESSAY_DRAFT,
                 "EDRAFT:deleg:" + Ids.newId(),
@@ -380,7 +369,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
         try (var ownerConn = openAndAwaitReady("/api/v1/me/events", owner.cookieHeader());
                 var otherConn = openAndAwaitReady("/api/v1/me/events", otherLearner.cookieHeader())) {
 
-            // 1. practice.commentary reaches only owner
             assertRecipients(
                     () -> leasedTaskWriter.completeMainTask(
                             new LeaseToken(commentaryTask.id(), commentaryTask.leaseEpoch()),
@@ -400,7 +388,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                     List.of(ownerConn),
                     List.of(otherConn));
 
-            // 2. EXPLANATION attempt signal reaches only owner
             assertRecipients(
                     () -> leasedTaskWriter.completeMainTask(
                             new LeaseToken(explTask.id(), explTask.leaseEpoch()),
@@ -420,7 +407,6 @@ class AiSignalsIT extends AbstractRealtimeStreamIT {
                     List.of(ownerConn),
                     List.of(otherConn));
 
-            // 3. QC-1 mid-window learner lock prevents trailing practice.commentary frame
             Thread.sleep(600);
             TaskRow comm1 = insertAndClaimTask(
                     TaskFeature.STRENGTH_WEAKNESS,

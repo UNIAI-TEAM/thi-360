@@ -43,7 +43,7 @@ import vn.unicom.thi360.shared.security.Realm;
 @Import(BellSignalsIT.ForwardingSinkConfig.class)
 @TestPropertySource(properties = {
     "thi360.realtime.windows.default=500ms",
-    "thi360.realtime.windows.ops.queues=500ms"
+    "thi360.realtime.windows.[ops.queues]=500ms"
 })
 class BellSignalsIT extends AbstractRealtimeStreamIT {
 
@@ -109,7 +109,6 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
         createdNotificationUsers.addAll(List.of(userA, userB, userC));
         UUID attemptId = Ids.newId();
 
-        // System notification emits 1 learner.bell to owner
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         Optional<UUID> sysId = tx.execute(status -> studentNotificationWriter.record(
                 userA, Kind.ESSAY_GRADED, "ESSAY_GRADED:" + attemptId, attemptId, Map.of("examName", "Đề 1")));
@@ -119,7 +118,6 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
                 .containsExactly(new Signal(
                         Topic.LEARNER_BELL, null, new Audience.Owner(userA, Realm.APP, null)));
 
-        // Announcement batch emits 1 learner.bell per inserted recipient
         UUID announcementId = Ids.newId();
         AnnouncementContent content = new AnnouncementContent("Thông báo mới", "Nội dung thông báo", null);
         Map<UUID, UUID> batch1 = announcementNotificationSink.insert(announcementId, content, List.of(userA, userB));
@@ -130,7 +128,6 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
                         new Signal(Topic.LEARNER_BELL, null, new Audience.Owner(userA, Realm.APP, null)),
                         new Signal(Topic.LEARNER_BELL, null, new Audience.Owner(userB, Realm.APP, null)));
 
-        // Mixed batch (userA duplicate via ON CONFLICT DO NOTHING, userC new) emits ONLY for userC
         Map<UUID, UUID> batch2 = announcementNotificationSink.insert(announcementId, content, List.of(userA, userC));
         assertThat(batch2).containsOnlyKeys(userA, userC);
         assertThat(drainWithBarrier())
@@ -151,13 +148,11 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
                 userA, Kind.ESSAY_GRADED, sourceKey, attemptId, Map.of("examName", "Đề 1")));
         drainWithBarrier();
 
-        // Duplicate system notification hits ON CONFLICT DO NOTHING -> emits nothing
         Optional<UUID> duplicate = tx.execute(status -> studentNotificationWriter.record(
                 userA, Kind.ESSAY_GRADED, sourceKey, attemptId, Map.of("examName", "Đề 1")));
         assertThat(duplicate).isEmpty();
         assertThat(drainWithBarrier()).filteredOn(s -> s.topic() == Topic.LEARNER_BELL).isEmpty();
 
-        // Duplicate announcement batch for existing user hits ON CONFLICT DO NOTHING -> emits nothing
         UUID announcementId = Ids.newId();
         AnnouncementContent content = new AnnouncementContent("Thông báo trùng", "Nội dung", null);
         announcementNotificationSink.insert(announcementId, content, List.of(userA));
@@ -224,7 +219,6 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
         try (var connA = openAndAwaitReady("/api/v1/me/events", learnerA.cookieHeader());
                 var connB = openAndAwaitReady("/api/v1/me/events", learnerB.cookieHeader())) {
 
-            // 1. Real learner.bell reaches only inserted recipient over Redis pub/sub
             assertRecipients(
                     () -> announcementNotificationSink.insert(
                             Ids.newId(),
@@ -235,7 +229,6 @@ class BellSignalsIT extends AbstractRealtimeStreamIT {
                     List.of(connA),
                     List.of(connB));
 
-            // 2. QC-1 mid-window learner account lock blocks trailing learner.bell frame
             Thread.sleep(600);
             announcementNotificationSink.insert(
                     Ids.newId(),
