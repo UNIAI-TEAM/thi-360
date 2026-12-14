@@ -205,7 +205,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
 
         UUID ticketId = createTicket(learner, "req-" + UUID.randomUUID(), "Learner initial question", List.of());
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/notes",
@@ -233,7 +233,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         UUID caseId = UUID.randomUUID();
         grantEvidenceDelegation(staff.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, fileId);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/files/" + fileId + "/holds",
@@ -258,7 +258,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         WebAuth staff = provisionDeskStaff("s6.ac1.s", supportGroups.intakeGroupId());
 
         String draftKey = "draft-" + UUID.randomUUID();
-        signalSink.clear();
+        resetSignalSink();
         UUID fileId = uploadDraft(learner, draftKey, "f1-" + UUID.randomUUID(), PNG);
         List<Signal> uploadSignals = drainEmittedSignals();
         assertThat(uploadSignals)
@@ -270,14 +270,14 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(uploadSignals).noneMatch(s -> s.topic() == Topic.SUPPORT_THREAD);
         assertThat(countDeskSignals(uploadSignals)).isGreaterThanOrEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         UUID ticketId = createTicket(learner, draftKey, "Need help with exam", List.of(fileId));
         List<Signal> createSignals = drainEmittedSignals();
         assertThat(countOwnerSignals(createSignals, Topic.SUPPORT_THREAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countOwnerSignals(createSignals, Topic.SUPPORT_UPLOAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countDeskSignals(createSignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         postLearner(
                 learner,
                 "/api/v1/me/support/tickets/" + ticketId + "/messages",
@@ -287,7 +287,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(countOwnerSignals(supSignals, Topic.SUPPORT_THREAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countDeskSignals(supSignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/replies",
@@ -301,7 +301,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(countOwnerSignals(replySignals, Topic.SUPPORT_THREAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countDeskSignals(replySignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/assignments",
@@ -311,7 +311,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         assertThat(countOwnerSignals(assignSignals, Topic.SUPPORT_THREAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countDeskSignals(assignSignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/closure",
@@ -332,7 +332,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
 
         UUID ticketId = createTicket(learner, "req-" + UUID.randomUUID(), "Initial text", List.of());
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/notes",
@@ -358,7 +358,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         UUID caseId = UUID.randomUUID();
         grantEvidenceDelegation(staff.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, noteFileId);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/files/" + noteFileId + "/holds",
@@ -395,14 +395,14 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
                         "reviewAt", Instant.now().plusSeconds(3600).toString()),
                 204);
 
-        signalSink.clear();
+        resetSignalSink();
         deleteAdmin(staff, "/api/v1/admin/support/files/" + fileId + "/holds/" + caseId, 204);
         List<Signal> releaseSignals = drainEmittedSignals();
         assertThat(countOwnerSignals(releaseSignals, Topic.SUPPORT_UPLOAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countOwnerSignals(releaseSignals, Topic.SUPPORT_THREAD, ticketId, learner.userId())).isEqualTo(1);
         assertThat(countDeskSignals(releaseSignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         postAdmin(
                 staff,
                 "/api/v1/admin/support/tickets/" + ticketId + "/messages/" + initialMsgId + "/quarantine",
@@ -415,7 +415,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
                 .isEqualTo(1);
         assertThat(countDeskSignals(quarantineSignals)).isEqualTo(1);
 
-        signalSink.clear();
+        resetSignalSink();
         UUID questionId = UUID.randomUUID();
         UUID outputId = UUID.randomUUID();
         questionConflicts.report(new QuestionConflictIntake.QuestionConflict(
@@ -431,7 +431,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         LiveSession learner = provisionLearnerMobile("s6.rb.l");
         UUID ticketId = createTicket(learner, "rb-" + UUID.randomUUID(), "Ticket before rollback", List.of());
 
-        signalSink.clear();
+        resetSignalSink();
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(status -> {
             jdbcTemplate.update("UPDATE support.ticket SET version = version + 1 WHERE id = ?", ticketId);
@@ -449,7 +449,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         String requestKey = "idem-" + UUID.randomUUID();
         createTicket(learner, requestKey, "Idempotent body", List.of());
 
-        signalSink.clear();
+        resetSignalSink();
         createTicket(learner, requestKey, "Idempotent body", List.of());
         List<Signal> replaySignals = drainEmittedSignals();
         assertThat(replaySignals).isEmpty();
@@ -458,13 +458,14 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         UUID conflictQuestionId = UUID.randomUUID();
         questionConflicts.report(new QuestionConflictIntake.QuestionConflict(
                 conflictQuestionId, 1, "Conflict once", outputId));
-        signalSink.clear();
+        resetSignalSink();
         questionConflicts.report(new QuestionConflictIntake.QuestionConflict(
                 conflictQuestionId, 1, "Conflict once", outputId));
         List<Signal> dupConflictSignals = drainEmittedSignals();
         assertThat(dupConflictSignals).isEmpty();
 
-        signalSink.clear();
+        evidenceRetention.sweep();
+        resetSignalSink();
         evidenceRetention.sweep();
         List<Signal> sweepSignals = drainEmittedSignals();
         assertThat(sweepSignals).isEmpty();
@@ -586,7 +587,7 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
                             "text", "Second reply queued in coalescing window",
                             "fileIds", List.of()),
                     200);
-            jdbcTemplate.update("UPDATE support.ticket SET owner_id = NULL WHERE id = ?", ticketId);
+            jdbcTemplate.update("UPDATE support.ticket SET owner_id = ? WHERE id = ?", otherLearner.userId(), ticketId);
 
             assertThat(ownerConn.pollNonPingFrame(Duration.ofMillis(900))).isNull();
         }
@@ -689,6 +690,11 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
             while (conn.pollNonPingFrame(Duration.ofMillis(700)) != null) {
             }
         }
+    }
+
+    private void resetSignalSink() throws InterruptedException {
+        drainEmittedSignals();
+        signalSink.clear();
     }
 
     private List<Signal> drainEmittedSignals() throws InterruptedException {
