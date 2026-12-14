@@ -196,6 +196,12 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("max"))
                 .as("AttemptReviewEssayCriterionScore.max must exist")
                 .isTrue();
+        assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("name"))
+                .as("AttemptReviewEssayCriterionScore.name must exist")
+                .isTrue();
+        assertThat(schemas.path("SourceRef").path("properties").has("label"))
+                .as("SourceRef.label must exist")
+                .isTrue();
         for (String studentSchema : List.of(
                 "AttemptResultResponse",
                 "AttemptReviewResponse",
