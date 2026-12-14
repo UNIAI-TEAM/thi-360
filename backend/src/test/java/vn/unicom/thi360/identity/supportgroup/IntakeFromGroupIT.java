@@ -1,6 +1,8 @@
 package vn.unicom.thi360.identity.supportgroup;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,11 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
 import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
@@ -74,6 +84,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
     @Autowired private SessionStore sessions;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private TransactionTemplate tx;
     @Autowired private ChannelSettings intakeGroupChannelSettings;
 
     private UUID originalIntakeId;
@@ -147,6 +158,158 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
         assertThat(countTicketsByOwner(learner.id())).isEqualTo(ticketsBefore);
+    }
+
+    @Test
+    void learnerTicketCreationWaitsForInFlightIntakeSwitchAndDoesNotBlockReplay() throws Exception {
+        setPlatformActor();
+        String suffix = shortSuffix();
+        SupportGroupRecord groupA = administration.create("Nhóm học viên A " + suffix, "Learner race A " + suffix);
+        SupportGroupRecord groupB = administration.create("Nhóm học viên B " + suffix, "Learner race B " + suffix);
+        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        SecurityContextHolder.clearContext();
+
+        var learner = createLearner();
+        String replayKey = "replay-" + UUID.randomUUID();
+        UUID replayTicketId = submitTicket(learner, VerifiedIntakeChannel.ANDROID, replayKey);
+        assertThat(queueOf(replayTicketId)).isEqualTo(groupA.id());
+
+        var switchHoldingLock = new CountDownLatch(1);
+        UUID groupAId = groupA.id();
+        UUID groupBId = groupB.id();
+        int groupBVersion = groupB.version();
+        String newKey = "new-after-switch-" + UUID.randomUUID();
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CompletableFuture<UUID> newTicketFuture = tx.execute(status -> {
+                int leaderPid = pid();
+                setPlatformActor();
+                try {
+                    administration.makeIntake(groupBId, groupBVersion);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+                switchHoldingLock.countDown();
+
+                try {
+                    CompletableFuture.runAsync(() -> {
+                        awaitLatch(switchHoldingLock);
+                        try {
+                            UUID replayed = submitTicket(learner, VerifiedIntakeChannel.ANDROID, replayKey);
+                            assertThat(replayed).isEqualTo(replayTicketId);
+                            assertThat(directory.intakeGroupId()).isEqualTo(groupAId);
+                        } catch (Exception ex) {
+                            throw new RuntimeException(ex);
+                        }
+                    }, pool).get(10, SECONDS);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+
+                var submitted = CompletableFuture.supplyAsync(() -> {
+                    awaitLatch(switchHoldingLock);
+                    try {
+                        return submitTicket(learner, VerifiedIntakeChannel.ANDROID, newKey);
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }, pool);
+
+                await().atMost(Duration.ofSeconds(12))
+                        .until(() -> submitted.isDone() || hasBlockedPeer(leaderPid));
+                return submitted;
+            });
+
+            UUID createdTicketId = newTicketFuture.get(15, SECONDS);
+            assertThat(queueOf(createdTicketId)).isEqualTo(groupBId);
+        }
+
+        setPlatformActor();
+        administration.suspend(groupAId, versionOf(groupAId));
+        SecurityContextHolder.clearContext();
+        assertThat(directory.find(groupAId).orElseThrow().active()).isFalse();
+    }
+
+    @Test
+    void intakeSwitchWaitsForInFlightLearnerTicketWriteBeforeSwitchingAndSuspendingOldGroup() throws Exception {
+        setPlatformActor();
+        String suffix = shortSuffix();
+        SupportGroupRecord groupA = administration.create("Nhóm ghi trước A " + suffix, "Write-first A " + suffix);
+        SupportGroupRecord groupB = administration.create("Nhóm ghi trước B " + suffix, "Write-first B " + suffix);
+        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        SecurityContextHolder.clearContext();
+
+        var learner = createLearner();
+        String requestKey = "write-first-" + UUID.randomUUID();
+        var blockerReady = new CountDownLatch(1);
+        var switchPid = new CompletableFuture<Integer>();
+        UUID groupAId = groupA.id();
+        UUID groupBId = groupB.id();
+        int groupBVersion = groupB.version();
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Order2Outcome outcome = tx.execute(status -> {
+                int blockerPid = pid();
+                jdbc.update("""
+                        INSERT INTO support.ticket(id, owner_id, request_key, fingerprint, queue_id,
+                            category, channel, received_at)
+                        VALUES (?, ?, ?, ?, ?, 'OTHER', 'WEB', ?)
+                        """,
+                        Ids.newId(),
+                        learner.id(),
+                        requestKey,
+                        new byte[] {1, 2, 3},
+                        groupAId,
+                        Timestamp.from(Instant.now()));
+                blockerReady.countDown();
+
+                var writer = CompletableFuture.supplyAsync(() -> {
+                    awaitLatch(blockerReady);
+                    try {
+                        return submitTicket(learner, VerifiedIntakeChannel.WEB, requestKey);
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }, pool);
+
+                await().atMost(Duration.ofSeconds(12)).until(() -> firstBlockedPeer(blockerPid).isPresent());
+                int writerPid = firstBlockedPeer(blockerPid).orElseThrow();
+
+                var switcher = CompletableFuture.runAsync(() -> {
+                    setPlatformActor();
+                    try {
+                        tx.executeWithoutResult(other -> {
+                            switchPid.complete(pid());
+                            administration.makeIntake(groupBId, groupBVersion);
+                        });
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                }, pool);
+
+                await().atMost(Duration.ofSeconds(12))
+                        .until(() -> switcher.isDone() || (switchPid.isDone() && isBlockedBy(writerPid, switchPid.join())));
+                boolean switchedBeforeCommit = switcher.isDone();
+                status.setRollbackOnly();
+                return new Order2Outcome(writer, switcher, switchedBeforeCommit);
+            });
+
+            UUID inFlightTicketId = outcome.writerFuture().get(15, SECONDS);
+            outcome.switchFuture().get(15, SECONDS);
+            assertThat(outcome.switchedBeforeCommit())
+                    .as("makeIntake must wait for in-flight learner ticket creation")
+                    .isFalse();
+            assertThat(queueOf(inFlightTicketId)).isEqualTo(groupAId);
+        }
+
+        setPlatformActor();
+        administration.suspend(groupAId, versionOf(groupAId));
+        SecurityContextHolder.clearContext();
+        assertThat(directory.intakeGroupId()).isEqualTo(groupBId);
+        assertThat(directory.find(groupAId).orElseThrow().active()).isFalse();
+
+        UUID postSwitchTicketId = submitTicket(learner, VerifiedIntakeChannel.IOS, "post-switch-" + UUID.randomUUID());
+        assertThat(queueOf(postSwitchTicketId)).isEqualTo(groupBId);
     }
 
     private UUID submitTicket(LearnerSession learner, VerifiedIntakeChannel channel, String requestKey) throws Exception {
@@ -227,5 +390,46 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         SecurityContextHolder.setContext(ctx);
     }
 
+    private int pid() {
+        return jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+    }
+
+    private boolean hasBlockedPeer(int leaderPid) {
+        return firstBlockedPeer(leaderPid).isPresent();
+    }
+
+    private Optional<Integer> firstBlockedPeer(int leaderPid) {
+        var pids = jdbc.queryForList(
+                "SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                Integer.class,
+                leaderPid);
+        return pids.isEmpty() ? Optional.empty() : Optional.of(pids.getFirst());
+    }
+
+    private boolean isBlockedBy(int leaderPid, int blockedPid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, leaderPid, blockedPid));
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            if (!latch.await(15, SECONDS)) {
+                throw new IllegalStateException("Timed out waiting on latch");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(ex);
+        }
+    }
+
+    private static String shortSuffix() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
     private record LearnerSession(UUID id, String username, String sid) {}
+
+    private record Order2Outcome(
+            CompletableFuture<UUID> writerFuture,
+            CompletableFuture<Void> switchFuture,
+            boolean switchedBeforeCommit) {}
 }
