@@ -32,30 +32,6 @@ public record ExamListingResponse(
         @Schema(description = "Listing issues of the working copy, computed now") List<ExamListingCheckResult.Issue> checkIssues,
         @Schema(description = "Smallest price accepted at publish (THI360_VNPAY_MIN_AMOUNT)") long minPriceVnd) {
 
-    public ExamListingResponse(
-            UUID examId,
-            long revision,
-            boolean hasUnpublishedChanges,
-            String summary,
-            String objectives,
-            String audience,
-            Long listPriceVnd,
-            Integer attemptsGranted,
-            boolean benefitAiExplanation,
-            boolean benefitStrengthWeakness,
-            String benefitNote,
-            String description,
-            UUID coverAssetId,
-            String coverUrl,
-            Instant updatedAt,
-            Published published,
-            List<ExamListingCheckResult.Issue> checkIssues,
-            long minPriceVnd) {
-        this(examId, revision, hasUnpublishedChanges, summary, objectives, audience, listPriceVnd, attemptsGranted,
-                benefitAiExplanation, benefitStrengthWeakness, benefitNote, description, coverAssetId, coverUrl, null,
-                updatedAt, published, checkIssues, minPriceVnd);
-    }
-
     @Schema(name = "ExamListingPublished")
     public record Published(int versionNo, Instant publishedAt, Sale listing) { }
 
@@ -76,23 +52,5 @@ public record ExamListingResponse(
             Integer attemptsGranted,
             boolean benefitAiExplanation,
             boolean benefitStrengthWeakness,
-            String benefitNote) {
-
-        public Sale(
-                String name,
-                String description,
-                UUID coverAssetId,
-                String coverUrl,
-                String summary,
-                String objectives,
-                String audience,
-                Long listPriceVnd,
-                Integer attemptsGranted,
-                boolean benefitAiExplanation,
-                boolean benefitStrengthWeakness,
-                String benefitNote) {
-            this(name, description, coverAssetId, coverUrl, null, summary, objectives, audience, listPriceVnd,
-                    attemptsGranted, benefitAiExplanation, benefitStrengthWeakness, benefitNote);
-        }
-    }
+            String benefitNote) { }
 }

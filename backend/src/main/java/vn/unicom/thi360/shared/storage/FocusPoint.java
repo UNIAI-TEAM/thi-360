@@ -2,8 +2,15 @@ package vn.unicom.thi360.shared.storage;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.models.media.JsonSchema;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * Focal position inside a cover or avatar frame ({@code 0..1}, equivalent to CSS {@code object-position}; B1.5).
@@ -58,5 +65,59 @@ public record FocusPoint(
             return null;
         }
         return focus.normalized();
+    }
+
+    /**
+     * OpenAPI 3.1 drops {@code nullable: true}; optional {@code $ref} properties pointing to {@code FocusPoint} must
+     * be emitted as {@code anyOf: [{$ref}, {type: null}]} so web and mobile clients allow explicit {@code null}.
+     */
+    @Configuration(proxyBeanMethods = false)
+    static class OpenApiConfig {
+
+        private static final String FOCUS_POINT_REF = "#/components/schemas/FocusPoint";
+
+        @Bean
+        OpenApiCustomizer nullableFocusPointRefs() {
+            return openApi -> {
+                if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
+                    return;
+                }
+                for (io.swagger.v3.oas.models.media.Schema<?> schema : openApi.getComponents().getSchemas().values()) {
+                    allowNullOnOptionalRefs(schema);
+                }
+            };
+        }
+
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        private static void allowNullOnOptionalRefs(io.swagger.v3.oas.models.media.Schema<?> schema) {
+            if (schema == null) {
+                return;
+            }
+            if (schema.getAllOf() != null) {
+                for (io.swagger.v3.oas.models.media.Schema<?> branch : schema.getAllOf()) {
+                    allowNullOnOptionalRefs(branch);
+                }
+            }
+            Map<String, io.swagger.v3.oas.models.media.Schema> properties = schema.getProperties();
+            if (properties == null) {
+                return;
+            }
+            List<String> required = schema.getRequired();
+            for (Map.Entry<String, io.swagger.v3.oas.models.media.Schema> entry : properties.entrySet()) {
+                if (required != null && required.contains(entry.getKey())) {
+                    continue;
+                }
+                io.swagger.v3.oas.models.media.Schema original = entry.getValue();
+                if (original == null || !FOCUS_POINT_REF.equals(original.get$ref())) {
+                    continue;
+                }
+                io.swagger.v3.oas.models.media.Schema union = new JsonSchema();
+                union.setDescription(original.getDescription());
+                original.setDescription(null);
+                union.addAnyOfItem(original);
+                union.addAnyOfItem(new JsonSchema().types(Set.of("null")));
+                entry.setValue(union);
+            }
+        }
     }
 }

@@ -45,39 +45,4 @@ public record BundleDetailResponse(
     public BundleDetailResponse {
         items = items == null ? List.of() : List.copyOf(items);
     }
-
-    public BundleDetailResponse(
-            UUID id,
-            String code,
-            String name,
-            String summary,
-            String description,
-            UUID coverAssetId,
-            String coverUrl,
-            UUID examKindItemId,
-            String examKindCode,
-            String examKindNameVi,
-            String examKindNameEn,
-            Long listPriceVnd,
-            Integer attemptsPerExam,
-            BundleBenefitsView benefits,
-            BundleStatus status,
-            SaleState saleState,
-            boolean hasUnpublishedChanges,
-            Integer servingVersion,
-            long revision,
-            List<BundleItemView> items,
-            Instant createdAt,
-            UUID createdBy,
-            String createdByUsername,
-            Instant updatedAt,
-            UUID updatedBy,
-            String updatedByUsername,
-            Instant discontinuedAt,
-            UUID discontinuedBy) {
-        this(id, code, name, summary, description, coverAssetId, coverUrl, null, examKindItemId, examKindCode,
-                examKindNameVi, examKindNameEn, listPriceVnd, attemptsPerExam, benefits, status, saleState,
-                hasUnpublishedChanges, servingVersion, revision, items, createdAt, createdBy, createdByUsername,
-                updatedAt, updatedBy, updatedByUsername, discontinuedAt, discontinuedBy);
-    }
 }

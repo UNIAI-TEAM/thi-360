@@ -380,7 +380,10 @@ public final class ImageNormalizer {
 
     private static BufferedImage resizeAndConvert(BufferedImage src, int targetW, int targetH, boolean preserveAlpha) {
         int desiredType = preserveAlpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-        if (src.getWidth() == targetW && src.getHeight() == targetH && src.getType() == desiredType) {
+        boolean typeMatches = preserveAlpha
+                ? src.getType() == BufferedImage.TYPE_INT_ARGB
+                : (src.getType() == BufferedImage.TYPE_INT_RGB || src.getType() == BufferedImage.TYPE_3BYTE_BGR);
+        if (src.getWidth() == targetW && src.getHeight() == targetH && typeMatches) {
             return src;
         }
         BufferedImage out = new BufferedImage(targetW, targetH, desiredType);
