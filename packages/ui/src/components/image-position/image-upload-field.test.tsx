@@ -268,4 +268,131 @@ describe("ImageUploadField (AC-5 / SPEC-A AC-13)", () => {
     expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull();
     expect(screen.getByText("Image displays in a 16:9 frame, matching the default image.")).toBeInTheDocument();
   });
+
+  it("discards stale out-of-order file inspection results for both valid and invalid files (R1-3)", async () => {
+    function deferFileRead(file: File): { file: File; release: () => void } {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const originalSlice = file.slice.bind(file);
+      file.slice = ((start?: number, end?: number, contentType?: string) => ({
+        arrayBuffer: async () => {
+          await gate;
+          return originalSlice(start, end, contentType).arrayBuffer();
+        },
+      })) as typeof file.slice;
+      return { file, release };
+    }
+
+    const onUpload = vi.fn();
+    const onValidationError = vi.fn();
+    const { container } = render(
+      <UiStringsProvider locale="vi">
+        <ImageUploadField onUpload={onUpload} onValidationError={onValidationError} />
+      </UiStringsProvider>,
+    );
+
+    const first = deferFileRead(validJpegFile("first.jpg"));
+    const second = validJpegFile("second.jpg");
+    selectFile(container, first.file);
+    selectFile(container, second);
+
+    await waitFor(() => expect(onUpload).toHaveBeenCalledWith(second));
+    first.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUpload).toHaveBeenCalledTimes(1);
+    expect(onUpload).toHaveBeenLastCalledWith(second);
+
+    onUpload.mockClear();
+    onValidationError.mockClear();
+
+    const staleInvalid = deferFileRead(
+      makeBinaryFile(new Uint8Array([...asciiBytes("%PDF-1.7\n")]), "stale-bad.jpg", "image/jpeg"),
+    );
+    const freshValid = validJpegFile("fresh.jpg");
+    selectFile(container, staleInvalid.file);
+    selectFile(container, freshValid);
+
+    await waitFor(() => expect(onUpload).toHaveBeenCalledWith(freshValid));
+    staleInvalid.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUpload).toHaveBeenCalledTimes(1);
+    expect(onValidationError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    onUpload.mockClear();
+    onValidationError.mockClear();
+
+    const staleValid = deferFileRead(validJpegFile("stale-good.jpg"));
+    const freshInvalid = makeBinaryFile(
+      new Uint8Array([...asciiBytes("GIF89a"), 1, 0, 1, 0]),
+      "bad.gif",
+      "image/gif",
+    );
+    selectFile(container, staleValid.file);
+    selectFile(container, freshInvalid);
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("bad.gif"));
+    staleValid.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUpload).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("bad.gif");
+  });
+
+  it("does not contradict itself at 20 MiB and 20 MiB + 1 byte in vi and en (R1-7)", async () => {
+    function jpegWithSize(name: string, size: number): File {
+      const file = validJpegFile(name);
+      Object.defineProperty(file, "size", { value: size });
+      return file;
+    }
+
+    const onUploadVi = vi.fn();
+    const { container, rerender } = render(
+      <UiStringsProvider locale="vi">
+        <ImageUploadField onUpload={onUploadVi} />
+      </UiStringsProvider>,
+    );
+
+    const exactVi = jpegWithSize("vua-20.jpg", MAX_UPLOAD_BYTES);
+    selectFile(container, exactVi);
+    await waitFor(() => expect(onUploadVi).toHaveBeenCalledWith(exactVi));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    onUploadVi.mockClear();
+    selectFile(container, jpegWithSize("a.jpg", MAX_UPLOAD_BYTES + 1));
+    const alertVi = await screen.findByRole("alert");
+    expect(alertVi).toHaveTextContent("a.jpg");
+    expect(alertVi).toHaveTextContent("20 MB");
+    expect(alertVi.textContent).not.toContain("nặng 20 MB");
+    expect(onUploadVi).not.toHaveBeenCalled();
+
+    selectFile(container, jpegWithSize("big.jpg", Math.round(20.5 * 1024 * 1024)));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("20,5 MB"));
+    expect(screen.getByRole("alert")).toHaveTextContent("20 MB");
+
+    const onUploadEn = vi.fn();
+    rerender(
+      <UiStringsProvider locale="en">
+        <ImageUploadField onUpload={onUploadEn} />
+      </UiStringsProvider>,
+    );
+
+    const exactEn = jpegWithSize("exact-20.jpg", MAX_UPLOAD_BYTES);
+    selectFile(container, exactEn);
+    await waitFor(() => expect(onUploadEn).toHaveBeenCalledWith(exactEn));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    onUploadEn.mockClear();
+    selectFile(container, jpegWithSize("a.jpg", MAX_UPLOAD_BYTES + 1));
+    const alertEn = await screen.findByRole("alert");
+    expect(alertEn).toHaveTextContent("a.jpg");
+    expect(alertEn).toHaveTextContent("20 MB");
+    expect(alertEn.textContent).not.toContain("is 20 MB");
+    expect(onUploadEn).not.toHaveBeenCalled();
+
+    selectFile(container, jpegWithSize("big.jpg", Math.round(20.5 * 1024 * 1024)));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("20.5 MB"));
+    expect(screen.getByRole("alert")).toHaveTextContent("20 MB");
+  });
 });

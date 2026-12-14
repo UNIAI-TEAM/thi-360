@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -358,44 +360,56 @@ describe("ImagePositionEditor", () => {
     await waitFor(() => expect(saveBtn).not.toHaveAttribute("aria-busy", "true"));
   });
 
-  it("lazy loads editor body only when opened for the first time", async () => {
-    const loadBody = vi.fn(() => import("./image-position-editor-body"));
+  it("lazy loads real editor body module only when opened for the first time (R1-6)", async () => {
+    vi.resetModules();
+    const bodyModuleEvaluated = vi.fn();
+    vi.doMock("./image-position-editor-body", async (importOriginal) => {
+      bodyModuleEvaluated();
+      return await importOriginal<typeof import("./image-position-editor-body")>();
+    });
 
-    function LazyHarness() {
-      const [open, setOpen] = useState(false);
-      return (
-        <UiStringsProvider locale="vi">
-          <button type="button" onClick={() => setOpen((v) => !v)}>
-            Toggle
-          </button>
-          <ImagePositionEditor
-            open={open}
-            loadBody={loadBody}
-            src="/cover-wide.jpg"
-            frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
-            previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
-            value={null}
-            onSave={vi.fn()}
-            onCancel={() => setOpen(false)}
-          />
-        </UiStringsProvider>
-      );
+    try {
+      const [{ ImagePositionEditor: FreshImagePositionEditor }, { UiStringsProvider: FreshUiStringsProvider }] =
+        await Promise.all([import("./image-position-editor"), import("../ui-strings")]);
+
+      function LazyHarness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <FreshUiStringsProvider locale="vi">
+            <button type="button" onClick={() => setOpen((v) => !v)}>
+              Toggle
+            </button>
+            <FreshImagePositionEditor
+              open={open}
+              src="/cover-wide.jpg"
+              frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+              previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+              value={null}
+              onSave={vi.fn()}
+              onCancel={() => setOpen(false)}
+            />
+          </FreshUiStringsProvider>
+        );
+      }
+
+      render(<LazyHarness />);
+      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(0);
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
+      await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(1);
+
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
+      await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+      expect(bodyModuleEvaluated).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock("./image-position-editor-body");
+      vi.resetModules();
     }
-
-    render(<LazyHarness />);
-    expect(loadBody).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
-    await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
-    expect(loadBody).toHaveBeenCalledTimes(1);
-
-    await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "Toggle" }));
-    await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
-    expect(loadBody).toHaveBeenCalledTimes(1);
   });
 
   it("renders cleanly in English locale and passes axe accessibility audit", async () => {
@@ -476,5 +490,278 @@ describe("ImagePositionEditor", () => {
     const closeBtns = screen.getAllByRole("button", { name: "Đóng" });
     await userEvent.click(closeBtns[closeBtns.length - 1]!);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps edited x and y draft across equivalent value rerender and error retry (R1-1)", async () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={{ x: 0.5, y: 0.5 }}
+          onSave={onSave}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    mockImageAndFrameSizes(dialog, { width: 2000, height: 1000 }, COVER_FRAME_SIZES);
+
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    const detailFrame = dialog.querySelector('[data-focus-frame="detail"]') as HTMLElement;
+
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+
+    fireEvent.pointerDown(detailFrame, { pointerId: 2, clientX: 100, clientY: 60 });
+    fireEvent.pointerMove(detailFrame, { pointerId: 2, clientX: 100, clientY: 70 });
+    fireEvent.pointerUp(detailFrame, { pointerId: 2 });
+
+    expect(mainFrame.querySelector("img")).toHaveStyle({ objectPosition: "90% 25%" });
+
+    rerender(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={{ x: 0.5, y: 0.5 }}
+          error="Chưa lưu được vị trí ảnh."
+          onSave={onSave}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Chưa lưu được vị trí ảnh.");
+    expect(mainFrame.querySelector("img")).toHaveStyle({ objectPosition: "90% 25%" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(onSave).toHaveBeenCalledWith({ x: 0.9, y: 0.25 });
+  });
+
+  it("cancels drag while saving, requires fresh drag after unlock, and ignores secondary pointerId (R1-2)", async () => {
+    const { rerender } = render(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={{ x: 0.5, y: 0.5 }}
+          saving={false}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    mockImageAndFrameSizes(dialog, { width: 2000, height: 1000 }, COVER_FRAME_SIZES);
+
+    const mainFrame = dialog.querySelector('[data-focus-frame="cover-main"]') as HTMLElement;
+    const mainImg = mainFrame.querySelector("img") as HTMLImageElement;
+
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+
+    rerender(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={{ x: 0.5, y: 0.5 }}
+          saving
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    expect(mainImg).toHaveStyle({ objectPosition: "50% 50%" });
+
+    rerender(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={{ x: 0.5, y: 0.5 }}
+          saving={false}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    expect(mainImg).toHaveStyle({ objectPosition: "50% 50%" });
+
+    fireEvent.pointerDown(mainFrame, { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerDown(mainFrame, { pointerId: 2, clientX: 200, clientY: 50 });
+    fireEvent.pointerMove(mainFrame, { pointerId: 2, clientX: 180, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 2 });
+    expect(mainImg).toHaveStyle({ objectPosition: "50% 50%" });
+
+    fireEvent.pointerMove(mainFrame, { pointerId: 1, clientX: 84, clientY: 50 });
+    fireEvent.pointerUp(mainFrame, { pointerId: 1 });
+    expect(mainImg).toHaveStyle({ objectPosition: "90% 50%" });
+  });
+
+  it("overlay badges use opaque DESIGN.md token pairs meeting WCAG AA 4.5:1 on white and black photos in light and dark themes (R1-4)", async () => {
+    const tokensCss = readFileSync(
+      path.resolve(import.meta.dirname, "../../styles/tokens.css"),
+      "utf8",
+    );
+
+    function parseCssBlock(selector: string): Map<string, string> {
+      const start = tokensCss.indexOf(selector);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const open = tokensCss.indexOf("{", start);
+      const close = tokensCss.indexOf("}", open);
+      const vars = new Map<string, string>();
+      for (const match of tokensCss.slice(open + 1, close).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+        vars.set(match[1]!, match[2]!.trim());
+      }
+      return vars;
+    }
+
+    const lightVars = parseCssBlock("@theme static");
+    const darkVars = parseCssBlock('[data-theme="dark"]');
+
+    function resolveToken(name: string, theme: "light" | "dark"): string {
+      const val = (theme === "dark" ? darkVars.get(name) : lightVars.get(name)) ?? lightVars.get(name);
+      expect(val, `missing token ${name}`).toBeDefined();
+      return val!;
+    }
+
+    function parseRgba(raw: string): [number, number, number, number] {
+      const hex = /^#([0-9a-f]{6})$/i.exec(raw);
+      if (hex) {
+        const h = hex[1]!;
+        return [
+          parseInt(h.slice(0, 2), 16),
+          parseInt(h.slice(2, 4), 16),
+          parseInt(h.slice(4, 6), 16),
+          1,
+        ];
+      }
+      const rgb = /^rgb\(\s*(\d+)\s+(\d+)\s+(\d+)(?:\s*\/\s*([\d.]+))?\s*\)$/i.exec(raw);
+      if (rgb) {
+        return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] ? Number(rgb[4]) : 1];
+      }
+      throw new Error(`Unsupported token color format: ${raw}`);
+    }
+
+    function luminance([r, g, b]: [number, number, number]): number {
+      const [rl, gl, bl] = [r, g, b].map((channel) => {
+        const s = channel / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      }) as [number, number, number];
+      return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+    }
+
+    function composite(
+      [r, g, b, a]: [number, number, number, number],
+      [pr, pg, pb]: [number, number, number],
+    ): [number, number, number] {
+      return [r * a + pr * (1 - a), g * a + pg * (1 - a), b * a + pb * (1 - a)];
+    }
+
+    function contrast(a: [number, number, number], b: [number, number, number]): number {
+      const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+      return (l1 + 0.05) / (l2 + 0.05);
+    }
+
+    render(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={null}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    mockImageAndFrameSizes(dialog, { width: 2000, height: 1000 }, COVER_FRAME_SIZES);
+
+    const badges = [
+      { name: "standardFrameBadge", el: screen.getByText("Khung chuẩn 16 : 9") },
+      { name: "dragHint", el: screen.getByText("Kéo để đổi vị trí") },
+    ];
+
+    const photos: Array<{ name: string; rgb: [number, number, number] }> = [
+      { name: "black", rgb: [0, 0, 0] },
+      { name: "white", rgb: [255, 255, 255] },
+    ];
+
+    for (const badge of badges) {
+      const tokens = badge.el.className.split(/\s+/);
+      const bgToken = tokens
+        .filter((cls) => cls.startsWith("bg-"))
+        .map((cls) => `--color-${cls.slice(3)}`)
+        .find((varName) => lightVars.has(varName));
+      const fgToken = tokens
+        .filter((cls) => cls.startsWith("text-"))
+        .map((cls) => `--color-${cls.slice(5)}`)
+        .find((varName) => lightVars.has(varName));
+
+      expect(bgToken, `${badge.name} must use a DESIGN.md bg-* color token`).toBeDefined();
+      expect(fgToken, `${badge.name} must use a DESIGN.md text-* color token`).toBeDefined();
+
+      for (const theme of ["light", "dark"] as const) {
+        const bgRgba = parseRgba(resolveToken(bgToken!, theme));
+        const fgRgba = parseRgba(resolveToken(fgToken!, theme));
+
+        for (const photo of photos) {
+          const effectiveBg = composite(bgRgba, photo.rgb);
+          const ratio = contrast([fgRgba[0], fgRgba[1], fgRgba[2]], effectiveBg);
+          expect(
+            ratio,
+            `${badge.name} (${theme} on ${photo.name}): ${fgToken} on ${bgToken} = ${ratio.toFixed(2)}:1`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+
+        expect(bgRgba[3], `${badge.name} (${theme}) background must be opaque`).toBe(1);
+        expect(fgRgba[3], `${badge.name} (${theme}) text must be opaque`).toBe(1);
+      }
+    }
+  });
+
+  it("editor close button reaches 44x44 minimum target size on coarse pointers without changing shared Dialog (R1-5)", async () => {
+    render(
+      <UiStringsProvider locale="vi">
+        <ImagePositionEditor
+          open
+          src="/cover-wide.jpg"
+          frame={getCoverFrameSpec(IMAGE_POSITION_MESSAGES_VI)}
+          previews={getCoverPreviewSpecs(IMAGE_POSITION_MESSAGES_VI)}
+          value={null}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </UiStringsProvider>,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh bìa" });
+    const closeBtn = screen.getByRole("button", { name: "Đóng" });
+
+    expect(dialog.querySelector(":scope > button[aria-label]")).toBe(closeBtn);
+    expect(dialog.className).toContain("pointer-coarse:[&>button[aria-label]]:min-h-11");
+    expect(dialog.className).toContain("pointer-coarse:[&>button[aria-label]]:min-w-11");
   });
 });
