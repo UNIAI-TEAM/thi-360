@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import vn.unicom.thi360.commerce.spi.SaleProduct;
@@ -163,21 +162,6 @@ public class Announcement {
                 this.scheduledAt = s.scheduledAt();
             }
         }
-    }
-
-    public Audience toAudience(List<UUID> selectedUserIds) {
-        return switch (audienceType) {
-            case ALL_STUDENTS -> new Audience.AllStudents();
-            case BUYERS -> new Audience.Buyers(audienceProductType, audienceProductId);
-            case SELECTED -> new Audience.Selected(selectedUserIds == null ? List.of() : selectedUserIds);
-        };
-    }
-
-    public Timing toTiming() {
-        return switch (timingMode) {
-            case NOW -> new Timing.Now();
-            case SCHEDULED -> new Timing.Scheduled(scheduledAt);
-        };
     }
 
     public UUID getId() {
