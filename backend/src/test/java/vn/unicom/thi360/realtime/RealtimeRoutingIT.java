@@ -179,8 +179,10 @@ class RealtimeRoutingIT extends AbstractRealtimeStreamIT {
                     innerStatus.setRollbackOnly();
                 });
             });
+            List<String> batch1 = collectAttemptKeysUntilAllSeen(conn, Set.of("outer-ok"));
             realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "sentinel-1", owner));
-            assertThat(collectAttemptKeysUntil(conn, "sentinel-1")).containsExactly("outer-ok", "sentinel-1");
+            batch1.addAll(collectAttemptKeysUntilAllSeen(conn, Set.of("sentinel-1")));
+            assertThat(batch1).containsExactly("outer-ok", "sentinel-1");
 
             // Outer rolls back, inner REQUIRES_NEW commits -> only inner-ok delivered
             outerTx.executeWithoutResult(outerStatus -> {
@@ -189,26 +191,28 @@ class RealtimeRoutingIT extends AbstractRealtimeStreamIT {
                         realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "inner-ok", owner)));
                 outerStatus.setRollbackOnly();
             });
+            List<String> batch2 = collectAttemptKeysUntilAllSeen(conn, Set.of("inner-ok"));
             realtimePublisher.afterCommit(new Signal(Topic.ATTEMPT, "sentinel-2", owner));
-            assertThat(collectAttemptKeysUntil(conn, "sentinel-2")).containsExactly("inner-ok", "sentinel-2");
+            batch2.addAll(collectAttemptKeysUntilAllSeen(conn, Set.of("sentinel-2")));
+            assertThat(batch2).containsExactly("inner-ok", "sentinel-2");
         }
     }
 
-    private static List<String> collectAttemptKeysUntil(
-            RealtimeStreamClient.StreamConnection conn, String sentinelKey) throws InterruptedException {
+    private static List<String> collectAttemptKeysUntilAllSeen(
+            RealtimeStreamClient.StreamConnection conn, Set<String> requiredKeys) throws InterruptedException {
         List<String> keys = new ArrayList<>();
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         while (System.nanoTime() < deadline) {
             long remMs = Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
             RealtimeStreamClient.SseFrame frame = conn.nextNonPingFrame(Duration.ofMillis(remMs));
-            assertThat(frame).as("expected frame before sentinel %s; got %s", sentinelKey, keys).isNotNull();
+            assertThat(frame).as("expected frame for %s; got %s", requiredKeys, keys).isNotNull();
             if ("attempt".equals(frame.event())) {
                 keys.add(frame.key());
-                if (sentinelKey.equals(frame.key())) {
+                if (keys.containsAll(requiredKeys)) {
                     return keys;
                 }
             }
         }
-        throw new AssertionError("Did not receive sentinel " + sentinelKey + "; got " + keys);
+        throw new AssertionError("Did not receive " + requiredKeys + "; got " + keys);
     }
 }

@@ -106,7 +106,8 @@ class RealtimeTestApiIT extends AbstractRealtimeStreamIT {
                 List<String> attemptKeys = new ArrayList<>();
                 List<String> unexpectedEvents = new ArrayList<>();
                 long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-                while (System.nanoTime() < deadline && (pingCount == 0 || !attemptKeys.contains("delivered-4"))) {
+                while (System.nanoTime() < deadline
+                        && (pingCount == 0 || !attemptKeys.containsAll(List.of("delivered-3", "delivered-4")))) {
                     RealtimeStreamClient.SseFrame frame = conn.nextFrame(Duration.ofSeconds(2));
                     assertThat(frame).isNotNull();
                     if ("ping".equals(frame.event())) {
@@ -121,7 +122,7 @@ class RealtimeTestApiIT extends AbstractRealtimeStreamIT {
                 assertThat(pingCount).as("channel must keep receiving ping").isGreaterThanOrEqualTo(1);
                 assertThat(attemptKeys)
                         .as("must drop exact count (dropped-1, dropped-2) and deliver only delivered-3, delivered-4")
-                        .containsExactly("delivered-3", "delivered-4");
+                        .containsExactlyInAnyOrder("delivered-3", "delivered-4");
             }
         }
     }

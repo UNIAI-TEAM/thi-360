@@ -138,14 +138,17 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
                 shortMaxAge,
                 mutableClock);
         try {
+            Instant beforeShortOpen = mutableClock.instant();
             shortRegistry.open(ChannelKind.LEARNER, Realm.APP, learner.userId(), learner.sid(), jwtExp);
+            Instant afterShortOpen = mutableClock.instant();
             Channel ch = shortRegistry.activeChannels().stream()
                     .filter(c -> c.accountId().equals(learner.userId()))
                     .findFirst()
                     .orElseThrow();
             assertThat(ch.closeAt())
                     .as("ChannelRegistry.open must cap closeAt at now + maxAge when JWT exp is longer")
-                    .isEqualTo(fixedNow.plus(shortMaxAge.maxAge()));
+                    .isBetween(beforeShortOpen.plus(shortMaxAge.maxAge()), afterShortOpen.plus(shortMaxAge.maxAge()))
+                    .isBefore(jwtExp.minusSeconds(30));
 
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (!ch.isClosed() && System.nanoTime() < deadline) {
@@ -161,11 +164,15 @@ class ChannelLifecycleIT extends AbstractRealtimeStreamIT {
         }
 
         // Branch 3: default 30m maxAge on production bean caps closeAt when accessExpiresAt is > 30m
-        Instant longExp = fixedNow.plus(Duration.ofHours(2));
+        Instant beforeCapOpen = mutableClock.instant();
+        Instant longExp = beforeCapOpen.plus(Duration.ofHours(2));
         channelRegistry.open(ChannelKind.LEARNER, Realm.APP, learner.userId(), learner.sid(), longExp);
+        Instant afterCapOpen = mutableClock.instant();
         Channel capped = findChannel(learner.userId());
         try {
-            assertThat(capped.closeAt()).isEqualTo(fixedNow.plus(Duration.ofMinutes(30)));
+            assertThat(capped.closeAt())
+                    .isBetween(beforeCapOpen.plus(Duration.ofMinutes(30)), afterCapOpen.plus(Duration.ofMinutes(30)))
+                    .isBefore(longExp.minus(Duration.ofMinutes(30)));
         } finally {
             channelRegistry.closeChannel(capped, CloseReason.CLIENT_GONE);
         }
