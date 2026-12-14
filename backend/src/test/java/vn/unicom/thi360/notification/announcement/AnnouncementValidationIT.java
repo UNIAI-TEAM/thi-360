@@ -120,12 +120,6 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
         assertBadField(req("Title", "Body", null,
                 new AnnouncementAudienceRequest(AudienceType.SELECTED, null, List.of()), nowTiming()), "audience.userIds");
 
-        List<UUID> tooMany = new ArrayList<>();
-        for (int i = 0; i < 201; i++) {
-            tooMany.add(UUID.randomUUID());
-        }
-        assertBadField(req("Title", "Body", null,
-                new AnnouncementAudienceRequest(AudienceType.SELECTED, null, tooMany), nowTiming()), "audience.userIds");
         assertBadField(req("Title", "Body", null,
                 new AnnouncementAudienceRequest(AudienceType.SELECTED, null, List.of(activeStudent, activeStudent)),
                 nowTiming()), "audience.userIds");
@@ -163,7 +157,7 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void acceptsBoundaryInputsEmoji80Body500Exact30DaysNowAndSelected1And200() throws Exception {
+    void acceptsBoundaryInputsEmoji80Body500Exact30DaysNowSelected1And200AndRejects201ValidStudents() throws Exception {
         Instant now = AnnouncementTestSupport.DEFAULT_NOW;
         List<UUID> twoHundredStudents = new ArrayList<>();
         for (int i = 0; i < 200; i++) {
@@ -187,6 +181,25 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                 new AnnouncementAudienceRequest(AudienceType.SELECTED, null, twoHundredStudents),
                 nowTiming()));
         assertThat(id2).isNotNull();
+
+        UUID student201 = trackUser(AnnouncementTestSupport.insertUser(
+                jdbc, "Stu 200", "stu200." + UUID.randomUUID().toString().substring(0, 6) + "@val.test", 2, false));
+        List<UUID> twoHundredAndOneStudents = new ArrayList<>(twoHundredStudents);
+        twoHundredAndOneStudents.add(student201);
+
+        int announcementsBefore201 = countAnnouncements();
+        int auditsBefore201 = countAnnouncementAudits();
+        assertBadFieldCode(
+                req(
+                        "Thong bao 201",
+                        "Noi dung vuot gioi han 200 hoc vien",
+                        null,
+                        new AnnouncementAudienceRequest(AudienceType.SELECTED, null, twoHundredAndOneStudents),
+                        nowTiming()),
+                "audience.userIds",
+                "ANNOUNCEMENT_AUDIENCE_USERS_TOO_MANY");
+        assertThat(countAnnouncements()).isEqualTo(announcementsBefore201);
+        assertThat(countAnnouncementAudits()).isEqualTo(auditsBefore201);
     }
 
     private void assertBadField(AnnouncementRequest request, String expectedField) throws Exception {
@@ -197,6 +210,17 @@ class AnnouncementValidationIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == '" + expectedField + "')]").isNotEmpty());
+    }
+
+    private void assertBadFieldCode(AnnouncementRequest request, String expectedField, String expectedCode) throws Exception {
+        mockMvc.perform(post("/api/v1/admin/announcements")
+                        .with(asUser(Permissions.ANNOUNCEMENT_MODIFY))
+                        .header("Idempotency-Key", "val-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == '" + expectedField
+                        + "' && @.code == '" + expectedCode + "')]").isNotEmpty());
     }
 
     private UUID createAndTrack(AnnouncementRequest request) throws Exception {
