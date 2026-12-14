@@ -37,8 +37,7 @@ import vn.unicom.thi360.shared.testapi.MutableClock;
 @TestPropertySource(
         properties = {
             "thi360.push.worker.scheduling-enabled=true",
-            "thi360.push.worker.poll-delay=PT0.1S",
-            "thi360.push.worker.io-timeout=PT5S"
+            "thi360.push.worker.poll-delay=PT0.1S"
         })
 class PushWorkerIT extends AbstractIntegrationTest {
 

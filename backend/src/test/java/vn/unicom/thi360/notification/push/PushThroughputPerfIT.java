@@ -39,9 +39,8 @@ import vn.unicom.thi360.attempt.notification.StudentNotificationWriter.Kind;
 import vn.unicom.thi360.attempt.spi.InsertedNotification;
 import vn.unicom.thi360.attempt.spi.StudentNotificationListener;
 import vn.unicom.thi360.identity.push.domain.PushDeviceTokens;
+import vn.unicom.thi360.notification.push.PushJobTestSupport.SeedPushJob;
 import vn.unicom.thi360.notification.push.application.PushChannelRegistry;
-import vn.unicom.thi360.notification.push.infrastructure.PushJobStore;
-import vn.unicom.thi360.notification.push.infrastructure.PushJobStore.NewPushJob;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.push.PushChannel;
 import vn.unicom.thi360.shared.security.LoginChannel;
@@ -114,7 +113,6 @@ class PushThroughputPerfIT extends AbstractIntegrationTest {
     @Autowired private StringRedisTemplate redisTemplate;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private StudentNotificationWriter notificationWriter;
-    @Autowired private PushJobStore pushJobStore;
     @Autowired private FakePushChannel perfIosChannel;
     @Autowired private FakePushChannel perfAndroidChannel;
     @Autowired private CommitTimestampRecorder commitRecorder;
@@ -273,7 +271,7 @@ class PushThroughputPerfIT extends AbstractIntegrationTest {
 
         // Pre-seed 500 retry jobs that become due mid-run (created 3s ago, next_attempt_at = now + 2s, attempts = 1)
         Instant retryDueAt = Instant.now().plusSeconds(2);
-        List<NewPushJob> retryJobs = new ArrayList<>(retryCount);
+        List<SeedPushJob> retryJobs = new ArrayList<>(retryCount);
         for (int i = 0; i < retryCount; i++) {
             DeviceSpec d = devices.get(i);
             UUID retryNotifId = Ids.newId();
@@ -288,22 +286,20 @@ class PushThroughputPerfIT extends AbstractIntegrationTest {
                     "PERF_RETRY:" + retryNotifId,
                     UUID.randomUUID(),
                     Timestamp.from(seedNow));
-            retryJobs.add(new NewPushJob(
+            retryJobs.add(new SeedPushJob(
                     Ids.newId(),
                     retryNotifId,
                     d.userId(),
                     null,
                     d.id(),
                     1,
-                    PushChannel.Platform.valueOf(d.platform()),
+                    d.platform(),
+                    1,
                     seedNow,
                     seedNow.plus(Duration.ofHours(1)),
                     retryDueAt));
         }
-        pushJobStore.insertBatch(retryJobs);
-        jdbc.update(
-                "UPDATE notification.push_job SET attempts = 1 WHERE next_attempt_at = ?",
-                Timestamp.from(retryDueAt));
+        PushJobTestSupport.insertRetryPushJobsBatch(jdbc, retryJobs);
 
         // Insert 10,000 system bell notifications through real StudentNotificationWriter (in batches of 200 per tx)
         // -> triggers PushJobEnqueuer + CommitTimestampRecorder.afterCommit!

@@ -6,7 +6,6 @@ import java.util.Optional;
 public final class PushRetrySchedule {
 
     public static final int MAX_ATTEMPTS = 5;
-    public static final Duration DEFAULT_JOB_TTL = Duration.ofHours(1);
     private static final long BASE_DELAY_SECONDS = 15L;
 
     private PushRetrySchedule() {}

@@ -68,7 +68,6 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
     @Autowired private PushDispatcher pushDispatcher;
     @Autowired private PushChannelRegistry channelRegistry;
     @Autowired private PushMetrics pushMetrics;
-    @Autowired private PushWorkerProperties workerProperties;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private FakePushChannel fakeIosPushChannel;
     @Autowired private FakePushChannel fakeAndroidPushChannel;
@@ -124,12 +123,10 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
                     null,
                     ios ? iosReg : androidReg,
                     1,
-                    ios ? PushChannel.Platform.IOS : PushChannel.Platform.ANDROID,
-                    now,
-                    now.plus(Duration.ofHours(1)),
-                    now));
+                    ios ? PushChannel.Platform.IOS : PushChannel.Platform.ANDROID));
         }
         pushJobStore.insertBatch(jobs);
+        mutableClock.setAt(PushJobTestSupport.dbNow(jdbc).plusSeconds(1));
 
         Set<UUID> seenNotifs = ConcurrentHashMap.newKeySet();
         AtomicInteger totalSent = new AtomicInteger();
@@ -144,8 +141,8 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
             return CompletableFuture.completedFuture(new PushOutcome.Accepted());
         });
 
-        PushDispatcher workerA = newDispatcher(workerProperties);
-        PushDispatcher workerB = newDispatcher(workerProperties);
+        PushDispatcher workerA = newDispatcher();
+        PushDispatcher workerB = newDispatcher();
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -196,8 +193,8 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
             return CompletableFuture.completedFuture(new PushOutcome.Accepted());
         });
 
-        PushDispatcher workerA = newDispatcher(workerProperties);
-        PushDispatcher workerB = newDispatcher(workerProperties);
+        PushDispatcher workerA = newDispatcher();
+        PushDispatcher workerB = newDispatcher();
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -239,10 +236,10 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
             UUID notifId = PushJobTestSupport.insertSystemNotification(
                     jdbc, student.id(), "ESSAY_GRADED", UUID.randomUUID(), Map.of("examName", "Đề " + i), now);
             jobs.add(new NewPushJob(
-                    Ids.newId(), notifId, student.id(), null, regId, 1, PushChannel.Platform.ANDROID,
-                    now, now.plus(Duration.ofHours(1)), now));
+                    Ids.newId(), notifId, student.id(), null, regId, 1, PushChannel.Platform.ANDROID));
         }
         pushJobStore.insertBatch(jobs);
+        mutableClock.setAt(PushJobTestSupport.dbNow(jdbc).plusSeconds(1));
 
         CountDownLatch all64InFlight = new CountDownLatch(64);
         CountDownLatch job65Started = new CountDownLatch(1);
@@ -262,17 +259,8 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
             return CompletableFuture.completedFuture(new PushOutcome.Accepted());
         });
 
-        // Use a long pollDelay (10s) so sleeping pollDelay would clearly fail the < 2s assertion
-        PushWorkerProperties longPollProps = new PushWorkerProperties(
-                true,
-                Duration.ofSeconds(10),
-                64,
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(15),
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(10),
-                Duration.ofHours(1));
-        PushDispatcher dispatcher = newDispatcher(longPollProps);
+        PushWorkerProperties longPollProps = new PushWorkerProperties(true, Duration.ofSeconds(10));
+        PushDispatcher dispatcher = newDispatcher();
         PushWorker worker = new PushWorker(dispatcher, longPollProps);
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -511,14 +499,13 @@ class PushDispatchConcurrencyIT extends AbstractIntegrationTest {
         }
     }
 
-    private PushDispatcher newDispatcher(PushWorkerProperties props) {
+    private PushDispatcher newDispatcher() {
         return new PushDispatcher(
                 pushJobStore,
                 pushDeviceDirectory,
                 contentPort,
                 channelRegistry,
                 pushMetrics,
-                props,
                 transactionManager,
                 mutableClock);
     }

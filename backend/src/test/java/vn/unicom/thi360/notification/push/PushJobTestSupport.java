@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +35,48 @@ public final class PushJobTestSupport {
             UUID claimToken,
             Instant leaseUntil,
             String finalReason) {}
+
+    public record SeedPushJob(
+            UUID id,
+            UUID notificationId,
+            UUID userId,
+            UUID announcementId,
+            UUID registrationId,
+            int registrationVersion,
+            String platform,
+            int attempts,
+            Instant createdAt,
+            Instant deadlineAt,
+            Instant nextAttemptAt) {}
+
+    public static Instant dbNow(JdbcTemplate jdbc) {
+        return jdbc.queryForObject("SELECT now()", OffsetDateTime.class).toInstant();
+    }
+
+    public static void insertRetryPushJobsBatch(JdbcTemplate jdbc, List<SeedPushJob> jobs) {
+        jdbc.batchUpdate(
+                """
+                INSERT INTO notification.push_job (
+                    id, notification_id, user_id, announcement_id, registration_id, registration_version,
+                    platform, status, attempts, created_at, deadline_at, next_attempt_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?)
+                """,
+                jobs,
+                500,
+                (ps, job) -> {
+                    ps.setObject(1, job.id());
+                    ps.setObject(2, job.notificationId());
+                    ps.setObject(3, job.userId());
+                    ps.setObject(4, job.announcementId());
+                    ps.setObject(5, job.registrationId());
+                    ps.setInt(6, job.registrationVersion());
+                    ps.setString(7, job.platform());
+                    ps.setInt(8, job.attempts());
+                    ps.setTimestamp(9, Timestamp.from(job.createdAt()));
+                    ps.setTimestamp(10, Timestamp.from(job.deadlineAt()));
+                    ps.setTimestamp(11, Timestamp.from(job.nextAttemptAt()));
+                });
+    }
 
     public static UUID insertSystemNotification(
             JdbcTemplate jdbc, UUID userId, String kind, UUID attemptId, Map<String, Object> payload, Instant createdAt)

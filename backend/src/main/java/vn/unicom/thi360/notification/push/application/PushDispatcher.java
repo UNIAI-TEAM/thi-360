@@ -22,6 +22,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -48,9 +49,15 @@ import vn.unicom.thi360.shared.push.PushMessage;
 import vn.unicom.thi360.shared.push.PushOutcome;
 
 @Service
+@EnableConfigurationProperties(PushWorkerProperties.class)
 public class PushDispatcher {
 
     private static final Logger jobLog = LoggerFactory.getLogger("thi360.job");
+    private static final int MAX_IN_FLIGHT = 64;
+    private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
+    private static final Duration SEND_SAFETY_MARGIN = Duration.ofSeconds(15);
+    private static final Duration RECORD_RETRY_SAFETY_MARGIN = Duration.ofSeconds(5);
+    private static final Duration IO_TIMEOUT = Duration.ofSeconds(10);
     private static final int SWEEP_LIMIT = 500;
     private static final long INITIAL_RECORD_BACKOFF_MS = 25L;
     private static final long MAX_RECORD_BACKOFF_MS = 250L;
@@ -97,13 +104,12 @@ public class PushDispatcher {
     private final NotificationPushContentPort contentPort;
     private final PushChannelRegistry channelRegistry;
     private final PushMetrics pushMetrics;
-    private final PushWorkerProperties properties;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     private final ReentrantLock permitLock = new ReentrantLock();
     private final Condition permitReleased = permitLock.newCondition();
-    private int availablePermits;
+    private int availablePermits = MAX_IN_FLIGHT;
     private boolean shuttingDown = false;
     private final AtomicBoolean oddPlatformToggle = new AtomicBoolean(false);
 
@@ -116,7 +122,6 @@ public class PushDispatcher {
             NotificationPushContentPort contentPort,
             PushChannelRegistry channelRegistry,
             PushMetrics pushMetrics,
-            PushWorkerProperties properties,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.pushJobStore = Objects.requireNonNull(pushJobStore);
@@ -124,10 +129,8 @@ public class PushDispatcher {
         this.contentPort = Objects.requireNonNull(contentPort);
         this.channelRegistry = Objects.requireNonNull(channelRegistry);
         this.pushMetrics = Objects.requireNonNull(pushMetrics);
-        this.properties = Objects.requireNonNull(properties);
         this.tx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.clock = Objects.requireNonNull(clock);
-        this.availablePermits = properties.maxInFlight();
     }
 
     @PreDestroy
@@ -224,7 +227,7 @@ public class PushDispatcher {
 
         for (PreparedSend item : resolveOutcome.readyToSend()) {
             Instant now = clock.instant();
-            if (now.plus(properties.sendSafetyMargin()).isAfter(item.job().leaseUntil())
+            if (now.plus(SEND_SAFETY_MARGIN).isAfter(item.job().leaseUntil())
                     || !now.isBefore(item.job().deadlineAt())) {
                 skippedByInvariant.add(item);
                 permitsToReleaseAfterSend++;
@@ -337,7 +340,7 @@ public class PushDispatcher {
     private List<ClaimedPushJob> claimAcrossPlatforms(
             List<Platform> readyPlatforms, int permits, UUID claimToken) {
         Instant now = clock.instant();
-        Instant leaseUntil = now.plus(properties.leaseDuration());
+        Instant leaseUntil = now.plus(LEASE_DURATION);
         List<ClaimedPushJob> result = tx.execute(status -> {
             if (readyPlatforms.size() == 1) {
                 return pushJobStore.claimBatch(readyPlatforms.getFirst(), permits, now, leaseUntil, claimToken);
@@ -456,7 +459,7 @@ public class PushDispatcher {
         }
 
         CompletableFuture<PushOutcome> bounded = sendFuture
-                .orTimeout(Math.max(1L, properties.ioTimeout().toMillis()), TimeUnit.MILLISECONDS)
+                .orTimeout(IO_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                 .handle((outcome, err) -> {
                     if (err != null || outcome == null) {
                         return PushOutcome.Retry.withoutDelay();
@@ -490,7 +493,7 @@ public class PushDispatcher {
     }
 
     private PersistenceDecision recordOutcomeWithRetry(ClaimedPushJob job, PushOutcome outcome) {
-        Instant retryCutoff = job.leaseUntil().minus(properties.recordRetrySafetyMargin());
+        Instant retryCutoff = job.leaseUntil().minus(RECORD_RETRY_SAFETY_MARGIN);
         long backoffMs = INITIAL_RECORD_BACKOFF_MS;
         while (true) {
             try {
@@ -607,7 +610,7 @@ public class PushDispatcher {
         }
         permitLock.lock();
         try {
-            availablePermits = Math.min(properties.maxInFlight(), availablePermits + count);
+            availablePermits = Math.min(MAX_IN_FLIGHT, availablePermits + count);
             permitReleased.signalAll();
         } finally {
             permitLock.unlock();

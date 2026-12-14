@@ -39,7 +39,6 @@ import vn.unicom.thi360.notification.push.PushJobTestSupport.PushJobRow;
 import vn.unicom.thi360.notification.push.application.PushChannelRegistry;
 import vn.unicom.thi360.notification.push.application.PushDispatcher;
 import vn.unicom.thi360.notification.push.application.PushMetrics;
-import vn.unicom.thi360.notification.push.application.PushWorkerProperties;
 import vn.unicom.thi360.notification.push.infrastructure.PushJobStore;
 import vn.unicom.thi360.shared.push.ChannelState;
 import vn.unicom.thi360.shared.push.PushOutcome;
@@ -58,7 +57,6 @@ class PushRetryIT extends AbstractIntegrationTest {
     @Autowired private NotificationPushContentPort contentPort;
     @Autowired private PushChannelRegistry channelRegistry;
     @Autowired private PushMetrics pushMetrics;
-    @Autowired private PushWorkerProperties workerProperties;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private FakePushChannel fakeIosPushChannel;
     @Autowired private FakePushChannel fakeAndroidPushChannel;
@@ -377,7 +375,6 @@ class PushRetryIT extends AbstractIntegrationTest {
                 contentPort,
                 channelRegistry,
                 pushMetrics,
-                workerProperties,
                 transactionManager,
                 mutableClock);
 

@@ -27,10 +27,7 @@ public class PushJobStore {
             UUID announcementId,
             UUID registrationId,
             int registrationVersion,
-            PushChannel.Platform platform,
-            Instant createdAt,
-            Instant deadlineAt,
-            Instant nextAttemptAt) {}
+            PushChannel.Platform platform) {}
 
     public record ClaimedPushJob(
             UUID id,
@@ -96,9 +93,9 @@ public class PushJobStore {
                    u.platform,
                    'PENDING',
                    0,
-                   u.created_at,
-                   u.deadline_at,
-                   u.next_attempt_at
+                   now(),
+                   now() + interval '1 hour',
+                   now()
             FROM unnest(
                 ?::uuid[],
                 ?::uuid[],
@@ -106,14 +103,10 @@ public class PushJobStore {
                 ?::uuid[],
                 ?::uuid[],
                 ?::int[],
-                ?::text[],
-                ?::timestamptz[],
-                ?::timestamptz[],
-                ?::timestamptz[]
+                ?::text[]
             ) AS u(
                 id, notification_id, user_id, announcement_id,
-                registration_id, registration_version, platform,
-                created_at, deadline_at, next_attempt_at
+                registration_id, registration_version, platform
             )
             ON CONFLICT (notification_id, registration_id, registration_version) DO NOTHING
             """;
@@ -300,9 +293,6 @@ public class PushJobStore {
         UUID[] registrationIds = new UUID[n];
         Integer[] registrationVersions = new Integer[n];
         String[] platforms = new String[n];
-        OffsetDateTime[] createdAts = new OffsetDateTime[n];
-        OffsetDateTime[] deadlineAts = new OffsetDateTime[n];
-        OffsetDateTime[] nextAttemptAts = new OffsetDateTime[n];
 
         for (int i = 0; i < n; i++) {
             NewPushJob job = jobs.get(i);
@@ -313,9 +303,6 @@ public class PushJobStore {
             registrationIds[i] = job.registrationId();
             registrationVersions[i] = job.registrationVersion();
             platforms[i] = job.platform().name();
-            createdAts[i] = utc(job.createdAt());
-            deadlineAts[i] = utc(job.deadlineAt());
-            nextAttemptAts[i] = utc(job.nextAttemptAt());
         }
 
         return jdbcTemplate.update(con -> {
@@ -327,9 +314,6 @@ public class PushJobStore {
             ps.setArray(5, con.createArrayOf("uuid", registrationIds));
             ps.setArray(6, con.createArrayOf("int4", registrationVersions));
             ps.setArray(7, con.createArrayOf("text", platforms));
-            ps.setArray(8, con.createArrayOf("timestamptz", createdAts));
-            ps.setArray(9, con.createArrayOf("timestamptz", deadlineAts));
-            ps.setArray(10, con.createArrayOf("timestamptz", nextAttemptAts));
             return ps;
         });
     }

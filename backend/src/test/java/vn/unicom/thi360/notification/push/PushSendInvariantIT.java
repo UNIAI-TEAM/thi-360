@@ -42,7 +42,6 @@ import vn.unicom.thi360.notification.push.PushJobTestSupport.PushJobRow;
 import vn.unicom.thi360.notification.push.application.PushChannelRegistry;
 import vn.unicom.thi360.notification.push.application.PushDispatcher;
 import vn.unicom.thi360.notification.push.application.PushMetrics;
-import vn.unicom.thi360.notification.push.application.PushWorkerProperties;
 import vn.unicom.thi360.notification.push.infrastructure.PushJobStore;
 import vn.unicom.thi360.notification.push.infrastructure.PushJobStore.ClaimedPushJob;
 import vn.unicom.thi360.shared.push.PushChannel;
@@ -56,7 +55,6 @@ class PushSendInvariantIT extends AbstractIntegrationTest {
     @Autowired private SessionStore sessionStore;
     @Autowired private MutableClock mutableClock;
     @Autowired private PushChannelRegistry channelRegistry;
-    @Autowired private PushWorkerProperties workerProperties;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private FakePushChannel fakeIosPushChannel;
     @Autowired private FakePushChannel fakeAndroidPushChannel;
@@ -452,7 +450,6 @@ class PushSendInvariantIT extends AbstractIntegrationTest {
                 contentPort,
                 channelRegistry,
                 pushMetrics,
-                workerProperties,
                 transactionManager,
                 mutableClock);
     }

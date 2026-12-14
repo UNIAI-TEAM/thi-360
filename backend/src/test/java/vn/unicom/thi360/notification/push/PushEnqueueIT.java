@@ -307,7 +307,13 @@ class PushEnqueueIT extends AbstractIntegrationTest {
         assertThat(notificationId).isNotNull();
 
         fakeAndroidPushChannel.setOutcome(new PushOutcome.Failed(PushOutcome.FailureReason.PAYLOAD_REJECTED));
+        mutableClock.setAt(PushJobTestSupport.dbNow(jdbc).plusSeconds(1));
         pushDispatcher.runOnce();
+
+        List<PushJobRow> jobs = PushJobTestSupport.findByNotificationId(jdbc, notificationId);
+        assertThat(jobs).hasSize(1);
+        assertThat(jobs.getFirst().status()).isEqualTo("FAILED");
+        assertThat(jobs.getFirst().finalReason()).isEqualTo("PAYLOAD_REJECTED");
 
         Integer bellCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM attempt.student_notification WHERE id = ?", Integer.class, notificationId);

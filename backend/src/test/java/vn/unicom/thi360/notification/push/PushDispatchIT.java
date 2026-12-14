@@ -57,7 +57,6 @@ import vn.unicom.thi360.notification.push.PushJobTestSupport.PushJobRow;
 import vn.unicom.thi360.notification.push.application.PushChannelRegistry;
 import vn.unicom.thi360.notification.push.application.PushDispatcher;
 import vn.unicom.thi360.notification.push.application.PushMetrics;
-import vn.unicom.thi360.notification.push.application.PushWorkerProperties;
 import vn.unicom.thi360.notification.push.domain.PushJobFailureReason;
 import vn.unicom.thi360.notification.push.infrastructure.PushJobStore;
 import vn.unicom.thi360.shared.push.ApnsJwtSigner;
@@ -84,7 +83,6 @@ class PushDispatchIT extends AbstractIntegrationTest {
     @Autowired private PushDeviceService pushDeviceService;
     @Autowired private NotificationPushContentPort contentPort;
     @Autowired private PushMetrics pushMetrics;
-    @Autowired private PushWorkerProperties workerProperties;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private StudentNotificationWriter studentNotificationWriter;
     @Autowired private MeterRegistry meterRegistry;
@@ -266,6 +264,7 @@ class PushDispatchIT extends AbstractIntegrationTest {
         UUID notifA = recordSystemNotification(userA.id(), "Đề A");
         UUID notifB = i2StillActive ? recordSystemNotification(userB.id(), "Đề B") : null;
 
+        mutableClock.setAt(PushJobTestSupport.dbNow(jdbc).plusSeconds(1));
         pushDispatcher.runOnce();
 
         assertThat(fakeAndroidPushChannel.received())
@@ -329,6 +328,7 @@ class PushDispatchIT extends AbstractIntegrationTest {
         UUID notifA = recordSystemNotification(userA.id(), "Đề A");
         UUID notifB = recordSystemNotification(userB.id(), "Đề B");
 
+        mutableClock.setAt(PushJobTestSupport.dbNow(jdbc).plusSeconds(1));
         pushDispatcher.runOnce();
 
         assertThat(fakeAndroidPushChannel.received()).hasSize(1);
@@ -705,7 +705,6 @@ class PushDispatchIT extends AbstractIntegrationTest {
                 contentPort,
                 registry,
                 pushMetrics,
-                workerProperties,
                 transactionManager,
                 mutableClock);
     }
