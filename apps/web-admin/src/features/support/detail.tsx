@@ -1485,14 +1485,12 @@ function CaseFile({
                           )}
                           {(h.action === "CHANNEL_RECEIPT" ||
                             h.action === "TECHNICAL_RESPONSE") && (
-                            <dl className="grid gap-2 text-caption">
+                            <dl className="grid gap-x-3 gap-y-1 text-caption sm:grid-cols-[max-content_minmax(0,1fr)] [&>dt]:text-text-muted">
                               {h.receiptChannel && (
-                                <div className="flex flex-col gap-0.5">
-                                  <dt className="text-text-muted">{t("channel")}</dt>
-                                  <dd className="min-w-0 wrap-break-word text-text-secondary">
-                                    {label(t, channels, h.receiptChannel, "otherReceiptChannel")}
-                                  </dd>
-                                </div>
+                                <>
+                                  <dt>{t("channel")}</dt>
+                                  <dd>{label(t, channels, h.receiptChannel, "otherReceiptChannel")}</dd>
+                                </>
                               )}
                               <TimeField
                                 label={t("technicalReceipt")}
@@ -1510,12 +1508,10 @@ function CaseFile({
                                 unknown={t("unknown")}
                               />
                               {h.ruleVersion && (
-                                <div className="flex flex-col gap-0.5">
-                                  <dt className="text-text-muted">{t("rule")}</dt>
-                                  <dd className="min-w-0 wrap-break-word text-text-secondary">
-                                    {label(t, rules, h.ruleVersion, "otherDeadlineRule")}
-                                  </dd>
-                                </div>
+                                <>
+                                  <dt>{t("rule")}</dt>
+                                  <dd>{label(t, rules, h.ruleVersion, "otherDeadlineRule")}</dd>
+                                </>
                               )}
                             </dl>
                           )}
@@ -1869,12 +1865,22 @@ function TimeField({
   value,
   unknown,
   hint,
+  stacked = false,
 }: {
   label: string;
   value?: string;
   unknown: string;
   hint?: string;
+  stacked?: boolean;
 }) {
+  if (!stacked) {
+    return (
+      <>
+        <dt className="text-text-muted">{label}</dt>
+        <dd className="text-text-secondary">{value ? <EventTime value={value} /> : unknown}</dd>
+      </>
+    );
+  }
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-text-muted">{label}</dt>
@@ -1900,9 +1906,9 @@ function GrantDeadline({
     <section className="space-y-2">
       <h3 className="text-label font-semibold text-text">{t("grantClock")}</h3>
       <dl className="grid gap-2.5 text-caption">
-        <TimeField label={t("paidReceipt")} value={clock.receivedAt} unknown={unknown} />
-        <TimeField label={t("grantDeadline")} value={clock.dueAt} unknown={unknown} />
-        <TimeField label={t("actualGrant")} value={clock.grantedAt} unknown={unknown} />
+        <TimeField stacked label={t("paidReceipt")} value={clock.receivedAt} unknown={unknown} />
+        <TimeField stacked label={t("grantDeadline")} value={clock.dueAt} unknown={unknown} />
+        <TimeField stacked label={t("actualGrant")} value={clock.grantedAt} unknown={unknown} />
         <div className="flex flex-col gap-0.5">
           <dt className="text-text-muted">{t("state")}</dt>
           <dd className="min-w-0 wrap-break-word text-text">
@@ -1986,9 +1992,14 @@ function ChannelReceiptDialogBody({
   const [timeFieldError, setTimeFieldError] = useState<string | null>(null);
   const [sourceReference, setSourceReference] = useState("");
   const [pending, setPending] = useState(false);
-  const [errorKind, setErrorKind] = useState<"conflict" | "uncertain" | null>(null);
+  const [errorKind, setErrorKind] = useState<"duplicate" | "conflict" | "uncertain" | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const lock = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const maxNowLocal = getVietnamNowLocal(new Date(nowMs));
   const receivedAtIso = receivedAtLocal ? vietnamDateTimeLocalToIso(receivedAtLocal) : null;
@@ -2012,8 +2023,9 @@ function ChannelReceiptDialogBody({
 
   async function submit() {
     if (!canSubmit || !receivedAtIso || lock.current) return;
-    if (Date.parse(receivedAtIso) > Date.now()) {
-      setTimeFieldError(t("futureTimeNotAllowed"));
+    const now = Date.now();
+    if (Date.parse(receivedAtIso) > now) {
+      setNowMs(now);
       return;
     }
     lock.current = true;
@@ -2030,7 +2042,9 @@ function ChannelReceiptDialogBody({
       await reload();
     } catch (e) {
       if (denied(e)) onLost(e);
-      else setErrorKind(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+      else if (e instanceof api.DeskHttpError && e.status === 409) {
+        setErrorKind(e.code === "SUPPORT_INTENT_CONFLICT" ? "duplicate" : "conflict");
+      } else setErrorKind("uncertain");
     } finally {
       lock.current = false;
       setPending(false);
@@ -2059,7 +2073,10 @@ function ChannelReceiptDialogBody({
                 disabled={pending}
                 value={channel}
                 options={channelOptions}
-                onValueChange={(next) => setChannel(next as ChannelReceiptChoice)}
+                onValueChange={(next) => {
+                  setChannel(next as ChannelReceiptChoice);
+                  setErrorKind(null);
+                }}
               />
             )}
           </FormField>
@@ -2077,6 +2094,7 @@ function ChannelReceiptDialogBody({
                 max={maxNowLocal}
                 value={receivedAtLocal}
                 onValidityChange={setTimeFieldError}
+                onBlur={() => setNowMs(Date.now())}
                 onChange={(next) => {
                   setNowMs(Date.now());
                   setReceivedAtLocal(next);
@@ -2108,18 +2126,30 @@ function ChannelReceiptDialogBody({
               role="alert"
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-caption text-warning"
             >
-              <span>{t(errorKind === "uncertain" ? "uncertain" : "conflict")}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  void reload();
-                }}
-              >
-                {t("retry")}
-              </Button>
+              <span>
+                {t(
+                  versionDrifted
+                    ? "conflict"
+                    : errorKind === "duplicate"
+                      ? "duplicateMilestone"
+                      : errorKind === "uncertain"
+                        ? "uncertain"
+                        : "conflict",
+                )}
+              </span>
+              {(versionDrifted || errorKind !== "duplicate") && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    void reload();
+                  }}
+                >
+                  {t("retry")}
+                </Button>
+              )}
             </p>
           )}
         </div>
@@ -2180,10 +2210,15 @@ function RefundCorrespondenceDialogBody({
   const [timeFieldError, setTimeFieldError] = useState<string | null>(null);
   const [selectedFields, setSelectedFields] = useState<RefundEmailField[]>([]);
   const [pending, setPending] = useState(false);
-  const [errorKind, setErrorKind] = useState<"conflict" | "uncertain" | null>(null);
+  const [errorKind, setErrorKind] = useState<"duplicate" | "conflict" | "uncertain" | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const evidenceIdRef = useRef("");
   const lock = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const incompleteEmail =
     clock.firstEmail?.changeId && clock.firstEmail.changeId !== clock.validEmail?.changeId
@@ -2247,8 +2282,9 @@ function RefundCorrespondenceDialogBody({
 
   async function submit() {
     if (!canSubmit || !effectiveAtIso || lock.current) return;
-    if (Date.parse(effectiveAtIso) > Date.now()) {
-      setTimeFieldError(t("futureTimeNotAllowed"));
+    const now = Date.now();
+    if (Date.parse(effectiveAtIso) > now) {
+      setNowMs(now);
       return;
     }
     lock.current = true;
@@ -2269,7 +2305,9 @@ function RefundCorrespondenceDialogBody({
       await reload();
     } catch (e) {
       if (denied(e)) onLost(e);
-      else setErrorKind(e instanceof api.DeskHttpError && e.status === 409 ? "conflict" : "uncertain");
+      else if (e instanceof api.DeskHttpError && e.status === 409) {
+        setErrorKind(e.code === "SUPPORT_INTENT_CONFLICT" ? "duplicate" : "conflict");
+      } else setErrorKind("uncertain");
     } finally {
       lock.current = false;
       setPending(false);
@@ -2336,6 +2374,7 @@ function RefundCorrespondenceDialogBody({
                 max={maxNowLocal}
                 value={effectiveAtLocal}
                 onValidityChange={setTimeFieldError}
+                onBlur={() => setNowMs(Date.now())}
                 onChange={(next) => {
                   setNowMs(Date.now());
                   evidenceIdRef.current = "";
@@ -2375,18 +2414,30 @@ function RefundCorrespondenceDialogBody({
               role="alert"
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-caption text-warning"
             >
-              <span>{t(errorKind === "uncertain" ? "uncertain" : "conflict")}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  void reload();
-                }}
-              >
-                {t("retry")}
-              </Button>
+              <span>
+                {t(
+                  versionDrifted
+                    ? "conflict"
+                    : errorKind === "duplicate"
+                      ? "duplicateMilestone"
+                      : errorKind === "uncertain"
+                        ? "uncertain"
+                        : "conflict",
+                )}
+              </span>
+              {(versionDrifted || errorKind !== "duplicate") && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    void reload();
+                  }}
+                >
+                  {t("retry")}
+                </Button>
+              )}
             </p>
           )}
         </div>
@@ -2452,26 +2503,31 @@ function RefundDeadlines({
       {q.isError && notice}
       <dl className="grid gap-2.5 text-caption">
         <TimeField
+          stacked
           label={t("incidentTime")}
           value={clock.incident?.effectiveAt}
           unknown={unknown}
         />
         <TimeField
+          stacked
           label={t("firstEmail")}
           value={clock.firstEmail?.effectiveAt}
           unknown={unknown}
         />
         <TimeField
+          stacked
           label={t("supplement")}
           value={clock.firstSupplementRequest?.effectiveAt}
           unknown={unknown}
         />
         <TimeField
+          stacked
           label={t("validEmail")}
           value={clock.validEmail?.effectiveAt}
           unknown={unknown}
         />
         <TimeField
+          stacked
           label={t("emailDue")}
           hint={t("emailDueHint")}
           value={clock.submissionClosesExclusive}
@@ -2483,8 +2539,9 @@ function RefundDeadlines({
             {clock.window && clock.window !== "UNKNOWN" ? t(clock.window) : unknown}
           </dd>
         </div>
-        <TimeField label={t("responseDue")} value={clock.responseDueAt} unknown={unknown} />
+        <TimeField stacked label={t("responseDue")} value={clock.responseDueAt} unknown={unknown} />
         <TimeField
+          stacked
           label={t("staffEmail")}
           value={clock.humanResponse?.effectiveAt}
           unknown={unknown}

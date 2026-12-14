@@ -875,8 +875,11 @@ function ExamGeneralFormBody({
   // Bài ôn theo môn không gửi bảng tổng quan (uniworkos 1771): bảng ẩn nên các dòng của mẫu không chặn lưu.
   const suppressOverviewIssues = previewOnly || lockForm || reviewLayout;
   const overviewIssues = useMemo(
-    () => (suppressOverviewIssues ? [] : validateOverview(rows, values.timing)),
-    [suppressOverviewIssues, rows, values.timing],
+    () =>
+      suppressOverviewIssues
+        ? []
+        : validateOverview(rows, values.timing, { requirePartDuration: selection.kind === "TSA" }),
+    [suppressOverviewIssues, rows, values.timing, selection.kind],
   );
   const visibleOverviewIssues = useMemo(
     () =>

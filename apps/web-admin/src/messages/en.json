@@ -11455,6 +11455,7 @@
     "channelReceiptSource": "Source reference",
     "channelReceiptSourcePlaceholder": "Email ID, phone number, or source note…",
     "futureTimeNotAllowed": "Future timestamps are not allowed.",
+    "duplicateMilestone": "This milestone has already been recorded.",
     "refundMilestoneKind": "Milestone type",
     "refundKindEmail": "Refund request email",
     "refundKindSupplement": "Request for missing information",

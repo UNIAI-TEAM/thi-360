@@ -11455,6 +11455,7 @@
     "channelReceiptSource": "Mã tham chiếu / nguồn",
     "channelReceiptSourcePlaceholder": "Mã email, số điện thoại hoặc ghi chú nguồn…",
     "futureTimeNotAllowed": "Không được chọn thời điểm trong tương lai.",
+    "duplicateMilestone": "Mốc này đã được ghi nhận trước đó.",
     "refundMilestoneKind": "Loại mốc",
     "refundKindEmail": "Email yêu cầu hoàn tiền",
     "refundKindSupplement": "Yêu cầu bổ sung thông tin",

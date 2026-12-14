@@ -409,16 +409,18 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
     }
   });
 
-  it("PER_PART bắt buộc thời lượng dương ở dòng phần, bỏ qua dòng môn con (UNI-3326 #24)", () => {
+  it("PER_PART chỉ bắt buộc thời lượng phần khi bật requirePartDuration (TSA); HSA để trống vẫn qua (UNI-3326 #24)", () => {
     const hsaTemplate = template("HSA_FULL");
     const rows = overviewRowsFromTemplate(hsaTemplate, "FULL");
     const partRow = rows.find((row) => row.kind === "part")!;
     const emptied = updateRowCell(rows, partRow.key, "durationMinutes", "");
-    expect(validateOverview(emptied, "PER_PART")).toEqual([
+    expect(validateOverview(emptied, "PER_PART")).toEqual([]);
+    expect(validateOverview(emptied, "PER_PART", { requirePartDuration: false })).toEqual([]);
+    expect(validateOverview(emptied, "PER_PART", { requirePartDuration: true })).toEqual([
       { rowKey: partRow.key, field: "durationMinutes", code: "durationInvalid" },
     ]);
-    expect(validateOverview(rows, "PER_PART")).toEqual([]);
-    expect(validateOverview(emptied, "SHARED")).toEqual([]);
+    expect(validateOverview(rows, "PER_PART", { requirePartDuration: true })).toEqual([]);
+    expect(validateOverview(emptied, "SHARED", { requirePartDuration: true })).toEqual([]);
   });
 
   it("Theo phần cắt từ mẫu Theo môn không mang phân đoạn hiển thị (H40: phân đoạn chỉ của bài cả môn)", () => {

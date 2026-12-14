@@ -210,16 +210,21 @@ export interface OverviewIssue {
   code: OverviewIssueCode;
 }
 
-export function validateOverview(rows: readonly OverviewRow[], timing?: ExamTiming): OverviewIssue[] {
+export function validateOverview(
+  rows: readonly OverviewRow[],
+  timing?: ExamTiming,
+  options?: { requirePartDuration?: boolean },
+): OverviewIssue[] {
   const issues: OverviewIssue[] = [];
   const positiveInteger = (text: string) => {
     const value = numberOrNull(text);
     return value !== null && Number.isInteger(value) && value > 0;
   };
   const optionalInteger = (text: string) => text.trim() === "" || positiveInteger(text);
+  const requirePartDuration = timing === "PER_PART" && options?.requirePartDuration === true;
   for (const row of rows) {
     if (!optionalInteger(row.questionCount)) issues.push({ rowKey: row.key, field: "questionCount", code: "countInvalid" });
-    if (timing === "PER_PART" && row.kind === "part") {
+    if (requirePartDuration && row.kind === "part") {
       if (!positiveInteger(row.durationMinutes)) {
         issues.push({ rowKey: row.key, field: "durationMinutes", code: "durationInvalid" });
       }

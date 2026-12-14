@@ -79,13 +79,14 @@ it("keeps an unknown calendar distinct from a late response, and removes old fac
   expect(screen.queryByText("Thiếu lịch làm việc năm 2027")).toBeNull();
 });
 
-it("shortens emailDue label with exclusive hint and stacks refund deadline rows",async()=>{
+it("shortens emailDue label with exclusive hint, stacks sidebar refund rows, and keeps history dl grid",async()=>{
   setup({submissionClosesExclusive:"2026-12-17T17:00:00Z",window:"WITHIN_WINDOW"},"vi");
   const term=await screen.findByText("Hạn nhận email",{selector:"dt"});
   expect(term.textContent).toBe("Hạn nhận email");
   expect(term.nextElementSibling).toHaveTextContent("Không bao gồm thời điểm kết thúc");
-  const dl=term.closest("dl");
-  expect(dl?.className).not.toContain("max-content");
+  expect(term.closest("dl")?.className).not.toContain("max-content");
+  const historyTerm=screen.getByText("Tiếp nhận kỹ thuật",{selector:"dt"});
+  expect(historyTerm.closest("dl")?.className).toContain("max-content");
 });
 
 it("records channel receipt via dialog and blocks future timestamps",async()=>{
@@ -201,4 +202,90 @@ it("shortens English emailDue label and attaches relatedEmail when recording HUM
     relatedEmail:validChangeId,
   }));
   expect(attestSpy.mock.calls[0]![2].emailFields).toBeUndefined();
+});
+
+it("refreshes nowMs after opening dialog so elapsed time is not wrongly rejected as future",async()=>{
+  let currentNow=Date.parse("2026-12-14T03:00:00Z"); // 10:00 giờ VN
+  vi.spyOn(Date,"now").mockImplementation(()=>currentNow);
+  const recordSpy=vi.spyOn(api,"recordChannelReceiptSupportTicket").mockResolvedValue({
+    transitionId:"55555555-5555-4555-8555-555555555555",
+    version:6,
+  });
+  setup({window:"UNKNOWN",response:"UNKNOWN"},"vi");
+  await act(async()=>(await screen.findByRole("button",{name:"Ghi nhận kênh email/hotline"})).click());
+
+  const dialog=await screen.findByRole("dialog");
+  const timeInput=within(dialog).getByLabelText(/Thời điểm tiếp nhận/i);
+  const sourceInput=within(dialog).getByLabelText(/Mã tham chiếu|Nguồn/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Xác nhận"});
+
+  currentNow=Date.parse("2026-12-14T03:02:00Z"); // 10:02 giờ VN
+  fireEvent.change(sourceInput,{target:{value:"MAIL-1002"}});
+  fireEvent.change(timeInput,{target:{value:"14/12/2026 10:02"}});
+  fireEvent.blur(timeInput);
+
+  expect(within(dialog).queryByText("Không được chọn thời điểm trong tương lai.")).toBeNull();
+  expect(confirmBtn).toBeEnabled();
+  await act(async()=>confirmBtn.click());
+  expect(recordSpy).toHaveBeenCalledWith(expect.anything(),id,expect.objectContaining({
+    receivedAt:"2026-12-14T03:02:00.000Z",
+    sourceReference:"MAIL-1002",
+  }));
+});
+
+it("shows a dedicated duplicate message for 409 SUPPORT_INTENT_CONFLICT without claiming ticket drift",async()=>{
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-14T07:00:00Z"));
+  const recordSpy=vi.spyOn(api,"recordChannelReceiptSupportTicket")
+    .mockRejectedValueOnce(new api.DeskHttpError(409,"SUPPORT_INTENT_CONFLICT"));
+  setup({window:"UNKNOWN",response:"UNKNOWN"},"vi");
+  await act(async()=>(await screen.findByRole("button",{name:"Ghi nhận kênh email/hotline"})).click());
+
+  const dialog=await screen.findByRole("dialog");
+  const timeInput=within(dialog).getByLabelText(/Thời điểm tiếp nhận/i);
+  const sourceInput=within(dialog).getByLabelText(/Mã tham chiếu|Nguồn/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Xác nhận"});
+
+  fireEvent.change(sourceInput,{target:{value:"MAIL-DUP-1"}});
+  fireEvent.change(timeInput,{target:{value:"14/12/2026 09:30"}});
+  fireEvent.blur(timeInput);
+  await act(async()=>confirmBtn.click());
+
+  const alert=await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent("Mốc này đã được ghi nhận trước đó.");
+  expect(alert).not.toHaveTextContent("Phiếu đã thay đổi");
+  expect(within(alert).queryByRole("button")).toBeNull();
+  expect(confirmBtn).toBeDisabled();
+
+  fireEvent.change(sourceInput,{target:{value:"MAIL-DUP-2"}});
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect(confirmBtn).toBeEnabled();
+  expect(recordSpy).toHaveBeenCalledTimes(1);
+});
+
+it("visibly shows future error when submit re-checks against Date.now()",async()=>{
+  let currentNow=Date.parse("2026-12-14T03:05:00Z"); // 10:05 giờ VN
+  vi.spyOn(Date,"now").mockImplementation(()=>currentNow);
+  const recordSpy=vi.spyOn(api,"recordChannelReceiptSupportTicket").mockResolvedValue({
+    transitionId:"66666666-6666-4666-8666-666666666666",
+    version:6,
+  });
+  setup({window:"UNKNOWN",response:"UNKNOWN"},"vi");
+  await act(async()=>(await screen.findByRole("button",{name:"Ghi nhận kênh email/hotline"})).click());
+
+  const dialog=await screen.findByRole("dialog");
+  const timeInput=within(dialog).getByLabelText(/Thời điểm tiếp nhận/i);
+  const sourceInput=within(dialog).getByLabelText(/Mã tham chiếu|Nguồn/i);
+  const confirmBtn=within(dialog).getByRole("button",{name:"Xác nhận"});
+
+  fireEvent.change(sourceInput,{target:{value:"MAIL-SKEW"}});
+  fireEvent.change(timeInput,{target:{value:"14/12/2026 10:04"}});
+  fireEvent.blur(timeInput);
+  expect(confirmBtn).toBeEnabled();
+
+  currentNow=Date.parse("2026-12-14T03:02:00Z"); // 10:02 giờ VN
+  await act(async()=>confirmBtn.click());
+
+  expect(recordSpy).not.toHaveBeenCalled();
+  expect(await within(dialog).findByText("Không được chọn thời điểm trong tương lai.")).toBeVisible();
+  expect(confirmBtn).toBeDisabled();
 });
