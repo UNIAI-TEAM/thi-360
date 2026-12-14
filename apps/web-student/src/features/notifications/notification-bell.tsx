@@ -191,9 +191,19 @@ function NotificationBellInner({
   const triggerAriaLabel =
     count > 0 ? t("bellAriaUnread", { count: badgeText ?? String(count) }) : t("bellAria");
 
+  function cancelAndInvalidateQuery(queryKey: readonly unknown[]) {
+    // TanStack Query's invalidateQueries reuses an in-flight fetch while data is undefined
+    // and leaves inactive in-flight fetches running; cancel those first so post-write state wins.
+    void queryClient.cancelQueries({
+      queryKey,
+      predicate: (query) => query.state.data === undefined || !query.isActive(),
+    });
+    void queryClient.invalidateQueries({ queryKey });
+  }
+
   function invalidateOwnerQueries() {
-    void queryClient.invalidateQueries({ queryKey: unreadQueryKey });
-    void queryClient.invalidateQueries({ queryKey: listQueryKey });
+    cancelAndInvalidateQuery(unreadQueryKey);
+    cancelAndInvalidateQuery(listQueryKey);
   }
 
   function cancelActiveQueriesAndTrackReconcile() {
@@ -221,11 +231,11 @@ function NotificationBellInner({
     }
     if (needsUnreadReconcileRef.current) {
       needsUnreadReconcileRef.current = false;
-      void queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+      cancelAndInvalidateQuery(unreadQueryKey);
     }
     if (needsListReconcileRef.current) {
       needsListReconcileRef.current = false;
-      void queryClient.invalidateQueries({ queryKey: listQueryKey });
+      cancelAndInvalidateQuery(listQueryKey);
     }
   }
 
