@@ -78,6 +78,7 @@ final class NotificationsViewModel {
         if currentItem.isUnread && !confirmedReadIds.contains(item.id) && !inFlightReadIds.contains(item.id) {
             inFlightReadIds.insert(item.id)
             defer { inFlightReadIds.remove(item.id) }
+            let badgeToken = bellModel?.beginMarkRead()
             do {
                 try await repository.markRead(id: item.id)
                 confirmedReadIds.insert(item.id)
@@ -89,7 +90,9 @@ final class NotificationsViewModel {
                 if !items.isEmpty {
                     loadState = .loaded(value: items, stale: false)
                 }
-                bellModel?.decrementUnreadIfPositive()
+                if let bellModel, let badgeToken {
+                    await bellModel.completeMarkRead(notificationId: item.id, token: badgeToken)
+                }
             } catch {
                 await bellModel?.refreshUnreadCountNow()
             }

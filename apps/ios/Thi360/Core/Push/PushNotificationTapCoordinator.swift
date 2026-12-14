@@ -155,21 +155,59 @@ final class PushNotificationTapCoordinator {
             && currentSessionId == expectedSessionId
     }
 
-    private func performOrJoinMarkRead(
+    private func applyMarkReadBadgeUpdate(
         notificationId: String,
+        capturedBell: NotificationBellModel?,
+        token: NotificationBellModel.MarkReadBadgeToken?
+    ) async {
+        guard let currentBell = bellModelProvider() else {
+            return
+        }
+        if let capturedBell, let token, currentBell === capturedBell {
+            await currentBell.completeMarkRead(notificationId: notificationId, token: token)
+        } else {
+            await currentBell.refreshUnreadCountNow()
+        }
+    }
+
+    private func synchronizeReadState(
+        for notification: StudentNotification,
         repository: NotificationsRepository,
         expectedEpoch: UInt64,
         expectedSessionId: String?
-    ) async -> MarkReadOutcome {
+    ) async -> MarkReadOutcome? {
+        let notificationId = notification.id
+        if let existing = inFlightReadTasks[notificationId], existing.epoch == expectedEpoch {
+            let outcome = await existing.task.value
+            if !notification.isUnread, sessionEpoch == expectedEpoch {
+                confirmedReadIds.insert(notificationId)
+            }
+            return outcome
+        }
+
+        if !notification.isUnread {
+            confirmedReadIds.insert(notificationId)
+            return nil
+        }
+
         if confirmedReadIds.contains(notificationId) {
             return .succeeded
         }
-        if let existing = inFlightReadTasks[notificationId], existing.epoch == expectedEpoch {
-            return await existing.task.value
-        }
+
+        let capturedBell = bellModelProvider()
+        let badgeToken = capturedBell?.beginMarkRead()
 
         // Detached from resolveTask so a duplicate tap of the same notification does not abort the in-flight POST /read.
         let task = Task<MarkReadOutcome, Never> { [weak self] in
+            defer {
+                if let self,
+                   let current = self.inFlightReadTasks[notificationId],
+                   current.epoch == expectedEpoch
+                {
+                    self.inFlightReadTasks.removeValue(forKey: notificationId)
+                }
+            }
+
             let didMarkRead: Bool
             do {
                 try await repository.markRead(id: notificationId)
@@ -178,12 +216,8 @@ final class PushNotificationTapCoordinator {
                 didMarkRead = false
             }
 
-            guard let self else { return .failed }
-            if let current = self.inFlightReadTasks[notificationId], current.epoch == expectedEpoch {
-                self.inFlightReadTasks.removeValue(forKey: notificationId)
-            }
-
-            guard !Task.isCancelled,
+            guard let self,
+                  !Task.isCancelled,
                   self.sessionEpoch == expectedEpoch,
                   self.currentSessionState.isAuthenticated,
                   self.currentSessionId == expectedSessionId
@@ -192,9 +226,12 @@ final class PushNotificationTapCoordinator {
             }
 
             if didMarkRead {
-                if self.confirmedReadIds.insert(notificationId).inserted {
-                    self.bellModelProvider()?.decrementUnreadIfPositive()
-                }
+                self.confirmedReadIds.insert(notificationId)
+                await self.applyMarkReadBadgeUpdate(
+                    notificationId: notificationId,
+                    capturedBell: capturedBell,
+                    token: badgeToken
+                )
                 return .succeeded
             }
             return .failed
@@ -229,15 +266,21 @@ final class PushNotificationTapCoordinator {
                 return
             }
 
-            if !notification.isUnread {
-                confirmedReadIds.insert(notification.id)
-            } else {
-                let outcome = await performOrJoinMarkRead(
-                    notificationId: notification.id,
-                    repository: repository,
-                    expectedEpoch: expectedEpoch,
-                    expectedSessionId: expectedSessionId
-                )
+            let readOutcome = await synchronizeReadState(
+                for: notification,
+                repository: repository,
+                expectedEpoch: expectedEpoch,
+                expectedSessionId: expectedSessionId
+            )
+            guard isResolutionStillValid(
+                generation: generation,
+                expectedEpoch: expectedEpoch,
+                expectedSessionId: expectedSessionId
+            ) else {
+                return
+            }
+            if readOutcome == .failed {
+                await bellModelProvider()?.refreshUnreadCountNow()
                 guard isResolutionStillValid(
                     generation: generation,
                     expectedEpoch: expectedEpoch,
@@ -245,17 +288,6 @@ final class PushNotificationTapCoordinator {
                 ) else {
                     return
                 }
-                if outcome == .failed {
-                    await bellModelProvider()?.refreshUnreadCountNow()
-                }
-            }
-
-            guard isResolutionStillValid(
-                generation: generation,
-                expectedEpoch: expectedEpoch,
-                expectedSessionId: expectedSessionId
-            ) else {
-                return
             }
 
             switch notification {

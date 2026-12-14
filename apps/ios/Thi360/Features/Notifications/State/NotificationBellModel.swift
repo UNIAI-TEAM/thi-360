@@ -27,6 +27,10 @@ private struct TypedNotificationClockDriver<C: Clock>: NotificationClockDriver w
 @Observable
 @MainActor
 final class NotificationBellModel {
+    struct MarkReadBadgeToken: Sendable {
+        fileprivate let absoluteCountEpoch: UInt64
+    }
+
     static let pollInterval: Duration = .seconds(60)
 
     private(set) var unreadCount: Int = 0
@@ -39,6 +43,12 @@ final class NotificationBellModel {
     @ObservationIgnored private var isSceneActive: Bool = true
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var absoluteCountEpoch: UInt64 = 0
+    @ObservationIgnored private var readMutationEpoch: UInt64 = 0
+    @ObservationIgnored private var latestRefreshSequence: UInt64 = 0
+    @ObservationIgnored private var lastCommittedRefreshSequence: UInt64 = 0
+    @ObservationIgnored private var activeRefreshCount: Int = 0
+    @ObservationIgnored private var appliedReadIds: Set<String> = []
 
     init(
         repository: NotificationsRepository,
@@ -85,29 +95,63 @@ final class NotificationBellModel {
     }
 
     func refreshUnreadCountNow() async {
+        activeRefreshCount += 1
         isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            let count = try await repository.unreadCount()
-            guard !Task.isCancelled else { return }
-            unreadCount = max(0, count)
-        } catch {
-            return
+        defer {
+            activeRefreshCount -= 1
+            isRefreshing = activeRefreshCount > 0
+        }
+
+        while !Task.isCancelled {
+            let mutationEpochAtStart = readMutationEpoch
+            latestRefreshSequence &+= 1
+            let refreshSequence = latestRefreshSequence
+            do {
+                let count = try await repository.unreadCount()
+                guard !Task.isCancelled else { return }
+                if readMutationEpoch != mutationEpochAtStart {
+                    continue
+                }
+                guard refreshSequence >= lastCommittedRefreshSequence else {
+                    return
+                }
+                lastCommittedRefreshSequence = refreshSequence
+                unreadCount = max(0, count)
+                absoluteCountEpoch &+= 1
+                return
+            } catch {
+                return
+            }
         }
     }
 
     func applyUnreadCount(_ count: Int) {
         unreadCount = max(0, count)
+        absoluteCountEpoch &+= 1
     }
 
-    func decrementUnreadIfPositive() {
-        if unreadCount > 0 {
-            unreadCount -= 1
+    func beginMarkRead() -> MarkReadBadgeToken {
+        MarkReadBadgeToken(absoluteCountEpoch: absoluteCountEpoch)
+    }
+
+    func completeMarkRead(notificationId: String, token: MarkReadBadgeToken) async {
+        guard appliedReadIds.insert(notificationId).inserted else {
+            return
+        }
+        readMutationEpoch &+= 1
+        if absoluteCountEpoch == token.absoluteCountEpoch {
+            if unreadCount > 0 {
+                unreadCount -= 1
+            }
+        } else {
+            await refreshUnreadCountNow()
         }
     }
 
     func clearUnread() {
         unreadCount = 0
+        absoluteCountEpoch &+= 1
+        readMutationEpoch &+= 1
     }
 
     private func cancelLoop() {

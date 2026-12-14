@@ -317,4 +317,96 @@ final class NotificationBellTests: XCTestCase {
         XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/\(annId)/read"), 2)
         XCTAssertEqual(bell.unreadCount, 2, "Confirmed read must not decrement badge a second time")
     }
+
+    func testOverlappingUnreadRefreshWithMarkReadConvergesWithoutDoubleDecrementOrStaleRollback() async throws {
+        let listData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-with-announcement.json")
+        let annId = "00000000-0000-4000-8000-000000000001"
+
+        do {
+            let postGate = TestAsyncGate()
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+                transport.register(method: .post, path: "/api/v1/me/notifications/\(annId)/read") { _ in
+                    await postGate.enterAndWait()
+                    return ContractFakeTransport.emptyResponse(statusCode: 204)
+                }
+                transport.registerJSON(
+                    method: .get,
+                    path: "/api/v1/me/notifications/unread-count",
+                    statusCode: 200,
+                    data: Data(#"{"count":2}"#.utf8)
+                )
+            }
+
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+            await listVM.loadInitial()
+            guard case let .loaded(items, _) = listVM.loadState, let annItem = items.first else {
+                return XCTFail("Expected loaded announcement item")
+            }
+
+            let openTask = Task {
+                await listVM.openNotification(annItem, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { _ in })
+            }
+            await postGate.waitUntilEntered()
+
+            await bell.refreshUnreadCountNow()
+            XCTAssertEqual(bell.unreadCount, 2)
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 1)
+
+            await postGate.release()
+            await openTask.value
+
+            XCTAssertEqual(bell.unreadCount, 2, "POST /read overlapping an absolute refresh must resync instead of decrementing 2->1")
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 2)
+        }
+
+        do {
+            let staleRefreshGate = TestAsyncGate()
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+                transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/\(annId)/read", statusCode: 204)
+                transport.enqueue(method: .get, path: "/api/v1/me/notifications/unread-count", handlers: [
+                    { _ in
+                        await staleRefreshGate.enterAndWait()
+                        return ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":3}"#.utf8))
+                    },
+                    { _ in
+                        ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":2}"#.utf8))
+                    }
+                ])
+            }
+
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+            bell.applyUnreadCount(3)
+
+            let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+            await listVM.loadInitial()
+            guard case let .loaded(items, _) = listVM.loadState, let annItem = items.first else {
+                return XCTFail("Expected loaded announcement item")
+            }
+
+            let refreshTask = Task {
+                await bell.refreshUnreadCountNow()
+            }
+            await staleRefreshGate.waitUntilEntered()
+
+            await listVM.openNotification(annItem, onOpenAttemptResult: { _ in }, onOpenAnnouncement: { _ in })
+            XCTAssertEqual(bell.unreadCount, 2)
+
+            await staleRefreshGate.release()
+            await refreshTask.value
+
+            XCTAssertEqual(bell.unreadCount, 2, "Stale GET /unread-count started before POST /read must not roll badge back to 3")
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 2)
+        }
+    }
 }
