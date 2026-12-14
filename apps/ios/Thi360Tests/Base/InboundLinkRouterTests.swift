@@ -68,6 +68,7 @@ final class InboundLinkRouterTests: XCTestCase {
         var receivedIds: [String] = []
         router.inboundLinkRouter.registerNotificationTapHandler { tap in
             receivedIds.append(tap.notificationId)
+            return true
         }
 
         await TestNotificationResponseFactory.deliverTap(
@@ -147,8 +148,11 @@ final class InboundLinkRouterTests: XCTestCase {
         )
 
         var receivedIds: [String] = []
+        var coordinatorAcceptsTap = false
         router.inboundLinkRouter.registerNotificationTapHandler { tap in
+            guard coordinatorAcceptsTap else { return false }
             receivedIds.append(tap.notificationId)
+            return true
         }
 
         runtime.attach(
@@ -186,6 +190,11 @@ final class InboundLinkRouterTests: XCTestCase {
         XCTAssertEqual(router.inboundLinkRouter.currentPendingNotificationTap?.notificationId, "notif-after-scene")
 
         await router.inboundLinkRouter.notifyAppStarted(sessionState: .active)
+        XCTAssertTrue(receivedIds.isEmpty, "Rejected handler must not consume pending tap")
+        XCTAssertEqual(router.inboundLinkRouter.currentPendingNotificationTap?.notificationId, "notif-after-scene")
+
+        coordinatorAcceptsTap = true
+        router.inboundLinkRouter.flushPendingNotificationTapIfReady()
         XCTAssertEqual(receivedIds, ["notif-after-scene"])
         XCTAssertFalse(router.inboundLinkRouter.hasPendingNotificationTap)
     }

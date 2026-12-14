@@ -42,10 +42,13 @@ final class PushRuntime {
         foregroundBellRefresh: @escaping @MainActor () async -> Void
     ) {
         router.inboundLinkRouter.registerNotificationTapHandler { [weak tapCoordinator] tap in
-            tapCoordinator?.resolveTap(tap)
+            tapCoordinator?.resolveTap(tap) != nil
         }
         tapCoordinator.onRequeueTapOnSessionExpired = { [weak router] tap in
             router?.inboundLinkRouter.requeueNotificationTapIfEmpty(tap)
+        }
+        tapCoordinator.onBecameReadyForPendingTap = { [weak router] in
+            router?.inboundLinkRouter.flushPendingNotificationTapIfReady()
         }
 
         sessionStore.onBeforeSignOut = { session in
