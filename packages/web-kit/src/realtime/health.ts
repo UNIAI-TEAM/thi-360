@@ -68,18 +68,33 @@ export function createHealthTracker(options: HealthTrackerOptions = {}): HealthT
       clock.clearTimeout(silenceTimer);
       silenceTimer = null;
     }
-    if (delayMs <= 0) {
-      clearTimers();
-      setState({ kind: "unhealthy", reason: "silent" });
-      onTimeout?.("silent");
-      return;
-    }
     silenceTimer = clock.setTimeout(() => {
       silenceTimer = null;
       if (disposed || state.kind !== "healthy") return;
       setState({ kind: "unhealthy", reason: "silent" });
       onTimeout?.("silent");
     }, delayMs);
+  }
+
+  function applyHealthyAt(at: number, minAgeMs = 0): void {
+    if (state.kind === "healthy" && at < state.lastFrameAt) {
+      return;
+    }
+    const clockAge = Math.max(0, clock.now() - at);
+    const age = Math.max(clockAge, minAgeMs);
+    const remaining = silenceTimeoutMs - age;
+    if (remaining <= 0) {
+      clearTimers();
+      setState({ kind: "unhealthy", reason: "silent" });
+      onTimeout?.("silent");
+      return;
+    }
+    if (readyTimer !== null) {
+      clock.clearTimeout(readyTimer);
+      readyTimer = null;
+    }
+    setState({ kind: "healthy", lastFrameAt: clock.now() - age });
+    armSilenceTimer(remaining);
   }
 
   function startConnecting(): void {
@@ -96,37 +111,18 @@ export function createHealthTracker(options: HealthTrackerOptions = {}): HealthT
 
   function onReady(at: number = clock.now()): void {
     if (disposed) return;
-    if (readyTimer !== null) {
-      clock.clearTimeout(readyTimer);
-      readyTimer = null;
-    }
-    setState({ kind: "healthy", lastFrameAt: at });
-    armSilenceTimer(silenceTimeoutMs);
+    applyHealthyAt(at);
   }
 
   function onFrame(at: number = clock.now()): void {
     if (disposed || state.kind !== "healthy") return;
-    state = { kind: "healthy", lastFrameAt: at };
-    armSilenceTimer(silenceTimeoutMs);
+    applyHealthyAt(at);
   }
 
   function applyFollowerSnapshot(health: Health, frameAgeMs?: number): void {
     if (disposed) return;
     if (health.kind === "healthy") {
-      if (state.kind === "healthy" && health.lastFrameAt < state.lastFrameAt) {
-        return;
-      }
-      clearTimers();
-      const clockAge = Math.max(0, clock.now() - health.lastFrameAt);
-      const age = frameAgeMs !== undefined ? Math.max(clockAge, frameAgeMs) : clockAge;
-      const remaining = silenceTimeoutMs - age;
-      if (remaining <= 0) {
-        setState({ kind: "unhealthy", reason: "silent" });
-        onTimeout?.("silent");
-        return;
-      }
-      setState({ kind: "healthy", lastFrameAt: clock.now() - age });
-      armSilenceTimer(remaining);
+      applyHealthyAt(health.lastFrameAt, frameAgeMs ?? 0);
       return;
     }
     clearTimers();

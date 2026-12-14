@@ -6,15 +6,18 @@ import {
 import {
   createBrowserVisibilitySource,
   createLeaderCoordinator,
+  createOriginStateStore,
   REALTIME_CHANNEL_NAME,
   resolveEnvironmentPrimitives,
+  resolveSharedStorage,
   type BroadcastChannelLike,
   type LeaderCoordinator,
   type SessionStopReason,
+  type StorageLike,
   type VisibilitySource,
   type WebLocksLike,
 } from "./leader";
-import { createReconnectScheduler } from "./schedule";
+import { createReconnectScheduler, type ReconnectSnapshot } from "./schedule";
 import {
   systemClock,
   type Clock,
@@ -36,6 +39,7 @@ export interface RealtimeHubOptions {
   readonly clock?: Clock;
   readonly locks?: WebLocksLike | null;
   readonly createChannel?: ((name: string) => BroadcastChannelLike) | null;
+  readonly storage?: StorageLike | null;
   readonly visibility?: VisibilitySource;
   readonly supportsStreamingFetch?: boolean;
   readonly channelName?: string;
@@ -64,6 +68,21 @@ function frameMatchesSubscriber(frame: SseFrame, sub: Subscriber): boolean {
   return frame.key === null || sub.key === null || frame.key === sub.key;
 }
 
+function matchesSessionRecord(
+  record: { readonly principal: string | null; readonly epoch: number | null; readonly at: number } | null,
+  currentPrincipal: string | null,
+  currentEpoch: number | undefined,
+  startedAt: number,
+): boolean {
+  if (record === null || currentPrincipal === null) return false;
+  if (record.at < startedAt) return false;
+  if (record.epoch !== null && currentEpoch !== undefined) {
+    if (record.epoch !== currentEpoch) return false;
+    return record.principal === null || record.principal === currentPrincipal;
+  }
+  return record.principal !== null && record.principal === currentPrincipal;
+}
+
 function createUnsupportedHub(): RealtimeHub {
   const state: Health = { kind: "unhealthy", reason: "closed" };
   return {
@@ -90,6 +109,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   const clock = options.clock ?? systemClock;
   const visibility = options.visibility ?? createBrowserVisibilitySource();
   const hiddenCloseMs = options.hiddenCloseMs ?? HIDDEN_CLOSE_MS;
+  const channelName = options.channelName ?? REALTIME_CHANNEL_NAME;
+  const originState = createOriginStateStore(
+    resolveSharedStorage(env.locks, options.storage, env.usesNativeLocks),
+    channelName,
+  );
 
   const subscribers = new Set<Subscriber>();
   let disposed = false;
@@ -102,7 +126,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   let evicted = false;
   let forbidden = false;
   let sessionState: SessionState = lastPrincipal === null ? "logged-out" : "active";
-  let sessionStartedAt = -Infinity;
+  let sessionStartedAt = clock.now();
 
   const healthTracker = createHealthTracker({
     clock,
@@ -113,9 +137,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (coordinator.isLeader()) {
         closeActiveStream();
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
-        if (canScheduleReconnect()) {
-          reconnect.schedule();
-        }
+        scheduleReconnectAfterFailure();
       }
     },
   });
@@ -131,7 +153,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
   });
 
   const coordinator: LeaderCoordinator = createLeaderCoordinator({
-    channelName: options.channelName ?? REALTIME_CHANNEL_NAME,
+    channelName,
     locks: env.locks,
     createChannel: env.createChannel,
     getSelfState: () => ({
@@ -141,6 +163,14 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }),
     onLeaderAcquired() {
       if (disposed) return;
+      syncSession(false);
+      if (!hasActiveSession()) {
+        coordinator.releaseLock();
+        return;
+      }
+      if (!forbidden) {
+        reconnect.restore(originState.read().backoff);
+      }
       evaluateLeaderState();
     },
     onLeaderReleased() {
@@ -189,12 +219,24 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (currentPrincipal === null || msg.principal !== currentPrincipal) {
         return;
       }
-      handleIncomingFrame(msg.frame, false);
+      handleIncomingFrame(msg.frame, false, msg.at);
     },
     onSessionStopped(msg) {
       if (disposed) return;
       syncSession(false);
       if (msg.sentAt < sessionStartedAt) return;
+      const currentEpoch = options.epoch ? options.epoch() : undefined;
+      if (
+        msg.epoch !== undefined &&
+        msg.epoch !== null &&
+        currentEpoch !== undefined &&
+        msg.epoch !== currentEpoch
+      ) {
+        return;
+      }
+      if (msg.sessionVersion !== undefined && msg.sessionVersion < originState.read().sessionVersion) {
+        return;
+      }
       const currentPrincipal = options.principal();
       if (msg.principal !== null && currentPrincipal !== null && msg.principal !== currentPrincipal) {
         return;
@@ -241,6 +283,26 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     return shouldMaintainReconnect() && coordinator.originHasVisibleTab();
   }
 
+  function writeSharedBackoff(snapshot: ReconnectSnapshot | null): void {
+    const normalized =
+      snapshot !== null && (snapshot.attemptCount > 0 || snapshot.nextAttemptAt !== null)
+        ? snapshot
+        : null;
+    originState.update((current) => ({
+      ...current,
+      backoff: normalized,
+    }));
+  }
+
+  function scheduleReconnectAfterFailure(): void {
+    if (!shouldMaintainReconnect()) return;
+    reconnect.schedule();
+    writeSharedBackoff(reconnect.snapshot());
+    if (!coordinator.originHasVisibleTab()) {
+      evaluateLeaderState();
+    }
+  }
+
   function stopSessionForLoss(
     reason: SessionStopReason,
     broadcast: boolean,
@@ -255,8 +317,25 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
     healthTracker.markUnhealthy("closed");
     const now = clock.now();
+    const stoppedEpoch = options.epoch ? options.epoch() : null;
     if (broadcast && coordinator.isLeader()) {
-      coordinator.broadcastSessionStopped(stoppedPrincipal, reason, now);
+      const updated = originState.update((current) => ({
+        ...current,
+        sessionStop: {
+          reason,
+          principal: stoppedPrincipal,
+          epoch: stoppedEpoch,
+          at: now,
+        },
+        backoff: null,
+      }));
+      coordinator.broadcastSessionStopped(
+        stoppedPrincipal,
+        reason,
+        now,
+        stoppedEpoch,
+        updated.sessionVersion,
+      );
       coordinator.broadcastState(null, healthTracker.current(), now);
     }
     coordinator.releaseLock();
@@ -287,33 +366,43 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
   }
 
-  function handleIncomingFrame(frame: SseFrame, isFromLeaderStream: boolean): void {
-    const now = clock.now();
+  function handleIncomingFrame(
+    frame: SseFrame,
+    isFromLeaderStream: boolean,
+    frameAt: number = clock.now(),
+  ): void {
     if (frame.event === "ready") {
       evicted = false;
       forbidden = false;
       reconnect.reset();
-      healthTracker.onReady(now);
+      if (isFromLeaderStream) {
+        originState.update((current) => ({
+          ...current,
+          forbidden: null,
+          backoff: null,
+        }));
+      }
+      healthTracker.onReady(frameAt);
       if (isFromLeaderStream && activeStream?.principal) {
-        coordinator.broadcastFrame(activeStream.principal, frame, now);
-        coordinator.broadcastState(activeStream.principal, healthTracker.current(), now);
+        coordinator.broadcastFrame(activeStream.principal, frame, frameAt);
+        coordinator.broadcastState(activeStream.principal, healthTracker.current(), frameAt);
       }
       deliverAll("ready");
       return;
     }
 
     if (frame.event === "ping") {
-      healthTracker.onFrame(now);
+      healthTracker.onFrame(frameAt);
       if (isFromLeaderStream && activeStream?.principal) {
-        coordinator.broadcastFrame(activeStream.principal, frame, now);
+        coordinator.broadcastFrame(activeStream.principal, frame, frameAt);
       }
       return;
     }
 
     if (frame.event === "resync") {
-      healthTracker.onFrame(now);
+      healthTracker.onFrame(frameAt);
       if (isFromLeaderStream && activeStream?.principal) {
-        coordinator.broadcastFrame(activeStream.principal, frame, now);
+        coordinator.broadcastFrame(activeStream.principal, frame, frameAt);
       }
       deliverAll("resync");
       return;
@@ -325,14 +414,15 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       closeActiveStream();
       healthTracker.markUnhealthy("evicted");
       if (isFromLeaderStream) {
-        coordinator.broadcastState(options.principal(), healthTracker.current(), now);
+        writeSharedBackoff(null);
+        coordinator.broadcastState(options.principal(), healthTracker.current(), frameAt);
       }
       return;
     }
 
-    healthTracker.onFrame(now);
+    healthTracker.onFrame(frameAt);
     if (isFromLeaderStream && activeStream?.principal) {
-      coordinator.broadcastFrame(activeStream.principal, frame, now);
+      coordinator.broadcastFrame(activeStream.principal, frame, frameAt);
     }
     deliverMatching(frame);
   }
@@ -350,6 +440,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     };
     activeStream = stream;
     reconnect.cancel();
+    writeSharedBackoff(reconnect.snapshot());
     clearHiddenCloseTimer();
     healthTracker.startConnecting();
     coordinator.broadcastState(stream.principal, healthTracker.current(), clock.now());
@@ -379,8 +470,18 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
           if (result.status === 403) {
             forbidden = true;
             reconnect.reset();
+            const now = clock.now();
+            originState.update((current) => ({
+              ...current,
+              forbidden: {
+                principal: options.principal(),
+                epoch: options.epoch ? options.epoch() : null,
+                at: now,
+              },
+              backoff: null,
+            }));
             healthTracker.markUnhealthy("forbidden");
-            coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
+            coordinator.broadcastState(options.principal(), healthTracker.current(), now);
             return;
           }
           if (result.status === 401) {
@@ -389,12 +490,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
           }
           healthTracker.markUnhealthy("error");
           coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
-          if (shouldMaintainReconnect()) {
-            reconnect.schedule();
-            if (!coordinator.originHasVisibleTab()) {
-              evaluateLeaderState();
-            }
-          }
+          scheduleReconnectAfterFailure();
           return;
         }
 
@@ -428,12 +524,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         closeActiveStream();
         healthTracker.markUnhealthy("eof");
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
-        if (shouldMaintainReconnect()) {
-          reconnect.schedule();
-          if (!coordinator.originHasVisibleTab()) {
-            evaluateLeaderState();
-          }
-        }
+        scheduleReconnectAfterFailure();
       } catch {
         if (disposed || abort.signal.aborted || activeStream !== stream) {
           return;
@@ -441,12 +532,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
         closeActiveStream();
         healthTracker.markUnhealthy("error");
         coordinator.broadcastState(options.principal(), healthTracker.current(), clock.now());
-        if (shouldMaintainReconnect()) {
-          reconnect.schedule();
-          if (!coordinator.originHasVisibleTab()) {
-            evaluateLeaderState();
-          }
-        }
+        scheduleReconnectAfterFailure();
       }
     })();
   }
@@ -458,6 +544,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (disposed || !coordinator.isLeader() || coordinator.originHasVisibleTab()) return;
       closeActiveStream();
       reconnect.reset();
+      writeSharedBackoff(null);
       healthTracker.markIdle();
       coordinator.broadcastState(null, healthTracker.current(), clock.now());
       coordinator.releaseLock();
@@ -471,6 +558,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       closeActiveStream();
       clearHiddenCloseTimer();
       reconnect.reset();
+      writeSharedBackoff(null);
       healthTracker.markIdle();
       coordinator.broadcastState(null, healthTracker.current(), clock.now());
       coordinator.releaseLock();
@@ -493,6 +581,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     if (evicted || forbidden) {
       reconnect.reset();
+      writeSharedBackoff(null);
       return;
     }
 
@@ -505,8 +594,11 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     }
 
     if (reconnect.isWaiting()) {
-      reconnect.onCanAttemptChange();
-      return;
+      const dueAt = reconnect.nextAttemptAt();
+      if (dueAt !== null && dueAt > clock.now()) {
+        reconnect.onCanAttemptChange();
+        return;
+      }
     }
 
     openLeaderStream();
@@ -541,6 +633,7 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
+    writeSharedBackoff(null);
     for (const sub of subscribers) {
       sub.hiddenReasons.clear();
     }
@@ -558,12 +651,52 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
     closeActiveStream();
     clearHiddenCloseTimer();
     reconnect.reset();
+    const currentEpoch = options.epoch ? options.epoch() : null;
+    originState.update((current) => {
+      if (currentEpoch !== null && current.activeEpoch === currentEpoch) {
+        return {
+          ...current,
+          sessionStop:
+            current.sessionStop && current.sessionStop.epoch === currentEpoch
+              ? current.sessionStop
+              : null,
+          forbidden:
+            current.forbidden && current.forbidden.epoch === currentEpoch
+              ? current.forbidden
+              : null,
+        };
+      }
+      return {
+        sessionVersion: current.sessionVersion + 1,
+        activeEpoch: currentEpoch,
+        sessionStop: null,
+        forbidden: null,
+        backoff: null,
+      };
+    });
     healthTracker.markIdle();
     coordinator.broadcastPresence(false);
     if (!coordinator.isLeader() && subscribers.size > 0) {
       coordinator.queryState();
     }
     ensureDesiredParticipation();
+  }
+
+  function syncSharedSessionState(
+    currentPrincipal: string | null,
+    currentEpoch: number | undefined,
+  ): void {
+    if (sessionState !== "active" || currentPrincipal === null) return;
+    const shared = originState.read();
+    if (matchesSessionRecord(shared.sessionStop, currentPrincipal, currentEpoch, sessionStartedAt)) {
+      stopSessionForLoss(shared.sessionStop!.reason, false, currentPrincipal);
+      return;
+    }
+    if (!forbidden && matchesSessionRecord(shared.forbidden, currentPrincipal, currentEpoch, sessionStartedAt)) {
+      forbidden = true;
+      reconnect.reset();
+      healthTracker.markUnhealthy("forbidden");
+    }
   }
 
   function syncSession(explicitNotification: boolean): void {
@@ -585,7 +718,9 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
       if (currentPrincipal === null && sessionState !== "logged-out") {
         lastPrincipal = null;
         applyLogout();
+        return;
       }
+      syncSharedSessionState(currentPrincipal, currentEpoch);
       return;
     }
 
@@ -599,7 +734,10 @@ export function createRealtimeHub(options: RealtimeHubOptions): RealtimeHub {
 
     if (explicitNotification || currentPrincipal !== lastPrincipal) {
       applyNewSession(currentPrincipal);
+      return;
     }
+
+    syncSharedSessionState(currentPrincipal, undefined);
   }
 
   if (visible) {

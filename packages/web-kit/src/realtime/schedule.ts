@@ -25,10 +25,18 @@ export interface ReconnectSchedulerOptions {
   readonly onAttempt: () => void;
 }
 
+export interface ReconnectSnapshot {
+  readonly attemptCount: number;
+  readonly nextAttemptAt: number | null;
+}
+
 export interface ReconnectScheduler {
   schedule(): void;
   pause(): void;
   onCanAttemptChange(): void;
+  restore(state: ReconnectSnapshot | null): void;
+  snapshot(): ReconnectSnapshot;
+  nextAttemptAt(): number | null;
   reset(): void;
   cancel(): void;
   isScheduled(): boolean;
@@ -40,8 +48,7 @@ export interface ReconnectScheduler {
 export function createReconnectScheduler(options: ReconnectSchedulerOptions): ReconnectScheduler {
   const clock = options.clock ?? systemClock;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let timerDueAt: number | null = null;
-  let pendingDelayMs: number | null = null;
+  let dueAt: number | null = null;
   let attemptCount = 0;
   let waiting = false;
   let disposed = false;
@@ -51,39 +58,35 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
       clock.clearTimeout(timer);
       timer = null;
     }
-    timerDueAt = null;
   }
 
   function arm(): void {
     if (disposed || timer !== null) return;
-    if (pendingDelayMs === null) {
-      pendingDelayMs = nextBackoffDelay(attemptCount);
+    if (dueAt === null) {
+      const delay = nextBackoffDelay(attemptCount);
       attemptCount += 1;
+      dueAt = clock.now() + delay;
     }
     if (!options.canAttempt()) {
       waiting = true;
       return;
     }
     waiting = false;
-    const delay = pendingDelayMs;
-    timerDueAt = clock.now() + delay;
+    const delay = Math.max(0, dueAt - clock.now());
     timer = clock.setTimeout(() => {
       timer = null;
-      timerDueAt = null;
       if (disposed) return;
       if (!options.canAttempt()) {
-        pendingDelayMs = 0;
         waiting = true;
         return;
       }
-      pendingDelayMs = null;
+      dueAt = null;
       options.onAttempt();
     }, delay);
   }
 
   function pause(): void {
     if (disposed || timer === null) return;
-    pendingDelayMs = Math.max(0, (timerDueAt ?? 0) - clock.now());
     clearTimer();
     waiting = true;
   }
@@ -99,16 +102,34 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
     }
   }
 
+  function restore(state: ReconnectSnapshot | null): void {
+    if (disposed) return;
+    clearTimer();
+    if (state === null || (state.attemptCount <= 0 && state.nextAttemptAt === null)) {
+      attemptCount = 0;
+      dueAt = null;
+      waiting = false;
+      return;
+    }
+    attemptCount = Math.max(0, Math.floor(state.attemptCount));
+    dueAt = state.nextAttemptAt;
+    waiting = dueAt !== null;
+  }
+
+  function snapshot(): ReconnectSnapshot {
+    return { attemptCount, nextAttemptAt: dueAt };
+  }
+
   function reset(): void {
     clearTimer();
-    pendingDelayMs = null;
+    dueAt = null;
     attemptCount = 0;
     waiting = false;
   }
 
   function cancel(): void {
     clearTimer();
-    pendingDelayMs = null;
+    dueAt = null;
     waiting = false;
   }
 
@@ -121,6 +142,9 @@ export function createReconnectScheduler(options: ReconnectSchedulerOptions): Re
     schedule: arm,
     pause,
     onCanAttemptChange,
+    restore,
+    snapshot,
+    nextAttemptAt: () => dueAt,
     reset,
     cancel,
     isScheduled: () => timer !== null,
