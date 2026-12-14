@@ -26,6 +26,16 @@
     <string name="account_language_detail_description">Change the display language across the app.</string>
     <string name="account_theme_detail_description">Your Light or Dark appearance choice is saved on this device.</string>
 
+    <string name="account_notifications_title">Notifications</string>
+    <string name="account_notifications_status_on">On</string>
+    <string name="account_notifications_status_off">Not enabled</string>
+    <string name="account_notifications_status_disabled">Turned off</string>
+    <string name="account_notifications_status_unavailable">Unavailable</string>
+    <string name="account_notifications_sub_on">Open notification settings</string>
+    <string name="account_notifications_sub_off">Enable notifications</string>
+    <string name="account_notifications_sub_disabled">Turn on in Settings</string>
+    <string name="account_notifications_sub_unavailable">Not available in this build</string>
+
     <string name="biometric_enable_title">Unlock with fingerprint or face?</string>
     <string name="biometric_enable_body">Next time you open Thi360, scan your fingerprint or face instead of entering your password.</string>
     <string name="biometric_enable_note_1">The app locks automatically after 5 minutes away.</string>

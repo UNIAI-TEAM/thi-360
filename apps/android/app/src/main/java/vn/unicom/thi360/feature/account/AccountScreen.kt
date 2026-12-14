@@ -95,6 +95,8 @@ import vn.unicom.thi360.core.legal.LegalRepository
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
+import vn.unicom.thi360.core.push.AccountNotificationRowState
+import vn.unicom.thi360.core.push.PushIcons
 import vn.unicom.thi360.core.session.SessionManager
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.ListDetailLayout
@@ -138,6 +140,8 @@ fun AccountScreen(
     modifier: Modifier = Modifier,
     legalRepository: LegalRepository? = null,
     navigator: AppNavigator? = null,
+    notificationRowState: AccountNotificationRowState = AccountNotificationRowState.Granted,
+    onNotificationsRowClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -338,6 +342,8 @@ fun AccountScreen(
             }
         },
         onSelectThemeMode = onSelectThemeMode,
+        notificationRowState = notificationRowState,
+        onNotificationsRowClick = onNotificationsRowClick,
         onLegalTermsClick = {
             if (isTwoPaneWidth) {
                 profileDeps?.draftStore?.clear()
@@ -609,6 +615,8 @@ fun AccountScreenContent(
     onLegalTermsClick: () -> Unit = {},
     onLegalPrivacyClick: () -> Unit = {},
     onDeleteAccountClick: () -> Unit = {},
+    notificationRowState: AccountNotificationRowState = AccountNotificationRowState.Granted,
+    onNotificationsRowClick: () -> Unit = {},
 ) {
     val colors = Thi360Theme.colors
 
@@ -641,6 +649,8 @@ fun AccountScreenContent(
                             onLanguageRowClick = onLanguageRowClick,
                             onThemeRowClick = onThemeRowClick,
                             onSelectThemeMode = onSelectThemeMode,
+                            notificationRowState = notificationRowState,
+                            onNotificationsRowClick = onNotificationsRowClick,
                             onLegalTermsClick = onLegalTermsClick,
                             onLegalPrivacyClick = onLegalPrivacyClick,
                             onLogoutClick = onLogoutClick,
@@ -692,6 +702,8 @@ fun AccountScreenContent(
                 onLanguageRowClick = onLanguageRowClick,
                 onThemeRowClick = onThemeRowClick,
                 onSelectThemeMode = onSelectThemeMode,
+                notificationRowState = notificationRowState,
+                onNotificationsRowClick = onNotificationsRowClick,
                 onLegalTermsClick = onLegalTermsClick,
                 onLegalPrivacyClick = onLegalPrivacyClick,
                 onLogoutClick = onLogoutClick,
@@ -720,6 +732,8 @@ private fun AccountListColumn(
     onLanguageRowClick: () -> Unit,
     onThemeRowClick: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    notificationRowState: AccountNotificationRowState,
+    onNotificationsRowClick: () -> Unit,
     onLegalTermsClick: () -> Unit,
     onLegalPrivacyClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -894,6 +908,13 @@ private fun AccountListColumn(
                 onSelectThemeMode = onSelectThemeMode,
             )
         }
+
+        AccountNotificationSettingRow(
+            status = notificationRowState,
+            showChevron = !compactTwoPane,
+            horizontalPad = horizontalPad,
+            onClick = onNotificationsRowClick,
+        )
 
         HorizontalDivider(
             color = colors.border,
@@ -1229,6 +1250,144 @@ private fun AccountSectionHeader(
             bottom = 4.dp,
         ),
     )
+}
+
+@Composable
+fun AccountNotificationSettingRow(
+    status: AccountNotificationRowState,
+    showChevron: Boolean,
+    horizontalPad: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
+    val title = stringResource(R.string.account_notifications_title)
+    val subtitle: String
+    val statusLabel: String
+    val leadingIcon: ImageVector
+    val iconTint: androidx.compose.ui.graphics.Color
+    val chipBg: androidx.compose.ui.graphics.Color
+    val chipFg: androidx.compose.ui.graphics.Color
+    val enabled = status != AccountNotificationRowState.Unavailable
+
+    when (status) {
+        AccountNotificationRowState.Granted -> {
+            subtitle = stringResource(R.string.account_notifications_sub_on)
+            statusLabel = stringResource(R.string.account_notifications_status_on)
+            leadingIcon = PushIcons.Bell
+            iconTint = colors.primaryText
+            chipBg = statusColors.successBg
+            chipFg = statusColors.success
+        }
+
+        AccountNotificationRowState.Deferred -> {
+            subtitle = stringResource(R.string.account_notifications_sub_off)
+            statusLabel = stringResource(R.string.account_notifications_status_off)
+            leadingIcon = PushIcons.Bell
+            iconTint = colors.textMuted
+            chipBg = colors.bgSubtle
+            chipFg = colors.textMuted
+        }
+
+        AccountNotificationRowState.Denied -> {
+            subtitle = stringResource(R.string.account_notifications_sub_disabled)
+            statusLabel = stringResource(R.string.account_notifications_status_disabled)
+            leadingIcon = PushIcons.BellOff
+            iconTint = statusColors.warning
+            chipBg = statusColors.warningBg
+            chipFg = statusColors.warning
+        }
+
+        AccountNotificationRowState.Unavailable -> {
+            subtitle = stringResource(R.string.account_notifications_sub_unavailable)
+            statusLabel = stringResource(R.string.account_notifications_status_unavailable)
+            leadingIcon = PushIcons.BellOff
+            iconTint = colors.textMuted.copy(alpha = 0.7f)
+            chipBg = colors.bgSubtle
+            chipFg = colors.textMuted
+        }
+    }
+
+    val rowDescription = "$title, $statusLabel, $subtitle"
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (enabled) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = rowDescription
+            }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = horizontalPad, vertical = 10.dp)
+            .testTag(AccountTestTags.NOTIFICATIONS_ROW),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = leadingIcon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(24.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) colors.text else colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = chipBg,
+            modifier = Modifier.testTag(AccountTestTags.NOTIFICATIONS_STATUS_CHIP),
+        ) {
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = chipFg,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        when {
+            status == AccountNotificationRowState.Denied -> {
+                Icon(
+                    imageVector = PushIcons.ExternalLink,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            enabled && showChevron -> {
+                Icon(
+                    imageVector = AccountIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

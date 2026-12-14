@@ -25,12 +25,14 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.config.SupportContact
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
@@ -42,7 +44,13 @@ import vn.unicom.thi360.feature.myexams.MyExamsScreen
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
 import vn.unicom.thi360.feature.myexams.resolveGreetingName
+import vn.unicom.thi360.feature.notifications.AndroidExternalBrowserOpener
+import vn.unicom.thi360.feature.notifications.AnnouncementDetailScreen
+import vn.unicom.thi360.feature.notifications.AnnouncementDetailUiState
+import vn.unicom.thi360.feature.notifications.AnnouncementExamLink
+import vn.unicom.thi360.feature.notifications.ExternalBrowserOpener
 import vn.unicom.thi360.feature.notifications.NotificationBellViewModel
+import vn.unicom.thi360.feature.notifications.NotificationItem
 import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.feature.notifications.NotificationsScreen
 import vn.unicom.thi360.shell.Destination
@@ -50,6 +58,7 @@ import vn.unicom.thi360.shell.Destination
 internal val LocalSupportContactOverride = staticCompositionLocalOf<SupportContact?> { null }
 internal val LocalMyExamsClockOverride = staticCompositionLocalOf<(() -> Long)?> { null }
 val LocalNotificationsViewModelOverride = staticCompositionLocalOf<NotificationBellViewModel?> { null }
+val LocalExternalBrowserOpenerOverride = staticCompositionLocalOf<ExternalBrowserOpener?> { null }
 
 fun NavGraphBuilder.myExamsGraph(
     tab: Destination,
@@ -65,6 +74,21 @@ fun NavGraphBuilder.myExamsGraph(
         }
         composable(AppRoute.tabRoute(tab, AppRoute.NOTIFICATIONS_PATH)) {
             NotificationsRoute(navigator = navigator)
+        }
+        composable(
+            route = AppRoute.tabRoute(tab, AppRoute.ANNOUNCEMENT_DETAIL_PATTERN),
+            arguments = listOf(
+                navArgument(AppRoute.ARG_NOTIFICATION_ID) {
+                    type = NavType.StringType
+                },
+            ),
+        ) { backStackEntry ->
+            val rawId = backStackEntry.arguments?.getString(AppRoute.ARG_NOTIFICATION_ID).orEmpty()
+            val notificationId = AppRoute.decodeSegment(rawId) ?: rawId
+            AnnouncementDetailRoute(
+                notificationId = notificationId,
+                navigator = navigator,
+            )
         }
     }
 
@@ -266,10 +290,22 @@ private fun NotificationsRoute(
     }
     val notificationsVm = notificationsOverride ?: checkNotNull(notificationsMemory).viewModel
     val uiState by notificationsVm.state.collectAsStateWithLifecycle()
+    val showUnavailable = notificationsMemory?.showUnavailableBanner?.collectAsStateWithLifecycle()?.value ?: false
+    val unavailableMessage = if (showUnavailable) {
+        LocalResources.current.getString(R.string.notifications_unavailable)
+    } else {
+        null
+    }
 
     LaunchedEffect(notificationsVm, notificationsMemory) {
         notificationsMemory?.syncAccountScope()
         notificationsVm.loadNotifications()
+    }
+
+    DisposableEffect(notificationsMemory) {
+        onDispose {
+            notificationsMemory?.dismissUnavailableBanner()
+        }
     }
 
     NotificationsScreen(
@@ -280,7 +316,101 @@ private fun NotificationsRoute(
         onMarkAllRead = notificationsVm::markAllRead,
         onNotificationClick = { notification ->
             notificationsVm.markRead(notification)
-            navigator.openResult(notification.attemptId.toString())
+            when (notification) {
+                is NotificationItem.System -> navigator.openResult(notification.attemptId.toString())
+                is NotificationItem.Announcement -> {
+                    notificationsMemory?.cacheAnnouncement(notification)
+                    navigator.openAnnouncementDetail(notification.id.toString())
+                }
+            }
+        },
+        unavailableMessage = unavailableMessage,
+    )
+}
+
+@Composable
+private fun AnnouncementDetailRoute(
+    notificationId: String,
+    navigator: AppNavigator,
+) {
+    val context = LocalContext.current
+    val app = remember(context) { context.applicationContext as? Thi360Application }
+    val sessionStack = remember(context) { AppSessionContainer.get(context) }
+    val connectivityMonitor = remember(app) {
+        app?.connectivityMonitor ?: MutableConnectivityMonitor(initialOnline = true)
+    }
+    val notificationsOverride = LocalNotificationsViewModelOverride.current
+    val notificationsMemory = remember(sessionStack, connectivityMonitor, app) {
+        NotificationSessionMemory.forSession(
+            sessionStack = sessionStack,
+            connectivityMonitor = connectivityMonitor,
+            sessionCleanup = app?.sessionCleanup,
+        )
+    }
+    val notificationsVm = notificationsOverride ?: notificationsMemory.viewModel
+    val browserOpener = LocalExternalBrowserOpenerOverride.current
+        ?: remember(context) { AndroidExternalBrowserOpener(context) }
+    val parsedId = remember(notificationId) { runCatching { UUID.fromString(notificationId) }.getOrNull() }
+    var reloadTick by remember(notificationId) { mutableStateOf(0) }
+    var uiState by remember(notificationId) {
+        val cached = parsedId?.let { notificationsMemory.getCachedAnnouncement(it) }
+        mutableStateOf<AnnouncementDetailUiState>(
+            if (cached != null) AnnouncementDetailUiState.Loaded(cached) else AnnouncementDetailUiState.Loading,
+        )
+    }
+
+    LaunchedEffect(parsedId, reloadTick, notificationsMemory) {
+        val id = parsedId
+        if (id == null) {
+            notificationsMemory.triggerUnavailableBanner()
+            navigator.back()
+            return@LaunchedEffect
+        }
+        val cached = notificationsMemory.getCachedAnnouncement(id)
+        if (cached != null && reloadTick == 0) {
+            uiState = AnnouncementDetailUiState.Loaded(cached)
+            return@LaunchedEffect
+        }
+        uiState = AnnouncementDetailUiState.Loading
+        when (val result = notificationsMemory.repository.getById(id)) {
+            is ApiResult.Success -> {
+                val item = result.data
+                notificationsVm.markRead(item)
+                when (item) {
+                    is NotificationItem.Announcement -> {
+                        notificationsMemory.cacheAnnouncement(item)
+                        uiState = AnnouncementDetailUiState.Loaded(item)
+                    }
+                    is NotificationItem.System -> {
+                        navigator.openResult(item.attemptId.toString())
+                    }
+                }
+            }
+            is ApiResult.HttpFailure -> {
+                if (result.statusCode == 404) {
+                    notificationsMemory.triggerUnavailableBanner()
+                    navigator.openNotifications()
+                } else {
+                    uiState = AnnouncementDetailUiState.Error
+                }
+            }
+            is ApiResult.NetworkFailure -> {
+                uiState = AnnouncementDetailUiState.Error
+            }
+        }
+    }
+
+    AnnouncementDetailScreen(
+        uiState = uiState,
+        onBack = { navigator.back() },
+        onRetry = { reloadTick++ },
+        onViewExamClick = { link ->
+            val url = AnnouncementExamLink.buildUrl(AppEnvironment.webBaseUrl, link.code)
+            val opened = browserOpener.open(url)
+            val current = uiState
+            if (current is AnnouncementDetailUiState.Loaded) {
+                uiState = current.copy(browserOpenFailed = !opened)
+            }
         },
     )
 }

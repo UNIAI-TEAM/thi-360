@@ -31,7 +31,22 @@ final class Thi360AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         KeyboardDismissal.shared.start()
+        PushRuntime.shared.installNotificationCenterDelegate()
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        PushRuntime.shared.didRegisterDeviceToken(deviceToken)
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        PushRuntime.shared.didFailToRegisterForRemoteNotifications(error: error)
     }
 
     func application(
