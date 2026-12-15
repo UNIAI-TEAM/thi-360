@@ -155,14 +155,19 @@ async function createStaffWithPermissions(permissionCodes: string[]): Promise<St
 
 async function cleanupStaffUsers(staffList: StaffUser[]): Promise<void> {
   if (!staffList.length) return;
-  const { api, headers } = await adminApi();
+  let api: APIRequestContext | undefined;
   try {
+    const session = await adminApi();
+    api = session.api;
+    const { headers } = session;
     for (const staff of staffList) {
       await api.delete(`${ADMIN_URL}/api/v1/admin/users/${staff.id}`, { headers }).catch(() => {});
       await api.delete(`${ADMIN_URL}/api/v1/admin/roles/${staff.roleId}`, { headers }).catch(() => {});
     }
+  } catch {
+    // Cleanup best-effort so test teardown never masks a real assertion failure.
   } finally {
-    await api.dispose();
+    await api?.dispose().catch(() => {});
   }
 }
 
@@ -380,8 +385,11 @@ async function readTrailingCount(locator: ReturnType<Page["getByRole"]>): Promis
 }
 
 async function cleanupDuplicateOrderBestEffort(orderCode: string): Promise<void> {
-  const { api, headers } = await adminApi();
+  let api: APIRequestContext | undefined;
   try {
+    const session = await adminApi();
+    api = session.api;
+    const { headers } = session;
     const orderRes = await api.get(`${ADMIN_URL}/api/v1/admin/orders/${encodeURIComponent(orderCode)}`);
     if (!orderRes.ok()) return;
     const order = (await orderRes.json()) as {
@@ -427,7 +435,7 @@ async function cleanupDuplicateOrderBestEffort(orderCode: string): Promise<void>
   } catch {
     // Cleanup best-effort so test teardown never masks a real assertion failure.
   } finally {
-    await api.dispose();
+    await api?.dispose().catch(() => {});
   }
 }
 
@@ -644,12 +652,12 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       }
     } finally {
       if (duplicateOrderCode) {
-        await cleanupDuplicateOrderBestEffort(duplicateOrderCode);
+        await cleanupDuplicateOrderBestEffort(duplicateOrderCode).catch(() => {});
       }
       for (const ctx of extraContexts) {
         await ctx.close().catch(() => {});
       }
-      await cleanupStaffUsers(createdStaff);
+      await cleanupStaffUsers(createdStaff).catch(() => {});
     }
   });
 
