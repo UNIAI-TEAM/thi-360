@@ -191,8 +191,13 @@ export async function updateSupportGroup(
   return mapGroup(data);
 }
 
-// Chờ lane O3R (UNI-3357) bổ sung trường `reason?: string` vào `SupportGroupVersionRequest`
-// trong OpenAPI sinh ra rồi truyền tiếp `reason` khi có giá trị.
+function buildStateActionBody(
+  input: SupportGroupStateActionInput,
+): components["schemas"]["SupportGroupVersionRequest"] {
+  const reason = input.reason?.trim();
+  return reason ? { version: input.version, reason } : { version: input.version };
+}
+
 export async function suspendSupportGroup(
   id: string,
   input: SupportGroupStateActionInput,
@@ -200,7 +205,7 @@ export async function suspendSupportGroup(
   const client = createBrowserApiClient();
   const { data, error, response } = await client.POST("/api/v1/admin/support/groups/{id}/suspend", {
     params: { path: { id } },
-    body: { version: input.version },
+    body: buildStateActionBody(input),
   });
   if (!response.ok || !data) throw toSupportGroupsApiError(response.status, error);
   return mapGroup(data);
@@ -213,7 +218,7 @@ export async function reopenSupportGroup(
   const client = createBrowserApiClient();
   const { data, error, response } = await client.POST("/api/v1/admin/support/groups/{id}/reopen", {
     params: { path: { id } },
-    body: { version: input.version },
+    body: buildStateActionBody(input),
   });
   if (!response.ok || !data) throw toSupportGroupsApiError(response.status, error);
   return mapGroup(data);
@@ -228,7 +233,7 @@ export async function makeIntakeSupportGroup(
     "/api/v1/admin/support/groups/{id}/make-intake",
     {
       params: { path: { id } },
-      body: { version: input.version },
+      body: buildStateActionBody(input),
     },
   );
   if (!response.ok || !data) throw toSupportGroupsApiError(response.status, error);
