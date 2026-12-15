@@ -31,6 +31,10 @@ const webEnv: Record<string, string> = {
   NEXT_PUBLIC_THI360_WEB_URL: webUrl,
   NEXT_PUBLIC_THI360_ADMIN_URL: adminUrl,
 };
+const enableRealtimeSupportIntake =
+  process.argv.some((arg) => arg.includes("realtime-student")) &&
+  !process.argv.some((arg) => arg.includes("student-support"));
+
 export default defineConfig({
   testDir: "./tests",
   // orders-refund-decision runs only through its own Java-provisioned config. With isolated fixtures, CI runs
@@ -101,6 +105,14 @@ export default defineConfig({
         // GET /api/v1/public/** is limited to 120 requests a minute per IP (TM 10.2); the e2e web server renders the
         // catalog from loopback, so exempt it (plan B6, FS-1). The suite must never see a 429 from the catalog.
         THI360_SECURITY_RATELIMIT_EXEMPTIPS: process.env.THI360_SECURITY_RATELIMIT_EXEMPTIPS ?? "127.0.0.1,::1",
+        ...(enableRealtimeSupportIntake
+          ? {
+              THI360_OPERATIONS_INTAKE_WEB_ENABLED:
+                process.env.THI360_OPERATIONS_INTAKE_WEB_ENABLED ?? "true",
+              THI360_OPERATIONS_INTAKE_WEB_VERSION:
+                process.env.THI360_OPERATIONS_INTAKE_WEB_VERSION ?? "privacy-2026-12-12",
+            }
+          : {}),
       },
     },
     {

@@ -1,5 +1,13 @@
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  request as playwrightRequest,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { createServer, type ServerResponse } from "node:http";
 import { ADMIN_URL, adminApi, loginAdmin } from "./helpers/editor-qa";
 import {
   createVerifiedAccount,
@@ -14,6 +22,7 @@ import { allExams, publishedExamSet, waitForPublishedExamSet } from "./helpers/p
 import { findEntitlementId, startAttemptToInProgress } from "./helpers/scored-attempt";
 
 const API_URL = (process.env.THI360_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
+const REALTIME_LOCK_NAME = "thi360-rt";
 
 function xsrfFromCookies(cookies: SessionCookies): string {
   return cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
@@ -65,16 +74,16 @@ async function createSupportTicketViaApi(
       fileIds: [],
     },
   });
-  expect(res.status(), `POST /api/v1/me/support/tickets: ${await res.text()}`).toBe(200);
+  expect(
+    res.status(),
+    `POST /api/v1/me/support/tickets (cần THI360_OPERATIONS_INTAKE_WEB_ENABLED=true & THI360_OPERATIONS_INTAKE_WEB_VERSION=privacy-2026-12-12): ${await res.text()}`,
+  ).toBe(200);
   const receipt = (await res.json()) as { result: string; ticketId: string };
   expect(receipt.result).toBe("RECORDED");
   return receipt.ticketId;
 }
 
-async function replyToTicketAsAdmin(
-  ticketId: string,
-  replyText: string,
-): Promise<void> {
+async function replyToTicketAsAdmin(ticketId: string, replyText: string): Promise<void> {
   const admin = await adminApi();
   try {
     const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/support/tickets/${ticketId}`, {
@@ -82,39 +91,109 @@ async function replyToTicketAsAdmin(
     });
     expect(detailRes.status(), `GET admin ticket ${ticketId}: ${await detailRes.text()}`).toBe(200);
     const detail = (await detailRes.json()) as { version: number };
-    const replyRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/support/tickets/${ticketId}/replies`, {
-      headers: admin.headers,
-      data: {
-        expectedVersion: detail.version,
-        fileIds: [],
-        messageKey: randomUUID(),
-        text: replyText,
+    const replyRes = await admin.api.post(
+      `${ADMIN_URL}/api/v1/admin/support/tickets/${ticketId}/replies`,
+      {
+        headers: admin.headers,
+        data: {
+          expectedVersion: detail.version,
+          fileIds: [],
+          messageKey: randomUUID(),
+          text: replyText,
+        },
       },
-    });
+    );
     expect(replyRes.status(), `POST admin reply ${ticketId}: ${await replyRes.text()}`).toBe(200);
   } finally {
     await admin.api.dispose();
   }
 }
 
-async function dropNextRealtimeSignals(
-  request: APIRequestContext,
-  topic: string,
-  count: number,
-): Promise<void> {
-  const res = await request.post(`${API_URL}/api/v1/test/realtime/drop`, {
-    data: { topic, count },
-  });
-  expect(res.status(), `POST /api/v1/test/realtime/drop: ${await res.text()}`).toBe(200);
+async function dropNextRealtimeSignals(topic: string, count: number): Promise<void> {
+  const api = await playwrightRequest.newContext();
+  try {
+    const res = await api.post(`${API_URL}/api/v1/test/realtime/drop`, {
+      data: { topic, count },
+    });
+    expect(res.status(), `POST /api/v1/test/realtime/drop: ${await res.text()}`).toBe(200);
+  } finally {
+    await api.dispose();
+  }
 }
 
 async function heldRealtimeLocks(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
+  return page.evaluate(async (lockName) => {
     const snap = await navigator.locks.query();
     return (snap.held ?? [])
       .map((entry) => entry.name ?? "")
-      .filter((name) => name.includes("thi360-rt"));
+      .filter((name) => name.includes(lockName));
+  }, REALTIME_LOCK_NAME);
+}
+
+async function startControllableSseServer() {
+  const clients = new Set<ServerResponse>();
+  let principal = "e2e-controlled-principal";
+  let rejectStatus: number | null = null;
+  let openCount = 0;
+
+  const server = createServer((req, res) => {
+    if (rejectStatus !== null) {
+      res.writeHead(rejectStatus, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: "Down" }));
+      return;
+    }
+    openCount += 1;
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-store",
+      connection: "keep-alive",
+      "Thi360-Principal": principal,
+      "access-control-allow-origin": WEB_URL,
+      "access-control-allow-credentials": "true",
+    });
+    res.write("event: ready\ndata: {}\n\n");
+    clients.add(res);
+    req.on("close", () => {
+      clients.delete(res);
+    });
   });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+
+  return {
+    url: `http://127.0.0.1:${port}/events`,
+    setPrincipal(next: string) {
+      principal = next;
+    },
+    setRejectStatus(status: number | null) {
+      rejectStatus = status;
+    },
+    getOpenCount: () => openCount,
+    getClientCount: () => clients.size,
+    pushFrame(event: string, key: string | null = null) {
+      const payload = key === null ? "{}" : JSON.stringify({ key });
+      for (const client of Array.from(clients)) {
+        client.write(`event: ${event}\ndata: ${payload}\n\n`);
+      }
+    },
+    dropAll() {
+      for (const client of Array.from(clients)) {
+        client.end();
+        clients.delete(client);
+      }
+    },
+    async close() {
+      for (const client of Array.from(clients)) {
+        client.end();
+      }
+      clients.clear();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
 }
 
 async function setPageVisibility(page: Page, state: "visible" | "hidden"): Promise<void> {
@@ -153,12 +232,8 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     try {
       await studentCtx.addCookies(cookies);
 
-      // Verify support thread (#20) updates <= 3s upon admin reply via real SSE proxy
-      const ticketId = await createSupportTicketViaApi(
-        studentCtx.request,
-        cookies,
-        "Yêu cầu kiểm tra tín hiệu SSE thời gian thực",
-      );
+      const ticketTitle = "Yêu cầu kiểm tra tín hiệu SSE thời gian thực";
+      const ticketId = await createSupportTicketViaApi(studentCtx.request, cookies, ticketTitle);
       const page = await studentCtx.newPage();
       const eventStreamStatuses: number[] = [];
       page.on("response", (res) => {
@@ -168,7 +243,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       });
 
       await page.goto(`${WEB_URL}/account/support/${ticketId}`);
-      await expect(page.getByText("Yêu cầu kiểm tra tín hiệu SSE thời gian thực")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: ticketTitle })).toBeVisible();
       await expect.poll(() => eventStreamStatuses.includes(200), { timeout: 15_000 }).toBe(true);
 
       const replyText = `Trả lời thời gian thực ${randomUUID().slice(0, 8)}`;
@@ -177,8 +252,8 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await expect(page.getByText(replyText)).toBeVisible({ timeout: 3_000 });
       expect(Date.now() - sentAt).toBeLessThanOrEqual(4_000);
 
-      // Verify attempt result (#8) updates <= 3s when grading completes
-      const exam = allExams().find((e) => e.code !== publishedExamSet().discontinuedExam) ?? allExams()[0]!;
+      const exam =
+        allExams().find((e) => e.code !== publishedExamSet().discontinuedExam) ?? allExams()[0]!;
       await buyExamForAccount(browser, cookies, exam.code);
       const { entitlementId } = await findEntitlementId(studentCtx.request, exam.code);
       const { attemptId, sessionId } = await startAttemptToInProgress(
@@ -214,24 +289,29 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
       await page.goto(`${WEB_URL}/attempts/${attemptId}/result`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect.poll(() => eventStreamStatuses.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
 
       holdGrading = false;
       const submitAt = Date.now();
-      const submitRes = await studentCtx.request.post(`${WEB_URL}/api/v1/me/attempts/${attemptId}/submit`, {
-        headers: {
-          origin: WEB_URL,
-          "x-xsrf-token": xsrfFromCookies(cookies),
-          "X-Attempt-Session": sessionId,
+      const submitRes = await studentCtx.request.post(
+        `${WEB_URL}/api/v1/me/attempts/${attemptId}/submit`,
+        {
+          headers: {
+            origin: WEB_URL,
+            "x-xsrf-token": xsrfFromCookies(cookies),
+            "X-Attempt-Session": sessionId,
+          },
+          data: { finalAnswers: [] },
         },
-        data: { finalAnswers: [] },
-      });
-      expect(submitRes.ok(), `submit attempt: ${submitRes.status()} ${await submitRes.text()}`).toBe(true);
+      );
+      expect(submitRes.ok(), `submit attempt: ${submitRes.status()} ${await submitRes.text()}`).toBe(
+        true,
+      );
       await expect(page.getByRole("heading", { level: 2, name: "Tổng điểm" })).toBeVisible({
-        timeout: 15_000,
+        timeout: 10_000,
       });
-      expect(Date.now() - submitAt).toBeLessThan(15_000);
+      expect(Date.now() - submitAt).toBeLessThan(10_000);
 
-      // No channel indicator text (ĐT 22)
       await expect(page.getByText(/SSE|EventSource|kênh trực tiếp/i)).toHaveCount(0);
     } finally {
       await studentCtx.close();
@@ -248,21 +328,24 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     try {
       await studentCtx.addCookies(cookies);
 
-      const ticketId = await createSupportTicketViaApi(
-        studentCtx.request,
-        cookies,
-        "Kiểm tra rơi tín hiệu P-17 khi kênh khỏe",
-      );
+      const ticketTitle = "Kiểm tra rơi tín hiệu P-17 khi kênh khỏe";
+      const ticketId = await createSupportTicketViaApi(studentCtx.request, cookies, ticketTitle);
       const page = await studentCtx.newPage();
-      await page.goto(`${WEB_URL}/account/support/${ticketId}`);
-      await expect(page.getByText("Kiểm tra rơi tín hiệu P-17 khi kênh khỏe")).toBeVisible();
+      let streamOpen = false;
+      page.on("response", (res) => {
+        if (res.url().includes("/api/v1/me/events") && res.status() === 200) {
+          streamOpen = true;
+        }
+      });
 
-      // Drop the next support.thread signal while the SSE stream remains healthy (pings continue)
-      await dropNextRealtimeSignals(studentCtx.request, "support.thread", 1);
+      await page.goto(`${WEB_URL}/account/support/${ticketId}`);
+      await expect(page.getByRole("heading", { level: 1, name: ticketTitle })).toBeVisible();
+      await expect.poll(() => streamOpen, { timeout: 15_000 }).toBe(true);
+
+      await dropNextRealtimeSignals("support.thread", 1);
       const replyText = `Tin rơi tín hiệu hồi phục ở lưới 60s ${randomUUID().slice(0, 8)}`;
       await replyToTicketAsAdmin(ticketId, replyText);
 
-      // Must NOT appear within 5s (healthy stretched to 60s), MUST appear within 75s safety net
       await page.waitForTimeout(6_000);
       await expect(page.getByText(replyText)).toHaveCount(0);
       await expect(page.getByText(replyText)).toBeVisible({ timeout: 75_000 });
@@ -271,7 +354,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     }
   });
 
-  test("hai tab cùng origin dùng một luồng; tab giữ khóa treo/rời trang/ẩn; hết màn nghe nhả khóa; lỗi luồng kéo cả hai vào dự phòng", async ({
+  test("hai tab cùng origin dùng một luồng; khóa treo; tab giữ ẩn còn tab theo hiện nối lại; lỗi luồng kéo cả hai vào dự phòng; rời trang nhả khóa", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -280,80 +363,119 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
     try {
       await studentCtx.addCookies(cookies);
-      const ticketId = await createSupportTicketViaApi(
-        studentCtx.request,
-        cookies,
-        "Kiểm tra đa tab Web Lock và dự phòng",
-      );
+      const ticketTitle = "Kiểm tra đa tab Web Lock và dự phòng";
+      const ticketId = await createSupportTicketViaApi(studentCtx.request, cookies, ticketTitle);
 
-      let openStreamCount = 0;
       let totalStreamRequests = 0;
+      let tab2StreamRequests = 0;
+      const sse = await startControllableSseServer();
+
+      // Read account's real Thi360-Principal from /api/v1/me so the controlled SSE matches the guard
+      const meCheck = await studentCtx.request.get(`${WEB_URL}/api/v1/me`);
+      const realPrincipal = meCheck.headers()["thi360-principal"];
+      if (realPrincipal) {
+        sse.setPrincipal(realPrincipal);
+      }
+
+      await studentCtx.route("**/api/v1/me/events", async (route) => {
+        await route.continue({ url: sse.url });
+      });
+
       studentCtx.on("request", (req) => {
         if (req.url().includes("/api/v1/me/events")) {
           totalStreamRequests += 1;
-          openStreamCount += 1;
-        }
-      });
-      studentCtx.on("requestfinished", (req) => {
-        if (req.url().includes("/api/v1/me/events")) {
-          openStreamCount = Math.max(0, openStreamCount - 1);
-        }
-      });
-      studentCtx.on("requestfailed", (req) => {
-        if (req.url().includes("/api/v1/me/events")) {
-          openStreamCount = Math.max(0, openStreamCount - 1);
         }
       });
 
-      const tab1 = await studentCtx.newPage();
-      const tab2 = await studentCtx.newPage();
+      try {
+        // 1. Hung Web Lock in holderPage -> tab2 self-polls and opens ZERO streams
+        const holderPage = await studentCtx.newPage();
+        await holderPage.goto(`${WEB_URL}/login`);
+        await holderPage.evaluate((lockName) => {
+          return new Promise<void>((ready) => {
+            void navigator.locks.request(lockName, () => {
+              ready();
+              return new Promise<void>((release) => {
+                (window as unknown as { __releaseHungLock?: () => void }).__releaseHungLock = release;
+              });
+            });
+          });
+        }, REALTIME_LOCK_NAME);
 
-      await tab1.goto(`${WEB_URL}/account/support/${ticketId}`);
-      await expect(tab1.getByText("Kiểm tra đa tab Web Lock và dự phòng")).toBeVisible();
-      await expect.poll(() => totalStreamRequests, { timeout: 15_000 }).toBe(1);
+        const tab2 = await studentCtx.newPage();
+        let tab2MessageReads = 0;
+        tab2.on("request", (req) => {
+          if (req.url().includes("/api/v1/me/events")) tab2StreamRequests += 1;
+          if (req.url().includes(`/api/v1/me/support/tickets/${ticketId}/messages`)) {
+            tab2MessageReads += 1;
+          }
+        });
 
-      // Open tab 2 on the same origin -> shares the single leader stream
-      await tab2.goto(`${WEB_URL}/account/support/${ticketId}`);
-      await expect(tab2.getByText("Kiểm tra đa tab Web Lock và dự phòng")).toBeVisible();
-      await tab2.waitForTimeout(1_500);
-      expect(totalStreamRequests).toBe(1);
-      expect(openStreamCount).toBeLessThanOrEqual(1);
+        await tab2.goto(`${WEB_URL}/account/support/${ticketId}`);
+        await expect(tab2.getByRole("heading", { level: 1, name: ticketTitle })).toBeVisible();
+        const readsUnderHungLock = tab2MessageReads;
+        await expect
+          .poll(() => tab2MessageReads, { timeout: 12_000 })
+          .toBeGreaterThan(readsUnderHungLock);
+        expect(tab2StreamRequests).toBe(0);
 
-      // Hide leader tab 1 while follower tab 2 stays visible -> stream stays active for follower
-      await setPageVisibility(tab1, "hidden");
-      await tab2.waitForTimeout(1_000);
-      expect(totalStreamRequests).toBeGreaterThanOrEqual(1);
+        // Release hung lock -> tab2 acquires lock and opens exactly one healthy stream
+        await holderPage.evaluate(() => {
+          (window as unknown as { __releaseHungLock?: () => void }).__releaseHungLock?.();
+        });
+        await holderPage.close();
+        await expect.poll(() => sse.getOpenCount(), { timeout: 15_000 }).toBe(1);
+        expect(totalStreamRequests).toBe(1);
 
-      // Simulate stream failure after follower had healthy state -> both tabs fall back to 5s poll without visible UI error
-      let failEvents = true;
-      let tab2MessageReads = 0;
-      await studentCtx.route("**/api/v1/me/events", async (route) => {
-        if (failEvents) {
-          await route.fulfill({ status: 503, body: "" });
-          return;
-        }
-        await route.continue();
-      });
-      tab2.on("request", (req) => {
-        if (req.url().includes(`/api/v1/me/support/tickets/${ticketId}/messages`)) {
-          tab2MessageReads += 1;
-        }
-      });
+        // 2. Open tab1 on the same origin -> shares the single leader stream
+        const tab1 = await studentCtx.newPage();
+        let tab1MessageReads = 0;
+        tab1.on("request", (req) => {
+          if (req.url().includes(`/api/v1/me/support/tickets/${ticketId}/messages`)) {
+            tab1MessageReads += 1;
+          }
+        });
+        await tab1.goto(`${WEB_URL}/account/support/${ticketId}`);
+        await expect(tab1.getByRole("heading", { level: 1, name: ticketTitle })).toBeVisible();
+        await tab1.waitForTimeout(1_500);
+        expect(sse.getOpenCount()).toBe(1);
 
-      // Close leader tab 1 (releases Web Lock) -> follower tab 2 takes over and opens exactly one new stream attempt
-      const requestsBeforeLeave = totalStreamRequests;
-      await tab1.close();
-      await expect.poll(() => totalStreamRequests, { timeout: 15_000 }).toBeGreaterThan(requestsBeforeLeave);
+        // 3. Hide leader tab2 while follower tab1 stays visible, cut stream -> reconnects!
+        await setPageVisibility(tab2, "hidden");
+        const opensBeforeCut = sse.getOpenCount();
+        sse.dropAll();
+        await expect.poll(() => sse.getOpenCount(), { timeout: 15_000 }).toBeGreaterThan(opensBeforeCut);
 
-      // Under continuous 503 on SSE, tab 2 falls back to 5s polling and displays zero channel error banners
-      const readsAtFallback = tab2MessageReads;
-      await expect.poll(() => tab2MessageReads, { timeout: 12_000 }).toBeGreaterThan(readsAtFallback);
-      await expect(tab2.getByText(/SSE|EventSource|mất kết nối kênh/i)).toHaveCount(0);
+        // Restore tab2 visible, verify healthy, then fail stream with BOTH tabs open -> BOTH enter fallback
+        await setPageVisibility(tab2, "visible");
+        await tab1.waitForTimeout(500);
+        sse.setRejectStatus(503);
+        const tab1ReadsBeforeFallback = tab1MessageReads;
+        const tab2ReadsBeforeFallback = tab2MessageReads;
+        sse.dropAll();
 
-      // Restore stream and verify leaving subscribed screens releases Web Lock
-      failEvents = false;
-      await tab2.goto(`${WEB_URL}/login`);
-      await expect.poll(async () => (await heldRealtimeLocks(tab2)).length, { timeout: 10_000 }).toBe(0);
+        await expect
+          .poll(() => tab1MessageReads, { timeout: 15_000 })
+          .toBeGreaterThan(tab1ReadsBeforeFallback);
+        await expect
+          .poll(() => tab2MessageReads, { timeout: 15_000 })
+          .toBeGreaterThan(tab2ReadsBeforeFallback);
+        await expect(tab1.getByText(/SSE|EventSource|mất kết nối kênh/i)).toHaveCount(0);
+        await expect(tab2.getByText(/SSE|EventSource|mất kết nối kênh/i)).toHaveCount(0);
+
+        // 4. Restore stream, close leader tab2 -> follower tab1 takes over with 1 stream; leaving releases lock
+        sse.setRejectStatus(null);
+        const opensBeforeClose = sse.getOpenCount();
+        await tab2.close();
+        await expect.poll(() => sse.getOpenCount(), { timeout: 15_000 }).toBe(opensBeforeClose + 1);
+
+        await tab1.goto(`${WEB_URL}/login`);
+        await expect
+          .poll(async () => (await heldRealtimeLocks(tab1)).length, { timeout: 10_000 })
+          .toBe(0);
+      } finally {
+        await sse.close();
+      }
     } finally {
       await studentCtx.close();
     }
@@ -377,7 +499,9 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
       await page.goto(`${WEB_URL}/home`);
       await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
-      await expect.poll(async () => (await heldRealtimeLocks(page)).length, { timeout: 15_000 }).toBeGreaterThan(0);
+      await expect
+        .poll(async () => (await heldRealtimeLocks(page)).length, { timeout: 15_000 })
+        .toBeGreaterThan(0);
 
       await setPageVisibility(page, "hidden");
       await expect.poll(() => streamClosed, { timeout: 75_000 }).toBe(true);
@@ -386,7 +510,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     }
   });
 
-  test("xác minh đăng ký ở tab khác làm tab cũ nạp phiên mới; hai origin đổi cookie sang B xóa dữ liệu A và nạp B", async ({
+  test("xác minh đăng ký ở tab khác làm tab cũ và trang công khai nạp phiên mới; hai origin đổi cookie sang B xóa dữ liệu A và nạp B không reload", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -395,14 +519,28 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     const studentCtx = await browser.newContext();
 
     try {
+      // 1. Open tabPublic on public storefront (/) and tab1 on /home as A
       await studentCtx.addCookies(accountA.cookies);
+      const tabPublic = await studentCtx.newPage();
+      await tabPublic.goto(`${WEB_URL}/`);
+      await expect(tabPublic.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+
       const tab1 = await studentCtx.newPage();
       await tab1.goto(`${WEB_URL}/home`);
       await expect(tab1.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
 
-      // Same-origin register + OTP verify in tab 2 updates tab 1 via BroadcastChannel
-      const regAccount = newAccount("rt.reg.c");
+      // 2. Log out in tab2 so /register is accessible in the same BrowserContext (T-5)
       const tab2 = await studentCtx.newPage();
+      await tab2.goto(`${WEB_URL}/home`);
+      await tab2.getByRole("button", { name: "Menu tài khoản" }).click();
+      await tab2.getByRole("menuitem", { name: "Đăng xuất" }).click();
+      await tab2.waitForURL(/\/login/);
+
+      // Public tab clears session synchronously on cross-tab logout
+      await expect(tabPublic.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+
+      // Register + verify OTP in tab2 -> BroadcastChannel updates BOTH tabPublic and tab1 DOM
+      const regAccount = newAccount("rt.reg.c");
       await tab2.goto(`${WEB_URL}/register`);
       await fillRegisterForm(tab2, regAccount);
       await tab2.getByRole("button", { name: "Đăng ký" }).click();
@@ -412,35 +550,42 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await tab2.getByRole("button", { name: "Xác minh", exact: true }).click();
       await tab2.waitForURL(/\/home/);
 
-      // Tab 1 rebinds principal from /me to regAccount
-      await expect
-        .poll(async () => {
-          const res = await tab1.request.get(`${WEB_URL}/api/v1/me`);
-          if (res.status() !== 200) return null;
-          return ((await res.json()) as { username?: string }).username ?? null;
-        })
-        .toBe(regAccount.username);
+      // Check live DOM of tabPublic (public page) AND tab1 (protected page) WITHOUT reloading them
+      await expect(tabPublic.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      await tab1.getByRole("button", { name: "Menu tài khoản" }).click();
+      await expect(tab1.getByText(regAccount.username)).toBeVisible();
+      await tab1.keyboard.press("Escape");
       await tab2.close();
+      await tabPublic.close();
 
-      // Simulate cross-origin cookie swap to account B while tab 1 is open (no BroadcastChannel)
+      // 3. Two-origin cookie swap to accountB on a live support page WITHOUT tab1.reload()
+      const regCookies = await studentCtx.cookies();
+      const secretTicketText = `Phiếu bí mật của ${regAccount.username}`;
+      const regTicketId = await createSupportTicketViaApi(
+        studentCtx.request,
+        regCookies,
+        secretTicketText,
+      );
+
+      await tab1.goto(`${WEB_URL}/account/support/${regTicketId}`);
+      await expect(tab1.getByRole("heading", { level: 1, name: secretTicketText })).toBeVisible();
+
+      // Swap cookies to B (simulating another origin login; NO BroadcastChannel, NO reload!)
       await studentCtx.clearCookies();
       await studentCtx.addCookies(accountB.cookies);
 
-      // Next GET from tab 1 receives Thi360-Principal of B -> principal mismatch clears old cache & loads B
-      await tab1.reload();
-      await expect
-        .poll(async () => {
-          const res = await tab1.request.get(`${WEB_URL}/api/v1/me`);
-          if (res.status() !== 200) return null;
-          return ((await res.json()) as { username?: string }).username ?? null;
-        })
-        .toBe(accountB.account.username);
+      // Trigger a live guarded GET on tab1 -> Thi360-Principal mismatch clears regAccount's data & rebinds B!
+      await tab1.getByRole("button", { name: "Tải lại" }).click();
+      await expect(tab1.getByRole("heading", { level: 1, name: secretTicketText })).toHaveCount(0);
+      await expect(tab1.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      await tab1.getByRole("button", { name: "Menu tài khoản" }).click();
+      await expect(tab1.getByText(accountB.account.username)).toBeVisible();
     } finally {
       await studentCtx.close();
     }
   });
 
-  test("GET đầu 503/404/403 hiển thị tại chỗ giữ phiên; #17 stale read-all 204 không ghi 0; #8 nợ bù và #21 lượt bù hoạt động trên trình duyệt thật", async ({
+  test("GET đầu treo/503/404/403 tại chỗ giữ phiên; #17 stale read-all 204 giữ huy hiệu và chấm chưa đọc; #8 nợ bù 120s & nền 119s; #21 lượt bù 60s", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -451,38 +596,81 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await studentCtx.addCookies(cookies);
       const page = await studentCtx.newPage();
 
-      // 1. Initial GET 503 then 403/404 inline-denied on attempt result (keeps session on header, no /forbidden redirect)
+      // 1. Initial GET hanging -> 503 -> 404 -> 403 inline-denied (keeps session, never /forbidden)
       const fakeAttemptId = randomUUID();
-      let resultStatus = 503;
+      let releaseHang!: () => void;
+      const hangPromise = new Promise<void>((r) => {
+        releaseHang = r;
+      });
+      let resultPhase: "hang" | 503 | 404 | 403 = "hang";
       await page.route(`**/api/v1/me/attempts/${fakeAttemptId}/result`, async (route) => {
-        if (resultStatus === 503) {
+        if (resultPhase === "hang") {
+          await hangPromise;
           await route.fulfill({
             status: 503,
             contentType: "application/json",
-            body: JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: "Down", traceId: "e2e-503", fieldErrors: [] }),
+            body: JSON.stringify({
+              code: "SERVICE_UNAVAILABLE",
+              message: "Down",
+              traceId: "e2e-503",
+              fieldErrors: [],
+            }),
+          });
+          return;
+        }
+        if (resultPhase === 404) {
+          await route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: JSON.stringify({
+              code: "ATTEMPT_NOT_FOUND",
+              message: "Not found",
+              traceId: "e2e-404",
+              fieldErrors: [],
+            }),
           });
           return;
         }
         await route.fulfill({
           status: 403,
           contentType: "application/json",
-          body: JSON.stringify({ code: "ATTEMPT_FORBIDDEN", message: "Denied", traceId: "e2e-403", fieldErrors: [] }),
+          body: JSON.stringify({
+            code: "ATTEMPT_FORBIDDEN",
+            message: "Denied",
+            traceId: "e2e-403",
+            fieldErrors: [],
+          }),
         });
       });
 
       await page.goto(`${WEB_URL}/attempts/${fakeAttemptId}/result`);
-      await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+      // Hanging initial GET shows loading state and preserves header session
       await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      expect(page.url()).not.toContain("/forbidden");
 
-      resultStatus = 403;
+      // Release hang into 503 -> shows inline retry button
+      releaseHang();
+      await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+
+      // 404 inline not-found keeps session
+      resultPhase = 404;
       await page.getByRole("button", { name: "Thử lại" }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Bạn không có quyền xem kết quả này" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      expect(page.url()).not.toContain("/forbidden");
+
+      // 403 inline-denied keeps session, no "Đăng nhập bằng tài khoản khác"
+      resultPhase = 403;
+      await page.goto(`${WEB_URL}/attempts/${fakeAttemptId}/result`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Bạn không có quyền xem kết quả này" }),
+      ).toBeVisible();
       await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
       expect(page.url()).not.toContain("/forbidden");
       await expect(page.getByRole("link", { name: "Đăng nhập bằng tài khoản khác" })).toHaveCount(0);
       await page.unroute(`**/api/v1/me/attempts/${fakeAttemptId}/result`);
 
-      // 2. #17 stale read-all 204 does not zero badge when a newer notification arrives
+      // 2. #17 stale read-all 204 keeps badge=1 AND keeps unread dot on the newer notification
       let releaseReadAll!: () => void;
       const readAllHold = new Promise<void>((resolve) => {
         releaseReadAll = resolve;
@@ -523,7 +711,13 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ items, page: 0, size: 20, totalItems: items.length, totalPages: 1 }),
+          body: JSON.stringify({
+            items,
+            page: 0,
+            size: 20,
+            totalItems: items.length,
+            totalPages: 1,
+          }),
         });
       });
       await page.route("**/api/v1/me/notifications/read-all*", async (route) => {
@@ -538,62 +732,192 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await page.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }).click();
 
       unreadPhase = "newer";
-      // Trigger a visibility refresh so a newer sync runs before the stale 204 returns
       await setPageVisibility(page, "hidden");
       await setPageVisibility(page, "visible");
       await page.waitForTimeout(300);
       releaseReadAll();
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(400);
+
       await expect(page.getByTestId("notification-unread-badge")).toHaveText("1");
+      const newMenuItem = page.getByRole("menuitem", { name: /Tin mới sau read-all/ });
+      await expect(newMenuItem).toBeVisible();
+      await expect(newMenuItem.locator("span.rounded-full.bg-primary-fill")).toHaveCount(1);
 
       await page.unroute("**/api/v1/me/notifications/unread-count*");
       await page.unroute("**/api/v1/me/notifications?*");
       await page.unroute("**/api/v1/me/notifications/read-all*");
 
-      // 3. #21 checkout result: signal arriving during last in-flight GET triggers one catch-up GET
-      const orderCode = "DHE2ECATCH1";
-      let orderCalls = 0;
-      await page.route(`**/api/v1/me/orders/${orderCode}`, async (route) => {
-        orderCalls += 1;
-        const state = orderCalls >= 2 ? "FULFILLED" : "PENDING_PAYMENT";
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            id: randomUUID(),
-            code: orderCode,
-            userId: randomUUID(),
-            buyerUsername: "e2e",
-            buyerFullName: "E2E",
-            productType: "EXAM",
-            examId: randomUUID(),
-            examVersionNo: 1,
-            optionCodes: [],
-            productCode: "HSA-01",
-            productName: "Đề E2E checkout SSE",
-            listPriceVnd: 100000,
-            promotionDiscountVnd: 0,
-            voucherDiscountVnd: 0,
-            discountApplied: "NONE",
-            amountDueVnd: 100000,
-            attemptsGranted: 1,
-            benefits: {},
-            paymentMethod: "VNPAY",
-            state,
-            createdAt: "2026-12-15T01:00:00Z",
-            updatedAt: "2026-12-15T01:01:00Z",
-            items: [],
-            payments: [],
-            history: [],
-          }),
-        });
-      });
+      // 3. #8 deadline debt (120s ping-only catch-up + background at 119s -> visible after 120s) & #21 60s catch-up
+      await page.close();
+      const edgeSse = await startControllableSseServer();
+      const meEdge = await studentCtx.request.get(`${WEB_URL}/api/v1/me`);
+      const edgePrincipal = meEdge.headers()["thi360-principal"];
+      if (edgePrincipal) {
+        edgeSse.setPrincipal(edgePrincipal);
+      }
 
-      await page.goto(`${WEB_URL}/checkout/result?order=${orderCode}&state=checking`);
-      await expect(page.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible({
-        timeout: 10_000,
+      const clockPage = await studentCtx.newPage();
+      await clockPage.route("**/api/v1/me/events", async (route) => {
+        await route.continue({ url: edgeSse.url });
       });
-      await page.unroute(`**/api/v1/me/orders/${orderCode}`);
+      await clockPage.clock.install();
+
+      try {
+        const debtAttempt1 = randomUUID();
+        let debt1Calls = 0;
+        await clockPage.route(`**/api/v1/me/attempts/${debtAttempt1}/result`, async (route) => {
+          debt1Calls += 1;
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              attemptId: debtAttempt1,
+              examId: "exam-debt-1",
+              examVersionNo: 1,
+              examName: "Đề nợ bù 120s",
+              examKindCode: "HSA",
+              scope: "FULL",
+              attemptNo: 1,
+              state: "GRADING",
+              regrading: false,
+              reviewAvailable: false,
+              essayAiPending: false,
+            }),
+          });
+        });
+
+        await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt1}/result`);
+        await expect.poll(() => debt1Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+        edgeSse.pushFrame("ping");
+        await clockPage.clock.runFor(60_000);
+        edgeSse.pushFrame("ping");
+        await clockPage.clock.runFor(59_000);
+        const callsBefore120 = debt1Calls;
+        // Crossing 120s MUST perform a post-deadline catch-up GET before reporting timeout
+        await clockPage.clock.runFor(2_500);
+        expect(debt1Calls).toBeGreaterThan(callsBefore120);
+        await expect(clockPage.getByRole("button", { name: "Tải lại" })).toBeVisible();
+        await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt1}/result`);
+
+        // Background at 119s, ready at 120s, return visible at 125s -> 1 GET applies SCORED without timeout
+        const debtAttempt2 = randomUUID();
+        let debt2Scored = false;
+        let debt2Calls = 0;
+        await clockPage.route(`**/api/v1/me/attempts/${debtAttempt2}/result`, async (route) => {
+          debt2Calls += 1;
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              attemptId: debtAttempt2,
+              examId: "exam-debt-2",
+              examVersionNo: 1,
+              examName: "Đề nợ bù nền 119s",
+              examKindCode: "HSA",
+              scope: "FULL",
+              attemptNo: 1,
+              state: debt2Scored ? "SCORED" : "GRADING",
+              displayScore: debt2Scored ? 95 : undefined,
+              rawScore: debt2Scored ? 95 : undefined,
+              rawMaxScore: 100,
+              scaleMax: 100,
+              regrading: false,
+              reviewAvailable: true,
+              essayAiPending: false,
+            }),
+          });
+        });
+
+        await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt2}/result`);
+        await expect.poll(() => debt2Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+        await clockPage.clock.runFor(60_000);
+        edgeSse.pushFrame("ping");
+        await clockPage.clock.runFor(59_000);
+        await setPageVisibility(clockPage, "hidden");
+        const callsWhileHidden = debt2Calls;
+        debt2Scored = true;
+        await clockPage.clock.runFor(6_000);
+        expect(debt2Calls).toBe(callsWhileHidden);
+
+        await setPageVisibility(clockPage, "visible");
+        await clockPage.clock.runFor(500);
+        await expect(clockPage.getByRole("heading", { level: 2, name: "Tổng điểm" })).toBeVisible();
+        await expect(clockPage.getByText("95")).toBeVisible();
+        await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt2}/result`);
+
+        // 4. #21 checkout result: signal arrives on real SSE stream while final GET at ~60s is in flight -> 1 catch-up GET
+        const orderCode = "DHE2ECATCH60";
+        let orderCalls = 0;
+        let releaseFinalPoll!: () => void;
+        const finalPollHold = new Promise<void>((r) => {
+          releaseFinalPoll = r;
+        });
+        await clockPage.route(`**/api/v1/me/orders/${orderCode}`, async (route) => {
+          orderCalls += 1;
+          if (orderCalls === 29) {
+            await finalPollHold;
+          }
+          const state = orderCalls >= 30 ? "FULFILLED" : "PENDING_PAYMENT";
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              id: randomUUID(),
+              code: orderCode,
+              userId: randomUUID(),
+              buyerUsername: "e2e",
+              buyerFullName: "E2E",
+              productType: "EXAM",
+              examId: randomUUID(),
+              examVersionNo: 1,
+              optionCodes: [],
+              productCode: "HSA-01",
+              productName: "Đề E2E checkout 60s",
+              listPriceVnd: 100000,
+              promotionDiscountVnd: 0,
+              voucherDiscountVnd: 0,
+              discountApplied: "NONE",
+              amountDueVnd: 100000,
+              attemptsGranted: 1,
+              benefits: {},
+              paymentMethod: "VNPAY",
+              state,
+              createdAt: "2026-12-15T01:00:00Z",
+              updatedAt: "2026-12-15T01:01:00Z",
+              items: [],
+              payments: [],
+              history: [],
+            }),
+          });
+        });
+
+        await clockPage.goto(`${WEB_URL}/checkout/result?order=${orderCode}&state=checking`);
+        await expect.poll(() => orderCalls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+
+        let ticks = 0;
+        while (orderCalls < 29 && ticks < 35) {
+          ticks += 1;
+          if (ticks % 10 === 0) edgeSse.pushFrame("ping");
+          await clockPage.clock.runFor(2_000);
+        }
+        expect(orderCalls).toBe(29);
+
+        edgeSse.pushFrame("order.status", orderCode);
+        await clockPage.clock.runFor(4_500);
+
+        releaseFinalPoll();
+        await clockPage.clock.runFor(500);
+        await expect(clockPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+        expect(orderCalls).toBe(30);
+
+        await clockPage.unroute(`**/api/v1/me/orders/${orderCode}`);
+        await clockPage.close();
+      } finally {
+        await edgeSse.close();
+      }
     } finally {
       await studentCtx.close();
     }
