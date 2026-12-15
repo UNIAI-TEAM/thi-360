@@ -30,7 +30,7 @@ class OpsModuleBootstrapIT {
 
     @ParameterizedTest(name = "{0} / {1}")
     @CsvSource({"api,empty", "api,legacy", "worker,empty", "worker,legacy"})
-    void createsSchemasWithoutGrantingOperationsPermissions(String profile, String baseline) {
+    void createsSchemasAndGrantsAgreedOperationsDefaults(String profile, String baseline) {
         String url = PublishedExamSetSupport.createDatabase(POSTGRES, profile + "_" + baseline);
         var dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
         var jdbc = new JdbcTemplate(dataSource);
@@ -64,10 +64,26 @@ class OpsModuleBootstrapIT {
             assertThat(context instanceof WebServerApplicationContext).isEqualTo(profile.equals("api"));
             assertThat(jdbc.queryForList(schemas, String.class)).containsExactlyInAnyOrder("support", "reporting");
             assertThat(jdbc.queryForList("""
-                    select code from identity.permission
-                    where code in ('SUPPORT.VIEW', 'SUPPORT.MODIFY', 'REPORT.VIEW', 'REPORT.EXPORT')
-                      and id in (select permission_id from identity.role_permission
-                                 union all select permission_id from identity.user_permission)
+                    select r.code_normalized || ':' || p.code
+                    from identity.role_permission rp
+                    join identity.role r on r.id = rp.role_id
+                    join identity.permission p on p.id = rp.permission_id
+                    where p.code in ('SUPPORT.VIEW', 'SUPPORT.MODIFY', 'SUPPORT.MANAGE',
+                                     'REPORT.VIEW', 'REPORT.EXPORT')
+                    """, String.class)).containsExactlyInAnyOrder(
+                    "system_admin:SUPPORT.VIEW",
+                    "system_admin:SUPPORT.MODIFY",
+                    "system_admin:SUPPORT.MANAGE",
+                    "system_admin:REPORT.VIEW",
+                    "system_admin:REPORT.EXPORT",
+                    "operations:SUPPORT.VIEW",
+                    "operations:SUPPORT.MODIFY",
+                    "operations:REPORT.VIEW");
+            assertThat(jdbc.queryForList("""
+                    select p.code from identity.user_permission up
+                    join identity.permission p on p.id = up.permission_id
+                    where p.code in ('SUPPORT.VIEW', 'SUPPORT.MODIFY', 'SUPPORT.MANAGE',
+                                     'REPORT.VIEW', 'REPORT.EXPORT')
                     """, String.class)).isEmpty();
             if (legacy) {
                 assertThat(jdbc.queryForObject("select name from identity.role where code = 'OPERATIONS'", String.class))
