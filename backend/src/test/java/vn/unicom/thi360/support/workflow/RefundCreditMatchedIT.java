@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
@@ -32,12 +31,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Import(RefundCreditMatchedIT.SyntheticSources.class)
-@TestPropertySource(
-        properties = {
-            "thi360.operations.business-calendar.years[2020].version=synthetic-2020",
-            "thi360.operations.business-calendar.years[2020].source=FLOW test",
-            "thi360.operations.business-calendar.years[2020].holidays[0]=2020-01-01"
-        })
 class RefundCreditMatchedIT extends RefundCreditFixture {
     /**
      * Synthetic controlled document + original instrument only; decisions, ledger, locks and

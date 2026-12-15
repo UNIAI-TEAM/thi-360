@@ -1,6 +1,7 @@
 package vn.unicom.thi360.support.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,8 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -398,6 +402,42 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
         assertThat(newResult.dueAt()).isEqualTo(Instant.parse("2022-06-17T10:30:00Z"));
         assertThat(newResult.calendars()).containsEntry(
                 year, new CalendarRef("v2", "TB-SYNTH-2022/V2"));
+    }
+
+    @Test
+    void databaseConstraintsRejectOutOfYearAndDuplicateHolidaysAndMigrationSeedsNothing() {
+        int year = 2028;
+        createdYears.add(year);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM support.business_calendar_year WHERE year = ?",
+                        Integer.class,
+                        year))
+                .isZero();
+
+        jdbc.update(
+                "INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, ?, 'DB-CHECK', 1)",
+                Ids.newId(),
+                year);
+        jdbc.update(
+                "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                Ids.newId(),
+                year,
+                Date.valueOf(LocalDate.of(year, 7, 11)));
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                        Ids.newId(),
+                        year,
+                        Date.valueOf(LocalDate.of(year, 7, 11))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                        Ids.newId(),
+                        year,
+                        Date.valueOf(LocalDate.of(year + 1, 7, 11))))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private UUID insertStubTicket() {

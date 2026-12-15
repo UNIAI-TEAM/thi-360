@@ -76,7 +76,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
   const orderRead=await manager.request.get(ticketPath);expect(orderRead.status()).toBe(200);
   const purchase=(await orderRead.json()).destination.grantClock;
   expect(purchase).toMatchObject({receivedAt:"2020-12-31T09:30:00Z",dueAt:"2021-01-08T10:00:00Z",state:"GRANTED_LATE",
-    calendars:{"2020":{version:"desk-clock-v1"},"2021":{version:"desk-clock-v2"}}});
+    calendars:{"2020":{version:"v1"},"2021":{version:"v1"}}});
   const grantDue=manager.getByText("Hạn cấp bài",{exact:true}).locator("xpath=following-sibling::dd[1]/time");
   await expect(grantDue).toHaveAttribute("datetime",purchase.dueAt);
   await expect(grantDue).toContainText("17:00");

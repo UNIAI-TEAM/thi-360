@@ -3,19 +3,33 @@ package vn.unicom.thi360.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.*;
 
-@TestPropertySource(
-        properties = {
-            "thi360.operations.business-calendar.years[2020].version=fixture-v1",
-            "thi360.operations.business-calendar.years[2020].source=test-calendar",
-            "thi360.operations.business-calendar.years[2020].holidays[0]=2020-01-01"
-        })
 class RefundCorrespondenceIT extends SupportHttpFixture {
     static final List<String> COMPLETE = List.of("ORDER_CODE", "LOGIN_NAME", "DESCRIPTION");
+
+    @BeforeEach
+    void seedBusinessCalendar() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year IN (2019, 2020)");
+        jdbc.update(
+                "INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, 2020, 'test-calendar', 1)",
+                UUID.randomUUID());
+        jdbc.update(
+                "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, 2020, ?)",
+                UUID.randomUUID(),
+                Date.valueOf(LocalDate.of(2020, 1, 1)));
+    }
+
+    @AfterEach
+    void cleanupBusinessCalendar() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year IN (2019, 2020)");
+    }
 
     @Test
     void emailCompletenessAndHumanReplyUseTheirOwnEvidenceAndFrozenCalendar() throws Exception {
@@ -82,7 +96,7 @@ class RefundCorrespondenceIT extends SupportHttpFixture {
         assertThat(result.required("response").asText()).isEqualTo("ON_TIME");
         assertThat(result.required("ruleVersion").asText()).isEqualTo("VALID_EMAIL_3D_V1");
         assertThat(result.required("calendars").required("2020").required("version").asText())
-                .isEqualTo("fixture-v1");
+                .isEqualTo("v1");
         assertThat(result.required("validEmail").required("effectiveAt"))
                 .isNotEqualTo(result.required("validEmail").required("recordedAt"));
         String after =
