@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fakeApi, fail, ok, withRealApi } from "@/test/fake-api";
@@ -122,4 +123,119 @@ it("displays conflict error inside ConfirmDialog when already verified with diff
       "This refund was already confirmed with different details.",
     );
   });
+});
+
+it("blocks confirmation and shows format error when DateField text is invalid from start or edited after a valid date", async () => {
+  fakeApi.get(route, () => ok(pending));
+  renderOrdersUi(<RefundCreditConfirmation {...props} />, { locale: "vi" });
+  const user = userEvent.setup();
+
+  await user.click(screen.getByText(/Xác nhận tiền hoàn về tài khoản gốc/));
+  const docInput = await screen.findByLabelText(/Mã chứng từ ngân hàng/);
+  const dateInput = screen.getByLabelText(/Ngày tiền về/);
+
+  await user.type(docInput, "VCB-20261215/001");
+  await user.type(dateInput, "31/02/2026");
+  await user.tab();
+
+  expect(screen.getByText("Ngày không hợp lệ (dd/mm/yyyy).")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Xác nhận tiền đã về" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("Bạn hãy chọn ngày tiền về.")).toBeNull();
+  expect(posted()).toHaveLength(0);
+
+  await user.clear(dateInput);
+  await user.type(dateInput, "15/12/2026");
+  await user.type(dateInput, "{backspace}");
+
+  await user.click(screen.getByRole("button", { name: "Xác nhận tiền đã về" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("Ngày không hợp lệ (dd/mm/yyyy).")).toBeVisible();
+  expect(posted()).toHaveLength(0);
+
+  await user.type(dateInput, "6");
+  await user.click(screen.getByRole("button", { name: "Xác nhận tiền đã về" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("15/12/2026")).toBeVisible();
+});
+
+it("keeps form inputs mounted when window regains focus during background refetch", async () => {
+  let getCount = 0;
+  let releaseSecondGet: (() => void) | undefined;
+  fakeApi.get(route, () => {
+    getCount += 1;
+    if (getCount === 1) return ok(pending);
+    return new Promise((resolve) => {
+      releaseSecondGet = () => resolve(ok(pending));
+    });
+  });
+
+  renderOrdersUi(<RefundCreditConfirmation {...props} />, { locale: "vi" });
+  const user = userEvent.setup();
+
+  await user.click(screen.getByText(/Xác nhận tiền hoàn về tài khoản gốc/));
+  const docInput = await screen.findByLabelText(/Mã chứng từ ngân hàng/);
+  const dateInput = screen.getByLabelText(/Ngày tiền về/);
+
+  await user.type(docInput, "VCB-20261215/099");
+  await user.type(dateInput, "15/12/202");
+
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await waitFor(() => {
+    expect(getCount).toBeGreaterThanOrEqual(1);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(screen.queryByText("Đang tải thông tin xác nhận hoàn tiền…")).toBeNull();
+  expect(screen.getByLabelText(/Mã chứng từ ngân hàng/)).toHaveValue("VCB-20261215/099");
+  expect(screen.getByLabelText(/Ngày tiền về/)).toHaveValue("15/12/202");
+
+  releaseSecondGet?.();
+});
+
+it("closes ConfirmDialog and syncs VERIFIED record when 409 conflict refetch returns VERIFIED", async () => {
+  let getCount = 0;
+  fakeApi.get(route, () => {
+    getCount += 1;
+    if (getCount === 1) return ok(pending);
+    return ok({
+      ...pending,
+      status: "VERIFIED",
+      canConfirm: false,
+      verification: {
+        documentId: "BIDV-20261215/777",
+        effectiveDate: "2026-12-15",
+        verifiedAt: "2026-12-15T11:10:00Z",
+        verifierId: verifierUuid,
+        verifierRealm: "APP",
+        verifierName: "Trần Minh Khoa",
+      },
+    });
+  });
+  fakeApi.post(route, () => fail(409, { code: "REFUND_CREDIT_ALREADY_VERIFIED" }));
+
+  renderOrdersUi(<RefundCreditConfirmation {...props} />, { locale: "vi" });
+  const user = userEvent.setup();
+
+  await user.click(screen.getByText(/Xác nhận tiền hoàn về tài khoản gốc/));
+  await user.type(await screen.findByLabelText(/Mã chứng từ ngân hàng/), "VCB-20261215/001");
+  await user.type(screen.getByLabelText(/Ngày tiền về/), "15/12/2026");
+  await user.click(screen.getByRole("button", { name: "Xác nhận tiền đã về" }));
+
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: "Lưu xác nhận" }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(await screen.findByText("Đã xác nhận tiền đã về")).toBeVisible();
+  expect(screen.getByText("BIDV-20261215/777")).toBeVisible();
+  expect(screen.getByText("Trần Minh Khoa")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Lần hoàn này đã được xác nhận với nội dung khác.",
+  );
+  expect(posted()).toHaveLength(1);
 });

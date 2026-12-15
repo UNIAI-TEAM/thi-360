@@ -9,11 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -248,6 +251,135 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         call(platform, "/" + case3 + "/approval", approval).andExpect(status().isOk());
         call(maker, "/" + case3 + "/publication", Map.of("version", 2)).andExpect(status().isOk());
         assertThat(publications(case3)).isOne();
+    }
+
+    @Test
+    void revocationDuringLockWaitBlocksDecideAndPublishOne() throws Exception {
+        Actor maker = actor("GRADING.MODIFY");
+        Actor reviewer1 = actor("GRADING.MANAGE");
+        Actor reviewer2 = actor("GRADING.MANAGE");
+        Actor reviewer3 = actor("GRADING.MANAGE");
+        Actor maker2 = actor("GRADING.MODIFY");
+        Actor reviewer4 = actor("GRADING.MANAGE");
+        Actor editor = actor("QUESTION.VIEW", "QUESTION.MODIFY");
+        Actor learner = actor();
+        UUID question = createQuestion(editor);
+        ready(editor, question);
+        UUID attemptId = scoredAttemptOf(question, 1, learner);
+        editQuestion(editor, question, false);
+        ready(editor, question);
+
+        Map<String, Object> createBody = Map.of(
+                "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID());
+        Map<String, Object> approveBody = Map.of("version", 1, "attemptIds", List.of(attemptId), "decision", "APPROVE");
+        Map<String, Object> rejectBody = Map.of("version", 1, "attemptIds", List.of(attemptId), "decision", "REJECT");
+
+        UUID case1 = UUID.fromString(response(call(maker, "", createBody).andExpect(status().isOk()))
+                .required("id").asText());
+        call(maker, "/" + case1 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        int decideApproveStatus = runWhileRowLocked(
+                "SELECT id FROM attempt.attempt WHERE id = ? FOR UPDATE",
+                attemptId,
+                () -> call(reviewer1, "/" + case1 + "/approval", approveBody).andReturn().getResponse().getStatus(),
+                () -> revokeGradingManage(reviewer1.id()));
+        assertThat(decideApproveStatus).isEqualTo(403);
+        assertThat(db.queryForObject("SELECT state FROM attempt.score_correction WHERE id = ?", String.class, case1))
+                .isEqualTo("IN_REVIEW");
+
+        UUID case2 = UUID.fromString(response(call(maker, "", createBody).andExpect(status().isOk()))
+                .required("id").asText());
+        call(maker, "/" + case2 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        String reviewer2Sid = sessionIdOf(reviewer2);
+        int decideRejectStatus = runWhileRowLocked(
+                "SELECT id FROM attempt.score_correction WHERE id = ? FOR UPDATE",
+                case2,
+                () -> call(reviewer2, "/" + case2 + "/approval", rejectBody).andReturn().getResponse().getStatus(),
+                () -> sessionStore.deleteSession(reviewer2Sid));
+        assertThat(decideRejectStatus).isEqualTo(403);
+        assertThat(db.queryForObject("SELECT state FROM attempt.score_correction WHERE id = ?", String.class, case2))
+                .isEqualTo("IN_REVIEW");
+
+        UUID case3 = UUID.fromString(response(call(maker, "", createBody).andExpect(status().isOk()))
+                .required("id").asText());
+        call(maker, "/" + case3 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        call(reviewer3, "/" + case3 + "/approval", approveBody).andExpect(status().isOk());
+        String reviewer3Sid = sessionIdOf(reviewer3);
+        int publishReviewerRevokedStatus = runWhileRowLocked(
+                "SELECT id FROM attempt.attempt WHERE id = ? FOR UPDATE",
+                attemptId,
+                () -> call(maker, "/" + case3 + "/publication", Map.of("version", 2))
+                        .andReturn().getResponse().getStatus(),
+                () -> sessionStore.deleteSession(reviewer3Sid));
+        assertThat(publishReviewerRevokedStatus).isEqualTo(403);
+        assertThat(publications(case3)).isZero();
+        assertThat(score(attemptId)).isZero();
+
+        UUID case4 = UUID.fromString(response(call(maker2, "", createBody).andExpect(status().isOk()))
+                .required("id").asText());
+        call(maker2, "/" + case4 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        call(reviewer4, "/" + case4 + "/approval", approveBody).andExpect(status().isOk());
+        int publishMakerRevokedStatus = runWhileRowLocked(
+                "SELECT id FROM attempt.attempt WHERE id = ? FOR UPDATE",
+                attemptId,
+                () -> call(maker2, "/" + case4 + "/publication", Map.of("version", 2))
+                        .andReturn().getResponse().getStatus(),
+                () -> revokePermission(maker2.id(), "GRADING.MODIFY"));
+        assertThat(publishMakerRevokedStatus).isEqualTo(403);
+        assertThat(publications(case4)).isZero();
+        assertThat(score(attemptId)).isZero();
+    }
+
+    private int runWhileRowLocked(String lockSql, UUID rowId, Callable<Integer> action, Runnable onBlocked)
+            throws Exception {
+        var pool = Executors.newSingleThreadExecutor();
+        try (Connection gate = db.getDataSource().getConnection()) {
+            gate.setAutoCommit(false);
+            int blockerPid;
+            try (var pidStmt = gate.prepareStatement("SELECT pg_backend_pid()");
+                    var rs = pidStmt.executeQuery()) {
+                rs.next();
+                blockerPid = rs.getInt(1);
+            }
+            try (var lockStmt = gate.prepareStatement(lockSql)) {
+                lockStmt.setObject(1, rowId);
+                lockStmt.executeQuery().close();
+            }
+            Future<Integer> pending = pool.submit(action);
+            try {
+                boolean blocked = false;
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (System.nanoTime() < deadline) {
+                    if (pending.isDone()) break;
+                    Boolean waiting = db.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class, blockerPid);
+                    if (Boolean.TRUE.equals(waiting)) {
+                        blocked = true;
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertThat(blocked).as("request should block on row lock before revocation").isTrue();
+                onBlocked.run();
+            } finally {
+                gate.rollback();
+            }
+            return pending.get(15, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private String sessionIdOf(Actor actor) throws Exception {
+        return com.nimbusds.jwt.JWTParser.parse(actor.token()).getJWTClaimsSet().getStringClaim("sid");
+    }
+
+    private void revokePermission(UUID userId, String code) {
+        db.update("""
+                DELETE FROM identity.role_permission
+                WHERE role_id IN (SELECT role_id FROM identity.user_role WHERE user_id = ?)
+                  AND permission_id = (SELECT id FROM identity.permission WHERE code = ?)
+                """, userId, code);
     }
 
     private Actor platformActor() throws Exception {
