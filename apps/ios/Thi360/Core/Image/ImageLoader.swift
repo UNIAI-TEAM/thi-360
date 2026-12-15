@@ -256,7 +256,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
             }
             guard retryStatus == 200 else {
                 if retryStatus >= 400 {
-                    apiErrorCodes.publishErrorBody(retryData)
+                    publishApiErrorBodyIfAllowed(retryData, for: url)
                 }
                 if retryStatus == 401 {
                     await PrincipalRequestContext.$snapshot.withValue(snapshot) {
@@ -278,7 +278,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
 
         guard statusCode == 200 else {
             if statusCode >= 400 {
-                apiErrorCodes.publishErrorBody(data)
+                publishApiErrorBodyIfAllowed(data, for: url)
             }
             throw ImageLoaderError.httpStatus(statusCode)
         }
@@ -357,6 +357,17 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
                 )
             }
         }
+    }
+
+    private func publishApiErrorBodyIfAllowed(_ data: Data, for url: URL) {
+        guard Thi360RequestHeaders.shouldAttachHeaders(
+            to: url,
+            allowedOrigins: [apiBaseURL],
+            requireApiPath: true
+        ) else {
+            return
+        }
+        apiErrorCodes.publishErrorBody(data)
     }
 
     private func fetchData(url: URL, bearerToken: String?) async throws -> (Data, Int) {
