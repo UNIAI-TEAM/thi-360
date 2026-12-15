@@ -857,17 +857,27 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
           });
         });
 
+        const advanceWithPings = async (totalMs: number) => {
+          let remaining = totalMs;
+          while (remaining > 0) {
+            const step = Math.min(20_000, remaining);
+            await clockPage.clock.runFor(step);
+            remaining -= step;
+            if (remaining > 0) {
+              edgeSse.pushFrame("ping");
+            }
+          }
+        };
+
         await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt1}/result`);
         await expect.poll(() => debt1Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
         await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
         edgeSse.pushFrame("ping");
-        await clockPage.clock.runFor(60_000);
-        edgeSse.pushFrame("ping");
-        await clockPage.clock.runFor(59_000);
+        await advanceWithPings(119_000);
         const callsBefore120 = debt1Calls;
         // Crossing 120s MUST perform a post-deadline catch-up GET before reporting timeout
         await clockPage.clock.runFor(2_500);
-        expect(debt1Calls).toBeGreaterThan(callsBefore120);
+        await expect.poll(() => debt1Calls, { timeout: 5_000 }).toBeGreaterThan(callsBefore120);
         await expect(clockPage.getByRole("button", { name: "Tải lại" })).toBeVisible();
         await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt1}/result`);
 
@@ -903,9 +913,8 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt2}/result`);
         await expect.poll(() => debt2Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
         await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        await clockPage.clock.runFor(60_000);
         edgeSse.pushFrame("ping");
-        await clockPage.clock.runFor(59_000);
+        await advanceWithPings(119_000);
         await setPageVisibility(clockPage, "hidden");
         const callsWhileHidden = debt2Calls;
         debt2Scored = true;
