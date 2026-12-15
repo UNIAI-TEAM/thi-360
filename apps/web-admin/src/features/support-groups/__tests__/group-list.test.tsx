@@ -567,4 +567,177 @@ describe("SupportGroupsListView (AC-2 & AC-2a)", () => {
       version: 3,
     });
   });
+
+  it("R3-1: hộp sửa tên và hộp lý do trên danh sách khi refetch 409 treo mãi vẫn đóng bằng Hủy/Escape, khóa đóng lúc đang ghi, trả focus và mở lại gửi được", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    const groups = sampleGroups();
+    let resolveHangingList: ((next: SupportGroup[]) => void) | null = null;
+    const listMock = vi
+      .fn<() => Promise<SupportGroup[]>>()
+      .mockResolvedValueOnce(groups)
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup[]>((resolve) => {
+            resolveHangingList = resolve;
+          }),
+      )
+      .mockImplementation(() => new Promise<SupportGroup[]>(() => {}));
+
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockRejectedValueOnce(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"))
+      .mockImplementationOnce(async (id, body) => ({
+        ...(groups.find((g) => g.id === id) ?? groups[0]!),
+        nameVi: body.nameVi,
+        nameEn: body.nameEn,
+        version: body.version + 1,
+      }));
+
+    let rejectSuspend1: ((err: Error) => void) | null = null;
+    const suspendMock = vi
+      .fn<SupportGroupsApiDeps["suspendSupportGroup"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((_resolve, reject) => {
+            rejectSuspend1 = reject;
+          }),
+      )
+      .mockRejectedValueOnce(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"))
+      .mockImplementationOnce(async (id, input) => ({
+        ...(groups.find((g) => g.id === id) ?? groups[1]!),
+        status: "INACTIVE",
+        version: input.version + 1,
+      }));
+
+    const reopenMock = vi.fn<SupportGroupsApiDeps["reopenSupportGroup"]>(async (id, input) => ({
+      ...(groups.find((g) => g.id === id) ?? groups[2]!),
+      status: "ACTIVE",
+      version: input.version + 1,
+    }));
+
+    renderList(
+      makeDeps({
+        listSupportGroups: listMock,
+        updateSupportGroup: updateMock,
+        suspendSupportGroup: suspendMock,
+        reopenSupportGroup: reopenMock,
+      }),
+    );
+
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    const renameTechBtn = await within(table).findByRole("button", {
+      name: "Sửa tên nhóm Hỗ trợ kỹ thuật",
+    });
+
+    // 1. Hộp sửa tên gặp 409 + listSupportGroups treo mãi -> Escape đóng + trả focus -> mở nhóm khác gửi được
+    await user.click(renameTechBtn);
+    const renameDialog = await screen.findByRole("dialog");
+    await user.click(within(renameDialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(within(renameDialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(within(renameDialog).getByRole("button", { name: "Lưu thay đổi" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(within(renameDialog).getByRole("button", { name: "Hủy" })).toBeEnabled();
+    expect(within(renameDialog).getByRole("textbox", { name: /Tên tiếng Việt/ })).toBeEnabled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(renameTechBtn).toHaveFocus();
+    });
+
+    const renameIntakeBtn = within(table).getByRole("button", {
+      name: "Sửa tên nhóm Tiếp nhận chung",
+    });
+    await user.click(renameIntakeBtn);
+    const renameOtherDialog = await screen.findByRole("dialog");
+    expect(within(renameOtherDialog).queryByRole("alert")).toBeNull();
+    const saveOtherBtn = within(renameOtherDialog).getByRole("button", { name: "Lưu thay đổi" });
+    expect(saveOtherBtn).not.toHaveAttribute("aria-busy");
+    await user.click(saveOtherBtn);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Giải phóng lượt treo cũ trước khi thử luồng ReasonDialog
+    resolveHangingList!(groups);
+
+    // 2. Hộp lý do: đang ghi khóa đóng; 409 + refetch treo mãi vẫn đóng bằng Hủy (trả focus), mở nhóm khác gửi được
+    const techMenuTrigger = within(table).getByRole("button", {
+      name: "Thao tác khác với nhóm Hỗ trợ kỹ thuật",
+    });
+    await user.click(techMenuTrigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog1 = await screen.findByRole("dialog");
+    const suspendConfirm1 = within(suspendDialog1).getByRole("button", { name: "Tạm ngưng nhóm" });
+    const suspendCancel1 = within(suspendDialog1).getByRole("button", { name: "Hủy" });
+    const suspendTextarea1 = within(suspendDialog1).getByRole("textbox", {
+      name: "Lý do (không bắt buộc)",
+    });
+
+    await user.click(suspendConfirm1);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(1));
+    expect(suspendTextarea1).toBeDisabled();
+    expect(suspendCancel1).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(within(suspendDialog1).getByRole("button", { name: "Đóng" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    rejectSuspend1!(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+    expect(within(suspendDialog1).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(suspendConfirm1).toHaveAttribute("aria-busy", "true");
+    expect(suspendTextarea1).toBeEnabled();
+    expect(suspendCancel1).toBeEnabled();
+
+    await user.click(suspendCancel1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(techMenuTrigger).toHaveFocus();
+    });
+
+    // Mở hộp lý do nhóm khác lúc refetch cũ vẫn đang treo -> sạch, nút không bận, gửi được
+    await openRowMenu(user, "Tuyển sinh mùa thu 2025");
+    await user.click(await screen.findByRole("menuitem", { name: "Mở lại nhóm" }));
+    const reopenDialog = await screen.findByRole("dialog");
+    const reopenConfirm = within(reopenDialog).getByRole("button", { name: "Mở lại nhóm" });
+    expect(within(reopenDialog).queryByRole("alert")).toBeNull();
+    expect(reopenConfirm).not.toHaveAttribute("aria-busy");
+    await user.click(reopenConfirm);
+    await waitFor(() => expect(reopenMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // 3. Hộp lý do gặp 409 + refetch treo -> đóng bằng Escape -> trả focus -> mở lại cùng nhóm gửi được
+    await user.click(techMenuTrigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog2 = await screen.findByRole("dialog");
+    await user.click(within(suspendDialog2).getByRole("button", { name: "Tạm ngưng nhóm" }));
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(2));
+    expect(within(suspendDialog2).getByRole("button", { name: "Tạm ngưng nhóm" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(techMenuTrigger).toHaveFocus();
+    });
+
+    await user.click(techMenuTrigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog3 = await screen.findByRole("dialog");
+    const suspendConfirm3 = within(suspendDialog3).getByRole("button", { name: "Tạm ngưng nhóm" });
+    expect(suspendConfirm3).not.toHaveAttribute("aria-busy");
+    await user.click(suspendConfirm3);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });

@@ -1,6 +1,7 @@
 import { notify } from "@thi360/ui";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
@@ -363,5 +364,124 @@ describe("GroupFormDialog (AC-1)", () => {
       "Chưa thể hoàn tất thao tác. Vui lòng thử lại.",
     );
     expect(nameVi).not.toHaveFocus();
+  });
+
+  it("R3-1: đang ghi khóa đóng hộp; nạp lại sau 409 treo mãi vẫn mở ô nhập/Hủy/Escape/×, trả focus và mở lại gửi được", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+
+    let rejectMutation1: ((err: Error) => void) | null = null;
+    let resolveRefetch1: (() => void) | null = null;
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((_resolve, reject) => {
+            rejectMutation1 = reject;
+          }),
+      )
+      .mockRejectedValueOnce(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"))
+      .mockImplementationOnce(async (_id, body) =>
+        makeGroup({ nameVi: body.nameVi, nameEn: body.nameEn, version: body.version + 1 }),
+      );
+
+    const onVersionConflict = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveRefetch1 = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => new Promise<void>(() => {}));
+
+    const deps = makeDeps({ updateSupportGroup: updateMock });
+    const group = makeGroup({ id: "grp-1", version: 4 });
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Mở hộp sửa
+          </button>
+          <GroupFormDialog
+            open={open}
+            onOpenChange={setOpen}
+            editingGroup={group}
+            deps={deps}
+            onSaved={vi.fn()}
+            onVersionConflict={onVersionConflict}
+          />
+        </>
+      );
+    }
+
+    renderWithProviders(<Harness />);
+    const trigger = screen.getByRole("button", { name: "Mở hộp sửa" });
+
+    await user.click(trigger);
+    const dialog1 = await screen.findByRole("dialog");
+    const saveBtn1 = within(dialog1).getByRole("button", { name: "Lưu thay đổi" });
+    const cancelBtn1 = within(dialog1).getByRole("button", { name: "Hủy" });
+    const nameVi1 = within(dialog1).getByRole("textbox", { name: /Tên tiếng Việt/ });
+
+    // 1. Đang ghi: khóa ô nhập, Hủy, ×, Escape
+    await user.click(saveBtn1);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(saveBtn1).toHaveAttribute("aria-busy", "true");
+    expect(nameVi1).toBeDisabled();
+    expect(cancelBtn1).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(within(dialog1).getByRole("button", { name: "Đóng" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // 2. 409 + refetch treo mãi: chỉ nút Lưu bận; ô nhập, Hủy mở lại và đóng bằng Hủy trả focus
+    rejectMutation1!(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"));
+    await waitFor(() => expect(onVersionConflict).toHaveBeenCalledTimes(1));
+    expect(within(dialog1).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(saveBtn1).toHaveAttribute("aria-busy", "true");
+    expect(saveBtn1).toHaveAttribute("aria-disabled", "true");
+    expect(nameVi1).toBeEnabled();
+    expect(cancelBtn1).toBeEnabled();
+
+    await user.type(nameVi1, " bản nháp");
+    expect(nameVi1).toHaveValue("Hỗ trợ kỹ thuật bản nháp");
+
+    await user.click(cancelBtn1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(trigger).toHaveFocus();
+    });
+
+    // 3. Mở lại sau khi đóng lúc nạp lại treo: sạch lỗi, nút không bận; refetch cũ về muộn bị bỏ qua
+    await user.click(trigger);
+    const dialog2 = await screen.findByRole("dialog");
+    const saveBtn2 = within(dialog2).getByRole("button", { name: "Lưu thay đổi" });
+    expect(within(dialog2).queryByRole("alert")).toBeNull();
+    expect(saveBtn2).not.toHaveAttribute("aria-busy");
+    expect(saveBtn2).not.toHaveAttribute("aria-disabled");
+
+    resolveRefetch1!();
+    await user.click(saveBtn2);
+    await waitFor(() => expect(onVersionConflict).toHaveBeenCalledTimes(2));
+    expect(saveBtn2).toHaveAttribute("aria-busy", "true");
+
+    // 4. Đóng bằng Escape khi refetch treo -> trả focus -> mở lại và lưu thành công
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(trigger).toHaveFocus();
+    });
+
+    await user.click(trigger);
+    const dialog3 = await screen.findByRole("dialog");
+    const saveBtn3 = within(dialog3).getByRole("button", { name: "Lưu thay đổi" });
+    expect(saveBtn3).not.toHaveAttribute("aria-busy");
+    await user.click(saveBtn3);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

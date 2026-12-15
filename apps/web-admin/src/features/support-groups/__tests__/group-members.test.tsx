@@ -756,4 +756,308 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
   });
+
+  it("R3-1: trên màn chi tiết listSupportGroupMembers treo mãi không khóa đổi tên nhóm hay tạm ngưng nhóm sau 409", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let current = activeGroup({ version: 2 });
+    const getGroupMock = vi.fn(async () => current);
+    const listMembersMock = vi
+      .fn<() => Promise<SupportGroupMember[]>>()
+      .mockResolvedValueOnce(MEMBERS)
+      .mockImplementation(() => new Promise<SupportGroupMember[]>(() => {}));
+
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        current = { ...current, version: 3 };
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (_id, body) => ({
+        ...current,
+        nameVi: body.nameVi,
+        nameEn: body.nameEn,
+        version: body.version + 1,
+      }));
+
+    const suspendMock = vi
+      .fn<SupportGroupsApiDeps["suspendSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        current = { ...current, version: 4 };
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (_id, input) => ({
+        ...current,
+        status: "INACTIVE",
+        version: input.version + 1,
+      }));
+
+    renderDetail(
+      makeDeps({
+        getSupportGroup: getGroupMock,
+        listSupportGroupMembers: listMembersMock,
+        updateSupportGroup: updateMock,
+        suspendSupportGroup: suspendMock,
+      }),
+    );
+
+    // 1. Đổi tên: members treo mãi nhưng getSupportGroup trả v3 -> nút Lưu mở khóa và gửi v3 thành công
+    await user.click(await screen.findByRole("button", { name: "Sửa tên" }));
+    const renameDialog = await screen.findByRole("dialog");
+    const saveBtn = within(renameDialog).getByRole("button", { name: "Lưu thay đổi" });
+    await user.click(saveBtn);
+
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(saveBtn).not.toHaveAttribute("aria-busy"));
+    expect(within(renameDialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+
+    await user.click(saveBtn);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock).toHaveBeenNthCalledWith(2, GROUP_ID, {
+      nameVi: "Hỗ trợ kỹ thuật",
+      nameEn: "Technical Support",
+      version: 3,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // 2. Tạm ngưng: members vẫn đang treo nhưng getSupportGroup trả v4 -> nút Xác nhận mở khóa và gửi v4
+    await user.click(screen.getByRole("button", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog = await screen.findByRole("dialog");
+    const confirmBtn = within(suspendDialog).getByRole("button", { name: "Tạm ngưng nhóm" });
+    await user.click(confirmBtn);
+
+    await waitFor(() => expect(confirmBtn).not.toHaveAttribute("aria-busy"));
+    expect(within(suspendDialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+
+    await user.click(confirmBtn);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(2));
+    expect(suspendMock).toHaveBeenNthCalledWith(2, GROUP_ID, { version: 4 });
+  });
+
+  it("R3-1: hộp lý do thao tác trạng thái trên màn chi tiết khóa đóng lúc đang ghi; nạp lại detail treo mãi vẫn đóng bằng Hủy/Escape, trả focus và mở lại gửi được", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let current = activeGroup({ version: 2 });
+    let resolveHangingDetail: ((g: SupportGroup) => void) | null = null;
+    const getGroupMock = vi
+      .fn<() => Promise<SupportGroup>>()
+      .mockResolvedValueOnce(current)
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((resolve) => {
+            resolveHangingDetail = resolve;
+          }),
+      )
+      .mockImplementation(() => new Promise<SupportGroup>(() => {}));
+
+    let rejectSuspend1: ((err: Error) => void) | null = null;
+    const suspendMock = vi
+      .fn<SupportGroupsApiDeps["suspendSupportGroup"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((_resolve, reject) => {
+            rejectSuspend1 = reject;
+          }),
+      )
+      .mockRejectedValueOnce(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"))
+      .mockImplementationOnce(async (_id, input) => ({
+        ...current,
+        status: "INACTIVE",
+        version: input.version + 1,
+      }));
+
+    renderDetail(makeDeps({ getSupportGroup: getGroupMock, suspendSupportGroup: suspendMock }));
+
+    const suspendTrigger = await screen.findByRole("button", { name: "Tạm ngưng nhóm" });
+    await user.click(suspendTrigger);
+    const dialog1 = await screen.findByRole("dialog");
+    const confirm1 = within(dialog1).getByRole("button", { name: "Tạm ngưng nhóm" });
+    const cancel1 = within(dialog1).getByRole("button", { name: "Hủy" });
+    const textarea1 = within(dialog1).getByRole("textbox", { name: "Lý do (không bắt buộc)" });
+
+    // Đang ghi: khóa đóng
+    await user.click(confirm1);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(1));
+    expect(textarea1).toBeDisabled();
+    expect(cancel1).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(within(dialog1).getByRole("button", { name: "Đóng" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // 409 + getSupportGroup treo mãi -> đóng bằng Hủy + trả focus
+    rejectSuspend1!(new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT"));
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog1).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(confirm1).toHaveAttribute("aria-busy", "true");
+    expect(textarea1).toBeEnabled();
+    expect(cancel1).toBeEnabled();
+
+    await user.click(cancel1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(suspendTrigger).toHaveFocus();
+    });
+
+    // Mở lại lúc detail cũ vẫn treo -> đóng bằng Escape -> mở lại gửi thành công (kể cả khi detail cũ về muộn)
+    await user.click(suspendTrigger);
+    const dialog2 = await screen.findByRole("dialog");
+    const confirm2 = within(dialog2).getByRole("button", { name: "Tạm ngưng nhóm" });
+    expect(within(dialog2).queryByRole("alert")).toBeNull();
+    expect(confirm2).not.toHaveAttribute("aria-busy");
+
+    current = { ...current, version: 3 };
+    resolveHangingDetail!(current);
+    await user.click(confirm2);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(2));
+    expect(confirm2).toHaveAttribute("aria-busy", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(suspendTrigger).toHaveFocus();
+    });
+
+    await user.click(suspendTrigger);
+    const dialog3 = await screen.findByRole("dialog");
+    const confirm3 = within(dialog3).getByRole("button", { name: "Tạm ngưng nhóm" });
+    expect(confirm3).not.toHaveAttribute("aria-busy");
+    await user.click(confirm3);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("R3-1: thêm/gỡ thành viên khóa đóng khi đang ghi; nạp lại 409 treo mãi vẫn đóng bằng Hủy/Escape rồi mở lại gửi được; OPS_SCOPE_TARGET_INACTIVE không bị detail/members treo khóa", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+
+    let resolveHangingDetail: ((g: SupportGroup) => void) | null = null;
+    const getGroupMock = vi
+      .fn<() => Promise<SupportGroup>>()
+      .mockResolvedValueOnce(activeGroup())
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((resolve) => {
+            resolveHangingDetail = resolve;
+          }),
+      )
+      .mockImplementation(() => new Promise<SupportGroup>(() => {}));
+
+    const listMembersMock = vi
+      .fn<() => Promise<SupportGroupMember[]>>()
+      .mockResolvedValueOnce(MEMBERS)
+      .mockImplementation(() => new Promise<SupportGroupMember[]>(() => {}));
+
+    let rejectAdd1: ((err: Error) => void) | null = null;
+    const addMemberMock = vi
+      .fn<SupportGroupsApiDeps["addSupportGroupMember"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ changed: boolean }>((_resolve, reject) => {
+            rejectAdd1 = reject;
+          }),
+      )
+      .mockRejectedValueOnce(new SupportGroupsApiError(409, "inactive", "SUPPORT_GROUP_INACTIVE"))
+      .mockRejectedValueOnce(
+        new SupportGroupsApiError(409, "target inactive", "OPS_SCOPE_TARGET_INACTIVE"),
+      );
+
+    const removeMemberMock = vi.fn<SupportGroupsApiDeps["removeSupportGroupMember"]>(async () => ({
+      changed: true,
+    }));
+
+    renderDetail(
+      makeDeps({
+        getSupportGroup: getGroupMock,
+        listSupportGroupMembers: listMembersMock,
+        addSupportGroupMember: addMemberMock,
+        removeSupportGroupMember: removeMemberMock,
+      }),
+    );
+
+    const addBtn = await screen.findByRole("button", { name: "Thêm thành viên" });
+    await user.click(addBtn);
+    await user.click(await screen.findByRole("option", { name: /Phạm Quốc Hưng/ }));
+    const dialog1 = await screen.findByRole("dialog");
+    const textarea1 = within(dialog1).getByRole("textbox", { name: /Lý do/ });
+    const confirm1 = within(dialog1).getByRole("button", { name: "Thêm vào nhóm" });
+    const cancel1 = within(dialog1).getByRole("button", { name: "Hủy" });
+
+    // Đang ghi: khóa đóng
+    await user.type(textarea1, "Bổ sung ca");
+    await user.click(confirm1);
+    await waitFor(() => expect(addMemberMock).toHaveBeenCalledTimes(1));
+    expect(textarea1).toBeDisabled();
+    expect(cancel1).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // 409 SUPPORT_GROUP_INACTIVE + detail treo mãi -> đóng bằng Hủy + trả focus về Thêm thành viên
+    rejectAdd1!(new SupportGroupsApiError(409, "inactive", "SUPPORT_GROUP_INACTIVE"));
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog1).getByRole("alert")).toHaveTextContent(
+      "Nhóm này vừa bị tạm ngưng nên không thêm được thành viên. Danh sách đã được cập nhật.",
+    );
+    expect(confirm1).toHaveAttribute("aria-busy", "true");
+    expect(textarea1).toBeEnabled();
+    expect(cancel1).toBeEnabled();
+
+    await user.click(cancel1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(addBtn).toHaveFocus();
+    });
+
+    // Mở lại sau khi đóng lúc refetch treo -> đóng bằng Escape khi refetch treo lần 2 -> trả focus
+    await user.click(addBtn);
+    await user.click(await screen.findByRole("option", { name: /Lê Thu Hà/ }));
+    const dialog2 = await screen.findByRole("dialog");
+    const confirm2 = within(dialog2).getByRole("button", { name: "Thêm vào nhóm" });
+    expect(within(dialog2).queryByRole("alert")).toBeNull();
+    expect(confirm2).not.toHaveAttribute("aria-busy");
+
+    resolveHangingDetail!(activeGroup());
+    await user.type(within(dialog2).getByRole("textbox", { name: /Lý do/ }), "Bổ sung ca tối");
+    await user.click(confirm2);
+    await waitFor(() => expect(addMemberMock).toHaveBeenCalledTimes(2));
+    expect(confirm2).toHaveAttribute("aria-busy", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(addBtn).toHaveFocus();
+    });
+
+    // OPS_SCOPE_TARGET_INACTIVE khi cả detail lẫn members đang treo -> không bị khóa nút xác nhận
+    await user.click(addBtn);
+    await user.click(await screen.findByRole("option", { name: /Lê Thu Hà/ }));
+    const dialog3 = await screen.findByRole("dialog");
+    const confirm3 = within(dialog3).getByRole("button", { name: "Thêm vào nhóm" });
+    await user.type(within(dialog3).getByRole("textbox", { name: /Lý do/ }), "Thử thêm lần 3");
+    await user.click(confirm3);
+    await waitFor(() => expect(addMemberMock).toHaveBeenCalledTimes(3));
+    expect(within(dialog3).getByRole("alert")).toHaveTextContent(
+      "Tài khoản này vừa ngừng hoạt động nên không thể thêm vào nhóm. Danh sách lựa chọn đã được cập nhật.",
+    );
+    await waitFor(() => expect(confirm3).not.toHaveAttribute("aria-busy"));
+    await user.click(within(dialog3).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Mở hộp gỡ thành viên -> sạch, nút không bận, gửi thành công
+    const table = screen.getByRole("table", { name: "Thành viên" });
+    await user.click(within(table).getByRole("button", { name: "Gỡ minhanh khỏi nhóm" }));
+    const removeDialog = await screen.findByRole("dialog");
+    const removeConfirm = within(removeDialog).getByRole("button", { name: "Gỡ khỏi nhóm" });
+    expect(within(removeDialog).queryByRole("alert")).toBeNull();
+    expect(removeConfirm).not.toHaveAttribute("aria-busy");
+    await user.type(within(removeDialog).getByRole("textbox", { name: /Lý do/ }), "Điều chuyển ca");
+    await user.click(removeConfirm);
+    await waitFor(() => expect(removeMemberMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });
