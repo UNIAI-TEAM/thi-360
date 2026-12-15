@@ -67,7 +67,7 @@ enum SupportFormatting {
 
     static func authorLabel(for author: String, locale: AppLocale) -> String {
         switch author.uppercased() {
-        case "STUDENT", "STAFF", "SYSTEM":
+        case "LEARNER", "STAFF":
             return SupportStrings.text("support." + author.uppercased(), locale)
         default:
             return UnknownDataStrings.updateToView(locale: locale)
