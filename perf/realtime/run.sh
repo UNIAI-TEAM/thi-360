@@ -51,7 +51,11 @@ echo "[run] làm sạch stack thi360-perf (down -v) và dựng lại từ nguồ
 (
   cd "$HARNESS_ROOT/perf/stack"
   docker compose -p thi360-perf --env-file .env.perf -f docker-compose.perf.yml down -v
-  PERF_BUILD_CONTEXT="$STAGE_DIR" ./up.sh --build
+  if [ "${PERF_SKIP_BUILD:-0}" = "1" ]; then
+    ./up.sh
+  else
+    PERF_BUILD_CONTEXT="$STAGE_DIR" ./up.sh --build
+  fi
 )
 
 # Kiểm cổng API và hai web đã sẵn sàng.
