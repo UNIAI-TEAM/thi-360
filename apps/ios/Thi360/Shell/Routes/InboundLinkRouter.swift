@@ -23,6 +23,11 @@ final class InboundLinkRouter {
     private var hasEnteredNonActivePhase = false
     private var currentSessionState: SessionState = .signedOut(reason: .none)
     private var notificationTapSessionState: SessionState = .signedOut(reason: .none)
+    private(set) var isBlockedByRequiredUpdate: Bool = false
+
+    func setBlockedByRequiredUpdate(_ blocked: Bool) {
+        isBlockedByRequiredUpdate = blocked
+    }
 
     func register(
         id: String,

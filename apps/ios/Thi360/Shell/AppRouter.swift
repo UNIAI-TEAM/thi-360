@@ -350,6 +350,8 @@ struct AppRootView: View {
     var pushCoordinator: PushRegistrationCoordinator? = nil
     var pushPermissionController: PushPermissionController? = nil
     var pushTapCoordinator: PushNotificationTapCoordinator? = nil
+    var appUpdateController: AppUpdateController? = nil
+    var storeLauncher: any AppStoreLaunching = AppStoreLauncher()
     var legalRepository: LegalRepository = LegalRepository()
     var webBaseURL: URL = AppEnvironment.current.webBaseURL
     var paletteSet: BrandPaletteSet = .defaultThi360Green
@@ -523,7 +525,13 @@ struct AppRootView: View {
 
     @ViewBuilder
     private var standardRootContent: some View {
-        if let sessionStore, let overlay = router.recoveryOverlay {
+        if let appUpdateController, appUpdateController.visibleState == .required {
+            UpdateRequiredView(
+                locale: preferences.locale,
+                onUpdate: { storeLauncher.openAppStore() },
+                onResumeUnfinishedExam: {}
+            )
+        } else if let sessionStore, let overlay = router.recoveryOverlay {
             recoveryOverlayView(overlay, sessionStore: sessionStore)
         } else if let sessionStore {
             switch sessionStore.state {
