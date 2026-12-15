@@ -74,7 +74,7 @@ final class AppUpdateController {
         guard let policy = await fetchPolicyWithTimeout() else {
             return
         }
-        guard let nextState = evaluatePolicy(policy) else {
+        guard case let .valid(nextState) = evaluatePolicy(policy) else {
             return
         }
         guard startedExternalEpoch == externalMutationEpoch, checkSeq > lastAppliedCheckSeq else {
@@ -134,29 +134,34 @@ final class AppUpdateController {
         }
     }
 
-    private func evaluatePolicy(_ policy: AppVersionPolicy) -> UpdateState? {
+    private enum PolicyEvaluation {
+        case invalid
+        case valid(UpdateState)
+    }
+
+    private func evaluatePolicy(_ policy: AppVersionPolicy) -> PolicyEvaluation {
         switch (policy.minimumBuild, policy.recommendedBuild) {
         case (.none, .none):
-            return .none
+            return .valid(.none)
         case (.some(let minBuild), .some(let recBuild)):
             guard minBuild > 0, recBuild > 0, minBuild <= recBuild else {
-                return nil
+                return .invalid
             }
             if buildInfo.buildNumber < minBuild {
-                return .required
+                return .valid(.required)
             }
             if buildInfo.buildNumber < recBuild {
                 if let snooze = snoozeStore.read(), snooze.recommendedBuild >= recBuild {
                     let elapsed = nowMillis() - snooze.snoozedAtMillis
                     if elapsed >= 0 && elapsed < Self.snoozeDurationMillis {
-                        return .none
+                        return .valid(.none)
                     }
                 }
-                return .recommended(build: recBuild)
+                return .valid(.recommended(build: recBuild))
             }
-            return .none
+            return .valid(.none)
         default:
-            return nil
+            return .invalid
         }
     }
 }

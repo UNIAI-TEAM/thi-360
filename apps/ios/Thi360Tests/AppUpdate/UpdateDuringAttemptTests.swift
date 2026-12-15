@@ -121,7 +121,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         let (window, _) = HostedViewInspector.host(rootView)
         defer { window.isHidden = true }
 
-        // Save an offline draft in the learner's account store to verify it is never lost.
         let accountStore = try XCTUnwrap(sessionStore.currentAccountStore())
         let draftStore = DraftStore(store: accountStore)
         let savedDraft = ItemDraftRecord(
@@ -133,7 +132,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         )
         try await draftStore.saveDraft(savedDraft, attemptId: "att-410-1")
 
-        // 1. Public & authenticated HTTP 410 with a DIFFERENT error code must NOT trigger .required.
         transport.registerJSON(
             method: .get,
             path: "/api/v1/public/app-versions/IOS",
@@ -153,7 +151,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 40_000_000)
         XCTAssertEqual(controller.state, .none, "Non-APP_UPDATE_REQUIRED 410 responses must not activate required update")
 
-        // 2. Authenticated HTTP 410 with APP_UPDATE_REQUIRED through real MobileAPIClient middleware.
         transport.registerJSON(
             method: .get,
             path: "/api/v1/me",
@@ -168,13 +165,11 @@ final class UpdateDuringAttemptTests: XCTestCase {
         XCTAssertTrue(reachedRequired, "410 APP_UPDATE_REQUIRED from real client must update controller.state")
         HostedViewInspector.settle(window: window)
 
-        // While inside attempt, required screen must stay hidden and draft stays intact.
         XCTAssertEqual(controller.visibleState, .none)
         XCTAssertNil(sink.nodes["appUpdate.required.title"])
         let draftDuringAttempt = await draftStore.readDraft(attemptId: "att-410-1", itemId: "item-1")
         XCTAssertEqual(draftDuringAttempt, savedDraft)
 
-        // Leaving attempt immediately surfaces UpdateRequiredView while keeping draft intact.
         router.closeAttempt()
         HostedViewInspector.settle(window: window)
         XCTAssertEqual(controller.visibleState, .required)
@@ -253,7 +248,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         let (window, _) = HostedViewInspector.host(rootView)
         defer { window.isHidden = true }
 
-        // Receiving APP_UPDATE_REQUIRED while in attempt must NOT stop SSE.
         controller.onApiErrorCode("APP_UPDATE_REQUIRED")
         HostedViewInspector.settle(window: window)
         await clock.settle()
@@ -263,7 +257,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         XCTAssertFalse(firstStream.isClosed)
         XCTAssertEqual(hubDriver.openCalls.count, 1)
 
-        // Leaving attempt shows UpdateRequiredView and MUST stop SSE immediately.
         router.closeAttempt()
         HostedViewInspector.settle(window: window, seconds: 0.15)
         await clock.settle()
@@ -322,19 +315,16 @@ final class UpdateDuringAttemptTests: XCTestCase {
         HostedViewInspector.settle(window: window)
         XCTAssertEqual(controller.visibleState, .none)
 
-        // Biometric lock while in attempt must NOT surface UpdateRequiredView over the lock screen.
         sessionStore.lockSession()
         HostedViewInspector.settle(window: window)
         XCTAssertEqual(controller.visibleState, .none)
         XCTAssertNil(sink.nodes["appUpdate.required.title"])
 
-        // Unlock returns directly into the active attempt.
         sessionStore.unlockSession()
         HostedViewInspector.settle(window: window)
         XCTAssertEqual(controller.visibleState, .none)
         XCTAssertEqual(router.presentedAttempt?.attemptId, "att-lock-1")
 
-        // Signing out clears presentedAttempt and immediately surfaces UpdateRequiredView.
         await sessionStore.clearLocalSession(reason: .none)
         HostedViewInspector.settle(window: window)
         XCTAssertEqual(controller.visibleState, .required)
@@ -369,7 +359,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
             policy: AppVersionPolicy(minimumBuild: 202612150000, recommendedBuild: 202612150100)
         )
 
-        // Old build sees .required.
         let oldController = AppUpdateController(
             gateway: policyGateway,
             buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
@@ -378,7 +367,6 @@ final class UpdateDuringAttemptTests: XCTestCase {
         await oldController.checkForUpdates()
         XCTAssertEqual(oldController.visibleState, .required)
 
-        // Reopen with upgraded build on the exact same stores.
         let newController = AppUpdateController(
             gateway: policyGateway,
             buildInfo: AppUpdateBuildInfo(buildNumber: 202612150100, isDebugBuild: false),

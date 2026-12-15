@@ -55,13 +55,11 @@ final class ResumeFlowTests: XCTestCase {
     func testZeroOneManyAndNetworkErrorFlows() async {
         let controller = ResumeFlowController()
 
-        // 0 attempts -> .empty
         controller.open(sessionState: .active, accountKey: "acc-1", locale: .vi, fetchExams: { [] })
         let reachedEmpty = await HostedViewInspector.waitUntil { controller.listState == .empty }
         XCTAssertTrue(reachedEmpty)
         XCTAssertEqual(controller.step, .list)
 
-        // 1 attempt -> enters player directly
         let singleCard = Self.makeExamCard(
             code: "HSA-01",
             name: "Đề HSA số 1",
@@ -72,7 +70,6 @@ final class ResumeFlowTests: XCTestCase {
         let enteredPlayer = await HostedViewInspector.waitUntil { controller.step == .player(attemptId: "att-single-1") }
         XCTAssertTrue(enteredPlayer)
 
-        // Multiple attempts across exams (including STARTING) -> stays on .list with both items
         let cardA = Self.makeExamCard(
             code: "HSA-01",
             name: "Đề HSA số 1",
@@ -111,7 +108,6 @@ final class ResumeFlowTests: XCTestCase {
             XCTAssertEqual(items[0].subtitle, "HSA-01 · ĐGNL HSA")
         }
 
-        // Network/server error -> .error (NEVER .empty), then retry succeeds
         let shouldFail = LockedBox(true)
         controller.open(sessionState: .active, accountKey: "acc-1", locale: .vi) {
             if shouldFail.snapshot() {
@@ -193,7 +189,6 @@ final class ResumeFlowTests: XCTestCase {
         let (window, hosting) = HostedViewInspector.host(rootView)
         defer { window.isHidden = true }
 
-        // Open ResumeFlow while signed out -> shows ResumeLoginFormHostView without Forgot Password or Register.
         XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
         HostedViewInspector.settle(window: window)
         XCTAssertNotNil(sink.nodes["appUpdate.resume.loginHeading"])
@@ -202,13 +197,11 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertFalse(renderedStrings.contains(AuthStrings.text("auth.login.forgotLink", locale: .vi)))
         XCTAssertFalse(renderedStrings.contains(AuthStrings.text("auth.login.registerLink", locale: .vi)))
 
-        // Cancel returns cleanly to UpdateRequiredView.
         XCTAssertTrue(sink.performAction(for: "appUpdate.resume.authCancelButton"))
         HostedViewInspector.settle(window: window)
         XCTAssertFalse(router.resumeFlowController.isOpen)
         XCTAssertNotNil(sink.nodes["appUpdate.required.title"])
 
-        // Re-open, sign in as account A -> loads account A's attempt; switch to account B -> loads ONLY account B's attempt.
         let flow = router.resumeFlowController
         flow.open(sessionState: .signedOut(reason: .none), accountKey: nil, locale: .vi, fetchExams: { [cardAccA] })
         flow.handleSessionChange(
@@ -221,7 +214,6 @@ final class ResumeFlowTests: XCTestCase {
         let enteredA = await HostedViewInspector.waitUntil { flow.activeAttemptId == "att-acc-a" }
         XCTAssertTrue(enteredA)
 
-        // Switching account clears account A's attempt and loads ONLY account B's attempt.
         var releasedIds: [String] = []
         flow.handleSessionChange(
             state: .active,
@@ -252,7 +244,6 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertTrue(entered)
         XCTAssertEqual(fetchCalls.snapshot(), 1)
 
-        // Biometric lock triggers while taking exam in ResumeFlow.
         flow.handleSessionChange(
             state: .locked,
             accountKey: "acc-1",
@@ -265,7 +256,6 @@ final class ResumeFlowTests: XCTestCase {
         )
         XCTAssertEqual(flow.activeAttemptId, "att-offline-1")
 
-        // Unlock same account while offline -> stays in player with 0 extra /me/exams fetches!
         flow.handleSessionChange(
             state: .active,
             accountKey: "acc-1",
@@ -282,11 +272,10 @@ final class ResumeFlowTests: XCTestCase {
 
     func testResumeOnlyPrepareAPINeverSendsPostCreateAttemptAndReportsAbortedStartingAttempt() async throws {
         let transport = ContractFakeTransport()
-        transport.registerJSON(
+        try transport.registerFixture(
             method: .get,
             path: "/api/v1/me/attempts/att-starting-1",
-            statusCode: 200,
-            data: Data(#"{"attemptId":"att-starting-1","state":"ABORTED","abortReason":"GENERATION_FAILED"}"#.utf8)
+            relativeFixturePath: "api/attempts-detail-200-aborted.json"
         )
 
         let apiClient = MobileAPIClient(
@@ -301,7 +290,6 @@ final class ResumeFlowTests: XCTestCase {
             onAttemptAlreadyClosed: { closedNotified = true }
         )
 
-        // prepare() and startAttempt() MUST fail locally without hitting the network.
         do {
             _ = try await resumePrepareAPI.prepare(entitlementId: "ent-1")
             XCTFail("ResumeOnlyPrepareAPI.prepare must throw")
@@ -325,7 +313,6 @@ final class ResumeFlowTests: XCTestCase {
         }
         XCTAssertTrue(postCreateRequests.isEmpty, "Resume flow must never send POST /api/v1/me/attempts")
 
-        // Polling a STARTING attempt that transitions to ABORTED notifies closed handler.
         let poll = try await resumePrepareAPI.getAttemptState(attemptId: "att-starting-1")
         if case .aborted = poll.state {
             XCTAssertTrue(closedNotified)
@@ -356,7 +343,6 @@ final class ResumeFlowTests: XCTestCase {
         }
         XCTAssertTrue(loaded)
 
-        // Open att-1, discover it was already submitted elsewhere (!sawInProgress) -> returns to list with notice & refreshes.
         flow.selectAttempt("att-1", accountKey: "acc-1")
         XCTAssertFalse(flow.sawInProgressForActiveAttempt)
 
@@ -379,7 +365,6 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertEqual(flow.step, .list)
         XCTAssertTrue(flow.showClosedNotice, "Closed notice must display after an attempt closes elsewhere")
 
-        // Open att-2, observe IN_PROGRESS -> sawInProgress becomes true and stays true across view re-evaluations.
         flow.selectAttempt("att-2", accountKey: "acc-1")
         flow.markActiveAttemptSawInProgress("att-2")
         XCTAssertTrue(flow.sawInProgressForActiveAttempt)

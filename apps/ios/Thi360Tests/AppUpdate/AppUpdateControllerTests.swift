@@ -104,7 +104,6 @@ final class AppUpdateControllerTests: XCTestCase {
         controller.dismissRecommended()
         XCTAssertEqual(controller.state, .none)
 
-        // Higher recommendedBuild must prompt immediately even within the 3-day window.
         gateway.setHandler {
             AppVersionPolicy(minimumBuild: 202612141332, recommendedBuild: 202612160000)
         }
@@ -112,7 +111,6 @@ final class AppUpdateControllerTests: XCTestCase {
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612160000))
 
-        // Clock rolled backwards must not permanently silence reminders.
         controller.dismissRecommended()
         now.modify { $0 -= 60_000 }
         await controller.checkForUpdates()
@@ -157,7 +155,6 @@ final class AppUpdateControllerTests: XCTestCase {
             timeoutNanoseconds: 60_000_000
         )
 
-        // When state is .none, errors/timeouts/invalid payloads keep .none.
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .none)
 
@@ -187,23 +184,19 @@ final class AppUpdateControllerTests: XCTestCase {
             XCTAssertEqual(controller.state, .none)
         }
 
-        // Trigger .required via APP_UPDATE_REQUIRED error code.
         controller.onApiErrorCode("SOME_OTHER_410")
         XCTAssertEqual(controller.state, .none)
         controller.onApiErrorCode("APP_UPDATE_REQUIRED")
         XCTAssertEqual(controller.state, .required)
 
-        // Errors while .required must keep .required.
         gateway.setHandler { throw URLError(.timedOut) }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .required)
 
-        // Successful check with unconfigured policy closes .required even on same build.
         gateway.setHandler { .unconfigured }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .none)
 
-        // Trigger again via API error, then close via compliant policy.
         controller.onApiErrorCode("APP_UPDATE_REQUIRED")
         XCTAssertEqual(controller.state, .required)
         gateway.setHandler {
@@ -255,7 +248,6 @@ final class AppUpdateControllerTests: XCTestCase {
         controller.onApiErrorCode("APP_UPDATE_REQUIRED")
         XCTAssertEqual(controller.state, .required)
 
-        // Check 1 starts (will succeed and clear .required); Check 2 starts later and fails.
         let check1 = Task { await controller.checkForUpdates() }
         await gate.waitForCount(1)
         let check2 = Task { await controller.checkForUpdates() }
@@ -273,7 +265,6 @@ final class AppUpdateControllerTests: XCTestCase {
             "A newer failing check must not swallow an older in-flight check that succeeded"
         )
 
-        // Check 3 starts (slow .required); Check 4 starts later and succeeds with .none.
         let check3 = Task { await controller.checkForUpdates() }
         await gate.waitForCount(3)
         let check4 = Task { await controller.checkForUpdates() }
@@ -291,7 +282,6 @@ final class AppUpdateControllerTests: XCTestCase {
             "An older slow check must not overwrite a newer completed check"
         )
 
-        // Check 5 starts (in-flight .none); APP_UPDATE_REQUIRED arrives before Check 5 returns.
         let check5 = Task { await controller.checkForUpdates() }
         await gate.waitForCount(5)
         controller.onApiErrorCode("APP_UPDATE_REQUIRED")
@@ -343,9 +333,7 @@ final class AppUpdateControllerTests: XCTestCase {
         do {
             _ = try await gateway.fetchPolicy()
             XCTFail("Corrupt JSON must throw")
-        } catch {
-            // Expected
-        }
+        } catch {}
     }
 
     func testAppPreferencesSnoozeStorePersistsAndAppStoreLauncherUsesPinnedID() {

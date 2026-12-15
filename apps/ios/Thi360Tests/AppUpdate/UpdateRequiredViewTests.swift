@@ -86,20 +86,17 @@ final class UpdateRequiredViewTests: XCTestCase {
                         XCTAssertEqual(resumeNode.label, "Continue an unfinished exam")
                     }
 
-                    // Heading sits visually first (above description and buttons), and touch targets >= 44pt.
                     XCTAssertLessThan(titleNode.frame.minY, descNode.frame.minY)
                     XCTAssertLessThan(descNode.frame.maxY, updateNode.frame.minY)
                     XCTAssertGreaterThanOrEqual(updateNode.frame.height, 44)
                     XCTAssertGreaterThanOrEqual(resumeNode.frame.height, 44)
 
-                    // No underlying shell controls (tab bar / sidebar) exist beneath UpdateRequiredView.
                     XCTAssertTrue(
                         RecoveryViewTestHelper.findViews(ofType: UITabBar.self, in: hosting.view).isEmpty,
                         "Underlying tab bar must not exist when UpdateRequiredView is presented"
                     )
                     XCTAssertNil(sink.nodes["appUpdate.recommended.laterButton"])
 
-                    // Tapping Update triggers AppStoreLauncher.
                     XCTAssertTrue(sink.performAction(for: "appUpdate.required.updateButton"))
                     XCTAssertEqual(storeLauncher.openCount, 1)
 
@@ -123,7 +120,6 @@ final class UpdateRequiredViewTests: XCTestCase {
     func testRequiredAndRecommendedSupportLargestAccessibilityDynamicTypeWithScroll() throws {
         let captureDir = ProcessInfo.processInfo.environment["THI360_CAPTURE_UPDATE_EVIDENCE_DIR"]
 
-        // 1. UpdateRequiredView at AX5 (accessibilityExtraExtraExtraLarge)
         let requiredSink = ResultInspectionSink()
         let requiredView = UpdateRequiredView(
             locale: .vi,
@@ -156,7 +152,6 @@ final class UpdateRequiredViewTests: XCTestCase {
             try saveEvidencePNG(png, name: "required-iphone-ax5-light-vi.png", directory: captureDir)
         }
 
-        // 2. UpdateRecommendedOverlay across light/vi, dark/en, and AX5/light/vi
         for (locale, mode, category, shotName) in [
             (AppLocale.vi, ThemeMode.light, UIContentSizeCategory.large, "recommended-iphone-light-vi.png"),
             (AppLocale.en, ThemeMode.dark, UIContentSizeCategory.large, "recommended-iphone-dark-en.png"),
@@ -266,7 +261,6 @@ final class UpdateRequiredViewTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(backButton.frame.height, 44)
             XCTAssertFalse(RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: host.view).isEmpty)
 
-            // Verify zero UUID leakage in rendered labels.
             for rendered in sink.allRecordedStrings {
                 XCTAssertFalse(rendered.contains("11111111-2222-3333-4444-555555555555"))
                 XCTAssertFalse(rendered.contains("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))

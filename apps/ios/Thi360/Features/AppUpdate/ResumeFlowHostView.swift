@@ -596,39 +596,30 @@ struct ResumeAttemptListView: View {
         let backTitle = AppUpdateStrings.text("appUpdate.resume.back", locale: locale)
 
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Button(action: onBack) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left")
-                            .font(.body.weight(.semibold))
-                            .accessibilityHidden(true)
-                        Text(backTitle)
-                            .font(.body.weight(.semibold))
-                    }
-                    .foregroundStyle(palette.primaryTextColor)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 4)
-                    .contentShape(Rectangle())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    backHeaderButton(backTitle: backTitle)
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(palette.textColor)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("appUpdate.resume.title")
+                        .resultProbe(id: "appUpdate.resume.title", label: title)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.pressScale)
-                .accessibilityLabel(AppUpdateStrings.text("appUpdate.resume.backToRequired", locale: locale))
-                .accessibilityIdentifier("appUpdate.resume.backButton")
-                .resultProbe(
-                    id: "appUpdate.resume.backButton",
-                    label: AppUpdateStrings.text("appUpdate.resume.backToRequired", locale: locale),
-                    isButton: true,
-                    action: onBack
-                )
 
-                Text(title)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(palette.textColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("appUpdate.resume.title")
-                    .resultProbe(id: "appUpdate.resume.title", label: title)
-
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    backHeaderButton(backTitle: backTitle)
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(palette.textColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("appUpdate.resume.title")
+                        .resultProbe(id: "appUpdate.resume.title", label: title)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -751,6 +742,32 @@ struct ResumeAttemptListView: View {
         .background(palette.bgPageColor.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("appUpdate.resume.listScreen")
+    }
+
+    private func backHeaderButton(backTitle: String) -> some View {
+        Button(action: onBack) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(backTitle)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundStyle(palette.primaryTextColor)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel(AppUpdateStrings.text("appUpdate.resume.backToRequired", locale: locale))
+        .accessibilityIdentifier("appUpdate.resume.backButton")
+        .resultProbe(
+            id: "appUpdate.resume.backButton",
+            label: AppUpdateStrings.text("appUpdate.resume.backToRequired", locale: locale),
+            isButton: true,
+            action: onBack
+        )
     }
 
     private var closedNoticeBanner: some View {
