@@ -6,9 +6,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,7 +21,10 @@ import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +36,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.UnhealthyReason
 import vn.unicom.thi360.core.network.generated.api.AttemptAIExplanationsApi
 import vn.unicom.thi360.core.network.generated.api.EvidenceControllerApi
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
@@ -183,14 +194,18 @@ class ReviewAiTest {
             composeRule.waitUntil(5_000) {
                 val st = vmRef?.state?.value
                 st?.loadState is LoadState.Loaded &&
-                    st.aiExplanations[readyItemId] is AiBlockState.Ready
+                    st.aiExplanations[readyItemId] is AiBlockState.Ready &&
+                    composeRule.onAllNodes(hasTestTag(ReviewTestTags.aiToggleButton(readyItemId)))
+                        .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(readyItemId)).assertIsDisplayed()
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(readyItemId)).performClick()
             composeRule.waitUntil(5_000) {
-                server.requestCount("POST", "/api/v1/me/ai-outputs/$outputId/view") == 1
+                server.requestCount("POST", "/api/v1/me/ai-outputs/$outputId/view") == 1 &&
+                    composeRule.onAllNodes(hasText("Giải thích của AI")).fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodes(hasTestTag(AiTestTags.REPORT_LINK)).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
@@ -289,7 +304,9 @@ class ReviewAiTest {
             composeRule.runOnIdle { vmRef?.requestAiExplanation(itemId) }
             composeRule.waitUntil(5_000) {
                 val st = vmRef?.state?.value?.aiExplanations?.get(itemId)
-                st is AiBlockState.NoBenefit && st.showNotice
+                st is AiBlockState.NoBenefit &&
+                    st.showNotice &&
+                    composeRule.onAllNodes(hasText("Chưa có quyền dùng AI")).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
@@ -422,12 +439,13 @@ class ReviewAiTest {
                 }
             }
             composeRule.waitUntil(5_000) {
-                server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") }
+                server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") } &&
+                    composeRule.onAllNodesWithText("Phản hồi AI").fetchSemanticsNodes().size == 2
             }
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithText("Phản hồi AI").assertIsDisplayed()
-            composeRule.onNodeWithText("Phản hồi AI · f4dba1ba").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Phản hồi AI").assertCountEquals(2)
+            composeRule.onAllNodesWithText("f4dba1ba", substring = true).assertCountEquals(0)
             assertTrue(
                 server.requests("GET").any { it.path.orEmpty().contains("kind=AI") },
             )
@@ -496,12 +514,20 @@ class ReviewAiTest {
                 }
             }
 
-            composeRule.waitUntil(5_000) { getCount.get() >= 1 }
+            composeRule.waitUntil(5_000) {
+                getCount.get() >= 1 &&
+                    composeRule.onAllNodes(hasTestTag(ReviewTestTags.aiToggleButton(itemId)))
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(itemId)).assertIsDisplayed()
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(itemId)).performClick()
-            composeRule.waitUntil(5_000) { server.requestCount("POST", postPath) == 1 }
+            composeRule.waitUntil(5_000) {
+                server.requestCount("POST", postPath) == 1 &&
+                    composeRule.onAllNodes(hasTestTag(ReviewTestTags.aiCollapseButton(itemId)))
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitForIdle()
 
             // Collapse and re-open while Generating must not issue a second POST.
@@ -512,7 +538,11 @@ class ReviewAiTest {
             assertEquals(1, server.requestCount("POST", postPath))
 
             // Polling transitions Generating -> Ready and records view once.
-            composeRule.waitUntil(6_000) { server.requestCount("POST", viewPath) == 1 }
+            composeRule.waitUntil(6_000) {
+                server.requestCount("POST", viewPath) == 1 &&
+                    composeRule.onAllNodes(hasText("Vì sao đáp án đúng"))
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Vì sao đáp án đúng").assertIsDisplayed()
             assertEquals(1, server.requestCount("POST", postPath))
@@ -642,5 +672,174 @@ class ReviewAiTest {
         composeRule.onNodeWithText("Không tải được bản giải thích.").assertIsDisplayed()
         composeRule.onNodeWithTag(AiTestTags.RETRY_BUTTON).performClick()
         assertEquals(1, retryCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun healthyHubStretchesAiExplanationPollingTo60sSignalsReadyAndStopsOnCompletionOrLogout() = runTest {
+        val generatingResp = ResultTestFixtures.json.decodeFromString(
+            AttemptExplanationsResponse.serializer(),
+            vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture("ai-explanations-200-generating.json"),
+        )
+        val readyResp = ResultTestFixtures.json.decodeFromString(
+            AttemptExplanationsResponse.serializer(),
+            vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture("ai-explanations-200-ready.json"),
+        )
+        val attemptId = generatingResp.attemptId.toString()
+        val itemId = generatingResp.items.first().itemId.toString()
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var loadCalls = 0
+        var ready = false
+
+        val fakeGateway = object : AiGateway {
+            override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+                loadCalls += 1
+                return ApiResult.Success(if (ready) readyResp else generatingResp)
+            }
+
+            override suspend fun requestAttemptItemExplanation(
+                attemptId: UUID,
+                itemId: UUID,
+            ): ApiResult<AiBlockStateDto> = error("unused")
+
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val controller = ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = AiRepository(fakeGateway),
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = hub,
+        )
+
+        controller.load()
+        runCurrent()
+        assertEquals(1, loadCalls)
+        assertTrue(controller.state.value.explanations[itemId] is AiBlockState.Generating)
+
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(1, loadCalls)
+
+        ready = true
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        runCurrent()
+        assertEquals(2, loadCalls)
+        assertTrue(controller.state.value.explanations.values.any { it is AiBlockState.Ready })
+
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(2, loadCalls)
+
+        controller.close()
+
+        // Logout while Generating stops polling and ignores subsequent signals/time advance.
+        val logoutHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var logoutLoads = 0
+        val logoutGateway = object : AiGateway {
+            override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+                logoutLoads += 1
+                return ApiResult.Success(generatingResp)
+            }
+
+            override suspend fun requestAttemptItemExplanation(
+                attemptId: UUID,
+                itemId: UUID,
+            ): ApiResult<AiBlockStateDto> = error("unused")
+
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+        val logoutController = ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = AiRepository(logoutGateway),
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = logoutHub,
+        )
+        logoutController.load()
+        runCurrent()
+        assertEquals(1, logoutLoads)
+
+        logoutHub.notifySessionLost()
+        runCurrent()
+        logoutHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals("Logout must stop #12 polling immediately", 1, logoutLoads)
+        logoutController.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun healthyToIdleToConnectingToUnhealthyFallsBackTo2sWithoutDisturbingNextReconnect() = runTest {
+        val generatingResp = ResultTestFixtures.json.decodeFromString(
+            AttemptExplanationsResponse.serializer(),
+            vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture("ai-explanations-200-generating.json"),
+        )
+        val attemptId = generatingResp.attemptId.toString()
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var loadCalls = 0
+        val fakeGateway = object : AiGateway {
+            override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+                loadCalls += 1
+                return ApiResult.Success(generatingResp)
+            }
+
+            override suspend fun requestAttemptItemExplanation(
+                attemptId: UUID,
+                itemId: UUID,
+            ): ApiResult<AiBlockStateDto> = error("unused")
+
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val controller = ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = AiRepository(fakeGateway),
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = hub,
+        )
+        controller.load()
+        runCurrent()
+        assertEquals(1, loadCalls)
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(1, loadCalls)
+
+        hub.setHealth(Health.Idle)
+        runCurrent()
+        hub.setHealth(Health.Connecting)
+        runCurrent()
+        hub.setHealth(Health.Unhealthy(UnhealthyReason.ERROR))
+        runCurrent()
+        assertEquals("Fallback from Healthy->Idle->Connecting->Unhealthy must trigger immediate sync", 2, loadCalls)
+
+        advanceTimeBy(1_999L)
+        runCurrent()
+        assertEquals(2, loadCalls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Next fallback poll must run after 2s (not 60s)", 3, loadCalls)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        hub.setHealth(Health.Connecting)
+        runCurrent()
+        hub.setHealth(Health.Unhealthy(UnhealthyReason.ERROR))
+        runCurrent()
+        assertEquals("Subsequent Connecting->Unhealthy must not trigger extra GET", 3, loadCalls)
+
+        advanceTimeBy(999L)
+        runCurrent()
+        assertEquals(3, loadCalls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Subsequent reconnect must not shift the 2s poll schedule", 4, loadCalls)
+
+        controller.close()
     }
 }

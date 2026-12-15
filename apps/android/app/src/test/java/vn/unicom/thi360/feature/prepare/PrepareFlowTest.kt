@@ -63,7 +63,7 @@ class PrepareFlowTest {
         app = ApplicationProvider.getApplicationContext()
         server = ContractFakeServer().start()
         storeRoot = Files.createTempDirectory("thi360-prepare-flow-").toFile()
-        storeProvider = AccountScopedStoreProvider(storeRoot) { "acc-flow" }
+        storeProvider = AccountScopedStoreProvider(storeRoot) { ContractFakeServer.DEFAULT_ME_ACCOUNT_ID }
         app.setTestOverrides(connectivityMonitor = MutableConnectivityMonitor(initialOnline = true))
     }
 
@@ -86,7 +86,7 @@ class PrepareFlowTest {
                 accessExpiresIn = 3600,
                 refreshExpiresIn = 86400,
                 mustChangePassword = false,
-                accountId = "acc-flow",
+                accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
                 username = "hv01",
             ),
         ),

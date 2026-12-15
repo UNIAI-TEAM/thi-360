@@ -84,16 +84,16 @@ class PlayerLockResumeTest {
             baseUrl = authServer.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("acc-tok", "refresh-lock", 300, 604800, false, "student.lock", accountId = "acc-lock"),
+                Tokens("acc-tok", "refresh-lock", 300, 604800, false, "student.lock", accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
             ),
             localeProvider = { AppLocale.VI },
             onSessionCleared = { controller.clearForSessionEnd() },
         )
-        val store = AccountScopedStore(storeRoot, "acc-lock")
+        val store = AccountScopedStore(storeRoot, ContractFakeServer.DEFAULT_ME_ACCOUNT_ID)
         val overrides = PlayerRouteOverrides(
             attemptApi = attemptServer.virtualTimeApi(),
             store = store,
-            accountId = "acc-lock",
+            accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
             connectivity = MutableConnectivityMonitor(true),
         )
         val backgrounded = mutableStateOf(false)

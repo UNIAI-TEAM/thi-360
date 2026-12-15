@@ -68,7 +68,7 @@ class LocaleSwitchOnPortalRoutesTest {
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("acc", "ref", 300, 604800, false, "student.locale", accountId = "acc-locale"),
+                Tokens("acc", "ref", 300, 604800, false, "student.locale", accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
             ),
             localeProvider = { AppLocale.VI },
         )

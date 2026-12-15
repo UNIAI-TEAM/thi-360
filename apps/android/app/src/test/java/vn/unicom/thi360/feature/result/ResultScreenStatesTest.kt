@@ -360,9 +360,9 @@ class ResultScreenStatesTest {
             { ContractFakeServer.jsonResponse(200, scoredRaw) },
         )
 
-        // Poll interval must exceed ResultScreen's 150 ms Loading -> Loaded Crossfade
+        // Poll interval must exceed ResultScreen's 150 ms Crossfade and smooth item spring (~440 ms)
         // so GRADING_CARD settles before the second poll fires during waitForIdle().
-        val poller = GradingPoller(intervalMillis = 300L, windowMillis = 10_000L)
+        val poller = GradingPoller(intervalMillis = 1_000L, windowMillis = 10_000L)
         mountWithServer(attemptId, poller = poller)
 
         composeRule.waitUntil(5_000L) {
@@ -371,6 +371,7 @@ class ResultScreenStatesTest {
         }
         composeRule.onNodeWithText("màn hình sẽ tự cập nhật", substring = true).assertIsDisplayed()
 
+        composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -444,10 +445,10 @@ class ResultScreenStatesTest {
             { ContractFakeServer.jsonResponse(200, scoredRaw) },
         )
 
-        // Poll interval must exceed ResultScreen's 150 ms Loading -> Loaded Crossfade
+        // Poll interval must exceed ResultScreen's 150 ms Crossfade and smooth item spring (~440 ms)
         // so waitForIdle() inside fetchSemanticsNodes() does not advance mainClock past
         // the first poll delay before the test asserts the initial request count.
-        val poller = GradingPoller(intervalMillis = 300L, windowMillis = 10_000L)
+        val poller = GradingPoller(intervalMillis = 1_000L, windowMillis = 10_000L)
         val getVm = mountWithServer(attemptId, poller = poller)
 
         composeRule.waitUntil(5_000L) {
@@ -459,11 +460,15 @@ class ResultScreenStatesTest {
         composeRule.runOnIdle { getVm().onLeaveComposition() }
         composeRule.waitForIdle()
         assertEquals(PollPhase.Idle, poller.phase.value)
-        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.mainClock.advanceTimeBy(1_200L)
         Thread.sleep(350L)
         assertEquals(1, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
 
         composeRule.runOnIdle { getVm().onEnterComposition() }
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result") >= 2
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()

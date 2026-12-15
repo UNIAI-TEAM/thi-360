@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,11 +16,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeHub
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.SyncGate
+import vn.unicom.thi360.core.realtime.SyncReason
+import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
@@ -56,6 +65,7 @@ class ReviewViewModel(
     private val scope: CoroutineScope,
     private val aiRepository: AiRepository? = null,
     private val aiPollIntervalMillis: Long = DEFAULT_AI_POLL_INTERVAL_MILLIS,
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) : Closeable {
     private val _state = MutableStateFlow(ReviewUiState(attemptId = attemptId))
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
@@ -69,6 +79,7 @@ class ReviewViewModel(
             aiRepository = repo,
             scope = scope,
             pollIntervalMillis = aiPollIntervalMillis,
+            realtimeHub = realtimeHub,
         )
     }
     private val aiStateJob: Job? = aiController?.let { controller ->
@@ -259,6 +270,7 @@ internal class ReviewAiController(
     private val aiRepository: AiRepository,
     private val scope: CoroutineScope,
     private val pollIntervalMillis: Long = ReviewViewModel.DEFAULT_AI_POLL_INTERVAL_MILLIS,
+    private val realtimeHub: RealtimeHub? = null,
 ) : Closeable {
     private val _state = MutableStateFlow(ReviewAiUiState())
     val state: StateFlow<ReviewAiUiState> = _state.asStateFlow()
@@ -266,7 +278,15 @@ internal class ReviewAiController(
     private val inFlightIds = ConcurrentHashMap.newKeySet<String>()
     private val itemMutationSeq = ConcurrentHashMap<String, Long>()
     private val mutationCounter = AtomicLong(0L)
+    private val loadSeq = AtomicLong(0L)
+    private val loadMutex = Mutex()
     private var pollJob: Job? = null
+    private var hubObserverJob: Job? = null
+    private var hubSubscription: Closeable? = null
+    private var syncGate: SyncGate? = null
+    private var wakeChannel: Channel<Unit>? = null
+    private var wasStretched: Boolean = false
+    private var closed: Boolean = false
 
     fun toggle(itemId: String) {
         if (itemId in _state.value.openItemIds) {
@@ -316,62 +336,175 @@ internal class ReviewAiController(
     }
 
     suspend fun load() {
-        val snapshotSeq = HashMap(itemMutationSeq)
-        when (val outcome = aiRepository.loadAttemptExplanations(attemptId)) {
-            is ApiResult.Success -> {
-                _state.update { current ->
-                    val merged = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(
-                        outcome.data.statesByItemId.size,
-                    )
-                    for ((itemId, incoming) in outcome.data.statesByItemId) {
-                        val existing = current.explanations[itemId]
-                        val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
-                        val resolved = when {
-                            itemId in inFlightIds -> AiBlockState.Generating(previous = null)
-                            mutatedDuringLoad && existing != null -> existing
-                            existing is AiBlockState.NoBenefit && existing.showNotice && incoming is AiBlockState.NoBenefit ->
-                                existing
-                            else -> incoming
+        loadMutex.withLock {
+            if (closed) return
+            val myLoadSeq = loadSeq.incrementAndGet()
+            val snapshotSeq = HashMap(itemMutationSeq)
+            when (val outcome = aiRepository.loadAttemptExplanations(attemptId)) {
+                is ApiResult.Success -> {
+                    if (closed || myLoadSeq != loadSeq.get()) return
+                    _state.update { current ->
+                        val merged = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(
+                            outcome.data.statesByItemId.size,
+                        )
+                        for ((itemId, incoming) in outcome.data.statesByItemId) {
+                            val existing = current.explanations[itemId]
+                            val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
+                            val resolved = when {
+                                itemId in inFlightIds -> AiBlockState.Generating(previous = null)
+                                mutatedDuringLoad && existing != null -> existing
+                                existing is AiBlockState.NoBenefit && existing.showNotice && incoming is AiBlockState.NoBenefit ->
+                                    existing
+                                else -> incoming
+                            }
+                            merged[itemId] = resolved
                         }
-                        merged[itemId] = resolved
-                    }
-                    for ((itemId, existing) in current.explanations) {
-                        val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
-                        if (
-                            itemId !in merged &&
-                            (itemId in inFlightIds || mutatedDuringLoad || (existing is AiBlockState.NoBenefit && existing.showNotice))
-                        ) {
-                            merged[itemId] = existing
+                        for ((itemId, existing) in current.explanations) {
+                            val mutatedDuringLoad = itemMutationSeq[itemId] != snapshotSeq[itemId]
+                            if (
+                                itemId !in merged &&
+                                (itemId in inFlightIds || mutatedDuringLoad || (existing is AiBlockState.NoBenefit && existing.showNotice))
+                            ) {
+                                merged[itemId] = existing
+                            }
                         }
+                        current.copy(explanations = merged)
                     }
-                    current.copy(explanations = merged)
+                    if (_state.value.explanations.values.any { it is AiBlockState.Generating }) {
+                        ensurePolling()
+                    } else {
+                        stopPolling()
+                    }
                 }
-                if (_state.value.explanations.values.any { it is AiBlockState.Generating }) {
-                    ensurePolling()
-                } else {
-                    pollJob?.cancel()
-                    pollJob = null
-                }
+                else -> Unit
             }
-            else -> Unit
         }
     }
 
     private fun ensurePolling() {
-        if (pollJob?.isActive == true) return
+        if (closed || pollJob?.isActive == true) return
+        if (realtimeHub?.sessionStopped?.value == true) {
+            stopPolling()
+            return
+        }
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        wakeChannel = wake
+
+        val hub = realtimeHub
+        if (hub != null) {
+            val gate = SyncGate(
+                scope = scope,
+                isActive = { !closed && hasGeneratingItems() },
+                onLoad = { _, _ -> load() },
+            )
+            syncGate = gate
+            val initialHealth = hub.health.value
+            if (initialHealth is Health.Healthy &&
+                effectiveIntervalMillis(pollIntervalMillis, initialHealth) > pollIntervalMillis
+            ) {
+                wasStretched = true
+            }
+            hubSubscription = hub.subscribe(
+                topic = RealtimeTopic.ATTEMPT,
+                key = attemptId,
+            ) { reasons ->
+                if (!closed && hasGeneratingItems()) {
+                    gate.request(reasons)
+                }
+            }
+            hubObserverJob = scope.launch {
+                launch {
+                    hub.sessionStopped.collect { stopped ->
+                        if (stopped) {
+                            stopPolling()
+                        }
+                    }
+                }
+                launch {
+                    var lastHealth = hub.health.value
+                    hub.health.collect { nextHealth ->
+                        if (closed || !hasGeneratingItems()) return@collect
+                        if (nextHealth == lastHealth) return@collect
+                        val previous = lastHealth
+                        lastHealth = nextHealth
+                        when (nextHealth) {
+                            is Health.Healthy -> {
+                                if (effectiveIntervalMillis(pollIntervalMillis, nextHealth) > pollIntervalMillis) {
+                                    wasStretched = true
+                                }
+                                wake.trySend(Unit)
+                            }
+                            is Health.Unhealthy -> {
+                                val shouldFallback = wasStretched
+                                wasStretched = false
+                                if (shouldFallback) {
+                                    gate.request(SyncReason.FOREGROUND)
+                                }
+                                if (shouldFallback || previous is Health.Healthy) {
+                                    wake.trySend(Unit)
+                                }
+                            }
+                            Health.Idle, Health.Connecting -> Unit
+                        }
+                    }
+                }
+            }
+        }
+
         pollJob = scope.launch {
-            while (isActive) {
-                delay(pollIntervalMillis)
+            while (isActive && !closed && hasGeneratingItems()) {
+                val health = realtimeHub?.health?.value ?: Health.Idle
+                val interval = effectiveIntervalMillis(pollIntervalMillis, health)
+                if (health is Health.Healthy && interval > pollIntervalMillis) {
+                    wasStretched = true
+                }
+                val woke = awaitDelayOrWake(interval, wake)
+                if (!isActive || closed || !hasGeneratingItems()) break
+                if (woke) continue
                 load()
-                if (_state.value.explanations.values.none { it is AiBlockState.Generating }) {
+                if (!hasGeneratingItems()) {
                     break
                 }
             }
         }
     }
 
-    override fun close() {
+    private fun hasGeneratingItems(): Boolean =
+        _state.value.explanations.values.any { it is AiBlockState.Generating }
+
+    private suspend fun awaitDelayOrWake(delayMs: Long, wake: Channel<Unit>): Boolean {
+        if (realtimeHub == null) {
+            delay(delayMs)
+            return false
+        }
+        val timer = scope.launch { delay(delayMs) }
+        return try {
+            select {
+                wake.onReceiveCatching { true }
+                timer.onJoin { false }
+            }
+        } finally {
+            timer.cancel()
+        }
+    }
+
+    private fun stopPolling() {
+        wasStretched = false
+        syncGate?.close()
+        syncGate = null
+        hubSubscription?.close()
+        hubSubscription = null
+        hubObserverJob?.cancel()
+        hubObserverJob = null
         pollJob?.cancel()
         pollJob = null
+        wakeChannel?.close()
+        wakeChannel = null
+    }
+
+    override fun close() {
+        closed = true
+        loadSeq.incrementAndGet()
+        stopPolling()
     }
 }

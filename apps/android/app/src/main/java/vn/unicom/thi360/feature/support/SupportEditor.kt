@@ -26,16 +26,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.CreateTicket
 import vn.unicom.thi360.core.network.generated.model.SourceRef
 import vn.unicom.thi360.core.network.generated.model.SupportUploadStatus
+import vn.unicom.thi360.core.realtime.RealtimeHub
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.SyncReason
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.Thi360Button
 import vn.unicom.thi360.core.ui.Thi360IconButton
@@ -55,6 +63,7 @@ internal fun SupportEditor(
     ticket: UUID?,
     navigator: AppNavigator,
     afterReply: () -> Unit = {},
+    realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) {
     val slot = ticket?.let { "reply:$it" } ?: "new:${route.category}:${route.source}:${route.related}"
     var draft by remember(repo, slot) { mutableStateOf<SupportDraft?>(null) }
@@ -147,35 +156,22 @@ internal fun SupportEditor(
         }
     }
 
-    // Automatically re-check PENDING attachments with backoff so the learner doesn't have to tap manually.
     val pendingFileKeys = remember(draft?.files) {
         draft?.files?.filter { it.state == SupportUploadStatus.State.PENDING }?.map { it.key }.orEmpty()
     }
     val activeDraftKey = draft?.key
     val isEditableForPoll = draft != null && !draft!!.checking && !draft!!.retryOriginal && repo.permitted()
-    LaunchedEffect(repo, slot, activeDraftKey, pendingFileKeys, isEditableForPoll, pollTrigger) {
+    LaunchedEffect(repo, slot, activeDraftKey, pendingFileKeys, isEditableForPoll, pollTrigger, realtimeHub) {
         if (activeDraftKey == null || pendingFileKeys.isEmpty() || !isEditableForPoll) return@LaunchedEffect
-        var remaining = pendingFileKeys
-        for (waitMs in PENDING_POLL_DELAYS_MS) {
-            delay(waitMs)
-            val stillPending = mutableListOf<String>()
-            for (fileKey in remaining) {
-                try {
-                    val updated = withContext(Dispatchers.IO) { repo.pollFileStatus(slot, activeDraftKey, fileKey) }
-                    if (updated != null) {
-                        draft = updated
-                        val state = updated.files.find { it.key == fileKey }?.state
-                        if (state == SupportUploadStatus.State.PENDING) stillPending += fileKey
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    stillPending += fileKey
-                }
-            }
-            remaining = stillPending
-            if (remaining.isEmpty()) break
-        }
+        runSupportPendingUploadPoll(
+            pendingFileKeys = pendingFileKeys,
+            draftKey = activeDraftKey,
+            realtimeHub = realtimeHub,
+            pollFile = { fileKey ->
+                withContext(Dispatchers.IO) { repo.pollFileStatus(slot, activeDraftKey, fileKey) }
+            },
+            onDraftUpdated = { updated -> draft = updated },
+        )
     }
 
     fun action(block: suspend () -> Unit) {
@@ -633,3 +629,99 @@ private fun sourceLabel(ref: SourceRef) = sourceLabel(ref.kind.name, ref.label)
 @Composable
 private fun sourceLabel(kind: String, label: String?) =
     label?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(categoryLabel(kind))
+
+internal suspend fun runSupportPendingUploadPoll(
+    pendingFileKeys: List<String>,
+    draftKey: String,
+    realtimeHub: RealtimeHub?,
+    delaysMs: LongArray = PENDING_POLL_DELAYS_MS,
+    clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
+    pollFile: suspend (String) -> SupportDraft?,
+    onDraftUpdated: (SupportDraft) -> Unit,
+) {
+    if (pendingFileKeys.isEmpty() || delaysMs.isEmpty()) return
+    val signalWake = Channel<Unit>(Channel.CONFLATED)
+    val inPass = AtomicBoolean(false)
+    val signalDuringPass = AtomicBoolean(false)
+    val subscription = realtimeHub?.subscribe(
+        topic = RealtimeTopic.SUPPORT_UPLOAD,
+        key = draftKey,
+    ) { reasons ->
+        if (SyncReason.SIGNAL in reasons || SyncReason.RESYNC in reasons) {
+            if (inPass.get()) {
+                signalDuringPass.set(true)
+            } else {
+                signalWake.trySend(Unit)
+            }
+        }
+    }
+
+    try {
+        var remaining = pendingFileKeys
+
+        suspend fun runPass(): Boolean {
+            inPass.set(true)
+            return try {
+                val stillPending = mutableListOf<String>()
+                for (fileKey in remaining) {
+                    try {
+                        val updated = pollFile(fileKey)
+                        if (updated != null) {
+                            onDraftUpdated(updated)
+                            val state = updated.files.find { it.key == fileKey }?.state
+                            if (state == SupportUploadStatus.State.PENDING) {
+                                stillPending += fileKey
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        stillPending += fileKey
+                    }
+                }
+                remaining = stillPending
+                remaining.isNotEmpty()
+            } finally {
+                inPass.set(false)
+            }
+        }
+
+        var scheduleIndex = 0
+        var nextDueAt = clockMillis() + delaysMs[0]
+
+        while (remaining.isNotEmpty() && scheduleIndex < delaysMs.size) {
+            val waitMs = (nextDueAt - clockMillis()).coerceAtLeast(0L)
+            val wokeBySignal = if (waitMs > 0L) {
+                coroutineScope {
+                    val timer = launch { delay(waitMs) }
+                    try {
+                        select {
+                            signalWake.onReceiveCatching { true }
+                            timer.onJoin { false }
+                        }
+                    } finally {
+                        timer.cancel()
+                    }
+                }
+            } else {
+                false
+            }
+
+            if (!runPass()) break
+
+            if (!wokeBySignal) {
+                scheduleIndex += 1
+                if (scheduleIndex < delaysMs.size) {
+                    nextDueAt = clockMillis() + delaysMs[scheduleIndex]
+                }
+            }
+
+            if (remaining.isNotEmpty() && signalDuringPass.getAndSet(false)) {
+                runPass()
+            }
+        }
+    } finally {
+        subscription?.close()
+        signalWake.close()
+    }
+}
