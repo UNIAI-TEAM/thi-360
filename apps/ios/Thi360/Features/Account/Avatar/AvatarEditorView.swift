@@ -6,15 +6,9 @@ struct AvatarEditorView: View {
     let locale: AppLocale
 
     @Environment(\.brandPalette) private var palette
-    @Environment(\.statusPalette) private var statusPalette
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var dragStartFocus: AvatarFocusPoint?
-    @State private var stageFrameSize: CGSize = CGSize(width: 300, height: 300)
-
-    private var stageGeometry: AvatarCoverGeometry {
-        model.geometry(for: stageFrameSize)
-    }
 
     private var scrimColor: Color {
         colorScheme == .dark
@@ -50,16 +44,17 @@ struct AvatarEditorView: View {
             GeometryReader { container in
                 let isWideLandscape = container.size.width >= 560 && container.size.width > container.size.height
                 let side = Self.resolvedStageSide(for: container.size, isWideLandscape: isWideLandscape)
+                let stageGeom = model.geometry(for: CGSize(width: side, height: side))
 
                 ScrollView {
                     Group {
                         if isWideLandscape {
                             HStack(alignment: .center, spacing: 20) {
-                                stageView(side: side)
+                                stageView(side: side, geometry: stageGeom)
 
                                 VStack(alignment: .leading, spacing: 14) {
-                                    descriptionText
-                                    previewAndCenterCard
+                                    descriptionText(geometry: stageGeom)
+                                    previewAndCenterCard(geometry: stageGeom)
                                     statusBanner
                                 }
                                 .frame(maxWidth: 360, alignment: .leading)
@@ -68,10 +63,10 @@ struct AvatarEditorView: View {
                             .frame(maxWidth: .infinity, minHeight: max(0, container.size.height - 24), alignment: .center)
                         } else {
                             VStack(alignment: .leading, spacing: 16) {
-                                descriptionText
-                                stageView(side: side)
+                                descriptionText(geometry: stageGeom)
+                                stageView(side: side, geometry: stageGeom)
                                     .frame(maxWidth: .infinity, alignment: .center)
-                                previewAndCenterCard
+                                previewAndCenterCard(geometry: stageGeom)
                                 statusBanner
                             }
                             .frame(maxWidth: 520, alignment: .leading)
@@ -84,7 +79,12 @@ struct AvatarEditorView: View {
             }
         }
         .background(palette.bgPageColor.ignoresSafeArea())
-        .interactiveDismissDisabled(model.isSaving)
+        .interactiveDismissDisabled(!model.canCancel)
+        .onChange(of: model.canEdit) { _, editable in
+            if !editable {
+                dragStartFocus = nil
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile.avatar.editor.screen")
     }
@@ -124,22 +124,15 @@ struct AvatarEditorView: View {
 
     @ViewBuilder
     private var statusBanner: some View {
-        if model.saveState == .retryableError {
+        if model.isRetryableError {
             retryableErrorBanner
-        } else if model.saveState == .uncertain {
+        } else if model.isUncertain {
             uncertainReconcileBanner
         }
     }
 
-    private var descriptionText: some View {
-        let key: String
-        if model.isSaving {
-            key = "account.profile.avatar.editor.savingDescription"
-        } else if !stageGeometry.canPan {
-            key = "account.profile.avatar.editor.fitDescription"
-        } else {
-            key = "account.profile.avatar.editor.description"
-        }
+    private func descriptionText(geometry: AvatarCoverGeometry) -> some View {
+        let key = model.descriptionKey(for: geometry)
         let text = ProfileStrings.text(key, locale: locale)
         return Text(text)
             .font(.subheadline)
@@ -150,14 +143,22 @@ struct AvatarEditorView: View {
             .accountProbe(id: "profile.avatar.editor.description", label: text)
     }
 
-    private func stageView(side: CGFloat) -> some View {
+    private func stageView(side: CGFloat, geometry geom: AvatarCoverGeometry) -> some View {
         let size = CGSize(width: side, height: side)
-        let geom = model.geometry(for: size)
-        let movable = !model.isSaving && geom.canPan
+        let movable = model.canMove(in: geom)
         let offset = geom.centerOffset(for: model.focus)
-        let label = Self.stageAccessibilityLabel(geometry: geom, isSaving: model.isSaving, locale: locale)
+        let label = Self.stageAccessibilityLabel(
+            geometry: geom,
+            isSaving: model.isSaving,
+            isUncertain: model.isUncertain,
+            locale: locale
+        )
         let value = Self.stageAccessibilityValue(focus: model.focus, locale: locale)
-        let actions = Self.accessibilityActionDescriptors(geometry: geom, isSaving: model.isSaving, locale: locale)
+        let actions = Self.accessibilityActionDescriptors(
+            geometry: geom,
+            canEdit: model.canEdit,
+            locale: locale
+        )
 
         return ZStack {
             (colorScheme == .dark ? palette.bgSubtleColor : palette.textColor)
@@ -224,15 +225,9 @@ struct AvatarEditorView: View {
             )
         )
         .accountProbe(id: "profile.avatar.editor.stage", label: "\(label) · \(value)")
-        .onAppear {
-            stageFrameSize = size
-        }
-        .onChange(of: side) { _, newSide in
-            stageFrameSize = CGSize(width: newSide, height: newSide)
-        }
     }
 
-    private var previewAndCenterCard: some View {
+    private func previewAndCenterCard(geometry: AvatarCoverGeometry) -> some View {
         let previewSize: CGFloat = 44
         let previewGeom = model.geometry(for: CGSize(width: previewSize, height: previewSize))
         let previewOffset = previewGeom.centerOffset(for: model.focus)
@@ -255,7 +250,7 @@ struct AvatarEditorView: View {
 
             Spacer(minLength: 8)
 
-            if stageGeometry.canPan {
+            if geometry.canPan {
                 let centerTitle = ProfileStrings.text("account.profile.avatar.editor.center", locale: locale)
                 Button {
                     model.resetToCenter()
@@ -274,11 +269,11 @@ struct AvatarEditorView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(palette.bgSubtleColor)
                     )
-                    .opacity(model.isSaving ? 0.5 : 1)
+                    .opacity(model.canEdit ? 1 : 0.5)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressScale)
-                .disabled(model.isSaving)
+                .disabled(!model.canEdit)
                 .accessibilityIdentifier("profile.avatar.editor.centerButton")
                 .accountProbe(id: "profile.avatar.editor.centerButton", label: centerTitle)
             }
@@ -338,7 +333,7 @@ struct AvatarEditorView: View {
             }
 
             Button {
-                Task { await model.retryReconcile() }
+                model.startRetryReconcile()
             } label: {
                 Text(retryTitle)
                     .font(.footnote.weight(.semibold))
@@ -349,10 +344,11 @@ struct AvatarEditorView: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(palette.bgSurfaceColor)
                     )
+                    .opacity(model.canRetryReconcile ? 1 : 0.45)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressScale)
-            .disabled(model.isSaving)
+            .disabled(!model.canRetryReconcile)
             .accessibilityIdentifier("profile.avatar.editor.retryReconcileButton")
             .accountProbe(id: "profile.avatar.editor.retryReconcileButton", label: retryTitle)
         }
@@ -379,13 +375,13 @@ struct AvatarEditorView: View {
             Text(title)
                 .font(.body)
                 .foregroundStyle(palette.primaryTextColor)
-                .opacity(model.isSaving ? 0.45 : 1)
+                .opacity(model.canCancel ? 1 : 0.45)
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(model.isSaving)
+        .disabled(!model.canCancel)
         .accessibilityIdentifier("profile.avatar.editor.cancelButton")
         .accountProbe(id: "profile.avatar.editor.cancelButton", label: title)
     }
@@ -393,13 +389,13 @@ struct AvatarEditorView: View {
     private var saveButton: some View {
         let title = ProfileStrings.text("account.profile.avatar.editor.save", locale: locale)
         return Button {
-            Task { await model.save() }
+            model.startSave()
         } label: {
             ZStack {
                 Text(title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(palette.primaryTextColor)
-                    .opacity(model.isSaving ? 0 : 1)
+                    .opacity(model.isSaving ? 0 : (model.canSave ? 1 : 0.45))
                 if model.isSaving {
                     ProgressView()
                         .tint(palette.primaryTextColor)
@@ -411,7 +407,7 @@ struct AvatarEditorView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(model.isSaving)
+        .disabled(!model.canSave)
         .accessibilityLabel(title)
         .accessibilityIdentifier("profile.avatar.editor.saveButton")
         .accountProbe(id: "profile.avatar.editor.saveButton", label: title)
@@ -425,10 +421,16 @@ struct AvatarEditorView: View {
     static func stageAccessibilityLabel(
         geometry: AvatarCoverGeometry,
         isSaving: Bool,
+        isUncertain: Bool = false,
         locale: AppLocale
     ) -> String {
         if isSaving {
             return ProfileStrings.text("account.profile.avatar.editor.stageSavingLabel", locale: locale)
+        }
+        if isUncertain {
+            let base = ProfileStrings.text("account.profile.avatar.editor.stageLabel", locale: locale)
+            let uncertain = ProfileStrings.text("account.profile.avatar.editor.saveUncertain", locale: locale)
+            return "\(base). \(uncertain)"
         }
         if !geometry.canPan {
             let base = ProfileStrings.text("account.profile.avatar.editor.stageLabel", locale: locale)
@@ -451,10 +453,10 @@ struct AvatarEditorView: View {
 
     static func accessibilityActionDescriptors(
         geometry: AvatarCoverGeometry,
-        isSaving: Bool,
+        canEdit: Bool,
         locale: AppLocale
     ) -> [AccessibilityActionDescriptor] {
-        guard !isSaving else { return [] }
+        guard canEdit else { return [] }
         return geometry.availableNudgeDirections.map { direction in
             let key: String
             switch direction {

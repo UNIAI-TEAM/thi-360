@@ -119,26 +119,26 @@ final class AvatarEditorViewTests: XCTestCase {
         let squareGeom = AvatarCoverGeometry(imageSize: CGSize(width: 300, height: 300), frameSize: CGSize(width: 300, height: 300))
 
         XCTAssertEqual(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, isSaving: false, locale: .vi).map(\.name),
+            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, canEdit: true, locale: .vi).map(\.name),
             ["Dời ảnh lên", "Dời ảnh xuống"]
         )
         XCTAssertEqual(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, isSaving: false, locale: .en).map(\.name),
+            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, canEdit: true, locale: .en).map(\.name),
             ["Move image up", "Move image down"]
         )
         XCTAssertEqual(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: landscapeGeom, isSaving: false, locale: .vi).map(\.name),
+            AvatarEditorView.accessibilityActionDescriptors(geometry: landscapeGeom, canEdit: true, locale: .vi).map(\.name),
             ["Dời ảnh sang trái", "Dời ảnh sang phải"]
         )
         XCTAssertEqual(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: landscapeGeom, isSaving: false, locale: .en).map(\.name),
+            AvatarEditorView.accessibilityActionDescriptors(geometry: landscapeGeom, canEdit: true, locale: .en).map(\.name),
             ["Move image left", "Move image right"]
         )
         XCTAssertTrue(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: squareGeom, isSaving: false, locale: .vi).isEmpty
+            AvatarEditorView.accessibilityActionDescriptors(geometry: squareGeom, canEdit: true, locale: .vi).isEmpty
         )
         XCTAssertTrue(
-            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, isSaving: true, locale: .vi).isEmpty
+            AvatarEditorView.accessibilityActionDescriptors(geometry: portraitGeom, canEdit: false, locale: .vi).isEmpty
         )
 
         XCTAssertEqual(
@@ -156,6 +156,10 @@ final class AvatarEditorViewTests: XCTestCase {
         XCTAssertEqual(
             AvatarEditorView.stageAccessibilityLabel(geometry: portraitGeom, isSaving: true, locale: .vi),
             "Khung chỉnh ảnh đại diện. Đang lưu vị trí ảnh."
+        )
+        XCTAssertEqual(
+            AvatarEditorView.stageAccessibilityLabel(geometry: portraitGeom, isSaving: false, isUncertain: true, locale: .vi),
+            "Khung chỉnh ảnh đại diện. Chưa rõ ảnh đã được lưu chưa."
         )
     }
 

@@ -54,7 +54,7 @@ final class AvatarEditorModel: Identifiable {
         case uncertain
     }
 
-    let id = UUID()
+    let id: UUID
     let sourceImage: UIImage
     let sourceUrl: String
     let assetId: String
@@ -64,11 +64,15 @@ final class AvatarEditorModel: Identifiable {
     var focus: AvatarFocusPoint
     private(set) var saveState: SaveState = .idle
     private(set) var lastSubmittedFocus: AvatarFocusPoint?
+    private(set) var isInvalidated: Bool = false
+    private var didComplete: Bool = false
 
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
     private let profileService: any ProfileServiceProtocol
     private let onComplete: @MainActor (AvatarEditorOutcome) -> Void
 
     init(
+        id: UUID = UUID(),
         profile: AccountProfile,
         sourceImage: UIImage,
         sourceUrl: String,
@@ -76,6 +80,7 @@ final class AvatarEditorModel: Identifiable {
         profileService: any ProfileServiceProtocol,
         onComplete: @escaping @MainActor (AvatarEditorOutcome) -> Void = { _ in }
     ) {
+        self.id = id
         self.baselineProfile = profile
         self.sourceImage = sourceImage
         self.sourceUrl = sourceUrl
@@ -91,67 +96,166 @@ final class AvatarEditorModel: Identifiable {
         saveState == .saving
     }
 
+    var isUncertain: Bool {
+        saveState == .uncertain
+    }
+
+    var isRetryableError: Bool {
+        saveState == .retryableError
+    }
+
+    var canEdit: Bool {
+        !isInvalidated && !didComplete && (saveState == .idle || saveState == .retryableError)
+    }
+
+    var canSave: Bool {
+        canEdit
+    }
+
+    var canCancel: Bool {
+        !isInvalidated && !didComplete && (saveState == .idle || saveState == .retryableError || saveState == .uncertain)
+    }
+
+    var canRetryReconcile: Bool {
+        !isInvalidated && !didComplete && saveState == .uncertain && lastSubmittedFocus != nil
+    }
+
+    func canMove(in geometry: AvatarCoverGeometry) -> Bool {
+        canEdit && geometry.canPan
+    }
+
+    func descriptionKey(for geometry: AvatarCoverGeometry) -> String {
+        if isSaving {
+            return "account.profile.avatar.editor.savingDescription"
+        }
+        if isUncertain {
+            return "account.profile.avatar.editor.saveUncertain"
+        }
+        if !geometry.canPan {
+            return "account.profile.avatar.editor.fitDescription"
+        }
+        return "account.profile.avatar.editor.description"
+    }
+
     func geometry(for frameSize: CGSize) -> AvatarCoverGeometry {
         AvatarCoverGeometry(imageSize: sourceImage.size, frameSize: frameSize)
     }
 
+    func invalidate() {
+        isInvalidated = true
+        saveTask?.cancel()
+        saveTask = nil
+    }
+
     func updateFocus(_ next: AvatarFocusPoint) {
-        guard !isSaving else { return }
+        guard canEdit else { return }
         focus = next
     }
 
     func pan(from start: AvatarFocusPoint, delta: CGSize, in frameSize: CGSize) {
-        guard !isSaving else { return }
+        guard canEdit else { return }
         let next = geometry(for: frameSize).focusByPanning(from: start, delta: delta)
         focus = next
     }
 
     func nudge(_ direction: AvatarNudgeDirection, in frameSize: CGSize) {
-        guard !isSaving else { return }
+        guard canEdit else { return }
         let next = geometry(for: frameSize).focusByNudging(from: focus, direction: direction)
         focus = next
     }
 
     func resetToCenter() {
-        guard !isSaving else { return }
+        guard canEdit else { return }
         focus = .center
     }
 
     func cancel() {
-        guard !isSaving else { return }
-        if saveState == .uncertain {
-            onComplete(.uncertain)
-        } else {
-            onComplete(.cancelled)
+        guard canCancel else { return }
+        emitCompletion(isUncertain ? .uncertain : .cancelled)
+    }
+
+    @discardableResult
+    func startSave() -> Task<Void, Never>? {
+        guard canSave else { return nil }
+        let submitted = beginSavingSubmission()
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performSave(submitted: submitted)
         }
+        saveTask = task
+        return task
     }
 
     func save() async {
-        guard !isSaving else { return }
+        await startSave()?.value
+    }
+
+    @discardableResult
+    func startRetryReconcile() -> Task<Void, Never>? {
+        guard canRetryReconcile, let submitted = lastSubmittedFocus else { return nil }
         saveState = .saving
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performRetryReconcile(submitted: submitted)
+        }
+        saveTask = task
+        return task
+    }
+
+    func retryReconcile() async {
+        await startRetryReconcile()?.value
+    }
+
+    private func beginSavingSubmission() -> AvatarFocusPoint {
         let submitted = focus.roundedTo3Decimals()
         lastSubmittedFocus = submitted
+        saveState = .saving
+        return submitted
+    }
 
-        switch await profileService.updateAvatarFocus(assetId: assetId, focus: submitted) {
+    private func performSave(submitted: AvatarFocusPoint) async {
+        defer { saveTask = nil }
+        let result = await profileService.updateAvatarFocus(assetId: assetId, focus: submitted)
+        guard !isInvalidated, !Task.isCancelled else { return }
+
+        switch result {
         case let .success(updated):
+            guard updated.username == baselineProfile.username else {
+                invalidate()
+                return
+            }
             saveState = .saved(updated)
-            onComplete(.saved(updated))
+            emitCompletion(.saved(updated))
         case .failure(.avatarChanged):
-            let reloaded = try? await profileService.fetchProfile()
-            if let reloaded, !reloaded.hasAvatar {
+            switch await fetchProfileForCurrentSession() {
+            case .staleSession:
+                return
+            case .failed:
                 saveState = .changed
-                onComplete(.removedElsewhere(reloadedProfile: reloaded))
-            } else if let reloaded, reloaded.trimmedAvatarSourceUrl == nil {
-                saveState = .sourceMissing
-                onComplete(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
-            } else {
-                saveState = .changed
-                onComplete(.changed(reloadedProfile: reloaded))
+                emitCompletion(.changed(reloadedProfile: nil))
+            case let .matched(reloaded):
+                if !reloaded.hasAvatar {
+                    saveState = .changed
+                    emitCompletion(.removedElsewhere(reloadedProfile: reloaded))
+                } else if reloaded.trimmedAvatarSourceUrl == nil {
+                    saveState = .sourceMissing
+                    emitCompletion(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
+                } else {
+                    saveState = .changed
+                    emitCompletion(.changed(reloadedProfile: reloaded))
+                }
             }
         case .failure(.sourceMissing):
-            let reloaded = try? await profileService.fetchProfile()
-            saveState = .sourceMissing
-            onComplete(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
+            switch await fetchProfileForCurrentSession() {
+            case .staleSession:
+                return
+            case .failed:
+                saveState = .sourceMissing
+                emitCompletion(.sourceMissing(reloadedProfile: nil, missingSourceUrl: sourceUrl))
+            case let .matched(reloaded):
+                saveState = .sourceMissing
+                emitCompletion(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
+            }
         case .failure(.rejected):
             saveState = .retryableError
         case .failure(.ambiguous):
@@ -159,31 +263,55 @@ final class AvatarEditorModel: Identifiable {
         }
     }
 
-    func retryReconcile() async {
-        guard !isSaving, let submitted = lastSubmittedFocus else { return }
-        saveState = .saving
+    private func performRetryReconcile(submitted: AvatarFocusPoint) async {
+        defer { saveTask = nil }
         await reconcileAfterAmbiguousSave(submitted: submitted)
+    }
+
+    private enum ProfileFetchOutcome {
+        case matched(AccountProfile)
+        case failed
+        case staleSession
+    }
+
+    private func fetchProfileForCurrentSession() async -> ProfileFetchOutcome {
+        guard !isInvalidated, !Task.isCancelled else { return .staleSession }
+        do {
+            let fresh = try await profileService.fetchProfile()
+            guard !isInvalidated, !Task.isCancelled else { return .staleSession }
+            guard fresh.username == baselineProfile.username else {
+                invalidate()
+                return .staleSession
+            }
+            return .matched(fresh)
+        } catch {
+            guard !isInvalidated, !Task.isCancelled else { return .staleSession }
+            return .failed
+        }
     }
 
     private func reconcileAfterAmbiguousSave(submitted: AvatarFocusPoint) async {
         let fresh: AccountProfile
-        do {
-            fresh = try await profileService.fetchProfile()
-        } catch {
+        switch await fetchProfileForCurrentSession() {
+        case .staleSession:
+            return
+        case .failed:
             saveState = .uncertain
             return
+        case let .matched(profile):
+            fresh = profile
         }
 
         if fresh.trimmedAvatarSourceUrl != sourceUrl {
             if !fresh.hasAvatar {
                 saveState = .changed
-                onComplete(.removedElsewhere(reloadedProfile: fresh))
+                emitCompletion(.removedElsewhere(reloadedProfile: fresh))
             } else if fresh.trimmedAvatarSourceUrl == nil {
                 saveState = .sourceMissing
-                onComplete(.sourceMissing(reloadedProfile: fresh, missingSourceUrl: sourceUrl))
+                emitCompletion(.sourceMissing(reloadedProfile: fresh, missingSourceUrl: sourceUrl))
             } else {
                 saveState = .changed
-                onComplete(.changedElsewhere(reloadedProfile: fresh))
+                emitCompletion(.changedElsewhere(reloadedProfile: fresh))
             }
             return
         }
@@ -191,12 +319,18 @@ final class AvatarEditorModel: Identifiable {
         let freshFocus = fresh.effectiveAvatarFocus
         if freshFocus.matches(submitted) {
             saveState = .saved(fresh)
-            onComplete(.saved(fresh))
+            emitCompletion(.saved(fresh))
         } else if freshFocus.matches(initialFocus) {
             saveState = .retryableError
         } else {
             saveState = .changed
-            onComplete(.changedElsewhere(reloadedProfile: fresh))
+            emitCompletion(.changedElsewhere(reloadedProfile: fresh))
         }
+    }
+
+    private func emitCompletion(_ outcome: AvatarEditorOutcome) {
+        guard !isInvalidated, !didComplete else { return }
+        didComplete = true
+        onComplete(outcome)
     }
 }

@@ -1058,6 +1058,57 @@ final class AvatarEditorModelTests: XCTestCase {
         XCTAssertFalse(profileVMLoad.isLoadingAvatarSource)
         XCTAssertNil(profileVMLoad.avatarNotice)
     }
+
+    func testEditorCapabilityFlagsAndUsernameMismatchDiscardCrossAccountResponse() async throws {
+        let sourceUrl = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000010"
+        let profileA = AccountProfile(
+            username: "student.a",
+            fullName: "Học Viên A",
+            email: "student.a@thi360.vn",
+            emailVerified: true,
+            avatarAssetId: "00000000-0000-7000-8000-000000000001",
+            avatarUrl: "/api/v1/avatars/00000000-0000-7000-8000-000000000001",
+            avatarSourceUrl: sourceUrl,
+            avatarFocus: .center
+        )
+        let profileBJSON = try ProfileFixtureHelper.mutateJSON("me-profile-200-with-avatar-source.json") { dict in
+            dict["username"] = "student.b"
+        }
+        let image = try XCTUnwrap(UIImage(data: ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)))
+        let probe = AvatarEditorURLProtocolHarness()
+        defer { probe.reset() }
+        probe.setHandler { req in
+            if req.httpMethod == "PUT" {
+                throw URLError(.networkConnectionLost)
+            }
+            return (200, ["Content-Type": "application/json"], profileBJSON)
+        }
+
+        var outcomes: [AvatarEditorOutcome] = []
+        let model = AvatarEditorModel(
+            profile: profileA,
+            sourceImage: image,
+            sourceUrl: sourceUrl,
+            assetId: "00000000-0000-7000-8000-000000000001",
+            profileService: probe.makeProfileService()
+        ) { outcomes.append($0) }
+
+        XCTAssertTrue(model.canEdit)
+        XCTAssertTrue(model.canSave)
+        XCTAssertTrue(model.canCancel)
+        XCTAssertFalse(model.canRetryReconcile)
+        XCTAssertFalse(model.isUncertain)
+
+        model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.2))
+        await model.save()
+
+        XCTAssertTrue(model.isInvalidated, "Mismatched username from GET /api/v1/me/profile must invalidate editor")
+        XCTAssertTrue(outcomes.isEmpty, "Mismatched username must never emit completion")
+        XCTAssertFalse(model.canEdit)
+        XCTAssertFalse(model.canSave)
+        XCTAssertFalse(model.canCancel)
+        XCTAssertFalse(model.canRetryReconcile)
+    }
 }
 
 private final class LockedFlag: @unchecked Sendable {
