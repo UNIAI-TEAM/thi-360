@@ -45,6 +45,15 @@ jobs:
           # (profile asset-memory-it in pom.xml).
           echo "it=$it,!**/AttemptAssetMemoryIT" >> "$GITHUB_OUTPUT"
           echo "Backend tests: $pattern" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test mobile contract compatibility tool
+        working-directory: .
+        run: node --test contracts/mobile/tools/compat-mobile.test.mjs
+      - name: Check mobile contract compatibility against baselines
+        working-directory: .
+        run: node contracts/mobile/tools/compat-mobile.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

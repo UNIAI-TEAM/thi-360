@@ -126,7 +126,7 @@ class MyExamsPlaceholderScreenTest {
                 refreshExpiresIn = 604800,
                 mustChangePassword = false,
                 username = "student.demo",
-                accountId = "acc-demo",
+                accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
             ),
         ),
         localeProvider = { locale },

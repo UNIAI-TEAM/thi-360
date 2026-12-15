@@ -2334,6 +2334,10 @@
         "label": "Hỗ trợ",
         "description": "Xem hàng chờ và hồ sơ hỗ trợ."
       },
+      "supportGroups": {
+        "label": "Nhóm hỗ trợ",
+        "description": "Quản lý nhóm hỗ trợ, nhóm tiếp nhận và thành viên."
+      },
       "reports": {
         "label": "Báo cáo",
         "description": "Xem báo cáo theo nhóm được cấp."
@@ -3161,7 +3165,8 @@
       "ROLE": "Vai trò",
       "USER": "Tài khoản",
       "GRADING": "Chấm tự luận",
-      "ANNOUNCEMENT": "Thông báo"
+      "ANNOUNCEMENT": "Thông báo",
+      "SUPPORT": "Hỗ trợ"
     },
     "permissionUsers": {
       "assignMany": "Gán quyền này cho nhiều người",
@@ -3294,6 +3299,21 @@
       "ANNOUNCEMENT_MODIFY": {
         "name": "Gửi thông báo",
         "shortName": "Gửi thông báo"
+      },
+      "SUPPORT_VIEW": {
+        "description": "Xem phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xem phiếu hỗ trợ",
+        "shortName": "Xem phiếu hỗ trợ"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Cập nhật phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xử lý phiếu hỗ trợ",
+        "shortName": "Xử lý phiếu hỗ trợ"
+      },
+      "SUPPORT_MANAGE": {
+        "description": "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận và xem thành viên nhóm hỗ trợ",
+        "name": "Quản lý nhóm hỗ trợ",
+        "shortName": "Quản lý nhóm hỗ trợ"
       }
     },
     "permissionsTab": {
@@ -5560,7 +5580,7 @@
         "check": "Kiểm tra gần nhất",
         "updated": "Cập nhật",
         "actions": "Thao tác",
-        "choice": "Lựa chọn"
+        "choice": "Môn / phần thi"
       },
       "actions": {
         "create": "Tạo bài thi",
@@ -5605,9 +5625,21 @@
       "structureValueNoDuration": "{questions, number} câu · —",
       "essay": "Có tự luận",
       "choice": {
-        "english": "Tiếng Anh",
+        "elective": "Tự chọn: {options}",
+        "partElective": "Phần {order, number}: {options}",
         "combinations": "{count, number} tổ hợp",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, number} nhánh",
+        "subjectChoiceFallback": "Chọn {count, number} môn",
+        "known": {
+          "ANH": "Tiếng Anh",
+          "CS": "Khoa học máy tính",
+          "ENGLISH": "Tiếng Anh",
+          "ICT": "Tin học ứng dụng",
+          "KH": "Khoa học",
+          "SCIENCE": "Khoa học",
+          "TA": "Tiếng Anh"
+        },
         "none": "Không có phần tự chọn"
       }
     },
@@ -5639,13 +5671,9 @@
         "structure": "Cấu trúc",
         "structureValue": "{parts, number} phần · {questions, number} câu · {minutes, number} phút",
         "paths": "Đường lựa chọn",
-        "pathsEnglishOnly": "Tiếng Anh",
-        "pathsCombinationsOnly": "{count, number} tổ hợp",
-        "pathsFixed": "Không có phần tự chọn",
         "attempts": "Lượt làm",
         "attemptsValue": "{count, number} lượt",
         "updated": "Cập nhật lần cuối",
-        "pathsBranches": "{count, number} nhánh",
         "years": "Năm cấu trúc {structureYear} · năm ma trận {matrixYear}",
         "yearsConfirmed": "Chỉ tiêu ma trận",
         "yearsConfirmedYes": "Chuyên gia đã xác nhận",
@@ -12536,6 +12564,158 @@
         "booleanYes": "Có",
         "booleanNo": "Không"
       }
+    }
+  },
+  "supportGroups": {
+    "status": {
+      "ACTIVE": "Đang hoạt động",
+      "INACTIVE": "Tạm ngưng"
+    },
+    "accountStatus": {
+      "active": "Đang hoạt động",
+      "inactive": "Ngừng hoạt động"
+    },
+    "intakeBadge": "Nhóm tiếp nhận",
+    "list": {
+      "title": "Nhóm hỗ trợ",
+      "description": "Các nhóm xử lý phiếu hỗ trợ và sự cố. Phiếu mới của học viên sẽ vào nhóm tiếp nhận.",
+      "addButton": "Thêm nhóm",
+      "statusLegend": "Trạng thái nhóm",
+      "filterAll": "Tất cả",
+      "filterActive": "Đang hoạt động",
+      "filterInactive": "Tạm ngưng",
+      "searchLabel": "Tìm kiếm",
+      "searchPlaceholder": "Tìm theo tên nhóm",
+      "clearFilters": "Xóa bộ lọc",
+      "count": "{count, number} nhóm",
+      "tableAriaLabel": "Nhóm hỗ trợ",
+      "columns": {
+        "group": "Nhóm",
+        "status": "Trạng thái",
+        "members": "Thành viên",
+        "actions": "Thao tác"
+      },
+      "membersNone": "Chưa có ai đang hoạt động",
+      "membersActive": "{count, number} người đang hoạt động",
+      "emptyTitle": "Không tìm thấy nhóm nào",
+      "emptyDescription": "Bạn có thể tìm tên khác hoặc xóa bộ lọc để xem tất cả nhóm.",
+      "errorTitle": "Chưa tải được danh sách nhóm",
+      "errorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "retry": "Thử lại",
+      "footnote": "Nhóm đã tạm ngưng sẽ không nhận phiếu, sự cố hay thành viên mới; các phiếu đang có vẫn xử lý bình thường."
+    },
+    "actions": {
+      "rename": "Sửa tên",
+      "renameAria": "Sửa tên nhóm {name}",
+      "moreAria": "Thao tác khác với nhóm {name}",
+      "makeIntake": "Đặt làm nhóm tiếp nhận",
+      "suspend": "Tạm ngưng nhóm",
+      "reopen": "Mở lại nhóm",
+      "suspendIntakeHint": "Cần chọn nhóm tiếp nhận khác trước khi tạm ngưng nhóm này."
+    },
+    "form": {
+      "createTitle": "Thêm nhóm hỗ trợ",
+      "createDescription": "Nhóm mới hoạt động ngay. Bạn có thể thêm thành viên sau khi tạo.",
+      "createSubmit": "Thêm nhóm",
+      "editTitle": "Sửa tên nhóm",
+      "editDescription": "Đổi tên không ảnh hưởng tới phiếu, thành viên hay lịch sử của nhóm. Các dòng nhật ký cũ vẫn giữ tên trước đây.",
+      "editSubmit": "Lưu thay đổi",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "nameViLabel": "Tên tiếng Việt",
+      "nameEnLabel": "Tên tiếng Anh",
+      "nameHint": "Tối đa {max} ký tự, không trùng tên nhóm khác.",
+      "nameRequired": "Vui lòng nhập tên nhóm.",
+      "nameTooLong": "Tên nhóm tối đa {max} ký tự.",
+      "nameTaken": "Tên này đã được nhóm khác dùng. Vui lòng chọn tên khác.",
+      "createSuccess": "Đã thêm nhóm “{name}”.",
+      "editSuccess": "Đã cập nhật tên nhóm “{name}”."
+    },
+    "confirm": {
+      "suspendTitle": "Tạm ngưng nhóm?",
+      "suspendDescription": "Nhóm “{name}” sẽ không nhận thêm phiếu, sự cố hay thành viên mới. Thành viên có quyền xử lý phiếu vẫn xử lý tiếp được các phiếu đang có trong nhóm.",
+      "suspendConfirm": "Tạm ngưng nhóm",
+      "suspendSuccess": "Đã tạm ngưng nhóm “{name}”.",
+      "reopenTitle": "Mở lại nhóm?",
+      "reopenDescription": "Nhóm “{name}” sẽ nhận lại phiếu, sự cố và thành viên mới.",
+      "reopenConfirm": "Mở lại nhóm",
+      "reopenSuccess": "Đã mở lại nhóm “{name}”.",
+      "makeIntakeTitle": "Đổi nhóm tiếp nhận?",
+      "makeIntakeDescription": "Từ giờ, phiếu mới của học viên và phiếu xung đột câu hỏi sẽ vào nhóm “{name}” thay vì “{current}”. Các phiếu đang có vẫn ở nhóm cũ.",
+      "makeIntakeDescriptionFallback": "Từ giờ, phiếu mới của học viên và phiếu xung đột câu hỏi sẽ vào nhóm “{name}”. Các phiếu đang có vẫn ở nhóm cũ.",
+      "makeIntakeConfirm": "Đổi nhóm tiếp nhận",
+      "makeIntakeSuccess": "Đã đặt “{name}” làm nhóm tiếp nhận."
+    },
+    "detail": {
+      "title": "Chi tiết nhóm hỗ trợ",
+      "documentTitle": "{name} · Nhóm hỗ trợ",
+      "backToList": "Quay lại danh sách nhóm",
+      "otherNameVi": "Tên tiếng Việt: {name}",
+      "otherNameEn": "Tên tiếng Anh: {name}",
+      "metaNoMembers": "chưa có thành viên",
+      "metaMembers": "{total, number} thành viên · {active} đang hoạt động",
+      "suspendedBanner": "Nhóm này đang tạm ngưng nên không nhận thêm phiếu hay thành viên mới. Bạn vẫn có thể gỡ thành viên khỏi nhóm.",
+      "membersTitle": "Thành viên",
+      "membersCount": "{count, number} người",
+      "addMember": "Thêm thành viên",
+      "addMemberSuspendedHint": "Nhóm đang tạm ngưng nên không thêm được thành viên.",
+      "membersTableAriaLabel": "Thành viên",
+      "columns": {
+        "member": "Thành viên",
+        "email": "Email",
+        "account": "Tài khoản",
+        "actions": "Thao tác"
+      },
+      "removeAria": "Gỡ {username} khỏi nhóm",
+      "removeTooltip": "Gỡ khỏi nhóm",
+      "emptyMembersTitle": "Nhóm chưa có thành viên",
+      "emptyMembersDescription": "Bạn có thể thêm thành viên bằng nút Thêm thành viên.",
+      "emptyMembersReadOnlyDescription": "Nhóm này hiện chưa có thành viên nào.",
+      "errorTitle": "Chưa tải được thông tin nhóm",
+      "errorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "notFoundTitle": "Không tìm thấy nhóm hỗ trợ",
+      "notFoundDescription": "Nhóm này không tồn tại hoặc đường dẫn không hợp lệ.",
+      "membersErrorTitle": "Chưa tải được danh sách thành viên",
+      "membersErrorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "footerManage": "Thêm hoặc gỡ thành viên ở đây cũng cập nhật nhóm hỗ trợ trên hồ sơ của người đó (tab Vai trò & quyền).",
+      "footerReadOnly": "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò, quyền Xem phiếu hỗ trợ và được giao nhóm này.",
+      "addConfirmTitle": "Thêm thành viên?",
+      "addConfirmDescription": "{person} sẽ được thêm vào nhóm “{name}”. Người này xem được phiếu của nhóm khi có quyền Xem phiếu hỗ trợ.",
+      "addConfirmButton": "Thêm vào nhóm",
+      "addSuccess": "Đã thêm {person} vào nhóm “{name}”.",
+      "alreadyMember": "{person} đã là thành viên của nhóm này.",
+      "removeConfirmTitle": "Gỡ khỏi nhóm?",
+      "removeConfirmDescription": "Từ lần tải dữ liệu tiếp theo, {person} sẽ không còn xem được phiếu của nhóm “{name}”, kể cả trên trang đang mở. Vai trò và quyền của người này không thay đổi.",
+      "removeConfirmButton": "Gỡ khỏi nhóm",
+      "removeSuccess": "Đã gỡ {person} khỏi nhóm “{name}”.",
+      "alreadyRemoved": "{person} hiện không còn trong nhóm này."
+    },
+    "picker": {
+      "ariaLabel": "Chọn người để thêm",
+      "placeholder": "Tên, tên đăng nhập hoặc email",
+      "loading": "Đang tìm người phù hợp…",
+      "empty": "Không tìm thấy người phù hợp",
+      "error": "Chưa tải được danh sách người dùng.",
+      "retry": "Thử lại"
+    },
+    "errors": {
+      "versionConflict": "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+      "intakeConflict": "Không thể thực hiện vì trạng thái nhóm tiếp nhận vừa thay đổi. Dữ liệu đã được tải lại.",
+      "groupNotFound": "Nhóm này không còn tồn tại. Bạn có thể đóng hộp thoại này.",
+      "groupInactive": "Nhóm này vừa bị tạm ngưng nên không thêm được thành viên. Danh sách đã được cập nhật.",
+      "targetInactive": "Tài khoản này vừa ngừng hoạt động nên không thể thêm vào nhóm. Danh sách lựa chọn đã được cập nhật.",
+      "forbidden": "Bạn không có quyền thực hiện thao tác này.",
+      "validation": "Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.",
+      "generic": "Chưa thể hoàn tất thao tác. Vui lòng thử lại."
+    },
+    "reasonDialog": {
+      "label": "Lý do",
+      "optionalLabel": "Lý do (không bắt buộc)",
+      "hint": "Tối đa {max} ký tự. Lý do sẽ được lưu vào nhật ký.",
+      "required": "Vui lòng nhập lý do.",
+      "tooLong": "Lý do tối đa {max} ký tự.",
+      "cancel": "Hủy",
+      "close": "Đóng"
     }
   }
 }

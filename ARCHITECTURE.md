@@ -423,6 +423,17 @@ Nguồn: đặc tả `docs/specs/2026-12-11-tu-luan.md` (R-3, R-6, R-7, R-9…R-
   - `JdbcStudentNotificationWriter` (`StudentNotificationWriter`) ghi 4 loại thông báo `ESSAY_GRADED`, `ESSAY_REGRADED`, `APPEAL_APPROVED`, `APPEAL_REJECTED` trong cùng transaction nghiệp vụ với `source_key UNIQUE` để chống trùng khi sự kiện chạy lại (không gửi email).
   - `MeNotificationController` (`StudentNotificationQuery`) cung cấp 4 endpoint: `GET /api/v1/me/notifications` (phân trang tối đa 50 mục, mới nhất trước), `GET /api/v1/me/notifications/unread-count`, `POST /api/v1/me/notifications/{id}/read` (audit `STUDENT_NOTIFICATION_READ`, 404 nếu không thuộc học viên), và `POST /api/v1/me/notifications/read-all` (audit `STUDENT_NOTIFICATION_READ_ALL`).
 
+### 5.14 Phiên bản API, mở `/v2` và gỡ thao tác cũ (`UNI-3361`)
+
+- **Giữ `/api/v1` và nguyên tắc chỉ thêm:** mọi API tiếp tục phục vụ dưới `/api/v1` theo nguyên tắc chỉ thêm; cổng `contracts/mobile/tools/compat-mobile.mjs` trong CI backend so `contracts/mobile/openapi-mobile.json` với mọi bản mốc ở `contracts/mobile/baselines/` và chặn mọi thay đổi phá vỡ.
+- **Mở `/v2` theo từng thao tác:** chỉ mở đường dẫn `/api/v2/...` cho **từng thao tác riêng lẻ** khi không thể đáp ứng bằng cách chỉ thêm. Thao tác `/v1` tương ứng được đánh dấu `deprecated` trong OpenAPI và giữ nguyên hành vi cho tới khi đủ điều kiện gỡ.
+- **Bốn điều kiện bắt buộc để gỡ một thao tác `/v1`:** chỉ được gỡ khi thỏa mãn đồng thời cả bốn điều kiện:
+  1. **Hết bản mốc tham chiếu:** không còn bản mốc nào trong `contracts/mobile/baselines/` dùng thao tác đó (mỗi bản mốc chỉ được bỏ riêng sau khi người dùng đồng ý; tăng bản tối thiểu không tự bỏ bản mốc nào).
+  2. **Bản tối thiểu đã vượt qua:** bản tối thiểu (`minimumBuild`) cao hơn mọi số build còn gọi thao tác đó theo hồ sơ phát hành.
+  3. **Lưu lượng bản cũ dưới ngưỡng:** lấy số học viên phân biệt thuộc **ít nhất một** trong các nhóm: các số build còn gọi thao tác đó, hoặc nhóm không rõ phiên bản. Trong **30 ngày gần nhất**, con số này phải **dưới 1 %** tổng số học viên phân biệt dùng app (một người thuộc nhiều nhóm chỉ tính một lần). Vì đây là số ước lượng, kết quả nằm trong khoảng từ `0,9 %` tới `1,1 %` phải chờ và đo lại. Thiếu số liệu của bất kỳ ngày nào trong cửa sổ 30 ngày, hoặc không có học viên nào dùng app, đều coi là chưa đạt.
+  4. **An toàn cho lượt thi đang làm:** với thao tác cần cho lượt thi đang làm (làm mới phiên, đọc lượt, giữ phiên làm bài, lưu đáp án, audio, chuyển hoặc tạo lại phần, nộp bài), phải chặn bắt đầu lượt mới qua đường cũ trước; chỉ gỡ khi mọi lượt còn mở hoặc còn làm tiếp được đều không cần thao tác cũ để hoàn tất — bất kể lượt bắt đầu trên web hay app, tính cả lượt có thể được app cũ tiếp quản, lượt đang tạo đề và lượt chờ thử lại. Không chứng minh được thì giữ đường cũ.
+- **Phản hồi sau khi gỡ (`410 APP_UPDATE_REQUIRED`):** sau khi gỡ, đường dẫn cũ trả HTTP `410` với mã lỗi `APP_UPDATE_REQUIRED` kèm câu nhắc cập nhật (bản app có cơ chế yêu cầu cập nhật nhận mã này sẽ hiện màn yêu cầu cập nhật theo luật không ngắt lượt thi đang làm). Vì app `1.0.1` không hiểu mã `APP_UPDATE_REQUIRED` (tùy thao tác, học viên thấy lỗi chung hoặc không thấy gì), **không được gỡ bất kỳ thao tác nào khi `1.0.1` còn là bản mốc**.
+
 ## 6. Đồng bộ với Keycloak
 
 Keycloak có hai realm:

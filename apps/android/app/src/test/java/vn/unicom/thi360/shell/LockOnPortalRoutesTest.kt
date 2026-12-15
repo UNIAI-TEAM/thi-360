@@ -75,7 +75,7 @@ class LockOnPortalRoutesTest {
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("access-portal", "refresh-portal", 300, 604800, false, "student.lock", accountId = "acc-lock"),
+                Tokens("access-portal", "refresh-portal", 300, 604800, false, "student.lock", accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
             ),
             localeProvider = { AppLocale.VI },
             onSessionCleared = { controller.clearForSessionEnd() },

@@ -10554,6 +10554,42 @@ export interface components {
             /** @description UNCHECKED | VALID | INVALID | NEEDS_RECHECK */
             status: string;
         };
+        /** @description Một phương án lựa chọn trong phần tự chọn */
+        ExamChoiceOption: {
+            /**
+             * Format: int32
+             * @description Số môn phải chọn khi kind = SUBJECT_CHOICE
+             */
+            chooseSubjects?: number;
+            /** @description Mã phương án hoặc nhánh tổ hợp */
+            code?: string;
+            /**
+             * Format: int32
+             * @description Số tổ hợp hiệu lực khi kind = COMBINATION
+             */
+            combinationCount?: number;
+            /**
+             * @description SUBJECT | SUBJECT_CHOICE | BRANCH | COMBINATION
+             * @enum {string}
+             */
+            kind: "SUBJECT" | "SUBJECT_CHOICE" | "BRANCH" | "COMBINATION";
+            /** @description Tên hiển thị tiếng Anh */
+            nameEn?: string;
+            /** @description Tên hiển thị tiếng Việt */
+            nameVi?: string;
+        };
+        /** @description Một phần có lựa chọn trong bài thi */
+        ExamChoicePart: {
+            /** @description Các phương án lựa chọn của phần */
+            options: components["schemas"]["ExamChoiceOption"][];
+            /** @description Mã phần trong cấu trúc */
+            partId?: string;
+            /**
+             * Format: int32
+             * @description Thứ tự phần trong bài thi (bắt đầu từ 1)
+             */
+            partOrder: number;
+        };
         ExamCoverUpload: {
             /** Format: uuid */
             assetId?: string;
@@ -11514,6 +11550,8 @@ export interface components {
             /** Format: int32 */
             attemptCount: number;
             check: components["schemas"]["ExamCheckSummary"];
+            /** @description Các phần tự chọn và phương án lựa chọn theo cấu trúc hiện tại */
+            choiceParts?: components["schemas"]["ExamChoicePart"][];
             code: string;
             /** Format: int32 */
             combinationCount: number;
@@ -11569,6 +11607,11 @@ export interface components {
             subjectCode?: string;
             /** @description PER_PART | SHARED */
             timing: string;
+            /**
+             * Format: int32
+             * @description Tổng thời lượng (phút) của bài; với PER_PART bằng tổng các phần (null nếu có phần chưa đặt thời lượng), với SHARED bằng durationMinutes
+             */
+            totalDurationMinutes?: number;
             /** Format: date-time */
             updatedAt: string;
             /** @description Người cập nhật gần nhất */

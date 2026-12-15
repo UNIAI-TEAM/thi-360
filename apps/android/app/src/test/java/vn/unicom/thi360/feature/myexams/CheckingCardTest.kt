@@ -109,7 +109,7 @@ class CheckingCardTest {
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("access", "refresh", 300, 604800, false, "hv01", "acc-1"),
+                Tokens("access", "refresh", 300, 604800, false, "hv01", ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
             ),
             localeProvider = { AppLocale.VI },
         )
