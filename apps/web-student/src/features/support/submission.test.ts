@@ -1,6 +1,7 @@
+import { SupportHttpError } from "@thi360/api-client";
 import { beforeEach, expect, it, vi } from "vitest";
 import { composeLink, returnPath } from "./context";
-import { AttemptActive, deliver, openJournal, supportApi, supportError, validFile, type Intent } from "./submission";
+import { AttemptActive, deliver, isSessionDenial, openJournal, supportApi, supportError, validFile, type Intent } from "./submission";
 
 const A = "e18a59a6-ec34-4c72-b69e-bae3c06f1609";
 const B = "74bed9ed-e361-4121-9728-9234dcd5f926";
@@ -60,4 +61,24 @@ it("accepts exactly 10 MiB and rejects empty, unsupported or oversized uploads",
 it("reports an attempt in progress as its own reason, not a connection failure", () => {
   expect(supportError(new AttemptActive())).toBe("active");
   expect(supportError(new Error())).toBe("failed");
+});
+
+it("AC-8 & AC-9: isSessionDenial chỉ coi 401 hoặc 403 mất phiên là mất phiên, không coi 403 tài nguyên là mất phiên", () => {
+  expect(isSessionDenial(new SupportHttpError(401, undefined))).toBe(true);
+  expect(
+    isSessionDenial(
+      new SupportHttpError(403, { code: "APP_STUDENT_ONLY", message: "", traceId: "t1", fieldErrors: [] }),
+    ),
+  ).toBe(true);
+  expect(
+    isSessionDenial(
+      new SupportHttpError(403, { code: "ATTEMPT_ACCESS_FORBIDDEN", message: "", traceId: "t1b", fieldErrors: [] }),
+    ),
+  ).toBe(true);
+  expect(
+    isSessionDenial(
+      new SupportHttpError(403, { code: "SUPPORT_TICKET_FORBIDDEN", message: "", traceId: "t2", fieldErrors: [] }),
+    ),
+  ).toBe(false);
+  expect(isSessionDenial(new SupportHttpError(404, undefined))).toBe(false);
 });

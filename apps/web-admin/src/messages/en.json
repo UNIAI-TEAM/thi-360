@@ -2252,6 +2252,11 @@
     "logoutFailed": "Unable to sign out. Please try again.",
     "notFound": "Not found.",
     "proxyNotConfigured": "Web server API address is not configured.",
+    "sessionUnavailable": {
+      "body": "We could not verify your session right now. Please reload the page in a moment.",
+      "heading": "Service temporarily unavailable",
+      "title": "Service temporarily unavailable — Thi 360"
+    },
     "upstreamTimeout": "The server took too long to respond. Please try again later.",
     "upstreamUnavailable": "Unable to connect to the server. Please try again later."
   },
