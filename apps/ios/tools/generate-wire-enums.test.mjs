@@ -246,3 +246,118 @@ test("CLI --check exits 0 when synchronized and exits 1 when stale", () => {
     );
   });
 });
+
+test("supports top-level $ref enum schemas in components.schemas referenced by responses", () => {
+  const synthetic = {
+    openapi: "3.1.0",
+    info: { title: "TopLevelEnum", version: "1.0.0" },
+    paths: {
+      "/api/v1/top-level": {
+        get: {
+          operationId: "getTopLevel",
+          responses: {
+            200: {
+              description: "ok",
+              content: {
+                "application/json": {
+                  schema: {
+                    $ref: "#/components/schemas/TopLevelEnvelope",
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        FutureTopLevelStatus: {
+          type: "string",
+          enum: ["ALPHA", "BETA"],
+        },
+        TopLevelEnvelope: {
+          type: "object",
+          properties: {
+            status: { $ref: "#/components/schemas/FutureTopLevelStatus" },
+          },
+        },
+      },
+    },
+  };
+
+  const raw = JSON.stringify(synthetic);
+  assert.deepEqual(collectResponseSchemaNames(synthetic), ["FutureTopLevelStatus", "TopLevelEnvelope"]);
+  assert.equal(countResponseEnums(synthetic), 1);
+
+  const result = transformContract(raw);
+  assert.equal(result.enums.length, 1);
+  assert.equal(result.enums[0].id, "FutureTopLevelStatus");
+  assert.deepEqual(result.enums[0].values, ["ALPHA", "BETA"]);
+
+  const spec = JSON.parse(result.openApiJson);
+  assert.equal(countResponseEnums(spec), 0);
+  assert.deepEqual(spec.components.schemas.FutureTopLevelStatus, { type: "string" });
+  assert.deepEqual(spec.components.schemas.TopLevelEnvelope.properties.status, {
+    $ref: "#/components/schemas/FutureTopLevelStatus",
+  });
+  assert.match(result.configYaml, /^    FutureTopLevelStatus: WireEnum\.FutureTopLevelStatus$/m);
+  assert.match(result.wireEnumsSwift, /enum FutureTopLevelStatus: String, OpenEnum \{/);
+});
+
+test("follows $ref into components.responses when collecting and opening response enums", () => {
+  const synthetic = {
+    openapi: "3.1.0",
+    info: { title: "ComponentsResponses", version: "1.0.0" },
+    paths: {
+      "/api/v1/shared-resp": {
+        get: {
+          operationId: "getSharedResp",
+          responses: {
+            200: {
+              $ref: "#/components/responses/SharedDemoResponse",
+            },
+          },
+        },
+      },
+    },
+    components: {
+      responses: {
+        SharedDemoResponse: {
+          description: "shared",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  payload: { $ref: "#/components/schemas/SharedPayload" },
+                  inlineKind: { type: "string", enum: ["ONE", "TWO"] },
+                },
+              },
+            },
+          },
+        },
+      },
+      schemas: {
+        SharedPayload: {
+          type: "object",
+          properties: {
+            mode: { type: "string", enum: ["FAST", "SAFE"] },
+          },
+        },
+      },
+    },
+  };
+
+  const raw = JSON.stringify(synthetic);
+  assert.deepEqual(collectResponseSchemaNames(synthetic), ["SharedPayload"]);
+  assert.equal(countResponseEnums(synthetic), 2);
+
+  const result = transformContract(raw);
+  assert.equal(result.enums.length, 2);
+  const spec = JSON.parse(result.openApiJson);
+  assert.equal(countResponseEnums(spec), 0);
+  assert.deepEqual(spec.components.schemas.SharedPayload.properties.mode, {
+    $ref: "#/components/schemas/SharedPayloadMode",
+  });
+});

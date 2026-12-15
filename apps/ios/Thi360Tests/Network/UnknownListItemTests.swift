@@ -1,4 +1,7 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import SwiftUI
 import XCTest
 @testable import Thi360
 
@@ -241,6 +244,14 @@ final class UnknownListItemTests: XCTestCase {
             UnknownDataStrings.updateToView(locale: .vi)
         )
         XCTAssertEqual(
+            SupportFormatting.categoryLabel(for: "FUTURE_CATEGORY", locale: .en),
+            UnknownDataStrings.updateToView(locale: .en)
+        )
+        XCTAssertEqual(
+            SupportFormatting.authorLabel(for: "FUTURE_AUTHOR", locale: .vi),
+            UnknownDataStrings.updateToView(locale: .vi)
+        )
+        XCTAssertEqual(
             SupportFormatting.authorLabel(for: "FUTURE_AUTHOR", locale: .en),
             UnknownDataStrings.updateToView(locale: .en)
         )
@@ -280,6 +291,10 @@ final class UnknownListItemTests: XCTestCase {
         XCTAssertEqual(
             ResultFormat.resolveEndReasonLabel(result.endReason, locale: .vi),
             UnknownDataStrings.updateToView(locale: .vi)
+        )
+        XCTAssertEqual(
+            ResultFormat.resolveEndReasonLabel(result.endReason, locale: .en),
+            UnknownDataStrings.updateToView(locale: .en)
         )
 
         let reviewJSON = Data(
@@ -356,5 +371,243 @@ final class UnknownListItemTests: XCTestCase {
         )
         let mapped = dto.blockers.map { DeletionBlocker(rawValue: $0.rawValue) ?? .unknown }
         XCTAssertEqual(mapped, [.unknown, .attemptInProgress])
+    }
+
+    func testResultEvaluationUnknownQuestionTypeAndDifficultyRenderUpdateCopyWithoutRawUnknownDefault() throws {
+        let json = Data(
+            """
+            {
+              "attemptId": "att-eval-unknown",
+              "examName": "Đề thử",
+              "state": "SCORED",
+              "regrading": false,
+              "reviewAvailable": false,
+              "compensated": false,
+              "essayAiPending": false,
+              "evaluation": {
+                "level": "FAIR",
+                "rate": 0.5,
+                "correct": 2,
+                "partial": 0,
+                "wrong": 2,
+                "blank": 0,
+                "pendingReview": 0,
+                "questionTypeStats": [
+                  { "questionType": "FUTURE_QTYPE_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" },
+                  { "questionType": "FUTURE_QTYPE_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" }
+                ],
+                "difficultyStats": [
+                  { "levelCode": "FUTURE_LVL_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" },
+                  { "levelCode": "FUTURE_LVL_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" }
+                ]
+              }
+            }
+            """.utf8
+        )
+        let dto = try makeISO8601Decoder().decode(Components.Schemas.AttemptResultResponse.self, from: json)
+        let result = AttemptResult(dto: dto, fallbackAttemptId: "att-eval-unknown")
+        let evaluation = try XCTUnwrap(result.evaluation)
+
+        XCTAssertEqual(evaluation.questionTypeStats.count, 2)
+        XCTAssertNotEqual(
+            evaluation.questionTypeStats[0].id,
+            evaluation.questionTypeStats[1].id,
+            "Multiple unknown questionTypeStats rows must have distinct ForEach IDs"
+        )
+        XCTAssertEqual(evaluation.difficultyStats.count, 2)
+        XCTAssertNotEqual(
+            evaluation.difficultyStats[0].id,
+            evaluation.difficultyStats[1].id,
+            "Multiple unknown difficultyStats rows must have distinct ForEach IDs"
+        )
+
+        for locale in [AppLocale.vi, .en] {
+            let expected = UnknownDataStrings.updateToView(locale: locale)
+            let qTitle = AnalysisFormat.questionTypeTitle(evaluation.questionTypeStats[0].questionType, locale: locale)
+            let dTitle = evaluation.difficultyStats[0].displayName(locale: locale)
+            XCTAssertEqual(qTitle, expected)
+            XCTAssertEqual(dTitle, expected)
+            XCTAssertFalse(qTitle.contains("UNKNOWN_DEFAULT"))
+            XCTAssertFalse(dTitle.contains("UNKNOWN_DEFAULT"))
+        }
+    }
+
+    func testSupportUploadAndStatusMapUnknownUploadStateToUnknownNotUnknownDefault() async throws {
+        let fileId = "00000000-0000-4000-8000-000000000042"
+        let uploadJSON = Data(#"{"fileId":"\#(fileId)","state":"FUTURE_UPLOAD_STATE"}"#.utf8)
+        let transport = ContractFakeTransport()
+        transport.register(method: .put, path: "/api/v1/me/support/uploads/msg-1/file-1") { _ in
+            (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(uploadJSON))
+        }
+        transport.register(method: .get, path: "/api/v1/me/support/uploads/msg-1/file-1") { _ in
+            (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(uploadJSON))
+        }
+
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: SessionTokens(
+                accessToken: "test-token",
+                refreshToken: "test-refresh",
+                accessExpiresIn: 3600,
+                refreshExpiresIn: 86_400,
+                mustChangePassword: false
+            )
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let gateway = SupportGateway(client: apiClient.authenticatedClient)
+
+        let uploaded = try await gateway.upload(
+            SupportSelection(media: .png, data: Data([0x89, 0x50, 0x4E, 0x47])),
+            key: "msg-1",
+            fileKey: "file-1",
+            name: "proof.png"
+        )
+        XCTAssertEqual(uploaded.state, "UNKNOWN", "Unknown upload state must map to UNKNOWN, never UNKNOWN_DEFAULT")
+        XCTAssertNotEqual(uploaded.state, "UNKNOWN_DEFAULT")
+
+        let checkedRaw = try await gateway.status(uploaded, key: "msg-1")
+        let checked = try XCTUnwrap(checkedRaw)
+        XCTAssertEqual(checked.state, "UNKNOWN", "Unknown status state must map to UNKNOWN, never UNKNOWN_DEFAULT")
+        XCTAssertNotEqual(checked.state, "UNKNOWN_DEFAULT")
+    }
+
+    @MainActor
+    func testUnknownDataViewsRenderLocalizedCopyWithoutRawKeysInViAndEn() throws {
+        let unsupportedItem = QuestionItem.unsupported(
+            id: "item-unsupported-1",
+            displayNo: 1,
+            points: 1.0,
+            stem: nil,
+            rawType: "FUTURE_QTYPE"
+        )
+
+        let unknownResultJSON = Data(
+            """
+            {
+              "attemptId": "att-unknown-view",
+              "examName": "Đề thử",
+              "state": "FUTURE_RESULT_STATE",
+              "regrading": false,
+              "reviewAvailable": false,
+              "compensated": false,
+              "essayAiPending": false
+            }
+            """.utf8
+        )
+        let unknownResult = AttemptResult(
+            dto: try makeISO8601Decoder().decode(Components.Schemas.AttemptResultResponse.self, from: unknownResultJSON),
+            fallbackAttemptId: "att-unknown-view"
+        )
+
+        let unknownReviewJSON = Data(
+            """
+            {
+              "attemptId": "att-review-unknown-view",
+              "state": "SCORED",
+              "parts": [
+                { "partId": "p1", "partCode": "P1", "partName": "Phần 1", "ord": 1, "state": "CLOSED" }
+              ],
+              "items": [
+                {
+                  "itemId": "item-future-view",
+                  "partId": "p1",
+                  "ord": 1,
+                  "displayNo": 1,
+                  "questionType": "FUTURE_QTYPE",
+                  "pointsMax": 1.0,
+                  "outcome": "FUTURE_OUTCOME"
+                }
+              ]
+            }
+            """.utf8
+        )
+        let unknownReviewModel = ReviewMapper.map(
+            try makeISO8601Decoder().decode(Components.Schemas.AttemptReviewResponse.self, from: unknownReviewJSON)
+        )
+
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        )
+        let resultRepo = ResultRepository(apiClient: sessionStore.apiClient)
+        let resultVM = ResultViewModel(attemptId: unknownResult.attemptId, repository: resultRepo)
+        resultVM.setStateForTesting(loadState: .loaded(value: unknownResult, stale: false))
+
+        let reviewVM = ReviewViewModel(
+            attemptId: unknownReviewModel.attemptId,
+            repository: resultRepo,
+            assetSource: ResultViewTestHelper.makeOfflineAssetSource(attemptId: unknownReviewModel.attemptId)
+        )
+        reviewVM.setModelForTesting(unknownReviewModel, selectedPartIndex: 0)
+
+        for locale in [AppLocale.vi, .en] {
+            // 1. UnsupportedQuestionCardView
+            let (qWin, qVC) = PlayerViewTestHost.host(
+                UnsupportedQuestionCardView(item: unsupportedItem, locale: locale),
+                size: CGSize(width: 390, height: 240),
+                locale: locale
+            )
+            defer { qWin.isHidden = true }
+            let qNodes = HostedViewInspector.collectNodes(in: qVC.view, window: qWin)
+            let qCombined = qNodes.map(\.label).joined(separator: " | ")
+            let expectedQuestionHeading = QuestionStrings.questionLabel(no: 1, locale: locale)
+            XCTAssertTrue(
+                qCombined.contains(expectedQuestionHeading),
+                "UnsupportedQuestionCardView (\(locale)) must show '\(expectedQuestionHeading)', got: \(qCombined)"
+            )
+            XCTAssertFalse(
+                qCombined.contains("question.number"),
+                "UnsupportedQuestionCardView (\(locale)) must not leak raw key 'question.number'"
+            )
+
+            // 2. ResultView unknownStateCard
+            let (resWin, _, resSink, _) = ResultViewTestHelper.host(
+                ResultView(
+                    viewModel: resultVM,
+                    locale: locale,
+                    onOpenReview: { _ in },
+                    onContinueAttempt: { _ in },
+                    onGoMyExams: {},
+                    onGoHistory: {},
+                    autoLoadOnAppear: false
+                ),
+                size: CGSize(width: 390, height: 844)
+            )
+            defer { resWin.isHidden = true }
+
+            let historyBtn = try XCTUnwrap(resSink.nodes["result.unknownState.toHistoryButton"]?.label)
+            let myExamsBtn = try XCTUnwrap(resSink.nodes["result.unknownState.toMyExamsButton"]?.label)
+            XCTAssertEqual(historyBtn, ResultStrings.text("result.backToHistory", locale: locale))
+            XCTAssertEqual(myExamsBtn, ResultStrings.text("result.actions.myExams", locale: locale))
+            XCTAssertFalse(historyBtn.contains("result."))
+            XCTAssertFalse(myExamsBtn.contains("result."))
+
+            // 3. ReviewView unknown outcome palette cell
+            let (revWin, _, revSink, _) = ResultViewTestHelper.host(
+                ReviewView(
+                    viewModel: reviewVM,
+                    locale: locale,
+                    onBackToResult: {},
+                    onGoMyExams: {},
+                    onGoHistory: {},
+                    autoLoadOnAppear: false
+                ),
+                size: CGSize(width: 390, height: 844)
+            )
+            defer { revWin.isHidden = true }
+
+            let cellLabel = try XCTUnwrap(revSink.nodes["review.palette.cell.item-future-view"]?.label)
+            XCTAssertTrue(
+                cellLabel.contains(UnknownDataStrings.updateToView(locale: locale)),
+                "Review palette cell (\(locale)) must include localized update copy, got: \(cellLabel)"
+            )
+            XCTAssertFalse(
+                cellLabel.contains("review.outcomes.UNKNOWN"),
+                "Review palette cell (\(locale)) must not leak raw key 'review.outcomes.UNKNOWN'"
+            )
+        }
     }
 }

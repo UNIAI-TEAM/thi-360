@@ -194,16 +194,131 @@ final class UnknownAttemptDataTests: XCTestCase {
             1,
             "UNKNOWN_DEFAULT save status must not trigger an infinite saveAnswers retry loop"
         )
+        XCTAssertNotEqual(
+            engine.state.save,
+            .saving,
+            "Save status must not stay stuck in .saving after an UNKNOWN_DEFAULT save result"
+        )
         let draftStore = DraftStore(store: store)
         let preserved = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
         XCTAssertEqual(preserved[itemId]?.answer, .singleChoice(optionId: "a"))
 
+        // Returning to foreground / reconnect flushes the unacked draft without needing a re-edit.
+        engine.setForeground(false)
+        let retriedOnFlush = await clock.waitUntil {
+            server.callCount(for: .saveAnswers) == 2 && engine.state.answers[itemId]?.sync == .saved
+        }
+        XCTAssertTrue(
+            retriedOnFlush,
+            "Unacked draft from UNKNOWN_DEFAULT must be retried on subsequent flushNow without re-editing the item"
+        )
+        XCTAssertEqual(engine.state.save, .saved)
+        engine.setForeground(true)
+
         // Subsequent user edit still flushes normally when server returns SAVED.
         engine.answer(itemId: itemId, value: .singleChoice(optionId: "b"))
         let savedSecond = await clock.waitUntil {
-            server.callCount(for: .saveAnswers) == 2 && engine.state.answers[itemId]?.sync == .saved
+            server.callCount(for: .saveAnswers) >= 3 && engine.state.answers[itemId]?.sync == .saved
         }
         XCTAssertTrue(savedSecond)
+    }
+
+    func testRefreshFromUnknownAttemptStateToInProgressRecoversEditingAndFlushesDraftAndFlag() async throws {
+        let clock = TestEngineClock()
+        let baseNow = FlexibleISO8601DateTranscoder.parse("2026-11-20T10:00:00Z")!
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(
+            initialStateVariant: "in-progress-shared",
+            initialServerNow: baseNow,
+            clock: clock
+        )
+        let itemId = try XCTUnwrap(server.leafItemIds().first)
+        let partId = server.partId(at: 0)
+
+        let draftStore = DraftStore(store: store)
+        try await draftStore.saveDraft(
+            ItemDraftRecord(
+                itemId: itemId,
+                partId: partId,
+                seq: 7,
+                answer: .singleChoice(optionId: "b"),
+                flagged: true,
+                dirtyAnswer: true,
+                dirtyFlag: true
+            ),
+            attemptId: server.attemptId
+        )
+
+        server.mutateState { json in
+            json["state"] = "FUTURE_ATTEMPT_STATE"
+        }
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let loadedUnknown = await clock.waitUntil {
+            engine.state.session == .readOnly(.unsupportedAttemptState)
+        }
+        XCTAssertTrue(loadedUnknown)
+        let unknownUI = PlayerUI.make(
+            state: engine.state,
+            layout: .compact,
+            local: PlayerLocalUI()
+        )
+        XCTAssertEqual(unknownUI.surface, .unsupportedAttemptState)
+
+        server.mutateState { json in
+            json["state"] = "IN_PROGRESS"
+        }
+
+        engine.refresh()
+        let recovered = await clock.waitUntil {
+            if case .editing = engine.state.session {
+                return server.callCount(for: .saveAnswers) >= 1 && engine.state.answers[itemId]?.sync == .saved
+            }
+            return false
+        }
+        XCTAssertTrue(
+            recovered,
+            "Refreshing after attempt returns to IN_PROGRESS must reclaim editing session and flush preserved draft"
+        )
+        if case .editing = engine.state.session {
+            // Expected editing session recovered.
+        } else {
+            XCTFail("Expected .editing session after refresh to IN_PROGRESS, got \(engine.state.session)")
+        }
+        let recoveredUI = PlayerUI.make(
+            state: engine.state,
+            layout: .compact,
+            local: PlayerLocalUI()
+        )
+        XCTAssertEqual(recoveredUI.surface, .active)
+
+        let saveCalls = server.calls(for: .saveAnswers)
+        XCTAssertGreaterThanOrEqual(saveCalls.count, 1)
+        let sentFlag = saveCalls.contains { call in
+            guard let json = call.decodedJSON(),
+                  let flags = json["flags"] as? [[String: Any]]
+            else { return false }
+            return flags.contains { ($0["itemId"] as? String) == itemId && ($0["flagged"] as? Bool) == true }
+        }
+        XCTAssertTrue(sentFlag, "Preserved dirtyFlag must be flushed after recovering to IN_PROGRESS")
+
+        await clock.advance(by: .seconds(30))
+        let heartbeatResumed = await clock.waitUntil {
+            server.callCount(for: .heartbeat) >= 1
+        }
+        XCTAssertTrue(heartbeatResumed, "Heartbeat loop must resume after recovering to IN_PROGRESS")
     }
 
     func testUnknownHeartbeatStateStopsHeartbeatWithoutClosingOrDeletingDraft() async throws {
