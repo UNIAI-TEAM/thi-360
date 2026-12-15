@@ -28,6 +28,7 @@ import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.security.PrincipalTag;
 import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.shared.security.SessionFilter;
 
@@ -66,6 +67,10 @@ public class AdminEventsController {
                     @Header(
                             name = "X-Accel-Buffering",
                             description = "no",
+                            schema = @Schema(implementation = String.class)),
+                    @Header(
+                            name = PrincipalTag.HEADER_NAME,
+                            description = "Định danh mờ của tài khoản hiện hành",
                             schema = @Schema(implementation = String.class))
                 },
                 content =

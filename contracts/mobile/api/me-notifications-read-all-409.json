@@ -1,0 +1,6 @@
+{
+  "code": "PRINCIPAL_MISMATCH",
+  "message": "Tài khoản hiện tại không khớp với phiên bạn đang xem, vui lòng tải lại",
+  "fieldErrors": [],
+  "traceId": "00000000-0000-0000-0000-000000000000"
+}

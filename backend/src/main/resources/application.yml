@@ -127,6 +127,7 @@ thi360:
     secret: ${THI360_CTX_SECRET:}
     ttl: PT5M
   security:
+    principal-key: ${THI360_PRINCIPAL_KEY:}
     admin-origins:
       - ${THI360_ADMIN_URL:http://localhost:3001}
     trusted-proxies: ${THI360_TRUSTED_PROXIES:127.0.0.1,::1,172.16.0.0/12}
@@ -347,6 +348,8 @@ thi360:
     realm: ${THI360_KC_REALM:thi-360}
   ctx:
     secret: ${THI360_CTX_SECRET:ctx-dev-only-change-me-32-bytes!!}
+  security:
+    principal-key: ${THI360_PRINCIPAL_KEY:principal-dev-only-change-me-32b!!}
   cookie:
     secure: ${THI360_COOKIE_SECURE:false}
   s3:
@@ -387,6 +390,8 @@ thi360:
     realm: ${THI360_KC_REALM:thi-360}
   ctx:
     secret: ${THI360_CTX_SECRET:ctx-dev-only-change-me-32-bytes!!}
+  security:
+    principal-key: ${THI360_PRINCIPAL_KEY:principal-dev-only-change-me-32b!!}
   outbox:
     scheduling:
       enabled: false

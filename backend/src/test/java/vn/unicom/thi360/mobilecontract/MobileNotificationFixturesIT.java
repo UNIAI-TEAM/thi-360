@@ -48,7 +48,8 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 "api/me-notifications-unread-200-with-announcement.json",
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
-                "api/me-notifications-read-all-204.json");
+                "api/me-notifications-read-all-204.json",
+                "api/me-notifications-read-all-409.json");
 
         private Fixtures() {}
     }
@@ -216,6 +217,18 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 "markMyNotificationRead",
                 404,
                 readMissingRes,
+                Set.of("traceId"));
+
+        MvcResult readAllMismatchRes = mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("expectedPrincipal", "wrong-principal")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-read-all-409.json",
+                "markAllMyNotificationsRead",
+                409,
+                readAllMismatchRes,
                 Set.of("traceId"));
 
         MvcResult readAllRes = mockMvc.perform(post("/api/v1/me/notifications/read-all")

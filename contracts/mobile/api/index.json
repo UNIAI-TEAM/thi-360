@@ -1472,6 +1472,14 @@
     "variant": ""
   },
   {
+    "file": "api/me-notifications-read-all-409.json",
+    "operationId": "markAllMyNotificationsRead",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/read-all",
+    "status": 409,
+    "variant": ""
+  },
+  {
     "file": "api/me-notifications-unread-200-with-announcement.json",
     "operationId": "getMyUnreadNotificationCount",
     "method": "GET",
