@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 import XCTest
@@ -854,5 +855,541 @@ final class LogoutUnregistersPushTests: XCTestCase {
         XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/auth/mobile/logout"), 0)
         XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-del-1"))
         XCTAssertNil(try tokenStore.read())
+    }
+
+    func testRefresh401DuringPushUnregisterDoesNotDoubleSignOutAndStillWipesAccountData() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-r11-401-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let tokens = SessionTokens(
+            accessToken: "access-r11-401",
+            refreshToken: "refresh-r11-401",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.r11",
+            accountId: "account-r11-401"
+        )
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("draft".utf8),
+            accountId: "account-r11-401",
+            namespace: "drafts",
+            key: "k1"
+        )
+
+        let transport = ContractFakeTransport()
+        let unauthorizedBody = Data(#"{"code":"SESSION_REVOKED","message":"expired","fieldErrors":[],"traceId":"t-1"}"#.utf8)
+        transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 401, data: unauthorizedBody)
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 401, data: unauthorizedBody)
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+
+        let beforeSignOutGate = TestAsyncGate()
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { _ in
+                await beforeSignOutGate.enterAndWait()
+            }
+        )
+        var clearedStates: [SessionState] = []
+        sessionStore.onSessionCleared = { [weak sessionStore] in
+            if let state = sessionStore?.state {
+                clearedStates.append(state)
+            }
+        }
+
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await beforeSignOutGate.waitUntilEntered()
+
+        _ = try? await apiClient.authenticatedClient.me()
+
+        XCTAssertTrue(
+            clearedStates.isEmpty,
+            "401 -> refresh 401 during onBeforeSignOut must not trigger an intermediate session-cleared signOut"
+        )
+
+        await beforeSignOutGate.release()
+        await signOutTask.value
+
+        XCTAssertEqual(clearedStates, [.signedOut(reason: .none)], "onSessionCleared must fire strictly once with signOut reason")
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-r11-401"))
+        XCTAssertNil(try tokenStore.read())
+        XCTAssertNil(apiClient.principalStore.current())
+    }
+
+    func testPrincipalMismatchDuringPushUnregisterDoesNotDoubleSignOutAndStillWipesAccountData() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-r11-mismatch-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let tokens = SessionTokens(
+            accessToken: "access-r11-mismatch",
+            refreshToken: "refresh-r11-mismatch",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.mismatch",
+            accountId: "account-r11-mismatch"
+        )
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("draft".utf8),
+            accountId: "account-r11-mismatch",
+            namespace: "drafts",
+            key: "k1"
+        )
+
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let transport = ContractFakeTransport()
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meData,
+            headers: ["Thi360-Principal": "principal-OTHER"]
+        )
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+
+        let beforeSignOutGate = TestAsyncGate()
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { _ in
+                await beforeSignOutGate.enterAndWait()
+            }
+        )
+        var clearedStates: [SessionState] = []
+        sessionStore.onSessionCleared = { [weak sessionStore] in
+            if let state = sessionStore?.state {
+                clearedStates.append(state)
+            }
+        }
+
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await beforeSignOutGate.waitUntilEntered()
+
+        _ = try? await apiClient.authenticatedClient.me()
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertTrue(
+            clearedStates.isEmpty,
+            "Principal mismatch during onBeforeSignOut must not trigger an intermediate expired signOut"
+        )
+
+        await beforeSignOutGate.release()
+        await signOutTask.value
+
+        XCTAssertEqual(clearedStates, [.signedOut(reason: .none)], "onSessionCleared must fire strictly once with signOut reason")
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-r11-mismatch"))
+        XCTAssertNil(try tokenStore.read())
+        XCTAssertNil(apiClient.principalStore.current())
+    }
+
+    func testAccountBLoginDuringPushUnregisterIsNotWipedByAccountASignOut() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-r11-replace-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let tokensA = SessionTokens(
+            accessToken: "access-r11-a",
+            refreshToken: "refresh-r11-a",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.a",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        )
+        let accountIdB = "019320a0-0000-7000-8000-000000000002"
+        let tokenStore = InMemoryTokenStore(initialTokens: tokensA)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+
+        let loginBData = Data("""
+        {
+          "accessToken": "access-r11-b",
+          "refreshToken": "refresh-r11-b",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let meBData = Data("""
+        {
+          "id": "\(accountIdB)",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meBData,
+            headers: ["Thi360-Principal": "principal-B"]
+        )
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+
+        let beforeSignOutGate = TestAsyncGate()
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { _ in
+                await beforeSignOutGate.enterAndWait()
+            }
+        )
+        var clearedCount = 0
+        sessionStore.onSessionCleared = { clearedCount += 1 }
+
+        let signOutATask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await beforeSignOutGate.waitUntilEntered()
+
+        try await sessionStore.login(identifier: "student.b", password: "Password123!")
+        _ = try await storeProvider.write(
+            Data("b-draft".utf8),
+            accountId: accountIdB,
+            namespace: "drafts",
+            key: "k1"
+        )
+        XCTAssertEqual(sessionStore.state, .active)
+        XCTAssertEqual(apiClient.principalStore.current(), "principal-B")
+
+        await beforeSignOutGate.release()
+        await signOutATask.value
+
+        XCTAssertEqual(sessionStore.state, .active, "Old signOut of A must not sign out newly active account B")
+        XCTAssertEqual(try tokenStore.read()?.refreshToken, "refresh-r11-b", "Old signOut of A must not clear account B tokens")
+        XCTAssertEqual(try tokenStore.read()?.accountId, accountIdB)
+        XCTAssertEqual(apiClient.principalStore.current(), "principal-B", "Old signOut of A must not reset account B principal")
+        XCTAssertTrue(storeProvider.accountDirectoryExists(for: accountIdB), "Old signOut of A must not wipe account B data")
+        XCTAssertEqual(clearedCount, 0, "Old signOut of A must not invoke onSessionCleared for account B")
+
+        let logoutBodies = transport.requests(method: .post, path: "/api/v1/auth/mobile/logout").compactMap { req -> String? in
+            guard let data = req.bodyData,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                return nil
+            }
+            return json["refreshToken"] as? String
+        }
+        XCTAssertFalse(logoutBodies.contains("refresh-r11-b"), "Old signOut of A must never revoke account B's refresh token")
+    }
+
+    func testTokenRotationDuringPushUnregisterRevokesLatestRefreshTokenOnServer() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-r12-rotate-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-r12-1",
+            refreshToken: "refresh-r12-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.rotate",
+            accountId: "account-r12"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111140",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+
+        let unauthorizedBody = Data(#"{"code":"TOKEN_EXPIRED","message":"expired","fieldErrors":[],"traceId":"t-2"}"#.utf8)
+        let refreshRotatedBody = Data("""
+        {
+          "accessToken": "access-r12-2",
+          "refreshToken": "refresh-r12-2",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+
+        let transport = ContractFakeTransport()
+        transport.enqueue(method: .delete, path: "/api/v1/me/push-devices/\(originalInstallationId)", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 401, data: unauthorizedBody) },
+            { _ in
+                ContractFakeTransport.emptyResponse(
+                    statusCode: 204,
+                    headers: ["Thi360-Principal": "principal-A"]
+                )
+            }
+        ])
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: refreshRotatedBody)
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        await sessionStore.signOut(reason: .none)
+
+        let deleteRequests = transport.requests(method: .delete, path: "/api/v1/me/push-devices/\(originalInstallationId)")
+        XCTAssertEqual(deleteRequests.count, 2, "DELETE must retry with refreshed access token after 401")
+        XCTAssertEqual(deleteRequests.last?.header(.authorization), "Bearer access-r12-2")
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/auth/mobile/refresh"), 1)
+
+        let logoutCalls = transport.requests(method: .post, path: "/api/v1/auth/mobile/logout")
+        XCTAssertEqual(logoutCalls.count, 1)
+        let logoutBody = try XCTUnwrap(logoutCalls.first?.bodyData)
+        let logoutJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: logoutBody) as? [String: Any])
+        XCTAssertEqual(
+            logoutJSON["refreshToken"] as? String,
+            "refresh-r12-2",
+            "Logout must revoke the latest rotated refresh token on server, not the pre-rotation token"
+        )
+        XCTAssertNil(try tokenStore.read())
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+    }
+
+    func testRealtimeAndSessionFlowsDuringPushUnregisterDoNotOpenSseOrLeaveActiveSession() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-r13-sse-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let accountId = "019320a0-0000-7000-8000-000000000001"
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let refreshData = try ContractFixtureLoader.loadAuthFixture("refresh-200.json")
+        let tokens = SessionTokens(
+            accessToken: "access-r13-1",
+            refreshToken: "refresh-r13-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: accountId
+        )
+
+        let driver = MockSseHubDriver()
+        _ = driver.enqueueOpen()
+        _ = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meData,
+            headers: ["Thi360-Principal": "principal-A"]
+        )
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: refreshData)
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+
+        let beforeSignOutGate = TestAsyncGate()
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            realtimeHub: hub,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            onBeforeSignOut: { _ in
+                await beforeSignOutGate.enterAndWait()
+            }
+        )
+
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await beforeSignOutGate.waitUntilEntered()
+
+        let subDuringLogout = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { subDuringLogout.cancel() }
+
+        await sessionStore.syncRealtimeSessionNow()
+        await sessionStore.fetchAndPersistAccountIdIfMissing()
+        await sessionStore.setRealtimeForeground(true)
+        await sessionStore.validateSessionAfterUnlock()
+        try await Task.sleep(for: .milliseconds(40))
+
+        XCTAssertEqual(
+            driver.openCalls.count,
+            0,
+            "RealtimeHub must not open SSE stream while signOut is waiting for push unregister"
+        )
+
+        await beforeSignOutGate.release()
+        await signOutTask.value
+
+        let subAfterLogout = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { subAfterLogout.cancel() }
+        try await Task.sleep(for: .milliseconds(40))
+
+        XCTAssertEqual(
+            driver.openCalls.count,
+            0,
+            "RealtimeHub must not retain an active session after signOut completes"
+        )
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+
+        let lockedDriver = MockSseHubDriver()
+        _ = lockedDriver.enqueueOpen()
+        let lockedHub = RealtimeHub(openStream: lockedDriver.makeOpener(), clock: FakeRealtimeClock())
+        let lockedTokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let lockedApiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: lockedTokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        lockedApiClient.principalStore.bind("principal-A")
+
+        let lockedBeforeSignOutGate = TestAsyncGate()
+        let lockedSessionStore = SessionStore(
+            tokenStore: lockedTokenStore,
+            apiClient: lockedApiClient,
+            realtimeHub: lockedHub,
+            storeProvider: storeProvider,
+            sessionCleanup: SessionCleanup(storeProvider: storeProvider),
+            initialStateOverride: .locked,
+            onBeforeSignOut: { _ in
+                await lockedBeforeSignOutGate.enterAndWait()
+            }
+        )
+        let lockedSub = Task {
+            let stream = await lockedHub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { lockedSub.cancel() }
+
+        let lockedSignOutTask = Task {
+            await lockedSessionStore.signOut(reason: .none)
+        }
+        await lockedBeforeSignOutGate.waitUntilEntered()
+
+        lockedSessionStore.unlockSession()
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(
+            lockedSessionStore.state,
+            .locked,
+            "unlockSession must not transition a signing-out locked session back to .active"
+        )
+        XCTAssertEqual(lockedDriver.openCalls.count, 0)
+
+        await lockedBeforeSignOutGate.release()
+        await lockedSignOutTask.value
+        XCTAssertEqual(lockedSessionStore.state, .signedOut(reason: .none))
+        XCTAssertEqual(lockedDriver.openCalls.count, 0)
     }
 }
