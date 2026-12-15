@@ -115,7 +115,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(70);
+        assertThat(MOBILE_OPERATIONS).hasSize(72);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -154,6 +154,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.path("/api/v1/me/profile").has("patch")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("put")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("delete")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/focus").has("put")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/source/{sourceId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/avatars/{assetId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verification").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verify").has("post")).isTrue();
@@ -209,6 +211,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "MobileTokenResponse",
                 "ProfileResponse",
                 "ProfileUpdateRequest",
+                "FocusPoint",
+                "UpdateAvatarFocusRequest",
                 "EmailCodeChangeRequest",
                 "EmailCodeVerifyRequest",
                 "EmailCodeErrorResponse",
@@ -1061,6 +1065,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/support/uploads/{messageKey}/{fileKey}", List.of("put", "get", "delete"));
         ops.put("/api/v1/me/support/files/{id}/content", List.of("get", "head"));
         ops.put("/api/v1/me/avatar", List.of("put", "delete"));
+        ops.put("/api/v1/me/avatar/focus", List.of("put"));
+        ops.put("/api/v1/me/avatar/source/{sourceId}", List.of("get"));
         ops.put("/api/v1/avatars/{assetId}", List.of("get"));
         ops.put("/api/v1/me/email/verification", List.of("post"));
         ops.put("/api/v1/me/email/verify", List.of("post"));

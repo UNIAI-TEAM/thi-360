@@ -332,10 +332,13 @@ class MobileFixtureInventoryTest {
         m.put("me-notifications-read", "markMyNotificationRead");
         m.put("me-push-devices-put", "registerMyPushDevice");
         m.put("me-push-devices-delete", "unregisterMyPushDevice");
+        m.put("me", "me");
         m.put("me-events", "streamMyEvents");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
+        m.put("me-avatar-focus", "updateMyAvatarFocus");
+        m.put("me-avatar-source", "getMyAvatarSource");
         m.put("me-email-verification", "sendVerification");
         m.put("me-email-verify", "verify");
         m.put("me-email-change-confirm", "confirmChange");
@@ -595,15 +598,23 @@ class MobileFixtureInventoryTest {
                 // UNI-3311 Realtime SSE (2)
                 "api/me-events-401.json",
                 "api/me-events-403.json",
-                // 6.7 Profile, Avatar, Email (17)
+                // 6.7 Profile, Avatar, Email (25)
+                "api/me-200-with-avatar-source.json",
                 "api/me-profile-200-avatar-pending-email.json",
+                "api/me-profile-200-with-avatar-source.json",
                 "api/me-profile-update-200.json",
                 "api/me-profile-update-400-phone.json",
                 "api/me-avatar-put-200.json",
+                "api/me-avatar-put-200-with-avatar-source.json",
                 "api/me-avatar-put-413-avatar-too-large.json",
                 "api/me-avatar-put-413-upload-too-large.json",
                 "api/me-avatar-put-422-avatar-invalid-image.json",
                 "api/me-avatar-put-422-avatar-dimensions-exceeded.json",
+                "api/me-avatar-focus-200.json",
+                "api/me-avatar-focus-409-changed.json",
+                "api/me-avatar-focus-409-missing.json",
+                "api/me-avatar-focus-422.json",
+                "api/me-avatar-source-404.json",
                 "api/me-email-verification-429-rate-limited.json",
                 "api/me-email-verify-422-email-code-invalid.json",
                 "api/me-email-verify-422-email-code-expired.json",

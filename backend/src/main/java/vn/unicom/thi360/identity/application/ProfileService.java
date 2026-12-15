@@ -33,6 +33,7 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.ValidationException;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
@@ -51,6 +52,7 @@ public class ProfileService {
     static final int FULL_NAME_MAX_CHARS = 200;
     private static final Pattern PHONE = Pattern.compile("0\\d{9}");
     private static final String AVATAR_URL_PREFIX = "/api/v1/avatars/";
+    private static final String AVATAR_SOURCE_URL_PREFIX = "/api/v1/me/avatar/source/";
     private static final Logger log = LoggerFactory.getLogger(ProfileService.class);
     private static final String MODULE = "identity";
 
@@ -100,9 +102,18 @@ public class ProfileService {
         return toResponse(user);
     }
 
-    /** Đường dẫn ảnh đại diện của tài khoản cho `/me`; null khi chưa có ảnh. */
-    public String avatarUrlOf(UUID userId) {
-        return avatarRepository.findById(userId).map(avatar -> AVATAR_URL_PREFIX + avatar.getAssetId()).orElse(null);
+    public record AvatarView(UUID assetId, String url, String sourceUrl, FocusPoint focus) {
+        static final AvatarView EMPTY = new AvatarView(null, null, null, null);
+    }
+
+    public AvatarView avatarViewOf(UUID userId) {
+        return avatarRepository.findById(userId)
+                .map(avatar -> new AvatarView(
+                        avatar.getAssetId(),
+                        AVATAR_URL_PREFIX + avatar.getAssetId(),
+                        avatar.hasSource() ? AVATAR_SOURCE_URL_PREFIX + avatar.getSourceId() : null,
+                        FocusPoint.ofNullable(avatar.getFocusX(), avatar.getFocusY())))
+                .orElse(AvatarView.EMPTY);
     }
 
     public ProfileResponse update(CurrentUser currentUser, ProfileUpdateRequest request) {
@@ -241,7 +252,7 @@ public class ProfileService {
     }
 
     private ProfileResponse toResponse(UserAccount user) {
-        UUID avatarAssetId = avatarRepository.findById(user.getId()).map(avatar -> avatar.getAssetId()).orElse(null);
+        AvatarView avatar = avatarViewOf(user.getId());
         List<String> roles = userRoleRepository.findActiveRoleNamesByUserId(user.getId(), RoleStatus.ACTIVE);
         return new ProfileResponse(
                 user.getUsername(),
@@ -249,36 +260,42 @@ public class ProfileService {
                 user.getEmail(),
                 user.getEmailVerifiedAt() != null,
                 user.getPhone(),
-                avatarAssetId,
-                avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
+                avatar.assetId(),
+                avatar.url(),
+                avatar.sourceUrl(),
+                avatar.focus(),
                 user.getPendingEmail(),
                 roles);
     }
 
     private ProfileResponse toResponse(PlatformAdmin admin) {
-        UUID avatarAssetId = avatarRepository.findById(admin.getId()).map(avatar -> avatar.getAssetId()).orElse(null);
+        AvatarView avatar = avatarViewOf(admin.getId());
         return new ProfileResponse(
                 admin.getUsername(),
                 admin.displayName(),
                 null,
                 false,
                 admin.getPhone(),
-                avatarAssetId,
-                avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
+                avatar.assetId(),
+                avatar.url(),
+                avatar.sourceUrl(),
+                avatar.focus(),
                 null,
                 List.of());
     }
 
     private ProfileResponse toMasterFallbackResponse(CurrentUser currentUser) {
-        UUID avatarAssetId = avatarRepository.findById(currentUser.id()).map(avatar -> avatar.getAssetId()).orElse(null);
+        AvatarView avatar = avatarViewOf(currentUser.id());
         return new ProfileResponse(
                 currentUser.username(),
                 currentUser.username(),
                 null,
                 false,
                 null,
-                avatarAssetId,
-                avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
+                avatar.assetId(),
+                avatar.url(),
+                avatar.sourceUrl(),
+                avatar.focus(),
                 null,
                 List.of());
     }

@@ -8,7 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -34,7 +37,14 @@ import vn.unicom.thi360.identity.domain.ImportRowRaw;
 import vn.unicom.thi360.identity.domain.ImportRowStatus;
 import vn.unicom.thi360.identity.infrastructure.ImportBatchRepository;
 import vn.unicom.thi360.identity.infrastructure.ImportRowRepository;
+import vn.unicom.thi360.identity.realtime.ImportBatchKeyAccess;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.ResourceRef;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -72,6 +82,7 @@ public class ImportBatchService {
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public ImportBatchService(
             ImportBatchRepository importBatchRepository,
@@ -85,6 +96,35 @@ public class ImportBatchService {
             AuditRecorder auditRecorder,
             PlatformTransactionManager transactionManager,
             Clock clock) {
+        this(
+                importBatchRepository,
+                importRowRepository,
+                workbookCodec,
+                validationService,
+                schemaHelper,
+                encryptedObjectStorage,
+                idempotencyService,
+                currentUserProvider,
+                auditRecorder,
+                transactionManager,
+                clock,
+                signal -> {});
+    }
+
+    @Autowired
+    public ImportBatchService(
+            ImportBatchRepository importBatchRepository,
+            ImportRowRepository importRowRepository,
+            ImportWorkbookCodec workbookCodec,
+            ImportRowValidationService validationService,
+            ImportExcelSchemaHelper schemaHelper,
+            EncryptedObjectStorage encryptedObjectStorage,
+            IdempotencyService idempotencyService,
+            CurrentUserProvider currentUserProvider,
+            AuditRecorder auditRecorder,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.importBatchRepository = importBatchRepository;
         this.importRowRepository = importRowRepository;
         this.workbookCodec = workbookCodec;
@@ -98,6 +138,7 @@ public class ImportBatchService {
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
     }
 
     public byte[] buildTemplate(Locale locale) {
@@ -164,6 +205,7 @@ public class ImportBatchService {
                         now);
                 batch.markValidated(totalRows, validRows, invalidRows, now);
                 importBatchRepository.save(batch);
+                emitImportBatch(batchId);
 
                 List<ImportRow> rowEntities = new ArrayList<>(validatedRows.size());
                 for (ValidatedRow vr : validatedRows) {
@@ -318,9 +360,13 @@ public class ImportBatchService {
             }
             int newlyInvalid = validationService.revalidatePersistedRows(rows, locale);
             int valid = rows.size() - newlyInvalid;
+            boolean countsChanged = batchInTx.getValidRows() != valid || batchInTx.getInvalidRows() != newlyInvalid;
             batchInTx.updateValidationCounts(valid, newlyInvalid, Instant.now(clock));
             importRowRepository.saveAll(rows);
             importBatchRepository.saveAndFlush(batchInTx);
+            if (countsChanged) {
+                emitImportBatch(batchId);
+            }
             return newlyInvalid;
         });
 
@@ -336,6 +382,7 @@ public class ImportBatchService {
         Instant now = Instant.now(clock);
         refreshed.markConfirmed(idempotencyKey, actor.id(), actor.username(), now);
         importBatchRepository.saveAndFlush(refreshed);
+        emitImportBatch(batchId);
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("status", refreshed.getStatus().name());
@@ -381,6 +428,7 @@ public class ImportBatchService {
             String keyToDelete = batch.getResultObjectKey();
             batch.markResultDeleted(actor.id(), Instant.now(clock));
             importBatchRepository.saveAndFlush(batch);
+            emitImportBatch(batchId);
             encryptedObjectStorage.delete(keyToDelete);
 
             Map<String, Object> after = new LinkedHashMap<>();
@@ -395,6 +443,16 @@ public class ImportBatchService {
 
     public static String resultObjectKey(UUID batchId) {
         return "import-batches/" + batchId + "/result.xlsx";
+    }
+
+    private void emitImportBatch(UUID batchId) {
+        String key = batchId.toString();
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ADMIN_IMPORT_BATCH,
+                key,
+                new Audience.Staff(
+                        Set.of(StaffPermissionCodes.USER_MODIFY),
+                        new ResourceRef(ImportBatchKeyAccess.KIND, key))));
     }
 
     private void recordAudit(

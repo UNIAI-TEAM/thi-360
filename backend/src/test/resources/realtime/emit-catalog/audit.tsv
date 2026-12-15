@@ -1,2 +1,2 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-pending
+AuditStoreRepository	insertIdempotent	audit.audit_event	SQL_INSERT	1	audit.feed	phát audit.feed khi insertIdempotent chèn dòng mới

@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,11 @@ import vn.unicom.thi360.commerce.refund.domain.Refund;
 import vn.unicom.thi360.commerce.refund.infrastructure.OrderLineReturnRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.OrderLineReturnUnitRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -53,6 +59,7 @@ import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.security.Realm;
 
 @Service
 public class LineReturnService {
@@ -81,6 +88,7 @@ public class LineReturnService {
     private final TransactionTemplate txTemplate;
     private final TransactionTemplate readOnlyTx;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public LineReturnService(
             PurchaseOrderRepository purchaseOrderRepository,
@@ -100,7 +108,8 @@ public class LineReturnService {
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
         this.purchaseOrderLineRepository = Objects.requireNonNull(purchaseOrderLineRepository);
         this.purchaseOrderUnitRepository = Objects.requireNonNull(purchaseOrderUnitRepository);
@@ -123,6 +132,7 @@ public class LineReturnService {
         ro.setReadOnly(true);
         this.readOnlyTx = ro;
         this.clock = Objects.requireNonNull(clock);
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     public LineReturnQuote returnQuote(String orderCode, UUID lineId, Integer requestedUnits) {
@@ -363,6 +373,11 @@ public class LineReturnService {
                     OrderState prevState = order.getState();
                     order.markRefunded(now);
                     purchaseOrderRepository.save(order);
+                    realtimePublisher.afterCommit(new Signal(
+                            Topic.ORDER_STATUS,
+                            order.getCode(),
+                            new Audience.Owner(order.getUserId(), Realm.APP, null)));
+                    emitOpsQueues();
                     orderHistoryRepository.save(new OrderHistory(
                             Ids.newId(),
                             order.getId(),
@@ -402,6 +417,7 @@ public class LineReturnService {
                 scopedRefundKey);
         refund.bindDecision(decision.id());
         refundRepository.saveAndFlush(refund);
+        emitOpsQueues();
         MoneyAudit.refund(auditRecorder, AuditEvent.Operation.REFUND_REQUESTED, refund, refundId);
 
         freshlyCreated.set(true);
@@ -420,6 +436,13 @@ public class LineReturnService {
                         principalPayment.getId(),
                         order.getCode(),
                         actor.username()));
+    }
+
+    private void emitOpsQueues() {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private void saveReturnUnits(UUID returnId, UUID lineId, List<Integer> ordinals) {

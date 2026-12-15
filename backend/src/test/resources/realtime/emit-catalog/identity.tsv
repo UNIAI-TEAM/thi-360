@@ -1,2 +1,9 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-pending
+ImportBatchService	uploadBatch	identity.import_batch	JPA_SAVE	1	admin.import-batch	tạo lô nhập trạng thái VALIDATED
+ImportBatchService	confirmBatchInsideIdempotency	identity.import_batch	JPA_SAVE	2	admin.import-batch	cập nhật đếm lỗi khi thay đổi và xác nhận lô CONFIRMED
+ImportBatchService	deleteResultWorkbook	identity.import_batch	JPA_SAVE	1	admin.import-batch	đánh dấu đã xóa tệp kết quả lô
+ImportBatchProcessorJob	processBatch	identity.import_batch	JPA_SAVE	1	admin.import-batch	chuyển lô sang PROCESSING
+ImportBatchProcessorJob	claimNextConfirmedBatch	identity.import_batch	SQL_UPDATE	1	admin.import-batch	worker nhận lô CONFIRMED sang PROCESSING khi đổi 1 dòng
+ImportBatchProcessorJob	processBatchInternal	identity.import_batch	JPA_SAVE	3	admin.import-batch	lên lịch retry, retry lưu kết quả và đánh dấu hoàn tất lô
+ImportBatchProcessorJob	extendBatchLease	identity.import_batch	SQL_UPDATE	1	không phát	gia hạn lease nội bộ worker, không đổi trạng thái GET
+ImportBatchProcessorJob	tryDeleteSourceAndCheckpoint	identity.import_batch	SQL_UPDATE	1	không phát	dọn tệp nguồn sau khi lô đã kết thúc, không đổi trạng thái GET
