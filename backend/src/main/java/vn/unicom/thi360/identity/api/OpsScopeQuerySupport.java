@@ -57,7 +57,7 @@ class OpsScopeQuerySupport {
     List<SupportGroupView> listSupportGroups() {
         var session = access.currentSession();
         access.requirePermission(session, Permission.SUPPORT_MANAGE);
-        ManageAuthority authority = memberManageAuthority(session);
+        SupportScopeAuthority authority = supportScopeAuthority(session, null);
         return db.sql("""
                         SELECT g.id, g.name_vi, g.name_en, g.status, g.intake, g.version,
                                COUNT(u.id) AS active_member_count
@@ -85,7 +85,7 @@ class OpsScopeQuerySupport {
     }
 
     SupportGroupView findSupportGroupView(OperationsAccess.Session session, UUID groupId) {
-        ManageAuthority authority = memberManageAuthority(session);
+        SupportScopeAuthority authority = supportScopeAuthority(session, null);
         return db.sql("""
                         SELECT g.id, g.name_vi, g.name_en, g.status, g.intake, g.version,
                                COUNT(u.id) AS active_member_count
@@ -142,8 +142,8 @@ class OpsScopeQuerySupport {
         var session = access.currentSession();
         access.requirePermission(session, Permission.USER_ASSIGN);
         access.requirePermission(session, Permission.SUPPORT_VIEW);
-        // Check APP actor's scope before group existence so unauthorized callers cannot probe group IDs.
-        if (session.realm() == Realm.APP && !appOwnsQueue(session.principalId(), groupId)) {
+        // Check actor's scope before group existence so unauthorized callers cannot probe group IDs.
+        if (!supportScopeAuthority(session, null).canManage(groupId)) {
             throw new ForbiddenException();
         }
         requireGroupExists(groupId);
@@ -210,18 +210,8 @@ class OpsScopeQuerySupport {
     OpsScopeView readUserOpsScope(OperationsAccess.Session session, UUID targetUserId) {
         TargetAccountState target = requireTargetUser(targetUserId);
 
-        boolean isMaster = session.realm() == Realm.MASTER;
-        boolean isSelf = session.realm() == Realm.APP && session.principalId().equals(targetUserId);
-        boolean hasAssign = isMaster || (!isSelf && hasPermission(session, Permission.USER_ASSIGN));
-        boolean hasSupportView = isMaster || (hasAssign && hasPermission(session, Permission.SUPPORT_VIEW));
-        boolean hasReportView = isMaster || (hasAssign && hasPermission(session, Permission.REPORT_VIEW));
-
-        Set<UUID> actorQueues = isMaster
-                ? null
-                : (hasSupportView ? loadAppQueueGrants(session.principalId()) : Set.of());
-        List<MetricGroup> manageableMetrics = isMaster
-                ? List.of(MetricGroup.values())
-                : (hasReportView ? sortedMetrics(loadAppMetricGrants(session.principalId())) : List.of());
+        SupportScopeAuthority supportAuthority = supportScopeAuthority(session, targetUserId);
+        List<MetricGroup> manageableMetrics = manageableMetricGroups(session, targetUserId);
 
         List<OpsScopeView.UserSupportGroupItem> supportGroupItems = db.sql("""
                         SELECT sg.id, sg.name_vi, sg.name_en, sg.status, sg.intake
@@ -236,22 +226,21 @@ class OpsScopeQuerySupport {
                 .query((rs, rowNum) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     boolean active = SupportGroupStatus.ACTIVE.name().equals(rs.getString("status"));
-                    boolean canRevoke = hasSupportView && (isMaster || actorQueues.contains(id));
                     return new OpsScopeView.UserSupportGroupItem(
                             id,
                             rs.getString("name_vi"),
                             rs.getString("name_en"),
                             active,
                             rs.getBoolean("intake"),
-                            canRevoke);
+                            supportAuthority.canManage(id));
                 })
                 .list();
 
         List<MetricGroup> targetMetrics = sortedMetrics(loadAppMetricGrants(targetUserId));
 
-        boolean canRevokeSupport = hasSupportView && (isMaster || !actorQueues.isEmpty());
+        boolean canRevokeSupport = supportAuthority.canManageAny();
         boolean canGrantSupport = target.active() && canRevokeSupport;
-        boolean canRevokeMetric = hasReportView && !manageableMetrics.isEmpty();
+        boolean canRevokeMetric = !manageableMetrics.isEmpty();
         boolean canGrantMetric = target.active() && canRevokeMetric;
 
         return new OpsScopeView(
@@ -273,19 +262,15 @@ class OpsScopeQuerySupport {
         access.requirePermission(session, Permission.SUPPORT_VIEW);
         requireTargetUser(targetUserId);
         String needle = normalizeQuery(rawQuery);
-        if (session.realm() == Realm.APP && session.principalId().equals(targetUserId)) {
-            return List.of();
-        }
 
+        SupportScopeAuthority authority = supportScopeAuthority(session, targetUserId);
         List<SupportGroupRef> candidates;
-        if (session.realm() == Realm.MASTER) {
+        if (authority.all()) {
             candidates = supportGroups.listActive();
+        } else if (authority.ownedQueues().isEmpty()) {
+            return List.of();
         } else {
-            Set<UUID> actorQueues = loadAppQueueGrants(session.principalId());
-            if (actorQueues.isEmpty()) {
-                return List.of();
-            }
-            candidates = supportGroups.byIds(actorQueues).values().stream()
+            candidates = supportGroups.byIds(authority.ownedQueues()).values().stream()
                     .filter(SupportGroupRef::active)
                     .toList();
         }
@@ -299,14 +284,36 @@ class OpsScopeQuerySupport {
                 .toList();
     }
 
-    private ManageAuthority memberManageAuthority(OperationsAccess.Session session) {
+    private SupportScopeAuthority supportScopeAuthority(OperationsAccess.Session session, UUID targetUserId) {
         if (session.realm() == Realm.MASTER) {
-            return new ManageAuthority(true, Set.of());
+            return SupportScopeAuthority.ALL;
         }
-        if (hasPermission(session, Permission.USER_ASSIGN) && hasPermission(session, Permission.SUPPORT_VIEW)) {
-            return new ManageAuthority(false, loadAppQueueGrants(session.principalId()));
+        if (targetUserId != null && session.principalId().equals(targetUserId)) {
+            return SupportScopeAuthority.NONE;
         }
-        return new ManageAuthority(false, Set.of());
+        if (!hasPermission(session, Permission.USER_ASSIGN) || !hasPermission(session, Permission.SUPPORT_VIEW)) {
+            return SupportScopeAuthority.NONE;
+        }
+        if (hasPermission(session, Permission.SUPPORT_MANAGE)) {
+            return SupportScopeAuthority.ALL;
+        }
+        return SupportScopeAuthority.ofOwned(loadAppQueueGrants(session.principalId()));
+    }
+
+    private List<MetricGroup> manageableMetricGroups(OperationsAccess.Session session, UUID targetUserId) {
+        if (session.realm() == Realm.MASTER) {
+            return List.of(MetricGroup.values());
+        }
+        if (targetUserId != null && session.principalId().equals(targetUserId)) {
+            return List.of();
+        }
+        if (!hasPermission(session, Permission.USER_ASSIGN) || !hasPermission(session, Permission.REPORT_VIEW)) {
+            return List.of();
+        }
+        if (hasPermission(session, Permission.REPORT_MANAGE)) {
+            return List.of(MetricGroup.values());
+        }
+        return sortedMetrics(loadAppMetricGrants(session.principalId()));
     }
 
     private boolean hasPermission(OperationsAccess.Session session, Permission permission) {
@@ -334,19 +341,6 @@ class OpsScopeQuerySupport {
                 })
                 .optional()
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", messages.get("support.group.api.userNotFound")));
-    }
-
-    private boolean appOwnsQueue(UUID userId, UUID groupId) {
-        return Boolean.TRUE.equals(db.sql("""
-                        SELECT EXISTS (
-                            SELECT 1 FROM identity.ops_group_grant
-                            WHERE realm = 'APP' AND principal_id = :userId AND kind = 'QUEUE' AND group_key = :groupKey
-                        )
-                        """)
-                .param("userId", userId)
-                .param("groupKey", groupId.toString())
-                .query(Boolean.class)
-                .single());
     }
 
     private Set<UUID> loadAppQueueGrants(UUID userId) {
@@ -409,7 +403,7 @@ class OpsScopeQuerySupport {
                 || (ref.nameEn() != null && ref.nameEn().toLowerCase(Locale.ROOT).contains(lowerNeedle));
     }
 
-    private static SupportGroupView toSupportGroupView(ResultSet rs, ManageAuthority authority) throws SQLException {
+    private static SupportGroupView toSupportGroupView(ResultSet rs, SupportScopeAuthority authority) throws SQLException {
         UUID id = rs.getObject("id", UUID.class);
         return new SupportGroupView(
                 id,
@@ -458,9 +452,20 @@ class OpsScopeQuerySupport {
         return safeUsername(username);
     }
 
-    private record ManageAuthority(boolean all, Set<UUID> ownedQueues) {
+    private record SupportScopeAuthority(boolean all, Set<UUID> ownedQueues) {
+        private static final SupportScopeAuthority ALL = new SupportScopeAuthority(true, Set.of());
+        private static final SupportScopeAuthority NONE = new SupportScopeAuthority(false, Set.of());
+
+        static SupportScopeAuthority ofOwned(Set<UUID> ownedQueues) {
+            return ownedQueues.isEmpty() ? NONE : new SupportScopeAuthority(false, ownedQueues);
+        }
+
         boolean canManage(UUID groupId) {
             return all || ownedQueues.contains(groupId);
+        }
+
+        boolean canManageAny() {
+            return all || !ownedQueues.isEmpty();
         }
     }
 

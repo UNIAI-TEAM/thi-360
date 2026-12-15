@@ -194,6 +194,63 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "SUPPORT.MANAGE,QUEUE",
+        "REPORT.MANAGE,METRIC"
+    })
+    void directManagePermissionRevocationCommitsBeforeGrantYields403(String managePermission, String kind)
+            throws Exception {
+        UUID groupId = createSupportGroup("Nhóm đồng thời quyền trực tiếp", "Direct manage perm team", true);
+        UUID targetB = insertAppUser(2, false);
+
+        boolean isQueue = "QUEUE".equals(kind);
+        StaffUser actorS = createStaff(
+                Permissions.USER_ASSIGN,
+                isQueue ? Permissions.SUPPORT_VIEW : Permissions.REPORT_VIEW);
+        assertThat(jdbc.update("""
+                INSERT INTO identity.user_permission (user_id, permission_id, reason)
+                SELECT ?, id, 'Cấp trực tiếp quyền quản lý'
+                FROM identity.permission WHERE code = ?
+                """, actorS.id(), managePermission)).isOne();
+
+        String groupKey = isQueue ? groupId.toString() : MetricGroup.COMMERCE.name();
+        ScopeKey key = isQueue ? new QueueScope(groupId) : new MetricScope(MetricGroup.COMMERCE);
+        long versionBefore = scopeVersion(targetB);
+        var peerPid = new CompletableFuture<Integer>();
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var peerResult = tx.execute(status -> {
+                int leaderPid = pgBackendPid();
+                assertThat(jdbc.update("""
+                        DELETE FROM identity.user_permission
+                        WHERE user_id = ?
+                          AND permission_id = (SELECT id FROM identity.permission WHERE code = ?)
+                        """, actorS.id(), managePermission)).isOne();
+
+                var future = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        tx.executeWithoutResult(other -> {
+                            peerPid.complete(pgBackendPid());
+                            scopeAdmin.grant(actorS.actorRef(), targetB, key, "Cấp sau thu hồi quyền trực tiếp");
+                        });
+                        return "COMMITTED";
+                    } catch (ForbiddenException denied) {
+                        return "FORBIDDEN";
+                    }
+                }, pool);
+
+                awaitBlocking(leaderPid, peerPid);
+                return future;
+            });
+
+            assertThat(peerResult.get(15, SECONDS)).isEqualTo("FORBIDDEN");
+            assertThat(hasGrant(targetB, kind, groupKey)).isFalse();
+            assertThat(scopeVersion(targetB)).isEqualTo(versionBefore);
+            assertThat(auditCountForTarget(targetB)).isZero();
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"APP", "MASTER"})
     void concurrentGroupSuspendCommitsBeforeGrantYields409WithoutSideEffects(String actorKind) throws Exception {
         SupportGroupRecord group = createSupportGroupRecord("Nhóm sắp tạm ngưng", "Soon suspended team", true);

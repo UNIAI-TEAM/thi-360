@@ -39,7 +39,7 @@ import vn.unicom.thi360.shared.security.SessionAuthzResolver;
 
 class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
-    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 35;
+    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 36;
 
     @Autowired
     private PermissionRepository permissionRepository;
@@ -113,7 +113,19 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].bitIndex").value(35))
                     .andExpect(jsonPath("$[0].groupName").value(english ? "Support" : "Hỗ trợ"))
-                    .andExpect(jsonPath("$[0].name").value(english ? "Manage support teams" : "Quản lý nhóm hỗ trợ"));
+                    .andExpect(jsonPath("$[0].name").value(english ? "Manage support teams" : "Quản lý nhóm hỗ trợ"))
+                    .andExpect(jsonPath("$[0].description").value(english
+                            ? "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams"
+                            : "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận; xem, thêm và gỡ thành viên mọi nhóm hỗ trợ"));
+            mockMvc.perform(get("/api/v1/admin/permissions").param("q", "REPORT.MANAGE")
+                            .header("Accept-Language", language).with(asUser(Permissions.PERMISSION_VIEW)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].bitIndex").value(36))
+                    .andExpect(jsonPath("$[0].groupName").value(english ? "Reports" : "Báo cáo"))
+                    .andExpect(jsonPath("$[0].name").value(english ? "Manage report groups" : "Quản lý nhóm báo cáo"))
+                    .andExpect(jsonPath("$[0].description").value(english
+                            ? "Grant and revoke all report groups for other users without granting access to report metrics"
+                            : "Cấp và thu hồi mọi nhóm báo cáo cho người khác; không tự mở số liệu báo cáo"));
         }
     }
 
@@ -168,7 +180,8 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                 Permissions.SUPPORT_MODIFY,
                 Permissions.SUPPORT_MANAGE,
                 Permissions.REPORT_VIEW,
-                Permissions.REPORT_EXPORT);
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
         assertSystemRole("content_admin", Access.MANAGE, 11,
                 Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY,
                 Permissions.QUESTION_VIEW, Permissions.QUESTION_MODIFY,

@@ -314,20 +314,21 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
 
         StaffAccount userK = createStaff("SUPPORT.MANAGE", "USER.ASSIGN", "SUPPORT.VIEW");
         jdbc.update("UPDATE identity.user_account SET full_name = ? WHERE id = ?", "Quản lý K " + tag, userK.id());
-        insertQueueGrant(userK.id(), group1.id());
 
         mockMvc.perform(get(BASE + "/" + group1.id()).cookie(userK.cookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canManageMembers").value(true));
         mockMvc.perform(get(BASE + "/" + group2.id()).cookie(userK.cookie()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.canManageMembers").value(false));
+                .andExpect(jsonPath("$.canManageMembers").value(true));
 
-        mockMvc.perform(get(BASE + "/" + group2.id() + "/member-candidates").cookie(userK.cookie()))
+        StaffAccount userD = createStaff("USER.ASSIGN", "SUPPORT.VIEW");
+        insertQueueGrant(userD.id(), group1.id());
+        mockMvc.perform(get(BASE + "/" + group2.id() + "/member-candidates").cookie(userD.cookie()))
                 .andExpect(status().isForbidden());
         mockMvc.perform(writePost(
                         USERS_BASE + "/" + targetB + "/ops-scope/grants",
-                        userK.auth(),
+                        userD.auth(),
                         Map.of("kind", "QUEUE", "groupId", group2.id().toString(), "reason", "Ngoài phạm vi")))
                 .andExpect(status().isForbidden());
 
