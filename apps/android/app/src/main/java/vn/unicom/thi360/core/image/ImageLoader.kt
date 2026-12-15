@@ -6,6 +6,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import okhttp3.Authenticator
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -171,6 +172,7 @@ class Thi360ImageLoader(
             val apiHost = apiBaseUrl.toHttpUrlOrNull()?.host
                 ?: error("Invalid apiBaseUrl for ImageLoader: $apiBaseUrl")
             val clientBuilder = baseOkHttpClient.newBuilder()
+                .dispatcher(Dispatcher())
                 .cache(null)
                 .addInterceptor(HostScopedBearerInterceptor(apiHost, sessionSnapshotProvider))
             if (baseOkHttpClient.networkInterceptors.none { it is Thi360RequestInterceptor } &&
