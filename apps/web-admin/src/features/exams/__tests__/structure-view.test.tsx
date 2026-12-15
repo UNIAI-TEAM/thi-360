@@ -90,7 +90,7 @@ describe("Thông tin chung", () => {
     const name = await screen.findByRole("textbox", { name: /Tên bài thi/ });
     expect(screen.getByRole("combobox", { name: /^Kỳ thi/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^Toàn bài/ })).toBeDisabled();
-    expect(screen.getByText("Tiếng Anh + 2 tổ hợp")).toBeInTheDocument();
+    expect(screen.getByText("Tự chọn: Tiếng Anh hoặc 2 tổ hợp")).toBeInTheDocument();
     await user.clear(name);
     // Dán một lần thay cho gõ từng ký tự: một lần render của biểu mẫu thay vì hơn hai mươi lần.
     await user.paste("QDA FULL · Đề luyện 1 (sửa)");

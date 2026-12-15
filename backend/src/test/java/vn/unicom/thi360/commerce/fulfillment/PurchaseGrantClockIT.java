@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.sql.Date;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -15,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.TestPropertySource;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -27,13 +28,6 @@ import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.DatedPaymentFixture;
 import vn.unicom.thi360.support.intake.spi.PurchaseGrantClock.State;
 
-@TestPropertySource(properties={
-    "thi360.operations.business-calendar.years[2026].version=vn-26",
-    "thi360.operations.business-calendar.years[2026].source=test-calendar",
-    "thi360.operations.business-calendar.years[2026].holidays[0]=2026-01-01",
-    "thi360.operations.business-calendar.years[2027].version=vn-27",
-    "thi360.operations.business-calendar.years[2027].source=test-calendar",
-    "thi360.operations.business-calendar.years[2027].holidays[0]=2027-01-01"})
 class PurchaseGrantClockIT extends AbstractIntegrationTest {
     @Autowired ApplicationContext context;
     @Autowired JdbcTemplate db;
@@ -48,13 +42,26 @@ class PurchaseGrantClockIT extends AbstractIntegrationTest {
     CommerceTestFixtures.StubPayment payment;
 
     @BeforeEach void prepare() {
+        db.update("DELETE FROM support.business_calendar_year WHERE year IN (2026, 2027, 2028)");
+        seedCalendarYear(2026, "test-calendar", LocalDate.of(2026, 1, 1));
+        seedCalendarYear(2027, "test-calendar", LocalDate.of(2027, 1, 1));
         setup=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
         learner=setup.createLearner();
         var product=setup.insertOnSaleProduct("HSA",120_000,2);
         order=setup.insertStubOrder(learner,product,OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,120_000,null,null);
         payment=setup.insertStubPayment(order,1,120_000,PaymentState.CREATED);
     }
-    @AfterEach void clean() {setup.cleanup();}
+    @AfterEach void clean() {
+        setup.cleanup();
+        db.update("DELETE FROM support.business_calendar_year WHERE year IN (2026, 2027, 2028)");
+    }
+
+    private void seedCalendarYear(int year, String source, LocalDate holiday) {
+        db.update("INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, ?, ?, 1)",
+                UUID.randomUUID(), year, source);
+        db.update("INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                UUID.randomUUID(), year, Date.valueOf(holiday));
+    }
 
     PurchaseGrantClocks readAt(Instant instant) {
         return new PurchaseGrantClocks(jdbc,(rule,origin)->{throw new AssertionError("reading recalculated the frozen calendar");},
@@ -75,8 +82,8 @@ class PurchaseGrantClockIT extends AbstractIntegrationTest {
         assertThat(facts.dueAt()).isEqualTo(due);
         assertThat(facts.grantedAt()).isNull();
         assertThat(facts.state()).isEqualTo(State.PENDING_GRANT);
-        assertThat(facts.calendars().get(2026).version()).isEqualTo("vn-26");
-        assertThat(facts.calendars().get(2027).version()).isEqualTo("vn-27");
+        assertThat(facts.calendars().get(2026).version()).isEqualTo("v1");
+        assertThat(facts.calendars().get(2027).version()).isEqualTo("v1");
         assertThat(readAt(due).forOwner(learner.id(),order.id()).orElseThrow().state()).isEqualTo(State.DUE_UNGRANTED);
         assertThat(before.forOwner(UUID.randomUUID(),order.id())).isEmpty();
         assertThat(db.queryForList("select payment_id from commerce.purchase_grant_clock where order_id=?",UUID.class,order.id()))

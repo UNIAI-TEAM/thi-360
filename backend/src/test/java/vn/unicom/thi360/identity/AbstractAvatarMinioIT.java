@@ -1,7 +1,9 @@
 package vn.unicom.thi360.identity;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
@@ -33,20 +36,19 @@ import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
 import vn.unicom.thi360.identity.PasswordResetTestSupport.Account;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
+import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 import vn.unicom.thi360.shared.security.TokenPepperProperties;
 
-/**
- * Nền chung của {@code MeProfileIT} và {@code AvatarMinioIT}: MinIO thật (theo mẫu {@code ImportBatchMinioIT}) với
- * hai bucket tách biệt, bucket riêng tư dùng chung và bucket ảnh đại diện; tài khoản dựng và dọn theo
- * {@link PasswordResetTestSupport}. Đặt {@code @DirtiesContext} để thuộc tính MinIO không rò sang lớp test khác.
- */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
+public abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
 
-    static final String PRIVATE_BUCKET = "thi360-it-private";
-    static final String AVATAR_BUCKET = "thi360-it-avatars";
+    protected static final String PRIVATE_BUCKET = "thi360-it-private";
+    protected static final String AVATAR_BUCKET = "thi360-it-avatars";
     private static final String MINIO_USER = "thi360it";
     private static final String MINIO_PASS = "thi360it-secret-key";
+
+    public record TestAccount(UUID id, String username, String email, String password) {
+    }
 
     static final GenericContainer<?> MINIO =
             new GenericContainer<>(DockerImageName.parse("cgr.dev/chainguard/minio:latest"))
@@ -101,7 +103,7 @@ abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
                 .build();
     }
 
-    static final UUID PLATFORM_ADMIN_TEST_ID = UUID.fromString("00000000-0000-7000-8000-0000000000ff");
+    protected static final UUID PLATFORM_ADMIN_TEST_ID = UUID.fromString("00000000-0000-7000-8000-0000000000ff");
 
     @AfterEach
     void cleanupSupport() {
@@ -111,14 +113,56 @@ abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
         s3.close();
     }
 
-    /** Phiên của chính {@code account} (người dùng mô phỏng, realm APP). */
+    protected TestAccount createAccount(String prefix) {
+        Account acc = support.eligible(prefix);
+        return new TestAccount(acc.id(), acc.username(), acc.email(), acc.password());
+    }
+
     protected RequestPostProcessor sessionOf(Account account) {
         return asUser(account.id(), account.username());
+    }
+
+    protected RequestPostProcessor sessionOf(TestAccount account) {
+        return asUser(account.id(), account.username());
+    }
+
+    protected RequestPostProcessor studentSessionOf(TestAccount account) {
+        return testSecuritySupport.apply(
+                new SimulatedPrincipal(account.id(), account.username(), "STUDENT", false, List.of()));
     }
 
     protected MockHttpServletRequestBuilder putAvatar(byte[] content, String fileName, String contentType) {
         return multipart(HttpMethod.PUT, "/api/v1/me/avatar")
                 .file(new MockMultipartFile("file", fileName, contentType, content));
+    }
+
+    protected MockHttpServletRequestBuilder putAvatarFocus(String assetId, BigDecimal x, BigDecimal y) {
+        String body = "{\"assetId\":\"" + assetId + "\",\"x\":" + x + ",\"y\":" + y + "}";
+        return put("/api/v1/me/avatar/focus")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    protected String sourceIdOf(UUID userId) {
+        List<String> rows = jdbc.queryForList(
+                "SELECT source_id::text FROM identity.user_avatar WHERE user_id = ?", String.class, userId);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    protected int pendingCleanup(String objectKey) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM identity.avatar_object_cleanup WHERE object_key = ?", Integer.class, objectKey);
+        return count == null ? 0 : count;
+    }
+
+    protected int countAuditOutbox(String action, UUID targetId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM shared.outbox_event"
+                        + " WHERE topic = 'audit' AND payload->>'action' = ? AND payload->>'targetId' = ?",
+                Integer.class,
+                action,
+                targetId.toString());
+        return count == null ? 0 : count;
     }
 
     protected boolean objectExists(String bucket, String key) {
@@ -133,7 +177,6 @@ abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
         }
     }
 
-    /** Khóa mọi đối tượng hiện có trong bucket (rỗng khi bucket chưa tồn tại). */
     protected List<String> objectKeys(String bucket) {
         try {
             return s3.listObjectsV2(ListObjectsV2Request.builder().bucket(bucket).build())
@@ -149,5 +192,10 @@ abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
     protected static String avatarKey(String assetId) {
         UUID.fromString(assetId);
         return assetId + ".png";
+    }
+
+    protected static String sourceKey(String sourceId) {
+        UUID.fromString(sourceId);
+        return "source/" + sourceId + ".png";
     }
 }

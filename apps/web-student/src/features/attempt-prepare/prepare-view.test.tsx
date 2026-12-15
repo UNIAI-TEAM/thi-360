@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UiStringsProvider } from "@thi360/ui";
 import { APP_TIME_ZONE, INTL_FORMATS } from "@thi360/web-kit/preferences";
+import { createDenialStore } from "@thi360/web-kit/realtime";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
@@ -9,7 +10,8 @@ import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
 import { ADMIN_SESSION, STUDENT_SESSION } from "@/test/storefront-fixtures";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { DenialStoreProvider } from "@/lib/realtime/gated-query";
 import type {
   AttemptPrepareResponse,
   AttemptStarter,
@@ -304,6 +306,7 @@ describe("PrepareView", () => {
     });
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const denialStore = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
     render(
       <NextIntlClientProvider
         locale="en-GB"
@@ -313,11 +316,13 @@ describe("PrepareView", () => {
       >
         <UiStringsProvider locale="en">
           <QueryClientProvider client={client}>
-            <PrepareView
-              entitlementId="ent-en"
-              loadCurrentSession={async () => STUDENT_SESSION}
-              loadPrepare={async () => prepare}
-            />
+            <DenialStoreProvider store={denialStore}>
+              <PrepareView
+                entitlementId="ent-en"
+                loadCurrentSession={async () => STUDENT_SESSION}
+                loadPrepare={async () => prepare}
+              />
+            </DenialStoreProvider>
           </QueryClientProvider>
         </UiStringsProvider>
       </NextIntlClientProvider>,

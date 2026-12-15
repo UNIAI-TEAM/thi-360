@@ -1,7 +1,9 @@
+import type { FocusPoint } from "@thi360/ui";
 import type { ListingCheckIssue } from "../review-types";
 
 export interface ListingTerms {
   coverAssetId: string | null;
+  coverFocus: FocusPoint | null;
   summary: string;
   description: string;
   objectives: string;

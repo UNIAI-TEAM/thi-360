@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.*;
 
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.shared.api.*;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 import vn.unicom.thi360.support.workflow.spi.BusinessDeadlines;
 import vn.unicom.thi360.support.workflow.spi.BusinessDeadlines.*;
 
@@ -28,18 +29,21 @@ class RefundCorrespondence {
     private final BusinessDeadlines deadlines;
     private final OperationsAccess access;
     private final Clock clock;
+    private final SupportSignals signals;
 
     RefundCorrespondence(
             JdbcClient db,
             ObjectMapper json,
             BusinessDeadlines deadlines,
             OperationsAccess access,
-            Clock clock) {
+            Clock clock,
+            SupportSignals signals) {
         this.db = db;
         this.json = json;
         this.deadlines = deadlines;
         this.access = access;
         this.clock = clock;
+        this.signals = signals;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -114,6 +118,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?::jsonb,?) ON CONFLICT DO NOTHING
                                 Types.INTEGER)
                         .update();
         if (created != 1) throw new ConflictException("SUPPORT_INTENT_CONFLICT");
+        signals.deskTickets();
     }
 
     enum Window {

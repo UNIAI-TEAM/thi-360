@@ -5,11 +5,23 @@ enum AiFailureReason: String, Codable, Equatable, Hashable, Sendable {
     case providerUnavailable = "PROVIDER_UNAVAILABLE"
     case invalidResult = "INVALID_RESULT"
     case sourceUnavailable = "SOURCE_UNAVAILABLE"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AiFailureReason(rawValue: raw) ?? .unknown
+    }
 }
 
 enum AiRefreshAction: String, Codable, Equatable, Hashable, Sendable {
     case create = "CREATE"
     case none = "NONE"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AiRefreshAction(rawValue: raw) ?? .unknown
+    }
 }
 
 enum AiAppStatus: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -106,6 +118,7 @@ enum AiBlockState<Content: Equatable & Sendable>: Equatable, Sendable {
     case noBenefit
     case mediaUnsupported
     case notEnoughData(reasons: [String])
+    case unknown(rawKind: String)
 
     var displayedOutput: AiOutput<Content>? {
         switch self {
@@ -115,7 +128,7 @@ enum AiBlockState<Content: Equatable & Sendable>: Equatable, Sendable {
             previous
         case let .outdated(previous, _):
             previous
-        case .hidden, .creatable, .paused, .noBenefit, .mediaUnsupported, .notEnoughData:
+        case .hidden, .creatable, .paused, .noBenefit, .mediaUnsupported, .notEnoughData, .unknown:
             nil
         }
     }
@@ -186,11 +199,7 @@ extension AiBlockState: Decodable where Content: Decodable {
             let reasons = try container.decodeIfPresent([String].self, forKey: .reasons) ?? []
             self = .notEnoughData(reasons: reasons)
         default:
-            throw DecodingError.dataCorruptedError(
-                forKey: .kind,
-                in: container,
-                debugDescription: "Unknown AiBlockState kind: \(kind)"
-            )
+            self = .unknown(rawKind: kind)
         }
     }
 }
@@ -201,12 +210,26 @@ struct AiExplanationContent: Equatable, Hashable, Sendable, Decodable {
         case partial = "PARTIAL"
         case correct = "CORRECT"
         case blank = "BLANK"
+        case unknown = "UNKNOWN"
+
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Outcome(rawValue: raw) ?? .unknown
+        }
     }
 
     enum PartStatus: String, Decodable, Equatable, Hashable, Sendable, CaseIterable {
         case correct = "CORRECT"
         case wrong = "WRONG"
         case missing = "MISSING"
+        case unknown = "UNKNOWN"
+
+        static let knownCases: [PartStatus] = [.correct, .wrong, .missing]
+
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = PartStatus(rawValue: raw) ?? .unknown
+        }
     }
 
     struct PartItem: Identifiable, Equatable, Hashable, Sendable, Decodable {

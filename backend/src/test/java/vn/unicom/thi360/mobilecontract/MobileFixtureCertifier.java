@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,6 +63,155 @@ public final class MobileFixtureCertifier {
         JsonNode expected = objectMapper.readTree(Files.readString(fixtureFile, StandardCharsets.UTF_8));
         JsonNode actual = objectMapper.readTree(actualBody);
         assertNodesMatch(relativePath, "$", expected, actual, dynamicFields);
+    }
+
+    /**
+     * K-12: certifies an unchanged legacy fixture against a live response that gained specific optional fields.
+     * Removes ONLY the declared {@code addedPaths} from a copy of {@code actual} (failing if any declared path is
+     * missing from the live response) and then applies strict {@link #assertNodesMatch} equality.
+     */
+    public void certifyLegacy(
+            String relativePath,
+            int expectedStatus,
+            MvcResult actualResult,
+            Set<String> dynamicFields,
+            Set<String> addedPaths)
+            throws Exception {
+        certifyLegacy(
+                relativePath,
+                expectedStatus,
+                actualResult.getResponse().getStatus(),
+                actualResult.getResponse().getContentAsString(StandardCharsets.UTF_8),
+                dynamicFields,
+                addedPaths);
+    }
+
+    public void certifyLegacy(
+            String relativePath,
+            int expectedStatus,
+            int actualStatus,
+            String actualBody,
+            Set<String> dynamicFields,
+            Set<String> addedPaths)
+            throws Exception {
+        certified.add(relativePath);
+        assertThat(actualStatus)
+                .as("%s status (body=%s)", relativePath, actualBody)
+                .isEqualTo(expectedStatus);
+
+        Path fixtureFile = contractsMobileDir().resolve(relativePath);
+        assertThat(fixtureFile).as("fixture exists: %s", relativePath).isRegularFile();
+
+        JsonNode expected = objectMapper.readTree(Files.readString(fixtureFile, StandardCharsets.UTF_8));
+        JsonNode actual = objectMapper.readTree(actualBody);
+        assertLegacyNodesMatch(relativePath, expected, actual, dynamicFields, addedPaths);
+    }
+
+    public static void assertLegacyNodesMatch(
+            String fixture,
+            JsonNode expected,
+            JsonNode actual,
+            Set<String> dynamicFields,
+            Set<String> addedPaths) {
+        assertThat(addedPaths)
+                .as("%s certifyLegacy requires non-empty addedPaths", fixture)
+                .isNotNull()
+                .isNotEmpty();
+        JsonNode stripped = actual.deepCopy();
+        for (String addedPath : addedPaths) {
+            List<PathSegment> segments = parseAddedPath(addedPath);
+            int removed = removeAtPath(stripped, segments, 0, fixture, addedPath);
+            assertThat(removed)
+                    .as("%s declared addedPath %s was not found in actual response", fixture, addedPath)
+                    .isPositive();
+        }
+        assertNodesMatch(fixture, "$", expected, stripped, dynamicFields);
+    }
+
+    private sealed interface PathSegment permits FieldSegment, WildcardArraySegment, IndexArraySegment { }
+    private record FieldSegment(String name) implements PathSegment { }
+    private record WildcardArraySegment() implements PathSegment { }
+    private record IndexArraySegment(int index) implements PathSegment { }
+
+    private static List<PathSegment> parseAddedPath(String rawPath) {
+        if (rawPath == null || !rawPath.startsWith("$.") || rawPath.length() <= 2) {
+            throw new IllegalArgumentException("Invalid addedPath (must start with '$.'): " + rawPath);
+        }
+        List<PathSegment> segments = new ArrayList<>();
+        String body = rawPath.substring(2);
+        int i = 0;
+        while (i < body.length()) {
+            if (body.charAt(i) == '.') {
+                i++;
+                continue;
+            }
+            if (body.charAt(i) == '[') {
+                int close = body.indexOf(']', i);
+                if (close < 0) {
+                    throw new IllegalArgumentException("Unclosed bracket in addedPath: " + rawPath);
+                }
+                String inside = body.substring(i + 1, close);
+                if ("*".equals(inside)) {
+                    segments.add(new WildcardArraySegment());
+                } else {
+                    segments.add(new IndexArraySegment(Integer.parseInt(inside)));
+                }
+                i = close + 1;
+            } else {
+                int start = i;
+                while (i < body.length() && body.charAt(i) != '.' && body.charAt(i) != '[') {
+                    i++;
+                }
+                String name = body.substring(start, i);
+                if (name.isEmpty()) {
+                    throw new IllegalArgumentException("Empty segment in addedPath: " + rawPath);
+                }
+                segments.add(new FieldSegment(name));
+            }
+        }
+        if (segments.isEmpty() || !(segments.getLast() instanceof FieldSegment)) {
+            throw new IllegalArgumentException("addedPath must end with an object field name: " + rawPath);
+        }
+        return segments;
+    }
+
+    private static int removeAtPath(
+            JsonNode current, List<PathSegment> segments, int depth, String fixture, String fullPath) {
+        if (current == null || current.isNull() || current.isMissingNode()) {
+            return 0;
+        }
+        PathSegment segment = segments.get(depth);
+        boolean isLast = depth == segments.size() - 1;
+        if (segment instanceof FieldSegment(String name)) {
+            if (!(current instanceof ObjectNode obj)) {
+                return 0;
+            }
+            if (isLast) {
+                assertThat(obj.has(name))
+                        .as("%s expected declared field '%s' for addedPath %s on object %s", fixture, name, fullPath, obj)
+                        .isTrue();
+                obj.remove(name);
+                return 1;
+            }
+            return removeAtPath(obj.get(name), segments, depth + 1, fixture, fullPath);
+        }
+        if (segment instanceof WildcardArraySegment) {
+            if (!(current instanceof ArrayNode arr)) {
+                return 0;
+            }
+            int removed = 0;
+            for (int idx = 0; idx < arr.size(); idx++) {
+                removed += removeAtPath(arr.get(idx), segments, depth + 1, fixture, fullPath);
+            }
+            return removed;
+        }
+        if (segment instanceof IndexArraySegment(int index)) {
+            if (!(current instanceof ArrayNode arr) || index < 0 || index >= arr.size()) {
+                return 0;
+            }
+            return removeAtPath(arr.get(index), segments, depth + 1, fixture, fullPath);
+        }
+        return 0;
     }
 
     public void assertCertifiedExactly(Set<String> expectedFixtures) {

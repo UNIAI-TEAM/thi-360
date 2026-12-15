@@ -152,14 +152,14 @@ struct AudioPlaySnapshot: Equatable, Sendable {
 
     static func fromResponse(_ response: Components.Schemas.AttemptAudioPlayResponse) -> AudioPlaySnapshot {
         let mappedState: ServerAudioPlayState = switch response.state {
-        case .IDLE: .idle
+        case .IDLE, .UNKNOWN_DEFAULT: .idle
         case .PLAYING: .playing
         case .ENDED: .ended
         }
         let mappedEndReason: AudioEndReason? = switch response.endReason {
         case .FINISHED: .finished
         case .CLOSED: .closed
-        case nil: nil
+        case .UNKNOWN_DEFAULT, nil: nil
         }
         return AudioPlaySnapshot(
             playId: response.playId,
@@ -182,12 +182,12 @@ struct AudioPlaySnapshot: Equatable, Sendable {
         let mappedState: ServerAudioPlayState = switch view.state {
         case .PLAYING: .playing
         case .ENDED: .ended
-        case .IDLE, nil: .idle
+        case .IDLE, .UNKNOWN_DEFAULT, nil: .idle
         }
         let mappedEndReason: AudioEndReason? = switch view.endReason {
         case .FINISHED: .finished
         case .CLOSED: .closed
-        case nil: nil
+        case .UNKNOWN_DEFAULT, nil: nil
         }
         return AudioPlaySnapshot(
             playId: view.playId,

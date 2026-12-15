@@ -200,9 +200,9 @@ public final class SupportIntake {
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
             DeskIncidentSummary incident,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            String queueCode,
+            String queueNameVi,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            Boolean defaultIntakeQueue) {}
+            String queueNameEn) {}
 
     public record PublicMessage(
             @NotNull UUID messageId,

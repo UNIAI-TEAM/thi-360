@@ -75,6 +75,7 @@ private struct AttemptRouteHostView: View {
             startContextStore: startContextStore,
             assets: assets,
             managesScenePhase: false,
+            realtimeHub: sessionStore?.realtimeHub,
             onCloseAttempt: {
                 runtime.release(attemptId: attemptId)
                 router.closeAttempt()

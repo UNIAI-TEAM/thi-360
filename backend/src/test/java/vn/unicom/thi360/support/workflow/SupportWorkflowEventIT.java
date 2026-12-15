@@ -120,6 +120,8 @@ class SupportWorkflowEventIT extends SupportHttpFixture {
                                     Map.of("sourceResultId", entry.getValue().toString())));
             assertThat(items.toString()).doesNotContain(marker);
         }
+        var intakeGroup = supportGroups.byIds(Set.of(QUEUE)).get(QUEUE);
+        assertThat(intakeGroup).isNotNull();
         assertThat(
                         ok(read(desk, query + "&action=TICKET_RECEIVED"))
                                 .required("items")
@@ -127,7 +129,15 @@ class SupportWorkflowEventIT extends SupportHttpFixture {
                                 .required("after"))
                 .isEqualTo(
                         mapper.valueToTree(
-                                Map.of("ticketId", ticket.toString(), "teamId", QUEUE.toString())));
+                                Map.of(
+                                        "ticketId",
+                                        ticket.toString(),
+                                        "teamId",
+                                        QUEUE.toString(),
+                                        "queueNameVi",
+                                        intakeGroup.nameVi(),
+                                        "queueNameEn",
+                                        intakeGroup.nameEn())));
         // The new team can see the ticket's history, but not pointers issued in the original queue.
         UUID destination = UUID.randomUUID();
         newAccount();

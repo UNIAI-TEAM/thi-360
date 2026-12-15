@@ -405,7 +405,7 @@ enum UnitGrouping {
                     )
                 )
 
-            case .PENDING, .SKIPPED, .none:
+            case .PENDING, .SKIPPED, .UNKNOWN_DEFAULT, .none:
                 break
             }
         }

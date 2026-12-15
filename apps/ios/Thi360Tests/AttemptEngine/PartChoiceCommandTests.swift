@@ -229,4 +229,66 @@ final class PartChoiceCommandTests: XCTestCase {
         await timeoutClock.advance(by: .seconds(10))
         XCTAssertEqual(timeoutServer.callCount(for: .getState), getsAfterClose)
     }
+
+    func testRealtimeAttemptKeyIsolatesAttemptsAAndBAndDisposeStopsReloads() async throws {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "account-A", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = TestEngineClock()
+        let serverA = try FakeAttemptServer(initialStateVariant: "generating", clock: clock)
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let engineA = AttemptEngine(
+            attemptId: serverA.attemptId,
+            accountId: "account-A",
+            api: serverA.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity,
+            realtimeHub: hub
+        )
+        defer { engineA.dispose() }
+
+        let claimed = await clock.waitUntil {
+            if case .editing = engineA.state.session { return true }
+            return false
+        }
+        XCTAssertTrue(claimed)
+        let getsBefore = serverA.callCount(for: .getState)
+
+        // Frame for attempt B (same owner, different key) must NOT reload attempt A.
+        sseStream.send(SseFrame(event: "attempt", key: "other-attempt-B"))
+        await clock.settle()
+        XCTAssertEqual(serverA.callCount(for: .getState), getsBefore, "Frame for attempt B must not trigger GET on attempt A")
+
+        // Transition serverA state and send frame for attempt A -> engineA reloads and UI state updates!
+        try serverA.setState(variant: "in-progress-shared")
+        sseStream.send(SseFrame(event: "attempt", key: serverA.attemptId))
+        let updated = await waitUntilCondition {
+            await MainActor.run {
+                serverA.callCount(for: .getState) == getsBefore + 1
+                    && engineA.state.attempt?.parts?.contains(where: { $0.state == .GENERATING }) == false
+            }
+        }
+        XCTAssertTrue(updated, "Matching attempt A frame must trigger GET on AttemptEngine A and update state")
+
+        // Leaving screen (dispose) unsubscribes -> subsequent frames for A must NOT reload!
+        let getsAfterUpdate = serverA.callCount(for: .getState)
+        engineA.dispose()
+        sseStream.send(SseFrame(event: "attempt", key: serverA.attemptId))
+        await clock.settle()
+        XCTAssertEqual(serverA.callCount(for: .getState), getsAfterUpdate, "Disposed engine must not reload on subsequent frames")
+    }
 }

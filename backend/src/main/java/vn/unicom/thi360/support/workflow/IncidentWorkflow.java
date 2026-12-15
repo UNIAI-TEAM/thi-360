@@ -30,6 +30,7 @@ import vn.unicom.thi360.shared.api.ValidationException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.support.intake.SupportCodeGenerator;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementGrantReader;
 
@@ -83,6 +84,7 @@ class IncidentWorkflow {
     private final TicketOutageAssessment ticketOutageAssessment;
     private final ObjectMapper json;
     private final Clock clock;
+    private final SupportSignals signals;
 
     IncidentWorkflow(
             JdbcClient db,
@@ -94,7 +96,8 @@ class IncidentWorkflow {
             ObjectProvider<OutageEntitlementGrantReader> grantReader,
             TicketOutageAssessment ticketOutageAssessment,
             ObjectMapper json,
-            Clock clock) {
+            Clock clock,
+            SupportSignals signals) {
         this.db = db;
         this.codes = codes;
         this.access = access;
@@ -105,6 +108,7 @@ class IncidentWorkflow {
         this.ticketOutageAssessment = ticketOutageAssessment;
         this.json = json;
         this.clock = clock;
+        this.signals = signals;
     }
 
     UUID createIncident(NewIncident command) {
@@ -113,7 +117,7 @@ class IncidentWorkflow {
                 && !access.queues(session, QueueAction.MODIFY).contains(command.queueId())) {
             throw new NotFoundException(null);
         }
-        authority.requireModify(command.queueId(), new QueueCommandGuard.SourceOnly());
+        authority.requireModify(command.queueId(), new QueueCommandGuard.NewIncident(command.queueId()));
         validateWindow(command.lostAt(), command.restoredAt());
 
         List<UUID> uniqueScopes = deduplicate(command.scopeIds());
@@ -641,7 +645,7 @@ class IncidentWorkflow {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Failed to serialize incident change details", ex);
         }
-        db.sql("""
+        if (db.sql("""
                         INSERT INTO support.incident_change(
                             id, incident_id, incident_revision, action, occurred_at, actor_id, actor_realm, details)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)
@@ -655,7 +659,9 @@ class IncidentWorkflow {
                         session.principalId(),
                         session.realm().name(),
                         detailsJson)
-                .update();
+                .update() > 0) {
+            signals.deskTickets();
+        }
         return changeId;
     }
 

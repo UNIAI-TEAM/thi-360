@@ -11,7 +11,7 @@ import {
   yearsDiffer,
 } from "../create-exam-schema";
 import { splitEvenly, sum } from "../matrix";
-import { mapExamDetail, mapExamTemplate, mapParts, toApiParts } from "../api-mapping";
+import { deriveChoicePartsFromParts, mapExamDetail, mapExamTemplate, mapParts, toApiParts } from "../api-mapping";
 import type {
   ExamBuildMode,
   ExamDetail,
@@ -102,7 +102,9 @@ export function toWireExam(exam: ExamDetail): WireDetail {
     hasUnpublishedChanges: exam.hasUnpublishedChanges,
     questionCount: exam.totalQuestions,
     durationMinutes: exam.timing === "SHARED" ? (exam.durationMinutes ?? undefined) : undefined,
-    hasEnglishOption: exam.englishOption,
+    hasEnglishOption: exam.parts.some(
+      (part) => part.mode === "CHOICE" && part.options.some((opt) => opt.kind === "SUBJECT" && (opt.code === "ENGLISH" || opt.code === "ANH")),
+    ),
     combinationCount: exam.combinationCount,
     partCode: exam.partCode ?? undefined,
     partCodes: exam.partCodes ?? (exam.partCode ? [exam.partCode] : []),
@@ -835,8 +837,27 @@ export class ExamsBackend {
     rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const page = Number(query.get("page") ?? 0);
     const size = Number(query.get("size") ?? 20);
-    const items = rows.slice(page * size, (page + 1) * size).map(
-      (exam): WireSummary => ({
+    const items = rows.slice(page * size, (page + 1) * size).map((exam): WireSummary => {
+      const appParts = mapParts(exam.parts);
+      const totalDurationMinutes =
+        exam.timing === "SHARED"
+          ? exam.durationMinutes
+          : appParts.length > 0 && appParts.every((part) => part.durationMinutes !== null && part.durationMinutes > 0)
+            ? sum(appParts.map((part) => part.durationMinutes ?? 0))
+            : undefined;
+      const choiceParts = deriveChoicePartsFromParts(appParts, exam.combinationCount).map((part) => ({
+        ...(part.partId ? { partId: part.partId } : {}),
+        partOrder: part.partOrder,
+        options: part.options.map((option) => ({
+          kind: option.kind,
+          ...(option.code ? { code: option.code } : {}),
+          ...(option.nameVi ? { nameVi: option.nameVi } : {}),
+          ...(option.nameEn ? { nameEn: option.nameEn } : {}),
+          ...(option.chooseSubjects !== null ? { chooseSubjects: option.chooseSubjects } : {}),
+          ...(option.combinationCount !== null ? { combinationCount: option.combinationCount } : {}),
+        })),
+      }));
+      return {
         id: exam.id,
         code: exam.code,
         name: exam.name,
@@ -854,6 +875,8 @@ export class ExamsBackend {
         hasUnpublishedChanges: exam.hasUnpublishedChanges,
         questionCount: exam.questionCount,
         durationMinutes: exam.durationMinutes,
+        totalDurationMinutes,
+        choiceParts,
         hasEnglishOption: exam.hasEnglishOption,
         combinationCount: exam.combinationCount,
         maxScore: exam.maxScore,
@@ -869,8 +892,8 @@ export class ExamsBackend {
             : exam.attemptCount > 0
               ? "EXAM_DELETE_HAS_ATTEMPTS"
               : undefined,
-      }),
-    );
+      };
+    });
     return { status: 200, body: { items, page, size, totalItems: rows.length, totalPages: Math.ceil(rows.length / size) } };
   }
 

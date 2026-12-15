@@ -1,0 +1,12 @@
+{
+  "code": "AVATAR_FOCUS_INVALID",
+  "message": "Vị trí hiển thị ảnh đại diện không hợp lệ.",
+  "fieldErrors": [
+    {
+      "field": "x",
+      "code": "OUT_OF_RANGE",
+      "message": "Vị trí hiển thị phải nằm trong khoảng từ 0 đến 1."
+    }
+  ],
+  "traceId": "00000000-0000-0000-0000-000000000000"
+}

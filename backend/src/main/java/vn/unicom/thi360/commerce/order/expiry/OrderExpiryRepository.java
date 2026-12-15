@@ -9,12 +9,19 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.payment.domain.LateSuccessReview;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
+import vn.unicom.thi360.shared.security.Realm;
 
 /**
  * Truy vấn và khóa đơn hàng quá hạn thanh toán bằng {@link JdbcTemplate} theo đúng thứ tự khóa
@@ -60,16 +67,12 @@ public class OrderExpiryRepository {
             FOR UPDATE
             """;
 
-    private static final String MARK_EXPIRED_SQL = """
-            UPDATE commerce.purchase_order
-            SET state = 'EXPIRED', updated_at = ?, version = version + 1
-            WHERE id = ? AND state = 'PENDING_PAYMENT'
-            """;
-
     private final JdbcTemplate jdbcTemplate;
+    private final RealtimePublisher realtimePublisher;
 
-    public OrderExpiryRepository(JdbcTemplate jdbcTemplate) {
+    public OrderExpiryRepository(JdbcTemplate jdbcTemplate, RealtimePublisher realtimePublisher) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
     }
 
     /**
@@ -167,13 +170,32 @@ public class OrderExpiryRepository {
     public int markExpired(UUID orderId, Instant now) {
         Objects.requireNonNull(orderId, "orderId must not be null");
         Objects.requireNonNull(now, "now must not be null");
-        return jdbcTemplate.update(
-                MARK_EXPIRED_SQL,
+        List<ExpiredOrderSignal> updated = jdbcTemplate.query(
+                """
+                UPDATE commerce.purchase_order
+                SET state = 'EXPIRED', updated_at = ?, version = version + 1
+                WHERE id = ? AND state = 'PENDING_PAYMENT'
+                RETURNING user_id, code
+                """,
                 ps -> {
                     ps.setObject(1, utc(now));
                     ps.setObject(2, orderId);
-                });
+                },
+                (rs, rowNum) -> new ExpiredOrderSignal(rs.getObject("user_id", UUID.class), rs.getString("code")));
+        for (ExpiredOrderSignal row : updated) {
+            realtimePublisher.afterCommit(new Signal(
+                    Topic.ORDER_STATUS,
+                    row.orderCode(),
+                    new Audience.Owner(row.buyerId(), Realm.APP, null)));
+            realtimePublisher.afterCommit(new Signal(
+                    Topic.OPS_QUEUES,
+                    null,
+                    new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
+        }
+        return updated.size();
     }
+
+    private record ExpiredOrderSignal(UUID buyerId, String orderCode) {}
 
     private static LockedOrder mapLockedOrder(ResultSet rs, int rowNum) throws SQLException {
         OffsetDateTime expiresOd = rs.getObject("expires_at", OffsetDateTime.class);

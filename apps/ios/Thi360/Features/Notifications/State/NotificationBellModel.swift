@@ -27,7 +27,16 @@ private struct TypedNotificationClockDriver<C: Clock>: NotificationClockDriver w
 @Observable
 @MainActor
 final class NotificationBellModel {
-    static let pollInterval: Duration = .seconds(60)
+    struct MarkReadBadgeToken: Sendable {
+        fileprivate let absoluteCountEpoch: UInt64
+    }
+
+    struct MarkAllReadToken: Sendable {
+        fileprivate let absoluteCountEpoch: UInt64
+        fileprivate let refreshSequence: UInt64
+    }
+
+    nonisolated static let pollInterval: Duration = .seconds(60)
 
     private(set) var unreadCount: Int = 0
     private(set) var isRefreshing: Bool = false
@@ -35,19 +44,33 @@ final class NotificationBellModel {
     @ObservationIgnored let repository: NotificationsRepository
     @ObservationIgnored private let driver: any NotificationClockDriver
     @ObservationIgnored private let interval: Duration
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
+    @ObservationIgnored private var syncGate: RealtimeSyncGate!
     @ObservationIgnored private var isActive: Bool = false
     @ObservationIgnored private var isSceneActive: Bool = true
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var realtimeTask: Task<Void, Never>?
     @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var absoluteCountEpoch: UInt64 = 0
+    @ObservationIgnored private var readMutationEpoch: UInt64 = 0
+    @ObservationIgnored private var latestRefreshSequence: UInt64 = 0
+    @ObservationIgnored private var lastCommittedRefreshSequence: UInt64 = 0
+    @ObservationIgnored private var activeRefreshCount: Int = 0
+    @ObservationIgnored private var appliedReadIds: Set<String> = []
 
     init(
         repository: NotificationsRepository,
         clock: any Clock<Duration> = ContinuousClock(),
-        interval: Duration = NotificationBellModel.pollInterval
+        interval: Duration = NotificationBellModel.pollInterval,
+        realtimeHub: RealtimeHub? = nil
     ) {
         self.repository = repository
         self.driver = Self.makeDriver(clock)
         self.interval = interval
+        self.realtimeHub = realtimeHub
+        self.syncGate = RealtimeSyncGate { [weak self] _, _ in
+            await self?.executeUnreadRefresh()
+        }
     }
 
     private static func makeDriver<C: Clock>(_ clock: C) -> any NotificationClockDriver where C.Duration == Duration {
@@ -85,41 +108,118 @@ final class NotificationBellModel {
     }
 
     func refreshUnreadCountNow() async {
+        await syncGate.requestAndWait([.push])
+    }
+
+    private func executeUnreadRefresh() async {
+        activeRefreshCount += 1
         isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            let count = try await repository.unreadCount()
-            guard !Task.isCancelled else { return }
-            unreadCount = max(0, count)
-        } catch {
-            return
+        defer {
+            activeRefreshCount -= 1
+            isRefreshing = activeRefreshCount > 0
+        }
+
+        while !Task.isCancelled {
+            let mutationEpochAtStart = readMutationEpoch
+            latestRefreshSequence &+= 1
+            let refreshSequence = latestRefreshSequence
+            do {
+                let count = try await repository.unreadCount()
+                guard !Task.isCancelled else { return }
+                if readMutationEpoch != mutationEpochAtStart {
+                    continue
+                }
+                guard refreshSequence >= lastCommittedRefreshSequence else {
+                    return
+                }
+                lastCommittedRefreshSequence = refreshSequence
+                unreadCount = max(0, count)
+                absoluteCountEpoch &+= 1
+                return
+            } catch {
+                return
+            }
         }
     }
 
     func applyUnreadCount(_ count: Int) {
         unreadCount = max(0, count)
+        absoluteCountEpoch &+= 1
     }
 
-    func decrementUnreadIfPositive() {
-        if unreadCount > 0 {
-            unreadCount -= 1
+    func beginMarkRead() -> MarkReadBadgeToken {
+        MarkReadBadgeToken(absoluteCountEpoch: absoluteCountEpoch)
+    }
+
+    func completeMarkRead(notificationId: String, token: MarkReadBadgeToken) async {
+        guard appliedReadIds.insert(notificationId).inserted else {
+            return
         }
+        readMutationEpoch &+= 1
+        if absoluteCountEpoch == token.absoluteCountEpoch {
+            if unreadCount > 0 {
+                unreadCount -= 1
+            }
+        } else {
+            await executeUnreadRefresh()
+        }
+    }
+
+    func beginMarkAllRead() -> MarkAllReadToken {
+        MarkAllReadToken(
+            absoluteCountEpoch: absoluteCountEpoch,
+            refreshSequence: lastCommittedRefreshSequence
+        )
+    }
+
+    func isMarkAllReadCurrent(_ token: MarkAllReadToken) -> Bool {
+        absoluteCountEpoch == token.absoluteCountEpoch
+            && lastCommittedRefreshSequence == token.refreshSequence
+    }
+
+    @discardableResult
+    func completeMarkAllRead(token: MarkAllReadToken) -> Bool {
+        guard isMarkAllReadCurrent(token) else {
+            return false
+        }
+        clearUnread()
+        return true
     }
 
     func clearUnread() {
         unreadCount = 0
+        absoluteCountEpoch &+= 1
+        readMutationEpoch &+= 1
     }
 
     private func cancelLoop() {
         generation &+= 1
         pollTask?.cancel()
         pollTask = nil
+        realtimeTask?.cancel()
+        realtimeTask = nil
+        syncGate.reset()
     }
 
     private func restartLoop(fetchImmediately: Bool) {
         generation &+= 1
         let activeGen = generation
         pollTask?.cancel()
+        realtimeTask?.cancel()
+        realtimeTask = nil
+
+        if let realtimeHub {
+            realtimeTask = Task { @MainActor [weak self] in
+                let stream = await realtimeHub.subscribe(topic: .learnerBell, key: nil)
+                for await reasons in stream {
+                    guard let self, !Task.isCancelled, self.generation == activeGen, self.isActive, self.isSceneActive else {
+                        return
+                    }
+                    self.syncGate.request(reasons)
+                }
+            }
+        }
+
         pollTask = Task { [weak self] in
             await self?.runLoop(generation: activeGen, fetchImmediately: fetchImmediately)
         }
@@ -181,7 +281,8 @@ final class NotificationBellRegistry {
 
         activeModel?.stop()
         let created = NotificationBellModel(
-            repository: NotificationsRepository(apiClient: sessionStore.apiClient)
+            repository: NotificationsRepository(apiClient: sessionStore.apiClient),
+            realtimeHub: sessionStore.realtimeHub
         )
         activeSessionStore = sessionStore
         activeAccountId = currentAccount

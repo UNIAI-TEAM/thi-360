@@ -23,6 +23,12 @@ sealed interface AppRoute {
 
     data object Notifications : AppRoute
 
+    data class AnnouncementDetail(val notificationId: String) : AppRoute {
+        init {
+            require(notificationId.isNotBlank()) { "Notification ID must not be blank" }
+        }
+    }
+
     data class History(val resetFilters: Boolean = false) : AppRoute
 
     data class Analysis(
@@ -74,6 +80,7 @@ sealed interface AppRoute {
         const val ARG_ATTEMPT_ID = "attemptId"
         const val ARG_ITEM_ID = "itemId"
         const val ARG_LEGAL_ID = "id"
+        const val ARG_NOTIFICATION_ID = "notificationId"
         const val ARG_ANALYSIS_KIND = "kind"
         const val ARG_ANALYSIS_SUBJECT_ITEM_ID = "subjectItemId"
         const val ARG_ANALYSIS_SUBJECT_CODE = "subjectCode"
@@ -85,6 +92,7 @@ sealed interface AppRoute {
         const val ORDER_PATTERN = "order/{$ARG_ORDER_CODE}"
         const val MY_EXAMS_PATH = "my-exams"
         const val NOTIFICATIONS_PATH = "notifications"
+        const val ANNOUNCEMENT_DETAIL_PATTERN = "notifications/{$ARG_NOTIFICATION_ID}"
         const val HISTORY_PATTERN = "history?$ARG_RESET_FILTERS={$ARG_RESET_FILTERS}"
         const val ANALYSIS_PATTERN =
             "analysis?$ARG_ANALYSIS_KIND={$ARG_ANALYSIS_KIND}&$ARG_ANALYSIS_SUBJECT_ITEM_ID={$ARG_ANALYSIS_SUBJECT_ITEM_ID}&$ARG_ANALYSIS_SUBJECT_CODE={$ARG_ANALYSIS_SUBJECT_CODE}&$ARG_ANALYSIS_RANGE={$ARG_ANALYSIS_RANGE}"
@@ -126,6 +134,7 @@ sealed interface AppRoute {
             is Order -> "order/${encodeSegment(route.orderCode)}"
             MyExams -> MY_EXAMS_PATH
             Notifications -> NOTIFICATIONS_PATH
+            is AnnouncementDetail -> "notifications/${encodeSegment(route.notificationId)}"
             is History -> "history?$ARG_RESET_FILTERS=${route.resetFilters}"
             is Analysis -> buildString {
                 append("analysis?")
@@ -208,7 +217,15 @@ object AppRouteParser {
 
             "my-exams" -> if (segments.size == 1 && query.isEmpty()) AppRoute.MyExams else null
 
-            "notifications" -> if (segments.size == 1 && query.isEmpty()) AppRoute.Notifications else null
+            "notifications" -> when {
+                segments.size == 1 && query.isEmpty() -> AppRoute.Notifications
+                segments.size == 2 && query.isEmpty() -> {
+                    val notificationId = AppRoute.decodeSegment(segments[1])?.takeIf { it.isNotBlank() }
+                        ?: return null
+                    AppRoute.AnnouncementDetail(notificationId)
+                }
+                else -> null
+            }
 
             "history" -> {
                 if (segments.size != 1) return null

@@ -51,6 +51,7 @@ class OrdersDecisionBrowserIT extends SupportHttpFixture {
         catch (java.io.IOException failure) { throw new IllegalStateException(failure); }
     }
     @DynamicPropertySource static void uiOrigin(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.hikari.maximum-pool-size", () -> 10);
         r.add("thi360.security.admin-origins[0]", () -> ORIGIN);
     }
 

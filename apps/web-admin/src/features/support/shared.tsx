@@ -1,14 +1,14 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { DeskHttpError, type components } from "@thi360/api-client";
-import { Button, StatusPage, Tooltip, cn, focusRing, formatDateTime, type StatusTone } from "@thi360/ui";
-import { Check, Copy, SearchX } from "lucide-react";
+import type { components } from "@thi360/api-client";
+import { Button, Card, StatusPage, Tooltip, cn, focusRing, formatDateTime, type StatusTone } from "@thi360/ui";
+import { AlertCircle, Check, Copy, Lock, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ForbiddenView } from "@/features/session/forbidden-view";
 import { useSession } from "@/features/session/session-provider";
 import { useInsideShellMain } from "@/features/shell/shell-main";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
 
 export type DeskCategory = components["schemas"]["DeskTicketView"]["category"];
 export type DeskChannel = NonNullable<components["schemas"]["DeskTicket"]["channel"]>;
@@ -45,19 +45,9 @@ export type Desk = ReturnType<typeof useDesk>;
 
 export const scopeOptions = {
   retry: false,
-  refetchInterval: 4000,
   refetchOnWindowFocus: "always" as const,
   gcTime: 0,
 };
-
-export function deskErrorStatus(error: unknown): number | null {
-  return error instanceof DeskHttpError ? error.status : null;
-}
-
-export function denied(error: unknown) {
-  const status = deskErrorStatus(error);
-  return status === 401 || status === 403 || status === 404;
-}
 
 export function categoryLabel(category: DeskCategory | undefined, desk: Desk): string {
   if (!category) return desk.t("unknown");
@@ -135,17 +125,6 @@ export function formatIncidentWindowText(
   if (from) return t("incidentWindowStartOnly", { from });
   if (to) return t("incidentWindowEndOnly", { to });
   return null;
-}
-
-export function formatQueueLabel(
-  queueCode: string | undefined | null,
-  defaultIntake: boolean | undefined,
-  t: Desk["t"],
-): string {
-  if (defaultIntake) return t("defaultIntakeQueue");
-  const trimmed = queueCode?.trim();
-  if (trimmed) return t("queueCodeLabel", { code: trimmed });
-  return t("unknown");
 }
 
 export function initialsFromName(name: string): string {
@@ -280,8 +259,17 @@ export function CopyIdButton({
   );
 }
 
-export function DeskNotFoundView({ backHref, backLabel }: { backHref: string; backLabel: string }) {
+export function DeskNotFoundView({
+  backHref,
+  backLabel,
+  reload,
+}: {
+  backHref: string;
+  backLabel: string;
+  reload?: () => void;
+}) {
   const tNotFound = useTranslations("notFound");
+  const tDesk = useTranslations("desk");
   const insideShell = useInsideShellMain();
   return (
     <StatusPage
@@ -291,11 +279,124 @@ export function DeskNotFoundView({ backHref, backLabel }: { backHref: string; ba
       title={tNotFound("title")}
       description={tNotFound("description")}
       actions={
-        <Button asChild size="lg">
-          <Link href={backHref}>{backLabel}</Link>
-        </Button>
+        <>
+          <Button asChild size="lg">
+            <Link href={backHref}>{backLabel}</Link>
+          </Button>
+          {reload && (
+            <Button type="button" variant="secondary" size="lg" onClick={reload}>
+              {tDesk("inlineDeniedReload")}
+            </Button>
+          )}
+        </>
       }
     />
+  );
+}
+
+export function DeskInlineDeniedView({
+  backHref,
+  backLabel,
+  reload,
+}: {
+  backHref: string;
+  backLabel: string;
+  reload?: () => void;
+}) {
+  const tForbidden = useTranslations("forbidden");
+  const tDesk = useTranslations("desk");
+  const insideShell = useInsideShellMain();
+  return (
+    <StatusPage
+      embedded={insideShell}
+      icon={Lock}
+      eyebrow={tForbidden("eyebrow")}
+      title={tForbidden("title")}
+      description={tDesk("inlineDeniedTicketDesc")}
+      actions={
+        <>
+          <Button asChild size="lg">
+            <Link href={backHref}>{backLabel}</Link>
+          </Button>
+          {reload && (
+            <Button type="button" variant="secondary" size="lg" onClick={reload}>
+              {tDesk("inlineDeniedReload")}
+            </Button>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+export function DeskListDeniedCard({
+  title,
+  description,
+  reload,
+}: {
+  title: string;
+  description: string;
+  reload?: () => void;
+}) {
+  const tForbidden = useTranslations("forbidden");
+  const tDesk = useTranslations("desk");
+  return (
+    <Card padding="lg" role="alert" className="flex flex-col items-center gap-3 text-center">
+      <span
+        aria-hidden
+        className="inline-flex size-12 items-center justify-center rounded-xl bg-danger-bg text-danger"
+      >
+        <Lock className="size-6" />
+      </span>
+      <p className="text-caption font-semibold tracking-wider text-danger uppercase">
+        {tForbidden("eyebrow")}
+      </p>
+      <h2 className="text-title font-bold text-text">{title}</h2>
+      <p className="max-w-prose text-body text-text-muted">{description}</p>
+      <div className="mt-1 flex flex-wrap justify-center gap-2.5">
+        {reload && (
+          <Button type="button" size="sm" onClick={reload}>
+            {tDesk("inlineDeniedReload")}
+          </Button>
+        )}
+        <Button asChild variant="secondary" size="sm">
+          <Link href="/">{tDesk("inlineDeniedBackDashboard")}</Link>
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+export function DeskCursorErrorCard({
+  onReloadFirst,
+  onClearFilters,
+}: {
+  onReloadFirst: () => void;
+  onClearFilters: () => void;
+}) {
+  const tDesk = useTranslations("desk");
+  return (
+    <Card padding="lg" role="alert" className="flex flex-col items-center gap-3 text-center">
+      <span
+        aria-hidden
+        className="inline-flex size-12 items-center justify-center rounded-xl bg-warning-bg text-warning"
+      >
+        <AlertCircle className="size-6" />
+      </span>
+      <p className="text-caption font-semibold tracking-wider text-warning uppercase">
+        {tDesk("cursorErrorEyebrow")}
+      </p>
+      <h2 className="text-title font-bold text-text">{tDesk("cursorErrorTitle")}</h2>
+      <p className="max-w-prose text-body text-text-muted">{tDesk("cursorErrorDesc")}</p>
+      <div className="mt-1 flex flex-wrap justify-center gap-2.5">
+        <Button type="button" size="sm" onClick={onReloadFirst}>
+          {tDesk("cursorErrorReloadFirst")}
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={onClearFilters}>
+          {tDesk("cursorErrorClearFilters")}
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -315,12 +416,13 @@ export function DeskDetailError({
   if (desk.loading) {
     return <Notice desk={desk} />;
   }
-  const status = deskErrorStatus(error);
+  const status = getErrorStatus(error);
+  const resolvedBackLabel = backLabel ?? desk.t("back");
   if (status === 404) {
-    return <DeskNotFoundView backHref={backHref} backLabel={backLabel ?? desk.t("back")} />;
+    return <DeskNotFoundView backHref={backHref} backLabel={resolvedBackLabel} reload={reload} />;
   }
   if (!desk.user || status === 403) {
-    return <ForbiddenView />;
+    return <DeskInlineDeniedView backHref={backHref} backLabel={resolvedBackLabel} reload={reload} />;
   }
   return <Notice desk={desk} error={error} reload={reload} />;
 }
@@ -335,11 +437,12 @@ export function Notice({
   reload?: () => void;
 }) {
   const { t, user, loading } = desk;
+  const isDenied = isAccessDeniedStatus(getErrorStatus(error));
   return (
     <div role={error ? "alert" : "status"}>
       {loading
         ? t("loading")
-        : !user || denied(error)
+        : !user || isDenied
           ? t("denied")
           : error
             ? t("error")

@@ -27,11 +27,20 @@ vi.mock("next/navigation", async () => {
 withRealApi();
 
 const decisionPath = "/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions";
-const source = { id: "claim-1", sourceCaseId: "source-1", ceilingVnd: 299000 };
-const recorded = { id: "decision-1", verifiedClaimId: source.id, amountVnd: 299000 };
+const source = {
+  id: "019a0000-0000-7000-8000-000000000801",
+  sourceType: "VERIFIED_SYSTEM_FAULT",
+  sourceCaseId: "019a0000-0000-7000-8000-000000000802",
+  ceilingVnd: 299000,
+};
+const recorded = {
+  id: "019a0000-0000-7000-8000-000000000803",
+  verifiedClaimId: source.id,
+  amountVnd: 299000,
+};
 async function chooseClaim(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
   await user.click(trigger);
-  await user.click(await screen.findByRole("option", { name: new RegExp(source.sourceCaseId) }));
+  await user.click(await screen.findByRole("option", { name: /#1 · Lỗi hệ thống đã xác minh/ }));
 }
 function verifiedSources(withDecision = false) {
   fakeApi.get(decisionPath, () => ok({
@@ -630,9 +639,23 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
 
   it("hiển thị số đang giữ 30.000 và khả dụng 0 khi đã duyệt quyết định chưa gửi lệnh nhưng vẫn cho gửi lệnh cho quyết định đó", async () => {
     const user = userEvent.setup();
-    const claim30k = { id: "claim-30k", sourceCaseId: "source-30k", ceilingVnd: 30000 };
-    const claim20k = { id: "claim-20k", sourceCaseId: "source-20k", ceilingVnd: 20000 };
-    const decision30k = { id: "decision-30k", verifiedClaimId: claim30k.id, amountVnd: 30000 };
+    const claim30k = {
+      id: "019a0000-0000-7000-8000-000000000831",
+      sourceType: "EXCESS_COLLECTION",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000832",
+      ceilingVnd: 30000,
+    };
+    const claim20k = {
+      id: "019a0000-0000-7000-8000-000000000833",
+      sourceType: "VERIFIED_SYSTEM_FAULT",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000834",
+      ceilingVnd: 20000,
+    };
+    const decision30k = {
+      id: "019a0000-0000-7000-8000-000000000835",
+      verifiedClaimId: claim30k.id,
+      amountVnd: 30000,
+    };
     let createdPayload: Record<string, unknown> | undefined;
 
     fakeApi.get(decisionPath, () =>
@@ -667,7 +690,7 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
 
     // Chọn đúng căn cứ đã duyệt 30.000 -> vẫn cho qua bước 2 và gửi lệnh hoàn cho quyết định đã duyệt.
     await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
-    await user.click(await screen.findByRole("option", { name: /source-30k/ }));
+    await user.click(await screen.findByRole("option", { name: /#1 · Thu thừa · 30\.000 đ/ }));
     expect(screen.getByLabelText(/Số tiền hoàn/)).toHaveValue("30000");
     await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Gui lenh cho quyet dinh da duyet");
     await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
@@ -878,6 +901,264 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Xác nhận trả lại" })).toBeDisabled();
+    });
+  });
+
+  it("không hiện UUID của refund hay decision trong hộp thoại hoàn tiền (UNI-3380)", async () => {
+    const user = userEvent.setup();
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    const unknownUuid = "019a0000-0000-7000-8000-000000000411";
+    const decisionUuid = "019a0000-0000-7000-8000-000000000422";
+    const refundUuid = "019a0000-0000-7000-8000-000000000433";
+
+    const unknownRefund = makeRefund({
+      id: unknownUuid,
+      state: "UNKNOWN",
+      paymentTxnRef: "TXN-UNK-01",
+    });
+    const paymentWithUnknown = makePayment({
+      refunds: [unknownRefund],
+      refundableAmountVnd: 0,
+    });
+
+    const { unmount } = renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [paymentWithUnknown] })}
+        payment={paymentWithUnknown}
+      />,
+    );
+
+    const unknownDialog = await screen.findByRole("dialog");
+    expect(unknownDialog.textContent).not.toMatch(uuidPattern);
+    expect(unknownDialog.textContent).toContain("TXN-UNK-01");
+    unmount();
+
+    const claim = {
+      id: "019a0000-0000-7000-8000-000000000444",
+      sourceType: "VERIFIED_SYSTEM_FAULT",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000445",
+      ceilingVnd: 299000,
+    };
+    const decision = { id: decisionUuid, verifiedClaimId: claim.id, amountVnd: 299000 };
+    const failedRefund = Object.assign(
+      makeRefund({ id: refundUuid, kind: "API", state: "FAILED", decisionId: decisionUuid }),
+      { verifiedGatewayDecline: true },
+    );
+    const paymentWithDecision = makePayment({
+      refunds: [failedRefund],
+      refundableAmountVnd: 299000,
+    });
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: paymentWithDecision.id,
+        collectedAmountVnd: 299000,
+        availableAmountVnd: 299000,
+        heldAmountVnd: 0,
+        refundedAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [claim],
+        decisions: [decision],
+      }),
+    );
+    fakeApi.post(decisionPath, () => ok(decision));
+
+    renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [paymentWithDecision] })}
+        payment={paymentWithDecision}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect((await screen.findAllByText(/Quyết định #1/)).length).toBeGreaterThanOrEqual(1);
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+
+    await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
+    await user.click(await screen.findByRole("option", { name: /#1 · Lỗi hệ thống đã xác minh/ }));
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Hoan tien kiem thu");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    expect(await screen.findByRole("button", { name: "Gửi yêu cầu hoàn tiền" })).toBeInTheDocument();
+    expect(dialog.textContent).toContain("Quyết định #1");
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+  });
+
+  it("R1-4: trạng thái UNKNOWN/PROCESSING thiếu hoặc rỗng mã lệnh hoàn hiện Giao dịch gốc thay vì gán nhầm Mã yêu cầu hoàn tiền (UNI-3380-R1)", async () => {
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    const unknownNoRef = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000471",
+      state: "UNKNOWN",
+      paymentTxnRef: "TXN-ORIG-01",
+      vnpRequestId: "",
+      externalRef: "   ",
+      requestedAt: "2026-11-21T03:00:00Z",
+    });
+    const payUnknown = makePayment({ refunds: [unknownNoRef], refundableAmountVnd: 0 });
+    const first = renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [payUnknown] })}
+        payment={payUnknown}
+      />,
+    );
+    const unkDialog = await screen.findByRole("dialog");
+    expect(unkDialog.textContent).not.toMatch(uuidPattern);
+    expect(unkDialog.textContent).not.toContain("Mã yêu cầu hoàn tiền:");
+    expect(unkDialog.textContent).toContain("Giao dịch gốc: TXN-ORIG-01");
+    first.unmount();
+
+    const processingWithRef = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000472",
+      state: "PROCESSING",
+      paymentTxnRef: "TXN-ORIG-02",
+      vnpRequestId: "VNPREQ202612160001",
+      requestedAt: "2026-11-21T03:30:00Z",
+    });
+    const payProcessing = makePayment({ refunds: [processingWithRef], refundableAmountVnd: 0 });
+    renderOrdersUi(
+      <RefundDialog
+        open
+        onOpenChange={vi.fn()}
+        order={makeOrderDetail({ payments: [payProcessing] })}
+        payment={payProcessing}
+      />,
+    );
+    const procDialog = await screen.findByRole("dialog");
+    expect(procDialog.textContent).not.toMatch(uuidPattern);
+    expect(procDialog.textContent).toContain("Mã yêu cầu hoàn tiền: VNPREQ202612160001");
+  });
+
+  it("R1-1 & R1-3: căn cứ dùng UUID thật hiện loại nguồn thân thiện, lệnh hoàn xếp tăng dần theo thời gian và bước 2 hiện đúng Quyết định #N (UNI-3380-R1)", async () => {
+    const user = userEvent.setup();
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+    const lineReturnUuid = "019a0000-0000-7000-8000-000000000811";
+    const claim1 = {
+      id: "019a0000-0000-7000-8000-000000000951",
+      sourceType: "EXCESS_COLLECTION",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000961",
+      ceilingVnd: 100000,
+    };
+    const claim2 = {
+      id: "019a0000-0000-7000-8000-000000000952",
+      sourceType: "EXCESS_COLLECTION",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000962",
+      ceilingVnd: 100000,
+    };
+    const claim3 = {
+      id: "019a0000-0000-7000-8000-000000000953",
+      sourceType: "LINE_RETURN",
+      sourceCaseId: lineReturnUuid,
+      ceilingVnd: 74783,
+    };
+    const decision1 = {
+      id: "019a0000-0000-7000-8000-000000000971",
+      verifiedClaimId: claim1.id,
+      amountVnd: 100000,
+    };
+    const decision2 = {
+      id: "019a0000-0000-7000-8000-000000000972",
+      verifiedClaimId: claim2.id,
+      amountVnd: 100000,
+      previousId: decision1.id,
+    };
+    const refundLater = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000482",
+      kind: "MANUAL",
+      state: "SUCCEEDED",
+      decisionId: decision1.id,
+      amountVnd: 100000,
+      vnpRequestId: "",
+      externalRef: "",
+      requestedAt: "2026-11-21T04:30:00Z",
+    });
+    const refundEarlier = Object.assign(
+      makeRefund({
+        id: "019a0000-0000-7000-8000-000000000481",
+        kind: "API",
+        state: "FAILED",
+        decisionId: decision1.id,
+        amountVnd: 100000,
+        vnpRequestId: "",
+        externalRef: "",
+        requestedAt: "2026-11-21T03:15:00Z",
+      }),
+      { verifiedGatewayDecline: true },
+    );
+
+    const payment = makePayment({
+      refunds: [refundLater, refundEarlier],
+      refundableAmountVnd: 200000,
+    });
+    const order = makeMultiLineOrderDetail({ payments: [payment] });
+    let capturedClaimId: string | undefined;
+    let capturedDecisionId: string | undefined;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: payment.id,
+        collectedAmountVnd: 299000,
+        availableAmountVnd: 200000,
+        heldAmountVnd: 0,
+        refundedAmountVnd: 100000,
+        requiresReconciliation: false,
+        claims: [claim1, claim2, claim3],
+        decisions: [decision1, decision2],
+      }),
+    );
+    fakeApi.post(decisionPath, (call) => {
+      capturedClaimId = (call.options?.body as { verifiedClaimId?: string })?.verifiedClaimId;
+      return ok(decision2);
+    });
+    fakeApi.post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds", (call) => {
+      capturedDecisionId = (call.options?.body as { decisionId?: string })?.decisionId;
+      return ok(makeRefund({ id: "019a0000-0000-7000-8000-000000000483", decisionId: decision2.id }));
+    });
+
+    renderOrdersUi(<RefundDialog open onOpenChange={vi.fn()} order={order} payment={payment} />);
+
+    const dialog = await screen.findByRole("dialog");
+    expect((await screen.findAllByText(/Quyết định #1/)).length).toBeGreaterThanOrEqual(1);
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+
+    // Lệnh hoàn dưới Quyết định #1 sắp tăng dần theo requestedAt và có hình thức + thời điểm (không sụp thành chip trống)
+    const recordedSection = screen.getByRole("region", { name: "Quyết định và lệnh đã ghi nhận" });
+    const firstLi = recordedSection.querySelectorAll("li")[0]!;
+    const firstLiText = firstLi.textContent ?? "";
+    expect(firstLiText).toContain("Tự động (cổng VNPAY)");
+    expect(firstLiText).toContain("Ghi nhận thủ công");
+    expect(firstLiText.indexOf("Tự động (cổng VNPAY)")).toBeLessThan(
+      firstLiText.indexOf("Ghi nhận thủ công"),
+    );
+
+    // Mở ô chọn Căn cứ đã đối chiếu: không lộ UUID, phân biệt #1/#2 cho 2 căn cứ trùng loại/số tiền, gắn tên sản phẩm + #2 cho LINE_RETURN
+    await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
+    expect(await screen.findByRole("option", { name: /#1 · Thu thừa · 100\.000 đ/ })).toBeInTheDocument();
+    const opt2 = screen.getByRole("option", { name: /#2 · Thu thừa · 100\.000 đ/ });
+    expect(opt2).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: /#3 · Trả lại theo số lượng · Đề HSA Toán 01 \(#2\)/ }),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(uuidPattern);
+
+    // Chọn căn cứ #2 (đã gắn Quyết định #2) -> qua bước 2 phải hiện rõ "Quyết định #2" và giữ nguyên UUID gửi API
+    await user.click(opt2);
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Hoan cho quyet dinh 2");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+
+    const submitBtn = await screen.findByRole("button", { name: "Gửi yêu cầu hoàn tiền" });
+    expect(dialog.textContent).toContain("Quyết định #2");
+    expect(dialog.textContent).not.toMatch(uuidPattern);
+
+    await user.click(submitBtn);
+    await waitFor(() => {
+      expect(capturedClaimId).toBe(claim2.id);
+      expect(capturedDecisionId).toBe(decision2.id);
     });
   });
 });

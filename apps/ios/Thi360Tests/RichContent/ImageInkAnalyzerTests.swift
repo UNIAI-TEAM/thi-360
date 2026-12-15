@@ -125,6 +125,45 @@ final class ImageInkAnalyzerTests: XCTestCase {
         XCTAssertNil(cache.cachedTone(forKey: "att-1|attempt|img-1"))
     }
 
+    func testToneCacheAnalyzesOncePerKeyUnderRepeatedConcurrentCalls() async throws {
+        let image = try makeRGBAImage(width: 16, height: 16) { pixels in
+            fillRect(in: &pixels, width: 16, x: 2..<14, y: 2..<14, r: 0, g: 0, b: 0, a: 255)
+        }
+        final class Counter: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = 0
+            func increment() { lock.withLock { value += 1 } }
+            func read() -> Int { lock.withLock { value } }
+        }
+        let counter = Counter()
+        let cache = ImageInkToneCache { cgImage in
+            counter.increment()
+            return ImageInkAnalyzer.analyze(cgImage)
+        }
+
+        let rounds = 50
+        for round in 0..<rounds {
+            let key = "att-race|attempt|img-\(round)"
+            await withTaskGroup(of: ImageInkTone.self) { group in
+                for _ in 0..<4 {
+                    group.addTask {
+                        await cache.tone(for: image, cacheKey: key)
+                    }
+                }
+                for await tone in group {
+                    XCTAssertEqual(tone, .darkInk)
+                }
+            }
+            XCTAssertEqual(cache.cachedTone(forKey: key), .darkInk)
+        }
+
+        XCTAssertEqual(
+            counter.read(),
+            rounds,
+            "CGImage must be analyzed strictly once per unique cache key across repeated concurrent calls"
+        )
+    }
+
     func testTokensSelectPlateColorByToneAndColorScheme() {
         let lightTokens = RichContentTokens(brand: .defaultLight, status: .light, colorScheme: .light)
         let darkTokens = RichContentTokens(brand: .defaultDark, status: .dark, colorScheme: .dark)

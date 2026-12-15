@@ -1,8 +1,18 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "@thi360/api-client";
+import {
+  createSyncGate,
+  effectiveInterval,
+  useRealtimeHealth,
+  useRealtimeSync,
+  type SyncGate,
+  type SyncReason,
+} from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AiBlockState, type AiOutput, displayedAiOutput, recordAiOutputView } from "@/features/ai";
 import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import { useGatedQuery, useRealtimeFallbackRefetch } from "@/lib/realtime/gated-query";
+import { attemptExplanationsSource } from "@/lib/realtime/sources";
 
 export type AttemptExplanationsResponse = components["schemas"]["AttemptExplanationsResponse"];
 export type ItemExplanationResponse = components["schemas"]["ItemExplanationResponse"];
@@ -209,7 +219,27 @@ export function useExplanations(
     viewedOutputIdsRef.current.clear();
   }, [attemptId]);
 
-  const query = useQuery({
+  const source = useMemo(
+    () => (attemptId ? attemptExplanationsSource(attemptId, locale) : null),
+    [attemptId, locale],
+  );
+  const health = useRealtimeHealth();
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+
+  const cachedOnMountKeyRef = useRef<string | null>(null);
+  const hadCachedDataOnMountRef = useRef(false);
+  const cacheIdentity = `${attemptId}:${userId ?? ""}:${locale}`;
+  useEffect(() => {
+    if (cachedOnMountKeyRef.current === cacheIdentity) return;
+    cachedOnMountKeyRef.current = cacheIdentity;
+    hadCachedDataOnMountRef.current =
+      queryClient.getQueryData<AttemptExplanationsResponse>(queryKey) !== undefined;
+  }, [cacheIdentity, queryClient, queryKey]);
+
+  const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadExplanations(attemptId),
     enabled,
@@ -217,17 +247,63 @@ export function useExplanations(
     refetchInterval: (q) => {
       const items = q.state.data?.items;
       if (!items) return false;
-      return items.some((entry) => entry.state.kind === "Generating") ? pollIntervalMs : false;
+      const base = items.some((entry) => entry.state.kind === "Generating") ? pollIntervalMs : false;
+      return effectiveInterval(base, healthRef.current);
     },
   });
 
+  const hasGenerating = Boolean(
+    !query.isDenied && query.data?.items.some((entry) => entry.state.kind === "Generating"),
+  );
+  const subscribeWatch =
+    enabled && Boolean(attemptId) && !query.isDenied && (query.data === undefined || hasGenerating);
+
+  const refetchRef = useRef(query.refetch);
+  const hasGeneratingRef = useRef(hasGenerating);
+  const hasDataRef = useRef(query.data !== undefined);
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+    hasGeneratingRef.current = hasGenerating;
+    hasDataRef.current = query.data !== undefined;
+  }, [hasGenerating, query.data, query.refetch]);
+
+  const syncGateRef = useRef<SyncGate | null>(null);
+  useEffect(() => {
+    const gate = createSyncGate(async () => {
+      if (hasDataRef.current && !hasGeneratingRef.current) return;
+      await refetchRef.current();
+    });
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [attemptId, locale, userId]);
+
+  useEffect(() => {
+    if (health.kind === "healthy" && enabled && hasGenerating && hadCachedDataOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [cacheIdentity, enabled, hasGenerating, health.kind]);
+
+  const syncExplanations = useCallback((reasons: SyncReason[]) => {
+    syncGateRef.current?.request(reasons);
+  }, []);
+  const syncFallback = useCallback(() => {
+    syncGateRef.current?.request("resync");
+  }, []);
+
+  useRealtimeSync("attempt", attemptId || null, syncExplanations, subscribeWatch);
+  useRealtimeFallbackRefetch(enabled && hasGenerating, syncFallback);
+
   const serverStateByItemId = useMemo(() => {
     const map = new Map<string, AiBlockState>();
+    if (query.isDenied) return map;
     for (const entry of query.data?.items ?? []) {
       map.set(entry.itemId, mapApiAiBlockState(entry.state));
     }
     return map;
-  }, [query.data]);
+  }, [query.data, query.isDenied]);
 
   const requestItem = useCallback(
     (itemId: string) => {
@@ -299,6 +375,7 @@ export function useExplanations(
 
   const getState = useCallback(
     (itemId: string): AiBlockState | undefined => {
+      if (query.isDenied) return undefined;
       const serverState = serverStateByItemId.get(itemId);
       if (!inFlightItemIds.has(itemId)) {
         return serverState;
@@ -306,7 +383,7 @@ export function useExplanations(
       const previous = serverState ? displayedAiOutput(serverState) : null;
       return previous ? { kind: "Generating", previous } : { kind: "Generating" };
     },
-    [serverStateByItemId, inFlightItemIds],
+    [query.isDenied, serverStateByItemId, inFlightItemIds],
   );
 
   const isOpen = useCallback((itemId: string) => openItemIds.has(itemId), [openItemIds]);

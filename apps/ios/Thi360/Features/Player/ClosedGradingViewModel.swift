@@ -18,7 +18,7 @@ struct ClosedGradingState: Equatable, Sendable {
 }
 
 extension AttemptResultState {
-    var asAttemptStatePayload: Components.Schemas.AttemptStateResponse.statePayload {
+    var asAttemptStatePayload: WireEnum.AttemptStateResponseState {
         switch self {
         case .grading:
             return .GRADING
@@ -28,6 +28,8 @@ extension AttemptResultState {
             return .SCORED
         case .gradingError:
             return .GRADING_ERROR
+        case .unknown:
+            return .UNKNOWN_DEFAULT
         }
     }
 }
@@ -38,6 +40,7 @@ final class ClosedGradingViewModel {
     private(set) var state = ClosedGradingState()
 
     @ObservationIgnored private let pollerFactory: @Sendable () -> GradingPoller
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
     @ObservationIgnored private var poller: GradingPoller
     @ObservationIgnored private var boundAttemptId: String?
     @ObservationIgnored private var isClosedActive: Bool = false
@@ -48,16 +51,18 @@ final class ClosedGradingViewModel {
     @ObservationIgnored private var fetchResultProvider: (@Sendable (String) async throws -> AttemptResult)?
 
     init(
-        pollerFactory: @escaping @Sendable () -> GradingPoller = { GradingPoller() }
+        pollerFactory: @escaping @Sendable () -> GradingPoller = { GradingPoller() },
+        realtimeHub: RealtimeHub? = nil
     ) {
         self.pollerFactory = pollerFactory
+        self.realtimeHub = realtimeHub
         self.poller = pollerFactory()
     }
 
     func sync(
         attemptId: String,
         isClosed: Bool,
-        attemptState: Components.Schemas.AttemptStateResponse.statePayload?,
+        attemptState: WireEnum.AttemptStateResponseState?,
         isSceneActive: Bool,
         fetchResult: (@Sendable (String) async throws -> AttemptResult)?
     ) {
@@ -76,7 +81,7 @@ final class ClosedGradingViewModel {
     func syncNow(
         attemptId: String,
         isClosed: Bool,
-        attemptState: Components.Schemas.AttemptStateResponse.statePayload?,
+        attemptState: WireEnum.AttemptStateResponseState?,
         isSceneActive: Bool,
         fetchResult: (@Sendable (String) async throws -> AttemptResult)?
     ) async {
@@ -103,6 +108,7 @@ final class ClosedGradingViewModel {
         let effectiveState = state.result?.state.asAttemptStatePayload ?? attemptState
         if effectiveState == .GRADING {
             if !state.isTimedOut {
+                await poller.configureRealtime(hub: realtimeHub, attemptId: attemptId)
                 await poller.startIfNeeded(
                     isSceneActive: isSceneActive,
                     onPoll: { [weak self] in

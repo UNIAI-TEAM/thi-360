@@ -1,0 +1,15 @@
+{
+  "id": "019320a0-0000-7000-8000-000000000001",
+  "username": "student.demo",
+  "fullName": "Nguyễn Minh Anh",
+  "realm": "APP",
+  "access": "EXAM",
+  "permissions": [],
+  "homeUrl": "http://localhost:3000/home",
+  "avatarUrl": "/api/v1/avatars/00000000-0000-7000-8000-000000000003",
+  "avatarSourceUrl": "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002",
+  "avatarFocus": {
+    "x": 0.25,
+    "y": 0.75
+  }
+}

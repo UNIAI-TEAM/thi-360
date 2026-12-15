@@ -84,11 +84,14 @@ class MobileFixtureInventoryTest {
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileNotificationFixturesIT.Fixtures.SET,
+                MobilePushDeviceFixturesIT.Fixtures.SET,
+                RealtimeContractFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
                 TsaMobileContractIT.Fixtures.SET,
-                MobileAiFixturesIT.Fixtures.SET);
+                MobileAiFixturesIT.Fixtures.SET,
+                vn.unicom.thi360.shared.appversion.AppVersionPolicyIT.Fixtures.SET);
 
         for (Set<String> set : itSets) {
             for (String file : set) {
@@ -324,12 +327,19 @@ class MobileFixtureInventoryTest {
         m.put("attempts-review", "getReview");
         m.put("attempts-appeals", "submitAttemptAppeal");
         m.put("me-notifications-list", "listMyNotifications");
+        m.put("me-notifications-get", "getMyNotification");
         m.put("me-notifications-unread", "getMyUnreadNotificationCount");
         m.put("me-notifications-read-all", "markAllMyNotificationsRead");
         m.put("me-notifications-read", "markMyNotificationRead");
+        m.put("me-push-devices-put", "registerMyPushDevice");
+        m.put("me-push-devices-delete", "unregisterMyPushDevice");
+        m.put("me", "me");
+        m.put("me-events", "streamMyEvents");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
+        m.put("me-avatar-focus", "updateMyAvatarFocus");
+        m.put("me-avatar-source", "getMyAvatarSource");
         m.put("me-email-verification", "sendVerification");
         m.put("me-email-verify", "verify");
         m.put("me-email-change-confirm", "confirmChange");
@@ -341,6 +351,7 @@ class MobileFixtureInventoryTest {
         m.put("ai-output-view", "recordAiOutputView");
         m.put("practice-analysis", "getPracticeAnalysis");
         m.put("practice-commentary", "getCommentary");
+        m.put("app-versions", "getAppVersionPolicy");
         return Map.copyOf(m);
     }
 
@@ -408,14 +419,17 @@ class MobileFixtureInventoryTest {
                 "api/register-resend-200.json",
                 "api/register-resend-422-email-code-expired.json",
                 "api/register-resend-429-rate-limited.json",
-                // 6.1 Catalog & Exam Access (11)
+                // 6.1 Catalog & Exam Access (14)
                 "api/storefront-filters-200.json",
                 "api/storefront-filters-429-rate-limited.json",
                 "api/storefront-products-list-200.json",
+                "api/storefront-products-list-200-with-cover-focus.json",
                 "api/storefront-products-list-200-empty.json",
                 "api/storefront-products-list-429-rate-limited.json",
                 "api/storefront-products-detail-200-exam.json",
+                "api/storefront-products-detail-200-exam-with-cover-focus.json",
                 "api/storefront-products-detail-200-bundle.json",
+                "api/storefront-products-detail-200-bundle-with-cover-focus.json",
                 "api/storefront-products-detail-404-not-found.json",
                 "api/storefront-products-detail-410-product-discontinued.json",
                 "api/exam-access-query-200.json",
@@ -445,8 +459,9 @@ class MobileFixtureInventoryTest {
                 "api/vnpay-return-200-pending.json",
                 "api/vnpay-return-404-order-not-found.json",
                 "api/vnpay-return-422-vnpay-signature-invalid.json",
-                // 6.3 My Exams, History, Catalog Options (9)
+                // 6.3 My Exams, History, Catalog Options (10)
                 "api/my-exams-list-200.json",
+                "api/my-exams-list-200-with-cover-focus.json",
                 "api/my-exams-list-200-empty.json",
                 "api/my-exams-list-403-forbidden.json",
                 "api/attempts-list-200.json",
@@ -562,22 +577,46 @@ class MobileFixtureInventoryTest {
                 "api/attempts-appeals-200.json",
                 "api/attempts-appeals-409-regrade-already-open.json",
                 "api/attempts-appeals-422-appeal-window-closed.json",
-                // UNI-3259 Student Notifications (6)
+                // UNI-3259 + UNI-3295 + UNI-3312 Student Notifications (12)
                 "api/me-notifications-list-200.json",
                 "api/me-notifications-list-200-empty.json",
+                "api/me-notifications-list-200-with-announcement.json",
+                "api/me-notifications-get-200-system.json",
+                "api/me-notifications-get-200-announcement.json",
+                "api/me-notifications-get-404-not-found.json",
                 "api/me-notifications-unread-200.json",
+                "api/me-notifications-unread-200-with-announcement.json",
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
                 "api/me-notifications-read-all-204.json",
-                // 6.7 Profile, Avatar, Email (17)
+                "api/me-notifications-read-all-409.json",
+                // UNI-3296 Push Device Registration (6)
+                "api/me-push-devices-delete-204.json",
+                "api/me-push-devices-put-200.json",
+                "api/me-push-devices-put-400-apns-environment.json",
+                "api/me-push-devices-put-400-token.json",
+                "api/me-push-devices-put-403-not-student.json",
+                "api/me-push-devices-put-409-stale.json",
+                // UNI-3311 Realtime SSE (2)
+                "api/me-events-401.json",
+                "api/me-events-403.json",
+                // 6.7 Profile, Avatar, Email (25)
+                "api/me-200-with-avatar-source.json",
                 "api/me-profile-200-avatar-pending-email.json",
+                "api/me-profile-200-with-avatar-source.json",
                 "api/me-profile-update-200.json",
                 "api/me-profile-update-400-phone.json",
                 "api/me-avatar-put-200.json",
+                "api/me-avatar-put-200-with-avatar-source.json",
                 "api/me-avatar-put-413-avatar-too-large.json",
                 "api/me-avatar-put-413-upload-too-large.json",
                 "api/me-avatar-put-422-avatar-invalid-image.json",
                 "api/me-avatar-put-422-avatar-dimensions-exceeded.json",
+                "api/me-avatar-focus-200.json",
+                "api/me-avatar-focus-409-changed.json",
+                "api/me-avatar-focus-409-missing.json",
+                "api/me-avatar-focus-422.json",
+                "api/me-avatar-source-404.json",
                 "api/me-email-verification-429-rate-limited.json",
                 "api/me-email-verify-422-email-code-invalid.json",
                 "api/me-email-verify-422-email-code-expired.json",
@@ -634,6 +673,9 @@ class MobileFixtureInventoryTest {
                 "api/practice-commentary-200-failed.json",
                 "api/practice-commentary-200-failed-with-previous.json",
                 "api/practice-commentary-200-no-benefit.json",
-                "api/practice-commentary-200-paused.json");
+                "api/practice-commentary-200-paused.json",
+                // UNI-3361 / V2 App Version Policy (2)
+                "api/app-versions-200-empty.json",
+                "api/app-versions-200-configured.json");
     }
 }

@@ -107,6 +107,7 @@ public class AttemptStartService {
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public record StartCommandResult(UUID attemptId, boolean resumed) {}
@@ -167,7 +168,8 @@ public class AttemptStartService {
                 jdbcTemplate,
                 transactionManager,
                 clock,
-                false);
+                false,
+                AttemptSignals.noop());
     }
 
     public AttemptStartService(
@@ -213,7 +215,8 @@ public class AttemptStartService {
                 jdbcTemplate,
                 transactionManager,
                 clock,
-                true);
+                true,
+                AttemptSignals.noop());
     }
 
     @Autowired
@@ -238,7 +241,8 @@ public class AttemptStartService {
             EntityManager entityManager,
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this(
                 accessGate,
                 entitlementPort,
@@ -261,7 +265,8 @@ public class AttemptStartService {
                 jdbcTemplate,
                 transactionManager,
                 clock,
-                true);
+                true,
+                attemptSignals);
     }
 
     private AttemptStartService(
@@ -286,7 +291,8 @@ public class AttemptStartService {
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            boolean requireAudioDeps) {
+            boolean requireAudioDeps,
+            AttemptSignals attemptSignals) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.entitlementPort = Objects.requireNonNull(entitlementPort);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
@@ -319,6 +325,7 @@ public class AttemptStartService {
         this.requiresNewTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = attemptSignals == null ? AttemptSignals.noop() : attemptSignals;
     }
 
     public ResponseEntity<StartAttemptResponse> startAttempt(
@@ -463,6 +470,7 @@ public class AttemptStartService {
         publishedExamPort.loadScoring(serving.examId(), version.versionNo())
                 .ifPresent(scoring -> attempt.freezeScoringSettings(scoring.settings()));
         attemptRepository.saveAndFlush(attempt);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         GenerationJob job =
                 new GenerationJob(
@@ -721,6 +729,7 @@ public class AttemptStartService {
                                                 openedPart.getPartCode())));
                     }
                     attemptEventRepository.saveAll(events);
+                    attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
                 });
     }
 
@@ -752,6 +761,7 @@ public class AttemptStartService {
                         Instant now = clock.instant();
                         attempt.abort(reason, now);
                         attemptRepository.save(attempt);
+                        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("examCode", safe(job.examCode()));
                         data.put("versionNo", job.examVersionNo());

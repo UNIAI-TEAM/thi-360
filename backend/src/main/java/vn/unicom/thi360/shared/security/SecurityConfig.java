@@ -1,6 +1,8 @@
 package vn.unicom.thi360.shared.security;
 
 import jakarta.annotation.PreDestroy;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +51,7 @@ public class SecurityConfig {
             SessionStore sessionStore,
             ClientIpResolver clientIpResolver,
             SecurityProperties securityProperties,
+            PrincipalKeyProperties principalKeyProperties,
             SecurityErrorWriter errorWriter,
             LettuceConnectionFactory lettuceConnectionFactory,
             @Autowired(required = false) SessionAuthzResolver authzResolver)
@@ -63,6 +66,7 @@ public class SecurityConfig {
         CookieAuthFilter cookieAuthFilter = new CookieAuthFilter();
         SessionFilter sessionFilter = new SessionFilter(
                 sessionStore, twoIssuerJwtDecoder, errorWriter, authzResolver);
+        PrincipalHeaderFilter principalHeaderFilter = new PrincipalHeaderFilter(principalKeyProperties);
         CsrfFilter csrfFilter = new CsrfFilter(errorWriter);
         AdminOriginFilter adminOriginFilter = new AdminOriginFilter(securityProperties, errorWriter);
 
@@ -93,6 +97,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(SecurityConfig::isRealtimeAsyncDispatch).permitAll()
                         .requestMatchers(RateLimitFilter.RegistrationRoute::matches).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/login",
@@ -135,9 +140,23 @@ public class SecurityConfig {
                 .addFilterBefore(cookieAuthFilter, BearerTokenAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, CookieAuthFilter.class)
                 .addFilterAfter(sessionFilter, BearerTokenAuthenticationFilter.class)
-                .addFilterAfter(csrfFilter, SessionFilter.class)
+                .addFilterAfter(principalHeaderFilter, SessionFilter.class)
+                .addFilterAfter(csrfFilter, PrincipalHeaderFilter.class)
                 .addFilterAfter(adminOriginFilter, CsrfFilter.class)
                 .addFilterAfter(uploadRateLimitFilter, AuthorizationFilter.class)
                 .build();
+    }
+
+    private static boolean isRealtimeAsyncDispatch(HttpServletRequest request) {
+        if (request.getDispatcherType() != DispatcherType.ASYNC
+                || !HttpMethod.GET.matches(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath))
+                ? uri.substring(contextPath.length())
+                : uri;
+        return "/api/v1/me/events".equals(path) || "/api/v1/admin/events".equals(path);
     }
 }

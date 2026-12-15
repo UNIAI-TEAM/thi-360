@@ -1,0 +1,61 @@
+{
+  "items" : [ {
+    "id" : "00000000-0000-4000-8000-000000000001",
+    "kind" : "ANNOUNCEMENT",
+    "title" : "Lịch thi thử đợt mới",
+    "body" : "Đề thi thử BCA đã mở đăng ký trên hệ thống.",
+    "link" : {
+      "type" : "EXAM",
+      "code" : "BCA-MINI-01"
+    },
+    "createdAt" : "2026-01-01T00:00:00Z"
+  }, {
+    "id" : "00000000-0000-4000-8000-000000000002",
+    "kind" : "APPEAL_REJECTED",
+    "attemptId" : "00000000-0000-4000-8000-000000000012",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "rejectReason" : "Điểm chấm đã phù hợp với hướng dẫn chấm"
+    },
+    "createdAt" : "2026-01-01T00:00:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-4000-8000-000000000003",
+    "kind" : "ESSAY_REGRADED",
+    "attemptId" : "00000000-0000-4000-8000-000000000013",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "before" : 7,
+      "after" : 8,
+      "scaleMax" : 47.75,
+      "isAppeal" : true
+    },
+    "createdAt" : "2026-01-01T00:00:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-4000-8000-000000000004",
+    "kind" : "APPEAL_APPROVED",
+    "attemptId" : "00000000-0000-4000-8000-000000000014",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "itemNumbers" : [ 1 ]
+    },
+    "createdAt" : "2026-01-01T00:00:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-4000-8000-000000000005",
+    "kind" : "ESSAY_GRADED",
+    "attemptId" : "00000000-0000-4000-8000-000000000015",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "score" : 7,
+      "scaleMax" : 47.75
+    },
+    "createdAt" : "2026-01-01T00:00:00Z",
+    "readAt" : null
+  } ],
+  "page" : 0,
+  "size" : 20,
+  "totalItems" : 5,
+  "totalPages" : 1
+}

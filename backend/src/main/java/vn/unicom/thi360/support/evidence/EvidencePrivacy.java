@@ -7,14 +7,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.unicom.thi360.audit.spi.AuditEvent.Operation;
 import vn.unicom.thi360.identity.spi.*;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.*;
+import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
+import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -23,23 +24,26 @@ class EvidencePrivacy {
     private final JdbcTemplate db;
     private final EvidenceService files;
     private final SupportCaseChanges cases;
-    private final OperationsDelegationReader grants;
+    private final OperationsAccess access;
     private final AccountDeletionState owners;
     private final Clock clock;
+    private final SupportSignals signals;
 
     EvidencePrivacy(
             JdbcTemplate db,
             EvidenceService files,
             SupportCaseChanges cases,
-            OperationsDelegationReader grants,
+            OperationsAccess access,
             AccountDeletionState owners,
-            Clock clock) {
+            Clock clock,
+            SupportSignals signals) {
         this.db = db;
         this.files = files;
         this.cases = cases;
-        this.grants = grants;
+        this.access = access;
         this.owners = owners;
         this.clock = clock;
+        this.signals = signals;
     }
 
     record Report(UUID ticketId, UUID messageId) {}
@@ -54,13 +58,25 @@ class EvidencePrivacy {
                         report.ticketId(),
                         report.messageId());
         if (body != null) {
-            db.update(
-                    """
+            record HiddenMessage(UUID ticketId, UUID ownerId, String kind, boolean hasFiles) {}
+            var hidden =
+                    db.query(
+                            """
 UPDATE support.message m SET body=NULL,hidden=true FROM support.ticket t
 WHERE t.id=m.ticket_id AND t.owner_id=(SELECT owner_id FROM support.ticket WHERE id=?) AND m.body=?
+RETURNING m.ticket_id, t.owner_id, m.kind, EXISTS (SELECT 1 FROM support.message_file mf WHERE mf.message_id=m.id) AS has_files
 """,
-                    report.ticketId(),
-                    body);
+                            (r, i) ->
+                                    new HiddenMessage(
+                                            r.getObject("ticket_id", UUID.class),
+                                            r.getObject("owner_id", UUID.class),
+                                            r.getString("kind"),
+                                            r.getBoolean("has_files")),
+                            report.ticketId(),
+                            body);
+            for (var row : hidden) {
+                signals.hiddenMessage(row.ticketId(), row.ownerId(), row.kind(), row.hasFiles());
+            }
         }
         cases.eraseMessage(report.ticketId(), report.messageId());
         var ids =
@@ -90,15 +106,28 @@ WHERE t.id=m.ticket_id AND t.owner_id=(SELECT owner_id FROM support.ticket WHERE
                         "SELECT id FROM support.ticket WHERE owner_id=? ORDER BY id FOR UPDATE",
                         UUID.class,
                         owner)) {
-            db.update(
-                    "UPDATE support.message SET hidden=true, body=NULL WHERE ticket_id=?", ticket);
-            db.update(
-                    """
+            record HiddenMessage(String kind, boolean hasFiles) {}
+            var hidden =
+                    db.query(
+                            """
+UPDATE support.message SET hidden=true, body=NULL WHERE ticket_id=?
+RETURNING kind, EXISTS (SELECT 1 FROM support.message_file mf WHERE mf.message_id=support.message.id) AS has_files
+""",
+                            (r, i) -> new HiddenMessage(r.getString("kind"), r.getBoolean("has_files")),
+                            ticket);
+            for (var row : hidden) {
+                signals.hiddenMessage(ticket, owner, row.kind(), row.hasFiles());
+            }
+            if (db.update(
+                            """
 UPDATE support.ticket SET state='RESOLVED',closed_at=coalesce(closed_at,?),app_version=NULL,source_id=NULL,version=version+1
 WHERE id=? AND (state<>'RESOLVED' OR app_version IS NOT NULL OR source_id IS NOT NULL)
 """,
-                    Timestamp.from(event.deletedAt()),
-                    ticket);
+                            Timestamp.from(event.deletedAt()),
+                            ticket)
+                    > 0) {
+                signals.ticketThread(ticket, owner);
+            }
         }
         for (UUID id :
                 db.queryForList(
@@ -122,58 +151,75 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
             @jakarta.validation.constraints.NotNull Instant reviewAt) {}
 
     void hold(UUID file, Hold cmd) {
+        Session actor = access.currentSession();
+        access.queues(actor, QueueAction.MODIFY);
         var item = files.lock(file);
-        if (item.ticket() == null
-                || item.held()
+        if (item.ticket() == null) throw EvidenceService.missing();
+        reauthorize(actor, item, QueueAction.MODIFY);
+        if (item.held()
                 || item.state() != EvidenceService.State.READY
                 || !files.alive(item)
                 || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
                 || !clock.instant().isBefore(cmd.reviewAt())) throw EvidenceService.missing();
-        var receipt = authorize(item, cmd.caseId(), Action.MANAGE_EVIDENCE_HOLD);
-        db.update(
-                "INSERT INTO support.evidence_hold(file_id,case_id,basis,responsible_id,review_at)"
-                        + " VALUES(?,?,?,?,?)",
-                file,
-                cmd.caseId(),
-                cmd.basis(),
-                receipt.owner().principalId(),
-                Timestamp.from(cmd.reviewAt()));
+        reauthorize(actor, item, QueueAction.MODIFY);
+        if (db.update(
+                        "INSERT INTO support.evidence_hold(file_id,case_id,basis,responsible_id,review_at)"
+                                + " VALUES(?,?,?,?,?)",
+                        file,
+                        cmd.caseId(),
+                        cmd.basis(),
+                        actor.principalId(),
+                        Timestamp.from(cmd.reviewAt()))
+                > 0) {
+            if (item.internal()) signals.deskTickets();
+            else signals.ticketThreadAndUpload(item.ticket(), item.owner());
+        }
         files.event(Operation.FILE_REVOKED, file);
     }
 
     void release(UUID file, UUID caseId) {
-        var item = held(file, caseId, Action.MANAGE_EVIDENCE_HOLD);
-        db.update("DELETE FROM support.evidence_hold WHERE file_id=?", file);
-        if (!files.alive(item)
-                || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
-                || item.state() == EvidenceService.State.QUARANTINED) files.revoke(file);
+        var held = held(file, caseId, QueueAction.MODIFY);
+        var item = held.item();
+        boolean erase =
+                !files.alive(item)
+                        || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
+                        || item.state() == EvidenceService.State.QUARANTINED;
+        reauthorize(held.actor(), item, QueueAction.MODIFY);
+        if (db.update("DELETE FROM support.evidence_hold WHERE file_id=?", file) > 0) {
+            if (item.internal()) signals.deskTickets();
+            else signals.ticketThreadAndUpload(item.ticket(), item.owner());
+        }
+        if (erase) files.revoke(file);
         else files.event(Operation.FILE_PROCESSED, file);
     }
 
     EvidenceService.Content readHeld(UUID file, UUID caseId, boolean head) {
-        var item = held(file, caseId, Action.READ_HELD_EVIDENCE);
+        var item = held(file, caseId, QueueAction.VIEW).item();
         files.event(Operation.FILE_PROCESSED, file);
         return new EvidenceService.Content(
                 item.type(), item.size(), head ? null : files.bytes(file));
     }
 
-    private EvidenceService.Item held(UUID file, UUID caseId, Action action) {
+    private record Held(EvidenceService.Item item, Session actor) {}
+
+    private Held held(UUID file, UUID caseId, QueueAction action) {
+        Session actor = access.currentSession();
+        access.queues(actor, action);
         var item = files.lock(file);
+        if (item.ticket() == null) throw EvidenceService.missing();
+        reauthorize(actor, item, action);
         if (!item.held()
                 || !db.queryForList(
                                 "SELECT case_id FROM support.evidence_hold WHERE file_id=?",
                                 UUID.class,
                                 file)
                         .contains(caseId)) throw EvidenceService.missing();
-        authorize(item, caseId, action);
-        return item;
+        return new Held(item, actor);
     }
 
-    private Receipt authorize(EvidenceService.Item item, UUID caseId, Action action) {
-        long revision =
-                db.queryForObject(
-                        "SELECT version FROM support.evidence WHERE id=?", Long.class, item.id());
-        return grants.requireCurrent(
-                new Scope(action, caseId, item.ticket(), revision, Set.of(item.id()), null));
+    private void reauthorize(Session session, EvidenceService.Item item, QueueAction action) {
+        if (item.queue() == null || !access.queues(session, action).contains(item.queue())) {
+            throw new ForbiddenException();
+        }
     }
 }

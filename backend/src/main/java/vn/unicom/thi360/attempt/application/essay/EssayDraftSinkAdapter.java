@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.application.essay.EssayDraftSourceAdapter.RawCriterion;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
@@ -24,6 +25,7 @@ import vn.unicom.thi360.attempt.domain.grading.EssayCriteriaRules;
 import vn.unicom.thi360.attempt.domain.grading.EssayCriteriaRules.CriterionScore;
 import vn.unicom.thi360.attempt.domain.grading.RubricScale;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
+import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
 import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.attempt.spi.DraftAutoDecision;
 import vn.unicom.thi360.attempt.spi.DraftResult;
@@ -39,21 +41,27 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
 
     private final EssayAiDraftRepository essayAiDraftRepository;
     private final AttemptItemRepository attemptItemRepository;
+    private final AttemptRepository attemptRepository;
     private final QuestionSourcePort questionSourcePort;
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public EssayDraftSinkAdapter(
             EssayAiDraftRepository essayAiDraftRepository,
             AttemptItemRepository attemptItemRepository,
+            AttemptRepository attemptRepository,
             QuestionSourcePort questionSourcePort,
             JdbcTemplate jdbcTemplate,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.essayAiDraftRepository = Objects.requireNonNull(essayAiDraftRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
+        this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     @Override
@@ -86,6 +94,7 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
                 .orElseGet(() -> EssayAiDraftRecord.empty(itemId, now));
         record.markGenerating(resultKey, now);
         essayAiDraftRepository.saveAndFlush(record);
+        emitAttemptForItem(itemId);
     }
 
     @Override
@@ -102,6 +111,7 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
         }
         record.markFailed(normalizeFailure(failure), now);
         essayAiDraftRepository.saveAndFlush(record);
+        emitAttemptForItem(itemId);
     }
 
     @Override
@@ -123,12 +133,20 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
         if (!isValidAgainstIssuedRubric(itemId, result)) {
             record.markFailed("INVALID_RESULT", now);
             essayAiDraftRepository.saveAndFlush(record);
+            emitAttemptForItem(itemId);
             return;
         }
 
         EssayAiDraft draft = toDomainDraft(result);
         record.publish(draft, outputId, now);
         essayAiDraftRepository.saveAndFlush(record);
+        emitAttemptForItem(itemId);
+    }
+
+    private void emitAttemptForItem(UUID itemId) {
+        attemptItemRepository.findAttemptIdById(itemId)
+                .flatMap(attemptRepository::findById)
+                .ifPresent(attempt -> attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId()));
     }
 
     private boolean isValidAgainstIssuedRubric(UUID itemId, DraftResult result) {

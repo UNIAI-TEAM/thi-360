@@ -31,6 +31,9 @@ enum QuestionStrings {
     }
 
     static func typeChipLabel(for item: QuestionItem, locale: AppLocale) -> String {
+        if case .unsupported = item {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
         let base = text("question.typeLabels.\(item.questionType.rawValue)", locale: locale)
         if case let .cloze(_, _, _, _, _, blanks) = item {
             return "\(base) · \(OptionOrder.formatInteger(blanks.count, locale: locale))"
@@ -39,7 +42,10 @@ enum QuestionStrings {
     }
 
     static func outcomeLabel(_ outcome: QuestionOutcome, locale: AppLocale) -> String {
-        text("question.outcomes.\(outcome.rawValue)", locale: locale)
+        if outcome == .unknown {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+        return text("question.outcomes.\(outcome.rawValue)", locale: locale)
     }
 
     static func pointsText(earned: Double, max: Double, locale: AppLocale) -> String {

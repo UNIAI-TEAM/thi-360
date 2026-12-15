@@ -100,7 +100,7 @@ enum ItemReviewMapper {
 
                 let parentQuestion = QuestionItemMapper.map(reviewItem: item, children: childQuestions)
                 let parentReview = ItemReview(
-                    outcome: item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) },
+                    outcome: item.outcome.map { QuestionOutcome(rawOrUnknown: $0.rawValue) },
                     earned: item.earnedPoints,
                     max: item.pointsMax ?? 1.0,
                     solutionHtml: item.solution,
@@ -149,7 +149,7 @@ enum ItemReviewMapper {
         studentAnswer: AnswerValue?,
         includeEssayCriteria: Bool = false
     ) -> ItemReview {
-        let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) }
+        let outcome = item.outcome.map { QuestionOutcome(rawOrUnknown: $0.rawValue) }
         let detailMap = buildPartResults(item: item, studentAnswer: studentAnswer)
 
         var essayDetail: EssayReviewDetail?
@@ -198,7 +198,7 @@ enum ItemReviewMapper {
         if let blanks = detail.blankResults, !blanks.isEmpty {
             for blank in blanks {
                 guard let id = blank.id else { continue }
-                let outcome = blank.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
+                let outcome = blank.outcome.map { QuestionOutcome(rawOrUnknown: $0.rawValue) } ?? .blank
                 map[id] = PartResult(
                     key: id,
                     outcome: outcome,

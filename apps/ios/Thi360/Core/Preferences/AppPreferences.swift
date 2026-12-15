@@ -29,6 +29,7 @@ enum ThemeMode: String, CaseIterable, Codable, Identifiable, Sendable {
 final class AppPreferences {
     static let localeStorageKey = "thi360.preferences.locale"
     static let themeModeStorageKey = "thi360.preferences.themeMode"
+    static let updateReminderSnoozeStorageKey = "thi360.preferences.updateReminderSnooze"
 
     private let defaults: UserDefaults
 
@@ -44,6 +45,18 @@ final class AppPreferences {
                 defaults.set(themeMode.rawValue, forKey: Self.themeModeStorageKey)
             } else {
                 defaults.removeObject(forKey: Self.themeModeStorageKey)
+            }
+        }
+    }
+
+    var updateReminderSnooze: UpdateReminderSnooze? {
+        didSet {
+            if let updateReminderSnooze,
+               let data = try? JSONEncoder().encode(updateReminderSnooze)
+            {
+                defaults.set(data, forKey: Self.updateReminderSnoozeStorageKey)
+            } else {
+                defaults.removeObject(forKey: Self.updateReminderSnoozeStorageKey)
             }
         }
     }
@@ -65,6 +78,14 @@ final class AppPreferences {
             self.themeMode = parsedTheme
         } else {
             self.themeMode = nil
+        }
+
+        if let storedSnoozeData = userDefaults.data(forKey: Self.updateReminderSnoozeStorageKey),
+           let parsedSnooze = try? JSONDecoder().decode(UpdateReminderSnooze.self, from: storedSnoozeData)
+        {
+            self.updateReminderSnooze = parsedSnooze
+        } else {
+            self.updateReminderSnooze = nil
         }
     }
 
@@ -91,6 +112,7 @@ final class AppPreferences {
         if arguments.contains("-uitest-reset-preferences") {
             defaults.removeObject(forKey: Self.localeStorageKey)
             defaults.removeObject(forKey: Self.themeModeStorageKey)
+            defaults.removeObject(forKey: Self.updateReminderSnoozeStorageKey)
         }
 
         let preferences = AppPreferences(userDefaults: defaults)

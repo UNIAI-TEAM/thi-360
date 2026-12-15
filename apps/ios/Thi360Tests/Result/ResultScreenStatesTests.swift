@@ -387,6 +387,68 @@ final class ResultScreenStatesTests: XCTestCase {
         XCTAssertFalse(vm.isGradingTimedOut)
         await poller.stop()
     }
+
+    func testRealtimeAttemptKeyIsolatesResultViewModelAFromBAndDisappearCancelsSubscription() async throws {
+        let attemptA = "00000000-0000-7000-8000-0000000000aa"
+        let attemptB = "00000000-0000-7000-8000-0000000000bb"
+        let gradingData = try ContractFixtureLoader.loadApiFixture("attempts-result-200-grading.json")
+        let scoredData = try ContractFixtureLoader.loadApiFixture("attempts-result-200-scored.json")
+
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            try ResultTestFixtures.registerCatalogOptions(on: transport)
+            transport.enqueue(method: .get, path: "/api/v1/me/attempts/\(attemptA)/result", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: gradingData) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: scoredData) }
+            ])
+        }
+
+        let pollClock = FakePollClock()
+        let poller = GradingPoller(clock: pollClock, interval: .seconds(3), window: .seconds(120))
+        let repo = ResultRepository(apiClient: sessionStore.apiClient)
+        let vmA = ResultViewModel(
+            attemptId: attemptA,
+            repository: repo,
+            poller: poller,
+            realtimeHub: hub
+        )
+
+        await vmA.loadResultNow(isSceneActive: true)
+        await pollClock.waitForWaiter()
+        XCTAssertEqual(vmA.currentResult?.state, .grading)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptA)/result"), 1)
+
+        // Frame for attempt B does NOT reload ResultViewModel A.
+        sseStream.send(SseFrame(event: "attempt", key: attemptB))
+        await pollClock.settle()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptA)/result"), 1)
+
+        // Frame for attempt A triggers GET for A and updates state to .scored.
+        sseStream.send(SseFrame(event: "attempt", key: attemptA))
+        let becameScored = await waitUntilCondition { await MainActor.run { vmA.currentResult?.state == .scored } }
+        XCTAssertTrue(becameScored)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptA)/result"), 2)
+
+        // Leaving screen cancels subscription -> subsequent frames for A do NOT reload.
+        vmA.onDisappear()
+        sseStream.send(SseFrame(event: "attempt", key: attemptA))
+        await pollClock.settle()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptA)/result"), 2)
+    }
 }
 
 private actor AsyncGate {

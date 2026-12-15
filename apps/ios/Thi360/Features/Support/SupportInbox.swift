@@ -110,9 +110,14 @@ struct SupportInbox: View {
         List {
             Section {
                 Button { open(.compose(nil, nil)) } label: {
-                    Label(s("support.new"), systemImage: "square.and.pencil")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.pencil")
+                            .accessibilityHidden(true)
+                        Text(s("support.new"))
+                    }
+                    .font(.headline)
+                    .foregroundStyle(palette.onPrimaryColor)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.primaryFillColor)
@@ -249,11 +254,11 @@ struct SupportInbox: View {
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         SupportStatusChip(
-                            label: s("support." + row.state),
+                            label: SupportFormatting.ticketStateLabel(for: row.state, locale: locale),
                             tone: SupportFormatting.ticketStateTone(for: row.state)
                         )
                     }
-                    Text(s("support." + row.category.rawValue))
+                    Text(SupportFormatting.categoryLabel(for: row.category.rawValue, locale: locale))
                         .font(.subheadline)
                         .foregroundStyle(palette.textSecondaryColor)
                     HStack(spacing: 8) {

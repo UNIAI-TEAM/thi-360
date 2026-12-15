@@ -1,10 +1,16 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { readCart } from "@/features/cart/cart-store";
-import type { OrderDetail } from "@/features/orders/api";
-import { ApiStatusError } from "@/lib/api/client";
+import { MY_ORDER_DETAIL_QUERY_KEY, type OrderDetail } from "@/features/orders/api";
+import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { loadSession } from "@/features/session/api";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { verifyVnpayReturn } from "./api";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import { recordCheckoutSession } from "./checkout-session";
@@ -972,5 +978,331 @@ describe("CheckoutResultView", () => {
     expect(readCart(STUDENT_SESSION.id).lines).toEqual([
       { code: "EXAM-A", quantity: 1, generation: "gen-a" },
     ]);
+  });
+
+  it("AC-2 (#21): kênh khỏe vẫn giữ nhịp 2s/60s; tín hiệu order.status đến khi GET cuối đang chạy kích thêm đúng một lượt đọc bù; không tín hiệu thì không đọc thêm ở 60s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      navState.search = "order=DHSSE21&state=checking";
+
+      let resolveInFlight!: (order: OrderDetail) => void;
+      let callCount = 0;
+      const loadOrderDetail = vi.fn<() => Promise<OrderDetail>>(() => {
+        callCount += 1;
+        // Call 29 is the last in-flight GET right before 60s
+        if (callCount === 29) {
+          return new Promise<OrderDetail>((resolve) => {
+            resolveInFlight = resolve;
+          });
+        }
+        if (callCount === 30) {
+          return Promise.resolve(makeOrder({ code: "DHSSE21", state: "FULFILLED" }));
+        }
+        return Promise.resolve(makeOrder({ code: "DHSSE21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      });
+
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadOrderDetail} />
+        </RealtimeProvider>,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      expect(loadOrderDetail).toHaveBeenCalledTimes(1);
+
+      // Healthy channel MUST keep 2s cadence (not stretch to 60s!)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(loadOrderDetail).toHaveBeenCalledTimes(2);
+
+      // Advance to the 29th poll right before 60s, leaving call #29 in flight
+      let ticks = 0;
+      while (callCount < 29 && ticks < 35) {
+        ticks += 1;
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2000);
+        });
+      }
+      expect(callCount).toBe(29);
+
+      // Signal arrives while call #29 is still in flight; time crosses 60s
+      await act(async () => {
+        hub.emit("order.status", "DHSSE21");
+        await vi.advanceTimersByTimeAsync(4500);
+      });
+
+      // Call #29 resolves with PENDING_PAYMENT -> triggers EXACTLY ONE catch-up GET (#30) which applies FULFILLED!
+      await act(async () => {
+        resolveInFlight(makeOrder({ code: "DHSSE21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+        await Promise.resolve();
+      });
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+
+      expect(loadOrderDetail).toHaveBeenCalledTimes(30);
+      expect(screen.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+      view.unmount();
+
+      // Without signal: hitting 60s stops cleanly with NO extra catch-up GET
+      navState.search = "order=DHNOSIG&state=checking";
+      const loadNoSignal = vi.fn(async () =>
+        makeOrder({ code: "DHNOSIG", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+      );
+      const noSigView = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadNoSignal} />
+        </RealtimeProvider>,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      for (let i = 0; i < 30; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2000);
+        });
+      }
+      expect(screen.getByRole("heading", { level: 1, name: "Đang kiểm tra thanh toán" })).toBeInTheDocument();
+      const countAt60s = loadNoSignal.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadNoSignal).toHaveBeenCalledTimes(countAt60s);
+      noSigView.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AC-8 (#21): 200 -> 403 tài nguyên ẩn đơn cũ và hiện khối từ chối tại chỗ không có nút đăng nhập bằng tài khoản khác", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      navState.search = "order=DHFORB403&state=checking";
+      const loadOrderDetail = vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeOrder({
+            code: "DHFORB403",
+            productName: "Đề cần ẩn khi 403",
+            state: "PENDING_PAYMENT",
+            fulfilledAt: undefined,
+          }),
+        )
+        .mockRejectedValueOnce(new ApiStatusError(403, "Forbidden", { code: "ORDER_FORBIDDEN" }));
+
+      const view = renderWithProviders(
+        <CheckoutResultView loadCurrentSession={async () => STUDENT_SESSION} loadOrderDetail={loadOrderDetail} />,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+      expect(screen.getByRole("heading", { level: 1, name: "Đang chờ xác nhận thanh toán" })).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.queryByText("Đề cần ẩn khi 403")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Đăng nhập bằng tài khoản khác" })).toBeNull();
+      expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem đơn hàng này" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Xem đơn của tôi" })).toHaveAttribute("href", "/account/orders");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("T-1: hai GET song song (/me và verifyVnpayReturn), /me về trước gắn chủ lần đầu, kết quả VNPAY vẫn hiện", async () => {
+    studentPrincipalGuard.reset();
+    let resolveVnpay!: (res: Response) => void;
+    const vnpayDeferred = new Promise<Response>((resolve) => {
+      resolveVnpay = resolve;
+    });
+    let resolveMe!: (res: Response) => void;
+    const meDeferred = new Promise<Response>((resolve) => {
+      resolveMe = resolve;
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/me")) {
+        return meDeferred;
+      }
+      if (url.includes("/api/v1/public/payments/vnpay/return")) {
+        return vnpayDeferred;
+      }
+      return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+    });
+
+    try {
+      navState.search = "vnp_TxnRef=DHVNPAY01&vnp_ResponseCode=00&vnp_SecureHash=valid";
+      const view = renderWithProviders(
+        <CheckoutResultView
+          loadCurrentSession={loadSession}
+          verifyReturn={verifyVnpayReturn}
+          loadOrderDetail={async () => makeOrder({ code: "DHVNPAY01", state: "FULFILLED" })}
+        />,
+      );
+
+      // Wait until both /me and /api/v1/public/payments/vnpay/return are in flight
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+
+      // /me resolves FIRST and binds principal (epoch increments)
+      await act(async () => {
+        resolveMe(
+          new Response(JSON.stringify(STUDENT_SESSION), {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "principal-vnpay-A",
+            },
+          }),
+        );
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(studentPrincipalGuard.current()).toBe("principal-vnpay-A"));
+
+      // /api/v1/public/payments/vnpay/return resolves SECOND -> MUST succeed and render fulfilled heading
+      await act(async () => {
+        resolveVnpay(
+          new Response(JSON.stringify({ orderCode: "DHVNPAY01", paymentState: "SUCCEEDED" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+      view.unmount();
+    } finally {
+      fetchSpy.mockRestore();
+      studentPrincipalGuard.reset();
+    }
+  });
+
+  it("R1-7 & R1-10 (#21): 200 -> 403 -> 503 -> 200 muộn -> 200 mới và đăng ký nghe trước khi GET đầu kết thúc", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    navState.search = "order=DHR1710&state=checking";
+    let resolveFirst!: (val: OrderDetail) => void;
+    let resolveStale!: (val: OrderDetail) => void;
+    let call = 0;
+    const loadOrderDetail = vi.fn((): Promise<OrderDetail> => {
+      call += 1;
+      if (call === 1) return new Promise((r) => { resolveFirst = r; });
+      if (call === 2) return Promise.resolve(makeOrder({ code: "DHR1710", productName: "Đề R1-10 sau tín hiệu sớm", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      if (call === 3) return new Promise((r) => { resolveStale = r; });
+      if (call === 4) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "ORDER_FORBIDDEN" }));
+      if (call === 5) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve(makeOrder({ code: "DHR1710", productName: "Đề R1-7 hồi phục", state: "FULFILLED" }));
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+    );
+
+    // R1-10: Already subscribed to order.status while initial GET #1 is still in flight
+    await waitFor(() => expect(call).toBe(1));
+    expect(hub.subscriberCount("order.status")).toBe(1);
+    act(() => hub.emit("order.status", "DHR1710"));
+
+    await act(async () => {
+      resolveFirst(makeOrder({ code: "DHR1710", productName: "Đề ban đầu #21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      await Promise.resolve();
+    });
+    // Signal received during GET #1 triggers immediate catch-up GET #2
+    expect(await screen.findByText("Đề R1-10 sau tín hiệu sớm")).toBeVisible();
+
+    // R1-7: overlapping stale GET #3 -> 403 (#4) -> 503 (#5) -> resolve stale #3 -> fresh 200 (#6)
+    const orderKey = MY_ORDER_DETAIL_QUERY_KEY("DHR1710", STUDENT_SESSION.id);
+    void view.client.refetchQueries({ queryKey: orderKey });
+    await waitFor(() => expect(call).toBe(3));
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(screen.queryByText("Đề R1-10 sau tín hiệu sớm")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem đơn hàng này" })).toBeVisible();
+
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(screen.queryByText("Đề R1-10 sau tín hiệu sớm")).toBeNull();
+
+    await act(async () => {
+      resolveStale(makeOrder({ code: "DHR1710", productName: "Đề cũ bị bỏ #21", state: "FULFILLED" }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Đề cũ bị bỏ #21")).toBeNull();
+
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+    view.unmount();
+  });
+
+  it("R2-5 (#21): đổi ?order= tại chỗ khi hub giữ healthy vẫn gọi attachToHealthy(true) cho cache PENDING_PAYMENT của đơn mới", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    client.setQueryData(
+      MY_ORDER_DETAIL_QUERY_KEY("DHR25A", STUDENT_SESSION.id),
+      makeOrder({ code: "DHR25A", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+    client.setQueryData(
+      MY_ORDER_DETAIL_QUERY_KEY("DHR25B", STUDENT_SESSION.id),
+      makeOrder({ code: "DHR25B", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+    const loadOrderDetail = vi.fn(async (code: string) =>
+      makeOrder({ code, state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+
+    navState.search = "order=DHR25A";
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+      { client },
+    );
+
+    await waitFor(() => expect(loadOrderDetail).toHaveBeenCalledWith("DHR25A"));
+
+    navState.search = "order=DHR25B";
+    view.rerender(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(loadOrderDetail).toHaveBeenCalledWith("DHR25B");
+    view.unmount();
   });
 });

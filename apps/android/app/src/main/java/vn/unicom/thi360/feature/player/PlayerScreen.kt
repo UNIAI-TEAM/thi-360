@@ -294,19 +294,13 @@ fun PlayerHost(
         if (closedGradingController == null) {
             onDispose { }
         } else {
-            var wasStopped = false
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                closedGradingController.onBackground()
+            }
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> {
-                        wasStopped = true
-                        closedGradingController.onBackground()
-                    }
-                    Lifecycle.Event.ON_RESUME -> {
-                        if (wasStopped) {
-                            wasStopped = false
-                            closedGradingController.onForeground()
-                        }
-                    }
+                    Lifecycle.Event.ON_START -> closedGradingController.onForeground()
+                    Lifecycle.Event.ON_STOP -> closedGradingController.onBackground()
                     else -> Unit
                 }
             }
@@ -767,6 +761,14 @@ fun PlayerScreen(
                 )
             }
 
+            PlayerPrimarySurface.UnsupportedAttemptState -> {
+                PlayerUnsupportedAttemptStateScreen(
+                    examTitle = ui.examTitle,
+                    onReload = onRetryLoad,
+                    onBackToMyExams = onBackToMyExams,
+                )
+            }
+
             PlayerPrimarySurface.Waiting -> {
                 AttemptWaitingScreen(
                     attemptId = attemptId,
@@ -1100,6 +1102,115 @@ private fun PlayerLoadErrorScreen(
                         ) {
                             Text(text = stringResource(R.string.attempt_errors_retry))
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onBackToMyExams,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, colors.borderStrong),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag(PlayerTestTags.ERROR_MY_EXAMS),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.attempt_errors_loadBackToMyExams),
+                            color = colors.text,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerUnsupportedAttemptStateScreen(
+    examTitle: String,
+    onReload: () -> Unit,
+    onBackToMyExams: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+            .testTag(PlayerTestTags.UNSUPPORTED_STATE_SCREEN),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.bgSurface,
+            border = BorderStroke(1.dp, colors.border),
+            modifier = Modifier
+                .widthIn(max = 500.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(statusColors.warningBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = PlayerIcons.Warning,
+                        contentDescription = null,
+                        tint = statusColors.warning,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.unknown_attempt_state_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+
+                if (examTitle.isNotBlank()) {
+                    Text(
+                        text = examTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.unknown_attempt_state_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onReload,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryFill,
+                            contentColor = colors.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag(PlayerTestTags.UNSUPPORTED_STATE_RELOAD),
+                    ) {
+                        Text(text = stringResource(R.string.unknown_attempt_state_reload))
                     }
                     OutlinedButton(
                         onClick = onBackToMyExams,

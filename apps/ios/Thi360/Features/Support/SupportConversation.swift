@@ -59,10 +59,10 @@ struct SupportConversation: View {
                     }
                     HStack(spacing: 8) {
                         SupportStatusChip(
-                            label: s("support." + ticket.state),
+                            label: SupportFormatting.ticketStateLabel(for: ticket.state, locale: locale),
                             tone: SupportFormatting.ticketStateTone(for: ticket.state)
                         )
-                        Text(s("support." + ticket.category.rawValue))
+                        Text(SupportFormatting.categoryLabel(for: ticket.category.rawValue, locale: locale))
                             .font(.subheadline)
                             .foregroundStyle(palette.textSecondaryColor)
                     }
@@ -93,7 +93,7 @@ struct SupportConversation: View {
                     } else {
                         ForEach(messages) { m in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(s("support." + m.author)).font(.headline)
+                                Text(SupportFormatting.authorLabel(for: m.author, locale: locale)).font(.headline)
                                 Text(verbatim: m.text).accessibilityIdentifier("support.message." + m.id.uuidString.lowercased())
                                 Text(verbatim: SupportInbox.time(m.receivedAt))
                                     .font(.caption)
@@ -115,7 +115,7 @@ struct SupportConversation: View {
                     }
                 }
                 Section {
-                    if ticket.state != "RESOLVED" {
+                    if SupportFormatting.isReplyAllowed(ticketState: ticket.state) {
                         SupportEditor(services: services, target: .message(id), source: nil, related: nil, locale: locale,
                                       onRecorded: { ack in
                                           updates.acknowledge(message: ack.messageID)
@@ -172,15 +172,20 @@ struct SupportConversation: View {
                 #endif
                 .toolbar { Button(s("support.close")) { files.close() }.accessibilityIdentifier("support.preview.close") }
                 .task(id: item.id) {
-                    while !Task.isCancelled {
-                        do {
-                            try await Task.sleep(for: .seconds(5))
-                            guard case .ok = try await services.gateway.client.headMySupportFile(path: .init(id: item.fileID.uuidString)) else { throw SupportFailure.service }
-                        } catch {
-                            if !Task.isCancelled { files.revoked(item.id) }
-                            return
+                    await SupportFilePreviewMonitor.monitor(
+                        ticketId: id,
+                        fileId: item.fileID,
+                        realtimeHub: session?.realtimeHub,
+                        headCheck: {
+                            guard case .ok = try await services.gateway.client.headMySupportFile(path: .init(id: item.fileID.uuidString)) else {
+                                return false
+                            }
+                            return true
+                        },
+                        onRevoked: {
+                            files.revoked(item.id)
                         }
-                    }
+                    )
                 }
             }
         }
@@ -232,4 +237,98 @@ private struct SupportPDF: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {}
+}
+
+@MainActor
+enum SupportFilePreviewMonitor {
+    nonisolated static let defaultInterval: Duration = .seconds(5)
+
+    static func monitor(
+        ticketId: UUID,
+        fileId: UUID,
+        interval: Duration = defaultInterval,
+        clock: any RealtimeClock = SystemRealtimeClock(),
+        realtimeHub: RealtimeHub? = nil,
+        headCheck: @escaping @Sendable () async throws -> Bool,
+        onRevoked: @escaping @MainActor () -> Void
+    ) async {
+        _ = fileId
+        var isCheckInFlight = false
+        var pendingSignalCheck = false
+        var stopped = false
+        var sleepTask: Task<Void, Never>?
+
+        @MainActor
+        func runHeadCheck() async -> Bool {
+            isCheckInFlight = true
+            defer { isCheckInFlight = false }
+            do {
+                let allowed = try await headCheck()
+                guard !Task.isCancelled else { return false }
+                if !allowed {
+                    stopped = true
+                    onRevoked()
+                    return false
+                }
+                return true
+            } catch is CancellationError {
+                return false
+            } catch {
+                guard !Task.isCancelled else { return false }
+                stopped = true
+                onRevoked()
+                return false
+            }
+        }
+
+        let realtimeTask: Task<Void, Never>?
+        if let realtimeHub {
+            let key = ticketId.uuidString.lowercased()
+            realtimeTask = Task { @MainActor in
+                let stream = await realtimeHub.subscribe(topic: .supportUpload, key: key)
+                for await reasons in stream {
+                    guard !Task.isCancelled, !stopped else { return }
+                    guard reasons.contains(.signal) || reasons.contains(.resync) else { continue }
+                    pendingSignalCheck = true
+                    if !isCheckInFlight {
+                        sleepTask?.cancel()
+                        sleepTask = nil
+                    }
+                }
+            }
+        } else {
+            realtimeTask = nil
+        }
+
+        defer {
+            stopped = true
+            sleepTask?.cancel()
+            realtimeTask?.cancel()
+        }
+
+        while !Task.isCancelled && !stopped {
+            if !pendingSignalCheck {
+                let task = Task<Void, Never> {
+                    _ = try? await clock.sleep(for: interval)
+                }
+                sleepTask = task
+                await withTaskCancellationHandler {
+                    await task.value
+                } onCancel: {
+                    task.cancel()
+                    realtimeTask?.cancel()
+                }
+                if sleepTask == task {
+                    sleepTask = nil
+                }
+                guard !Task.isCancelled, !stopped else { return }
+            }
+
+            pendingSignalCheck = false
+            let ok = await runHeadCheck()
+            if !ok {
+                return
+            }
+        }
+    }
 }

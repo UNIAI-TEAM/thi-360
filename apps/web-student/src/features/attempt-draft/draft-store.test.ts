@@ -28,6 +28,9 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
     createBrowserApiClient: () => ({
       POST: mocks.post,
     }),
+    createUnboundApiClient: () => ({
+      POST: mocks.post,
+    }),
   };
 });
 

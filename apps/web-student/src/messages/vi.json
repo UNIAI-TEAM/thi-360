@@ -47,25 +47,36 @@
     },
     "profile": {
       "avatar": {
+        "adjust": "Điều chỉnh",
+        "adjusted": "Đã cập nhật vị trí ảnh đại diện.",
         "cancel": "Hủy",
+        "changedElsewhere": "Ảnh đại diện vừa được đổi ở nơi khác.",
+        "changedElsewhereInEditor": "Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.",
         "confirmRemoveDescription": "Ảnh hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
         "confirmRemoveTitle": "Xóa ảnh đại diện?",
         "current": "Ảnh đại diện hiện tại",
         "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
         "errors": {
-          "DIMENSIONS_EXCEEDED": "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn.",
-          "INVALID_IMAGE": "Không đọc được ảnh. Hãy chọn tệp JPG, PNG hoặc WEBP hợp lệ.",
-          "TOO_LARGE": "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-          "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-          "generic": "Không cập nhật được ảnh đại diện. Ảnh hiện tại được giữ nguyên."
+          "DIMENSIONS_EXCEEDED": "Ảnh có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
+          "INVALID_IMAGE": "Không đọc được ảnh. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP hợp lệ.",
+          "TOO_LARGE": "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "generic": "Chưa cập nhật được ảnh đại diện. Ảnh hiện tại vẫn được giữ nguyên."
         },
-        "hint": "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông.",
+        "hint": "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện.",
+        "loadSourceFailed": "Chưa tải được ảnh để chỉnh.",
+        "oldPhotoNote": "Để chỉnh vị trí, bạn hãy tải ảnh lên lại.",
+        "reloadPage": "Tải lại trang",
         "remove": "Xóa ảnh",
         "removed": "Đã xóa ảnh đại diện.",
+        "saveFocusFailed": "Chưa lưu được vị trí ảnh.",
+        "studentCard": "Thẻ học viên",
         "title": "Ảnh đại diện",
+        "uncertainTitle": "Chưa rõ ảnh đã được lưu chưa.",
+        "unknownCurrent": "Chưa rõ ảnh đại diện hiện tại",
         "upload": "Tải ảnh lên",
-        "uploaded": "Đã cập nhật ảnh đại diện.",
-        "studentCard": "Thẻ học viên"
+        "uploadReconciled": "Không nhận được phản hồi khi tải ảnh. Ảnh đang hiện là ảnh hiện tại trên hồ sơ của bạn.",
+        "uploaded": "Đã cập nhật ảnh đại diện."
       },
       "email": {
         "cancel": "Hủy",
@@ -393,6 +404,11 @@
       "stateSaved": "đã lưu",
       "stateUnsaved": "chưa lưu"
     },
+    "inlineDenied": {
+      "description": "Lượt thi này không còn nằm trong phạm vi truy cập của tài khoản hiện tại. Dữ liệu trước đó đã được ẩn.",
+      "eyebrow": "Không có quyền",
+      "title": "Bạn không có quyền xem lượt thi này"
+    },
     "partChoice": {
       "busyNotice": "Đề vẫn đang được chuẩn bị. Trang tự kiểm tra lại.",
       "confirmCta": "Xác nhận chọn phần 3",
@@ -711,6 +727,11 @@
       "guestSignInView": "Đăng nhập để xem bài thi",
       "guestSuccessBody": "Giao dịch cho đơn {code} đã thành công. Hãy đăng nhập đúng tài khoản đã mua để xem và vào bài thi của bạn.",
       "guestSuccessHeading": "Thanh toán thành công",
+      "inlineDenied": {
+        "description": "Đơn hàng này không còn nằm trong phạm vi truy cập của tài khoản hiện tại. Thông tin đơn hàng trước đó đã được ẩn.",
+        "eyebrow": "Không có quyền",
+        "title": "Bạn không có quyền xem đơn hàng này"
+      },
       "invalidSignatureBody": "Chữ ký phản hồi thanh toán từ VNPAY không hợp lệ hoặc dữ liệu đã bị thay đổi. Vui lòng kiểm tra trong mục Đơn của tôi trước khi thử thanh toán lại.",
       "invalidSignatureHeading": "Không xác minh được phản hồi thanh toán",
       "loadErrorBody": "Không thể tải thông tin đơn hàng lúc này. Vui lòng thử lại.",
@@ -832,6 +853,11 @@
     "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
     "notFound": "Không tìm thấy.",
     "proxyNotConfigured": "Máy chủ web chưa được cấu hình địa chỉ API.",
+    "sessionUnavailable": {
+      "body": "Không thể xác minh phiên đăng nhập lúc này. Vui lòng tải lại trang sau ít phút.",
+      "heading": "Hệ thống đang tạm gián đoạn",
+      "title": "Tạm gián đoạn dịch vụ — Thi 360"
+    },
     "upstreamTimeout": "Máy chủ xử lý quá lâu. Hãy thử lại sau.",
     "upstreamUnavailable": "Không kết nối được tới máy chủ. Hãy thử lại sau."
   },
@@ -1339,9 +1365,14 @@
     "title": "Không tìm thấy trang"
   },
   "notifications": {
+    "announcementBadge": "Thông báo",
     "bellAria": "Thông báo",
     "bellAriaUnread": "Thông báo ({count} chưa đọc)",
-    "emptyDescription": "Khi có điểm tự luận hoặc kết quả phúc khảo, thông báo sẽ hiện tại đây.",
+    "detail": {
+      "close": "Đóng",
+      "viewExam": "Xem bài thi"
+    },
+    "emptyDescription": "Điểm, kết quả phúc khảo và tin mới sẽ hiện ở đây.",
     "emptyTitle": "Chưa có thông báo nào",
     "errorTitle": "Không tải được thông báo",
     "fallbackExamName": "Bài thi",
@@ -1811,6 +1842,11 @@
       "startedAt": "Bắt đầu",
       "subject": "Môn thi",
       "title": "Thông tin lượt thi"
+    },
+    "inlineDenied": {
+      "description": "Kết quả lượt thi không còn nằm trong phạm vi truy cập của tài khoản hiện tại. Dữ liệu kết quả trước đó đã được ẩn.",
+      "eyebrow": "Không có quyền",
+      "title": "Bạn không có quyền xem kết quả này"
     },
     "loading": "Đang tải kết quả lượt thi",
     "notFinished": {
@@ -2313,7 +2349,15 @@
     "recorded": "Đã ghi nhận",
     "copyCode": "Sao chép mã phiếu {code}",
     "copiedCode": "Đã sao chép mã phiếu",
-    "copyFailed": "Không sao chép được mã phiếu"
+    "copyFailed": "Không sao chép được mã phiếu",
+    "inlineDenied": {
+      "backList": "Về danh sách yêu cầu hỗ trợ",
+      "eyebrow": "Không có quyền",
+      "messagesDescription": "Lịch sử tin nhắn và khung gửi bổ sung tạm thời bị ẩn cho đến khi quyền đọc trao đổi được xác nhận lại.",
+      "messagesTitle": "Không thể hiển thị nội dung trao đổi",
+      "ticketDescription": "Yêu cầu này không tồn tại hoặc không thuộc tài khoản đang đăng nhập. Thông tin, trao đổi và khung gửi bổ sung trước đó đã được ẩn.",
+      "ticketTitle": "Không thể xem yêu cầu hỗ trợ này"
+    }
   },
   "ai": {
     "status": {

@@ -51,12 +51,22 @@ enum AnalysisLabelCode: String, Codable, Equatable, Hashable, Sendable, CaseIter
     case strength = "STRENGTH"
     case needsWork = "NEEDS_WORK"
     case neutral = "NEUTRAL"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisLabelCode(rawValue: raw) ?? .neutral
+    }
 }
 
 enum AnalysisPracticeStatus: String, Codable, Equatable, Hashable, Sendable {
     case practiced = "PRACTICED"
     case unpracticed = "UNPRACTICED"
     case notEnoughSample = "NOT_ENOUGH_SAMPLE"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisPracticeStatus(rawValue: raw) ?? .notEnoughSample
+    }
 }
 
 enum AnalysisCompetencyLevelCode: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
@@ -67,6 +77,11 @@ enum AnalysisCompetencyLevelCode: String, Codable, Equatable, Hashable, Sendable
     case weak = "WEAK"
     case veryWeak = "VERY_WEAK"
     case notEnough = "NOT_ENOUGH"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisCompetencyLevelCode(rawValue: raw) ?? .notEnough
+    }
 }
 
 struct AnalysisLevelView: Equatable, Hashable, Sendable, Decodable {
@@ -91,6 +106,11 @@ struct AnalysisLevelView: Equatable, Hashable, Sendable, Decodable {
 enum AnalysisMissingSubjectReason: String, Codable, Equatable, Hashable, Sendable {
     case notEnough = "NOT_ENOUGH"
     case notPracticed = "NOT_PRACTICED"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisMissingSubjectReason(rawValue: raw) ?? .notEnough
+    }
 }
 
 struct AnalysisMissingSubject: Identifiable, Equatable, Hashable, Sendable, Decodable {
@@ -132,6 +152,11 @@ enum AnalysisStabilityCode: String, Codable, Equatable, Hashable, Sendable {
     case variable = "VARIABLE"
     case erratic = "ERRATIC"
     case notEnough = "NOT_ENOUGH"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisStabilityCode(rawValue: raw) ?? .notEnough
+    }
 }
 
 struct AnalysisStability: Equatable, Hashable, Sendable, Decodable {
@@ -145,6 +170,11 @@ enum AnalysisTrendCode: String, Codable, Equatable, Hashable, Sendable {
     case declining = "DECLINING"
     case flat = "FLAT"
     case notEnough = "NOT_ENOUGH"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisTrendCode(rawValue: raw) ?? .notEnough
+    }
 }
 
 struct AnalysisTrend: Equatable, Hashable, Sendable, Decodable {
@@ -156,6 +186,11 @@ struct AnalysisTrend: Equatable, Hashable, Sendable, Decodable {
 enum AnalysisPracticePlanKind: String, Codable, Equatable, Hashable, Sendable {
     case practice = "PRACTICE"
     case fillGap = "FILL_GAP"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisPracticePlanKind(rawValue: raw) ?? .practice
+    }
 }
 
 struct AnalysisMissingStrandRef: Identifiable, Equatable, Hashable, Sendable, Decodable {
@@ -253,12 +288,22 @@ struct AnalysisDifficultyStat: Identifiable, Equatable, Hashable, Sendable, Deco
 enum AnalysisTargetKind: String, Codable, Equatable, Hashable, Sendable {
     case subject = "SUBJECT"
     case topic = "TOPIC"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisTargetKind(rawValue: raw) ?? .subject
+    }
 }
 
 enum AnalysisAttemptScope: String, Codable, Equatable, Hashable, Sendable {
     case full = "FULL"
     case part = "PART"
     case subject = "SUBJECT"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisAttemptScope(rawValue: raw) ?? .full
+    }
 }
 
 enum AnalysisBasisOutcome: String, Codable, Equatable, Hashable, Sendable {
@@ -266,6 +311,11 @@ enum AnalysisBasisOutcome: String, Codable, Equatable, Hashable, Sendable {
     case partial = "PARTIAL"
     case wrong = "WRONG"
     case blank = "BLANK"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisBasisOutcome(rawValue: raw) ?? .blank
+    }
 }
 
 enum AnalysisNoticeCode: Equatable, Hashable, Sendable {
@@ -1256,6 +1306,11 @@ struct AnalysisCommentaryStrength: Identifiable, Equatable, Hashable, Sendable, 
 enum AnalysisPreliminaryGroup: String, Codable, Equatable, Hashable, Sendable {
     case lower = "LOWER"
     case higher = "HIGHER"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AnalysisPreliminaryGroup(rawValue: raw) ?? .lower
+    }
 }
 
 struct AnalysisCommentaryPreliminaryNote: Identifiable, Equatable, Hashable, Sendable, Decodable {
@@ -1814,6 +1869,9 @@ enum AnalysisFormat {
     }
 
     static func questionTypeTitle(_ rawType: String, locale: AppLocale) -> String {
+        if rawType.isEmpty || rawType == "UNKNOWN_DEFAULT" {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
         guard knownQuestionTypes.contains(rawType) else { return rawType }
         return AnalysisStrings.text("analysis.questionType.\(rawType)", locale: locale)
     }
@@ -1827,6 +1885,9 @@ enum AnalysisFormat {
         let fromPayload = pickName(vi: nameVi, en: nameEn, fallback: "", locale: locale)
         if !fromPayload.isEmpty {
             return fromPayload
+        }
+        if code.isEmpty || code == "UNKNOWN_DEFAULT" {
+            return UnknownDataStrings.updateToView(locale: locale)
         }
         if knownDifficultyCodes.contains(code) {
             return AnalysisStrings.text("analysis.difficulty.\(code)", locale: locale)

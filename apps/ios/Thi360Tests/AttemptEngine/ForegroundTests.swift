@@ -552,4 +552,49 @@ final class ForegroundTests: XCTestCase {
         XCTAssertEqual(engine.state.session, .readOnly(.closed(.submitted)))
         XCTAssertEqual(engine.state.save, .saved)
     }
+
+    func testBackgroundCancelsRealtimePartPollingSubscriptionUntilForeground() async throws {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "account-A", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = TestEngineClock()
+        let genServer = try FakeAttemptServer(initialStateVariant: "generating", clock: clock)
+        let (_, store, rootURL) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity(initialOnline: true)
+
+        let engine = AttemptEngine(
+            attemptId: genServer.attemptId,
+            accountId: "account-A",
+            api: genServer.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity,
+            realtimeHub: hub
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil {
+            if case .editing = engine.state.session { return true }
+            return false
+        }
+        XCTAssertTrue(claimed)
+
+        engine.setForeground(false)
+        await clock.settle()
+        let getsWhileBg = genServer.callCount(for: .getState)
+        sseStream.send(SseFrame(event: "attempt", key: genServer.attemptId))
+        await clock.settle()
+        XCTAssertEqual(genServer.callCount(for: .getState), getsWhileBg, "Backgrounded AttemptEngine must ignore realtime frames")
+    }
 }

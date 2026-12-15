@@ -81,8 +81,12 @@ test("@open order submission recovers one receipt in two sessions; other learner
     const ticket = WEB_URL + "/api/v1/me/support/tickets/";
     const metadata = await context.request.get(ticket + id);
     expect(metadata.status()).toBe(200);
-    const meta = await metadata.json() as { source: unknown; code?: string };
-    expect(meta.source).toEqual({ kind: "ORDER", id: sourceId });
+    const meta = await metadata.json() as {
+      source: { kind?: string; id?: string; label?: string } | null;
+      code?: string;
+    };
+    expect(meta.source).toEqual({ kind: "ORDER", id: sourceId, label: orderCode });
+    expect(meta.source?.label).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     // UNI-3178: biên nhận ghi mã ngắn HT… khi phiếu có mã, chưa có mã thì 8 ký tự đầu của id.
     const shownCode = meta.code?.trim() || id.slice(0, 8);
     await page.getByLabel("Nội dung bổ sung").fill(text + "-file");
@@ -142,7 +146,7 @@ test("@open order submission recovers one receipt in two sessions; other learner
     await context.clearCookies();
     await context.addCookies(await secondOwner.cookies());
     await page.goBack();
-    await expect(page.getByText("Không tìm thấy yêu cầu hoặc tệp trong tài khoản này.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Không thể xem yêu cầu hỗ trợ này" })).toBeVisible();
     await expect(page.getByText(text, { exact: true })).toHaveCount(0);
     await expect(page.getByText(attached.name, { exact: true })).toHaveCount(0);
     for (const url of [ticket + id, ticket + crypto.randomUUID(), ticket + id + "/messages", original]) {

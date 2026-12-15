@@ -33,6 +33,23 @@ export interface ExamCheckSummary {
   checkedAt: string | null;
 }
 
+export type ExamChoiceOptionKind = "SUBJECT" | "SUBJECT_CHOICE" | "BRANCH" | "COMBINATION";
+
+export interface ExamChoiceOption {
+  kind: ExamChoiceOptionKind;
+  code: string | null;
+  nameVi: string | null;
+  nameEn: string | null;
+  chooseSubjects: number | null;
+  combinationCount: number | null;
+}
+
+export interface ExamChoicePart {
+  partId: string | null;
+  partOrder: number;
+  options: ExamChoiceOption[];
+}
+
 export interface ExamSummary {
   id: string;
   code: string;
@@ -45,8 +62,8 @@ export interface ExamSummary {
   hasUnpublishedChanges: boolean;
   totalQuestions: number;
   durationMinutes: number;
-  englishOption: boolean;
   combinationCount: number;
+  choiceParts: ExamChoicePart[];
   /** Phần đầu tiên của bài Theo phần; dùng `partCodes`. */
   partCode: string | null;
   /** Các phần của bài Theo phần theo thứ tự cấu trúc (UNI-3060); rỗng với phạm vi khác. */
@@ -57,7 +74,6 @@ export interface ExamSummary {
   referenceMax: number | null;
   practiceScoring: PracticeScoring;
   hasEssay: boolean;
-  branchCount?: number;
   check: ExamCheckSummary;
   attemptCount: number;
   updatedAt: string;

@@ -772,7 +772,7 @@ struct HistoryRowCardView: View {
 
                 MyExamsChipFlowLayout(horizontalSpacing: 8, verticalSpacing: 6) {
                     MyExamsBadgeView(
-                        text: MyExamsStrings.text(statusInfo.localizationKey, locale: locale),
+                        text: statusInfo.displayLabel(locale: locale),
                         style: statusBadgeStyle
                     )
                     Text(scopeLine)
@@ -950,7 +950,7 @@ struct HistoryRowCardView: View {
         if let fault = faultKind {
             out.append(MyExamsStrings.text(fault.localizationKey, locale: locale))
         }
-        out.append(MyExamsStrings.text(statusInfo.localizationKey, locale: locale))
+        out.append(statusInfo.displayLabel(locale: locale))
         out.append(scopeLine)
         out.append(score.text)
         out.append(attemptStartedLine)

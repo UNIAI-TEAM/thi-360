@@ -25,7 +25,6 @@ export function scopesForKind(kinds: readonly ExamKindOption[], kind: ExamKind):
 export const EXAM_NAME_MAX = 200;
 export const EXAM_CODE_MAX = 50;
 export const EXAM_DESCRIPTION_MAX = 1000;
-export const COVER_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]*$/;
 
 const PART_CODES = ["MATH", "LITERATURE", "SCIENCE", "ENGLISH"] as const;

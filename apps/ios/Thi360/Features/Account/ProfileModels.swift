@@ -51,6 +51,7 @@ enum DeletionBlocker: String, Equatable, Hashable, Sendable {
     case attemptInProgress = "ATTEMPT_IN_PROGRESS"
     case orderBeingChecked = "ORDER_BEING_CHECKED"
     case orderPendingPayment = "ORDER_PENDING_PAYMENT"
+    case unknown = "UNKNOWN"
 }
 
 struct DeletionCheck: Equatable, Sendable {

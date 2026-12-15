@@ -82,7 +82,7 @@ struct ResultEvaluationSectionView: View {
 
                         ForEach(evaluation.questionTypeStats) { row in
                             evaluationBreakdownRow(
-                                id: "result.evaluation.questionType.\(row.questionType)",
+                                id: "result.evaluation.questionType.\(row.id)",
                                 title: AnalysisFormat.questionTypeTitle(row.questionType, locale: locale),
                                 total: row.total,
                                 correct: row.correct,
@@ -107,7 +107,7 @@ struct ResultEvaluationSectionView: View {
 
                         ForEach(evaluation.difficultyStats) { row in
                             evaluationBreakdownRow(
-                                id: "result.evaluation.difficulty.\(row.levelCode)",
+                                id: "result.evaluation.difficulty.\(row.levelCode == "UNKNOWN_DEFAULT" ? row.id : row.levelCode)",
                                 title: row.displayName(locale: locale),
                                 total: row.total,
                                 correct: row.correct,

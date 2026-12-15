@@ -9,7 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +43,13 @@ import vn.unicom.thi360.identity.infrastructure.ImportBatchRepository;
 import vn.unicom.thi360.identity.infrastructure.ImportRowRepository;
 import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
+import vn.unicom.thi360.identity.realtime.ImportBatchKeyAccess;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.ResourceRef;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.ExternalServiceException;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -75,6 +84,7 @@ public class ImportBatchProcessorJob {
     private final Duration leaseDuration;
     private final Duration retryDelay;
     private final int maxAttempts;
+    private final RealtimePublisher realtimePublisher;
 
     public ImportBatchProcessorJob(
             ImportBatchRepository importBatchRepository,
@@ -90,6 +100,7 @@ public class ImportBatchProcessorJob {
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
             Clock clock,
+            RealtimePublisher realtimePublisher,
             @Value("${thi360.identity.import-batch.lease-duration:PT5M}") Duration leaseDuration,
             @Value("${thi360.identity.import-batch.retry-delay:PT5S}") Duration retryDelay,
             @Value("${thi360.identity.import-batch.max-attempts:3}") int maxAttempts) {
@@ -107,6 +118,7 @@ public class ImportBatchProcessorJob {
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
         this.leaseDuration = leaseDuration == null || leaseDuration.isNegative() || leaseDuration.isZero()
                 ? Duration.ofMinutes(5)
                 : leaseDuration;
@@ -143,6 +155,7 @@ public class ImportBatchProcessorJob {
             UUID leaseToken = Ids.newId();
             b.markProcessing(leaseToken, now.plus(leaseDuration), now);
             importBatchRepository.saveAndFlush(b);
+            emitImportBatch(batchId);
             return new ClaimedBatchOrStatus(null, leaseToken);
         });
         if (claimed == null) {
@@ -274,6 +287,7 @@ public class ImportBatchProcessorJob {
             if (updated != 1) {
                 return null;
             }
+            emitImportBatch(batchId);
             return new ClaimedBatch(batchId, leaseToken);
         });
     }
@@ -401,6 +415,7 @@ public class ImportBatchProcessorJob {
                         .orElseThrow(() -> new StaleBatchLeaseException(batchId, leaseToken));
                 b.scheduleRetry(nextRetryAt, finalCreatedCount, finalFailedCount, now);
                 importBatchRepository.saveAndFlush(b);
+                emitImportBatch(batchId);
             });
             jobLog.atInfo()
                     .addKeyValue("batchId", batchId.toString())
@@ -446,6 +461,7 @@ public class ImportBatchProcessorJob {
                 Instant nextRetryAt = now.plus(computeResultRetryDelay(attemptBefore));
                 b.scheduleResultRetry(nextRetryAt, finalCreatedCount, finalFailedCount, now);
                 importBatchRepository.saveAndFlush(b);
+                emitImportBatch(batchId);
                 return attemptBefore;
             });
             jobLog.atError()
@@ -467,6 +483,7 @@ public class ImportBatchProcessorJob {
             Instant now = Instant.now(clock);
             finalBatch.markFinished(resultKey, finalCreatedCount, finalFailedCount, now);
             importBatchRepository.saveAndFlush(finalBatch);
+            emitImportBatch(batchId);
             wipeAllBatchRowSecrets(batchId);
             recordCompletionAudit(
                     finalBatch,
@@ -668,6 +685,16 @@ public class ImportBatchProcessorJob {
                 "Lỗi kỹ thuật khi tạo tài khoản",
                 locale);
         return new FailureInfo("INTERNAL_ERROR", fallback);
+    }
+
+    private void emitImportBatch(UUID batchId) {
+        String key = batchId.toString();
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ADMIN_IMPORT_BATCH,
+                key,
+                new Audience.Staff(
+                        Set.of(StaffPermissionCodes.USER_MODIFY),
+                        new ResourceRef(ImportBatchKeyAccess.KIND, key))));
     }
 
     private static void restoreMdc(String key, String previousValue) {

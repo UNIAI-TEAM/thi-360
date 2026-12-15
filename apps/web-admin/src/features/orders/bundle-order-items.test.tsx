@@ -174,13 +174,15 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
     expect(within(itemsTable).queryByText("Mức xem kết quả")).not.toBeInTheDocument();
 
     const grantsTable = screen.getByRole("table", { name: "Quyền thi được cấp" });
-    expect(within(grantsTable).getByText("ent-1")).toBeInTheDocument();
-    expect(within(grantsTable).getByText("ent-2")).toBeInTheDocument();
+    expect(within(grantsTable).queryByText("ent-1")).toBeNull();
+    expect(within(grantsTable).queryByText("ent-2")).toBeNull();
     expect(within(grantsTable).getByText("SP2E Toán – Đề 1")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("SP2E-TOAN-01")).toBeInTheDocument();
     expect(within(grantsTable).getByText("SP2E Vật lí – Đề 1")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("SP2E-LY-01")).toBeInTheDocument();
   });
 
-  it("R1-1/2/3: đơn mua lẻ EXAM có 1 phần tử items không hiện bảng Bài thi trong bộ đề và không lặp tên bài ở dòng quyền thi", async () => {
+  it("R1-1/2/3 & UNI-3380: đơn mua lẻ EXAM có 1 phần tử items không hiện bảng Bài thi trong bộ đề và hiện tên/mã bài ở dòng quyền thi thay cho entitlementId", async () => {
     resetMockNavigation("/orders/DH-EXAM-PROD-1", "");
     fakeApi.get("/api/v1/admin/orders/{code}", () =>
       ok(
@@ -227,9 +229,9 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
     expect(screen.queryByRole("table", { name: "Bài thi trong bộ đề" })).toBeNull();
 
     const grantsTable = screen.getByRole("table", { name: "Quyền thi được cấp" });
-    expect(within(grantsTable).getByText("ent-standalone-1")).toBeInTheDocument();
-    expect(within(grantsTable).queryByText("IELTS Academic Practice Test 01")).toBeNull();
-    expect(within(grantsTable).queryByText("(IELTS-AC-01)")).toBeNull();
+    expect(within(grantsTable).queryByText("ent-standalone-1")).toBeNull();
+    expect(within(grantsTable).getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("IELTS-AC-01")).toBeInTheDocument();
   });
 
   it("R1-14: người dùng chỉ có ORDER.VIEW vẫn thấy bài thi thuộc đơn bộ đề trong bộ lọc Bài thi", async () => {

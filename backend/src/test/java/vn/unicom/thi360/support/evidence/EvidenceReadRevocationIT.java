@@ -192,7 +192,6 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                                 UUID.class,
                                 ticket));
         UUID caseId = UUID.randomUUID();
-        grant(account.getId(), "MANAGE_EVIDENCE_HOLD", caseId, ticket, id);
         String holds = "/api/v1/admin/support/files/" + id + "/holds";
         String command =
                 mapper.writeValueAsString(
@@ -480,7 +479,7 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void currentMandateIsRequiredAndReleaseErasesIfExpiredOrOwnerDeleted(boolean deleteOwner)
+    void supportScopeIsRequiredAndReleaseErasesIfExpiredOrOwnerDeleted(boolean deleteOwner)
             throws Exception {
         var registrations = new SelfRegistrationSupport(mockMvc, jdbc, keycloak, redis, mapper);
         String username = "file." + SelfRegistrationSupport.suffix(),
@@ -512,7 +511,7 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                         "SELECT queue_id FROM support.ticket WHERE id=?", UUID.class, ticket);
         newAccount();
         var staff = deskLogin(team);
-        UUID custodian = account.getId(), caseId = UUID.randomUUID();
+        UUID caseId = UUID.randomUUID();
         String holds = "/api/v1/admin/support/files/" + id + "/holds",
                 sealed = holds + "/" + caseId + "/content";
         String command =
@@ -529,19 +528,19 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                         .header("Origin", adminOrigin)
                         .contentType("application/json")
                         .content(command);
-        mockMvc.perform(hold).andExpect(status().isForbidden());
         mockMvc.perform(staff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
                 .andExpect(status().isNotFound());
-        grant(custodian, "MANAGE_EVIDENCE_HOLD", caseId, ticket, id);
         mockMvc.perform(hold).andExpect(status().isNoContent());
         newAccount();
-        var unmandated = deskLogin(team);
+        var viewOnly = deskLoginWithPermissions(team, "SUPPORT.VIEW");
         mockMvc.perform(
-                        unmandated
+                        viewOnly
                                 .authorize(delete(holds + "/" + caseId))
                                 .header("Origin", adminOrigin))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(unmandated.authorize(get(sealed))).andExpect(status().isForbidden());
+        mockMvc.perform(viewOnly.authorize(get(sealed)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM support.evidence_hold WHERE file_id=?",
@@ -549,20 +548,15 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                                 id))
                 .isOne();
         mockMvc.perform(learner.authorize(get(file(id)))).andExpect(status().isNotFound());
-        mockMvc.perform(staff.authorize(get(sealed))).andExpect(status().isForbidden());
-        UUID readGrant = grant(custodian, "READ_HELD_EVIDENCE", caseId, ticket, id);
         mockMvc.perform(staff.authorize(get(sealed)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(PNG));
         mockMvc.perform(staff.authorize(get(holds + "/" + UUID.randomUUID() + "/content")))
                 .andExpect(status().isNotFound());
         jdbc.update(
-                "UPDATE identity.ops_delegation SET"
-                    + " version=2,revoked_at=now(),revoker_realm='MASTER',revoker_id=grantor_id,revocation_basis_id=?"
-                    + " WHERE id=?",
-                UUID.randomUUID(),
-                readGrant);
-        mockMvc.perform(staff.authorize(get(sealed))).andExpect(status().isForbidden());
+                "DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='QUEUE'",
+                account.getId());
+        mockMvc.perform(viewOnly.authorize(get(sealed))).andExpect(status().isForbidden());
         if (deleteOwner) {
             String desk = "/api/v1/admin/support/files/" + ordinary + "/content";
             mockMvc.perform(staff.authorize(get(desk)))
@@ -667,24 +661,210 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
     @org.springframework.beans.factory.annotation.Autowired
     vn.unicom.thi360.shared.outbox.OutboxRelay relay;
 
-    private UUID grant(UUID custodian, String action, UUID caseId, UUID ticket, UUID file) {
-        UUID grant = UUID.randomUUID();
+    @Test
+    void supportGroupMembersManageAndReadHeldEvidenceWithoutDelegation() throws Exception {
+        var learner = login(false, ANDROID);
+        String intent = key();
+        UUID id = accepted(upload(learner, ANDROID, intent, key(), "image/png", PNG));
+        UUID ticket = bind(learner, ANDROID, intent, "group-scope-hold", id);
+        UUID team = jdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id=?", UUID.class, ticket);
+
+        UUID otherTeam = UUID.randomUUID();
+        String otherShort = otherTeam.toString().substring(0, 8);
         jdbc.update(
                 """
-INSERT INTO identity.ops_delegation(id,owner_realm,owner_id,action,case_id,source_id,source_revision,item_ids,
-          valid_from,valid_until,grantor_realm,grantor_id,basis_id)
-SELECT ?,'APP',?,?,?,?,version,ARRAY[id],now()-interval '1 minute',now()+interval '1 hour','MASTER',?,?
-FROM support.evidence WHERE id=?
-""",
-                grant,
-                custodian,
-                action,
-                caseId,
-                ticket,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                file);
-        return grant;
+                INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+                VALUES (?,?,?,?,?,'ACTIVE',false)
+                """,
+                otherTeam,
+                "Nhóm khác " + otherShort,
+                "Other team " + otherShort,
+                ("nhóm khác " + otherShort).toLowerCase(java.util.Locale.ROOT),
+                ("other team " + otherShort).toLowerCase(java.util.Locale.ROOT));
+
+        newAccount();
+        var inGroupEditor = deskLoginWithPermissions(team, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        newAccount();
+        var inGroupViewer = deskLoginWithPermissions(team, "SUPPORT.VIEW");
+        newAccount();
+        var outOfGroupStaff = deskLoginWithPermissions(otherTeam, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+
+        UUID caseId = UUID.randomUUID();
+        String holds = "/api/v1/admin/support/files/" + id + "/holds";
+        String sealed = holds + "/" + caseId + "/content";
+        String command = mapper.writeValueAsString(java.util.Map.of(
+                "caseId", caseId,
+                "basis", "DISPUTE",
+                "reviewAt", java.time.Instant.now().plusSeconds(86400).toString()));
+
+        mockMvc.perform(inGroupViewer.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(inGroupEditor.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(inGroupViewer.authorize(get(sealed)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
+        mockMvc.perform(inGroupViewer.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(get(sealed))).andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+
+        var platformLogin = mockMvc.perform(post("/api/v1/auth/login")
+                        .header(vn.unicom.thi360.shared.security.ClientIpResolver.X_FORWARDED_FOR,
+                                SelfRegistrationSupport.freshIp())
+                        .contentType("application/json")
+                        .content("{\"identifier\":\"platform\",\"password\":\"" + TEST_PLATFORM_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var platformCookie = platformLogin.getCookie(vn.unicom.thi360.shared.security.AuthCookieService.ACCESS_TOKEN_COOKIE);
+        var platformXsrf = platformLogin.getCookie(vn.unicom.thi360.shared.security.AuthCookieService.XSRF_COOKIE);
+        mockMvc.perform(get(sealed).cookie(platformCookie))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
+        mockMvc.perform(delete(holds + "/" + caseId)
+                        .cookie(platformCookie, platformXsrf)
+                        .header(vn.unicom.thi360.shared.security.AuthCookieService.XSRF_HEADER, platformXsrf.getValue())
+                        .header("Origin", adminOrigin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(inGroupViewer.authorize(get(sealed))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unauthorizedHoldAndReadReturnUniformForbiddenWithoutLockingOwnerAccount() throws Exception {
+        var learner = login(false, ANDROID);
+        UUID ownerId = account.getId();
+        String intent = key();
+        UUID id = accepted(upload(learner, ANDROID, intent, key(), "image/png", PNG));
+        UUID expiredId = accepted(upload(learner, ANDROID, intent, key(), "image/png", PNG));
+        UUID ticket = bind(learner, ANDROID, intent, "uniform-403-hold", id, expiredId);
+        UUID team = jdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id=?", UUID.class, ticket);
+
+        UUID otherTeam = UUID.randomUUID();
+        String otherShort = otherTeam.toString().substring(0, 8);
+        jdbc.update(
+                """
+                INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+                VALUES (?,?,?,?,?,'ACTIVE',false)
+                """,
+                otherTeam,
+                "Nhóm khác " + otherShort,
+                "Other team " + otherShort,
+                ("nhóm khác " + otherShort).toLowerCase(java.util.Locale.ROOT),
+                ("other team " + otherShort).toLowerCase(java.util.Locale.ROOT));
+
+        newAccount();
+        var inGroupEditor = deskLoginWithPermissions(team, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        newAccount();
+        var inGroupViewer = deskLoginWithPermissions(team, "SUPPORT.VIEW");
+        newAccount();
+        var outOfGroupStaff = deskLoginWithPermissions(otherTeam, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+
+        UUID caseId = UUID.randomUUID();
+        UUID wrongCaseId = UUID.randomUUID();
+        String holds = "/api/v1/admin/support/files/" + id + "/holds";
+        String command = mapper.writeValueAsString(java.util.Map.of(
+                "caseId", caseId,
+                "basis", "DISPUTE",
+                "reviewAt", java.time.Instant.now().plusSeconds(86400).toString()));
+
+        mockMvc.perform(outOfGroupStaff.authorize(get(holds + "/" + caseId + "/content")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(inGroupViewer.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var gate = jdbc.getDataSource().getConnection()) {
+            gate.setAutoCommit(false);
+            try (var lockStmt = gate.prepareStatement("SELECT id FROM identity.user_account WHERE id=? FOR UPDATE")) {
+                lockStmt.setObject(1, ownerId);
+                lockStmt.executeQuery().close();
+            }
+            var done = new java.util.concurrent.CountDownLatch(1);
+            var status = new java.util.concurrent.atomic.AtomicInteger();
+            var pending = pool.submit(() -> {
+                try {
+                    status.set(mockMvc.perform(outOfGroupStaff.authorize(post(holds))
+                                    .header("Origin", adminOrigin)
+                                    .contentType("application/json")
+                                    .content(command))
+                            .andReturn().getResponse().getStatus());
+                } finally {
+                    done.countDown();
+                }
+                return null;
+            });
+            boolean finishedWhileAccountLocked;
+            try {
+                finishedWhileAccountLocked = done.await(2, java.util.concurrent.TimeUnit.SECONDS);
+            } finally {
+                gate.rollback();
+            }
+            pending.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(finishedWhileAccountLocked)
+                    .as("out-of-group hold must not wait on owner user_account lock")
+                    .isTrue();
+            assertThat(status.get()).isEqualTo(403);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        mockMvc.perform(inGroupEditor.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(outOfGroupStaff.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(inGroupViewer.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(get(holds + "/" + wrongCaseId + "/content")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(delete(holds + "/" + wrongCaseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(inGroupViewer.authorize(delete(holds + "/" + wrongCaseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(inGroupEditor.authorize(get(holds + "/" + wrongCaseId + "/content")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(inGroupEditor.authorize(delete(holds + "/" + wrongCaseId)).header("Origin", adminOrigin))
+                .andExpect(status().isNotFound());
+
+        jdbc.update("UPDATE support.evidence SET received_at=received_at-interval '90 days' WHERE id=?", expiredId);
+        String expiredHolds = "/api/v1/admin/support/files/" + expiredId + "/holds";
+        mockMvc.perform(outOfGroupStaff.authorize(post(expiredHolds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(inGroupEditor.authorize(post(expiredHolds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isNotFound());
+    }
+
+    private Session deskLoginWithPermissions(UUID team, String... permissions) throws Exception {
+        UUID role = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO identity.role(id,code,code_normalized,name,access) VALUES(?,?,?,?,1)",
+                role, role.toString(), role.toString(), "File fixture");
+        jdbc.update(
+                "INSERT INTO identity.user_role(user_id,role_id) VALUES(?,?)",
+                account.getId(), role);
+        for (String code : permissions) {
+            jdbc.update(
+                    "INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM identity.permission WHERE code=?",
+                    role, code);
+        }
+        jdbc.update(
+                "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES('APP',?,'QUEUE',?)",
+                account.getId(), team.toString());
+        return login(true, WEB);
     }
 
     private Session deskLogin(UUID team) throws Exception {

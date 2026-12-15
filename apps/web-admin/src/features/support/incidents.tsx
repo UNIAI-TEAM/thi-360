@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  DeskHttpError,
   createSupportIncident,
   listSupportIncidentQueues,
   listSupportIncidents,
@@ -38,19 +39,23 @@ import {
 import { AlertTriangle, ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { useLocale } from "next-intl";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useGatedQuery } from "@/lib/api/gated-query";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { getErrorStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListUrlState } from "@/lib/list-url-state";
+import { groupLabel, groupSearchText } from "./group-label";
 import {
   CopyIdButton,
   canModifySupport,
-  denied,
+  DeskCursorErrorCard,
+  DeskListDeniedCard,
   formatIncidentDuration,
   formatIncidentWindowText,
-  formatQueueLabel,
   formatRelativeTime,
   formatShortVietnamDateTime,
   incidentStatusTone,
@@ -208,6 +213,7 @@ function CreateIncidentDialog({
   onCreated: () => void;
 }) {
   const { client, user, t } = desk;
+  const locale = useLocale();
   const [selectedQueueId, setSelectedQueueId] = useState("");
   const [title, setTitle] = useState("");
   const [lostAtLocal, setLostAtLocal] = useState("");
@@ -229,17 +235,26 @@ function CreateIncidentDialog({
     () => queues.find((q) => q.defaultIntake)?.queueId ?? queues[0]?.queueId ?? "",
     [queues],
   );
-  const effectiveQueueId = selectedQueueId || defaultQueueId;
+  const effectiveQueueId = useMemo(() => {
+    if (selectedQueueId && queues.some((q) => q.queueId === selectedQueueId)) {
+      return selectedQueueId;
+    }
+    return defaultQueueId;
+  }, [selectedQueueId, queues, defaultQueueId]);
 
   const queueOptions = useMemo<SelectOption[]>(
     () =>
       queues
         .filter((q): q is typeof q & { queueId: string } => Boolean(q.queueId))
-        .map((q) => ({
-          value: q.queueId,
-          label: formatQueueLabel(q.code, q.defaultIntake, t),
-        })),
-    [queues, t],
+        .map((q) => {
+          const text = groupLabel(q, locale, t("unknown"));
+          return {
+            value: q.queueId,
+            label: text,
+            textValue: groupSearchText(q) || text,
+          };
+        }),
+    [queues, locale, t],
   );
 
   const lostAtIso = lostAtLocal ? vietnamDateTimeLocalToIso(lostAtLocal) : null;
@@ -281,8 +296,18 @@ function CreateIncidentDialog({
       resetForm();
       onOpenChange(false);
       onCreated();
-    } catch {
-      setErrorText(t("incidentActionError"));
+    } catch (error) {
+      if (
+        error instanceof DeskHttpError &&
+        error.status === 409 &&
+        error.code === "SUPPORT_GROUP_INACTIVE"
+      ) {
+        setErrorText(t("incidentGroupInactive"));
+        setSelectedQueueId("");
+        void queuesQuery.refetch();
+      } else {
+        setErrorText(t("incidentActionError"));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -323,11 +348,15 @@ function CreateIncidentDialog({
                 {(fieldProps) => (
                   <Select
                     {...fieldProps}
+                    searchable
                     disabled={submitting}
                     value={effectiveQueueId || undefined}
                     options={queueOptions}
                     placeholder={t("selectQueuePlaceholder")}
-                    onValueChange={setSelectedQueueId}
+                    onValueChange={(nextQueueId) => {
+                      setSelectedQueueId(nextQueueId);
+                      setErrorText(null);
+                    }}
                   />
                 )}
               </FormField>
@@ -494,7 +523,7 @@ function IncidentRows({
         header: t("teamLabel"),
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text">
-            {formatQueueLabel(row.original.queueCode, row.original.defaultIntakeQueue, t)}
+            {groupLabel(row.original, locale, t("unknown"))}
           </span>
         ),
       },
@@ -591,7 +620,7 @@ function IncidentRows({
                 },
                 {
                   label: t("teamLabel"),
-                  value: formatQueueLabel(row.queueCode, row.defaultIntakeQueue, t),
+                  value: groupLabel(row, locale, t("unknown")),
                 },
                 { label: t("creatorColumn"), value: creatorMetaText(row, t) },
                 createdShort ? { label: t("createdAtColumn"), value: createdShort } : false,
@@ -632,16 +661,25 @@ export function Incidents() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const pageKey = `${status ?? ""}|${cursor ?? ""}`;
+  const firstPageKey = `${status ?? ""}|`;
+  const [cursorRecoveryTarget, setCursorRecoveryTarget] = useState<string | null>(null);
+  const attemptedCursorRef = useRef<string | null>(null);
+
   const queryKey = useMemo(
     () => ["desk-incidents", user?.realm, user?.id, status ?? "", cursor ?? ""] as const,
     [user?.realm, user?.id, status, cursor],
   );
+  const source = useMemo(() => REALTIME_SOURCES.deskIncidents.source(status ?? ""), [status]);
 
-  const query = useQuery({
+  const query = useGatedQuery({
     ...scopeOptions,
+    source,
+    spec: REALTIME_SOURCES.deskIncidents,
     queryKey,
     enabled: !!user,
-    placeholderData: keepPreviousWhileSameScope(queryKey),
+    placeholderData:
+      cursorRecoveryTarget === pageKey ? undefined : keepPreviousWhileSameScope(queryKey),
     queryFn: () =>
       listSupportIncidents(client(), {
         ...(status ? { status } : {}),
@@ -649,6 +687,23 @@ export function Incidents() {
         size: PAGE_SIZE,
       }),
   });
+
+  const shouldRecoverCursor =
+    Boolean(cursor) && query.isError && getErrorStatus(query.error) === 400;
+  if (shouldRecoverCursor && cursorRecoveryTarget !== firstPageKey) {
+    setCursorRecoveryTarget(firstPageKey);
+  } else if (!cursor && query.isSuccess && cursorRecoveryTarget === pageKey) {
+    setCursorRecoveryTarget(null);
+  }
+
+  useEffect(() => {
+    if (shouldRecoverCursor && attemptedCursorRef.current !== pageKey) {
+      attemptedCursorRef.current = pageKey;
+      updateUrlState({ cursor: null });
+    } else if (!cursor && query.isSuccess) {
+      attemptedCursorRef.current = null;
+    }
+  }, [cursor, pageKey, query.isSuccess, shouldRecoverCursor, updateUrlState]);
 
   const handleCreated = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });
@@ -690,11 +745,16 @@ export function Incidents() {
 
   if (!user) return <Notice desk={desk} />;
 
-  const items = query.data?.items;
-  const isLostAccess = query.isError && denied(query.error);
-  const isInitialLoading = query.isPending && !query.data;
-  const isRefreshing = query.isPlaceholderData;
-  const nextCursor = query.data?.nextCursor;
+  const isDenied = query.denied !== null;
+  const isCursorFailed =
+    !isDenied && cursorRecoveryTarget === pageKey && !cursor && query.isError;
+  const isCursorDropping = Boolean(
+    cursor && query.isError && getErrorStatus(query.error) === 400,
+  );
+  const items = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.items;
+  const isInitialLoading = query.isPending && !items;
+  const isRefreshing = query.isPlaceholderData && !isCursorFailed && !isDenied && !isCursorDropping;
+  const nextCursor = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.nextCursor;
 
   return (
     <section className="flex w-full min-w-0 flex-col gap-5 break-words">
@@ -717,14 +777,33 @@ export function Incidents() {
           legend={t("incidentStatusLabel")}
           value={status}
           options={statusOptions}
-          onChange={(nextStatus) => updateUrlState({ status: nextStatus })}
+          onChange={(nextStatus) => {
+            setCursorRecoveryTarget(null);
+            attemptedCursorRef.current = null;
+            updateUrlState({ status: nextStatus });
+          }}
         />
       </Card>
 
-      {isLostAccess || (!items && query.isError) ? (
+      {isCursorFailed ? (
+        <DeskCursorErrorCard
+          onReloadFirst={() => void query.refetch()}
+          onClearFilters={() => {
+            setCursorRecoveryTarget(null);
+            attemptedCursorRef.current = null;
+            updateUrlState({ status: null, cursor: null });
+          }}
+        />
+      ) : isDenied ? (
+        <DeskListDeniedCard
+          title={t("inlineIncidentsDeniedTitle")}
+          description={t("inlineIncidentsDeniedDesc")}
+          reload={() => void query.refetch()}
+        />
+      ) : !items && query.isError ? (
         <div className="flex flex-wrap items-center gap-3">
           <Notice desk={desk} error={query.error} reload={() => void query.refetch()} />
-          {cursor && !isLostAccess && (
+          {cursor && (
             <Button asChild variant="secondary">
               <Link href={incidentsPageHref(status)}>
                 <ArrowLeft aria-hidden className="size-4" />

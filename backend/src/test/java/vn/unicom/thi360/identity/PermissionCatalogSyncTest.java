@@ -39,7 +39,7 @@ import vn.unicom.thi360.shared.security.SessionAuthzResolver;
 
 class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
-    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 28;
+    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 36;
 
     @Autowired
     private PermissionRepository permissionRepository;
@@ -65,14 +65,22 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
     @Test
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     void synchronizedCatalogCanBeCheckedOnAReadOnlyRestore() {
-        String key = "identity.permission_upgrade.content_admin_defaults";
+        String contentKey = "identity.permission_upgrade.content_admin_defaults";
+        String opsKey = "identity.permission_upgrade.ops_defaults";
         assertThat(jdbcTemplate.queryForObject("SHOW transaction_read_only", String.class)).isEqualTo("on");
-        String marker = jdbcTemplate.queryForObject(
-                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, key);
-        assertThat(marker).isNotBlank();
+        String contentMarker = jdbcTemplate.queryForObject(
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, contentKey);
+        String opsMarker = jdbcTemplate.queryForObject(
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, opsKey);
+        assertThat(contentMarker).isNotBlank();
+        assertThat(opsMarker).isNotBlank();
         permissionCatalogSync.sync();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, key)).isEqualTo(marker);
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, contentKey))
+                .isEqualTo(contentMarker);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT value::text FROM shared.system_setting WHERE key = ?", String.class, opsKey))
+                .isEqualTo(opsMarker);
     }
 
     /** BS 7 / plan B3: chín quyền của đợt 3, theo thứ tự bit 18..26. */
@@ -100,6 +108,24 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$[0].name").value(english ? "Export reports" : "Xuất báo cáo"))
                     .andExpect(jsonPath("$[0].description").value(english
                             ? "Export reports for assigned metric groups" : "Xuất báo cáo trong phạm vi được cấp"));
+            mockMvc.perform(get("/api/v1/admin/permissions").param("q", "SUPPORT.MANAGE")
+                            .header("Accept-Language", language).with(asUser(Permissions.PERMISSION_VIEW)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].bitIndex").value(35))
+                    .andExpect(jsonPath("$[0].groupName").value(english ? "Support" : "Hỗ trợ"))
+                    .andExpect(jsonPath("$[0].name").value(english ? "Manage support teams" : "Quản lý nhóm hỗ trợ"))
+                    .andExpect(jsonPath("$[0].description").value(english
+                            ? "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams"
+                            : "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận; xem, thêm và gỡ thành viên mọi nhóm hỗ trợ"));
+            mockMvc.perform(get("/api/v1/admin/permissions").param("q", "REPORT.MANAGE")
+                            .header("Accept-Language", language).with(asUser(Permissions.PERMISSION_VIEW)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].bitIndex").value(36))
+                    .andExpect(jsonPath("$[0].groupName").value(english ? "Reports" : "Báo cáo"))
+                    .andExpect(jsonPath("$[0].name").value(english ? "Manage report groups" : "Quản lý nhóm báo cáo"))
+                    .andExpect(jsonPath("$[0].description").value(english
+                            ? "Grant and revoke all report groups for other users without granting access to report metrics"
+                            : "Cấp và thu hồi mọi nhóm báo cáo cho người khác; không tự mở số liệu báo cáo"));
         }
     }
 
@@ -149,8 +175,13 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
     @Test
     void fourSystemRolesAreSeededWithSpecDefaultPermissions() {
         assertSystemRole("system_admin", Access.MANAGE, SYSTEM_ADMIN_DEFAULT_COUNT);
-        assertThat(codesOfRole("system_admin")).doesNotContain(
-                Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW, Permissions.REPORT_EXPORT);
+        assertThat(codesOfRole("system_admin")).contains(
+                Permissions.SUPPORT_VIEW,
+                Permissions.SUPPORT_MODIFY,
+                Permissions.SUPPORT_MANAGE,
+                Permissions.REPORT_VIEW,
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
         assertSystemRole("content_admin", Access.MANAGE, 11,
                 Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY,
                 Permissions.QUESTION_VIEW, Permissions.QUESTION_MODIFY,
@@ -162,7 +193,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         assertSystemRole(
                 "operations",
                 Access.MANAGE,
-                11,
+                16,
                 Permissions.USER_VIEW,
                 Permissions.USER_MODIFY,
                 Permissions.USER_LEARNING_VIEW,
@@ -173,7 +204,12 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                 Permissions.ORDER_VIEW,
                 Permissions.ORDER_RECOVER,
                 Permissions.ATTEMPT_VIEW,
-                Permissions.ATTEMPT_COMPENSATE);
+                Permissions.ATTEMPT_COMPENSATE,
+                Permissions.SUPPORT_VIEW,
+                Permissions.SUPPORT_MODIFY,
+                Permissions.REPORT_VIEW,
+                Permissions.ANNOUNCEMENT_VIEW,
+                Permissions.ANNOUNCEMENT_MODIFY);
         assertSystemRole("student", Access.EXAM, 0);
     }
 

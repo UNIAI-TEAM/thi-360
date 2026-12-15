@@ -386,6 +386,14 @@ internal fun DeleteAccountScreenContent(
                                         )
                                     }
                                 }
+
+                                if (DeletionBlocker.UNKNOWN in state.blockers) {
+                                    Text(
+                                        text = stringResource(R.string.unknown_update_app_to_view),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.dangerText,
+                                    )
+                                }
                             }
                         }
 

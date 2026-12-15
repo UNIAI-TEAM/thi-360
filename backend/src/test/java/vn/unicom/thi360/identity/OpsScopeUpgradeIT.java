@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.application.PermissionCatalogSync;
+import vn.unicom.thi360.identity.spi.Permissions;
 
 class OpsScopeUpgradeIT extends AbstractIntegrationTest {
 
@@ -61,13 +63,14 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
 
     @Test
     @Transactional
-    void upgradeKeepsExistingGrantSetsAndRegistersFourUnassignedPermissions() {
+    void upgradeKeepsExistingCustomizationsAndGrantsOperationsDefaultsOnce() {
+        jdbc.update("DELETE FROM shared.system_setting WHERE key = 'identity.permission_upgrade.ops_defaults'");
         jdbc.update("DELETE FROM identity.user_permission WHERE permission_id IN "
-                + "(SELECT id FROM identity.permission WHERE bit_index BETWEEN 27 AND 30)");
+                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36))");
         jdbc.update("DELETE FROM identity.role_permission WHERE permission_id IN "
-                + "(SELECT id FROM identity.permission WHERE bit_index BETWEEN 27 AND 30)");
-        jdbc.update("DELETE FROM identity.permission WHERE bit_index BETWEEN 27 AND 30");
-        // Imported grants can be customized without updating the role's audit fields.
+                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36))");
+        jdbc.update("DELETE FROM identity.permission WHERE bit_index IN (35, 36)");
+        // Emptied system role on an installed catalog must not regain non-R-8 permissions.
         jdbc.update("DELETE FROM identity.role_permission WHERE role_id IN "
                 + "(SELECT id FROM identity.role WHERE code_normalized = 'system_admin')");
         jdbc.update("""
@@ -81,27 +84,69 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
 
         catalog.sync();
         entityManager.flush();
-        assertThat(grants()).as("existing grant rows after upgrade").containsExactlyElementsOf(oldGrants);
+
         assertThat(legacyCatalog()).containsExactlyElementsOf(oldCatalog);
         assertThat(jdbc.queryForList("""
-                SELECT code FROM identity.permission WHERE bit_index BETWEEN 27 AND 30 ORDER BY bit_index
+                SELECT code FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36) ORDER BY bit_index
                 """, String.class))
-                .containsExactly("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT");
+                .containsExactly("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.MANAGE", "REPORT.MANAGE");
+
+        List<Map<String, Object>> afterFirstSync = grants();
+        assertThat(afterFirstSync)
+                .as("existing grant rows preserved verbatim after upgrade")
+                .containsAll(oldGrants);
+        List<Map.Entry<String, String>> addedPairs = afterFirstSync.stream()
+                .filter(row -> !oldGrants.contains(row))
+                .map(row -> Map.entry((String) row.get("role"), (String) row.get("permission")))
+                .toList();
+        assertThat(addedPairs).containsExactlyInAnyOrder(
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_VIEW),
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_MODIFY),
+                Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_MANAGE),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_VIEW),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_EXPORT),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_MANAGE),
+                Map.entry("OPERATIONS", Permissions.SUPPORT_VIEW),
+                Map.entry("OPERATIONS", Permissions.SUPPORT_MODIFY),
+                Map.entry("OPERATIONS", Permissions.REPORT_VIEW));
+        assertThat(afterFirstSync).hasSize(oldGrants.size() + addedPairs.size());
+        assertThat(roleCodes("system_admin")).containsExactlyInAnyOrder(
+                Permissions.SUPPORT_VIEW,
+                Permissions.SUPPORT_MODIFY,
+                Permissions.SUPPORT_MANAGE,
+                Permissions.REPORT_VIEW,
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
+        assertThat(roleCodes("operations"))
+                .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
+                .doesNotContain(Permissions.ORDER_RECOVER, Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
 
         catalog.sync();
         entityManager.flush();
-        assertThat(grants()).as("existing grant rows after restart").containsExactlyElementsOf(oldGrants);
+        assertThat(grants()).as("grant rows after restart").containsExactlyElementsOf(afterFirstSync);
     }
 
     @Test
     @Transactional
-    void freshDefaultsGrantNoOperationsPermissionsAndExplicitCustomGrantSurvivesRestart() {
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM identity.role_permission rp
-                JOIN identity.role r ON r.id = rp.role_id
-                JOIN identity.permission p ON p.id = rp.permission_id
-                WHERE r.is_system AND p.bit_index BETWEEN 27 AND 30
-                """, Integer.class)).isZero();
+    void freshDefaultsGrantOperationsPermissionsToAgreedRolesAndCustomGrantSurvivesRestart() {
+        assertThat(roleCodes("system_admin")).contains(
+                Permissions.SUPPORT_VIEW,
+                Permissions.SUPPORT_MODIFY,
+                Permissions.SUPPORT_MANAGE,
+                Permissions.REPORT_VIEW,
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
+        assertThat(roleCodes("operations"))
+                .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
+                .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
+        assertThat(roleCodes("content_admin")).doesNotContain(
+                Permissions.SUPPORT_VIEW,
+                Permissions.SUPPORT_MODIFY,
+                Permissions.SUPPORT_MANAGE,
+                Permissions.REPORT_VIEW,
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
+
         UUID roleId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO identity.role (id, code, code_normalized, name, access)
@@ -116,6 +161,16 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
         catalog.sync();
         entityManager.flush();
         assertThat(grants()).containsExactlyElementsOf(expectedGrants);
+    }
+
+    private Set<String> roleCodes(String codeNormalized) {
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT p.code
+                FROM identity.role_permission rp
+                JOIN identity.role r ON r.id = rp.role_id
+                JOIN identity.permission p ON p.id = rp.permission_id
+                WHERE r.code_normalized = ?
+                """, String.class, codeNormalized));
     }
 
     private List<Map<String, Object>> grants() {

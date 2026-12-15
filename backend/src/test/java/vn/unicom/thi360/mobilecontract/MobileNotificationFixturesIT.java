@@ -29,6 +29,9 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
 import vn.unicom.thi360.attempt.notification.StudentNotificationWriter;
 import vn.unicom.thi360.attempt.notification.StudentNotificationWriter.Kind;
+import vn.unicom.thi360.attempt.spi.AnnouncementContent;
+import vn.unicom.thi360.attempt.spi.AnnouncementNotificationSink;
+import vn.unicom.thi360.attempt.spi.ProductLink;
 import vn.unicom.thi360.shared.ids.Ids;
 
 public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
@@ -37,10 +40,16 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
         public static final Set<String> SET = Set.of(
                 "api/me-notifications-list-200.json",
                 "api/me-notifications-list-200-empty.json",
+                "api/me-notifications-list-200-with-announcement.json",
+                "api/me-notifications-get-200-system.json",
+                "api/me-notifications-get-200-announcement.json",
+                "api/me-notifications-get-404-not-found.json",
                 "api/me-notifications-unread-200.json",
+                "api/me-notifications-unread-200-with-announcement.json",
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
-                "api/me-notifications-read-all-204.json");
+                "api/me-notifications-read-all-204.json",
+                "api/me-notifications-read-all-409.json");
 
         private Fixtures() {}
     }
@@ -52,6 +61,7 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private StudentNotificationWriter notificationWriter;
+    @Autowired private AnnouncementNotificationSink announcementNotificationSink;
     @Autowired private PlatformTransactionManager transactionManager;
 
     private final List<UUID> createdUserIds = new ArrayList<>();
@@ -114,6 +124,13 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 Ids.newId(),
                 orderedMap("examName", "BCA đầy đủ (thu nhỏ)", "rejectReason", "Điểm chấm đã phù hợp với hướng dẫn chấm"),
                 t0.plusSeconds(180));
+        UUID nAnnouncement = recordAnnouncement(
+                student,
+                new AnnouncementContent(
+                        "Lịch thi thử đợt mới",
+                        "Đề thi thử BCA đã mở đăng ký trên hệ thống.",
+                        new ProductLink("EXAM", "BCA-MINI-01")),
+                t0.plusSeconds(240));
 
         MvcResult unreadRes = mockMvc.perform(get("/api/v1/me/notifications/unread-count")
                         .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
@@ -121,11 +138,68 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 .andReturn();
         certifyWithSchema("api/me-notifications-unread-200.json", "getMyUnreadNotificationCount", 200, unreadRes, Set.of());
 
+        MvcResult unreadWithAnnouncementRes = mockMvc.perform(get("/api/v1/me/notifications/unread-count")
+                        .param("supports", "ANNOUNCEMENT")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-unread-200-with-announcement.json",
+                "getMyUnreadNotificationCount",
+                200,
+                unreadWithAnnouncementRes,
+                Set.of());
+
         MvcResult listRes = mockMvc.perform(get("/api/v1/me/notifications")
                         .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
                         .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
         certifyWithSchema("api/me-notifications-list-200.json", "listMyNotifications", 200, listRes, LIST_DYNAMIC_FIELDS);
+
+        MvcResult listWithAnnouncementRes = mockMvc.perform(get("/api/v1/me/notifications")
+                        .param("supports", "ANNOUNCEMENT")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-list-200-with-announcement.json",
+                "listMyNotifications",
+                200,
+                listWithAnnouncementRes,
+                LIST_DYNAMIC_FIELDS);
+
+        MvcResult getSystemRes = mockMvc.perform(get("/api/v1/me/notifications/{id}", nGraded)
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-get-200-system.json",
+                "getMyNotification",
+                200,
+                getSystemRes,
+                LIST_DYNAMIC_FIELDS);
+
+        MvcResult getAnnouncementRes = mockMvc.perform(get("/api/v1/me/notifications/{id}", nAnnouncement)
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-get-200-announcement.json",
+                "getMyNotification",
+                200,
+                getAnnouncementRes,
+                LIST_DYNAMIC_FIELDS);
+
+        MvcResult getMissingRes = mockMvc.perform(get("/api/v1/me/notifications/{id}", UUID.randomUUID())
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-get-404-not-found.json",
+                "getMyNotification",
+                404,
+                getMissingRes,
+                Set.of("traceId"));
 
         MvcResult readOneRes = mockMvc.perform(post("/api/v1/me/notifications/{id}/read", nGraded)
                         .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
@@ -143,6 +217,18 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 "markMyNotificationRead",
                 404,
                 readMissingRes,
+                Set.of("traceId"));
+
+        MvcResult readAllMismatchRes = mockMvc.perform(post("/api/v1/me/notifications/read-all")
+                        .param("expectedPrincipal", "wrong-principal")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "vi")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        certifyWithSchema(
+                "api/me-notifications-read-all-409.json",
+                "markAllMyNotificationsRead",
+                409,
+                readAllMismatchRes,
                 Set.of("traceId"));
 
         MvcResult readAllRes = mockMvc.perform(post("/api/v1/me/notifications/read-all")
@@ -170,6 +256,17 @@ public class MobileNotificationFixturesIT extends AbstractIntegrationTest {
                 .executeWithoutResult(status -> notificationWriter.record(userId, kind, sourceKey, attemptId, payload));
         UUID id = jdbc.queryForObject(
                 "SELECT id FROM attempt.student_notification WHERE source_key = ?", UUID.class, sourceKey);
+        jdbc.update(
+                "UPDATE attempt.student_notification SET created_at = ? WHERE id = ?",
+                Timestamp.from(createdAt),
+                id);
+        return id;
+    }
+
+    private UUID recordAnnouncement(UUID userId, AnnouncementContent content, Instant createdAt) {
+        UUID announcementId = Ids.newId();
+        Map<UUID, UUID> inserted = announcementNotificationSink.insert(announcementId, content, List.of(userId));
+        UUID id = inserted.get(userId);
         jdbc.update(
                 "UPDATE attempt.student_notification SET created_at = ? WHERE id = ?",
                 Timestamp.from(createdAt),

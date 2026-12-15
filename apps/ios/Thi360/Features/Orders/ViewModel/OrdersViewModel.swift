@@ -169,10 +169,10 @@ final class OrdersViewModel {
             return
         }
         let current = cachedItems[idx]
-        let mappedState = Components.Schemas.OrderSummary.statePayload(rawValue: detail.state.rawValue) ?? current.state
-        let mappedMethod = Components.Schemas.OrderSummary.paymentMethodPayload(rawValue: detail.paymentMethod.rawValue) ?? current.paymentMethod
-        let mappedProductType = Components.Schemas.OrderSummary.productTypePayload(rawValue: detail.productType.rawValue) ?? current.productType
-        let mappedDiscount = Components.Schemas.OrderSummary.discountAppliedPayload(rawValue: detail.discountApplied.rawValue) ?? current.discountApplied
+        let mappedState = WireEnum.OrderSummaryState(rawValue: detail.state.rawValue) ?? current.state
+        let mappedMethod = WireEnum.OrderSummaryPaymentMethod(rawValue: detail.paymentMethod.rawValue) ?? current.paymentMethod
+        let mappedProductType = WireEnum.OrderSummaryProductType(rawValue: detail.productType.rawValue) ?? current.productType
+        let mappedDiscount = WireEnum.OrderSummaryDiscountApplied(rawValue: detail.discountApplied.rawValue) ?? current.discountApplied
         cachedItems[idx] = Components.Schemas.OrderSummary(
             amountDueVnd: detail.amountDueVnd,
             attemptsGranted: detail.attemptsGranted,

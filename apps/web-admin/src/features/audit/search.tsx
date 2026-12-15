@@ -1,6 +1,5 @@
 "use client";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
 import { listAuditEvents } from "@thi360/api-client";
 import {
   Button,
@@ -36,12 +35,16 @@ import {
   useAuditTargetLabels,
 } from "@/lib/audit-labels";
 import { apiQuery, fields, readFilters, listParams } from "./query";
-import { Gate, Notice, auditOptions, recordAuditNavigation } from "./shared";
+import { auditFeedOptions, Gate, Notice, recordAuditNavigation } from "./shared";
 import { rememberReturnSource, rememberReturnSourceOnClick, useReturnPath } from "./return-link";
-import { getErrorStatus } from "@/lib/api/query-client";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { rememberListUrl } from "@/lib/list-return";
 import { EventTime } from "./event-time";
+import { parseOpsScopeAuditEvent, resolveAuditGroupName } from "./ops-scope";
 import { vietnamDate } from "@/features/support/filters";
+import { groupLabel } from "@/features/support/group-label";
 
 export function Search({ search }: { search: string }) {
   return <Gate>{(scope) => <Results scope={scope} search={search} />}</Gate>;
@@ -127,6 +130,9 @@ function EventRows({
   refreshing: boolean;
 }) {
   const t = useTranslations("journal");
+  const auditOpsT = useTranslations("audit.opsScope");
+  const opsScopeT = useTranslations("opsScope");
+  const locale = useLocale();
   const rootMessages = useTranslations();
   const router = useRouter();
   const actionLabels = useAuditActionLabels();
@@ -137,6 +143,38 @@ function EventRows({
         ? (rootMessages.raw("opsDashboard.bulkChanges") as Record<string, string>)
         : undefined,
     [rootMessages],
+  );
+
+  const resolveRowAction = useCallback(
+    (row: EventRow): { label: string; detail: string | null } => {
+      const opsScope = parseOpsScopeAuditEvent(row);
+      if (opsScope) {
+        const label = auditOpsT(opsScope.actionKey);
+        const fallbackMetric = opsScope.metricGroup
+          ? opsScopeT(`metrics.${opsScope.metricGroup}.name`)
+          : "";
+        const detail =
+          groupLabel(
+            { groupNameVi: opsScope.groupNameVi, groupNameEn: opsScope.groupNameEn },
+            locale,
+            fallbackMetric,
+          ) || null;
+        return { label, detail };
+      }
+      return { label: resolveAuditActionLabel(row.action, actionLabels), detail: null };
+    },
+    [actionLabels, auditOpsT, locale, opsScopeT],
+  );
+
+  const resolveRowTarget = useCallback(
+    (row: EventRow): string | null => {
+      if (row.targetType?.trim().toUpperCase() === "TICKET") {
+        const ticketGroup = resolveAuditGroupName(row, locale);
+        if (ticketGroup) return ticketGroup;
+      }
+      return resolveReadableTargetLabel(row.targetType, row.targetLabel, bulkChanges);
+    },
+    [bulkChanges, locale],
   );
 
   const openEvent = useCallback(
@@ -181,28 +219,28 @@ function EventRows({
       {
         id: "action",
         header: t("action"),
-        cell: ({ row }) => (
-          <div className="min-w-36">
-            <EventLink
-              row={row.original}
-              query={query}
-              scope={scope}
-              label={resolveAuditActionLabel(row.original.action, actionLabels)}
-              onNavigate={openEvent}
-            />
-          </div>
-        ),
+        cell: ({ row }) => {
+          const { label, detail } = resolveRowAction(row.original);
+          return (
+            <div className="min-w-36">
+              <EventLink
+                row={row.original}
+                query={query}
+                scope={scope}
+                label={label}
+                onNavigate={openEvent}
+              />
+              {detail && <span className="block text-caption text-text-muted">{detail}</span>}
+            </div>
+          );
+        },
       },
       {
         id: "target",
         header: t("target"),
         cell: ({ row }) => {
           const typeLabel = resolveAuditTargetTypeLabel(row.original.targetType, targetLabels);
-          const businessLabel = resolveReadableTargetLabel(
-            row.original.targetType,
-            row.original.targetLabel,
-            bulkChanges,
-          );
+          const businessLabel = resolveRowTarget(row.original);
           if (businessLabel && typeLabel) {
             return (
               <div className="flex min-w-32 flex-col">
@@ -231,7 +269,7 @@ function EventRows({
         ),
       },
     ],
-    [actionLabels, bulkChanges, openEvent, query, scope, t, targetLabels],
+    [openEvent, query, resolveRowAction, resolveRowTarget, scope, t, targetLabels],
   );
 
   return (
@@ -261,11 +299,8 @@ function EventRows({
             ? `${actor.primary} · ${actor.secondary}`
             : actor.primary;
           const typeLabel = resolveAuditTargetTypeLabel(row.targetType, targetLabels);
-          const businessLabel = resolveReadableTargetLabel(
-            row.targetType,
-            row.targetLabel,
-            bulkChanges,
-          );
+          const businessLabel = resolveRowTarget(row);
+          const { label: actionLabel, detail: actionDetail } = resolveRowAction(row);
           const targetValue =
             typeLabel && businessLabel
               ? `${typeLabel}: ${businessLabel}`
@@ -277,12 +312,22 @@ function EventRows({
                   row={row}
                   query={query}
                   scope={scope}
-                  label={resolveAuditActionLabel(row.action, actionLabels)}
+                  label={actionLabel}
                   cardTitle
                   onNavigate={openEvent}
                 />
               }
-              caption={<EventTime value={row.occurredAt} />}
+              caption={
+                actionDetail ? (
+                  <>
+                    <span>{actionDetail}</span>
+                    <span aria-hidden> · </span>
+                    <EventTime value={row.occurredAt} />
+                  </>
+                ) : (
+                  <EventTime value={row.occurredAt} />
+                )
+              }
               status={
                 <StatusChip tone={row.outcome === "SUCCESS" ? "success" : "danger"}>
                   {t(row.outcome)}
@@ -339,6 +384,21 @@ function resolveCanonicalKey(labels: ReadonlyMap<string, string>, raw: string | 
 
 const EXCLUDED_MODULE_ALIASES: ReadonlySet<string> = new Set(["questionbank"]);
 
+function canonicalAuditFilterResource(search: string): string {
+  const parsed = readFilters(new URLSearchParams(search));
+  if (parsed) {
+    const next = listParams({ ...parsed, page: 0 });
+    next.delete("page");
+    next.sort();
+    return next.toString();
+  }
+  const next = new URLSearchParams(search);
+  next.delete("page");
+  next.delete("returnTo");
+  next.sort();
+  return next.toString();
+}
+
 function Results({ scope, search }: { scope: string; search: string }) {
   const t = useTranslations("journal"),
     locale = useLocale(),
@@ -371,11 +431,18 @@ function Results({ scope, search }: { scope: string; search: string }) {
     const clean = listParams(q ?? {}).toString();
     rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const result = useQuery({
+  const filterResource = canonicalAuditFilterResource(search);
+  const listSource = useMemo(
+    () => REALTIME_SOURCES.auditList.source(filterResource),
+    [filterResource],
+  );
+  const result = useGatedQuery({
+    source: listSource,
+    spec: REALTIME_SOURCES.auditList,
     queryKey: ["journal", scope, "list", q],
     enabled: !!q,
     queryFn: () => listAuditEvents(createBrowserApiClient(), apiQuery(q!)),
-    ...auditOptions,
+    ...auditFeedOptions,
   });
   const pageHref = (page: number) => {
     const next = listParams({ ...q, page });
@@ -386,11 +453,8 @@ function Results({ scope, search }: { scope: string; search: string }) {
   const otherFields = fields.filter((k) => k !== "targetId" && k !== "action");
   const [moreOpen, setMoreOpen] = useState(() => otherFields.some((k) => Boolean(params.get(k))));
   const reset = source ? "/audit?" + new URLSearchParams({ returnTo: source }) : "/audit";
-  if (
-    result.isError &&
-    [401, 403, 404].includes(getErrorStatus(result.error) ?? 0)
-  )
-    return <Notice error={result.error} retry={() => void result.refetch()} />;
+  if (result.denied || (result.isError && isAccessDeniedStatus(getErrorStatus(result.error))))
+    return <Notice error={result.denied ?? result.error} retry={() => void result.refetch()} />;
 
   const items = result.data?.items ?? [];
   const totalItems = result.data?.totalItems ?? 0;

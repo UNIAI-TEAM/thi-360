@@ -2,23 +2,6 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 
-struct PlatformHeaderMiddleware: ClientMiddleware {
-    static let field = HTTPField.Name("Thi360-Platform")!
-    static let iosValue = "IOS"
-
-    func intercept(
-        _ request: HTTPRequest,
-        body: HTTPBody?,
-        baseURL: URL,
-        operationID: String,
-        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        var mutableRequest = request
-        mutableRequest.headerFields[Self.field] = Self.iosValue
-        return try await next(mutableRequest, body, baseURL)
-    }
-}
-
 struct AcceptLanguageMiddleware: ClientMiddleware {
     private let localeProvider: @Sendable () async -> AppLocale
 
@@ -137,24 +120,56 @@ struct AuthBearerMiddleware: ClientMiddleware {
             bufferedBodyData.map { HTTPBody($0) }
         }
 
-        let initialTokens = try tokenStore.read()
+        let snapshot: SessionAuthSnapshot?
+        if let existingSnapshot = PrincipalRequestContext.snapshot {
+            snapshot = existingSnapshot
+        } else {
+            snapshot = try refresher.captureAuthSnapshot(using: tokenStore)
+        }
+
+        let initialTokens: SessionTokens?
+        if let snapshot {
+            initialTokens = snapshot.tokens
+        } else {
+            initialTokens = try tokenStore.read()
+        }
         if let requiredAccount, initialTokens?.accountId != requiredAccount {
             throw CancellationError()
         }
+        let sentBearerToken: String? = if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
+            accessToken
+        } else {
+            nil
+        }
         var authedRequest = request
-        if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
-            authedRequest.headerFields[.authorization] = "Bearer \(accessToken)"
+        if let sentBearerToken {
+            authedRequest.headerFields[.authorization] = "Bearer \(sentBearerToken)"
         }
 
         let (response, responseBody) = try await next(authedRequest, makeBody(), baseURL)
         guard response.status.code == 401,
               operationID != Operations.deleteMyAccount.id,
-              let failedAccessToken = initialTokens?.accessToken
+              let failedAccessToken = sentBearerToken
         else {
             return (response, responseBody)
         }
 
-        let refreshedTokens = try await refresher.refreshIfNeeded(failedAccessToken: failedAccessToken)
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            throw CancellationError()
+        }
+
+        let refreshedTokens: SessionTokens
+        do {
+            refreshedTokens = try await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                try await refresher.refreshIfNeeded(failedAccessToken: failedAccessToken)
+            }
+        } catch PrincipalError.staleSessionEpoch {
+            throw CancellationError()
+        }
+
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            throw CancellationError()
+        }
         if let requiredAccount, refreshedTokens.accountId != requiredAccount {
             throw CancellationError()
         }
@@ -163,7 +178,12 @@ struct AuthBearerMiddleware: ClientMiddleware {
         retryRequest.headerFields[.authorization] = "Bearer \(refreshedTokens.accessToken)"
         let (retryResponse, retryBody) = try await next(retryRequest, makeBody(), baseURL)
         if retryResponse.status.code == 401 {
-            await refresher.handleUnrecoverableUnauthorized(accessToken: refreshedTokens.accessToken)
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+                throw CancellationError()
+            }
+            await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                await refresher.handleUnrecoverableUnauthorized(accessToken: refreshedTokens.accessToken)
+            }
         }
         return (retryResponse, retryBody)
     }
@@ -196,7 +216,9 @@ struct RetryAfterMiddleware: ClientMiddleware {
         {
             jsonObject["retryAfter"] = headerSeconds
             if let merged = try? JSONSerialization.data(withJSONObject: jsonObject) {
-                return (response, HTTPBody(merged))
+                var plainResponse = response
+                plainResponse.headerFields[HTTPField.Name("Content-Encoding")!] = nil
+                return (plainResponse, HTTPBody(merged))
             }
             return (response, HTTPBody(collectedData))
         }
@@ -210,10 +232,46 @@ struct RetryAfterMiddleware: ClientMiddleware {
                 "retryAfter": headerSeconds
             ]
             if let data = try? JSONSerialization.data(withJSONObject: synthetic) {
-                return (response, HTTPBody(data))
+                var plainResponse = response
+                plainResponse.headerFields[HTTPField.Name("Content-Encoding")!] = nil
+                return (plainResponse, HTTPBody(data))
             }
         }
 
         return (response, collectedData.isEmpty ? nil : HTTPBody(collectedData))
+    }
+}
+
+enum ApiErrorBodyInspector {
+    private static let contentEncodingField = HTTPField.Name("Content-Encoding")!
+
+    static func inspectAndReplayErrorBody(
+        response: HTTPResponse,
+        responseBody: HTTPBody,
+        apiErrorCodes: ApiErrorCodes,
+        maxInspectBytes: Int = 65_536,
+        maxReplayBytes: Int = 1_048_576
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var collected = Data()
+        var exceededReplayLimit = false
+        for try await chunk in responseBody {
+            if collected.count + chunk.count <= maxReplayBytes {
+                collected.append(contentsOf: chunk)
+            } else {
+                let remaining = maxReplayBytes - collected.count
+                if remaining > 0 {
+                    collected.append(contentsOf: chunk.prefix(remaining))
+                }
+                exceededReplayLimit = true
+                break
+            }
+        }
+
+        if !exceededReplayLimit && collected.count <= maxInspectBytes {
+            let contentEncoding = response.headerFields[Self.contentEncodingField]
+            apiErrorCodes.publishErrorBody(collected, contentEncoding: contentEncoding)
+        }
+
+        return (response, collected.isEmpty ? nil : HTTPBody(collected))
     }
 }

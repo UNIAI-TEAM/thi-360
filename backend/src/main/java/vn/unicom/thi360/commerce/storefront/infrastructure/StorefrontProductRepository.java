@@ -34,9 +34,9 @@ public class StorefrontProductRepository {
             INSERT INTO commerce.storefront_product (id, exam_id, code, code_normalized, version_no, sale_state, name,
                 search_text, exam_item_id, kind_code, scope, scope_item_id, subject_item_ids, part_codes, part_names,
                 question_count, question_count_max, duration_minutes, duration_minutes_max, max_points, max_points_max,
-                build_mode, list_price_vnd, attempts_granted, cover_asset_id, card, detail, projection_hash,
-                published_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
+                build_mode, list_price_vnd, attempts_granted, cover_asset_id, cover_focus_x, cover_focus_y, card,
+                detail, projection_hash, published_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
             ON CONFLICT (exam_id) DO UPDATE SET
                 code = EXCLUDED.code, code_normalized = EXCLUDED.code_normalized, version_no = EXCLUDED.version_no,
                 sale_state = EXCLUDED.sale_state, name = EXCLUDED.name, search_text = EXCLUDED.search_text,
@@ -48,6 +48,7 @@ public class StorefrontProductRepository {
                 max_points = EXCLUDED.max_points, max_points_max = EXCLUDED.max_points_max,
                 build_mode = EXCLUDED.build_mode, list_price_vnd = EXCLUDED.list_price_vnd,
                 attempts_granted = EXCLUDED.attempts_granted, cover_asset_id = EXCLUDED.cover_asset_id,
+                cover_focus_x = EXCLUDED.cover_focus_x, cover_focus_y = EXCLUDED.cover_focus_y,
                 card = EXCLUDED.card, detail = EXCLUDED.detail, projection_hash = EXCLUDED.projection_hash,
                 published_at = EXCLUDED.published_at, updated_at = EXCLUDED.updated_at
             WHERE (commerce.storefront_product.version_no < EXCLUDED.version_no
@@ -62,9 +63,9 @@ public class StorefrontProductRepository {
                 version_no, sale_state, name, search_text, exam_item_id, kind_code, scope, scope_item_id,
                 subject_item_ids, part_codes, part_names, question_count, question_count_max, duration_minutes,
                 duration_minutes_max, max_points, max_points_max, build_mode, list_price_vnd, attempts_granted,
-                cover_asset_id, card, detail, projection_hash, published_at, updated_at)
+                cover_asset_id, cover_focus_x, cover_focus_y, card, detail, projection_hash, published_at, updated_at)
             VALUES (?, NULL, ?, 'BUNDLE', ?, ?, ?, ?, ?, ?, ?, ?, 'BUNDLE', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?::jsonb, ?::jsonb, ?, ?, ?)
+                ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
             ON CONFLICT (bundle_id) DO UPDATE SET
                 code = EXCLUDED.code, code_normalized = EXCLUDED.code_normalized, version_no = EXCLUDED.version_no,
                 sale_state = EXCLUDED.sale_state, name = EXCLUDED.name, search_text = EXCLUDED.search_text,
@@ -76,6 +77,7 @@ public class StorefrontProductRepository {
                 max_points = EXCLUDED.max_points, max_points_max = EXCLUDED.max_points_max,
                 build_mode = EXCLUDED.build_mode, list_price_vnd = EXCLUDED.list_price_vnd,
                 attempts_granted = EXCLUDED.attempts_granted, cover_asset_id = EXCLUDED.cover_asset_id,
+                cover_focus_x = EXCLUDED.cover_focus_x, cover_focus_y = EXCLUDED.cover_focus_y,
                 card = EXCLUDED.card, detail = EXCLUDED.detail, projection_hash = EXCLUDED.projection_hash,
                 published_at = EXCLUDED.published_at, updated_at = EXCLUDED.updated_at
             WHERE (commerce.storefront_product.version_no < EXCLUDED.version_no
@@ -145,6 +147,8 @@ public class StorefrontProductRepository {
             ps.setLong(i++, row.listPriceVnd());
             ps.setInt(i++, row.attemptsGranted());
             ps.setObject(i++, row.coverAssetId());
+            ps.setBigDecimal(i++, row.coverFocus() == null ? null : row.coverFocus().x());
+            ps.setBigDecimal(i++, row.coverFocus() == null ? null : row.coverFocus().y());
             ps.setString(i++, row.card());
             ps.setString(i++, row.detail());
             ps.setString(i++, row.projectionHash());
@@ -185,6 +189,8 @@ public class StorefrontProductRepository {
             ps.setLong(i++, row.listPriceVnd());
             ps.setInt(i++, row.attemptsGranted());
             ps.setObject(i++, row.coverAssetId());
+            ps.setBigDecimal(i++, row.coverFocus() == null ? null : row.coverFocus().x());
+            ps.setBigDecimal(i++, row.coverFocus() == null ? null : row.coverFocus().y());
             ps.setString(i++, row.card());
             ps.setString(i++, row.detail());
             ps.setString(i++, row.projectionHash());

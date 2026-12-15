@@ -164,6 +164,7 @@ data class PlayerLocalUi(
 enum class PlayerPrimarySurface {
     Loading,
     LoadError,
+    UnsupportedAttemptState,
     Waiting,
     Closed,
     Evicted,
@@ -641,6 +642,7 @@ data class PlayerUi(
                     ReadOnlyReason.SessionUnavailable -> ReadOnlyBannerKind.SessionUnavailable
                     ReadOnlyReason.AttemptNotInProgress,
                     ReadOnlyReason.AttemptClosed,
+                    ReadOnlyReason.UnsupportedAttemptState,
                     -> ReadOnlyBannerKind.None
                 }
                 isFreeMultiPart -> if (sortedParts.isNotEmpty() &&
@@ -877,7 +879,9 @@ data class PlayerUi(
                 waitingInitialState = attempt?.state?.takeIf {
                     it == AttemptStateResponse.State.STARTING || it == AttemptStateResponse.State.ABORTED
                 },
-                waitingAbortReason = attempt?.abortReason?.value,
+                waitingAbortReason = attempt?.abortReason
+                    ?.takeUnless { it == AttemptStateResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+                    ?.value,
                 showTakeoverDialog = showTakeoverDialog,
                 takeoverLastSeenAt = (state.session as? EditSessionState.OpenElsewhere)?.lastSeenAt,
                 isTakeoverSending = isTakeoverSending,
@@ -932,6 +936,9 @@ data class PlayerUi(
                 }
             }
             return when {
+                attempt.state == AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API ||
+                    (state.session as? EditSessionState.ReadOnly)?.reason == ReadOnlyReason.UnsupportedAttemptState ->
+                    PlayerPrimarySurface.UnsupportedAttemptState
                 attempt.state == AttemptStateResponse.State.STARTING ||
                     attempt.state == AttemptStateResponse.State.ABORTED -> PlayerPrimarySurface.Waiting
                 state.closed != null || PartSelection.isClosedState(attempt.state) ->

@@ -1,0 +1,12 @@
+# class	method	table	kind	count	topic_or_no_emit	reason
+AiTaskRepository	claimById	ai.task	SQL_UPDATE	1	không phát	chuyển REQUESTED sang RUNNING, màn chờ đều hiển thị đang sinh
+AiTaskRepository	claimNext	ai.task	SQL_UPDATE	1	không phát	chuyển REQUESTED sang RUNNING, màn chờ đều hiển thị đang sinh
+AiTaskRepository	insertRequestedIfAbsent	ai.task	SQL_INSERT	1	attempt,practice.commentary	AiTaskService.requestOrRead phát khi chèn thật cho EXPLANATION và STRENGTH_WEAKNESS; ESSAY_DRAFT phát thay qua EssayDraftSinkAdapter
+LeasedTaskWriter	completeMainTask	ai.task	SQL_UPDATE	1	attempt,practice.commentary	phát khi công bố đầu ra mới (EXPLANATION -> attempt, STRENGTH_WEAKNESS -> practice.commentary); stillCurrent=false hoặc xung đột không phát; ESSAY_DRAFT phát thay qua EssayDraftSinkAdapter cùng giao dịch
+LeasedTaskWriter	completeMediaStep	ai.task	SQL_UPDATE	1	không phát	bước media nội bộ (IMAGE_DESCRIPTION/AUDIO_TRANSCRIPT), không màn nào poll trực tiếp
+LeasedTaskWriter	failTask	ai.task	SQL_UPDATE	2	attempt,practice.commentary	phát khi tác vụ chính hoặc tác vụ chờ media chuyển FAILED; bước media nội bộ không phát; ESSAY_DRAFT phát thay qua EssayDraftSinkAdapter cùng giao dịch
+LeasedTaskWriter	insertOutput	ai.output	SQL_INSERT	2	attempt,practice.commentary	cùng giao dịch completeMainTask; chỉ phát khi chèn bản công bố (published_at IS NOT NULL); bản không còn hiện hành hoặc xung đột không phát; ESSAY_DRAFT phát thay qua EssayDraftSinkAdapter
+LeasedTaskWriter	parkWaitingForSteps	ai.task	SQL_INSERT	1	không phát	tạo tác vụ bước media nội bộ (IMAGE_DESCRIPTION/AUDIO_TRANSCRIPT)
+LeasedTaskWriter	parkWaitingForSteps	ai.task	SQL_UPDATE	1	không phát	đưa tác vụ chính về REQUESTED chờ bước media, màn chờ vẫn đang sinh
+LeasedTaskWriter	renewLease	ai.task	SQL_UPDATE	1	không phát	heartbeat gia hạn lease tác vụ AI
+LeasedTaskWriter	reserveModelCall	ai.task	SQL_UPDATE	1	không phát	ghi nhận lượt gọi model và gia hạn lease, không đổi trạng thái màn chờ

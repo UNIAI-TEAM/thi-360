@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 struct ProfileToastMessage: Equatable, Identifiable, Sendable {
     let id: UUID
@@ -30,11 +31,16 @@ final class ProfileViewModel {
 
     private(set) var isUploadingAvatar: Bool = false
     private(set) var isRemovingAvatar: Bool = false
+    private(set) var isLoadingAvatarSource: Bool = false
     var isShowingAvatarSourceDialog: Bool = false
     var isShowingPhotosPicker: Bool = false
     var isShowingCameraPicker: Bool = false
     private(set) var isShowingCameraDeniedBanner: Bool = false
     private(set) var avatarErrorKey: String?
+    private(set) var avatarNotice: AvatarNotice?
+    private(set) var missingAvatarSourceUrl: String?
+    private(set) var isAvatarUncertain: Bool = false
+    var activeAvatarEditor: AvatarEditorModel?
 
     var isShowingChangeEmailForm: Bool = false
     var newEmail: String = ""
@@ -61,6 +67,8 @@ final class ProfileViewModel {
     @ObservationIgnored private var baselinePhone: String = ""
     @ObservationIgnored private var didAnnounceCooldownEnd: Bool = true
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var avatarSourceLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var avatarSessionGeneration: UInt64 = 0
 
     init(
         profileStore: AccountProfileStore,
@@ -95,7 +103,18 @@ final class ProfileViewModel {
     }
 
     var isAvatarBusy: Bool {
-        isUploadingAvatar || isRemovingAvatar
+        isUploadingAvatar || isRemovingAvatar || isLoadingAvatarSource
+    }
+
+    func canShowAdjustAvatarButton(for profile: AccountProfile) -> Bool {
+        guard !isAvatarUncertain, profile.canAdjustAvatar, let sourceUrl = profile.trimmedAvatarSourceUrl else {
+            return false
+        }
+        return sourceUrl != missingAvatarSourceUrl
+    }
+
+    func canShowRemoveAvatarButton(for profile: AccountProfile) -> Bool {
+        !isAvatarUncertain && profile.hasAvatar
     }
 
     var hasCamera: Bool {
@@ -108,7 +127,12 @@ final class ProfileViewModel {
     }
 
     var hasUnsavedDraft: Bool {
-        isInfoDirty || isShowingChangeEmailForm || !pendingCode.isEmpty
+        isInfoDirty
+            || isShowingChangeEmailForm
+            || !pendingCode.isEmpty
+            || activeAvatarEditor != nil
+            || isLoadingAvatarSource
+            || isAvatarUncertain
     }
 
     var activeCooldown: SendCooldown {
@@ -126,17 +150,25 @@ final class ProfileViewModel {
     }
 
     func onAppearLoad() async {
+        let generation = avatarSessionGeneration
         if let existing = profileStore.loadedProfile, baselineUsername == nil {
             syncFields(from: existing, forceReset: false)
         }
         if let updated = await profileStore.refresh() {
+            guard avatarSessionGeneration == generation else { return }
             syncFields(from: updated, forceReset: false)
+            if isAvatarUncertain {
+                isAvatarUncertain = false
+                avatarNotice = nil
+            }
         }
     }
 
     func retryLoad() async {
         if let updated = await profileStore.refresh() {
             syncFields(from: updated, forceReset: false)
+            isAvatarUncertain = false
+            avatarNotice = nil
         }
     }
 
@@ -209,6 +241,7 @@ final class ProfileViewModel {
     func requestAvatarSourceSelection() {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
+        clearTransientAvatarNotice()
         isShowingCameraDeniedBanner = false
         isShowingAvatarSourceDialog = true
     }
@@ -255,6 +288,7 @@ final class ProfileViewModel {
     func handleSelectedImageData(_ rawData: Data, locale: AppLocale) async {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
+        clearTransientAvatarNotice()
         isShowingCameraDeniedBanner = false
         isUploadingAvatar = true
         defer { isUploadingAvatar = false }
@@ -268,6 +302,9 @@ final class ProfileViewModel {
             let avatar = PreparedAvatar(data: data, mimeType: mime)
             switch await profileService.uploadAvatar(avatar) {
             case let .success(updated):
+                missingAvatarSourceUrl = nil
+                isAvatarUncertain = false
+                avatarNotice = nil
                 profileStore.replace(updated)
                 syncedProfile = updated
                 showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
@@ -280,11 +317,15 @@ final class ProfileViewModel {
     func removeAvatar(locale: AppLocale) async {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
+        clearTransientAvatarNotice()
         isRemovingAvatar = true
         defer { isRemovingAvatar = false }
 
         switch await profileService.removeAvatar() {
         case .success:
+            missingAvatarSourceUrl = nil
+            isAvatarUncertain = false
+            avatarNotice = nil
             if let current = profileStore.loadedProfile {
                 let updated = current.clearingAvatar()
                 profileStore.replace(updated)
@@ -293,6 +334,210 @@ final class ProfileViewModel {
             showToast(ProfileStrings.text("account.profile.avatar.removed", locale: locale))
         case .failure:
             avatarErrorKey = "account.profile.avatar.errors.generic"
+        }
+    }
+
+    func beginAdjustAvatar(locale: AppLocale) async {
+        guard !isAvatarBusy,
+              activeAvatarEditor == nil,
+              let profile,
+              canShowAdjustAvatarButton(for: profile),
+              let sourceUrl = profile.trimmedAvatarSourceUrl,
+              let assetId = profile.avatarAssetId
+        else { return }
+
+        let generation = avatarSessionGeneration
+        avatarErrorKey = nil
+        avatarNotice = nil
+        isShowingCameraDeniedBanner = false
+        isLoadingAvatarSource = true
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.avatarSessionGeneration == generation {
+                    self.isLoadingAvatarSource = false
+                    self.avatarSourceLoadTask = nil
+                }
+            }
+
+            let result = await self.profileService.fetchAvatarSource(from: sourceUrl)
+            guard self.avatarSessionGeneration == generation, !Task.isCancelled else { return }
+
+            switch result {
+            case let .success(data):
+                guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else {
+                    self.avatarNotice = AvatarNotice(
+                        messageKey: "account.profile.avatar.editor.loadFailed",
+                        style: .error,
+                        action: .retryOpenEditor
+                    )
+                    return
+                }
+                let editorId = UUID()
+                self.activeAvatarEditor = AvatarEditorModel(
+                    id: editorId,
+                    profile: profile,
+                    sourceImage: image,
+                    sourceUrl: sourceUrl,
+                    assetId: assetId,
+                    profileService: self.profileService
+                ) { [weak self] outcome in
+                    self?.handleAvatarEditorOutcome(outcome, from: editorId, locale: locale)
+                }
+            case .failure(.notFound):
+                await self.reconcileAfterSourceNotFound(
+                    attemptedSourceUrl: sourceUrl,
+                    expectedUsername: profile.username,
+                    generation: generation
+                )
+            case .failure(.failed):
+                self.avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.loadFailed",
+                    style: .error,
+                    action: .retryOpenEditor
+                )
+            }
+        }
+        avatarSourceLoadTask = task
+        await task.value
+    }
+
+    func handleAvatarEditorOutcome(_ outcome: AvatarEditorOutcome, from editorId: UUID, locale: AppLocale) {
+        guard activeAvatarEditor?.id == editorId else { return }
+        activeAvatarEditor = nil
+        switch outcome {
+        case .cancelled:
+            break
+        case let .saved(updated):
+            missingAvatarSourceUrl = nil
+            isAvatarUncertain = false
+            profileStore.replace(updated)
+            syncedProfile = updated
+            avatarErrorKey = nil
+            avatarNotice = nil
+            showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
+        case let .changed(reloaded):
+            if let reloaded {
+                isAvatarUncertain = false
+                clearMissingAvatarSourceIfChanged(reloaded)
+                profileStore.replace(reloaded)
+                syncedProfile = reloaded
+                avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.avatarChanged",
+                    style: .info,
+                    action: nil
+                )
+            } else {
+                isAvatarUncertain = true
+                avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.avatarChanged",
+                    style: .error,
+                    action: .retryRefreshProfile
+                )
+            }
+        case let .sourceMissing(reloaded, missingSourceUrl):
+            isAvatarUncertain = false
+            if let reloaded {
+                profileStore.replace(reloaded)
+                syncedProfile = reloaded
+            }
+            if reloaded == nil || reloaded?.trimmedAvatarSourceUrl == missingSourceUrl {
+                missingAvatarSourceUrl = missingSourceUrl
+            } else {
+                missingAvatarSourceUrl = nil
+            }
+            avatarNotice = AvatarNotice(
+                messageKey: "account.profile.avatar.editor.sourceMissing",
+                style: .info,
+                action: nil
+            )
+        case let .changedElsewhere(reloaded):
+            isAvatarUncertain = false
+            clearMissingAvatarSourceIfChanged(reloaded)
+            profileStore.replace(reloaded)
+            syncedProfile = reloaded
+            avatarNotice = AvatarNotice(
+                messageKey: "account.profile.avatar.editor.changedElsewhere",
+                style: .info,
+                action: nil
+            )
+        case let .removedElsewhere(reloaded):
+            isAvatarUncertain = false
+            missingAvatarSourceUrl = nil
+            profileStore.replace(reloaded)
+            syncedProfile = reloaded
+            avatarNotice = nil
+        case .uncertain:
+            isAvatarUncertain = true
+            avatarNotice = AvatarNotice(
+                messageKey: "account.profile.avatar.editor.saveUncertain",
+                style: .error,
+                action: .retryRefreshProfile
+            )
+        }
+    }
+
+    func handleAvatarNoticeAction(_ action: AvatarNoticeAction, locale: AppLocale) async {
+        switch action {
+        case .retryOpenEditor:
+            await beginAdjustAvatar(locale: locale)
+        case .retryRefreshProfile:
+            let generation = avatarSessionGeneration
+            if let updated = await profileStore.refresh() {
+                guard avatarSessionGeneration == generation else { return }
+                syncFields(from: updated, forceReset: false)
+                isAvatarUncertain = false
+                avatarNotice = nil
+            }
+        }
+    }
+
+    private func reconcileAfterSourceNotFound(
+        attemptedSourceUrl: String,
+        expectedUsername: String,
+        generation: UInt64
+    ) async {
+        guard avatarSessionGeneration == generation, !Task.isCancelled else { return }
+        do {
+            let fresh = try await profileService.fetchProfile()
+            guard avatarSessionGeneration == generation, !Task.isCancelled else { return }
+            guard fresh.username == expectedUsername else { return }
+            profileStore.replace(fresh)
+            syncedProfile = fresh
+            if !fresh.hasAvatar {
+                missingAvatarSourceUrl = nil
+                avatarNotice = nil
+            } else if fresh.trimmedAvatarSourceUrl == nil {
+                missingAvatarSourceUrl = attemptedSourceUrl
+                avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.sourceMissing",
+                    style: .info,
+                    action: nil
+                )
+            } else if fresh.trimmedAvatarSourceUrl != attemptedSourceUrl {
+                missingAvatarSourceUrl = nil
+                avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.changedElsewhere",
+                    style: .info,
+                    action: nil
+                )
+            } else {
+                // Backend A2 still returns the same avatarSourceUrl in profile when the source object is missing from storage.
+                missingAvatarSourceUrl = attemptedSourceUrl
+                avatarNotice = AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.sourceMissing",
+                    style: .info,
+                    action: nil
+                )
+            }
+        } catch {
+            guard avatarSessionGeneration == generation, !Task.isCancelled else { return }
+            avatarNotice = AvatarNotice(
+                messageKey: "account.profile.avatar.editor.loadFailed",
+                style: .error,
+                action: .retryOpenEditor
+            )
         }
     }
 
@@ -451,6 +696,16 @@ final class ProfileViewModel {
     }
 
     func clearSensitiveInputs() {
+        avatarSessionGeneration &+= 1
+        avatarSourceLoadTask?.cancel()
+        avatarSourceLoadTask = nil
+        isLoadingAvatarSource = false
+        activeAvatarEditor?.invalidate()
+        activeAvatarEditor = nil
+        isAvatarUncertain = false
+        avatarNotice = nil
+        missingAvatarSourceUrl = nil
+        avatarErrorKey = nil
         currentPassword = ""
         isCurrentPasswordVisible = false
         pendingCode = ""
@@ -459,8 +714,21 @@ final class ProfileViewModel {
         toastDismissTask = nil
     }
 
+    private func clearTransientAvatarNotice() {
+        if !isAvatarUncertain {
+            avatarNotice = nil
+        }
+    }
+
+    private func clearMissingAvatarSourceIfChanged(_ profile: AccountProfile) {
+        if let missing = missingAvatarSourceUrl, profile.trimmedAvatarSourceUrl != missing {
+            missingAvatarSourceUrl = nil
+        }
+    }
+
     private func syncFields(from profile: AccountProfile, forceReset: Bool) {
         syncedProfile = profile
+        clearMissingAvatarSourceIfChanged(profile)
         let serverFullName = profile.fullName
         let serverPhone = profile.phone ?? ""
         let infoChangedOnServer = baselineUsername != profile.username

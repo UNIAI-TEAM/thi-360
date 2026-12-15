@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import vn.unicom.thi360.core.network.generated.model.StudentNotificationView
 
 @Immutable
 data class ParsedNotificationPayload(
@@ -29,8 +28,8 @@ object NotificationFormat {
         else -> count.toString()
     }
 
-    fun parsePayload(notification: StudentNotificationView): ParsedNotificationPayload {
-        val map = notification.payload.orEmpty()
+    fun parsePayload(notification: NotificationItem.System): ParsedNotificationPayload {
+        val map = notification.payload
         return ParsedNotificationPayload(
             examName = map.stringValue("examName"),
             score = map.decimalValue("score"),

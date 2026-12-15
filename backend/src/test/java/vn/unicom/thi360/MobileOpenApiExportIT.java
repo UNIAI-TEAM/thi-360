@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
 import vn.unicom.thi360.mobilecontract.MobileFixtureCertifier;
+import vn.unicom.thi360.shared.security.PrincipalTag;
 
 @ActiveProfiles({"api", "openapi", "test"})
 class MobileOpenApiExportIT extends AbstractIntegrationTest {
@@ -63,6 +64,17 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
             "MATCHING", SCHEMA_REF_PREFIX + "Matching",
             "ESSAY", SCHEMA_REF_PREFIX + "Essay");
 
+    private static final String STUDENT_NOTIFICATION_REF = SCHEMA_REF_PREFIX + "StudentNotificationView";
+    private static final Set<String> STUDENT_NOTIFICATION_SUBTYPE_REFS = Set.of(
+            SCHEMA_REF_PREFIX + "SystemNotificationView",
+            SCHEMA_REF_PREFIX + "AnnouncementNotificationView");
+    private static final Map<String, String> STUDENT_NOTIFICATION_MAPPING = Map.of(
+            "ESSAY_GRADED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "ESSAY_REGRADED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "APPEAL_APPROVED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "APPEAL_REJECTED", SCHEMA_REF_PREFIX + "SystemNotificationView",
+            "ANNOUNCEMENT", SCHEMA_REF_PREFIX + "AnnouncementNotificationView");
+
     private static final Map<String, List<String>> MOBILE_OPERATIONS = orderedMobileOperations();
 
     @Autowired
@@ -77,6 +89,23 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8);
 
         JsonNode fullSpec = objectMapper.readTree(rawJson);
+        JsonNode fullPaths = fullSpec.path("paths");
+        JsonNode fullMeEventsOp = fullPaths.path("/api/v1/me/events").path("get");
+        assertThat(fullMeEventsOp.path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/me/events operationId")
+                .isEqualTo("streamMyEvents");
+        assertRealtimeEventStreamOperation(fullMeEventsOp, "full GET /api/v1/me/events");
+        JsonNode fullAdminEventsOp = fullPaths.path("/api/v1/admin/events").path("get");
+        assertThat(fullAdminEventsOp.path("operationId").asText())
+                .as("full OpenAPI GET /api/v1/admin/events operationId")
+                .isEqualTo("streamAdminEvents");
+        assertRealtimeEventStreamOperation(fullAdminEventsOp, "full GET /api/v1/admin/events");
+        assertReadAllNotificationsContract(
+                fullPaths.path("/api/v1/me/notifications/read-all").path("post"),
+                "full POST /api/v1/me/notifications/read-all");
+        assertThat(fullPaths.has("/api/v1/test/realtime/drop"))
+                .as("test realtime drop endpoint must not appear in full OpenAPI")
+                .isFalse();
         ObjectNode filtered = filterForMobile(fullSpec);
 
         String mobileOpenApiJson = OpenApiExportIT.serializeDeterministicLf(objectMapper, filtered);
@@ -86,7 +115,15 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(67);
+        assertThat(MOBILE_OPERATIONS).hasSize(73);
+        JsonNode appVersionOp = exportedPaths.required("/api/v1/public/app-versions/{platform}").required("get");
+        assertThat(appVersionOp.required("operationId").asText()).isEqualTo("getAppVersionPolicy");
+        assertThat(appVersionOp.at("/responses/200/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/AppVersionPolicy");
+        assertThat(appVersionOp.at("/responses/400/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ApiError");
+        assertThat(appVersionOp.at("/responses/429/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ApiError");
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -113,9 +150,20 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.has("/api/v1/me/price-quote")).isFalse();
         assertThat(exportedPaths.path("/api/v1/me/orders").has("post")).isFalse();
         assertThat(exportedPaths.has("/api/v1/me/orders/{code}/pay")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/admin/events")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/test/realtime/drop")).isFalse();
+        exportedPaths.properties().forEach(pathEntry -> pathEntry.getValue().properties().forEach(methodEntry ->
+                assertThat(methodEntry.getValue().path("operationId").asText())
+                        .as("mobile contract must not expose streamAdminEvents")
+                        .isNotEqualTo("streamAdminEvents")));
+        JsonNode mobileMeEventsOp = exportedPaths.path("/api/v1/me/events").path("get");
+        assertThat(mobileMeEventsOp.path("operationId").asText()).isEqualTo("streamMyEvents");
+        assertRealtimeEventStreamOperation(mobileMeEventsOp, "mobile GET /api/v1/me/events");
         assertThat(exportedPaths.path("/api/v1/me/profile").has("patch")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("put")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("delete")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/focus").has("put")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/source/{sourceId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/avatars/{assetId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verification").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verify").has("post")).isTrue();
@@ -144,15 +192,36 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(submitAppealOp.isObject()).isTrue();
         assertRequiredHeader(submitAppealOp, "Idempotency-Key");
         assertThat(exportedPaths.path("/api/v1/me/notifications").has("get")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/notifications/{id}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/unread-count").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/{id}/read").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/read-all").has("post")).isTrue();
+        assertReadAllNotificationsContract(
+                exportedPaths.path("/api/v1/me/notifications/read-all").path("post"),
+                "mobile POST /api/v1/me/notifications/read-all");
+        JsonNode putPushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("put");
+        assertThat(putPushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("200", "400", "401", "403", "409")) {
+            assertThat(putPushDeviceOp.path("responses").has(code))
+                    .as("PUT /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
+        JsonNode deletePushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("delete");
+        assertThat(deletePushDeviceOp.isObject()).isTrue();
+        for (String code : List.of("204", "400", "401", "403")) {
+            assertThat(deletePushDeviceOp.path("responses").has(code))
+                    .as("DELETE /api/v1/me/push-devices/{installationId} response %s", code)
+                    .isTrue();
+        }
 
         JsonNode schemas = exportedRoot.path("components").path("schemas");
         for (String requiredSchema : List.of(
+                "AppVersionPolicy",
                 "MobileTokenResponse",
                 "ProfileResponse",
                 "ProfileUpdateRequest",
+                "FocusPoint",
+                "UpdateAvatarFocusRequest",
                 "EmailCodeChangeRequest",
                 "EmailCodeVerifyRequest",
                 "EmailCodeErrorResponse",
@@ -178,8 +247,13 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "CommentaryOutputDto",
                 "CommentaryOutput",
                 "StudentNotificationView",
+                "SystemNotificationView",
+                "AnnouncementNotificationView",
+                "AnnouncementNotificationLink",
                 "PageResponseStudentNotificationView",
                 "UnreadNotificationCountResponse",
+                "RegisterPushDeviceRequest",
+                "RegisterPushDeviceResponse",
                 "SubmitAppealRequest",
                 "AppealView",
                 "AttemptPreliminaryResult",
@@ -217,10 +291,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "AttemptLastAppeal",
                 "AppealView",
                 "SubmitAppealRequest",
-                "StudentNotificationView")) {
-            JsonNode props = schemas.path(studentSchema).path("properties");
+                "SystemNotificationView",
+                "AnnouncementNotificationView")) {
+            JsonNode schemaNode = schemas.path(studentSchema);
             for (String forbidden : List.of("rubric", "gradingGuide", "sampleAnswer")) {
-                assertThat(props.has(forbidden))
+                assertThat(schemaHasProperty(schemaNode, forbidden))
                         .as("Student mobile schema %s must not contain %s", studentSchema, forbidden)
                         .isFalse();
             }
@@ -243,9 +318,13 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(fullNameSchema.path("maxLength").asInt()).isEqualTo(200);
         assertThat(fullNameSchema.path("description").asText()).contains("200");
 
+        assertThat(schemas.has("SseEmitter"))
+                .as("mobile OpenAPI schemas must not leak Spring SseEmitter")
+                .isFalse();
         assertNoObjectTypedAdditionalProperties(exportedRoot);
         assertAnswerValueUsesDiscriminatorRef(exportedRoot);
         assertAiBlockStateUsesDiscriminatorRef(exportedRoot);
+        assertStudentNotificationViewUsesDiscriminatorRef(exportedRoot);
         assertAttemptQuestionBodyUsesDiscriminatorWithoutCycle(schemas);
 
         Path targetOut = Path.of("target", "openapi-mobile.json");
@@ -364,9 +443,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         normalizeArbitraryObjectMaps(filteredSpec);
         normalizeInlineAnswerValueOneOf(filteredSpec);
         normalizeInlineAiBlockStateOneOf(filteredSpec);
+        normalizeInlineStudentNotificationOneOf(filteredSpec);
         JsonNode schemasNode = filteredSpec.path("components").get("schemas");
         if (schemasNode instanceof ObjectNode schemas) {
             normalizeAttemptQuestionBody(schemas);
+            normalizeStudentNotificationSubtypes(schemas);
         }
     }
 
@@ -421,6 +502,21 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         } else if (node instanceof ArrayNode array) {
             for (JsonNode item : array) {
                 normalizeInlineAiBlockStateOneOf(item);
+            }
+        }
+    }
+
+    private static void normalizeInlineStudentNotificationOneOf(JsonNode node) {
+        if (node instanceof ObjectNode obj) {
+            if (isSubtypeRefOneOf(obj.get("oneOf"), STUDENT_NOTIFICATION_SUBTYPE_REFS)) {
+                obj.removeAll();
+                obj.put("$ref", STUDENT_NOTIFICATION_REF);
+                return;
+            }
+            obj.properties().forEach(entry -> normalizeInlineStudentNotificationOneOf(entry.getValue()));
+        } else if (node instanceof ArrayNode array) {
+            for (JsonNode item : array) {
+                normalizeInlineStudentNotificationOneOf(item);
             }
         }
     }
@@ -658,6 +754,115 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
     }
 
+    private static boolean schemaHasProperty(JsonNode schemaNode, String propertyName) {
+        if (schemaNode.path("properties").has(propertyName)) {
+            return true;
+        }
+        JsonNode allOf = schemaNode.path("allOf");
+        if (allOf.isArray()) {
+            for (JsonNode part : allOf) {
+                if (part.path("properties").has(propertyName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void assertStudentNotificationViewUsesDiscriminatorRef(JsonNode root) {
+        JsonNode schemas = root.path("components").path("schemas");
+        JsonNode pageItemSchema = schemas.path("PageResponseStudentNotificationView")
+                .path("properties")
+                .path("items")
+                .path("items");
+        assertThat(pageItemSchema.has("oneOf"))
+                .as("PageResponseStudentNotificationView.items must not emit inline oneOf")
+                .isFalse();
+        assertThat(pageItemSchema.path("$ref").asText())
+                .as("PageResponseStudentNotificationView.items must reference StudentNotificationView")
+                .isEqualTo(STUDENT_NOTIFICATION_REF);
+
+        JsonNode getRespSchema = root.path("paths")
+                .path("/api/v1/me/notifications/{id}")
+                .path("get")
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json")
+                .path("schema");
+        assertThat(getRespSchema.has("oneOf"))
+                .as("GET /api/v1/me/notifications/{id} 200 response must not emit inline oneOf")
+                .isFalse();
+        assertThat(getRespSchema.path("$ref").asText())
+                .as("GET /api/v1/me/notifications/{id} 200 response must reference StudentNotificationView")
+                .isEqualTo(STUDENT_NOTIFICATION_REF);
+
+        List<String> inlineNotificationOneOfPaths = new ArrayList<>();
+        collectInlineSubtypeOneOf(root, "$", STUDENT_NOTIFICATION_SUBTYPE_REFS, inlineNotificationOneOfPaths);
+        assertThat(inlineNotificationOneOfPaths)
+                .as("No schema may retain undispatched inline StudentNotificationView oneOf")
+                .isEmpty();
+
+        JsonNode notifView = schemas.path("StudentNotificationView");
+        assertThat(notifView.path("discriminator").path("propertyName").asText()).isEqualTo("kind");
+        Map<String, String> actualMapping = new LinkedHashMap<>();
+        notifView.path("discriminator").path("mapping")
+                .properties()
+                .forEach(entry -> actualMapping.put(entry.getKey(), entry.getValue().asText()));
+        assertThat(actualMapping).containsExactlyInAnyOrderEntriesOf(STUDENT_NOTIFICATION_MAPPING);
+        for (String subtypeRef : STUDENT_NOTIFICATION_SUBTYPE_REFS) {
+            String subtypeName = subtypeRef.substring(SCHEMA_REF_PREFIX.length());
+            JsonNode subtype = schemas.path(subtypeName);
+            assertThat(subtype.isObject())
+                    .as("StudentNotificationView subtype schema %s must remain reachable", subtypeName)
+                    .isTrue();
+            JsonNode allOf = subtype.path("allOf");
+            assertThat(allOf.isArray() && allOf.size() >= 2)
+                    .as("subtype %s must use allOf inheritance", subtypeName)
+                    .isTrue();
+            assertThat(allOf.get(0).path("$ref").asText())
+                    .as("subtype %s allOf[0] must reference StudentNotificationView", subtypeName)
+                    .isEqualTo(STUDENT_NOTIFICATION_REF);
+            assertThat(allOf.get(1).path("properties").has("kind"))
+                    .as("subtype %s allOf[1].properties must not redeclare kind", subtypeName)
+                    .isFalse();
+        }
+    }
+
+    private static void normalizeStudentNotificationSubtypes(ObjectNode schemas) {
+        for (String subtypeRef : STUDENT_NOTIFICATION_SUBTYPE_REFS) {
+            String subtypeName = subtypeRef.substring(SCHEMA_REF_PREFIX.length());
+            JsonNode subtypeNode = schemas.get(subtypeName);
+            if (subtypeNode instanceof ObjectNode subtypeObj) {
+                if (subtypeObj.get("required") instanceof ArrayNode outerReq) {
+                    ArrayNode kept = removeStringElement(outerReq, "kind");
+                    if (kept.isEmpty()) {
+                        subtypeObj.remove("required");
+                    } else {
+                        subtypeObj.set("required", kept);
+                    }
+                }
+                if (subtypeObj.path("allOf").isArray()) {
+                    for (JsonNode part : subtypeObj.path("allOf")) {
+                        if (part instanceof ObjectNode partObj) {
+                            if (partObj.get("properties") instanceof ObjectNode subtypeProps) {
+                                subtypeProps.remove("kind");
+                            }
+                            if (partObj.get("required") instanceof ArrayNode subtypeReq) {
+                                ArrayNode kept = removeStringElement(subtypeReq, "kind");
+                                if (kept.isEmpty()) {
+                                    partObj.remove("required");
+                                } else {
+                                    partObj.set("required", kept);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void collectInlineSubtypeOneOf(
             JsonNode node, String path, Set<String> subtypeRefs, List<String> offendingPaths) {
         if (node.isObject()) {
@@ -780,6 +985,71 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(found).as("required header %s must exist", headerName).isTrue();
     }
 
+    private static void assertRealtimeEventStreamOperation(JsonNode operation, String label) {
+        assertThat(operation.isObject()).as("%s must exist", label).isTrue();
+        JsonNode okResponse = operation.path("responses").path("200");
+        assertThat(okResponse.at("/content/text~1event-stream/schema/type").asText())
+                .as("%s 200 text/event-stream schema type", label)
+                .isEqualTo("string");
+        assertThat(okResponse.path("headers").has("Cache-Control"))
+                .as("%s 200 Cache-Control header", label)
+                .isTrue();
+        assertThat(okResponse.path("headers").has("X-Accel-Buffering"))
+                .as("%s 200 X-Accel-Buffering header", label)
+                .isTrue();
+        assertStringResponseHeader(okResponse, PrincipalTag.HEADER_NAME, label + " 200");
+        for (String code : List.of("401", "403")) {
+            assertThat(operation.at("/responses/" + code + "/content/application~1json/schema/$ref").asText())
+                    .as("%s %s ApiError schema", label, code)
+                    .isEqualTo(SCHEMA_REF_PREFIX + "ApiError");
+        }
+    }
+
+    private static void assertReadAllNotificationsContract(JsonNode operation, String label) {
+        assertThat(operation.isObject()).as("%s must exist", label).isTrue();
+        assertThat(operation.path("operationId").asText())
+                .as("%s operationId", label)
+                .isEqualTo("markAllMyNotificationsRead");
+        JsonNode params = operation.path("parameters");
+        assertThat(params.isArray()).as("%s parameters must be an array", label).isTrue();
+        JsonNode expectedPrincipalParam = null;
+        for (JsonNode param : params) {
+            if ("query".equals(param.path("in").asText())
+                    && "expectedPrincipal".equals(param.path("name").asText())) {
+                expectedPrincipalParam = param;
+                break;
+            }
+        }
+        assertThat(expectedPrincipalParam)
+                .as("%s must declare optional query parameter expectedPrincipal", label)
+                .isNotNull();
+        assertThat(expectedPrincipalParam.path("required").asBoolean(false))
+                .as("%s expectedPrincipal must be optional", label)
+                .isFalse();
+        assertThat(expectedPrincipalParam.at("/schema/type").asText())
+                .as("%s expectedPrincipal schema type", label)
+                .isEqualTo("string");
+
+        JsonNode responses = operation.path("responses");
+        assertStringResponseHeader(responses.path("204"), PrincipalTag.HEADER_NAME, label + " 204");
+        JsonNode conflictResponse = responses.path("409");
+        assertThat(conflictResponse.isObject()).as("%s must declare 409 response", label).isTrue();
+        assertStringResponseHeader(conflictResponse, PrincipalTag.HEADER_NAME, label + " 409");
+        assertThat(conflictResponse.at("/content/application~1json/schema/$ref").asText())
+                .as("%s 409 ApiError schema", label)
+                .isEqualTo(SCHEMA_REF_PREFIX + "ApiError");
+    }
+
+    private static void assertStringResponseHeader(JsonNode response, String headerName, String label) {
+        JsonNode header = response.path("headers").path(headerName);
+        assertThat(header.isObject())
+                .as("%s must declare %s header", label, headerName)
+                .isTrue();
+        assertThat(header.at("/schema/type").asText())
+                .as("%s %s header schema type", label, headerName)
+                .isEqualTo("string");
+    }
+
     private static Map<String, List<String>> orderedMobileOperations() {
         Map<String, List<String>> ops = new LinkedHashMap<>();
         ops.put("/api/v1/auth/mobile/login", List.of("post"));
@@ -804,6 +1074,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/support/uploads/{messageKey}/{fileKey}", List.of("put", "get", "delete"));
         ops.put("/api/v1/me/support/files/{id}/content", List.of("get", "head"));
         ops.put("/api/v1/me/avatar", List.of("put", "delete"));
+        ops.put("/api/v1/me/avatar/focus", List.of("put"));
+        ops.put("/api/v1/me/avatar/source/{sourceId}", List.of("get"));
         ops.put("/api/v1/avatars/{assetId}", List.of("get"));
         ops.put("/api/v1/me/email/verification", List.of("post"));
         ops.put("/api/v1/me/email/verify", List.of("post"));
@@ -845,10 +1117,14 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/practice-analysis", List.of("get"));
         ops.put("/api/v1/me/practice-analysis/commentary", List.of("get", "post"));
         ops.put("/api/v1/me/notifications", List.of("get"));
+        ops.put("/api/v1/me/notifications/{id}", List.of("get"));
         ops.put("/api/v1/me/notifications/unread-count", List.of("get"));
         ops.put("/api/v1/me/notifications/{id}/read", List.of("post"));
         ops.put("/api/v1/me/notifications/read-all", List.of("post"));
+        ops.put("/api/v1/me/push-devices/{installationId}", List.of("put", "delete"));
+        ops.put("/api/v1/me/events", List.of("get"));
         ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
+        ops.put("/api/v1/public/app-versions/{platform}", List.of("get"));
         return ops;
     }
 }

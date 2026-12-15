@@ -7,7 +7,7 @@ import { FileText, Search, SearchX, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { createBrowserApiClient } from "@/lib/api/client";
+import { createUnboundApiClient } from "@/lib/api/client";
 import { clearListScrollPosition, useListScrollRestore, useRecordListReturn } from "@/lib/list-return";
 import { studentContainer, touchFieldText } from "@/lib/styles";
 import { AccessAction, AccessStatus, isOwnedAccess } from "./access-action";
@@ -78,7 +78,7 @@ function clearSavedProgress(): void {
 
 /** Tải một trang danh mục ở trình duyệt (cùng API công khai với máy chủ), dùng cho nút "Xem thêm bài thi". */
 export async function loadCatalogPage(query: CatalogQuery, page: number): Promise<ProductPage> {
-  const { data, response } = await createBrowserApiClient().GET("/api/v1/public/storefront/products", {
+  const { data, response } = await createUnboundApiClient().GET("/api/v1/public/storefront/products", {
     cache: "no-cache",
     params: { query: toApiQuery({ ...query, page }) },
   });

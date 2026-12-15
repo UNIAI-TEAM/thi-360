@@ -76,6 +76,19 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             Permission.EXAM_MODIFY,
             Permission.EXAM_PUBLISH);
 
+    private static final String OPS_DEFAULTS_UPGRADE_KEY =
+            "identity.permission_upgrade.ops_defaults";
+    private static final Map<String, Set<Permission>> OPS_UPGRADE_ADDITIONS = Map.of(
+            "system_admin", EnumSet.of(
+                    Permission.SUPPORT_VIEW,
+                    Permission.SUPPORT_MODIFY,
+                    Permission.REPORT_VIEW,
+                    Permission.REPORT_EXPORT),
+            "operations", EnumSet.of(
+                    Permission.SUPPORT_VIEW,
+                    Permission.SUPPORT_MODIFY,
+                    Permission.REPORT_VIEW));
+
     private static final Map<String, Set<Permission>> SYSTEM_ROLE_DEFAULTS = Map.of(
             "system_admin", EnumSet.of(
                     Permission.USER_VIEW, Permission.USER_MODIFY, Permission.USER_ASSIGN, Permission.USER_LEARNING_VIEW,
@@ -85,7 +98,10 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.EXAM_VIEW, Permission.EXAM_MODIFY, Permission.EXAM_PUBLISH,
                     Permission.PROMOTION_VIEW, Permission.PROMOTION_MODIFY, Permission.ORDER_VIEW,
                     Permission.ORDER_REFUND, Permission.ORDER_RECOVER, Permission.GRADING_VIEW, Permission.GRADING_MODIFY,
-                    Permission.GRADING_MANAGE, Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE),
+                    Permission.GRADING_MANAGE, Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE,
+                    Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY, Permission.SUPPORT_MANAGE,
+                    Permission.REPORT_VIEW, Permission.REPORT_EXPORT, Permission.REPORT_MANAGE,
+                    Permission.ANNOUNCEMENT_VIEW, Permission.ANNOUNCEMENT_MODIFY),
             "content_admin", EnumSet.of(
                     Permission.CATALOG_VIEW,
                     Permission.CATALOG_MODIFY,
@@ -109,7 +125,12 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.ORDER_VIEW,
                     Permission.ORDER_RECOVER,
                     Permission.ATTEMPT_VIEW,
-                    Permission.ATTEMPT_COMPENSATE),
+                    Permission.ATTEMPT_COMPENSATE,
+                    Permission.SUPPORT_VIEW,
+                    Permission.SUPPORT_MODIFY,
+                    Permission.REPORT_VIEW,
+                    Permission.ANNOUNCEMENT_VIEW,
+                    Permission.ANNOUNCEMENT_MODIFY),
             "grader", EnumSet.of(
                     Permission.GRADING_VIEW,
                     Permission.GRADING_MODIFY),
@@ -217,6 +238,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
             // vừa tạo, nếu không bộ grant mới sẽ bị coi là vai trò đã tùy biến (R1-2).
             upgradeContentAdminDefaultsOnce(idByCode, now);
             grantNewPermissionsToSystemRoles(createdPermissions, idByCode, now);
+            upgradeOpsDefaultsOnce(idByCode, now);
         });
     }
 
@@ -376,5 +398,62 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                 marker.toString(),
                 java.sql.Timestamp.from(now),
                 CONTENT_ADMIN_UPGRADE_KEY);
+    }
+
+    private void upgradeOpsDefaultsOnce(Map<String, UUID> idByCode, Instant now) {
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM shared.system_setting WHERE key = ?)",
+                Boolean.class, OPS_DEFAULTS_UPGRADE_KEY))) {
+            return;
+        }
+        int inserted = jdbc.update(
+                "INSERT INTO shared.system_setting (key, value) VALUES (?, ?::jsonb)"
+                        + " ON CONFLICT (key) DO NOTHING",
+                OPS_DEFAULTS_UPGRADE_KEY,
+                "{\"applied\": false}");
+        if (inserted == 0) {
+            return;
+        }
+
+        int granted = 0;
+        for (Map.Entry<String, Set<Permission>> entry : OPS_UPGRADE_ADDITIONS.entrySet()) {
+            Role role = roleRepository
+                    .findByCodeNormalized(Normalizer.normalize(entry.getKey()))
+                    .filter(Role::isSystem)
+                    .orElse(null);
+            if (role == null) {
+                continue;
+            }
+            Set<UUID> actual = rolePermissionRepository.findAllByIdRoleId(role.getId()).stream()
+                    .map(rp -> rp.getId().getPermissionId())
+                    .collect(Collectors.toSet());
+            List<RolePermission> newLinks = entry.getValue().stream()
+                    .map(p -> Objects.requireNonNull(idByCode.get(p.code())))
+                    .filter(permissionId -> !actual.contains(permissionId))
+                    .map(permissionId -> new RolePermission(role.getId(), permissionId, null, now))
+                    .toList();
+            if (!newLinks.isEmpty()) {
+                rolePermissionRepository.saveAll(newLinks);
+                rolePermissionRepository.flush();
+                authzSnapshotService.evictByRole(role.getId());
+                granted += newLinks.size();
+            }
+        }
+
+        boolean applied = granted > 0;
+        ObjectNode marker = objectMapper.createObjectNode()
+                .put("applied", applied)
+                .put("outcome", applied ? "applied" : "skipped")
+                .put("granted", granted);
+        if (applied) {
+            marker.putNull("reason");
+        } else {
+            marker.put("reason", "defaults already granted");
+        }
+        jdbc.update(
+                "UPDATE shared.system_setting SET value = ?::jsonb, updated_at = ? WHERE key = ?",
+                marker.toString(),
+                java.sql.Timestamp.from(now),
+                OPS_DEFAULTS_UPGRADE_KEY);
     }
 }

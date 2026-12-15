@@ -104,6 +104,22 @@
     "variant": ""
   },
   {
+    "file": "api/app-versions-200-configured.json",
+    "operationId": "getAppVersionPolicy",
+    "method": "GET",
+    "path": "/api/v1/public/app-versions/{platform}",
+    "status": 200,
+    "variant": "configured"
+  },
+  {
+    "file": "api/app-versions-200-empty.json",
+    "operationId": "getAppVersionPolicy",
+    "method": "GET",
+    "path": "/api/v1/public/app-versions/{platform}",
+    "status": 200,
+    "variant": "empty"
+  },
+  {
     "file": "api/attempts-answers-200-rejected-invalid-answer.json",
     "operationId": "saveAnswers",
     "method": "PUT",
@@ -1096,6 +1112,14 @@
     "variant": "validation-failed"
   },
   {
+    "file": "api/me-200-with-avatar-source.json",
+    "operationId": "me",
+    "method": "GET",
+    "path": "/api/v1/me",
+    "status": 200,
+    "variant": "with-avatar-source"
+  },
+  {
     "file": "api/me-200.json",
     "operationId": "me",
     "method": "GET",
@@ -1216,6 +1240,46 @@
     "variant": "account-deletion-not-allowed"
   },
   {
+    "file": "api/me-avatar-focus-200.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/me-avatar-focus-409-changed.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 409,
+    "variant": "changed"
+  },
+  {
+    "file": "api/me-avatar-focus-409-missing.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 409,
+    "variant": "missing"
+  },
+  {
+    "file": "api/me-avatar-focus-422.json",
+    "operationId": "updateMyAvatarFocus",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar/focus",
+    "status": 422,
+    "variant": ""
+  },
+  {
+    "file": "api/me-avatar-put-200-with-avatar-source.json",
+    "operationId": "replaceMyAvatar",
+    "method": "PUT",
+    "path": "/api/v1/me/avatar",
+    "status": 200,
+    "variant": "with-avatar-source"
+  },
+  {
     "file": "api/me-avatar-put-200.json",
     "operationId": "replaceMyAvatar",
     "method": "PUT",
@@ -1254,6 +1318,14 @@
     "path": "/api/v1/me/avatar",
     "status": 422,
     "variant": "avatar-invalid-image"
+  },
+  {
+    "file": "api/me-avatar-source-404.json",
+    "operationId": "getMyAvatarSource",
+    "method": "GET",
+    "path": "/api/v1/me/avatar/source/{sourceId}",
+    "status": 404,
+    "variant": ""
   },
   {
     "file": "api/me-email-change-400-new-email.json",
@@ -1328,12 +1400,60 @@
     "variant": "email-code-invalid"
   },
   {
+    "file": "api/me-events-401.json",
+    "operationId": "streamMyEvents",
+    "method": "GET",
+    "path": "/api/v1/me/events",
+    "status": 401,
+    "variant": ""
+  },
+  {
+    "file": "api/me-events-403.json",
+    "operationId": "streamMyEvents",
+    "method": "GET",
+    "path": "/api/v1/me/events",
+    "status": 403,
+    "variant": ""
+  },
+  {
+    "file": "api/me-notifications-get-200-announcement.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 200,
+    "variant": "announcement"
+  },
+  {
+    "file": "api/me-notifications-get-200-system.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 200,
+    "variant": "system"
+  },
+  {
+    "file": "api/me-notifications-get-404-not-found.json",
+    "operationId": "getMyNotification",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/{id}",
+    "status": 404,
+    "variant": "not-found"
+  },
+  {
     "file": "api/me-notifications-list-200-empty.json",
     "operationId": "listMyNotifications",
     "method": "GET",
     "path": "/api/v1/me/notifications",
     "status": 200,
     "variant": "empty"
+  },
+  {
+    "file": "api/me-notifications-list-200-with-announcement.json",
+    "operationId": "listMyNotifications",
+    "method": "GET",
+    "path": "/api/v1/me/notifications",
+    "status": 200,
+    "variant": "with-announcement"
   },
   {
     "file": "api/me-notifications-list-200.json",
@@ -1368,6 +1488,22 @@
     "variant": ""
   },
   {
+    "file": "api/me-notifications-read-all-409.json",
+    "operationId": "markAllMyNotificationsRead",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/read-all",
+    "status": 409,
+    "variant": ""
+  },
+  {
+    "file": "api/me-notifications-unread-200-with-announcement.json",
+    "operationId": "getMyUnreadNotificationCount",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/unread-count",
+    "status": 200,
+    "variant": "with-announcement"
+  },
+  {
     "file": "api/me-notifications-unread-200.json",
     "operationId": "getMyUnreadNotificationCount",
     "method": "GET",
@@ -1390,6 +1526,14 @@
     "path": "/api/v1/me/profile",
     "status": 200,
     "variant": "no-email"
+  },
+  {
+    "file": "api/me-profile-200-with-avatar-source.json",
+    "operationId": "getMyProfile",
+    "method": "GET",
+    "path": "/api/v1/me/profile",
+    "status": 200,
+    "variant": "with-avatar-source"
   },
   {
     "file": "api/me-profile-200.json",
@@ -1416,12 +1560,68 @@
     "variant": "phone"
   },
   {
+    "file": "api/me-push-devices-delete-204.json",
+    "operationId": "unregisterMyPushDevice",
+    "method": "DELETE",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 204,
+    "variant": ""
+  },
+  {
+    "file": "api/me-push-devices-put-200.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/me-push-devices-put-400-apns-environment.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 400,
+    "variant": "apns-environment"
+  },
+  {
+    "file": "api/me-push-devices-put-400-token.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 400,
+    "variant": "token"
+  },
+  {
+    "file": "api/me-push-devices-put-403-not-student.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 403,
+    "variant": "not-student"
+  },
+  {
+    "file": "api/me-push-devices-put-409-stale.json",
+    "operationId": "registerMyPushDevice",
+    "method": "PUT",
+    "path": "/api/v1/me/push-devices/{installationId}",
+    "status": 409,
+    "variant": "stale"
+  },
+  {
     "file": "api/my-exams-list-200-empty.json",
     "operationId": "listMyExams",
     "method": "GET",
     "path": "/api/v1/me/exams",
     "status": 200,
     "variant": "empty"
+  },
+  {
+    "file": "api/my-exams-list-200-with-cover-focus.json",
+    "operationId": "listMyExams",
+    "method": "GET",
+    "path": "/api/v1/me/exams",
+    "status": 200,
+    "variant": "with-cover-focus"
   },
   {
     "file": "api/my-exams-list-200.json",
@@ -1816,12 +2016,28 @@
     "variant": "rate-limited"
   },
   {
+    "file": "api/storefront-products-detail-200-bundle-with-cover-focus.json",
+    "operationId": "getStorefrontProduct",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products/{code}",
+    "status": 200,
+    "variant": "bundle-with-cover-focus"
+  },
+  {
     "file": "api/storefront-products-detail-200-bundle.json",
     "operationId": "getStorefrontProduct",
     "method": "GET",
     "path": "/api/v1/public/storefront/products/{code}",
     "status": 200,
     "variant": "bundle"
+  },
+  {
+    "file": "api/storefront-products-detail-200-exam-with-cover-focus.json",
+    "operationId": "getStorefrontProduct",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products/{code}",
+    "status": 200,
+    "variant": "exam-with-cover-focus"
   },
   {
     "file": "api/storefront-products-detail-200-exam.json",
@@ -1870,6 +2086,14 @@
     "path": "/api/v1/public/storefront/products",
     "status": 200,
     "variant": "tsa"
+  },
+  {
+    "file": "api/storefront-products-list-200-with-cover-focus.json",
+    "operationId": "listStorefrontProducts",
+    "method": "GET",
+    "path": "/api/v1/public/storefront/products",
+    "status": 200,
+    "variant": "with-cover-focus"
   },
   {
     "file": "api/storefront-products-list-200.json",

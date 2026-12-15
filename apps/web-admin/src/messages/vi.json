@@ -187,6 +187,238 @@
       "periodChangedLive": "Đang xem thống kê kỳ {period}."
     }
   },
+  "announcements": {
+    "actions": {
+      "backToDetail": "Chi tiết thông báo",
+      "backToList": "Danh sách thông báo",
+      "cancel": "Hủy",
+      "cancelSchedule": "Hủy lịch gửi",
+      "clearFilter": "Xóa bộ lọc",
+      "clearSearch": "Xóa từ khóa",
+      "close": "Đóng",
+      "create": "Tạo thông báo",
+      "edit": "Sửa",
+      "keepScheduled": "Giữ lại",
+      "reload": "Tải lại",
+      "remove": "Bỏ chọn",
+      "retry": "Thử lại",
+      "saveChanges": "Lưu thay đổi",
+      "view": "Xem chi tiết"
+    },
+    "audienceTypes": {
+      "ALL_STUDENTS": "Tất cả học viên",
+      "ALL_STUDENTS_DESC": "Mọi tài khoản học viên đang hoạt động",
+      "BUYERS": "Học viên đã mua sản phẩm",
+      "BUYERS_DESC": "Chọn một đề hoặc bộ đề (tính cả bộ chứa đề)",
+      "SELECTED": "Chọn tài khoản",
+      "SELECTED_DESC": "1–200 học viên"
+    },
+    "cancelDialog": {
+      "confirm": "Xác nhận hủy",
+      "description": "Học viên sẽ không nhận được thông báo này.",
+      "success": "Đã hủy lịch gửi thông báo.",
+      "title": "Hủy lịch gửi thông báo này?"
+    },
+    "confirmDialog": {
+      "audience": "Nhóm người nhận",
+      "back": "Quay lại",
+      "confirm": "Xác nhận gửi",
+      "description": "Kiểm tra số người nhận dự kiến và thời điểm gửi trước khi xác nhận.",
+      "estimated": "Người nhận dự kiến",
+      "estimatedValue": "{count, number} học viên",
+      "estimating": "Đang tính số người nhận dự kiến…",
+      "note": "Số người nhận được chốt khi gửi. Học viên không dùng ứng dụng vẫn nhận tin trên web.",
+      "retryDescription": "Thử lại sẽ không gửi trùng thông báo.",
+      "retryTitle": "Không rõ kết quả gửi",
+      "time": "Thời điểm gửi",
+      "timeNow": "Gửi ngay",
+      "timeScheduled": "{time} (giờ VN)",
+      "title": "Xác nhận tạo thông báo",
+      "titleLabel": "Tiêu đề",
+      "zeroDescription": "Bạn vẫn có thể hẹn giờ. Danh sách người nhận sẽ được chốt khi gửi.",
+      "zeroTitle": "Dự kiến 0 học viên khớp điều kiện hiện tại"
+    },
+    "create": {
+      "breadcrumb": "Tạo thông báo",
+      "metaTitle": "Tạo thông báo mới",
+      "success": "Đã tạo thông báo.",
+      "title": "Tạo thông báo mới"
+    },
+    "detail": {
+      "audienceSelectedBadge": "Chọn tài khoản ({count, number})",
+      "bodyHeading": "Nội dung thông báo",
+      "errorDescription": "Không thể tải chi tiết thông báo. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được chi tiết thông báo",
+      "headerMeta": "Tạo bởi {author} · Phiên bản #{version, number}",
+      "linkedProductLabel": "Liên kết bài thi",
+      "loadingLabel": "Đang tải chi tiết thông báo",
+      "meta": {
+        "author": "Người tạo",
+        "heading": "Thông tin lịch gửi",
+        "mode": "Chế độ",
+        "scheduledAt": "Giờ hẹn (VN)",
+        "startedAt": "Bắt đầu gửi",
+        "version": "Phiên bản"
+      },
+      "metrics": {
+        "accepted": "Nhà cung cấp đã nhận",
+        "bellCreated": "Thông báo đã tạo ở chuông",
+        "estimatedRecipients": "Người nhận dự kiến",
+        "failed": "Thất bại cuối",
+        "finalRecipients": "Người nhận đã chốt",
+        "heading": "Kết quả gửi",
+        "noDevice": "Không có thiết bị",
+        "pending": "Đang chờ gửi",
+        "unitItems": "tin",
+        "unitJobs": "việc",
+        "unitUsers": "người"
+      },
+      "moreUsers": "và {count, number} học viên khác",
+      "noEmail": "Chưa có email",
+      "notFoundDescription": "Thông báo không tồn tại hoặc đường dẫn không hợp lệ.",
+      "notFoundTitle": "Không tìm thấy thông báo",
+      "notes": {
+        "CANCELLED": "Lịch gửi đã bị hủy trước khi chạy.",
+        "FAILED": "Quá trình gửi bị gián đoạn.",
+        "SENDING": "Đã tạo thông báo cho {created, number}/{total, number} học viên."
+      },
+      "productUnknown": "Sản phẩm không còn khả dụng",
+      "sectionAudience": "Người nhận",
+      "showAllUsers": "Xem tất cả ({count, number})",
+      "showLessUsers": "Thu gọn",
+      "title": "Chi tiết thông báo",
+      "unknownAuthor": "Hệ thống",
+      "unknownStudent": "Học viên"
+    },
+    "edit": {
+      "breadcrumb": "Sửa thông báo",
+      "errorDescription": "Không thể tải dữ liệu thông báo để chỉnh sửa. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được dữ liệu thông báo",
+      "metaTitle": "Sửa thông báo",
+      "notEditable": "Chỉ có thể sửa thông báo đang ở trạng thái Đã hẹn.",
+      "success": "Đã cập nhật thông báo.",
+      "title": "Sửa thông báo"
+    },
+    "errors": {
+      "ANNOUNCEMENT_ALREADY_STARTED": "Thông báo đã bắt đầu gửi",
+      "ANNOUNCEMENT_AUDIENCE_CONFLICT": "Chỉ được chọn đúng một kiểu người nhận.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_NOT_ON_SALE": "Sản phẩm lọc người mua không tồn tại hoặc đã ngừng bán.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_REQUIRED": "Vui lòng chọn một đề thi hoặc bộ đề.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_TYPE_REQUIRED": "Vui lòng chọn loại sản phẩm.",
+      "ANNOUNCEMENT_AUDIENCE_TYPE_REQUIRED": "Vui lòng chọn nhóm người nhận.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_DUPLICATE": "Danh sách tài khoản được chọn không được trùng lặp.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_INVALID": "Danh sách chỉ được chứa tài khoản học viên đang hoạt động.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_REQUIRED": "Vui lòng chọn ít nhất một tài khoản học viên.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_TOO_MANY": "Chỉ được chọn tối đa 200 tài khoản học viên.",
+      "ANNOUNCEMENT_BODY_REQUIRED": "Nội dung cần 1–500 ký tự, không chỉ gồm khoảng trắng.",
+      "ANNOUNCEMENT_BODY_TOO_LONG": "Nội dung tối đa 500 ký tự.",
+      "ANNOUNCEMENT_LINK_PRODUCT_NOT_ON_SALE": "Sản phẩm liên kết không tồn tại hoặc đã ngừng bán.",
+      "ANNOUNCEMENT_LINK_PRODUCT_REQUIRED": "Vui lòng chọn sản phẩm liên kết.",
+      "ANNOUNCEMENT_LINK_TYPE_REQUIRED": "Vui lòng chọn loại sản phẩm liên kết.",
+      "ANNOUNCEMENT_SCHEDULED_AT_PAST": "Thời điểm hẹn gửi phải ở tương lai.",
+      "ANNOUNCEMENT_SCHEDULED_AT_REQUIRED": "Vui lòng nhập ngày và giờ hẹn hợp lệ.",
+      "ANNOUNCEMENT_SCHEDULED_AT_TOO_FAR": "Chọn thời điểm trong 30 ngày tới.",
+      "ANNOUNCEMENT_STALE": "Thông báo đã thay đổi, tải lại",
+      "ANNOUNCEMENT_TIMING_MODE_REQUIRED": "Vui lòng chọn thời điểm gửi.",
+      "ANNOUNCEMENT_TITLE_REQUIRED": "Tiêu đề cần 1–80 ký tự, không chỉ gồm khoảng trắng.",
+      "ANNOUNCEMENT_TITLE_TOO_LONG": "Tiêu đề tối đa 80 ký tự.",
+      "ANNOUNCEMENT_VERSION_REQUIRED": "Thiếu phiên bản thông báo. Hãy tải lại trang.",
+      "FORBIDDEN": "Tài khoản của bạn không có quyền thực hiện thao tác này.",
+      "GENERIC": "Đã có lỗi xảy ra. Vui lòng thử lại.",
+      "IDEMPOTENCY_KEY_REUSED": "Khóa gửi đã được dùng cho yêu cầu khác. Hãy bấm tạo lại.",
+      "INTERNAL_ERROR": "Máy chủ gặp sự cố. Vui lòng thử lại.",
+      "NETWORK": "Không kết nối được tới máy chủ. Kiểm tra mạng và thử lại.",
+      "NOT_FOUND": "Không tìm thấy thông báo.",
+      "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ. Hãy kiểm tra lại các trường báo lỗi."
+    },
+    "form": {
+      "audienceLegend": "Chọn nhóm người nhận",
+      "bodyLabel": "Nội dung",
+      "bodyPlaceholder": "Nhập nội dung thông báo cho học viên…",
+      "buyerProductLabel": "Sản phẩm học viên đã mua",
+      "buyerProductPlaceholder": "Tìm đề thi hoặc bộ đề theo mã hoặc tên…",
+      "counter": "{current, number} / {max, number}",
+      "linkLabel": "Liên kết bài thi hoặc bộ đề",
+      "linkPlaceholder": "Tìm theo mã hoặc tên đề / bộ đề đang bán…",
+      "lockScreenWarning": "Nội dung này hiện trên màn hình khóa điện thoại. Không ghi điểm hay thông tin cá nhân",
+      "optional": "Không bắt buộc",
+      "picker": {
+        "emptyProducts": "Không tìm thấy sản phẩm đang bán phù hợp.",
+        "emptyStudents": "Không tìm thấy học viên đang hoạt động phù hợp.",
+        "error": "Không tải được danh sách gợi ý.",
+        "loading": "Đang tìm kiếm…",
+        "maxSelectedReached": "Đã đạt giới hạn tối đa 200 học viên.",
+        "removeItem": "Bỏ chọn {label}",
+        "selectedUsersCount": "{count, number} / 200",
+        "selectedUsersGroup": "Học viên đã chọn ({count, number})"
+      },
+      "scheduledAtHint": "Giờ Việt Nam (UTC+7) · dd/MM/yyyy HH:mm",
+      "scheduledAtLabel": "Ngày và giờ hẹn",
+      "sectionAudience": "2. Người nhận",
+      "sectionContent": "1. Nội dung và liên kết",
+      "sectionTiming": "3. Thời điểm gửi",
+      "selectedUsersLabel": "Danh sách tài khoản học viên",
+      "selectedUsersPlaceholder": "Tìm học viên theo tên hoặc email…",
+      "timingLegend": "Chọn thời điểm gửi",
+      "titleLabel": "Tiêu đề",
+      "titlePlaceholder": "Nhập tiêu đề ngắn gọn (tối đa 80 ký tự)",
+      "validation": {
+        "bodyRequired": "Nội dung cần 1–500 ký tự, không chỉ gồm khoảng trắng.",
+        "bodyTooLong": "Nội dung tối đa 500 ký tự.",
+        "buyerProductRequired": "Vui lòng chọn một đề thi hoặc bộ đề.",
+        "scheduledAtInvalid": "Nhập ngày và giờ theo định dạng dd/MM/yyyy HH:mm.",
+        "scheduledAtRequired": "Vui lòng chọn ngày và giờ hẹn.",
+        "selectedUsersRequired": "Vui lòng chọn ít nhất 1 tài khoản học viên.",
+        "selectedUsersTooMany": "Chỉ được chọn tối đa 200 tài khoản học viên.",
+        "titleRequired": "Tiêu đề cần 1–80 ký tự, không chỉ gồm khoảng trắng.",
+        "titleTooLong": "Tiêu đề tối đa 80 ký tự."
+      }
+    },
+    "list": {
+      "columns": {
+        "actions": "Thao tác",
+        "audience": "Người nhận",
+        "author": "Người tạo",
+        "recipients": "Số người nhận",
+        "status": "Trạng thái",
+        "time": "Giờ hẹn / giờ gửi",
+        "title": "Tiêu đề"
+      },
+      "emptyDescription": "Tạo thông báo đầu tiên cho học viên.",
+      "emptyFilteredDescription": "Không có thông báo nào ở trạng thái đã chọn.",
+      "emptyTitle": "Chưa có thông báo nào",
+      "errorDescription": "Không thể tải danh sách thông báo. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được danh sách thông báo",
+      "estimatedSuffix": "{count, number} (dự kiến)",
+      "filterAll": "Tất cả",
+      "filterLegend": "Lọc theo trạng thái thông báo",
+      "rowActionCancel": "Hủy lịch gửi {title}",
+      "rowActionEdit": "Sửa thông báo {title}",
+      "rowActionView": "Xem chi tiết {title}",
+      "sortNote": "Mới nhất trước",
+      "tableLabel": "Danh sách thông báo",
+      "timeScheduledLabel": "Giờ hẹn (giờ VN)",
+      "timeStartedLabel": "Bắt đầu gửi",
+      "title": "Gửi thông báo",
+      "totalCount": "{count, number} thông báo"
+    },
+    "productTypes": {
+      "BUNDLE": "Bộ đề",
+      "EXAM": "Đề thi"
+    },
+    "statuses": {
+      "CANCELLED": "Đã hủy",
+      "FAILED": "Thất bại",
+      "SCHEDULED": "Đã hẹn",
+      "SENDING": "Đang gửi",
+      "SENT": "Đã gửi"
+    },
+    "timingModes": {
+      "NOW": "Gửi ngay",
+      "SCHEDULED": "Hẹn giờ",
+      "SCHEDULED_DESC": "Trong 30 ngày tới"
+    }
+  },
   "appearance": {
     "accentHelper": "Dùng cho nút hành động nổi bật (Vào thi ngay).",
     "accentInvalid": "Mã màu phải có dạng #RRGGBB, ví dụ #795832.",
@@ -2020,6 +2252,11 @@
     "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
     "notFound": "Không tìm thấy.",
     "proxyNotConfigured": "Máy chủ web chưa được cấu hình địa chỉ API.",
+    "sessionUnavailable": {
+      "body": "Không thể xác minh phiên đăng nhập lúc này. Vui lòng tải lại trang sau ít phút.",
+      "heading": "Hệ thống đang tạm gián đoạn",
+      "title": "Tạm gián đoạn dịch vụ — Thi 360"
+    },
     "upstreamTimeout": "Máy chủ xử lý quá lâu. Hãy thử lại sau.",
     "upstreamUnavailable": "Không kết nối được tới máy chủ. Hãy thử lại sau."
   },
@@ -2102,6 +2339,14 @@
         "label": "Hỗ trợ",
         "description": "Xem hàng chờ và hồ sơ hỗ trợ."
       },
+      "supportGroups": {
+        "label": "Nhóm hỗ trợ",
+        "description": "Quản lý nhóm hỗ trợ, nhóm tiếp nhận và thành viên."
+      },
+      "supportHolidays": {
+        "label": "Ngày nghỉ lễ",
+        "description": "Khai báo ngày nghỉ lễ theo năm để tính hạn xử lý hỗ trợ và hoàn tiền."
+      },
       "reports": {
         "label": "Báo cáo",
         "description": "Xem báo cáo theo nhóm được cấp."
@@ -2113,6 +2358,10 @@
       "aiConfig": {
         "label": "Cấu hình AI",
         "description": "Kết nối nhà cung cấp, model chính, model phụ và thống kê token."
+      },
+      "announcements": {
+        "label": "Gửi thông báo",
+        "description": "Soạn, hẹn giờ và theo dõi thông báo gửi tới học viên"
       }
     }
   },
@@ -2123,31 +2372,42 @@
   },
   "orders": {
     "credit": {
-      "title": "Ghi Có về phương thức gốc · {refund}",
-      "loading": "Đang tra chứng từ ghi Có…",
-      "unavailable": "Không thể xem xác nhận ghi Có của khoản hoàn này.",
-      "loadError": "Chưa tải được trạng thái ghi Có.",
+      "title": "Xác nhận tiền hoàn về tài khoản gốc · {label}",
+      "titleSimple": "Xác nhận tiền hoàn về tài khoản gốc",
+      "loading": "Đang tải thông tin xác nhận hoàn tiền…",
+      "unavailable": "Không thể xem xác nhận hoàn tiền của giao dịch này.",
+      "loadError": "Chưa tải được trạng thái xác nhận hoàn tiền.",
       "reload": "Tải lại",
       "unknown": "Chưa xác định",
-      "approvedAt": "Chấp thuận hoàn",
-      "dueAt": "Hạn ghi Có",
-      "recordedAt": "Hệ thống ghi sổ",
-      "effectiveAt": "Tiền về phương thức gốc",
-      "verifiedAt": "Xác minh chứng từ",
-      "document": "Mã chứng từ đối soát",
-      "verifier": "Mã người xác minh",
-      "hint": "Dùng mã UUID của chứng từ ngân hàng hoặc cổng thanh toán đã xác nhận tiền về.",
-      "invalid": "Nhập mã chứng từ UUID đủ 36 ký tự, gồm cả dấu gạch ngang.",
-      "confirm": "Xác nhận đã ghi Có",
-      "mismatch": "Chứng từ không khớp với khoản hoàn. Kiểm tra lại mã chứng từ.",
-      "saveError": "Chưa xác nhận được ghi Có. Kiểm tra trạng thái và chứng từ trước khi thử lại.",
-      "noEvidence": "Chưa đủ căn cứ để xác nhận tiền đã về phương thức gốc.",
+      "approvedAt": "Ngày duyệt hoàn",
+      "dueAt": "Hạn hoàn tiền",
+      "recordedAt": "Hệ thống ghi nhận",
+      "effectiveDate": "Ngày tiền về",
+      "verifiedAt": "Thời điểm xác nhận",
+      "document": "Mã chứng từ ngân hàng",
+      "documentPlaceholder": "Ví dụ: VCB-20261215/001",
+      "documentHint": "Nhập mã chứng từ do ngân hàng hoặc cổng thanh toán cấp (chữ, số và các dấu - _ / .).",
+      "documentRequired": "Bạn hãy nhập mã chứng từ ngân hàng.",
+      "documentInvalid": "Mã chứng từ chỉ gồm chữ, số và dấu - _ / ., tối đa 128 ký tự.",
+      "dateHint": "Ngày theo giờ Việt Nam, từ ngày duyệt hoàn đến hôm nay.",
+      "dateRequired": "Bạn hãy chọn ngày tiền về.",
+      "dateOutOfRange": "Ngày tiền về cần nằm trong khoảng từ ngày duyệt hoàn đến hôm nay.",
+      "verifier": "Người xác nhận",
+      "verifierFallback": "Nhân sự vận hành",
+      "confirm": "Xác nhận tiền đã về",
+      "confirmTitle": "Xác nhận tiền hoàn đã về?",
+      "confirmDescription": "Mỗi lần hoàn tiền chỉ xác nhận một lần và không thể chỉnh sửa sau khi lưu.",
+      "confirmButton": "Lưu xác nhận",
+      "alreadyVerified": "Lần hoàn này đã được xác nhận với nội dung khác. Hãy tải lại để xem thông tin mới nhất.",
+      "alreadyVerifiedSynced": "Lần hoàn này đã được xác nhận với nội dung khác. Thông tin mới nhất đã được cập nhật bên dưới.",
+      "saveError": "Chưa lưu được xác nhận hoàn tiền. Vui lòng kiểm tra thông tin và thử lại.",
+      "notReady": "Chỉ có thể xác nhận sau khi lần hoàn tiền đã thành công và không cần đối soát.",
       "states": {
-        "AWAITING_CREDIT": "Đang chờ xác nhận ghi Có",
-        "DUE_UNCONFIRMED": "Đến hạn, chưa có xác nhận",
-        "DEADLINE_UNAVAILABLE": "Chưa xác định được hạn ghi Có",
-        "VERIFIED": "Đã xác minh ghi Có",
-        "RECONCILIATION_REQUIRED": "Khoản hoàn đã mở lại đối soát"
+        "AWAITING_CREDIT": "Đang chờ xác nhận tiền về",
+        "DUE_UNCONFIRMED": "Đã đến hạn, chưa xác nhận tiền về",
+        "DEADLINE_UNAVAILABLE": "Chưa xác định được hạn hoàn tiền",
+        "VERIFIED": "Đã xác nhận tiền đã về",
+        "RECONCILIATION_REQUIRED": "Lần hoàn đã mở lại đối soát"
       }
     },
     "attention": {
@@ -2241,7 +2501,7 @@
         "continueFulfill": "Tiếp tục cấp quyền",
         "markRefundFailed": "Đánh dấu thất bại",
         "queryRefund": "Tra cứu lại",
-        "queryRefundAria": "Tra cứu lại lần hoàn ({id})",
+        "queryRefundAria": "Tra cứu lại lần hoàn giao dịch lần {seq} ({txnRef})",
         "refund": "Hoàn tiền",
         "refundAria": "Hoàn tiền giao dịch lần {seq} ({txnRef})",
         "refundPendingTooltip": "Có lần hoàn đang chạy",
@@ -2272,15 +2532,16 @@
       "errorDescription": "Không thể tải thông tin chi tiết của đơn hàng.",
       "errorTitle": "Không tải được đơn hàng",
       "grants": {
-        "code": "Mã quyền thi",
         "createdAt": "Cấp lúc",
         "empty": "Đơn hàng chưa có quyền thi nào được cấp.",
+        "exam": "Bài thi",
         "expiresAt": "Hết hạn",
         "remaining": "Lượt còn / tổng",
         "revokeReason": "Lý do thu hồi",
         "revokedAt": "Thu hồi lúc",
         "status": "Trạng thái",
-        "title": "Quyền thi được cấp"
+        "title": "Quyền thi được cấp",
+        "unknownExam": "Bài thi không xác định"
       },
       "history": {
         "actorLearner": "Học viên",
@@ -2412,7 +2673,14 @@
         "amountMismatch": "Số tiền khác với quyết định đã ghi cho căn cứ này.",
         "amountLabel": "Số tiền hoàn (VNĐ)",
         "chooseSource": "Chọn căn cứ",
+        "claimSources": {
+          "EXCESS_COLLECTION": "Thu thừa",
+          "LINE_RETURN": "Trả lại theo số lượng",
+          "VERIFIED_SYSTEM_FAULT": "Lỗi hệ thống đã xác minh",
+          "unknown": "Căn cứ đã xác minh"
+        },
         "confirmApiTitle": "Xác nhận gửi lệnh hoàn tới cổng",
+        "decisionItem": "Quyết định #{index}",
         "description": "Chỉ hoàn tiền khi đã xác minh lỗi hệ thống hoặc khoản thu thừa hợp lệ.",
         "descriptionProcessing": "Yêu cầu hoàn tiền đang được xử lý tại VNPAY. Bạn có thể tra cứu lại trạng thái từ cổng thanh toán.",
         "descriptionUnknown": "Yêu cầu hoàn tiền chưa nhận được kết quả cuối cùng từ VNPAY. Hãy tra cứu lại hoặc đánh dấu thất bại sau khi đối chiếu.",
@@ -2459,10 +2727,12 @@
         "reasonPlaceholder": "Ghi rõ lý do hoàn tiền cho giao dịch này...",
         "reasonRequired": "Vui lòng nhập lý do hoàn tiền.",
         "recordedDecisions": "Quyết định và lệnh đã ghi nhận",
+        "refundPaymentContext": "Giao dịch gốc: {txnRef} · tạo lúc {requestedAt}",
         "reviewDecision": "Kiểm tra quyết định",
         "readReversed": "Tra lệnh hoàn gốc",
         "readingReversed": "Đang tra lệnh hoàn gốc…",
-        "reversedRecord": "Lệnh {command} · quyết định {decision} · đã đảo {amount}. Dòng đảo không xác nhận ngân hàng đã ghi Có.",
+        "reversedRecord": "Lệnh {command} · {decision} · đã đảo {amount}. Dòng đảo không xác nhận ngân hàng đã ghi Có.",
+        "reversedRecordWithoutDecision": "Lệnh {command} · chưa xác định quyết định · đã đảo {amount}. Dòng đảo không xác nhận ngân hàng đã ghi Có.",
         "originalUnavailable": "Không thể tra lệnh hoàn gốc.",
         "sourceReconciliation": "Đang đối soát lần thu. Chỉ tra các lệnh đã có.",
         "sourceRereadFailed": "Chưa đọc lại được căn cứ. Quyết định đã duyệt vẫn được giữ.",
@@ -2582,6 +2852,7 @@
       "clear": "Đặt lại",
       "exam": "Bài thi",
       "examAll": "Tất cả bài thi",
+      "examSelected": "Bài thi đã chọn",
       "from": "Từ ngày",
       "loadingExams": "Đang tải bài thi...",
       "paymentMethod": "Hình thức thu",
@@ -2924,7 +3195,10 @@
       "PERMISSION": "Quyền",
       "ROLE": "Vai trò",
       "USER": "Tài khoản",
-      "GRADING": "Chấm tự luận"
+      "GRADING": "Chấm tự luận",
+      "ANNOUNCEMENT": "Thông báo",
+      "SUPPORT": "Hỗ trợ",
+      "REPORT": "Báo cáo"
     },
     "permissionUsers": {
       "assignMany": "Gán quyền này cho nhiều người",
@@ -3049,6 +3323,44 @@
       "GRADING_MANAGE": {
         "name": "Quản lý chấm tự luận",
         "shortName": "Quản lý chấm tự luận"
+      },
+      "ANNOUNCEMENT_VIEW": {
+        "name": "Xem thông báo đã gửi",
+        "shortName": "Xem thông báo đã gửi"
+      },
+      "ANNOUNCEMENT_MODIFY": {
+        "name": "Gửi thông báo",
+        "shortName": "Gửi thông báo"
+      },
+      "SUPPORT_VIEW": {
+        "description": "Xem phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xem phiếu hỗ trợ",
+        "shortName": "Xem phiếu hỗ trợ"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Cập nhật phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xử lý phiếu hỗ trợ",
+        "shortName": "Xử lý phiếu hỗ trợ"
+      },
+      "SUPPORT_MANAGE": {
+        "description": "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận; xem, thêm và gỡ thành viên mọi nhóm hỗ trợ",
+        "name": "Quản lý nhóm hỗ trợ",
+        "shortName": "Quản lý nhóm hỗ trợ"
+      },
+      "REPORT_VIEW": {
+        "description": "Xem báo cáo trong phạm vi được cấp",
+        "name": "Xem báo cáo",
+        "shortName": "Xem báo cáo"
+      },
+      "REPORT_EXPORT": {
+        "description": "Xuất báo cáo trong phạm vi được cấp",
+        "name": "Xuất báo cáo",
+        "shortName": "Xuất báo cáo"
+      },
+      "REPORT_MANAGE": {
+        "description": "Cấp và thu hồi mọi nhóm báo cáo cho người khác; không tự mở số liệu báo cáo",
+        "name": "Quản lý nhóm báo cáo",
+        "shortName": "Quản lý nhóm báo cáo"
       }
     },
     "permissionsTab": {
@@ -3329,23 +3641,34 @@
     },
     "avatar": {
       "accountCard": "Tài khoản quản trị",
+      "adjust": "Điều chỉnh",
+      "adjusted": "Đã cập nhật vị trí ảnh đại diện.",
       "cancel": "Hủy",
+      "changedElsewhere": "Ảnh đại diện vừa được đổi ở nơi khác.",
+      "changedElsewhereInEditor": "Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.",
       "confirmRemoveDescription": "Ảnh đại diện hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
       "confirmRemoveTitle": "Xóa ảnh đại diện?",
       "current": "Ảnh đại diện hiện tại",
       "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
       "errors": {
-        "DIMENSIONS_EXCEEDED": "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn.",
-        "INVALID_IMAGE": "Không đọc được ảnh. Hãy chọn tệp JPG, PNG hoặc WEBP hợp lệ.",
-        "TOO_LARGE": "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-        "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-        "generic": "Không cập nhật được ảnh đại diện. Ảnh hiện tại được giữ nguyên."
+        "DIMENSIONS_EXCEEDED": "Ảnh có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
+        "INVALID_IMAGE": "Không đọc được ảnh. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP hợp lệ.",
+        "TOO_LARGE": "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+        "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+        "generic": "Chưa cập nhật được ảnh đại diện. Ảnh hiện tại vẫn được giữ nguyên."
       },
-      "hint": "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông.",
+      "hint": "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện.",
+      "loadSourceFailed": "Chưa tải được ảnh để chỉnh.",
+      "oldPhotoNote": "Để chỉnh vị trí, bạn hãy tải ảnh lên lại.",
+      "reloadPage": "Tải lại trang",
       "remove": "Xóa ảnh",
       "removed": "Đã xóa ảnh đại diện.",
+      "saveFocusFailed": "Chưa lưu được vị trí ảnh.",
       "title": "Ảnh đại diện",
+      "uncertainTitle": "Chưa rõ ảnh đã được lưu chưa.",
+      "unknownCurrent": "Chưa rõ ảnh đại diện hiện tại",
       "upload": "Tải ảnh lên",
+      "uploadReconciled": "Không nhận được phản hồi khi tải ảnh. Ảnh đang hiện là ảnh hiện tại trên hồ sơ của bạn.",
       "uploaded": "Đã cập nhật ảnh đại diện."
     },
     "errorDescription": "Đã có lỗi khi tải hồ sơ. Hãy thử lại.",
@@ -5304,7 +5627,7 @@
         "check": "Kiểm tra gần nhất",
         "updated": "Cập nhật",
         "actions": "Thao tác",
-        "choice": "Lựa chọn"
+        "choice": "Môn / phần thi"
       },
       "actions": {
         "create": "Tạo bài thi",
@@ -5349,9 +5672,21 @@
       "structureValueNoDuration": "{questions, number} câu · —",
       "essay": "Có tự luận",
       "choice": {
-        "english": "Tiếng Anh",
+        "elective": "Tự chọn: {options}",
+        "partElective": "Phần {order, number}: {options}",
         "combinations": "{count, number} tổ hợp",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, number} nhánh",
+        "subjectChoiceFallback": "Chọn {count, number} môn",
+        "known": {
+          "ANH": "Tiếng Anh",
+          "CS": "Khoa học máy tính",
+          "ENGLISH": "Tiếng Anh",
+          "ICT": "Tin học ứng dụng",
+          "KH": "Khoa học",
+          "SCIENCE": "Khoa học",
+          "TA": "Tiếng Anh"
+        },
         "none": "Không có phần tự chọn"
       }
     },
@@ -5383,13 +5718,9 @@
         "structure": "Cấu trúc",
         "structureValue": "{parts, number} phần · {questions, number} câu · {minutes, number} phút",
         "paths": "Đường lựa chọn",
-        "pathsEnglishOnly": "Tiếng Anh",
-        "pathsCombinationsOnly": "{count, number} tổ hợp",
-        "pathsFixed": "Không có phần tự chọn",
         "attempts": "Lượt làm",
         "attemptsValue": "{count, number} lượt",
         "updated": "Cập nhật lần cuối",
-        "pathsBranches": "{count, number} nhánh",
         "years": "Năm cấu trúc {structureYear} · năm ma trận {matrixYear}",
         "yearsConfirmed": "Chỉ tiêu ma trận",
         "yearsConfirmedYes": "Chuyên gia đã xác nhận",
@@ -6172,23 +6503,16 @@
       "cover": {
         "label": "Ảnh bìa",
         "alt": "Ảnh bìa bài thi",
-        "uploading": "Đang tải ảnh lên",
-        "current": "Ảnh bìa đang chọn",
-        "none": "Chưa có ảnh bìa",
-        "choose": "Chọn ảnh",
-        "replace": "Đổi ảnh",
-        "remove": "Bỏ ảnh",
-        "hint": "JPG, PNG hoặc WEBP · tối đa {max, number} MB · cạnh ngắn từ 480 px, tối đa 4.096 × 4.096 px. Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).",
-        "keep": "Ảnh đang dùng được giữ nguyên.",
+        "publishNote": "Không có ảnh thì thẻ dùng ảnh mặc định (chỉ là cảnh báo khi công bố).",
+        "keep": "Ảnh hiện tại vẫn được giữ nguyên.",
         "errors": {
-          "type": "Tệp {name} không đúng định dạng. Chọn ảnh JPG, PNG hoặc WEBP.",
-          "tooLarge": "Ảnh lớn hơn {max, number} MB. Chọn ảnh nhỏ hơn.",
-          "empty": "Tệp {name} trống. Chọn tệp khác.",
-          "dimensionsSmall": "Cạnh ngắn của ảnh nhỏ hơn 480 px. Chọn ảnh lớn hơn.",
-          "dimensionsLarge": "Ảnh rộng hoặc cao hơn 4.096 px. Chọn ảnh nhỏ hơn.",
-          "corrupt": "Tệp {name} bị hỏng hoặc không đọc hết được. Chọn tệp khác.",
+          "type": "Tệp {name} không phải ảnh JPG, PNG hoặc WEBP. Bạn hãy chọn ảnh khác.",
+          "tooLarge": "Ảnh lớn hơn {max, number} MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "empty": "Tệp {name} đang trống. Bạn hãy chọn ảnh khác.",
+          "dimensionsLarge": "Ảnh {name} có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
+          "corrupt": "Tệp {name} bị hỏng hoặc không đọc hết được. Bạn hãy chọn ảnh khác.",
           "forbidden": "Bạn không có quyền đổi ảnh bìa.",
-          "generic": "Không tải được ảnh lên. Thử lại."
+          "generic": "Chưa tải được ảnh lên. Bạn hãy thử lại."
         }
       },
       "benefit": {
@@ -10971,7 +11295,7 @@
       "cover": {
         "alt": "Ảnh bìa bộ đề",
         "fallbackLabel": "Bộ đề",
-        "hint": "JPG, PNG hoặc WEBP · tối đa {max, number} MB · cạnh ngắn từ 480 px, tối đa 4.096 × 4.096 px. Không có ảnh thì thẻ dùng ảnh mặc định."
+        "hintNote": "Không có ảnh thì thẻ dùng ảnh mặc định."
       },
       "currency": "đ",
       "examKindsError": "Không tải được danh sách kỳ thi.",
@@ -11311,7 +11635,14 @@
     "prevPage": "‹ Trước",
     "nextPage": "Sau ›",
     "gradeOverdue": "{count} trễ hạn",
-    "gradeOverdueHint": "Có câu tự luận quá hạn chấm"
+    "gradeOverdueHint": "Có câu tự luận quá hạn chấm",
+    "ordersDeniedTitle": "Phần đơn hàng không nằm trong phạm vi quyền",
+    "ordersDeniedDesc": "Số liệu và liên kết đơn hàng đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.",
+    "gradingDeniedTitle": "Phần chấm tự luận không nằm trong phạm vi quyền",
+    "gradingDeniedDesc": "Số liệu và liên kết chấm tự luận đã được ẩn. Các mục việc khác vẫn cập nhật bình thường.",
+    "casesDeniedTitle": "Không có quyền xem danh sách việc này",
+    "casesDeniedDesc": "Dữ liệu danh sách trước đó đã được ẩn do quyền hiện tại không còn hiệu lực.",
+    "reloadAction": "Tải lại"
   },
   "desk": {
     "supportTabsLabel": "Điều hướng khu vực hỗ trợ",
@@ -11449,8 +11780,11 @@
     "fallbackTitle": "{category} · {code}",
     "unknownAccount": "Tài khoản không xác định",
     "assignedFallback": "Đã giao",
-    "defaultIntakeQueue": "Nhóm tiếp nhận mặc định",
-    "queueCodeLabel": "Nhóm hỗ trợ {code}",
+    "emptyNoScopeTitle": "Bạn chưa thuộc nhóm hỗ trợ nào",
+    "emptyNoScopeDescription": "Tài khoản của bạn đã có quyền xem phiếu hỗ trợ nhưng chưa được phân vào nhóm hỗ trợ nào. Hãy liên hệ quản trị viên để được thêm vào nhóm phù hợp.",
+    "transferGroupInactive": "Nhóm này vừa bị tạm ngưng nên không thể chuyển phiếu tới. Danh sách nhóm đã được cập nhật.",
+    "transferQueueEmpty": "Hiện không còn nhóm hỗ trợ đang hoạt động nào khác để chuyển phiếu.",
+    "incidentGroupInactive": "Nhóm này vừa bị tạm ngưng nên không thể tạo sự cố mới. Danh sách nhóm đã được cập nhật.",
     "filteredByStudent": "Đang lọc theo học viên đã chọn",
     "clearStudentFilter": "Bỏ lọc học viên",
     "linkedTickets": "Phiếu liên kết",
@@ -11703,7 +12037,27 @@
     "AI": "AI",
     "OTHER": "Khác",
     "APP": "Ứng dụng",
-    "MASTER": "Nền tảng"
+    "MASTER": "Nền tảng",
+    "inlineDeniedTicketDesc": "Bạn không còn quyền đọc hoặc hồ sơ không nằm trong phạm vi nhóm hỗ trợ được cấp. Toàn bộ nội dung và thao tác trước đó đã được ẩn.",
+    "inlineDeniedReload": "Tải lại",
+    "inlineDeniedBackDashboard": "Về bảng điều khiển",
+    "inlineReadonlyChip": "Chỉ đọc",
+    "inlineReadonlyBannerTitle": "Hồ sơ đang ở chế độ chỉ đọc",
+    "inlineReadonlyBannerDesc": "Tài khoản hiện không có quyền cập nhật phiếu này. Các nút thao tác và ô gửi phản hồi đã được ẩn.",
+    "inlineReadonlyFoot": "Khung gửi phản hồi và ghi chú nội bộ không khả dụng ở chế độ chỉ đọc.",
+    "inlineHistoryDeniedTitle": "Không có quyền xem lịch sử xử lý",
+    "inlineHistoryDeniedDesc": "Lịch sử thay đổi của phiếu này không nằm trong phạm vi quyền chỉnh sửa hiện tại. Dữ liệu lịch sử trước đó đã được ẩn.",
+    "inlineMessagesDeniedTitle": "Không thể xem nội dung trao đổi",
+    "inlineMessagesDeniedDesc": "Tin nhắn của phiếu hiện không khả dụng trong phạm vi quyền đọc. Nội dung trao đổi trước đó đã được ẩn.",
+    "inlineQueueDeniedTitle": "Không có quyền xem hàng chờ hỗ trợ",
+    "inlineQueueDeniedDesc": "Quyền đọc danh sách phiếu không còn hiệu lực. Danh sách và số lượng phiếu trước đó đã được ẩn.",
+    "inlineIncidentsDeniedTitle": "Không có quyền xem danh sách sự cố",
+    "inlineIncidentsDeniedDesc": "Quyền đọc danh sách sự cố không còn hiệu lực. Dữ liệu sự cố và bộ đếm trước đó đã được ẩn.",
+    "cursorErrorEyebrow": "Lỗi phân trang",
+    "cursorErrorTitle": "Không tải được trang đầu của danh sách",
+    "cursorErrorDesc": "Vị trí trang trước đó không còn hợp lệ. Hệ thống đã giữ bộ lọc và thử tải lại từ trang đầu một lần nhưng vẫn lỗi; dữ liệu trang cũ đã được ẩn.",
+    "cursorErrorReloadFirst": "Tải lại trang đầu",
+    "cursorErrorClearFilters": "Xóa bộ lọc"
   },
   "reports": {
     "WEB": "Trang web",
@@ -11732,7 +12086,7 @@
     "apply": "Xem báo cáo",
     "group": "Nhóm báo cáo",
     "detailRows": "Chi tiết",
-    "teamId": "Mã nhóm",
+    "teamId": "Nhóm hỗ trợ",
     "vietnamTime": "giờ Việt Nam",
     "level": "Kiểu báo cáo",
     "totals": "Số tổng hợp",
@@ -11859,7 +12213,6 @@
     "help_pendingOrders": "Đơn đang chờ thanh toán, theo ngày tạo.",
     "help_primary": "Tiền thu cho giá trị đơn hàng.",
     "help_excess": "Phần khách đã trả vượt giá trị đơn.",
-    "showFilterValue": "Xem giá trị đã lọc",
     "help_gross": "Tiền thu chính cộng phần thu dư.",
     "help_voucherDiscount": "Tổng tiền giảm nhờ mã giảm giá trên các đơn trong kỳ.",
     "help_refund": "Tổng tiền đã hoàn cho khách.",
@@ -12101,6 +12454,7 @@
       "ATTEMPT_STARTED": "Bắt đầu lượt thi",
       "ATTEMPT_SUBMITTED": "Nộp bài thi",
       "ATTEMPT_TIME_UP": "Hết giờ làm bài",
+      "BUSINESS_CALENDAR_UPDATED": "Cập nhật lịch ngày nghỉ lễ",
       "CLASS_EXAM_ASSIGNED": "Giao bài thi cho lớp",
       "CLASS_GRANT_CREATED": "Cấp quyền làm bài theo lớp",
       "CLASS_GRANT_REVOKED": "Thu hồi quyền làm bài theo lớp",
@@ -12129,8 +12483,6 @@
       "GRANT_REVOKED": "Thu hồi quyền sử dụng",
       "INCIDENT_CREATED": "Tạo sự cố hỗ trợ",
       "LATE_PAYMENT_DECIDED": "Xử lý thanh toán về muộn",
-      "OPS_DELEGATION_GRANTED": "Cấp ủy quyền vận hành",
-      "OPS_DELEGATION_REVOKED": "Thu hồi ủy quyền vận hành",
       "OPS_SCOPE_GRANT": "Cấp phạm vi vận hành",
       "OPS_SCOPE_REVOKE": "Thu hồi phạm vi vận hành",
       "ORDER_FULFILLMENT_SKIPPED_ACCOUNT_DELETED": "Bỏ qua cấp quyền do tài khoản đã xóa",
@@ -12138,7 +12490,7 @@
       "ORDER_PAID": "Đơn hàng đã thanh toán",
       "PAYMENT_CONFIRMED": "Xác nhận thanh toán",
       "REFUND_CONFIRMED": "Xác nhận hoàn tiền",
-      "REFUND_CREDIT_VERIFIED": "Xác minh ghi có hoàn tiền",
+      "REFUND_CREDIT_VERIFIED": "Xác nhận tiền hoàn về tài khoản gốc",
       "REFUND_DECISION_APPROVED": "Phê duyệt quyết định hoàn tiền",
       "REFUND_DECISION_CLOSED": "Đóng quyết định hoàn tiền",
       "REFUND_DECISION_TICKET_LINKED": "Liên kết phiếu hỗ trợ với hoàn tiền",
@@ -12157,6 +12509,11 @@
       "SCORE_CORRECTION_REJECTED": "Từ chối đính chính điểm",
       "STUDENT_NOTIFICATION_READ": "Đánh dấu đã đọc thông báo",
       "STUDENT_NOTIFICATION_READ_ALL": "Đánh dấu đã đọc tất cả thông báo",
+      "SUPPORT_GROUP_CREATE": "Thêm nhóm hỗ trợ",
+      "SUPPORT_GROUP_RENAME": "Đổi tên nhóm hỗ trợ",
+      "SUPPORT_GROUP_REOPEN": "Mở lại nhóm hỗ trợ",
+      "SUPPORT_GROUP_SET_INTAKE": "Đổi nhóm tiếp nhận",
+      "SUPPORT_GROUP_SUSPEND": "Tạm ngưng nhóm hỗ trợ",
       "TICKET_ASSIGNED": "Giao người xử lý phiếu hỗ trợ",
       "TICKET_CHANNEL_RECORDED": "Ghi nhận kênh tiếp nhận phiếu hỗ trợ",
       "TICKET_CLOCK_ATTESTED": "Xác nhận mốc thời hạn hoàn tiền",
@@ -12176,6 +12533,7 @@
       "AUDIT_EVENT": "Sự kiện nhật ký",
       "AUDIT_PARTITION": "Phân vùng nhật ký",
       "AUTHZ_BULK": "Phân quyền hàng loạt",
+      "BUSINESS_CALENDAR": "Lịch ngày nghỉ lễ",
       "COMPENSATION": "Lượt bù bài thi",
       "DECISION": "Quyết định hoàn tiền",
       "EXAM_SNAPSHOT": "Phiên bản đề thi",
@@ -12187,7 +12545,6 @@
       "LEDGER_ENTRY": "Bút toán kế toán",
       "LINE_RETURN": "Trả dòng đơn hàng",
       "MAPID": "Mã kiến thức (MapID)",
-      "OPS_DELEGATION": "Ủy quyền vận hành",
       "OPTIONAL_PART_SNAPSHOT": "Phần thi tự chọn",
       "ORDER": "Đơn hàng",
       "PART": "Phần thi",
@@ -12205,9 +12562,12 @@
       "SCORING_TEMPLATE": "Mẫu quy tắc chấm",
       "STOREFRONT": "Danh mục bài thi đang bán",
       "STUDENT_NOTIFICATION": "Thông báo học viên",
+      "SUPPORT_GROUP": "Nhóm hỗ trợ",
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
-    }
+    },
+    "inlineDeniedTitle": "Không hiển thị bản ghi nhật ký này",
+    "inlineDeniedDesc": "Bản ghi không còn tồn tại hoặc nằm ngoài phạm vi quyền hiện tại. Nhãn hành động và chi tiết trước đó đã được ẩn."
   },
   "support": {
     "question": {
@@ -12287,6 +12647,339 @@
         "booleanYes": "Có",
         "booleanNo": "Không"
       }
+    }
+  },
+  "supportGroups": {
+    "status": {
+      "ACTIVE": "Đang hoạt động",
+      "INACTIVE": "Tạm ngưng"
+    },
+    "accountStatus": {
+      "active": "Đang hoạt động",
+      "inactive": "Ngừng hoạt động"
+    },
+    "intakeBadge": "Nhóm tiếp nhận",
+    "list": {
+      "title": "Nhóm hỗ trợ",
+      "description": "Các nhóm xử lý phiếu hỗ trợ và sự cố. Phiếu mới của học viên sẽ vào nhóm tiếp nhận.",
+      "addButton": "Thêm nhóm",
+      "statusLegend": "Trạng thái nhóm",
+      "filterAll": "Tất cả",
+      "filterActive": "Đang hoạt động",
+      "filterInactive": "Tạm ngưng",
+      "searchLabel": "Tìm kiếm",
+      "searchPlaceholder": "Tìm theo tên nhóm",
+      "clearFilters": "Xóa bộ lọc",
+      "count": "{count, number} nhóm",
+      "tableAriaLabel": "Nhóm hỗ trợ",
+      "columns": {
+        "group": "Nhóm",
+        "status": "Trạng thái",
+        "members": "Thành viên",
+        "actions": "Thao tác"
+      },
+      "membersNone": "Chưa có ai đang hoạt động",
+      "membersActive": "{count, number} người đang hoạt động",
+      "emptyTitle": "Không tìm thấy nhóm nào",
+      "emptyDescription": "Bạn có thể tìm tên khác hoặc xóa bộ lọc để xem tất cả nhóm.",
+      "errorTitle": "Chưa tải được danh sách nhóm",
+      "errorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "retry": "Thử lại",
+      "footnote": "Nhóm đã tạm ngưng sẽ không nhận phiếu, sự cố hay thành viên mới; các phiếu đang có vẫn xử lý bình thường."
+    },
+    "actions": {
+      "rename": "Sửa tên",
+      "renameAria": "Sửa tên nhóm {name}",
+      "moreAria": "Thao tác khác với nhóm {name}",
+      "makeIntake": "Đặt làm nhóm tiếp nhận",
+      "suspend": "Tạm ngưng nhóm",
+      "reopen": "Mở lại nhóm",
+      "suspendIntakeHint": "Cần chọn nhóm tiếp nhận khác trước khi tạm ngưng nhóm này."
+    },
+    "form": {
+      "createTitle": "Thêm nhóm hỗ trợ",
+      "createDescription": "Nhóm mới hoạt động ngay. Bạn có thể thêm thành viên sau khi tạo.",
+      "createSubmit": "Thêm nhóm",
+      "editTitle": "Sửa tên nhóm",
+      "editDescription": "Đổi tên không ảnh hưởng tới phiếu, thành viên hay lịch sử của nhóm. Các dòng nhật ký cũ vẫn giữ tên trước đây.",
+      "editSubmit": "Lưu thay đổi",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "nameViLabel": "Tên tiếng Việt",
+      "nameEnLabel": "Tên tiếng Anh",
+      "nameHint": "Tối đa {max} ký tự, không trùng tên nhóm khác.",
+      "nameRequired": "Vui lòng nhập tên nhóm.",
+      "nameTooLong": "Tên nhóm tối đa {max} ký tự.",
+      "nameTaken": "Tên này đã được nhóm khác dùng. Vui lòng chọn tên khác.",
+      "createSuccess": "Đã thêm nhóm “{name}”.",
+      "editSuccess": "Đã cập nhật tên nhóm “{name}”."
+    },
+    "confirm": {
+      "suspendTitle": "Tạm ngưng nhóm?",
+      "suspendDescription": "Nhóm “{name}” sẽ không nhận thêm phiếu, sự cố hay thành viên mới. Thành viên có quyền xử lý phiếu vẫn xử lý tiếp được các phiếu đang có trong nhóm.",
+      "suspendConfirm": "Tạm ngưng nhóm",
+      "suspendSuccess": "Đã tạm ngưng nhóm “{name}”.",
+      "reopenTitle": "Mở lại nhóm?",
+      "reopenDescription": "Nhóm “{name}” sẽ nhận lại phiếu, sự cố và thành viên mới.",
+      "reopenConfirm": "Mở lại nhóm",
+      "reopenSuccess": "Đã mở lại nhóm “{name}”.",
+      "makeIntakeTitle": "Đổi nhóm tiếp nhận?",
+      "makeIntakeDescription": "Từ giờ, phiếu mới của học viên và phiếu xung đột câu hỏi sẽ vào nhóm “{name}” thay vì “{current}”. Các phiếu đang có vẫn ở nhóm cũ.",
+      "makeIntakeDescriptionFallback": "Từ giờ, phiếu mới của học viên và phiếu xung đột câu hỏi sẽ vào nhóm “{name}”. Các phiếu đang có vẫn ở nhóm cũ.",
+      "makeIntakeConfirm": "Đổi nhóm tiếp nhận",
+      "makeIntakeSuccess": "Đã đặt “{name}” làm nhóm tiếp nhận."
+    },
+    "detail": {
+      "title": "Chi tiết nhóm hỗ trợ",
+      "documentTitle": "{name} · Nhóm hỗ trợ",
+      "backToList": "Quay lại danh sách nhóm",
+      "otherNameVi": "Tên tiếng Việt: {name}",
+      "otherNameEn": "Tên tiếng Anh: {name}",
+      "metaNoMembers": "chưa có thành viên",
+      "metaMembers": "{total, number} thành viên · {active} đang hoạt động",
+      "suspendedBanner": "Nhóm này đang tạm ngưng nên không nhận thêm phiếu hay thành viên mới. Bạn vẫn có thể gỡ thành viên khỏi nhóm.",
+      "membersTitle": "Thành viên",
+      "membersCount": "{count, number} người",
+      "addMember": "Thêm thành viên",
+      "addMemberSuspendedHint": "Nhóm đang tạm ngưng nên không thêm được thành viên.",
+      "membersTableAriaLabel": "Thành viên",
+      "columns": {
+        "member": "Thành viên",
+        "email": "Email",
+        "account": "Tài khoản",
+        "actions": "Thao tác"
+      },
+      "removeAria": "Gỡ {username} khỏi nhóm",
+      "removeTooltip": "Gỡ khỏi nhóm",
+      "emptyMembersTitle": "Nhóm chưa có thành viên",
+      "emptyMembersDescription": "Bạn có thể thêm thành viên bằng nút Thêm thành viên.",
+      "emptyMembersReadOnlyDescription": "Nhóm này hiện chưa có thành viên nào.",
+      "errorTitle": "Chưa tải được thông tin nhóm",
+      "errorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "notFoundTitle": "Không tìm thấy nhóm hỗ trợ",
+      "notFoundDescription": "Nhóm này không tồn tại hoặc đường dẫn không hợp lệ.",
+      "membersErrorTitle": "Chưa tải được danh sách thành viên",
+      "membersErrorDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "footerManage": "Thêm hoặc gỡ thành viên ở đây cũng cập nhật nhóm hỗ trợ trên hồ sơ của người đó (tab Vai trò & quyền).",
+      "footerReadOnly": "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò và quyền Xem phiếu hỗ trợ.",
+      "addConfirmTitle": "Thêm thành viên?",
+      "addConfirmDescription": "{person} sẽ được thêm vào nhóm “{name}”. Người này xem được phiếu của nhóm khi có quyền Xem phiếu hỗ trợ.",
+      "addConfirmButton": "Thêm vào nhóm",
+      "addSuccess": "Đã thêm {person} vào nhóm “{name}”.",
+      "alreadyMember": "{person} đã là thành viên của nhóm này.",
+      "removeConfirmTitle": "Gỡ khỏi nhóm?",
+      "removeConfirmDescription": "Từ lần tải dữ liệu tiếp theo, {person} sẽ không còn xem được phiếu của nhóm “{name}”, kể cả trên trang đang mở. Vai trò và quyền của người này không thay đổi.",
+      "removeConfirmButton": "Gỡ khỏi nhóm",
+      "removeSuccess": "Đã gỡ {person} khỏi nhóm “{name}”.",
+      "alreadyRemoved": "{person} hiện không còn trong nhóm này."
+    },
+    "picker": {
+      "ariaLabel": "Chọn người để thêm",
+      "placeholder": "Tên, tên đăng nhập hoặc email",
+      "loading": "Đang tìm người phù hợp…",
+      "empty": "Không tìm thấy người phù hợp",
+      "error": "Chưa tải được danh sách người dùng.",
+      "retry": "Thử lại"
+    },
+    "errors": {
+      "versionConflict": "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+      "intakeConflict": "Không thể thực hiện vì trạng thái nhóm tiếp nhận vừa thay đổi. Dữ liệu đã được tải lại.",
+      "groupNotFound": "Nhóm này không còn tồn tại. Bạn có thể đóng hộp thoại này.",
+      "groupInactive": "Nhóm này vừa bị tạm ngưng nên không thêm được thành viên. Danh sách đã được cập nhật.",
+      "targetInactive": "Tài khoản này vừa ngừng hoạt động nên không thể thêm vào nhóm. Danh sách lựa chọn đã được cập nhật.",
+      "forbidden": "Bạn không có quyền thực hiện thao tác này.",
+      "validation": "Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.",
+      "generic": "Chưa thể hoàn tất thao tác. Vui lòng thử lại."
+    },
+    "reasonDialog": {
+      "label": "Lý do",
+      "optionalLabel": "Lý do (không bắt buộc)",
+      "hint": "Tối đa {max} ký tự. Lý do sẽ được lưu vào nhật ký.",
+      "required": "Vui lòng nhập lý do.",
+      "tooLong": "Lý do tối đa {max} ký tự.",
+      "cancel": "Hủy",
+      "close": "Đóng"
+    }
+  },
+  "opsScope": {
+    "title": "Phạm vi vận hành",
+    "description": "Chọn nhóm hỗ trợ và nhóm báo cáo mà người này được xem. Người này làm được gì vẫn do vai trò và quyền ở phía trên quyết định.",
+    "supportGroupsTitle": "Nhóm hỗ trợ",
+    "supportGroupsCount": "{count, number} nhóm",
+    "addGroupButton": "Thêm nhóm",
+    "addGroupDisabledTooltip": "Chỉ có thể thêm nhóm cho tài khoản đang hoạt động.",
+    "addGroupSearchPlaceholder": "Tên nhóm",
+    "addGroupSearchLabel": "Tìm nhóm hỗ trợ",
+    "addGroupListLabel": "Chọn nhóm hỗ trợ để thêm",
+    "addGroupEmpty": "Không còn nhóm nào để thêm",
+    "supportGroupsEmpty": "Người này chưa thuộc nhóm hỗ trợ nào.",
+    "intakeBadge": "Nhóm tiếp nhận",
+    "suspendedBadge": "Tạm ngưng",
+    "removeGroupAria": "Gỡ khỏi nhóm {name}",
+    "removeGroupTooltip": "Gỡ khỏi nhóm",
+    "reportGroupsTitle": "Nhóm báo cáo",
+    "statusOn": "Có",
+    "statusOff": "Không",
+    "metricSwitchAria": "{action} nhóm báo cáo {name}",
+    "metrics": {
+      "COMMERCE": {
+        "name": "Giao dịch và cấp lượt",
+        "description": "Đơn hàng, doanh thu và lượt đã cấp"
+      },
+      "EXAM_LEARNING": {
+        "name": "Hoạt động thi",
+        "description": "Lượt thi và phân bổ điểm"
+      },
+      "AI": {
+        "name": "Tác vụ AI",
+        "description": "Tác vụ AI và chi phí"
+      },
+      "SUPPORT": {
+        "name": "Hỗ trợ",
+        "description": "Số phiếu đã nhận và đã xử lý"
+      }
+    },
+    "banners": {
+      "inactive": "Tài khoản này đang ngừng hoạt động. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
+      "deleted": "Tài khoản này đã bị xóa. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
+      "readOnly": "Bạn đang ở chế độ chỉ xem. Để thay đổi phạm vi cho người khác, bạn cần quyền Gán vai trò kèm quyền Xem phiếu hỗ trợ hoặc Xem báo cáo, cùng quyền quản lý hoặc phạm vi nhóm tương ứng."
+    },
+    "notes": {
+      "missingSupportView": "Cần thêm quyền Xem phiếu hỗ trợ thì mới xem được phiếu của các nhóm này.",
+      "missingSupportModify": "Hiện chỉ xem được phiếu. Cần thêm quyền Xử lý phiếu hỗ trợ để xử lý.",
+      "missingReportView": "Cần thêm quyền Xem báo cáo thì mới xem được các nhóm này.",
+      "supportReportTotals": "Vì có nhóm báo cáo Hỗ trợ, trang Báo cáo sẽ hiện số liệu tổng của các nhóm hỗ trợ này."
+    },
+    "dialogs": {
+      "grantGroupTitle": "Thêm vào nhóm hỗ trợ?",
+      "grantGroupDescription": "{person} sẽ được thêm vào nhóm “{name}”. Người này xem được phiếu của nhóm khi có quyền Xem phiếu hỗ trợ.",
+      "grantGroupConfirm": "Thêm vào nhóm",
+      "revokeGroupTitle": "Gỡ khỏi nhóm hỗ trợ?",
+      "revokeGroupDescription": "Từ lần tải dữ liệu tiếp theo, {person} sẽ không còn xem được phiếu của nhóm “{name}”, kể cả trên trang đang mở. Vai trò và quyền của người này không thay đổi.",
+      "revokeGroupConfirm": "Gỡ khỏi nhóm",
+      "grantMetricTitle": "Bật nhóm báo cáo?",
+      "grantMetricDescription": "{person} xem được số liệu “{name}” trong Báo cáo khi có quyền Xem báo cáo.",
+      "grantMetricConfirm": "Bật",
+      "revokeMetricTitle": "Tắt nhóm báo cáo?",
+      "revokeMetricDescription": "{person} sẽ không còn xem được số liệu “{name}” hoặc tải tệp xuất của nhóm này, kể cả tệp đã tạo và tệp đang xử lý.",
+      "revokeMetricConfirm": "Tắt"
+    },
+    "toasts": {
+      "grantGroupSuccess": "Đã thêm vào nhóm “{name}”.",
+      "revokeGroupSuccess": "Đã gỡ khỏi nhóm “{name}”.",
+      "grantMetricSuccess": "Đã bật nhóm báo cáo “{name}”.",
+      "revokeMetricSuccess": "Đã tắt nhóm báo cáo “{name}”.",
+      "alreadyGrantedGroup": "Người này đã thuộc nhóm “{name}”.",
+      "alreadyRevokedGroup": "Người này đã không còn thuộc nhóm “{name}”.",
+      "alreadyGrantedMetric": "Nhóm báo cáo “{name}” đã được bật.",
+      "alreadyRevokedMetric": "Nhóm báo cáo “{name}” đã được tắt."
+    },
+    "errors": {
+      "loadTitle": "Không tải được phạm vi vận hành",
+      "loadDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "groupInactive": "Nhóm này vừa bị tạm ngưng nên không thêm được. Danh sách nhóm đã được cập nhật.",
+      "targetInactive": "Tài khoản này không còn hoạt động nên không thể thêm phạm vi mới.",
+      "forbidden": "Bạn không có quyền thực hiện thay đổi này.",
+      "generic": "Không thể cập nhật phạm vi vận hành. Vui lòng thử lại."
+    }
+  },
+  "audit": {
+    "opsScope": {
+      "grantQueue": "Thêm vào nhóm hỗ trợ",
+      "revokeQueue": "Gỡ khỏi nhóm hỗ trợ",
+      "grantMetric": "Bật nhóm báo cáo",
+      "revokeMetric": "Tắt nhóm báo cáo",
+      "scopeGroup": "Nhóm phạm vi",
+      "supportTeam": "Nhóm hỗ trợ",
+      "previousNames": "Tên cũ",
+      "newNames": "Tên mới"
+    }
+  },
+  "supportHolidays": {
+    "title": "Ngày nghỉ lễ",
+    "description": "Khai báo danh sách ngày nghỉ lễ theo năm để tính hạn xử lý phiếu hỗ trợ và hoàn tiền.",
+    "yearLabel": "Năm áp dụng",
+    "yearQuickLabel": "Các năm nhanh",
+    "status": {
+      "configured": "Đã khai",
+      "unconfigured": "Chưa khai",
+      "dirty": "Có thay đổi chưa lưu"
+    },
+    "warning": {
+      "title": "Cần bổ sung lịch nghỉ lễ",
+      "bothMissing": "Năm {currentYear} và {nextYear} chưa khai lịch nghỉ lễ. Các hạn xử lý rơi vào năm chưa khai sẽ chưa tính được hạn.",
+      "currentMissing": "Năm hiện tại ({year}) chưa khai lịch nghỉ lễ. Các hạn xử lý rơi vào năm này sẽ chưa tính được hạn.",
+      "nextMissing": "Năm sau ({year}) chưa khai lịch nghỉ lễ. Hãy khai khi có văn bản chính thức để tránh gián đoạn tính hạn.",
+      "openYear": "Mở năm {year}"
+    },
+    "readOnlyNotice": "Bạn đang ở chế độ chỉ xem. Để cập nhật ngày nghỉ lễ, bạn cần quyền Quản lý nhóm hỗ trợ.",
+    "unconfiguredBanner": "Năm {year} chưa được khai báo lịch nghỉ lễ. Bạn có thể nhập số văn bản và các ngày nghỉ chính thức rồi lưu để áp dụng ngay.",
+    "unconfiguredReadOnly": "Năm {year} chưa được khai báo lịch nghỉ lễ.",
+    "source": {
+      "label": "Số văn bản",
+      "placeholder": "Ví dụ: Thông báo số .../TB-...",
+      "hint": "Ghi số hiệu văn bản hoặc thông báo chính thức làm căn cứ (tối đa {max} ký tự).",
+      "required": "Vui lòng nhập số văn bản làm căn cứ.",
+      "tooLong": "Số văn bản tối đa {max} ký tự.",
+      "emptyReadOnly": "Chưa khai báo"
+    },
+    "picker": {
+      "label": "Thêm ngày nghỉ lễ",
+      "placeholder": "dd/mm/yyyy",
+      "addButton": "Thêm ngày",
+      "required": "Vui lòng chọn hoặc nhập ngày hợp lệ.",
+      "outOfYear": "Ngày nghỉ phải thuộc năm {year}.",
+      "duplicate": "Ngày {date} đã có trong danh sách."
+    },
+    "list": {
+      "heading": "Danh sách ngày nghỉ năm {year}",
+      "count": "{count, number} ngày nghỉ",
+      "emptyTitle": "Chưa có ngày nghỉ nào",
+      "emptyDescription": "Thêm các ngày nghỉ chính thức của năm {year} ở ô phía trên, hoặc lưu với danh sách trống nếu năm này không có ngày nghỉ bổ sung.",
+      "emptyReadOnlyDescription": "Năm {year} chưa có ngày nghỉ lễ nào được ghi nhận.",
+      "removeButton": "Bỏ ngày {date}",
+      "tableDate": "Ngày",
+      "tableWeekday": "Thứ",
+      "tableAction": "Thao tác"
+    },
+    "meta": {
+      "version": "Phiên bản v{version}",
+      "updatedAt": "Cập nhật lúc {time}",
+      "updatedBy": "bởi {actor}",
+      "footnote": "Lịch mới có hiệu lực ngay cho các lần tính hạn tiếp theo. Các hạn đã tính và lưu trước đó không thay đổi."
+    },
+    "actions": {
+      "save": "Lưu lịch năm {year}",
+      "discard": "Hủy thay đổi",
+      "reload": "Tải lại bản mới nhất",
+      "retry": "Thử lại"
+    },
+    "configuredYears": {
+      "heading": "Các năm đã khai",
+      "daysCount": "{count, number} ngày"
+    },
+    "errors": {
+      "loadTitle": "Chưa tải được lịch ngày nghỉ lễ",
+      "loadDescription": "Đã xảy ra lỗi khi kết nối máy chủ. Vui lòng thử lại.",
+      "versionConflict": "Lịch năm {year} đã được người khác cập nhật trước khi bạn lưu. Các thay đổi bạn đang nhập vẫn được giữ nguyên — hãy tải lại bản mới nhất rồi kiểm tra trước khi lưu.",
+      "forbidden": "Bạn không có quyền cập nhật lịch ngày nghỉ lễ.",
+      "validation": "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại số văn bản và danh sách ngày nghỉ.",
+      "generic": "Chưa thể lưu lịch ngày nghỉ lễ. Vui lòng thử lại."
+    },
+    "toast": {
+      "saved": "Đã lưu lịch ngày nghỉ lễ năm {year}."
+    },
+    "unsavedDialog": {
+      "switchTitle": "Bỏ thay đổi chưa lưu?",
+      "switchDescription": "Bạn có thay đổi chưa lưu cho lịch năm {currentYear}. Nếu chuyển sang năm {targetYear}, các thay đổi này sẽ bị mất.",
+      "switchConfirm": "Chuyển sang năm {targetYear}",
+      "leaveTitle": "Rời khỏi trang?",
+      "leaveDescription": "Bạn có thay đổi chưa lưu cho lịch năm {currentYear}. Nếu rời khỏi trang này, các thay đổi sẽ bị mất.",
+      "leaveConfirm": "Rời khỏi trang",
+      "reloadTitle": "Tải lại bản mới nhất?",
+      "reloadDescription": "Tải lại sẽ thay thế các thay đổi bạn đang nhập cho năm {currentYear} bằng bản mới nhất trên máy chủ.",
+      "reloadConfirm": "Tải lại bản mới nhất",
+      "stay": "Ở lại"
     }
   }
 }

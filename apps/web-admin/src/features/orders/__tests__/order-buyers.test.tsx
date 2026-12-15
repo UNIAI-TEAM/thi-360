@@ -351,7 +351,7 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
 
     renderOrdersUi(<OrderDetailView code="DH-OLD-EXAM-01" />);
     expect(await screen.findByText("Đơn hàng DH-OLD-EXAM-01")).toBeInTheDocument();
-    expect(screen.getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(screen.getAllByText("IELTS Academic Practice Test 01").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/Ôn luyện bổ sung/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Mức xem kết quả/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Chỉ điểm|Chỉ xem điểm/i)).not.toBeInTheDocument();
@@ -379,5 +379,20 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
     await user.click(await screen.findByRole("option", { name: /IELTS Academic 01/ }));
     expect(window.location.search).toBe(`?exam=${EXAM_ID}`);
     expect(readRememberedListHref("/orders/buyers")).toBe(`/orders/buyers?exam=${EXAM_ID}`);
+  });
+
+  it("không hiện UUID thô ở ô chọn Bài thi khi exam trên URL chưa có trong danh sách (UNI-3380)", async () => {
+    const missingUuid = "019a0000-0000-7000-8000-000000000888";
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/exams/{id}/buyers", () =>
+      ok(makeBuyersResponse([], { totalBuyers: 0, totalItems: 0 })),
+    );
+
+    resetMockNavigation("/orders/buyers", `?exam=${missingUuid}`);
+    const { container } = renderOrdersUi(<OrderBuyersView />);
+
+    expect(await screen.findByText("Chưa có người mua")).toBeInTheDocument();
+    expect(container.textContent).not.toContain(missingUuid);
+    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đã chọn");
   });
 });

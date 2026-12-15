@@ -17,8 +17,8 @@ const entry = {
   targets: [{ attemptId: "attempt-a", beforeScore: 0, previewScore: 1 }, { attemptId: "attempt-b", beforeScore: 1, previewScore: 2 }],
 };
 
-async function openAs(id: string) {
-  renderGradingUi(<ScoreCorrectionPanel />, { locale: "en", session: makeSession({ id }) });
+async function openAs(id: string, permissions: string[] = ["GRADING.VIEW", "GRADING.MODIFY"]) {
+  renderGradingUi(<ScoreCorrectionPanel />, { locale: "en", session: makeSession({ id, permissions }) });
   await userEvent.click(await screen.findByText("Published score corrections"));
   await userEvent.type(screen.getByLabelText("Correction case ID"), entry.id);
   await userEvent.click(screen.getByRole("button", { name: "Open or reload case" }));
@@ -37,7 +37,8 @@ it("keeps an exact zero visible and gives the maker no approval command", async 
 it("confirms the returned scope and requires reload after a refused decision", async () => {
   fakeApi.get(path, ok(entry));
   fakeApi.post(path + "/approval", fail(403, { code: "FORBIDDEN" }));
-  await openAs("reviewer");
+  await openAs("reviewer", ["GRADING.MANAGE"]);
+  expect(screen.queryByText("Create correction case")).toBeNull();
   const approve = screen.getByRole("button", { name: "Approve this scope" });
   await userEvent.click(approve);
   let dialog = await screen.findByRole("dialog");
@@ -71,5 +72,21 @@ it("publishes only after confirmation and keeps a partial publication distinct f
   expect(await within(table).findByText("Published · revision 4")).toBeVisible();
   expect(within(table).getByText("Published · revision 3")).toBeVisible();
   expect(fakeApi.calls.filter(call => call.method === "POST").map(call => call.options?.body)).toEqual([{ version: 2 }]);
+  expect(screen.queryByRole("button", { name: "Publish remaining results" })).toBeNull();
+});
+
+it("hides approval buttons for GRADING.MODIFY-only reviewer", async () => {
+  fakeApi.get(path, ok(entry));
+  await openAs("other-modifier", ["GRADING.VIEW", "GRADING.MODIFY"]);
+  expect(screen.queryByRole("button", { name: "Approve this scope" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reject this scope" })).toBeNull();
+});
+
+it("hides create and publish actions for GRADING.MANAGE-only user", async () => {
+  const approved = { ...entry, state: "APPROVED", version: 2 };
+  fakeApi.get(path, ok(approved));
+  await openAs("manager-only", ["GRADING.MANAGE"]);
+  expect(screen.queryByText("Create correction case")).toBeNull();
+  expect(await screen.findByText("Approved for publication")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Publish remaining results" })).toBeNull();
 });

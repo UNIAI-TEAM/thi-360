@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as api from "./index";
 const id = "00000000-0000-4000-8000-000000000001", other = id.slice(0, -1) + "1";
 function fixture(...out: Response[]) {
@@ -141,8 +141,8 @@ describe("DESK offline transport",()=>{
       summary:"Chưa thấy mở bài sau thanh toán",
       responseDueAt:"2026-12-11T05:00:00Z",
       incident:{incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"},
-      queueCode:"NH-EB5AD7",
-      defaultIntakeQueue:true,
+      queueNameVi:"Tiếp nhận chung",
+      queueNameEn:"General intake",
       ticket:{ticketId:id,code:"HT261210XYZ999",category:"ORDER",state:"IN_PROGRESS",receivedAt:"2026-12-10T02:00:00Z"},
     }));
     const row = await api.getSupportDeskTicket(c,id);
@@ -150,8 +150,8 @@ describe("DESK offline transport",()=>{
     expect(row.summary).toBe("Chưa thấy mở bài sau thanh toán");
     expect(row.responseDueAt).toBe("2026-12-11T05:00:00Z");
     expect(row.incident).toEqual({incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"});
-    expect(row.queueCode).toBe("NH-EB5AD7");
-    expect(row.defaultIntakeQueue).toBe(true);
+    expect(row.queueNameVi).toBe("Tiếp nhận chung");
+    expect(row.queueNameEn).toBe("General intake");
     expect(row.ownerName).toBe("Nguyễn Văn An");
     expect(row.ownerUsername).toBe("an.nv");
     expect(row.ownerEmailMasked).toBe("an***@example.com");
@@ -160,7 +160,7 @@ describe("DESK offline transport",()=>{
   });
   it("lists eligible assignees and transfer queues for a support ticket",async()=>{
     const assignees = [{realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01",emailMasked:"su***@example.com",platformAdmin:false}];
-    const queues = [{queueId:other,code:"NH-000001",defaultIntake:false}];
+    const queues = [{queueId:other,defaultIntake:false,nameVi:"Hỗ trợ thanh toán",nameEn:"Payment support"}];
     const {c,calls}=fixture(json(assignees),json(queues));
     expect(await api.listSupportTicketAssignees(c,id,{q:"Trần"})).toEqual(assignees);
     expect(new URL(calls[0]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/assignees`);
@@ -183,5 +183,370 @@ describe("DESK offline transport",()=>{
     await expect(api.getSupportDeskAiSource(c,id)).rejects.toMatchObject({status:404});
     await expect(api.getSupportDeskAiSource(c,id)).rejects.toMatchObject({status:403});
     await expect(api.getSupportDeskAiSource(c,id)).rejects.toThrow(TypeError);
+  });
+
+  it("preserves 403 error code to distinguish ORIGIN_INVALID from resource 403 while hiding detail", async () => {
+    const { c } = fixture(
+      json(
+        { code: "ORIGIN_INVALID", message: "Secret origin mismatch", traceId: "tr-1", fieldErrors: [] },
+        403,
+      ),
+      json(
+        { code: "SUPPORT_TICKET_FORBIDDEN", message: "Secret queue scope", traceId: "tr-2", fieldErrors: [] },
+        403,
+      ),
+      json(
+        { code: "NOT_FOUND", message: "Hidden record", traceId: "tr-3", fieldErrors: [] },
+        404,
+      ),
+    );
+
+    let originErr: unknown;
+    try {
+      await api.getSupportDeskTicket(c, id);
+    } catch (error) {
+      originErr = error;
+    }
+    expect(originErr).toBeInstanceOf(api.DeskHttpError);
+    expect(originErr).toMatchObject({
+      status: 403,
+      code: "ORIGIN_INVALID",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect("detail" in (originErr as object)).toBe(false);
+
+    let resourceErr: unknown;
+    try {
+      await api.getSupportDeskTicket(c, id);
+    } catch (error) {
+      resourceErr = error;
+    }
+    expect(resourceErr).toBeInstanceOf(api.DeskHttpError);
+    expect(resourceErr).toMatchObject({
+      status: 403,
+      code: "SUPPORT_TICKET_FORBIDDEN",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect((originErr as api.DeskHttpError).code).not.toBe((resourceErr as api.DeskHttpError).code);
+    expect("detail" in (resourceErr as object)).toBe(false);
+
+    await expect(api.getSupportDeskTicket(c, id)).rejects.toMatchObject({
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Support desk request failed (HTTP 404)",
+    });
+  });
+
+  it("preserves bounded 4xx error codes and Thi360-Principal on getDeskSupportFile without leaking details or oversized payloads", async () => {
+    const encoder = new TextEncoder();
+    let oversizedCancelled = false;
+    let oversizedPulledChunks = 0;
+    const oversizedStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          oversizedPulledChunks += 1;
+          if (oversizedPulledChunks > 20) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(encoder.encode("x".repeat(4096)));
+        },
+        cancel() {
+          oversizedCancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+
+    const replies = [
+      Response.json(
+        { code: "ORIGIN_INVALID", message: "Secret origin", detail: "Hidden", fieldErrors: [], traceId: "tr-f1" },
+        {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            Location: "https://internal.test/secret",
+          },
+        },
+      ),
+      Response.json(
+        { code: "SUPPORT_FILE_FORBIDDEN", message: "Secret file", traceId: "tr-f2" },
+        { status: 403, headers: { [api.PRINCIPAL_HEADER_NAME]: "p-a" } },
+      ),
+      Response.json(
+        { code: "NOT_FOUND", message: "Missing file", traceId: "tr-f3" },
+        { status: 404, headers: { [api.PRINCIPAL_HEADER_NAME]: "p-a" } },
+      ),
+      Response.json(
+        { message: "No code field", detail: "Hidden" },
+        { status: 403, headers: { [api.PRINCIPAL_HEADER_NAME]: "p-a" } },
+      ),
+      new Response("<html>Forbidden</html>", {
+        status: 403,
+        headers: { "content-type": "text/html", [api.PRINCIPAL_HEADER_NAME]: "p-a" },
+      }),
+      new Response(oversizedStream, {
+        status: 403,
+        headers: { "content-type": "application/json", [api.PRINCIPAL_HEADER_NAME]: "p-a" },
+      }),
+      Response.json(
+        { code: "ORIGIN_INVALID", message: "Wrong principal", traceId: "tr-f4" },
+        { status: 403, headers: { [api.PRINCIPAL_HEADER_NAME]: "p-b" } },
+      ),
+    ];
+
+    const guard = api.createPrincipalGuard();
+    const mismatch = vi.fn();
+    guard.onMismatch(mismatch);
+    guard.bind("p-a");
+    const c = api.createApiClient("https://desk.test", {
+      fetch: async () => {
+        const next = replies.shift();
+        if (!next) throw new Error("Unexpected request");
+        return next;
+      },
+    });
+    c.use(guard.middleware);
+
+    let originErr: unknown;
+    try {
+      await api.getDeskSupportFile(c, id);
+    } catch (error) {
+      originErr = error;
+    }
+    expect(originErr).toBeInstanceOf(api.DeskHttpError);
+    expect(originErr).toMatchObject({
+      status: 403,
+      code: "ORIGIN_INVALID",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect("detail" in (originErr as object)).toBe(false);
+    expect("location" in (originErr as object)).toBe(false);
+    expect(mismatch).not.toHaveBeenCalled();
+
+    let resourceErr: unknown;
+    try {
+      await api.getDeskSupportFile(c, id);
+    } catch (error) {
+      resourceErr = error;
+    }
+    expect(resourceErr).toBeInstanceOf(api.DeskHttpError);
+    expect(resourceErr).toMatchObject({
+      status: 403,
+      code: "SUPPORT_FILE_FORBIDDEN",
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect((originErr as api.DeskHttpError).code).not.toBe((resourceErr as api.DeskHttpError).code);
+    expect("detail" in (resourceErr as object)).toBe(false);
+
+    await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Support desk request failed (HTTP 404)",
+    });
+
+    await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+      status: 403,
+      code: undefined,
+      message: "Support desk request failed (HTTP 403)",
+    });
+
+    await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+      status: 403,
+      code: undefined,
+      message: "Support desk request failed (HTTP 403)",
+    });
+
+    await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+      status: 403,
+      code: undefined,
+      message: "Support desk request failed (HTTP 403)",
+    });
+    expect(oversizedCancelled).toBe(true);
+    expect(oversizedPulledChunks).toBeLessThanOrEqual(5);
+    expect(mismatch).not.toHaveBeenCalled();
+
+    await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+      name: "PrincipalMismatchError",
+      reason: "mismatch",
+    });
+    expect(mismatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks principal on 403 file headers immediately, preserves same-principal transport errors, and drops stale mid-body reads", async () => {
+    const encoder = new TextEncoder();
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      let cancelled = false;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-b",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "mismatch",
+      });
+      expect(mismatch).toHaveBeenCalledTimes(1);
+      expect(cancelled).toBe(true);
+      expect(src.locked).toBe(false);
+
+      streamController.error(new TypeError("transport"));
+      expect(mismatch).toHaveBeenCalledTimes(1);
+    }
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+      expect(mismatch).not.toHaveBeenCalled();
+
+      const transportError = new TypeError("transport");
+      streamController.error(transportError);
+      await expect(pending).rejects.toBe(transportError);
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      let streamController!: ReadableStreamDefaultController<Uint8Array>;
+      const src = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      const guard = api.createPrincipalGuard();
+      const mismatch = vi.fn();
+      guard.onMismatch(mismatch);
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () =>
+          new Response(src, {
+            status: 403,
+            headers: {
+              [api.PRINCIPAL_HEADER_NAME]: "p-a",
+              "content-type": "application/json",
+            },
+          }),
+      });
+      c.use(guard.middleware);
+
+      const pending = api.getDeskSupportFile(c, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(src.locked).toBe(true);
+
+      guard.bind("p-b");
+      guard.bind("p-a");
+      streamController.enqueue(encoder.encode(JSON.stringify({ code: "ORIGIN_INVALID" })));
+      streamController.close();
+
+      await expect(pending).rejects.toMatchObject({
+        name: "PrincipalMismatchError",
+        reason: "stale-epoch",
+      });
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(src.locked).toBe(false);
+    }
+
+    {
+      const exactBody = ('{"code":"ORIGIN_INVALID","detail":"hidden"}').padEnd(16384);
+      let pulls = 0;
+      let cancels = 0;
+      const declaredOversized = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls += 1;
+            controller.enqueue(encoder.encode("x".repeat(16385)));
+            controller.close();
+          },
+          cancel() {
+            cancels += 1;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const responses = [
+        new Response(exactBody, {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+          },
+        }),
+        new Response(declaredOversized, {
+          status: 403,
+          headers: {
+            [api.PRINCIPAL_HEADER_NAME]: "p-a",
+            "content-type": "application/json",
+            "content-length": "16385",
+          },
+        }),
+      ];
+      const guard = api.createPrincipalGuard();
+      guard.bind("p-a");
+      const c = api.createApiClient("https://desk.test", {
+        fetch: async () => {
+          const next = responses.shift();
+          if (!next) throw new Error("Unexpected request");
+          return next;
+        },
+      });
+      c.use(guard.middleware);
+
+      await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+        status: 403,
+        code: "ORIGIN_INVALID",
+      });
+      await expect(api.getDeskSupportFile(c, id)).rejects.toMatchObject({
+        status: 403,
+        code: undefined,
+      });
+      expect(pulls).toBe(0);
+      expect(cancels).toBe(1);
+      expect(declaredOversized.locked).toBe(false);
+    }
   });
 });

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import vn.unicom.thi360.commerce.bundle.domain.BundleStatus;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Chi tiết bộ đề quản trị (TM 16.4)")
 public record BundleDetailResponse(
@@ -16,6 +17,9 @@ public record BundleDetailResponse(
         @Schema(types = {"string", "null"}) String description,
         @Schema(types = {"string", "null"}) UUID coverAssetId,
         @Schema(types = {"string", "null"}) String coverUrl,
+        @Schema(description = "Vị trí hiển thị ảnh bìa (0–1); null khi chưa đặt hoặc căn giữa", nullable = true,
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID examKindItemId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String examKindCode,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String examKindNameVi,

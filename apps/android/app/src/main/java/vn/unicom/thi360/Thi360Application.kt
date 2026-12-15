@@ -2,12 +2,16 @@ package vn.unicom.thi360
 
 import android.app.Application
 import androidx.annotation.VisibleForTesting
+import androidx.core.content.pm.PackageInfoCompat
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import vn.unicom.thi360.core.appearance.AppearanceRepository
+import vn.unicom.thi360.core.appupdate.AppPreferencesUpdateSnoozeStore
+import vn.unicom.thi360.core.appupdate.AppUpdateController
+import vn.unicom.thi360.core.appupdate.OpenApiAppUpdatePolicyGateway
 import vn.unicom.thi360.core.biometric.AndroidBiometricAvailabilityChecker
 import vn.unicom.thi360.core.biometric.BiometricController
 import vn.unicom.thi360.core.biometric.DataStoreBiometricPromptMemoryStore
@@ -18,8 +22,12 @@ import vn.unicom.thi360.core.image.Thi360ImageLoader
 import vn.unicom.thi360.core.legal.LegalRepository
 import vn.unicom.thi360.core.network.AndroidConnectivityMonitor
 import vn.unicom.thi360.core.network.ConnectivityMonitor
+import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferencesRepository
 import vn.unicom.thi360.core.preferences.DataStoreAppPreferencesRepository
+import vn.unicom.thi360.core.push.FirebaseInitializer
+import vn.unicom.thi360.core.push.PushNotificationChannel
+import vn.unicom.thi360.core.push.PushRuntime
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
@@ -81,10 +89,27 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
 
     private var testAppearanceRepository: AppearanceRepository? = null
     private val defaultAppearanceRepository: AppearanceRepository by lazy {
-        AppearanceRepository.create(this)
+        AppearanceRepository.create(
+            context = this,
+            apiErrorCodes = AppSessionContainer.get(this).apiErrorCodes,
+        )
     }
     val appearanceRepository: AppearanceRepository
         get() = testAppearanceRepository ?: defaultAppearanceRepository
+
+    private var testAppUpdateController: AppUpdateController? = null
+    private val defaultAppUpdateController: AppUpdateController by lazy {
+        val stack = AppSessionContainer.get(this)
+        AppUpdateController(
+            currentBuild = resolveCurrentBuildCode(),
+            isDebugBuild = BuildConfig.DEBUG,
+            policyGateway = OpenApiAppUpdatePolicyGateway.fromSessionStack(stack),
+            snoozeStore = AppPreferencesUpdateSnoozeStore(preferencesRepository),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+    }
+    val appUpdateController: AppUpdateController
+        get() = testAppUpdateController ?: defaultAppUpdateController
 
     private var testBiometricController: BiometricController? = null
     private val defaultBiometricController: BiometricController by lazy {
@@ -97,13 +122,36 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
     val biometricController: BiometricController
         get() = testBiometricController ?: defaultBiometricController
 
+    @Volatile
+    private var currentLocaleForPush: AppLocale = AppLocale.Default
+
+    private var testPushRuntime: PushRuntime? = null
+    private val defaultPushRuntime: PushRuntime by lazy {
+        PushRuntime.create(
+            context = this,
+            localeProvider = { currentLocaleForPush },
+        )
+    }
+    val pushRuntime: PushRuntime
+        get() = testPushRuntime ?: defaultPushRuntime
+
+    fun updateLocaleForPush(locale: AppLocale) {
+        currentLocaleForPush = locale
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // Finish any interrupted logout cleanup before any screen or store reads account-scoped data.
+        PushNotificationChannel.ensureCreated(this)
+        FirebaseInitializer().initializeIfEnabled(this)
         runBlocking(Dispatchers.IO) {
             sessionCleanup.onAppStart()
         }
     }
+
+    private fun resolveCurrentBuildCode(): Long = runCatching {
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        PackageInfoCompat.getLongVersionCode(packageInfo)
+    }.getOrElse { BuildConfig.VERSION_CODE.toLong() }
 
     @VisibleForTesting
     internal fun setTestOverrides(
@@ -112,11 +160,15 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
         connectivityMonitor: ConnectivityMonitor? = null,
         inboundLinkRouter: InboundLinkRouter? = null,
         legalRepository: LegalRepository? = null,
+        pushRuntime: PushRuntime? = null,
+        appUpdateController: AppUpdateController? = null,
     ) {
         testAppearanceRepository = appearanceRepository
         testBiometricController = biometricController
         testConnectivityMonitor = connectivityMonitor
         testInboundLinkRouter = inboundLinkRouter
         testLegalRepository = legalRepository
+        testPushRuntime = pushRuntime
+        testAppUpdateController = appUpdateController
     }
 }

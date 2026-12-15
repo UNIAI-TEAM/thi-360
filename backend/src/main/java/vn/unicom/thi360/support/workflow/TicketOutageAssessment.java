@@ -24,6 +24,7 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 import vn.unicom.thi360.support.workflow.WorkflowCommands.IncidentStatus;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments.Result;
@@ -73,6 +74,7 @@ class TicketOutageAssessment {
     private final TicketWorkflow workflow;
     private final JdbcTemplate db;
     private final ObjectMapper json;
+    private final SupportSignals signals;
 
     TicketOutageAssessment(
             SupportCaseChanges tickets,
@@ -82,7 +84,8 @@ class TicketOutageAssessment {
             ObjectProvider<OutageEntitlementGrantReader> grantReader,
             TicketWorkflow workflow,
             JdbcTemplate db,
-            ObjectMapper json) {
+            ObjectMapper json,
+            SupportSignals signals) {
         this.tickets = tickets;
         this.access = access;
         this.authority = authority;
@@ -91,6 +94,7 @@ class TicketOutageAssessment {
         this.workflow = workflow;
         this.db = db;
         this.json = json;
+        this.signals = signals;
     }
 
     @Transactional(readOnly = true)
@@ -265,17 +269,20 @@ class TicketOutageAssessment {
             throws JsonProcessingException {
         var decision = adjustments.adjust(ownerId, grant, incident);
         var change = workflow.apply(ticket, new WorkflowCommands.Investigation(expectedVersion, decision.reason()));
-        db.update(
-                """
-                INSERT INTO support.ticket_outage_assessment(change_id,ticket_id,incident_id,requested_grant_id,expected_version,decision)
-                VALUES(?,?,?,?,?,?::jsonb)
-                """,
-                change.transitionId(),
-                ticket,
-                incident,
-                grant,
-                expectedVersion,
-                json.writeValueAsString(decision));
+        if (db.update(
+                        """
+                        INSERT INTO support.ticket_outage_assessment(change_id,ticket_id,incident_id,requested_grant_id,expected_version,decision)
+                        VALUES(?,?,?,?,?,?::jsonb)
+                        """,
+                        change.transitionId(),
+                        ticket,
+                        incident,
+                        grant,
+                        expectedVersion,
+                        json.writeValueAsString(decision))
+                > 0) {
+            signals.deskTickets();
+        }
         return new Receipt(change.transitionId(), change.version(), decision);
     }
 

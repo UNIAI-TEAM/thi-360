@@ -18,6 +18,10 @@ import java.io.File
 import java.math.BigDecimal
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -360,9 +364,9 @@ class ResultScreenStatesTest {
             { ContractFakeServer.jsonResponse(200, scoredRaw) },
         )
 
-        // Poll interval must exceed ResultScreen's 150 ms Loading -> Loaded Crossfade
+        // Poll interval must exceed ResultScreen's 150 ms Crossfade and smooth item spring (~440 ms)
         // so GRADING_CARD settles before the second poll fires during waitForIdle().
-        val poller = GradingPoller(intervalMillis = 300L, windowMillis = 10_000L)
+        val poller = GradingPoller(intervalMillis = 1_000L, windowMillis = 10_000L)
         mountWithServer(attemptId, poller = poller)
 
         composeRule.waitUntil(5_000L) {
@@ -371,6 +375,7 @@ class ResultScreenStatesTest {
         }
         composeRule.onNodeWithText("màn hình sẽ tự cập nhật", substring = true).assertIsDisplayed()
 
+        composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -444,10 +449,10 @@ class ResultScreenStatesTest {
             { ContractFakeServer.jsonResponse(200, scoredRaw) },
         )
 
-        // Poll interval must exceed ResultScreen's 150 ms Loading -> Loaded Crossfade
+        // Poll interval must exceed ResultScreen's 150 ms Crossfade and smooth item spring (~440 ms)
         // so waitForIdle() inside fetchSemanticsNodes() does not advance mainClock past
         // the first poll delay before the test asserts the initial request count.
-        val poller = GradingPoller(intervalMillis = 300L, windowMillis = 10_000L)
+        val poller = GradingPoller(intervalMillis = 1_000L, windowMillis = 10_000L)
         val getVm = mountWithServer(attemptId, poller = poller)
 
         composeRule.waitUntil(5_000L) {
@@ -459,11 +464,15 @@ class ResultScreenStatesTest {
         composeRule.runOnIdle { getVm().onLeaveComposition() }
         composeRule.waitForIdle()
         assertEquals(PollPhase.Idle, poller.phase.value)
-        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.mainClock.advanceTimeBy(1_200L)
         Thread.sleep(350L)
         assertEquals(1, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
 
         composeRule.runOnIdle { getVm().onEnterComposition() }
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result") >= 2
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -544,5 +553,26 @@ class ResultScreenStatesTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(ResultTestTags.EVALUATION_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun unknownAttemptResultStateShowsUpdateAppCardAndNavigation() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        ResultTestFixtures.installCatalogRoutes(server)
+        val base = Json.parseToJsonElement(
+            ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"),
+        ).jsonObject
+        val mutated = JsonObject(base + ("state" to JsonPrimitive("FUTURE_RESULT_STATE"))).toString()
+        server.respondJson("GET", "/api/v1/me/attempts/$attemptId/result", 200, mutated)
+
+        mountWithServer(attemptId)
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.STATUS_CHIP))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.STATUS_CHIP).assertTextContains("Cập nhật app để xem")
+        composeRule.onNodeWithTag(ResultTestTags.HISTORY_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResultTestTags.MY_EXAMS_BUTTON).assertIsDisplayed()
     }
 }

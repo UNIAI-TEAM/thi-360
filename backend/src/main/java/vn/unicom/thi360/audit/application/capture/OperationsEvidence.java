@@ -2,6 +2,7 @@ package vn.unicom.thi360.audit.application.capture;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import vn.unicom.thi360.audit.spi.AiTask;
@@ -17,6 +19,8 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 
 public final class OperationsEvidence {
     private static final int MAX_INSTANT_LENGTH = Instant.MAX.toString().length();
+    private static final Pattern REFUND_CREDIT_DOCUMENT_ID =
+            Pattern.compile("^(?=.*[A-Za-z0-9])[A-Za-z0-9._/-]{1,128}$");
     private static final Set<String> REASONS = Stream.concat(
             Stream.of("GENERATION_FAILED", "GENERATION_TIMEOUT",
                     "GENERATION_BUSY", "STALE_STARTING", "AUDIO_ASSET_MISSING", "AUDIO_ASSET_INVALID",
@@ -80,7 +84,9 @@ public final class OperationsEvidence {
                 case "REFUND_CREDIT_VERIFIED" ->
                         key.equals("status") && "VERIFIED".equals(value)
                         || key.equals("version") && Integer.valueOf(1).equals(value)
-                        || key.equals("verifiedAt") && storedVerificationInstant(value);
+                        || key.equals("verifiedAt") && storedVerificationInstant(value)
+                        || key.equals("documentId") && refundCreditDocumentId(value)
+                        || key.equals("effectiveDate") && isoLocalDate(value);
                 case "GRANT_CREATED", "GRANT_RESTORED", "GRANT_REVOKED" ->
                         Set.of("sourcePaymentId", "orderId", "examId", "sourceResultId").contains(key) && isUuid(value)
                         || key.equals("attempts") && number(value)
@@ -152,7 +158,8 @@ public final class OperationsEvidence {
                         key.equals("versionId") && isUuid(value) || key.equals("deleted") && value instanceof Boolean;
                 case "BUNDLE_CREATED", "BUNDLE_UPDATED", "BUNDLE_PUBLISHED", "BUNDLE_DISCONTINUED",
                      "EXAM_LISTING_UPDATED" -> Set.of("listPriceVnd", "versionNo", "servingVersion", "attemptsGranted",
-                        "attemptsPerExam", "itemCount").contains(key) && number(value);
+                        "attemptsPerExam", "itemCount").contains(key) && number(value)
+                        || key.equals("coverFocus") && isCoverFocus(value);
                 case "CLASS_GRANT_CREATED", "CLASS_GRANT_REVOKED" ->
                         Set.of("assignmentId", "entitlementId", "examId", "classId").contains(key) && isUuid(value)
                         || Set.of("attempts", "versionNo").contains(key) && number(value);
@@ -198,8 +205,68 @@ public final class OperationsEvidence {
         }
     }
 
+    private static boolean refundCreditDocumentId(Object value) {
+        return value instanceof String text
+                && text.length() <= 128
+                && REFUND_CREDIT_DOCUMENT_ID.matcher(text).matches();
+    }
+
+    private static boolean isoLocalDate(Object value) {
+        if (!(value instanceof String text) || text.length() != 10) {
+            return false;
+        }
+        try {
+            return LocalDate.parse(text).toString().equals(text);
+        } catch (DateTimeParseException ignored) {
+            return false;
+        }
+    }
+
     private static boolean number(Object value) {
         return value instanceof Integer || value instanceof Long || value instanceof BigDecimal;
+    }
+
+    private static boolean isCoverFocus(Object value) {
+        if (!(value instanceof Map<?, ?> map) || map.size() != 2) {
+            return false;
+        }
+        boolean hasX = false;
+        boolean hasY = false;
+        for (var entry : map.entrySet()) {
+            if ("x".equals(entry.getKey())) {
+                if (!unitIntervalNumber(entry.getValue())) {
+                    return false;
+                }
+                hasX = true;
+            } else if ("y".equals(entry.getKey())) {
+                if (!unitIntervalNumber(entry.getValue())) {
+                    return false;
+                }
+                hasY = true;
+            } else {
+                return false;
+            }
+        }
+        return hasX && hasY;
+    }
+
+    private static boolean unitIntervalNumber(Object value) {
+        if (value instanceof BigDecimal bd) {
+            return bd.compareTo(BigDecimal.ZERO) >= 0 && bd.compareTo(BigDecimal.ONE) <= 0;
+        }
+        if (value instanceof Integer n) {
+            return n >= 0 && n <= 1;
+        }
+        if (value instanceof Long n) {
+            return n >= 0L && n <= 1L;
+        }
+        if (value instanceof Double d) {
+            return Double.isFinite(d) && d >= 0.0 && d <= 1.0;
+        }
+        if (value instanceof Float f) {
+            return Float.isFinite(f) && f >= 0.0f && f <= 1.0f;
+        }
+        return false;
     }
 
     private static boolean aiFeature(String name) {

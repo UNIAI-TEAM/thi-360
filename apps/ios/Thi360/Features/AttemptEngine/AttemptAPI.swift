@@ -292,10 +292,17 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
         refresher: TokenRefresher,
         transport: any ClientTransport,
         logger: RedactingAppLogger = RedactingAppLogger(),
+        buildInfo: AppBuildInfo = .current,
+        apiErrorCodes: ApiErrorCodes = .shared,
         localeProvider: @escaping @Sendable () async -> AppLocale = { .vi }
     ) {
         let configuration = Configuration(dateTranscoder: FlexibleISO8601DateTranscoder())
         let acceptLanguage = AcceptLanguageMiddleware(localeProvider: localeProvider)
+        let appBuildHeader = AppBuildHeaderMiddleware(
+            allowedOrigins: [serverURL],
+            buildInfo: buildInfo,
+            apiErrorCodes: apiErrorCodes
+        )
         let wire = AttemptWireMiddleware()
         let retryAfter = RetryAfterMiddleware()
         let bearer = AuthBearerMiddleware(tokenStore: tokenStore, refresher: refresher)
@@ -304,7 +311,7 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, wire, retryAfter, bearer, logging]
+            middlewares: [acceptLanguage, appBuildHeader, wire, retryAfter, bearer, logging]
         )
     }
 

@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.util.List;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
+import vn.unicom.thi360.shared.storage.FocusPoint;
 
 @Schema(description = "Thẻ sản phẩm ở danh mục (TM 10.2). Giá khuyến mãi tính lúc đọc, phần còn lại dựng sẵn.")
 public record ProductCard(
@@ -13,6 +14,9 @@ public record ProductCard(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
         @Schema(description = "Tóm tắt; trống nếu quản trị viên chưa nhập", nullable = true) String summary,
         @Schema(description = "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định", nullable = true) String coverUrl,
+        @Schema(description = "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa",
+                nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        FocusPoint coverFocus,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamKindRef examKind,
         @Schema(description = "Hình thức (E4): FULL, PART, SUBJECT hay BUNDLE", requiredMode = Schema.RequiredMode.REQUIRED)
         String format,
@@ -54,9 +58,32 @@ public record ProductCard(
             long price,
             PromotionBadge promotion,
             int versionNo,
+            String productType,
+            BigDecimal maxPoints,
+            List<Part> parts) {
+        this(code, name, summary, coverUrl, null, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, attemptsGranted, listPrice, price, promotion, versionNo, productType, maxPoints, parts);
+    }
+
+    public ProductCard(
+            String code,
+            String name,
+            String summary,
+            String coverUrl,
+            ExamKindRef examKind,
+            String format,
+            LocalizedName scopeLabel,
+            String buildMode,
+            IntRange questionCount,
+            IntRange durationMinutes,
+            int attemptsGranted,
+            long listPrice,
+            long price,
+            PromotionBadge promotion,
+            int versionNo,
             String productType) {
-        this(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount, durationMinutes,
-                attemptsGranted, listPrice, price, promotion, versionNo, productType, null, null);
+        this(code, name, summary, coverUrl, null, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, attemptsGranted, listPrice, price, promotion, versionNo, productType, null, null);
     }
 
     public ProductCard(
@@ -75,8 +102,8 @@ public record ProductCard(
             long price,
             PromotionBadge promotion,
             int versionNo) {
-        this(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount, durationMinutes,
-                attemptsGranted, listPrice, price, promotion, versionNo, "EXAM");
+        this(code, name, summary, coverUrl, null, examKind, format, scopeLabel, buildMode, questionCount,
+                durationMinutes, attemptsGranted, listPrice, price, promotion, versionNo, "EXAM", null, null);
     }
 
     public ProductCard {
@@ -88,9 +115,9 @@ public record ProductCard(
     public ProductCard withPrice(PriceResult result) {
         PromotionBadge badge = result.promotion() == null
                 ? null : new PromotionBadge(result.promotion().name(), result.promotion().endsAt());
-        return new ProductCard(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
-                durationMinutes, attemptsGranted, result.listPrice(), result.price(), badge, versionNo, productType,
-                maxPoints, parts);
+        return new ProductCard(code, name, summary, coverUrl, coverFocus, examKind, format, scopeLabel, buildMode,
+                questionCount, durationMinutes, attemptsGranted, result.listPrice(), result.price(), badge, versionNo,
+                productType, maxPoints, parts);
     }
 
     @Schema(name = "ProductCardPart", description = "Một phần của bài trên thẻ (P-15)")

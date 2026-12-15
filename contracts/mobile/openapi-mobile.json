@@ -271,6 +271,50 @@
         "required" : [ "content", "createdAt", "id", "underReview" ],
         "type" : "object"
       },
+      "AnnouncementNotificationLink" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "type" ],
+        "type" : "object"
+      },
+      "AnnouncementNotificationView" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/StudentNotificationView"
+        }, {
+          "properties" : {
+            "body" : {
+              "type" : "string"
+            },
+            "createdAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "id" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "link" : {
+              "$ref" : "#/components/schemas/AnnouncementNotificationLink"
+            },
+            "readAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "title" : {
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "body", "createdAt", "id", "title" ]
+      },
       "AnswerChange" : {
         "description" : "Thay đổi câu trả lời của một câu hỏi trong lượt thi (LT §7.1)",
         "properties" : {
@@ -359,6 +403,22 @@
           }
         },
         "required" : [ "code", "fieldErrors", "message", "traceId" ],
+        "type" : "object"
+      },
+      "AppVersionPolicy" : {
+        "description" : "Chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng",
+        "properties" : {
+          "minimumBuild" : {
+            "description" : "Số build tối thiểu; null khi chưa cấu hình yêu cầu cập nhật",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "recommendedBuild" : {
+            "description" : "Số build khuyên dùng; null khi chưa cấu hình nhắc cập nhật",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
         "type" : "object"
       },
       "AppealView" : {
@@ -3173,6 +3233,25 @@
         "required" : [ "flagged", "itemId" ],
         "type" : "object"
       },
+      "FocusPoint" : {
+        "description" : "Vị trí hiển thị ảnh trong khung (0–1, tương ứng object-position)",
+        "properties" : {
+          "x" : {
+            "description" : "Vị trí ngang (0 = trái, 0.5 = giữa, 1 = phải)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "y" : {
+            "description" : "Vị trí dọc (0 = trên, 0.5 = giữa, 1 = dưới)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "x", "y" ],
+        "type" : "object"
+      },
       "FormatFilter" : {
         "description" : "Hình thức; tham số format của danh sách là code (FULL, PART, SUBJECT)",
         "properties" : {
@@ -3339,6 +3418,19 @@
             "description" : "Phạm vi truy cập",
             "enum" : [ "MANAGE", "EXAM" ],
             "type" : "string"
+          },
+          "avatarFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí"
+          },
+          "avatarSourceUrl" : {
+            "description" : "Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc",
+            "example" : "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+            "type" : [ "string", "null" ]
           },
           "avatarUrl" : {
             "description" : "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
@@ -3525,6 +3617,14 @@
           "code" : {
             "type" : "string"
           },
+          "coverFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh bìa bộ đề trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
+          },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa bộ đề; trống thì dùng biểu tượng mặc định",
             "type" : [ "string", "null" ]
@@ -3597,6 +3697,14 @@
           "code" : {
             "description" : "Mã sản phẩm, cũng là mã bài thi",
             "type" : "string"
+          },
+          "coverFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định",
@@ -5781,6 +5889,14 @@
             "description" : "Mã sản phẩm, cũng là mã bài thi hoặc mã bộ đề",
             "type" : "string"
           },
+          "coverFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
+          },
           "coverUrl" : {
             "description" : "Đường dẫn ảnh bìa; trống thì dùng ảnh mặc định",
             "type" : "string"
@@ -5893,6 +6009,14 @@
           },
           "code" : {
             "type" : "string"
+          },
+          "coverFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh bìa trong khung (0–1); null khi không có ảnh hoặc ảnh căn giữa"
           },
           "coverUrl" : {
             "type" : "string"
@@ -6007,6 +6131,19 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "avatarFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí"
+          },
+          "avatarSourceUrl" : {
+            "description" : "Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc",
+            "example" : "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+            "type" : [ "string", "null" ]
+          },
           "avatarUrl" : {
             "description" : "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
             "example" : "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
@@ -6116,6 +6253,50 @@
           },
           "type" : "object"
         } ]
+      },
+      "RegisterPushDeviceRequest" : {
+        "properties" : {
+          "apnsEnvironment" : {
+            "enum" : [ "development", "production" ],
+            "type" : "string"
+          },
+          "appLocale" : {
+            "enum" : [ "vi", "en" ],
+            "type" : "string"
+          },
+          "appVersion" : {
+            "maxLength" : 32,
+            "type" : "string"
+          },
+          "platform" : {
+            "enum" : [ "IOS", "ANDROID" ],
+            "type" : "string"
+          },
+          "sequence" : {
+            "description" : "Số thứ tự lệnh ghi theo bản cài",
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "token" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "platform", "sequence", "token" ],
+        "type" : "object"
+      },
+      "RegisterPushDeviceResponse" : {
+        "properties" : {
+          "registrationVersion" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "registrationVersion" ],
+        "type" : "object"
       },
       "RegisterRequest" : {
         "description" : "Yêu cầu đăng ký tài khoản học viên",
@@ -6663,33 +6844,22 @@
         "type" : "object"
       },
       "StudentNotificationView" : {
+        "discriminator" : {
+          "mapping" : {
+            "ANNOUNCEMENT" : "#/components/schemas/AnnouncementNotificationView",
+            "APPEAL_APPROVED" : "#/components/schemas/SystemNotificationView",
+            "APPEAL_REJECTED" : "#/components/schemas/SystemNotificationView",
+            "ESSAY_GRADED" : "#/components/schemas/SystemNotificationView",
+            "ESSAY_REGRADED" : "#/components/schemas/SystemNotificationView"
+          },
+          "propertyName" : "kind"
+        },
         "properties" : {
-          "attemptId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
           "kind" : {
-            "enum" : [ "ESSAY_GRADED", "ESSAY_REGRADED", "APPEAL_APPROVED", "APPEAL_REJECTED" ],
-            "type" : "string"
-          },
-          "payload" : {
-            "additionalProperties" : true,
-            "type" : "object"
-          },
-          "readAt" : {
-            "format" : "date-time",
             "type" : "string"
           }
         },
-        "required" : [ "attemptId", "createdAt", "id", "kind" ],
+        "required" : [ "kind" ],
         "type" : "object"
       },
       "SubjectAnswerTypes" : {
@@ -6864,6 +7034,36 @@
         "required" : [ "fileId", "state" ],
         "type" : "object"
       },
+      "SystemNotificationView" : {
+        "allOf" : [ {
+          "$ref" : "#/components/schemas/StudentNotificationView"
+        }, {
+          "properties" : {
+            "attemptId" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "createdAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "id" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "payload" : {
+              "additionalProperties" : true,
+              "type" : "object"
+            },
+            "readAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            }
+          },
+          "type" : "object"
+        } ],
+        "required" : [ "attemptId", "createdAt", "id" ]
+      },
       "TicketReceipt" : {
         "properties" : {
           "code" : {
@@ -6971,6 +7171,30 @@
           }
         },
         "required" : [ "count" ],
+        "type" : "object"
+      },
+      "UpdateAvatarFocusRequest" : {
+        "description" : "Yêu cầu cập nhật vị trí hiển thị ảnh đại diện",
+        "properties" : {
+          "assetId" : {
+            "description" : "Mã ảnh đại diện hiện tại mà người dùng đang chỉnh",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "x" : {
+            "description" : "Vị trí ngang (0–1)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "y" : {
+            "description" : "Vị trí dọc (0–1)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "assetId", "x", "y" ],
         "type" : "object"
       },
       "VisibleFile" : {
@@ -12670,7 +12894,285 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Đặt ảnh đại diện (jpg, png, webp, ≤5 MB, ≤4.096 px; lưu PNG 256px)",
+        "summary" : "Đặt ảnh đại diện (jpg, png, webp, ≤20 MB, ≤50 triệu điểm ảnh; lưu ảnh gốc và PNG 256px)",
+        "tags" : [ "Avatar" ]
+      }
+    },
+    "/api/v1/me/avatar/focus" : {
+      "put" : {
+        "operationId" : "updateMyAvatarFocus",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateAvatarFocusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "Đã cập nhật vị trí hiển thị"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Thiếu trường bắt buộc hoặc định dạng JSON không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Ảnh đại diện đã thay đổi (AVATAR_CHANGED) hoặc không có ảnh gốc (AVATAR_SOURCE_MISSING)"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Vị trí ngoài khoảng 0–1 (OUT_OF_RANGE)"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Cập nhật vị trí hiển thị ảnh đại diện từ ảnh gốc đã lưu",
+        "tags" : [ "Avatar" ]
+      }
+    },
+    "/api/v1/me/avatar/source/{sourceId}" : {
+      "get" : {
+        "operationId" : "getMyAvatarSource",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sourceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/png" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy ảnh gốc hiện tại của tài khoản"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc ảnh gốc ảnh đại diện hiện tại của chính tài khoản",
         "tags" : [ "Avatar" ]
       }
     },
@@ -13340,6 +13842,158 @@
         "tags" : [ "Attempts" ]
       }
     },
+    "/api/v1/me/events" : {
+      "get" : {
+        "operationId" : "streamMyEvents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Luồng sự kiện SSE đã mở (event: ready|ping|evicted|resync|<chủ đề>, data: {\"key\":\"...\"} hoặc {})",
+            "headers" : {
+              "Cache-Control" : {
+                "description" : "private, no-store",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "X-Accel-Buffering" : {
+                "description" : "no",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa xác thực hoặc access token đã hết hạn (UNAUTHENTICATED, ACCESS_EXPIRED)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải phiên học viên hợp lệ (FORBIDDEN)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Mở luồng sự kiện thời gian thực (SSE) cho học viên",
+        "tags" : [ "Realtime Events" ]
+      }
+    },
     "/api/v1/me/exam-access/query" : {
       "post" : {
         "operationId" : "queryMyExamAccess",
@@ -13629,6 +14283,16 @@
             "format" : "int32",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -13759,9 +14423,36 @@
     "/api/v1/me/notifications/read-all" : {
       "post" : {
         "operationId" : "markAllMyNotificationsRead",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "expectedPrincipal",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "204" : {
-            "description" : "Đã đánh dấu tất cả đã đọc"
+            "description" : "Đã đánh dấu tất cả đã đọc",
+            "headers" : {
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "400" : {
             "content" : {
@@ -13805,13 +14496,22 @@
           },
           "409" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
               }
             },
-            "description" : "Conflict"
+            "description" : "Chủ tài khoản dự kiến không khớp với phiên hiện tại",
+            "headers" : {
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "412" : {
             "content" : {
@@ -13881,6 +14581,17 @@
     "/api/v1/me/notifications/unread-count" : {
       "get" : {
         "operationId" : "getMyUnreadNotificationCount",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supports",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -14004,6 +14715,144 @@
           }
         },
         "summary" : "Số thông báo chưa đọc của học viên",
+        "tags" : [ "My Notifications" ]
+      }
+    },
+    "/api/v1/me/notifications/{id}" : {
+      "get" : {
+        "operationId" : "getMyNotification",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentNotificationView"
+                }
+              }
+            },
+            "description" : "Thông tin thông báo"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy thông báo thuộc học viên"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Chi tiết một thông báo của học viên",
         "tags" : [ "My Notifications" ]
       }
     },
@@ -15328,6 +16177,301 @@
         },
         "summary" : "Sửa họ tên, số điện thoại của tài khoản đang đăng nhập",
         "tags" : [ "Profile" ]
+      }
+    },
+    "/api/v1/me/push-devices/{installationId}" : {
+      "delete" : {
+        "operationId" : "unregisterMyPushDevice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "installationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "registrationVersion",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sequence",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Đã xử lý yêu cầu hủy đăng ký"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải học viên hoặc không phải phiên ứng dụng di động"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Hủy đăng ký thiết bị nhận thông báo đẩy",
+        "tags" : [ "My Push Devices" ]
+      },
+      "put" : {
+        "operationId" : "registerMyPushDevice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "installationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterPushDeviceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RegisterPushDeviceResponse"
+                }
+              }
+            },
+            "description" : "Đăng ký thành công"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Dữ liệu không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập hoặc phiên đã hết hiệu lực"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không phải học viên hoặc không phải phiên ứng dụng di động"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Yêu cầu cũ, trùng số thứ tự khác nội dung, token đã chuyển bản cài khác hoặc quá hạn xử lý"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đăng ký hoặc cập nhật thiết bị nhận thông báo đẩy",
+        "tags" : [ "My Push Devices" ]
       }
     },
     "/api/v1/me/support/files/{id}/content" : {
@@ -17399,6 +18543,146 @@
         "tags" : [ "evidence-controller" ]
       }
     },
+    "/api/v1/public/app-versions/{platform}" : {
+      "get" : {
+        "description" : "Công khai, có giới hạn tần suất theo IP. Trả hai giá trị null khi chưa cấu hình.",
+        "operationId" : "getAppVersionPolicy",
+        "parameters" : [ {
+          "description" : "Nền tảng ứng dụng (ANDROID hoặc IOS)",
+          "in" : "path",
+          "name" : "platform",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "ANDROID", "IOS" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppVersionPolicy"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Nền tảng không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Vượt giới hạn tần suất theo IP"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Lấy chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng (công khai)",
+        "tags" : [ "App Version" ]
+      }
+    },
     "/api/v1/public/payments/vnpay/return" : {
       "get" : {
         "operationId" : "verifyVnpayReturn",
@@ -18054,8 +19338,14 @@
     "description" : "Webhook IPN và trang quay lại VNPAY",
     "name" : "VNPAY callbacks"
   }, {
+    "description" : "Đăng ký và hủy thiết bị nhận thông báo đẩy của học viên trên ứng dụng di động",
+    "name" : "My Push Devices"
+  }, {
     "description" : "Danh mục bài thi cho khách, không cần đăng nhập",
     "name" : "Storefront (public)"
+  }, {
+    "description" : "Luồng sự kiện thời gian thực (SSE)",
+    "name" : "Realtime Events"
   }, {
     "description" : "Chuẩn bị, bắt đầu và đọc trạng thái lượt thi",
     "name" : "Attempts"
@@ -18068,6 +19358,9 @@
   }, {
     "description" : "Bài thi của tài khoản đang đăng nhập",
     "name" : "My exams"
+  }, {
+    "description" : "Chính sách phiên bản ứng dụng di động",
+    "name" : "App Version"
   }, {
     "description" : "Thông báo trong ứng dụng cho học viên",
     "name" : "My Notifications"

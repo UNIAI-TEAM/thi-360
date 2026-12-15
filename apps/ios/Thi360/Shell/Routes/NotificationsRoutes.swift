@@ -29,7 +29,13 @@ private struct NotificationsRouteHostView: View {
                         locale: preferences.locale,
                         onOpenAttemptResult: { attemptId in
                             router.openResult(attemptId: attemptId)
-                        }
+                        },
+                        onOpenAnnouncement: { announcement in
+                            router.openAnnouncementDetail(announcement)
+                        },
+                        unavailableBannerMessage: router.notificationsUnavailableBanner
+                            ? NotificationsStrings.text("notifications.unavailable", locale: preferences.locale)
+                            : nil
                     )
                 } else {
                     Color.clear

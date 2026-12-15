@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.application.EssayPendingListener;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -20,12 +21,15 @@ public class FirstRoundAssignmentListener implements EssayPendingListener {
 
     private final EssayAssignmentRepository essayAssignmentRepository;
     private final GradingSettingsService gradingSettingsService;
+    private final AttemptSignals attemptSignals;
 
     public FirstRoundAssignmentListener(
             EssayAssignmentRepository essayAssignmentRepository,
-            GradingSettingsService gradingSettingsService) {
+            GradingSettingsService gradingSettingsService,
+            AttemptSignals attemptSignals) {
         this.essayAssignmentRepository = Objects.requireNonNull(essayAssignmentRepository);
         this.gradingSettingsService = Objects.requireNonNull(gradingSettingsService);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     @Override
@@ -50,6 +54,7 @@ public class FirstRoundAssignmentListener implements EssayPendingListener {
         }
         if (!toCreate.isEmpty()) {
             essayAssignmentRepository.saveAll(toCreate);
+            attemptSignals.gradingQueueChanged();
         }
     }
 }

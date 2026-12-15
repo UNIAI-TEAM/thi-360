@@ -200,12 +200,39 @@ struct PlayerContent: View {
             ScrollViewReader { proxy in
             ScrollView {
                 if rows.isEmpty {
-                    Text(PlayerStrings.text("attempt.player.noActiveQuestion", locale: locale))
-                        .font(.body)
-                        .foregroundStyle(palette.textMutedColor)
+                    if ui.isActivePartUnsupported {
+                        let title = UnknownDataStrings.updateToView(locale: locale)
+                        let message = UnknownDataStrings.attemptStateMessage(locale: locale)
+                        VStack(spacing: 12) {
+                            Image(systemName: "arrow.down.app")
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(palette.textSecondaryColor)
+                                .accessibilityHidden(true)
+
+                            Text(title)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(palette.textColor)
+                                .multilineTextAlignment(.center)
+                                .accessibilityAddTraits(.isHeader)
+
+                            Text(message)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.textSecondaryColor)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         .frame(maxWidth: .infinity, minHeight: 200)
                         .padding(24)
-                        .accessibilityIdentifier("player.content.empty")
+                        .accessibilityElement(children: .combine)
+                        .playerProbe("player.content.unsupportedPart", label: "\(title) · \(message)")
+                    } else {
+                        Text(PlayerStrings.text("attempt.player.noActiveQuestion", locale: locale))
+                            .font(.body)
+                            .foregroundStyle(palette.textMutedColor)
+                            .frame(maxWidth: .infinity, minHeight: 200)
+                            .padding(24)
+                            .accessibilityIdentifier("player.content.empty")
+                    }
                 } else {
                     LazyVStack(alignment: .leading, spacing: 20) {
                         ForEach(rows) { row in

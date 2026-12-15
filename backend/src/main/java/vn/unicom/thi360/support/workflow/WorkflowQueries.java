@@ -8,7 +8,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -19,6 +18,8 @@ import vn.unicom.thi360.classroom.spi.ClassroomLookupPort;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.ActorKey;
 import vn.unicom.thi360.shared.api.ForbiddenException;
@@ -83,7 +84,9 @@ class WorkflowQueries {
             @JsonInclude(JsonInclude.Include.NON_NULL) DeskDestinationKind sourceKind,
             @JsonInclude(JsonInclude.Include.NON_NULL) String sourceLabel,
             @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastActivityAt,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Instant responseDueAt) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant responseDueAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameVi,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameEn) {}
 
     record StateCounts(long all, long newTickets, long inProgress, long resolved) {}
 
@@ -98,7 +101,11 @@ class WorkflowQueries {
             boolean platformAdmin,
             @JsonInclude(JsonInclude.Include.NON_NULL) String avatarUrl) {}
 
-    record QueueOption(UUID queueId, String code, boolean defaultIntake) {}
+    record QueueOption(
+            UUID queueId,
+            boolean defaultIntake,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String nameVi,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String nameEn) {}
 
     record Page<T>(List<T> items, long total, String nextCursor) {}
 
@@ -143,8 +150,8 @@ class WorkflowQueries {
             @JsonInclude(JsonInclude.Include.NON_NULL) String closedByName,
             @JsonInclude(JsonInclude.Include.NON_NULL) String closedByUsername,
             @JsonInclude(JsonInclude.Include.NON_NULL) Realm closedByRealm,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String queueCode,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean defaultIntakeQueue,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameVi,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameEn,
             long linkedTicketCount,
             int scopeCount,
             @JsonInclude(JsonInclude.Include.NON_NULL) String creatorName,
@@ -228,7 +235,9 @@ class WorkflowQueries {
             Instant technicalDueAt,
             String ruleVersion,
             Instant humanResponseAt,
-            String responseReference) {}
+            String responseReference,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameVi,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameEn) {}
 
     private static final TypeReference<Map<String, Object>> DETAILS_MAP_TYPE = new TypeReference<>() {};
 
@@ -239,7 +248,7 @@ class WorkflowQueries {
     private final ObjectMapper json;
     private final Map<Category, SupportReferenceSource> referenceSources = new EnumMap<>(Category.class);
     private final Clock clock;
-    private final Optional<UUID> initialQueue;
+    private final SupportGroupDirectory supportGroups;
 
     WorkflowQueries(
             JdbcClient db,
@@ -249,14 +258,14 @@ class WorkflowQueries {
             ObjectMapper json,
             List<SupportReferenceSource> referenceSources,
             Clock clock,
-            @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
+            SupportGroupDirectory supportGroups) {
         this.db = db;
         this.access = access;
         this.users = users;
         this.classrooms = classrooms;
         this.json = json;
         this.clock = clock;
-        this.initialQueue = initialQueue;
+        this.supportGroups = supportGroups;
         for (var source : referenceSources) {
             this.referenceSources.put(Category.valueOf(source.kind().name()), source);
         }
@@ -441,12 +450,16 @@ class WorkflowQueries {
                 .toList();
         Set<UUID> ownerIds = new LinkedHashSet<>();
         Set<ActorKey> assigneeKeys = new LinkedHashSet<>();
+        Set<UUID> queueIds = new LinkedHashSet<>();
         for (var row : pageRows) {
             if (row.accountId() != null) {
                 ownerIds.add(row.accountId());
             }
             if (row.assignee() != null) {
                 assigneeKeys.add(new ActorKey(row.assignee().realm(), row.assignee().id()));
+            }
+            if (row.queueId() != null) {
+                queueIds.add(row.queueId());
             }
         }
         Map<UUID, String> summaries = fetchSummaries(ticketIds, clock.instant());
@@ -455,6 +468,8 @@ class WorkflowQueries {
                 ownerIds.isEmpty() ? Map.of() : users.findDetailsByIds(ownerIds);
         Map<ActorKey, UserDirectory.UserSummary> assignees =
                 assigneeKeys.isEmpty() ? Map.of() : users.findSummariesByActors(assigneeKeys);
+        Map<UUID, SupportGroupRef> groupRefs =
+                queueIds.isEmpty() ? Map.of() : supportGroups.byIds(queueIds);
         boolean canViewOrder = hasPermission(session, Permission.ORDER_VIEW);
         boolean canViewAttempt = hasPermission(session, Permission.ATTEMPT_VIEW);
 
@@ -486,6 +501,7 @@ class WorkflowQueries {
                     }
                 }
             }
+            var groupRef = row.queueId() == null ? null : groupRefs.get(row.queueId());
             result.add(new Entry(
                     row.ticketId(),
                     row.code(),
@@ -508,7 +524,9 @@ class WorkflowQueries {
                     sourceKind,
                     sourceLabel,
                     row.lastActivityAt(),
-                    deadlines.get(row.ticketId())));
+                    deadlines.get(row.ticketId()),
+                    groupRef == null ? null : groupRef.nameVi(),
+                    groupRef == null ? null : groupRef.nameEn()));
         }
         return result;
     }
@@ -657,15 +675,7 @@ class WorkflowQueries {
         var groups = access.queues(session, QueueAction.MODIFY);
         boolean allQueues = session.realm() == Realm.MASTER;
         UUID currentQueue = findModifiableTicketQueue(ticketId, groups, allQueues);
-        return groups.stream()
-                .filter(q -> !q.equals(currentQueue))
-                .map(q -> new QueueOption(
-                        q,
-                        SupportDisplay.queueShortCode(q),
-                        initialQueue.map(q::equals).orElse(false)))
-                .sorted(Comparator.comparing(QueueOption::defaultIntake).reversed()
-                        .thenComparing(QueueOption::code))
-                .toList();
+        return activeQueueOptions(groups, currentQueue);
     }
 
     private UUID findModifiableTicketQueue(UUID ticketId, Set<UUID> groups, boolean allQueues) {
@@ -688,13 +698,24 @@ class WorkflowQueries {
     List<QueueOption> incidentQueues() {
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.MODIFY);
-        return groups.stream()
-                .map(q -> new QueueOption(
-                        q,
-                        SupportDisplay.queueShortCode(q),
-                        initialQueue.map(q::equals).orElse(false)))
-                .sorted(Comparator.comparing(QueueOption::defaultIntake).reversed()
-                        .thenComparing(QueueOption::code))
+        return activeQueueOptions(groups, null);
+    }
+
+    private List<QueueOption> activeQueueOptions(Set<UUID> groups, UUID excludedQueueId) {
+        if (groups.isEmpty()) {
+            return List.of();
+        }
+        return supportGroups.byIds(groups).values().stream()
+                .filter(SupportGroupRef::active)
+                .filter(ref -> excludedQueueId == null || !ref.id().equals(excludedQueueId))
+                .sorted(Comparator.comparing(SupportGroupRef::intake).reversed()
+                        .thenComparing(ref -> ref.nameVi() == null ? "" : ref.nameVi().toLowerCase(Locale.ROOT))
+                        .thenComparing(SupportGroupRef::id))
+                .map(ref -> new QueueOption(
+                        ref.id(),
+                        ref.intake(),
+                        ref.nameVi(),
+                        ref.nameEn()))
                 .toList();
     }
 
@@ -761,8 +782,18 @@ class WorkflowQueries {
         var rawRows = q.query(WorkflowQueries::rawIncidentRow).list();
         var pageRows = rawRows.stream().limit(size).toList();
         var actors = loadIncidentActors(pageRows, List.of());
+        Set<UUID> queueIds = pageRows.stream()
+                .map(RawIncidentRow::queueId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        var groupRefs = queueIds.isEmpty() ? Map.<UUID, SupportGroupRef>of() : supportGroups.byIds(queueIds);
         var items = pageRows.stream()
-                .map(row -> toIncident(row, row.linkedTicketCount(), row.scopeCount(), actors))
+                .map(row -> toIncident(
+                        row,
+                        row.linkedTicketCount(),
+                        row.scopeCount(),
+                        actors,
+                        groupRefs.get(row.queueId())))
                 .toList();
         return new Page<>(
                 items,
@@ -895,7 +926,8 @@ class WorkflowQueries {
                 })
                 .toList();
 
-        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors);
+        var groupRef = raw.queueId() == null ? null : supportGroups.find(raw.queueId()).orElse(null);
+        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors, groupRef);
         return new IncidentDetail(row, scopes, history, ticketIds, ticketSummaries);
     }
 
@@ -956,7 +988,8 @@ class WorkflowQueries {
             RawIncidentRow row,
             long linkedTicketCount,
             int scopeCount,
-            Map<ActorKey, UserDirectory.UserSummary> actors) {
+            Map<ActorKey, UserDirectory.UserSummary> actors,
+            SupportGroupRef groupRef) {
         var creator = row.createdBy() == null || row.creatorRealm() == null
                 ? null
                 : actors.get(new ActorKey(row.creatorRealm(), row.createdBy()));
@@ -984,8 +1017,8 @@ class WorkflowQueries {
                 SupportDisplay.displayName(closer),
                 closer == null ? null : SupportDisplay.safeUsername(closer.username()),
                 row.closedByRealm(),
-                SupportDisplay.queueShortCode(row.queueId()),
-                initialQueue.map(row.queueId()::equals).orElse(false),
+                groupRef == null ? null : groupRef.nameVi(),
+                groupRef == null ? null : groupRef.nameEn(),
                 linkedTicketCount,
                 scopeCount,
                 SupportDisplay.displayName(creator),
@@ -1068,11 +1101,50 @@ LEFT JOIN support.channel_receipt r ON r.id=w.id OR r.response_change_id=w.id
                                             time(r, "due_at"),
                                             r.getString("rule_version"),
                                             time(r, "responded_at"),
-                                            r.getString("response_reference"));
+                                            r.getString("response_reference"),
+                                            null,
+                                            null);
                                 })
                         .list();
+        var pageItems = rows.stream().limit(size).toList();
+        Set<UUID> historyQueueIds = pageItems.stream()
+                .map(History::queueId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        var historyGroupRefs = historyQueueIds.isEmpty()
+                ? Map.<UUID, SupportGroupRef>of()
+                : supportGroups.byIds(historyQueueIds);
+        var enrichedItems = pageItems.stream()
+                .map(h -> {
+                    var ref = h.queueId() == null ? null : historyGroupRefs.get(h.queueId());
+                    if (ref == null) {
+                        return h;
+                    }
+                    return new History(
+                            h.transitionId(),
+                            h.version(),
+                            h.scopeVersion(),
+                            h.action(),
+                            h.actor(),
+                            h.queueId(),
+                            h.incidentId(),
+                            h.incidentCode(),
+                            h.incidentTitle(),
+                            h.reason(),
+                            h.occurredAt(),
+                            h.receiptChannel(),
+                            h.sourceReference(),
+                            h.originalReceipt(),
+                            h.technicalDueAt(),
+                            h.ruleVersion(),
+                            h.humanResponseAt(),
+                            h.responseReference(),
+                            ref.nameVi(),
+                            ref.nameEn());
+                })
+                .toList();
         return new Page<>(
-                rows.stream().limit(size).toList(),
+                enrichedItems,
                 total,
                 rows.size() > size ? encode(scope, rows.get(size - 1).transitionId()) : null);
     }

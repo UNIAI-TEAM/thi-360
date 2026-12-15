@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { isActivePath, NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
 import { renderWithProviders } from "@/test/render";
@@ -65,8 +67,8 @@ it.each([320, 1100])(
           code: "SC261210VNP001",
           title: "Gián đoạn cổng thanh toán VNPAY",
           createdAt: "2026-12-10T05:50:00Z",
-          queueCode: "NH-EB5AD7",
-          defaultIntakeQueue: true,
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
           linkedTicketCount: 4,
           creatorName: "Phạm Minh Anh",
           creatorUsername: "anh.pm",
@@ -77,8 +79,8 @@ it.each([320, 1100])(
           code: "SC261210LGN002",
           title: "Lỗi đăng nhập đồng loạt",
           createdAt: "2026-12-10T04:00:00Z",
-          queueCode: "NH-9F2C10",
-          defaultIntakeQueue: false,
+          queueNameVi: "Hỗ trợ thanh toán",
+          queueNameEn: "Payment support",
           linkedTicketCount: 0,
           creatorName: "Quản trị hệ thống",
           creatorUsername: "sys.admin",
@@ -102,7 +104,7 @@ it.each([320, 1100])(
 
     const rowA = linkA.closest(width === 320 ? "li" : "tr")!;
     expect(rowA).toHaveTextContent("SC261210VNP001");
-    expect(rowA).toHaveTextContent("Nhóm tiếp nhận mặc định");
+    expect(rowA).toHaveTextContent("Tiếp nhận chung");
     expect(rowA).toHaveTextContent("4 phiếu");
     expect(rowA).toHaveTextContent("Phạm Minh Anh");
     expect(rowA).toHaveTextContent("anh.pm");
@@ -112,7 +114,7 @@ it.each([320, 1100])(
     expect(linkB).toHaveAttribute("href", `/support/incidents/${idB}`);
     const rowB = linkB.closest(width === 320 ? "li" : "tr")!;
     expect(rowB).toHaveTextContent("SC261210LGN002");
-    expect(rowB).toHaveTextContent("Nhóm hỗ trợ NH-9F2C10");
+    expect(rowB).toHaveTextContent("Hỗ trợ thanh toán");
     expect(rowB).toHaveTextContent("0 phiếu");
     expect(rowB).toHaveTextContent("Quản trị hệ thống");
     expect(rowB).toHaveTextContent("Nền tảng");
@@ -195,8 +197,8 @@ it("handles loading, empty, error, and cursor pagination states", async () => {
         code: "SC261210PAG003",
         title: "Sự cố trang 2",
         createdAt: "2026-12-10T03:00:00Z",
-        queueCode: "NH-EB5AD7",
-        defaultIntakeQueue: true,
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
         linkedTicketCount: 1,
       },
     ],
@@ -226,8 +228,8 @@ it("links back to /support/incidents from Incident detail and shows readable met
       code: "SC261210DET009",
       title: "Sự cố hệ thống chấm điểm",
       createdAt: "2026-12-10T05:00:00Z",
-      queueCode: "NH-EB5AD7",
-      defaultIntakeQueue: true,
+      queueNameVi: "Tiếp nhận chung",
+      queueNameEn: "General intake",
       linkedTicketCount: 1,
       creatorName: "Trần Thị Hỗ Trợ",
       creatorUsername: "support01",
@@ -251,7 +253,7 @@ it("links back to /support/incidents from Incident detail and shows readable met
     "href",
     "/support/incidents",
   );
-  expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
+  expect(screen.getByText("Tiếp nhận chung")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
   expect(screen.getByRole("link", { name: "Chưa thấy điểm sau khi nộp bài" })).toHaveAttribute(
     "href",
@@ -307,15 +309,20 @@ it("filters incidents by status, creates an incident via dialog, and remembers s
         lostAt: "2026-12-09T01:00:00Z",
         restoredAt: "2026-12-11T03:00:00Z",
         platformFaultConfirmed: true,
-        queueCode: "NH-EB5AD7",
-        defaultIntakeQueue: true,
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
         linkedTicketCount: 2,
         scopeCount: 1,
       },
     ],
   });
   vi.spyOn(api, "listSupportIncidentQueues").mockResolvedValue([
-    { queueId: "01a25ed2-0010-7000-8000-000000000099", code: "NH-EB5AD7", defaultIntake: true },
+    {
+      queueId: "01a25ed2-0010-7000-8000-000000000099",
+      defaultIntake: true,
+      nameVi: "Tiếp nhận chung",
+      nameEn: "General intake",
+    },
   ]);
   const createSpy = vi
     .spyOn(api, "createSupportIncident")
@@ -365,8 +372,8 @@ it("manages incident details, searchable scope, platform fault confirmation, bat
       lostAt: "2026-12-08T01:00:00Z",
       restoredAt: "2026-12-10T03:00:00Z",
       platformFaultConfirmed: false,
-      queueCode: "NH-EB5AD7",
-      defaultIntakeQueue: true,
+      queueNameVi: "Tiếp nhận chung",
+      queueNameEn: "General intake",
       linkedTicketCount: 1,
       scopeCount: 1,
       creatorName: "Nguyễn Văn Hỗ Trợ",
@@ -479,4 +486,251 @@ it("manages incident details, searchable scope, platform fault confirmation, bat
   expect(
     screen.getByText(/Quyền thi không giới hạn thời hạn bắt đầu nên không cần gia hạn: 1 quyền/),
   ).toBeVisible();
+});
+
+it("AC-1 & AC-4: Incidents dùng 60s khi hub healthy + refetch theo tín hiệu, 4s khi unhealthy; 403 ẩn bảng tại chỗ; 400 cursor bỏ cursor giữ status", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  nav.search = "status=OPEN&cursor=bad-cursor";
+
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000030",
+        code: "SC261214LIST01",
+        title: "Sự cố ban đầu",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:00:00Z",
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
+        linkedTicketCount: 1,
+      },
+    ],
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Incidents />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByText("Sự cố ban đầu")).toBeVisible();
+  expect(hub.listenerCount("desk.tickets")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["desk-incidents"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  listSpy.mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000030",
+        code: "SC261214LIST02",
+        title: "Sự cố cập nhật SSE",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:05:00Z",
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
+        linkedTicketCount: 2,
+      },
+    ],
+  });
+  act(() => {
+    hub.emit("desk.tickets");
+  });
+  expect(await screen.findByText("Sự cố cập nhật SSE")).toBeVisible();
+
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // 403 ẩn danh sách cũ nhưng giữ thanh tab
+  listSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố cập nhật SSE")).toBeNull());
+  expect(screen.getByRole("navigation", { name: "Điều hướng khu vực hỗ trợ" })).toBeVisible();
+
+  // Phục hồi 200 trước khi thử 400 cursor (403 và 400 cùng bộ lọc dùng chung cổng list-incidents)
+  listSpy.mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000032",
+        code: "SC261214LIST03",
+        title: "Sự cố phục hồi 200",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:10:00Z",
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
+        linkedTicketCount: 1,
+      },
+    ],
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  expect(await screen.findByText("Sự cố phục hồi 200")).toBeVisible();
+
+  // 400 cursor bỏ cursor, giữ status=OPEN, hiện khối lỗi phân trang khi trang 1 cũng lỗi
+  const callsBefore400 = listSpy.mock.calls.length;
+  listSpy.mockRejectedValue(new api.DeskHttpError(400));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  expect(await screen.findByRole("button", { name: "Tải lại trang đầu" })).toBeVisible();
+  expect(listSpy).toHaveBeenLastCalledWith(expect.anything(), { status: "OPEN", size: 30 });
+  expect(listSpy.mock.calls.length - callsBefore400).toBeLessThanOrEqual(2);
+});
+
+it("R1-2 (red-first): Incidents Filter A bị 403 rồi chuyển sang trang/cursor B đang tải không làm lộ dữ liệu cũ của Filter A qua placeholderData", async () => {
+  nav.search = "status=OPEN&cursor=page-1";
+  const pendingFilterB = Promise.withResolvers<Awaited<ReturnType<typeof api.listSupportIncidents>>>();
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "page-2") {
+      return pendingFilterB.promise;
+    }
+    return {
+      total: 1,
+      items: [
+        {
+          incidentId: "01a25ed2-0030-7000-8000-000000009901",
+          code: "SC261215SECRET-A",
+          title: "Sự cố bí mật bộ lọc A",
+          status: "OPEN",
+          createdAt: "2026-12-15T01:00:00Z",
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
+          linkedTicketCount: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Incidents />);
+  expect(await screen.findByText("Sự cố bí mật bộ lọc A")).toBeVisible();
+
+  listSpy.mockImplementation(async (_client, query) => {
+    if (query?.cursor === "page-2") {
+      return pendingFilterB.promise;
+    }
+    throw new api.DeskHttpError(403);
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố bí mật bộ lọc A")).toBeNull());
+
+  nav.search = "status=OPEN&cursor=page-2";
+  rerender(<Incidents />);
+  await waitFor(() =>
+    expect(listSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ cursor: "page-2" })),
+  );
+
+  expect(screen.queryByText("Sự cố bí mật bộ lọc A")).toBeNull();
+  expect(screen.queryByText("SC261215SECRET-A")).toBeNull();
+
+  await act(async () => {
+    pendingFilterB.resolve({ total: 0, items: [] });
+  });
+});
+
+it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì hiện thẻ từ chối quyền thay vì lỗi phân trang", async () => {
+  nav.search = "status=OPEN&cursor=expired-cursor";
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor) {
+      throw new api.DeskHttpError(400);
+    }
+    throw new api.DeskHttpError(403);
+  });
+
+  renderWithProviders(<Incidents />);
+
+  await waitFor(() => expect(listSpy).toHaveBeenCalledWith(expect.anything(), { status: "OPEN", size: 30 }));
+  expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
+});
+
+it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại Page 1 (503) vẫn giữ ẩn", async () => {
+  nav.search = "status=OPEN";
+  let page1Mode: "200" | "503" = "200";
+  let page2Mode: "200" | "403" = "200";
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "c2") {
+      if (page2Mode === "403") throw new api.DeskHttpError(403);
+      return {
+        total: 2,
+        items: [
+          {
+            incidentId: "01a25ed2-0030-7000-8000-000000000222",
+            code: "SC261215PAGE2",
+            title: "Sự cố trang 2",
+            status: "OPEN",
+            createdAt: "2026-12-15T01:05:00Z",
+            queueNameVi: "Tiếp nhận chung",
+            queueNameEn: "General intake",
+            linkedTicketCount: 1,
+          },
+        ],
+      };
+    }
+    if (page1Mode === "503") throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          incidentId: "01a25ed2-0030-7000-8000-000000000221",
+          code: "SC261215PAGE1-SECRET",
+          title: "Sự cố bí mật trang 1",
+          status: "OPEN",
+          createdAt: "2026-12-15T01:00:00Z",
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
+          linkedTicketCount: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Incidents />);
+  expect(await screen.findByText("Sự cố bí mật trang 1")).toBeVisible();
+
+  const nextLink = screen.getByRole("link", { name: "Trang sau" });
+  const nextHref = nextLink.getAttribute("href");
+  expect(nextHref).toBeTruthy();
+  nav.search = new URL(nextHref!, "http://localhost").search.slice(1);
+  rerender(<Incidents />);
+  expect(await screen.findByText("Sự cố trang 2")).toBeVisible();
+
+  const firstPageLink = screen.getByRole("link", { name: "Trang đầu" });
+  const firstPageHref = firstPageLink.getAttribute("href");
+  expect(firstPageHref).toBeTruthy();
+
+  page2Mode = "403";
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố trang 2")).toBeNull());
+  expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
+
+  page1Mode = "503";
+  nav.search = new URL(firstPageHref!, "http://localhost").search.slice(1);
+  rerender(<Incidents />);
+  await waitFor(() => expect(listSpy).toHaveBeenCalledWith(expect.anything(), { status: "OPEN", size: 30 }));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.queryByText("Sự cố bí mật trang 1")).toBeNull();
+  expect(screen.getByText("Không có quyền xem danh sách sự cố")).toBeVisible();
 });

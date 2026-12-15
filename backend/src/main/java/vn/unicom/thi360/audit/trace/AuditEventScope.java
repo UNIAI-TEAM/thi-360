@@ -46,6 +46,9 @@ class AuditEventScope {
         if ("INCIDENT".equals(row.targetType())) {
             return "support".equals(row.module()) && "INCIDENT_CREATED".equals(row.action()) ? Kind.INCIDENT : Kind.UNRESOLVED;
         }
+        if ("support".equalsIgnoreCase(row.module()) && "BUSINESS_CALENDAR".equals(row.targetType())) {
+            return Kind.LEGACY;
+        }
         if ("support".equalsIgnoreCase(row.module()) || "TICKET".equals(row.targetType())
                 || "FILE".equals(row.targetType())) {
             return "support".equalsIgnoreCase(row.module()) && "TICKET".equals(row.targetType())
@@ -105,7 +108,13 @@ class AuditEventScope {
         }
 
         boolean seesQueue(UUID queue) {
-            return queue != null && queues != null && queues.contains(queue);
+            if (queue == null) {
+                return false;
+            }
+            if (queues == null && has(Permission.SUPPORT_VIEW)) {
+                queues = access.queues(session(), OperationsAccess.QueueAction.VIEW);
+            }
+            return queues != null && queues.contains(queue);
         }
 
         boolean mayReadOrders() {

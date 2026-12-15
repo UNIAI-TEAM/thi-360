@@ -1,19 +1,28 @@
 package vn.unicom.thi360.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
+import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
+import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
+import vn.unicom.thi360.shared.security.Realm;
 
 /** UNI-3082: the platform admin bypasses every operations scope (support queues and report metric groups). */
 class PlatformAdminOpsBypassIT extends OperationsAccessFixture {
+
+    @Autowired private SupportGroupAdministration supportGroups;
 
     private Cookie platform() throws Exception {
         return platformLogin().getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
@@ -75,5 +84,27 @@ class PlatformAdminOpsBypassIT extends OperationsAccessFixture {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.desk").value(false))
                 .andExpect(jsonPath("$.reports").value(false));
+    }
+
+    @Test
+    void platformAdminImmediatelySeesNewlyCreatedUnassignedSupportGroup() throws Exception {
+        var login = platformLogin();
+        Cookie admin = login.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
+        var claims = JWTParser.parse(admin.getValue()).getJWTClaimsSet();
+        Session platformSession = new Session(
+                UUID.fromString(claims.getSubject()), Realm.MASTER, claims.getStringClaim("sid"));
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var created = supportGroups.create("Nhóm mới chưa gán " + suffix, "Unassigned group " + suffix);
+
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM identity.ops_group_grant WHERE kind = 'QUEUE' AND group_key = ?",
+                Integer.class, created.id().toString())).isZero();
+        assertThat(access.queues(platformSession, QueueAction.VIEW)).contains(created.id());
+        assertThat(access.queues(platformSession, QueueAction.MODIFY)).contains(created.id());
+
+        UUID ticket = UUID.randomUUID();
+        probe.route(ticket, created.id());
+        mockMvc.perform(get(ROOT + "/tickets/" + ticket).cookie(admin)).andExpect(status().isOk());
     }
 }

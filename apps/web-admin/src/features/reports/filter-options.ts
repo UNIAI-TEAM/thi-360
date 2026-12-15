@@ -1,5 +1,6 @@
 import type { ApiClient } from "@thi360/api-client";
 import { pickName } from "@thi360/web-kit/i18n";
+import { groupLabel, groupSearchText } from "@/features/support/group-label";
 
 export interface ReportFilterOption {
   value: string;
@@ -125,6 +126,27 @@ export async function fetchReportExamVersions(
         label,
         textValue: `${label} v${item.version}`,
       };
+    });
+}
+
+export async function fetchReportSupportTeams(
+  client: ApiClient,
+  locale: string,
+): Promise<ReportFilterOption[]> {
+  const { data, response } = await client.GET("/api/v1/admin/reports/support-teams");
+  if (!response.ok || !data) return [];
+  return data
+    .filter((item): item is typeof item & { id: string } => Boolean(item.id))
+    .flatMap((item) => {
+      const label = groupLabel(item, locale);
+      if (!label) return [];
+      return [
+        {
+          value: item.id,
+          label,
+          textValue: groupSearchText(item) || label,
+        },
+      ];
     });
 }
 

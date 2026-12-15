@@ -2,7 +2,7 @@ import type { components } from "@thi360/api-client";
 import type { CartQuote } from "@/features/cart/use-cart-quote";
 import { isFullProductDetail } from "@/features/storefront/format";
 import type { ProductDetail } from "@/features/storefront/types";
-import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import { createBrowserApiClient, createUnboundApiClient, toApiStatusError } from "@/lib/api/client";
 
 export type CreateOrderRequest = components["schemas"]["CreateOrderRequest"];
 export type CreateOrderResponse = components["schemas"]["CreateOrderResponse"];
@@ -66,7 +66,7 @@ export const VNPAY_RETURN_QUERY_KEY = (serialized: string) =>
   ["checkout", "vnpay-return", serialized] as const;
 
 export async function loadProductForCheckout(code: string): Promise<ProductCheckoutLookup> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { data, error, response } = await client.GET("/api/v1/public/storefront/products/{code}", {
     cache: "no-cache",
     params: { path: { code } },
@@ -140,7 +140,7 @@ export async function createOrder(
 export async function verifyVnpayReturn(
   params: Record<string, string>,
 ): Promise<VnpayReturnResponse> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { data, error, response } = await client.GET("/api/v1/public/payments/vnpay/return", {
     params: { query: { params } },
     querySerializer: () => {

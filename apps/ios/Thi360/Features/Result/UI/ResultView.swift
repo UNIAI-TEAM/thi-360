@@ -307,6 +307,8 @@ struct ResultView: View {
                     gradingCard(result)
                 case .gradingError:
                     gradingErrorCard
+                case .unknown:
+                    unknownStateCard
                 case .scored, .pendingReview:
                     totalScoreCard(result)
                 }
@@ -365,7 +367,11 @@ struct ResultView: View {
 
     private func headerBlock(_ result: AttemptResult) -> some View {
         let eyebrow = ResultStrings.text("result.eyebrow", locale: locale)
-        let statusText = ResultStrings.text(result.statusStateKey, locale: locale)
+        let statusText = ResultFormat.resolveStatusLabel(
+            state: result.state,
+            regrading: result.regrading,
+            locale: locale
+        )
         let statusTone = ResultFormat.resolveStatusTone(state: result.state, regrading: result.regrading)
         let examKindLabel = result.examKindCode.map {
             ResultFormat.resolveCatalogLabel(code: $0, options: viewModel.examOptions, locale: locale)
@@ -414,6 +420,7 @@ struct ResultView: View {
         case .pendingReview: return "clock"
         case .grading: return "hourglass"
         case .gradingError: return "exclamationmark.triangle"
+        case .unknown: return "arrow.down.app"
         }
     }
 
@@ -630,6 +637,55 @@ struct ResultView: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(statusPalette.warningColor, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("result.gradingError.card")
+    }
+
+    private var unknownStateCard: some View {
+        let heading = UnknownDataStrings.updateToView(locale: locale)
+        let message = UnknownDataStrings.attemptStateMessage(locale: locale)
+        let historyTitle = ResultStrings.text("result.backToHistory", locale: locale)
+        let myExamsTitle = ResultStrings.text("result.actions.myExams", locale: locale)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "arrow.down.app")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(heading)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(palette.textColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .resultProbe(id: "result.unknownState.heading", label: heading)
+
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textSecondaryColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .resultProbe(id: "result.unknownState.message", label: message)
+                }
+            }
+
+            VStack(spacing: 10) {
+                secondaryButton(
+                    title: historyTitle,
+                    identifier: "result.unknownState.toHistoryButton",
+                    action: { viewModel.performNavigationOnce(onGoHistory) }
+                )
+                secondaryButton(
+                    title: myExamsTitle,
+                    identifier: "result.unknownState.toMyExamsButton",
+                    action: { viewModel.performNavigationOnce(onGoMyExams) }
+                )
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.bgSubtleColor))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.borderColor, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("result.unknownState.card")
     }
 
     private func totalScoreCard(_ result: AttemptResult) -> some View {

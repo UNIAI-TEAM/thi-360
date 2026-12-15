@@ -137,8 +137,8 @@ class AppealWindowIT extends AbstractRegradeIT {
                 INSERT INTO attempt.score_correction
                     (id, question_id, issued_question_version, rule_version, evidence_id,
                      maker_id, maker_realm, created_at, state, version, rule_digest,
-                     decided_at, reviewer_id, reviewer_realm, delegation_id, delegation_version, reviewer_session)
-                VALUES (?, ?, ?, ?, ?, ?, 'ADMIN', ?, 'APPROVED', 2, ?, ?, ?, 'ADMIN', ?, 1, 'sess-ac87')
+                     decided_at, reviewer_id, reviewer_realm, reviewer_session)
+                VALUES (?, ?, ?, ?, ?, ?, 'ADMIN', ?, 'APPROVED', 2, ?, ?, ?, 'ADMIN', 'sess-ac87')
                 """,
                 corrId,
                 scItem.getQuestionId(),
@@ -149,8 +149,7 @@ class AppealWindowIT extends AbstractRegradeIT {
                 Timestamp.from(day5Later),
                 digest64,
                 Timestamp.from(day5Later),
-                manager,
-                Ids.newId());
+                manager);
         jdbc.update(
                 """
                 INSERT INTO attempt.score_correction_target

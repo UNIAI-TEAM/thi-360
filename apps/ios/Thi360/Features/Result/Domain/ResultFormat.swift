@@ -236,7 +236,20 @@ enum ResultFormat {
         if let key = reason.localizationKey {
             return ResultStrings.text(key, locale: locale)
         }
+        if case let .unknown(raw) = reason, raw.isEmpty {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
         return reason.fallbackText
+    }
+
+    static func resolveStatusLabel(state: AttemptResultState, regrading: Bool, locale: AppLocale) -> String {
+        if regrading {
+            return ResultStrings.text("result.states.REGRADING", locale: locale)
+        }
+        if state == .unknown {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+        return ResultStrings.text("result.states.\(state.rawValue)", locale: locale)
     }
 
     static func resolveStatusTone(state: AttemptResultState, regrading: Bool) -> ResultStatusTone {
@@ -246,6 +259,7 @@ enum ResultFormat {
         case .pendingReview: return .warning
         case .grading: return .info
         case .gradingError: return .danger
+        case .unknown: return .neutral
         }
     }
 

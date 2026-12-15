@@ -9,9 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -39,9 +41,15 @@ import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionServic
 import vn.unicom.thi360.identity.spi.AccountDeletionState;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.MailContact;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.mail.MailKind;
 import vn.unicom.thi360.shared.mail.MailQueue;
+import vn.unicom.thi360.shared.security.Realm;
 
 /**
  * Cấp quyền làm bài cho đơn đã thanh toán trong transaction {@code REQUIRES_NEW} riêng (TM 8.5).
@@ -72,6 +80,7 @@ public class FulfillmentService {
     private final AuditRecorder auditRecorder;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public FulfillmentService(
             PurchaseOrderRepository purchaseOrderRepository,
@@ -87,6 +96,39 @@ public class FulfillmentService {
             AuditRecorder auditRecorder,
             PlatformTransactionManager transactionManager,
             Clock clock) {
+        this(
+                purchaseOrderRepository,
+                purchaseOrderLineRepository,
+                purchaseOrderItemRepository,
+                orderHistoryRepository,
+                entitlementGrantService,
+                promotionRedemptionService,
+                refundProgress,
+                accountDeletionState,
+                userDirectory,
+                mailQueue,
+                auditRecorder,
+                transactionManager,
+                clock,
+                signal -> {});
+    }
+
+    @Autowired
+    public FulfillmentService(
+            PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseOrderLineRepository purchaseOrderLineRepository,
+            PurchaseOrderItemRepository purchaseOrderItemRepository,
+            OrderHistoryRepository orderHistoryRepository,
+            EntitlementGrantService entitlementGrantService,
+            PromotionRedemptionService promotionRedemptionService,
+            RefundProgress refundProgress,
+            AccountDeletionState accountDeletionState,
+            UserDirectory userDirectory,
+            MailQueue mailQueue,
+            AuditRecorder auditRecorder,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
         this.purchaseOrderLineRepository = Objects.requireNonNull(purchaseOrderLineRepository);
         this.purchaseOrderItemRepository = Objects.requireNonNull(purchaseOrderItemRepository);
@@ -102,6 +144,7 @@ public class FulfillmentService {
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tx;
         this.clock = Objects.requireNonNull(clock);
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     /**
@@ -154,6 +197,7 @@ public class FulfillmentService {
             Instant now = clock.instant();
             order.markRefunded(now);
             purchaseOrderRepository.save(order);
+            emitOrderAndOps(order);
             orderHistoryRepository.save(new OrderHistory(
                     Ids.newId(),
                     order.getId(),
@@ -215,6 +259,7 @@ public class FulfillmentService {
         Instant now = clock.instant();
         order.markFulfilled(now);
         purchaseOrderRepository.save(order);
+        emitOrderAndOps(order);
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
                 order.getId(),
@@ -249,6 +294,7 @@ public class FulfillmentService {
         if (!order.isNeedsReview()) {
             order.flagNeedsReview(reviewReason, now);
             purchaseOrderRepository.save(order);
+            emitOrderAndOps(order);
         }
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
@@ -299,7 +345,19 @@ public class FulfillmentService {
         if (order != null && order.getState() == OrderState.PAID) {
             order.recordFulfillmentFailure(message, clock.instant());
             purchaseOrderRepository.save(order);
+            emitOrderAndOps(order);
         }
+    }
+
+    private void emitOrderAndOps(PurchaseOrder order) {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ORDER_STATUS,
+                order.getCode(),
+                new Audience.Owner(order.getUserId(), Realm.APP, null)));
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private static List<GrantLine> buildGrantLines(
