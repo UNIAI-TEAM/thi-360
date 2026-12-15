@@ -11604,7 +11604,14 @@
     "prevPage": "‹ Previous",
     "nextPage": "Next ›",
     "gradeOverdue": "{count} overdue",
-    "gradeOverdueHint": "Overdue essay items need grading"
+    "gradeOverdueHint": "Overdue essay items need grading",
+    "ordersDeniedTitle": "Order queue is outside your access scope",
+    "ordersDeniedDesc": "Order counts and links have been hidden. Other work queues continue updating normally.",
+    "gradingDeniedTitle": "Essay grading queue is outside your access scope",
+    "gradingDeniedDesc": "Grading counts and links have been hidden. Other work queues continue updating normally.",
+    "casesDeniedTitle": "This work list is outside your access scope",
+    "casesDeniedDesc": "Previously shown items have been hidden because your access is no longer active.",
+    "reloadAction": "Reload"
   },
   "desk": {
     "supportTabsLabel": "Support navigation",
@@ -11996,7 +12003,27 @@
     "AI": "AI",
     "OTHER": "Other",
     "APP": "App",
-    "MASTER": "Platform"
+    "MASTER": "Platform",
+    "inlineDeniedTicketDesc": "You no longer have access to read this ticket or it is outside your assigned support queues. Previously shown details and actions have been hidden.",
+    "inlineDeniedReload": "Reload",
+    "inlineDeniedBackDashboard": "Back to dashboard",
+    "inlineReadonlyChip": "Read-only",
+    "inlineReadonlyBannerTitle": "Ticket is in read-only mode",
+    "inlineReadonlyBannerDesc": "Your account currently cannot update this ticket. Action buttons and reply composers have been hidden.",
+    "inlineReadonlyFoot": "Reply and internal note composers are unavailable in read-only mode.",
+    "inlineHistoryDeniedTitle": "Workflow history unavailable",
+    "inlineHistoryDeniedDesc": "Workflow updates for this ticket are outside your current edit access scope. Previously shown history has been hidden.",
+    "inlineMessagesDeniedTitle": "Conversation unavailable",
+    "inlineMessagesDeniedDesc": "Messages for this ticket are currently outside your read access scope. Previously shown messages have been hidden.",
+    "inlineQueueDeniedTitle": "Support queue unavailable",
+    "inlineQueueDeniedDesc": "Read access to the support queue is no longer active. Previously shown tickets and counts have been hidden.",
+    "inlineIncidentsDeniedTitle": "Incident list unavailable",
+    "inlineIncidentsDeniedDesc": "Read access to the incident list is no longer active. Previously shown incidents and counts have been hidden.",
+    "cursorErrorEyebrow": "Pagination error",
+    "cursorErrorTitle": "Could not load the first page",
+    "cursorErrorDesc": "The previous page cursor is no longer valid. Your filters were kept and reloading from the first page also failed; stale rows have been hidden.",
+    "cursorErrorReloadFirst": "Reload first page",
+    "cursorErrorClearFilters": "Clear filters"
   },
   "reports": {
     "WEB": "Website",
@@ -12500,7 +12527,9 @@
       "STUDENT_NOTIFICATION": "Student notification",
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
-    }
+    },
+    "inlineDeniedTitle": "This audit record is unavailable",
+    "inlineDeniedDesc": "This record no longer exists or is outside your current access scope. The action label and previously shown details have been hidden."
   },
   "support": {
     "question": {

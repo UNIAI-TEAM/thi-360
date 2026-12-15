@@ -34,7 +34,11 @@ export function SessionProvider({
   children: ReactNode;
   loadSession?: SessionLoader;
 }) {
-  const query = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: loadSession, staleTime: 60_000 });
+  const query = useQuery({
+    queryKey: SESSION_QUERY_KEY,
+    queryFn: () => loadSession(),
+    staleTime: 60_000,
+  });
   const { data, error, refetch } = query;
   const mayOpen = data?.permissions.some(code => ["SUPPORT.VIEW","REPORT.VIEW","AUDIT.VIEW"].includes(code));
   const navigation = useQuery({

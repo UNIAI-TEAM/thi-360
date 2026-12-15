@@ -220,17 +220,33 @@ class EpochGuardedResponse extends Response {
   override text() { return this.#current.text(); }
 }
 
+type InFlightMeta = {
+  readonly epoch: number;
+  readonly unbound: boolean;
+};
+
+type StreamEpochToken = {
+  epoch: number;
+  adoptablePrincipal: string | null;
+};
+
+type AbortEntry = {
+  readonly ref: WeakRef<() => void>;
+  readonly token: StreamEpochToken;
+};
+
 export function createPrincipalGuard(): PrincipalGuard {
   let bound: string | null = null;
   let currentEpoch = 0;
+  let lastFirstBindEpoch: number | null = null;
   let currentSessionEventId: string | null = null;
   const listeners = new Set<() => void>();
   const epochListeners = new Set<() => void>();
-  const abortRefs = new Set<WeakRef<() => void>>();
-  const abortRegistry = new FinalizationRegistry<WeakRef<() => void>>((ref) => {
-    abortRefs.delete(ref);
+  const abortEntries = new Set<AbortEntry>();
+  const abortRegistry = new FinalizationRegistry<AbortEntry>((entry) => {
+    abortEntries.delete(entry);
   });
-  const inFlightEpochs = new WeakMap<object, number>();
+  const inFlightMeta = new WeakMap<object, InFlightMeta>();
 
   const emitMismatch = (): void => {
     for (const listener of [...listeners]) {
@@ -238,33 +254,61 @@ export function createPrincipalGuard(): PrincipalGuard {
     }
   };
 
-  const emitEpochChange = (): void => {
-    const staleAborts = [...abortRefs];
-    abortRefs.clear();
+  const emitEpochChange = (firstBindPrincipal: string | null): void => {
+    const staleEntries: AbortEntry[] = [];
+    const adoptedTokens = new Set<StreamEpochToken>();
+    for (const entry of [...abortEntries]) {
+      if (
+        firstBindPrincipal !== null &&
+        entry.token.adoptablePrincipal !== null &&
+        entry.token.epoch === currentEpoch - 1 &&
+        entry.token.adoptablePrincipal === firstBindPrincipal
+      ) {
+        adoptedTokens.add(entry.token);
+        continue;
+      }
+      abortEntries.delete(entry);
+      staleEntries.push(entry);
+    }
+    for (const token of adoptedTokens) {
+      token.epoch = currentEpoch;
+      token.adoptablePrincipal = null;
+    }
     for (const listener of [...epochListeners]) {
       listener();
     }
-    for (const ref of staleAborts) {
-      abortRegistry.unregister(ref);
-      ref.deref()?.();
+    for (const entry of staleEntries) {
+      abortRegistry.unregister(entry);
+      entry.ref.deref()?.();
     }
   };
 
-  const registerEpochAbort = (sentEpoch: number, abort: () => void): (() => void) => {
-    if (sentEpoch !== currentEpoch) {
-      abort();
-      return () => {};
+  const registerEpochAbort = (token: StreamEpochToken, abort: () => void): (() => void) => {
+    if (token.epoch !== currentEpoch) {
+      if (
+        lastFirstBindEpoch === currentEpoch &&
+        bound !== null &&
+        token.adoptablePrincipal !== null &&
+        token.epoch === currentEpoch - 1 &&
+        token.adoptablePrincipal === bound
+      ) {
+        token.epoch = currentEpoch;
+        token.adoptablePrincipal = null;
+      } else {
+        abort();
+        return () => {};
+      }
     }
-    const ref = new WeakRef(abort);
-    abortRefs.add(ref);
-    abortRegistry.register(abort, ref, ref);
+    const entry: AbortEntry = { ref: new WeakRef(abort), token };
+    abortEntries.add(entry);
+    abortRegistry.register(abort, entry, entry);
     return () => {
-      abortRefs.delete(ref);
-      abortRegistry.unregister(ref);
+      abortEntries.delete(entry);
+      abortRegistry.unregister(entry);
     };
   };
 
-  const guardResponse = (response: Response, sentEpoch: number): Response => {
+  const guardResponse = (response: Response, token: StreamEpochToken): Response => {
     if (
       !response.body ||
       response.status < 200 ||
@@ -273,7 +317,7 @@ export function createPrincipalGuard(): PrincipalGuard {
     ) {
       return response;
     }
-    const register = (abort: () => void) => registerEpochAbort(sentEpoch, abort);
+    const register = (abort: () => void) => registerEpochAbort(token, abort);
     const wrap = (source: Response): Response =>
       new Response(source.body ? createEpochStream(source.body, register) : null, {
         status: source.status,
@@ -285,21 +329,39 @@ export function createPrincipalGuard(): PrincipalGuard {
 
   const middleware: Middleware = {
     onRequest({ options }) {
-      inFlightEpochs.set(options, currentEpoch);
+      inFlightMeta.set(options, { epoch: currentEpoch, unbound: bound === null });
     },
     onResponse({ options, response }) {
-      const sentEpoch = inFlightEpochs.get(options);
-      if (sentEpoch !== undefined && sentEpoch !== currentEpoch) {
-        void response.body?.cancel().catch(() => {});
-        throw new PrincipalMismatchError("stale-epoch");
-      }
+      const sent = inFlightMeta.get(options);
       const received = readPrincipalHeader(response.headers);
+      let effectiveEpoch = sent?.epoch;
+      let adoptablePrincipal: string | null = null;
+      if (sent !== undefined) {
+        if (sent.epoch !== currentEpoch) {
+          const adoptedByFirstBind =
+            sent.unbound &&
+            lastFirstBindEpoch === currentEpoch &&
+            sent.epoch === currentEpoch - 1 &&
+            bound !== null &&
+            received !== null &&
+            received === bound;
+          if (!adoptedByFirstBind) {
+            void response.body?.cancel().catch(() => {});
+            throw new PrincipalMismatchError("stale-epoch");
+          }
+          effectiveEpoch = currentEpoch;
+        } else if (sent.unbound && bound === null && received !== null) {
+          adoptablePrincipal = received;
+        }
+      }
       if (received !== null && bound !== null && received !== bound) {
         emitMismatch();
         void response.body?.cancel().catch(() => {});
         throw new PrincipalMismatchError("mismatch");
       }
-      return sentEpoch === undefined ? response : guardResponse(response, sentEpoch);
+      return effectiveEpoch === undefined
+        ? response
+        : guardResponse(response, { epoch: effectiveEpoch, adoptablePrincipal });
     },
   };
 
@@ -322,16 +384,19 @@ export function createPrincipalGuard(): PrincipalGuard {
         }
         resolvedEventId = trimmedEventId;
       }
+      const wasUnbound = bound === null;
       bound = trimmed;
       currentSessionEventId = resolvedEventId;
       currentEpoch += 1;
-      emitEpochChange();
+      lastFirstBindEpoch = wasUnbound ? currentEpoch : null;
+      emitEpochChange(wasUnbound ? trimmed : null);
     },
     reset() {
       bound = null;
       currentSessionEventId = null;
       currentEpoch += 1;
-      emitEpochChange();
+      lastFirstBindEpoch = null;
+      emitEpochChange(null);
     },
     middleware,
     onMismatch(listener: () => void) {

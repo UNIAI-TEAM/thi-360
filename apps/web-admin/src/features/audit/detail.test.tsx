@@ -1,12 +1,20 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { Detail } from "./detail";
 import { clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
 import { rememberListUrl } from "@/lib/list-return";
+
+function AuditBreadcrumbProbe() {
+  const leaf = useBreadcrumbLeaf();
+  return <output data-testid="audit-breadcrumb">{leaf ?? ""}</output>;
+}
 
 const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -182,4 +190,102 @@ it("falls back to remembered /audit URL when event detail is opened without quer
     "href",
     `/audit?module=commerce&outcome=FAILURE#event-${EVENT_ID}`,
   );
+});
+
+it("AC-1 & AC-3: audit detail nghe audit.feed (60s healthy / 15s unhealthy); AuditHttpError(404) ẩn nhãn hành động trên breadcrumb và chi tiết qua 503 tới khi 200 mới; đối chứng 200 -> 503 giữ dữ liệu", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const detailRow = (action: string) => ({
+    id: EVENT_ID,
+    occurredAt: "2026-12-08T10:12:14Z",
+    actorId: ACTOR_ID,
+    actorUsername: "platform",
+    actorType: "PLATFORM" as const,
+    module: "commerce",
+    action,
+    targetType: "GRANT",
+    targetId: TARGET_ID,
+    targetLabel: "HSA-01 · 12A1",
+    outcome: "SUCCESS" as const,
+    traceId: TRACE_ID,
+  });
+
+  const getDetail = vi
+    .spyOn(api, "getAuditTraceEventDetail")
+    .mockResolvedValue(detailRow("CLASS_GRANT_CREATED"));
+  vi.spyOn(api, "listAuditEvents").mockResolvedValue({
+    items: [],
+    totalItems: 0,
+    totalPages: 0,
+    page: 0,
+    size: 100,
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <BreadcrumbLeafProvider>
+        <AuditBreadcrumbProbe />
+        <Detail id={EVENT_ID} search="" />
+      </BreadcrumbLeafProvider>
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Cấp quyền làm bài theo lớp" })).toBeVisible();
+  expect(screen.getByTestId("audit-breadcrumb")).toHaveTextContent("Cấp quyền làm bài theo lớp");
+  expect(hub.listenerCount("audit.feed")).toBeGreaterThanOrEqual(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["journal", "reader", "detail", EVENT_ID] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  // Tín hiệu SSE cập nhật ngay chi tiết
+  getDetail.mockResolvedValue(detailRow("ORDER_PAID"));
+  act(() => {
+    hub.emit("audit.feed");
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Đơn hàng đã thanh toán" })).toBeVisible();
+
+  // Mất kênh -> chuyển về 15s
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(15_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // Đối chứng 200 -> 503: vẫn giữ chi tiết cũ và breadcrumb
+  getDetail.mockRejectedValueOnce(new api.AuditHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "detail", EVENT_ID] });
+  });
+  expect(screen.getByRole("heading", { level: 1, name: "Đơn hàng đã thanh toán" })).toBeVisible();
+  expect(screen.getByTestId("audit-breadcrumb")).toHaveTextContent("Đơn hàng đã thanh toán");
+
+  // 404 che phạm vi: ẩn ngay chi tiết và xóa nhãn hành động trên breadcrumb
+  getDetail.mockRejectedValueOnce(new api.AuditHttpError(404));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "detail", EVENT_ID] });
+  });
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Đơn hàng đã thanh toán" })).toBeNull());
+  expect(screen.getByTestId("audit-breadcrumb")).toBeEmptyDOMElement();
+
+  // 503 sau 404: giữ ẩn
+  getDetail.mockRejectedValueOnce(new api.AuditHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "detail", EVENT_ID] });
+  });
+  expect(screen.queryByRole("heading", { name: "Đơn hàng đã thanh toán" })).toBeNull();
+  expect(screen.getByTestId("audit-breadcrumb")).toBeEmptyDOMElement();
+
+  // 200 mới mở lại chi tiết và breadcrumb
+  getDetail.mockResolvedValueOnce(detailRow("CLASS_GRANT_CREATED"));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "detail", EVENT_ID] });
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Cấp quyền làm bài theo lớp" })).toBeVisible();
+  expect(screen.getByTestId("audit-breadcrumb")).toHaveTextContent("Cấp quyền làm bài theo lớp");
 });

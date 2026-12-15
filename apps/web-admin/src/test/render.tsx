@@ -5,6 +5,11 @@ import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { AbstractIntlMessages } from "next-intl";
 import type { ReactElement, ReactNode } from "react";
+import {
+  createGatedClientStore,
+  GatedStoreProvider,
+  type GatedClientStore,
+} from "@/lib/api/gated-query";
 import vi from "@/messages/vi.json";
 
 /** Render trong bối cảnh next-intl (mặc định vi) và một QueryClient không thử lại. */
@@ -12,9 +17,15 @@ export function renderWithProviders(
   ui: ReactElement,
   {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    gatedStore = createGatedClientStore(client),
     locale = "vi",
     messages = vi,
-  }: { client?: QueryClient; locale?: string; messages?: AbstractIntlMessages } = {},
+  }: {
+    client?: QueryClient;
+    gatedStore?: GatedClientStore;
+    locale?: string;
+    messages?: AbstractIntlMessages;
+  } = {},
 ) {
   const uiLocale = normalizeUiLocale(locale);
   function Wrapper({ children }: { children: ReactNode }) {
@@ -26,10 +37,12 @@ export function renderWithProviders(
         formats={INTL_FORMATS}
       >
         <UiStringsProvider locale={uiLocale}>
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+          <QueryClientProvider client={client}>
+            <GatedStoreProvider store={gatedStore}>{children}</GatedStoreProvider>
+          </QueryClientProvider>
         </UiStringsProvider>
       </NextIntlClientProvider>
     );
   }
-  return { ...render(ui, { wrapper: Wrapper }), client };
+  return { ...render(ui, { wrapper: Wrapper }), client, gatedStore };
 }

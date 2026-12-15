@@ -1,20 +1,27 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-/** Lỗi mang mã trạng thái HTTP. */
+import { isSessionLoss } from "@thi360/web-kit/realtime";
+
+export const REALTIME_SOURCE_META_KEY = "thi360RealtimeSource";
+
 export class ApiStatusError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message = "") {
+  constructor(status: number, message = "", code?: string) {
     super(message);
     this.name = "ApiStatusError";
     this.status = status;
+    this.code = code;
   }
 }
 
 export interface ApiErrorHandlers {
-  /** 401: phiên hết hạn hoặc chưa đăng nhập. */
   onUnauthenticated: () => void;
-  /** 403: có phiên nhưng thiếu quyền, hoặc origin của admin bị từ chối (`ORIGIN_INVALID`, G9) — đọc `apiErrorCode(error)`. */
   onForbidden: (error: unknown) => void;
+}
+
+export interface HandleApiErrorOptions {
+  readonly inlineForbidden?: boolean;
 }
 
 export function getErrorStatus(error: unknown): number | null {
@@ -22,14 +29,31 @@ export function getErrorStatus(error: unknown): number | null {
   return typeof error.status === "number" ? error.status : null;
 }
 
-/** Xử lý lỗi dùng chung theo mã HTTP. Lỗi khác (400, 409, 5xx…) do màn hình tự hiển thị. */
-export function handleApiError(error: unknown, handlers: ApiErrorHandlers): void {
-  const status = getErrorStatus(error);
-  if (status === 401) handlers.onUnauthenticated();
-  else if (status === 403) handlers.onForbidden(error);
+export function isAccessDeniedStatus(status: number | null): boolean {
+  return status === 401 || status === 403 || status === 404;
 }
 
-/** Không thử lại lỗi 4xx: lặp lại cũng cho kết quả đó, và 401/403 đã được xử lý chung. */
+export function isRealtimeSourceMeta(meta: Record<string, unknown> | undefined): boolean {
+  return Boolean(meta && meta[REALTIME_SOURCE_META_KEY] === true);
+}
+
+export function handleApiError(
+  error: unknown,
+  handlers: ApiErrorHandlers,
+  options?: HandleApiErrorOptions,
+): void {
+  const status = getErrorStatus(error);
+  if (status === 401) {
+    handlers.onUnauthenticated();
+    return;
+  }
+  if (status === 403) {
+    if (isSessionLoss(error) || !options?.inlineForbidden) {
+      handlers.onForbidden(error);
+    }
+  }
+}
+
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   const status = getErrorStatus(error);
   if (status !== null && status >= 400 && status < 500) return false;
@@ -39,7 +63,9 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export function subscribeApiErrors(client: QueryClient, handlers: ApiErrorHandlers): () => void {
   const unsubQuery = client.getQueryCache().subscribe((event) => {
     if (event.type === "updated" && event.action.type === "error") {
-      handleApiError(event.action.error, handlers);
+      handleApiError(event.action.error, handlers, {
+        inlineForbidden: isRealtimeSourceMeta(event.query.meta),
+      });
     }
   });
   const unsubMutation = client.getMutationCache().subscribe((event) => {
@@ -57,7 +83,12 @@ export function createQueryClient(handlers?: ApiErrorHandlers): QueryClient {
   return new QueryClient({
     ...(handlers
       ? {
-          queryCache: new QueryCache({ onError: (error) => handleApiError(error, handlers) }),
+          queryCache: new QueryCache({
+            onError: (error, query) =>
+              handleApiError(error, handlers, {
+                inlineForbidden: isRealtimeSourceMeta(query.meta),
+              }),
+          }),
           mutationCache: new MutationCache({ onError: (error) => handleApiError(error, handlers) }),
         }
       : {}),

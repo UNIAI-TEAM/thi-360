@@ -1,10 +1,14 @@
+import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getPrincipalGuard } from "@/lib/api/client";
+import { createGatedClientStore } from "@/lib/api/gated-query";
 import { ApiStatusError } from "@/lib/api/query-client";
-import type { SessionLoader } from "./api";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
+import { loadSession, refreshSession, type SessionLoader } from "./api";
 import { Can } from "./can";
 import { SessionProvider, usePermissions, useSession } from "./session-provider";
 import type { Session } from "./types";
@@ -166,5 +170,66 @@ describe("<Can>", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Tạo tài khoản" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PrincipalGuard & epoch khi giữ phiên / đăng nhập mới (AC-8)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    getPrincipalGuard().reset();
+  });
+
+  it("hai lượt poll /me và một lượt /auth/refresh đổi XSRF không tăng epoch và không xóa trạng thái từ chối; đăng nhập mới cùng principal thì tăng epoch và xóa", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    const client = newClient();
+    const store = createGatedClientStore(client);
+    const disconnectEpoch = store.connectEpoch();
+    const ticketSource = REALTIME_SOURCES.deskTicket.source("t-epoch");
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/v1/auth/refresh")) {
+        document.cookie = "thi360_xsrf=xsrf-rotated-2; path=/";
+        return new Response(null, {
+          status: 204,
+          headers: { [PRINCIPAL_HEADER_NAME]: "APP:u-same" },
+        });
+      }
+      return new Response(JSON.stringify(ADMIN), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          [PRINCIPAL_HEADER_NAME]: "APP:u-same",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    document.cookie = "thi360_xsrf=xsrf-initial-1; path=/";
+
+    // Lần đầu nạp phiên: gắn principal và tạo epoch đầu tiên.
+    await loadSession();
+    const epochAfterFirstLoad = guard.epoch();
+    expect(guard.current()).toBe("APP:u-same");
+
+    // Ghi nhận 403 trên một nguồn GET.
+    await expect(
+      store.gatedFetch(ticketSource, () => Promise.reject(new ApiStatusError(403))),
+    ).rejects.toThrow();
+    expect(store.isDenied(ticketSource)).toBe(true);
+
+    // Hai lượt poll /me liên tiếp + một lượt refresh đổi cookie XSRF: cùng phiên -> không tăng epoch, giữ denial.
+    await loadSession();
+    await loadSession();
+    await refreshSession();
+
+    expect(guard.epoch()).toBe(epochAfterFirstLoad);
+    expect(store.isDenied(ticketSource)).toBe(true);
+
+    // Phiên đăng nhập mới dù cùng tài khoản (newSession: true): tăng epoch và xóa trạng thái từ chối cũ.
+    await loadSession({ newSession: true, sessionEventId: "login-2" });
+    expect(guard.epoch()).toBeGreaterThan(epochAfterFirstLoad);
+    expect(store.isDenied(ticketSource)).toBe(false);
+    disconnectEpoch();
   });
 });
