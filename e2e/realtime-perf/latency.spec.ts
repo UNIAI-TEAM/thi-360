@@ -219,8 +219,8 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       });
       bellSseClients.push(...sseReadyList);
 
-      // Chờ ngắn để mọi tab Chromium hoàn tất nhận khung ready.
-      await new Promise((r) => setTimeout(r, 1_500));
+      // Chờ ngắn để mọi tab Chromium hoàn tất nhận khung ready và ổn định tải CPU trước khi ghi.
+      await new Promise((r) => setTimeout(r, 8_000));
 
       // Khởi động bộ chờ DOM trên các tab Chromium thật trước khi bấm gửi thông báo.
       const browserWaitPromises = bellOpenedPages.map(async (tab) => {
@@ -665,11 +665,13 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
         expect(ticketId).toBeTruthy();
 
         const visibleInApi = await waitUntil(async () => {
-          const check = await admin.request<{ items?: Array<{ ticketId: string }> }>(
-            "GET",
-            "/admin/support/tickets?size=20",
+          const check = await staffSessions[0]!.request<{
+            items?: Array<{ ticketId?: string; ticket?: { ticketId?: string } }>;
+          }>("GET", "/admin/support/tickets?size=20");
+          return (
+            check.status === 200 &&
+            Boolean(check.json?.items?.some((it) => (it.ticket?.ticketId ?? it.ticketId) === ticketId))
           );
-          return check.status === 200 && Boolean(check.json?.items?.some((it) => it.ticketId === ticketId));
         }, 10_000, 100);
         expect(visibleInApi).toBe(true);
         const completedAt = Date.now();
