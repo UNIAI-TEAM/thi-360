@@ -364,6 +364,49 @@ async function waitForEventsStreamConnected(page: Page): Promise<void> {
   );
 }
 
+async function openDashboardAndWaitReady(page: Page) {
+  const waitOk = (pathname: string) =>
+    page.waitForResponse(
+      (res) => new URL(res.url()).pathname === pathname && res.status() === 200,
+      { timeout: 15_000 },
+    );
+  const initialAttention = waitOk("/api/v1/admin/orders/attention");
+  const initialActivity = waitOk("/api/v1/admin/attempts/activity-report");
+  const initialReceipts = waitOk("/api/v1/admin/orders/receipts-report");
+  const initialGradingCounts = waitOk("/api/v1/admin/grading/items/counts");
+  const initialShiftJournal = waitOk("/api/v1/admin/audit-events");
+  const initialPendingCases = page.waitForResponse(
+    (res) => {
+      const u = new URL(res.url());
+      return (
+        u.pathname === "/api/v1/admin/orders" &&
+        u.searchParams.get("attention") === "PAID_UNFULFILLED" &&
+        res.status() === 200
+      );
+    },
+    { timeout: 15_000 },
+  );
+  const dashboardStream = waitForEventsStreamConnected(page);
+
+  await page.goto(ADMIN_URL);
+  const [initialAttentionRes] = await Promise.all([
+    initialAttention,
+    initialActivity,
+    initialReceipts,
+    initialGradingCounts,
+    initialShiftJournal,
+    initialPendingCases,
+    dashboardStream,
+  ]);
+  await expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("main").getByRole("status").filter({ hasText: "Đang tải" }),
+  ).toHaveCount(0, { timeout: 15_000 });
+  return initialAttentionRes;
+}
+
 function waitForQueueTableResponse(page: Page) {
   return page.waitForResponse(
     (res) => {
@@ -584,21 +627,12 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       const { orderCode, duplicateIpnUrl } = await prepareDuplicateIpnOrder(browser);
       duplicateOrderCode = orderCode;
 
-      const initialAttention = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === "/api/v1/admin/orders/attention" && res.status() === 200,
-        { timeout: 15_000 },
-      );
-      await page.goto(ADMIN_URL);
-      const initialAttentionRes = await initialAttention;
+      const initialAttentionRes = await openDashboardAndWaitReady(page);
       const beforeSummary = (await initialAttentionRes.json()) as {
         duplicateUnrefunded?: number;
       };
       const beforeDupCount = beforeSummary.duplicateUnrefunded ?? 0;
 
-      await expect(page.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible({
-        timeout: 15_000,
-      });
       const casesRegion = page.getByRole("region", { name: "Hồ sơ đang chờ" });
       await casesRegion.getByRole("combobox", { name: "Loại hồ sơ" }).click();
       const dupListInit = page.waitForResponse(
@@ -734,15 +768,7 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       expect(userDetailRes.status(), await userDetailRes.text()).toBe(200);
       const userDetail = (await userDetailRes.json()) as { version: number };
 
-      // Mở Dashboard (/) chọn mục "Giao dịch treo quá 24 giờ" và chờ lượt tải đầu + SSE khỏe.
-      const initialAttention = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === "/api/v1/admin/orders/attention" && res.status() === 200,
-        { timeout: 15_000 },
-      );
-      const dashboardStream = waitForEventsStreamConnected(page);
-      await page.goto(ADMIN_URL);
-      const [initialAttentionRes] = await Promise.all([initialAttention, dashboardStream]);
+      const initialAttentionRes = await openDashboardAndWaitReady(page);
       const beforeSummary = (await initialAttentionRes.json()) as {
         paymentUnknownOver24h?: number;
       };
