@@ -17,8 +17,13 @@ final class AppUpdateController {
     @ObservationIgnored private let nowMillis: @Sendable () -> Int64
     @ObservationIgnored private let timeoutNanoseconds: UInt64
 
+    @ObservationIgnored private var externalMutationEpoch: UInt64 = 0
+    @ObservationIgnored private var nextCheckSeq: UInt64 = 0
+    @ObservationIgnored private var lastAppliedCheckSeq: UInt64 = 0
+    @ObservationIgnored private var errorCodeObservationTask: Task<Void, Never>?
+
     var visibleState: UpdateState {
-        state
+        inAttemptScreen ? .none : state
     }
 
     init(
@@ -35,34 +40,66 @@ final class AppUpdateController {
         self.timeoutNanoseconds = timeoutNanoseconds
     }
 
+    deinit {
+        errorCodeObservationTask?.cancel()
+    }
+
     func setInAttemptScreen(_ active: Bool) {
+        guard inAttemptScreen != active else { return }
         inAttemptScreen = active
     }
 
-    func checkForUpdates() async {
-        guard !buildInfo.isDebugBuild else { return }
-        if let policy = try? await gateway.fetchPolicy(),
-           let minBuild = policy.minimumBuild,
-           let recBuild = policy.recommendedBuild,
-           minBuild > 0, recBuild >= minBuild
-        {
-            if buildInfo.buildNumber < minBuild {
-                state = .required
-            } else if buildInfo.buildNumber < recBuild {
-                state = .recommended(build: recBuild)
-            } else {
-                state = .none
+    func startObservingApiErrorCodes(_ stream: AsyncStream<String>) {
+        errorCodeObservationTask?.cancel()
+        errorCodeObservationTask = Task { @MainActor [weak self] in
+            for await code in stream {
+                guard !Task.isCancelled, let self else { break }
+                self.onApiErrorCode(code)
             }
         }
     }
 
-    func onApiErrorCode(_ code: String) {
-        if code == Self.updateRequiredErrorCode {
-            state = .required
+    func stopObservingApiErrorCodes() {
+        errorCodeObservationTask?.cancel()
+        errorCodeObservationTask = nil
+    }
+
+    func checkForUpdates() async {
+        guard !buildInfo.isDebugBuild else { return }
+
+        let startedExternalEpoch = externalMutationEpoch
+        nextCheckSeq &+= 1
+        let checkSeq = nextCheckSeq
+
+        guard let policy = await fetchPolicyWithTimeout() else {
+            return
         }
+        guard let nextState = evaluatePolicy(policy) else {
+            return
+        }
+        guard startedExternalEpoch == externalMutationEpoch, checkSeq > lastAppliedCheckSeq else {
+            return
+        }
+
+        lastAppliedCheckSeq = checkSeq
+        state = nextState
+    }
+
+    func onApiErrorCode(_ code: String) {
+        guard code == Self.updateRequiredErrorCode else { return }
+        externalMutationEpoch &+= 1
+        state = .required
     }
 
     func dismissRecommended() {
+        guard case let .recommended(build) = state else { return }
+        externalMutationEpoch &+= 1
+        snoozeStore.save(
+            UpdateReminderSnooze(
+                recommendedBuild: build,
+                snoozedAtMillis: nowMillis()
+            )
+        )
         state = .none
     }
 
@@ -72,5 +109,54 @@ final class AppUpdateController {
             return true
         }
         return false
+    }
+
+    private func fetchPolicyWithTimeout() async -> AppVersionPolicy? {
+        let gateway = self.gateway
+        let timeoutNs = self.timeoutNanoseconds
+        do {
+            return try await withThrowingTaskGroup(of: AppVersionPolicy.self) { group in
+                group.addTask {
+                    try await gateway.fetchPolicy()
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: timeoutNs)
+                    throw AppVersionPolicyGatewayError.timedOut
+                }
+                guard let first = try await group.next() else {
+                    throw AppVersionPolicyGatewayError.timedOut
+                }
+                group.cancelAll()
+                return first
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private func evaluatePolicy(_ policy: AppVersionPolicy) -> UpdateState? {
+        switch (policy.minimumBuild, policy.recommendedBuild) {
+        case (.none, .none):
+            return .none
+        case (.some(let minBuild), .some(let recBuild)):
+            guard minBuild > 0, recBuild > 0, minBuild <= recBuild else {
+                return nil
+            }
+            if buildInfo.buildNumber < minBuild {
+                return .required
+            }
+            if buildInfo.buildNumber < recBuild {
+                if let snooze = snoozeStore.read(), snooze.recommendedBuild >= recBuild {
+                    let elapsed = nowMillis() - snooze.snoozedAtMillis
+                    if elapsed >= 0 && elapsed < Self.snoozeDurationMillis {
+                        return .none
+                    }
+                }
+                return .recommended(build: recBuild)
+            }
+            return .none
+        default:
+            return nil
+        }
     }
 }

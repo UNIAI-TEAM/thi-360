@@ -12,6 +12,7 @@ struct Thi360App: App {
     @State private var connectivityMonitor: ConnectivityMonitor
     @State private var pushPermissionController: PushPermissionController
     @State private var pushTapCoordinator: PushNotificationTapCoordinator
+    @State private var appUpdateController: AppUpdateController
     private let pushCoordinator: PushRegistrationCoordinator
     private let sessionCleanup: SessionCleanup
     private let imageLoader: ImageLoader
@@ -93,6 +94,13 @@ struct Thi360App: App {
             }
         )
 
+        let appUpdateController = AppUpdateController(
+            gateway: OpenAPIAppVersionPolicyGateway(apiClient: sessionStore.apiClient),
+            buildInfo: .current(),
+            snoozeStore: AppPreferencesUpdateSnoozeStore(preferences: preferences)
+        )
+        appUpdateController.startObservingApiErrorCodes(sessionStore.apiClient.apiErrorCodes.stream())
+
         _preferences = State(initialValue: preferences)
         _router = State(initialValue: router)
         _biometricManager = State(initialValue: biometricManager)
@@ -101,6 +109,7 @@ struct Thi360App: App {
         _connectivityMonitor = State(initialValue: connectivityMonitor)
         _pushPermissionController = State(initialValue: pushPermissionController)
         _pushTapCoordinator = State(initialValue: pushTapCoordinator)
+        _appUpdateController = State(initialValue: appUpdateController)
         self.pushCoordinator = pushCoordinator
         self.sessionCleanup = sessionCleanup
         self.imageLoader = imageLoader
@@ -125,7 +134,8 @@ struct Thi360App: App {
                     connectivityMonitor: connectivityMonitor,
                     pushCoordinator: pushCoordinator,
                     pushPermissionController: pushPermissionController,
-                    pushTapCoordinator: pushTapCoordinator
+                    pushTapCoordinator: pushTapCoordinator,
+                    appUpdateController: appUpdateController
                 )
             }
             // UNI-3225: dragging any scroll view also hides the keyboard, on every screen.

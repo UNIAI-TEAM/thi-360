@@ -27,6 +27,10 @@ final class InboundLinkRouter {
 
     func setBlockedByRequiredUpdate(_ blocked: Bool) {
         isBlockedByRequiredUpdate = blocked
+        if blocked {
+            pendingLink = nil
+            pendingNotificationTap = nil
+        }
     }
 
     func register(
@@ -55,6 +59,7 @@ final class InboundLinkRouter {
     }
 
     func handleNotificationTap(_ tap: PendingNotificationTap) {
+        guard !isBlockedByRequiredUpdate else { return }
         if tryDispatchNotificationTap(tap) {
             pendingNotificationTap = nil
         } else {
@@ -63,7 +68,7 @@ final class InboundLinkRouter {
     }
 
     func flushPendingNotificationTapIfReady() {
-        guard let tap = pendingNotificationTap else { return }
+        guard !isBlockedByRequiredUpdate, let tap = pendingNotificationTap else { return }
         if tryDispatchNotificationTap(tap) {
             if pendingNotificationTap == tap {
                 pendingNotificationTap = nil
@@ -76,6 +81,7 @@ final class InboundLinkRouter {
         _ url: URL,
         environment: AppEnvironment = .current
     ) -> Bool {
+        guard !isBlockedByRequiredUpdate else { return false }
         for entry in parsers where !entry.requiresUnlockedSession {
             if let action = entry.parse(url, environment) {
                 action()
@@ -189,12 +195,14 @@ final class InboundLinkRouter {
     private func flushEligibleWork() async {
         guard currentSessionState == .active else { return }
 
-        if let pending = pendingLink {
-            pendingLink = nil
-            pending.action()
-        }
+        if !isBlockedByRequiredUpdate {
+            if let pending = pendingLink {
+                pendingLink = nil
+                pending.action()
+            }
 
-        flushPendingNotificationTapIfReady()
+            flushPendingNotificationTapIfReady()
+        }
 
         if pendingForeground {
             pendingForeground = false
