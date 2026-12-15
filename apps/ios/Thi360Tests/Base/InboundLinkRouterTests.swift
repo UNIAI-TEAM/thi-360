@@ -65,7 +65,7 @@ final class InboundLinkRouterTests: XCTestCase {
             apsEnvironmentReader: apsReader
         )
 
-        var receivedIds: [String] = []
+        var receivedIds: [String?] = []
         router.inboundLinkRouter.registerNotificationTapHandler { tap in
             receivedIds.append(tap.notificationId)
             return true
@@ -147,7 +147,7 @@ final class InboundLinkRouterTests: XCTestCase {
             apsEnvironmentReader: apsReader
         )
 
-        var receivedIds: [String] = []
+        var receivedIds: [String?] = []
         var coordinatorAcceptsTap = false
         router.inboundLinkRouter.registerNotificationTapHandler { tap in
             guard coordinatorAcceptsTap else { return false }
