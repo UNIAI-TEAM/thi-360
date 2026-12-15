@@ -143,7 +143,7 @@ final class ApiErrorCodesTests: XCTestCase {
         _ = try? await loader.loadImage(from: URL(string: "https://api.thi360.test/api/v1/public/cover")!, authenticated: false)
 
         let transport = ContractFakeTransport()
-        transport.register(method: .get, path: "/api/v1/attempts/att-1/assets/a1") { _ in
+        transport.register(method: .get, path: "/api/v1/me/attempts/att-1/assets/a1") { _ in
             (HTTPResponse(status: HTTPResponse.Status(code: 410)), HTTPBody(Data(#"{"code":"APP_UPDATE_REQUIRED"}"#.utf8)))
         }
         let apiClient = MobileAPIClient(
@@ -161,7 +161,7 @@ final class ApiErrorCodesTests: XCTestCase {
             transport: transport,
             apiErrorCodes: bus
         )
-        _ = try? await assetSource.data(for: .attempt(assetId: "a1"))
+        _ = try? await assetSource.load(.attempt(assetId: "a1"))
 
         let codes = await receivedTask.value
         XCTAssertEqual(codes, ["APP_UPDATE_REQUIRED", "APP_UPDATE_REQUIRED"])

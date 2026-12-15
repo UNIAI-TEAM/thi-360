@@ -300,8 +300,8 @@ final class AnswerValueFuzzTests: XCTestCase {
                 XCTAssertEqual(wordCount, 0)
             }
 
-        case .questionSet:
-            XCTFail("QuestionSet is not a leaf answer type")
+        case .questionSet, .unsupported:
+            XCTFail("QuestionSet/unsupported is not a leaf answer type")
         }
     }
 }
