@@ -463,7 +463,6 @@ test("AC-1: xóa thao tác và đổi mã trạng thái HTTP phải đỏ", (t) 
 });
 
 test("AC-1: schema dùng ở cả request lẫn phản hồi phải đạt cả hai cột", (t) => {
-  // Tùy chọn -> bắt buộc: phản hồi Được, nhưng request Đỏ => Đỏ
   const optToReq = runSingleBaseline(t, (doc) => {
     doc.components.schemas.SharedDto.required.push("optField");
   });
@@ -471,7 +470,6 @@ test("AC-1: schema dùng ở cả request lẫn phản hồi phải đạt cả 
   assert.match(optToReq.stdout, /syncShared/);
   assert.match(optToReq.stdout, /optField/);
 
-  // Bắt buộc -> tùy chọn: request Được, nhưng phản hồi Đỏ => Đỏ
   const reqToOpt = runSingleBaseline(t, (doc) => {
     doc.components.schemas.SharedDto.required = doc.components.schemas.SharedDto.required.filter((r) => r !== "id");
   });
@@ -479,28 +477,24 @@ test("AC-1: schema dùng ở cả request lẫn phản hồi phải đạt cả 
   assert.match(reqToOpt.stdout, /syncShared/);
   assert.match(reqToOpt.stdout, /id/);
 
-  // Nullable -> non-null: phản hồi Được, nhưng request Đỏ => Đỏ
   const nullToNon = runSingleBaseline(t, (doc) => {
     doc.components.schemas.SharedDto.properties.nullableField = { type: "string" };
   });
   assert.equal(nullToNon.status, 1);
   assert.match(nullToNon.stdout, /nullableField/);
 
-  // Non-null -> nullable: request Được, nhưng phản hồi Đỏ => Đỏ
   const nonToNull = runSingleBaseline(t, (doc) => {
     doc.components.schemas.SharedDto.properties.nonNullField = { type: ["string", "null"] };
   });
   assert.equal(nonToNull.status, 1);
   assert.match(nonToNull.stdout, /nonNullField/);
 
-  // Bớt enum: phản hồi Được, nhưng request Đỏ => Đỏ
   const remEnum = runSingleBaseline(t, (doc) => {
     doc.components.schemas.SharedDto.properties.kind.enum = ["A"];
   });
   assert.equal(remEnum.status, 1);
   assert.match(remEnum.stdout, /kind/);
 
-  // Thêm enum: request Được; phản hồi Đỏ nếu toleratesUnknown=false, Xanh nếu true
   const addEnum = (doc) => {
     doc.components.schemas.SharedDto.properties.kind.enum.push("C");
   };
@@ -510,17 +504,14 @@ test("AC-1: schema dùng ở cả request lẫn phản hồi phải đạt cả 
 
 test("AC-2: mọi ô Được của ma trận R-1 đều xanh", (t) => {
   const res = runSingleBaseline(t, (doc) => {
-    // Thêm thao tác mới
     doc.paths["/api/v1/new-endpoint"] = {
       get: {
         operationId: "getNewThing",
         responses: { "200": { description: "OK" } },
       },
     };
-    // Đánh dấu deprecated + sửa description
     doc.paths["/api/v1/items"].post.deprecated = true;
     doc.paths["/api/v1/items"].post.summary = "Updated summary";
-    // Request: thêm tham số tùy chọn, tham số bắt buộc thành tùy chọn, thêm enum ở param
     doc.paths["/api/v1/items"].post.parameters.push({
       name: "cursor",
       in: "query",
@@ -531,29 +522,24 @@ test("AC-2: mọi ô Được của ma trận R-1 đều xanh", (t) => {
     tenantParam.required = false;
     const filterParam = doc.paths["/api/v1/items"].post.parameters.find((p) => p.name === "filter");
     filterParam.schema.enum.push("CLOSED");
-    // Request: thêm trường tùy chọn, bắt buộc thành tùy chọn, không null thành có thể null, thêm enum
+
     const req = doc.components.schemas.CreateItemRequest;
     req.properties.extraOpt = { type: "string" };
     req.required = req.required.filter((r) => r !== "name");
     req.properties.strictTag = { type: ["string", "null"] };
     req.properties.strictObj = { anyOf: [{ $ref: "#/components/schemas/Meta" }, { type: "null" }] };
     req.properties.status.enum.push("ARCHIVED");
-    // Request: thêm loại phân nhánh ở oneOf
     doc.components.schemas.BranchC = { type: "object", properties: { c: { type: "string" } } };
     req.properties.altUnion.oneOf.push({ $ref: "#/components/schemas/BranchC" });
 
-    // Response: thêm trường tùy chọn, thêm trường bắt buộc cho phép null (type array & anyOf)
     const resp = doc.components.schemas.ItemResponse;
     resp.properties.extraOptRes = { type: "string" };
     resp.properties.newReqNullScalar = { type: ["string", "null"] };
     resp.properties.newReqNullObj = { anyOf: [{ $ref: "#/components/schemas/Meta" }, { type: "null" }] };
     resp.required.push("newReqNullScalar", "newReqNullObj");
-    // Response: trường cũ tùy chọn thành bắt buộc
     resp.required.push("optionalTitle");
-    // Response: trường cũ nhận null thành không nhận
     resp.properties.nullableSubtitle = { type: "string" };
     resp.properties.nullableMeta = { $ref: "#/components/schemas/Meta" };
-    // Response: bớt giá trị enum và bớt loại phân nhánh
     resp.properties.status.enum = ["PENDING", "DONE"];
     resp.properties.altUnion.oneOf = [{ $ref: "#/components/schemas/BranchA" }];
   });
@@ -596,7 +582,6 @@ test("AC-3: xóa một thư mục mốc thì công cụ chạy với mốc còn 
   const current = structuredClone(baseA);
   current.components.schemas.ItemResponse.properties.status.enum.push("NEW_STATUS");
 
-  // Với 2 mốc: android (toleratesUnknown=false) đỏ, ios (toleratesUnknown=true) xanh => tổng đỏ
   const withBoth = runTool(t, {
     baselines: [
       { id: "android-26121410", meta: defaultMeta("android-26121410", { toleratesUnknown: false }), doc: baseA },
@@ -607,7 +592,6 @@ test("AC-3: xóa một thư mục mốc thì công cụ chạy với mốc còn 
   assert.equal(withBoth.status, 1);
   assert.match(withBoth.stdout, /android-26121410/);
 
-  // Xóa thư mục mốc android => chỉ còn ios (toleratesUnknown=true) => xanh
   const afterDelete = runTool(t, {
     baselines: [
       { id: "ios-202612141332", meta: defaultMeta("ios-202612141332", { toleratesUnknown: true }), doc: baseB },
@@ -665,7 +649,6 @@ test("AC-1 & AC-2: hỗ trợ chuẩn OpenAPI 3.0 nullable: true theo đúng chi
   base.components.schemas.CreateItemRequest.properties.legacyNull = { type: "string", nullable: true };
   base.components.schemas.ItemResponse.properties.legacyNull = { type: "string", nullable: true };
 
-  // Request: nullable -> non-null => Đỏ
   const reqTighten = structuredClone(base);
   reqTighten.components.schemas.CreateItemRequest.properties.legacyNull = { type: "string" };
   assert.equal(
@@ -676,7 +659,6 @@ test("AC-1 & AC-2: hỗ trợ chuẩn OpenAPI 3.0 nullable: true theo đúng chi
     1,
   );
 
-  // Response: nullable -> non-null => Xanh
   const resTighten = structuredClone(base);
   resTighten.components.schemas.ItemResponse.properties.legacyNull = { type: "string" };
   assert.equal(
