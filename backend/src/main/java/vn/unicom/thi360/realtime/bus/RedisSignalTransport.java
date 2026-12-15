@@ -69,7 +69,12 @@ public class RedisSignalTransport implements SignalTransport {
                 continue;
             }
             try {
-                payloads.add(codec.encodeSignal(signal));
+                String encoded = codec.encodeSignal(signal);
+                if (encoded == null) {
+                    warnRateLimited("Signal codec returned null payload; skipping item in batch", null);
+                    continue;
+                }
+                payloads.add(encoded);
             } catch (RuntimeException ex) {
                 warnRateLimited("Failed to encode realtime signal; skipping item in batch", ex);
             }
