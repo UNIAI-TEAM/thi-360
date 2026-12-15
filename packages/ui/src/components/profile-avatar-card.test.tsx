@@ -347,6 +347,133 @@ describe("ProfileAvatarCard", () => {
     );
   });
 
+  it("adjust: when source image returns 404 and reload returns same avatarSourceUrl (or no reloadProfile), shows loadSourceFailed instead of failing silently", async () => {
+    const user = userEvent.setup();
+    const loadSourceImage = vi.fn(async () => new Response(null, { status: 404 }));
+    const reloadProfile = vi.fn().mockResolvedValueOnce({
+      avatarUrl: "/api/v1/avatars/asset-1",
+      avatarAssetId: "asset-1",
+      avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+      avatarFocus: { x: 0.5, y: 0.5 },
+    });
+
+    const { rerender } = render(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="hocvien01"
+          avatarUrl="/api/v1/avatars/asset-1"
+          source={{ url: "/api/v1/me/avatar/source/src-1", focus: { x: 0.5, y: 0.5 }, assetId: "asset-1" }}
+          initials="NA"
+          onUpload={vi.fn()}
+          onSaveFocus={vi.fn()}
+          reloadProfile={reloadProfile}
+          loadSourceImage={loadSourceImage}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+
+    await waitFor(() => expect(reloadProfile).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa tải được ảnh để chỉnh.");
+
+    rerender(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="hocvien01"
+          avatarUrl="/api/v1/avatars/asset-1"
+          source={{ url: "/api/v1/me/avatar/source/src-1", focus: { x: 0.5, y: 0.5 }, assetId: "asset-1" }}
+          initials="NA"
+          onUpload={vi.fn()}
+          onSaveFocus={vi.fn()}
+          loadSourceImage={loadSourceImage}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa tải được ảnh để chỉnh.");
+  });
+
+  it("adjust: when source image returns 404 and reload returns null avatarSourceUrl, shows old-photo note or initials without error alert", async () => {
+    const user = userEvent.setup();
+    const loadSourceImage = vi.fn(async () => new Response(null, { status: 404 }));
+    const reloadLegacy = vi.fn().mockResolvedValueOnce({
+      avatarUrl: "/api/v1/avatars/legacy-1",
+      avatarAssetId: "legacy-1",
+      avatarSourceUrl: null,
+      avatarFocus: null,
+    });
+
+    function Harness({ reload }: { reload: () => Promise<ProfileAvatarSnapshot> }) {
+      const [profile, setProfile] = useState<ProfileAvatarSnapshot>({
+        avatarUrl: "/api/v1/avatars/asset-1",
+        avatarAssetId: "asset-1",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+        avatarFocus: { x: 0.5, y: 0.5 },
+      });
+      const source: ProfileAvatarSource | null =
+        profile.avatarSourceUrl && profile.avatarAssetId
+          ? { url: profile.avatarSourceUrl, focus: profile.avatarFocus ?? null, assetId: profile.avatarAssetId }
+          : null;
+      return (
+        <UiStringsProvider locale="vi">
+          <ProfileAvatarCard
+            fullName="Nguyễn Văn An"
+            username="hocvien01"
+            avatarUrl={profile.avatarUrl}
+            source={source}
+            initials="NA"
+            onUpload={vi.fn()}
+            onSaveFocus={vi.fn()}
+            reloadProfile={async () => {
+              const fresh = await reload();
+              setProfile(fresh);
+              return fresh;
+            }}
+            loadSourceImage={loadSourceImage}
+            onRemove={vi.fn()}
+            labels={labels}
+          />
+        </UiStringsProvider>
+      );
+    }
+
+    const { unmount } = render(<Harness reload={reloadLegacy} />);
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+
+    await waitFor(() => expect(reloadLegacy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.getByText("Để chỉnh vị trí, bạn hãy tải ảnh lên lại.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    unmount();
+
+    const reloadDeleted = vi.fn().mockResolvedValueOnce({
+      avatarUrl: null,
+      avatarAssetId: null,
+      avatarSourceUrl: null,
+      avatarFocus: null,
+    });
+    render(<Harness reload={reloadDeleted} />);
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+
+    await waitFor(() => expect(reloadDeleted).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("img", { name: "Chưa có ảnh đại diện" })).toHaveTextContent("NA");
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("rejected: preserves classifyProfileAvatarError mapping and keeps current avatar on 413/AVATAR_* upload errors", async () => {
     expect(classifyProfileAvatarError({ status: 413 })).toBe("TOO_LARGE");
     expect(classifyProfileAvatarError({ status: 413, code: "AVATAR_TOO_LARGE" })).toBe("TOO_LARGE");
@@ -508,5 +635,109 @@ describe("ProfileAvatarCard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
     expect(screen.getByText("Để chỉnh vị trí, bạn hãy tải ảnh lên lại.")).toBeInTheDocument();
+  });
+
+  it("rejected: handles 409 AVATAR_SOURCE_MISSING when reload still has same avatarSourceUrl, different avatarSourceUrl, or no reloadProfile", async () => {
+    const user = userEvent.setup();
+    const loadSourceImage = vi.fn(async () => new Response("", { status: 200 }));
+
+    const onSaveSameSource = vi.fn().mockRejectedValueOnce({ status: 409, code: "AVATAR_SOURCE_MISSING" });
+    const reloadSameSource = vi.fn().mockResolvedValueOnce({
+      avatarUrl: "/api/v1/avatars/asset-1",
+      avatarAssetId: "asset-1",
+      avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+      avatarFocus: { x: 0.5, y: 0.5 },
+    });
+
+    const first = render(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="hocvien01"
+          avatarUrl="/api/v1/avatars/asset-1"
+          source={{ url: "/api/v1/me/avatar/source/src-1", focus: { x: 0.5, y: 0.5 }, assetId: "asset-1" }}
+          initials="NA"
+          onUpload={vi.fn()}
+          onSaveFocus={onSaveSameSource}
+          reloadProfile={reloadSameSource}
+          loadSourceImage={loadSourceImage}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog1 = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog1);
+    await user.click(within(dialog1).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(reloadSameSource).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa tải được ảnh để chỉnh.");
+    first.unmount();
+
+    const onSaveNoReload = vi.fn().mockRejectedValueOnce({ status: 409, code: "AVATAR_SOURCE_MISSING" });
+    const second = render(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="hocvien01"
+          avatarUrl="/api/v1/avatars/asset-1"
+          source={{ url: "/api/v1/me/avatar/source/src-1", focus: { x: 0.5, y: 0.5 }, assetId: "asset-1" }}
+          initials="NA"
+          onUpload={vi.fn()}
+          onSaveFocus={onSaveNoReload}
+          loadSourceImage={loadSourceImage}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog2 = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog2);
+    await user.click(within(dialog2).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa tải được ảnh để chỉnh.");
+    second.unmount();
+
+    const onSaveChanged = vi.fn().mockRejectedValueOnce({ status: 409, code: "AVATAR_SOURCE_MISSING" });
+    const reloadChanged = vi.fn().mockResolvedValueOnce({
+      avatarUrl: "/api/v1/avatars/asset-other",
+      avatarAssetId: "asset-other",
+      avatarSourceUrl: "/api/v1/me/avatar/source/src-other",
+      avatarFocus: { x: 0.5, y: 0.5 },
+    });
+
+    render(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="hocvien01"
+          avatarUrl="/api/v1/avatars/asset-1"
+          source={{ url: "/api/v1/me/avatar/source/src-1", focus: { x: 0.5, y: 0.5 }, assetId: "asset-1" }}
+          initials="NA"
+          onUpload={vi.fn()}
+          onSaveFocus={onSaveChanged}
+          reloadProfile={reloadChanged}
+          loadSourceImage={loadSourceImage}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog3 = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog3);
+    await user.click(within(dialog3).getByRole("button", { name: "Lưu" }));
+
+    expect(await within(dialog3).findByRole("alert")).toHaveTextContent(
+      "Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.",
+    );
+    expect(within(dialog3).queryByRole("button", { name: "Lưu" })).toBeNull();
   });
 });
