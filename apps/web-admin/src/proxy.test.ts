@@ -2,6 +2,8 @@
 import { CTX_COOKIE_NAME, signCtxCookie } from "@thi360/web-kit/ctx";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import enMessages from "./messages/en.json";
+import viMessages from "./messages/vi.json";
 import { config, proxy } from "./proxy";
 
 const SECRET = "ctx-dev-only-change-me-32-bytes!!";
@@ -233,6 +235,7 @@ describe("web-admin proxy.ts tự làm mới phiên khi thi360_ctx hết hạn (
     expect(response.status).toBe(503);
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.text()).toContain(viMessages.errors.sessionUnavailable.heading);
 
     const { response: refreshed } = await refreshedResponse("MANAGE");
     fetchMock.mockResolvedValueOnce(refreshed);
@@ -261,7 +264,7 @@ describe("web-admin proxy.ts tự làm mới phiên khi thi360_ctx hết hạn (
     expect(response.status).toBe(503);
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.getSetCookie()).toEqual([]);
-    expect(await response.text()).toContain("Service temporarily unavailable");
+    expect(await response.text()).toContain(enMessages.errors.sessionUnavailable.heading);
 
     const { response: refreshed } = await refreshedResponse("MANAGE");
     fetchMock.mockResolvedValueOnce(refreshed);

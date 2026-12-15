@@ -2252,6 +2252,11 @@
     "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
     "notFound": "Không tìm thấy.",
     "proxyNotConfigured": "Máy chủ web chưa được cấu hình địa chỉ API.",
+    "sessionUnavailable": {
+      "body": "Không thể xác minh phiên đăng nhập lúc này. Vui lòng tải lại trang sau ít phút.",
+      "heading": "Hệ thống đang tạm gián đoạn",
+      "title": "Tạm gián đoạn dịch vụ — Thi 360"
+    },
     "upstreamTimeout": "Máy chủ xử lý quá lâu. Hãy thử lại sau.",
     "upstreamUnavailable": "Không kết nối được tới máy chủ. Hãy thử lại sau."
   },

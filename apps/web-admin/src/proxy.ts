@@ -6,6 +6,13 @@ import {
   withSessionCookies,
 } from "@thi360/web-kit/session";
 import { type NextRequest, NextResponse } from "next/server";
+import enMessages from "./messages/en.json";
+import viMessages from "./messages/vi.json";
+
+const SESSION_UNAVAILABLE_CATALOG = {
+  vi: viMessages.errors.sessionUnavailable,
+  en: enMessages.errors.sessionUnavailable,
+} as const;
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -13,7 +20,7 @@ export async function proxy(request: NextRequest) {
   // Hết hạn `thi360_ctx` mà còn refresh token thì phiên được làm mới tại đây, không về trang đăng nhập.
   const session = await resolveNavigationSession(request);
   if (session.unavailable) {
-    return sessionUnavailableResponse(request);
+    return sessionUnavailableResponse(SESSION_UNAVAILABLE_CATALOG, request);
   }
   const claims = session.claims;
 
