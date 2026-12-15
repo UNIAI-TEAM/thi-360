@@ -1,16 +1,36 @@
 "use client";
 
-import { AlertCircle, Upload } from "lucide-react";
+import { AlertCircle, Move, Upload } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { cn } from "../lib/cn";
 import { Button } from "./button";
 import { ConfirmDialog } from "./confirm-dialog";
+import {
+  getAvatarFrameSpec,
+  getAvatarPreviewSpecs,
+  ImagePositionEditor,
+  useImagePositionMessages,
+  type FocusPoint,
+} from "./image-position";
 
 /** Giới hạn ảnh đại diện (TM E20): kiểm trước khi gửi để ảnh hiện tại không bị đụng tới khi vi phạm hiển nhiên. */
 export const PROFILE_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export const PROFILE_AVATAR_ACCEPT = "image/jpeg,image/png,image/webp";
 
 export type ProfileAvatarErrorCode = "TOO_LARGE" | "INVALID_IMAGE" | "DIMENSIONS_EXCEEDED" | "generic";
+
+export interface ProfileAvatarSource {
+  url: string;
+  focus: FocusPoint | null;
+  assetId: string;
+}
+
+export interface ProfileAvatarSnapshot {
+  avatarUrl?: string | null;
+  avatarAssetId?: string | null;
+  avatarSourceUrl?: string | null;
+  avatarFocus?: FocusPoint | null;
+}
 
 export function classifyProfileAvatarError(error: unknown): ProfileAvatarErrorCode {
   if (typeof error !== "object" || error === null || !("status" in error)) return "generic";
@@ -26,8 +46,18 @@ export interface ProfileAvatarCardLabels {
   current: string;
   currentEmpty: string;
   upload: string;
+  adjust?: string;
   remove: string;
   hint: string;
+  oldPhotoNote?: string;
+  saveFocusFailed?: string;
+  changedElsewhere?: string;
+  changedElsewhereInEditor?: string;
+  loadSourceFailed?: string;
+  uploadReconciled?: string;
+  uncertainTitle?: string;
+  reloadPage?: string;
+  unknownCurrent?: string;
   confirmRemoveTitle: string;
   confirmRemoveDescription: string;
   confirmRemoveAction: string;
@@ -45,6 +75,7 @@ export interface ProfileAvatarCardProps {
   fullName: string;
   username: string;
   avatarUrl?: string | null;
+  source?: ProfileAvatarSource | null;
   initials: string;
   /** Hàng tiêu đề tùy chọn ở đầu thẻ (vd. thẻ học viên hoặc nhãn tài khoản). */
   header?: ReactNode;
@@ -52,6 +83,12 @@ export interface ProfileAvatarCardProps {
   meta?: ReactNode;
   /** Gửi ảnh đại diện lên máy chủ; ném lỗi khi thất bại để thẻ hiện cảnh báo thân thiện. */
   onUpload: (file: File) => Promise<void>;
+  /** Gửi vị trí hiển thị mới từ trình chỉnh ảnh đại diện. */
+  onSaveFocus?: (point: FocusPoint) => Promise<ProfileAvatarSnapshot>;
+  /** Đọc lại hồ sơ từ máy chủ để đối chiếu khi không rõ kết quả hoặc ảnh gốc 404. */
+  reloadProfile?: () => Promise<ProfileAvatarSnapshot>;
+  /** Tùy chọn thay thế hàm tải ảnh gốc (mặc định dùng `fetch`). */
+  loadSourceImage?: (url: string) => Promise<Response>;
   /** Xóa ảnh đại diện sau khi người dùng xác nhận trong hộp thoại. */
   onRemove: () => Promise<void>;
   titleId?: string;
@@ -65,10 +102,14 @@ export function ProfileAvatarCard({
   fullName,
   username,
   avatarUrl,
+  source = null,
   initials,
   header,
   meta,
   onUpload,
+  onSaveFocus,
+  reloadProfile,
+  loadSourceImage,
   onRemove,
   titleId,
   tone = "surface",
@@ -78,15 +119,33 @@ export function ProfileAvatarCard({
   const onPrimary = tone === "primary";
   const generatedId = useId();
   const headingId = titleId ?? `${generatedId}-title`;
+  const imagePositionMessages = useImagePositionMessages();
+  const avatarFrame = useMemo(() => getAvatarFrameSpec(imagePositionMessages), [imagePositionMessages]);
+  const avatarPreviews = useMemo(() => getAvatarPreviewSpecs(imagePositionMessages), [imagePositionMessages]);
   const [error, setError] = useState<ProfileAvatarErrorCode | null>(null);
   const [errorFile, setErrorFile] = useState<{ name: string; size: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const sizeFormatter = useMemo(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), []);
 
+  void reloadProfile;
+  void loadSourceImage;
+
   const busy = uploading || removing;
+  const canAdjust = Boolean(avatarUrl && source?.url && onSaveFocus && labels.adjust);
+
+  async function handleSaveFocusStub(point: FocusPoint) {
+    if (!onSaveFocus) return;
+    try {
+      await onSaveFocus(point);
+      setEditorOpen(false);
+    } catch {
+      setEditorOpen(false);
+    }
+  }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -183,6 +242,12 @@ export function ProfileAvatarCard({
           <Upload aria-hidden className="size-4" />
           {labels.upload}
         </label>
+        {canAdjust && (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => setEditorOpen(true)}>
+            <Move aria-hidden className="size-4" />
+            {labels.adjust}
+          </Button>
+        )}
         {avatarUrl && (
           <Button
             type="button"
@@ -232,6 +297,18 @@ export function ProfileAvatarCard({
         error={removeError}
         onConfirm={() => void handleConfirmRemove()}
       />
+
+      {source?.url && (
+        <ImagePositionEditor
+          open={editorOpen}
+          src={source.url}
+          frame={avatarFrame}
+          previews={avatarPreviews}
+          value={source.focus}
+          onSave={handleSaveFocusStub}
+          onCancel={() => setEditorOpen(false)}
+        />
+      )}
     </section>
   );
 }
