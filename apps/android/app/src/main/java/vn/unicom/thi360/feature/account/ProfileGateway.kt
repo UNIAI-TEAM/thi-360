@@ -45,6 +45,13 @@ interface ProfileGateway : AccountProfileGateway {
 
     suspend fun removeAvatar(): ProfileOperationResult<Unit>
 
+    suspend fun updateAvatarFocus(
+        assetId: String,
+        focus: AvatarFocus,
+    ): AvatarFocusUpdateResult = AvatarFocusUpdateResult.Unknown
+
+    suspend fun fetchAvatarSource(sourceUrl: String): AvatarSourceFetchResult = AvatarSourceFetchResult.Failed
+
     suspend fun sendVerification(): ProfileOperationResult<Unit>
 
     suspend fun verify(code: String): ProfileOperationResult<Unit>
