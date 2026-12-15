@@ -1,6 +1,8 @@
 package vn.unicom.thi360.identity.avatar;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,18 +21,29 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.identity.AbstractAvatarMinioIT;
 import vn.unicom.thi360.identity.AvatarTestImages;
+import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 class AvatarFocusApiIT extends AbstractAvatarMinioIT {
 
     @Autowired
     private ObjectMapper objectMapper;
+    @MockitoSpyBean(name = "avatarObjectStorage")
+    private ObjectStorage avatarStorage;
+
+    @AfterEach
+    void resetStorageSpy() {
+        reset(avatarStorage);
+    }
 
     private String upload(TestAccount account, byte[] content) throws Exception {
         MvcResult result = mockMvc.perform(putAvatar(content, "avatar.png", "image/png").with(sessionOf(account)))
@@ -245,5 +258,97 @@ class AvatarFocusApiIT extends AbstractAvatarMinioIT {
         assertThat(body.get("avatarAssetId").asText()).isNotEqualTo(assetId);
         assertThat(sourceIdOf(PLATFORM_ADMIN_TEST_ID)).isEqualTo(sourceId);
         assertThat(countAuditOutbox("AVATAR_FOCUS_CHANGED", PLATFORM_ADMIN_TEST_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void missingSourceBytesAfterConcurrentReplaceReturnsAvatarChangedWithoutAudit() throws Exception {
+        TestAccount account = createAccount("avatar.focus.r12.replace");
+        String assetA = upload(account, AvatarTestImages.strip8to1(100));
+        String sourceKeyA = sourceKey(sourceIdOf(account.id()));
+
+        CountDownLatch getEntered = new CountDownLatch(1);
+        CountDownLatch allowGet = new CountDownLatch(1);
+        doAnswer(inv -> {
+            getEntered.countDown();
+            assertThat(allowGet.await(10, TimeUnit.SECONDS)).isTrue();
+            return inv.callRealMethod();
+        }).when(avatarStorage).get(sourceKeyA);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<MockHttpServletResponse> focusFuture = pool.submit(() -> mockMvc.perform(
+                            putAvatarFocus(assetA, new BigDecimal("0.250"), new BigDecimal("0.500"))
+                                    .with(sessionOf(account)))
+                    .andReturn()
+                    .getResponse());
+
+            assertThat(getEntered.await(10, TimeUnit.SECONDS)).isTrue();
+            upload(account, AvatarTestImages.strip8to1(120));
+            assertThat(objectExists(AVATAR_BUCKET, sourceKeyA)).isFalse();
+            allowGet.countDown();
+
+            MockHttpServletResponse res = focusFuture.get(15, TimeUnit.SECONDS);
+            assertThat(res.getStatus()).isEqualTo(409);
+            assertThat(objectMapper.readTree(res.getContentAsString()).path("code").asText())
+                    .isEqualTo("AVATAR_CHANGED");
+        } finally {
+            allowGet.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(countAuditOutbox("AVATAR_FOCUS_CHANGED", account.id())).isZero();
+    }
+
+    @Test
+    void missingSourceBytesAfterConcurrentDeleteReturnsAvatarChangedWithoutAudit() throws Exception {
+        TestAccount account = createAccount("avatar.focus.r12.delete");
+        String assetA = upload(account, AvatarTestImages.strip8to1(100));
+        String sourceKeyA = sourceKey(sourceIdOf(account.id()));
+
+        CountDownLatch getEntered = new CountDownLatch(1);
+        CountDownLatch allowGet = new CountDownLatch(1);
+        doAnswer(inv -> {
+            getEntered.countDown();
+            assertThat(allowGet.await(10, TimeUnit.SECONDS)).isTrue();
+            return inv.callRealMethod();
+        }).when(avatarStorage).get(sourceKeyA);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<MockHttpServletResponse> focusFuture = pool.submit(() -> mockMvc.perform(
+                            putAvatarFocus(assetA, new BigDecimal("0.250"), new BigDecimal("0.500"))
+                                    .with(sessionOf(account)))
+                    .andReturn()
+                    .getResponse());
+
+            assertThat(getEntered.await(10, TimeUnit.SECONDS)).isTrue();
+            mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(account))).andExpect(status().isNoContent());
+            assertThat(objectExists(AVATAR_BUCKET, sourceKeyA)).isFalse();
+            allowGet.countDown();
+
+            MockHttpServletResponse res = focusFuture.get(15, TimeUnit.SECONDS);
+            assertThat(res.getStatus()).isEqualTo(409);
+            assertThat(objectMapper.readTree(res.getContentAsString()).path("code").asText())
+                    .isEqualTo("AVATAR_CHANGED");
+        } finally {
+            allowGet.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(countAuditOutbox("AVATAR_FOCUS_CHANGED", account.id())).isZero();
+    }
+
+    @Test
+    void missingSourceBytesForUnchangedRowReturnsAvatarSourceMissingWithoutAudit() throws Exception {
+        TestAccount account = createAccount("avatar.focus.r12.missing");
+        String assetA = upload(account, AvatarTestImages.strip8to1(100));
+        String sourceKeyA = sourceKey(sourceIdOf(account.id()));
+
+        avatarStorage.delete(sourceKeyA);
+        assertThat(objectExists(AVATAR_BUCKET, sourceKeyA)).isFalse();
+
+        mockMvc.perform(putAvatarFocus(assetA, new BigDecimal("0.250"), new BigDecimal("0.500"))
+                        .with(sessionOf(account)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AVATAR_SOURCE_MISSING"));
+        assertThat(countAuditOutbox("AVATAR_FOCUS_CHANGED", account.id())).isZero();
     }
 }

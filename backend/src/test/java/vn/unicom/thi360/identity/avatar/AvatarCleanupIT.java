@@ -130,38 +130,91 @@ class AvatarCleanupIT extends AbstractAvatarMinioIT {
     }
 
     @Test
-    void secondObjectPutFailureAndDbFailureLeaveNoOrphans() throws Exception {
-        TestAccount account = createAccount("avatar.clean.midfail");
+    void replaceFirstPutAckLostLeavesNoOrphanAndPreservesExistingAvatar() throws Exception {
+        TestAccount account = createAccount("avatar.clean.put1ack");
+        String existingAsset = upload(account, AvatarTestImages.png(80, 80));
+        String existingSource = sourceIdOf(account.id());
         List<String> keysBefore = objectKeys(AVATAR_BUCKET);
 
         AtomicInteger putCount = new AtomicInteger();
         doAnswer(inv -> {
-            if (putCount.incrementAndGet() == 2) {
-                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("second put failed"));
+            Object result = inv.callRealMethod();
+            if (putCount.incrementAndGet() == 1) {
+                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("put1 ack lost"));
             }
-            return inv.callRealMethod();
+            return result;
         }).when(avatarStorage).put(anyString(), any(), anyString());
 
-        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "fail2.png", "image/png").with(sessionOf(account)))
+        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "ack1.png", "image/png").with(sessionOf(account)))
                 .andExpect(status().isBadGateway());
-        assertThat(objectKeys(AVATAR_BUCKET)).isEqualTo(keysBefore);
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
 
         reset(avatarStorage);
         AtomicInteger putCount2 = new AtomicInteger();
         doAnswer(inv -> {
-            if (putCount2.incrementAndGet() == 2) {
-                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("second put failed"));
+            Object result = inv.callRealMethod();
+            if (putCount2.incrementAndGet() == 1) {
+                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("put1 ack lost"));
             }
-            return inv.callRealMethod();
+            return result;
+        }).when(avatarStorage).put(anyString(), any(), anyString());
+        doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("delete down")))
+                .when(avatarStorage).delete(anyString());
+
+        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "ack1q.png", "image/png").with(sessionOf(account)))
+                .andExpect(status().isBadGateway());
+        reset(avatarStorage);
+        assertThat(objectKeys(AVATAR_BUCKET)).hasSize(keysBefore.size() + 1);
+        assertThat(avatarService.sweepPendingDeletes()).isGreaterThanOrEqualTo(1);
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
+    }
+
+    @Test
+    void replaceSecondPutAckLostLeavesNoOrphanSourceAndPreservesExistingAvatar() throws Exception {
+        TestAccount account = createAccount("avatar.clean.put2ack");
+        String existingAsset = upload(account, AvatarTestImages.png(80, 80));
+        String existingSource = sourceIdOf(account.id());
+        List<String> keysBefore = objectKeys(AVATAR_BUCKET);
+
+        AtomicInteger putCount = new AtomicInteger();
+        doAnswer(inv -> {
+            Object result = inv.callRealMethod();
+            if (putCount.incrementAndGet() == 2) {
+                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("put2 ack lost"));
+            }
+            return result;
+        }).when(avatarStorage).put(anyString(), any(), anyString());
+
+        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "ack2.png", "image/png").with(sessionOf(account)))
+                .andExpect(status().isBadGateway());
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
+
+        reset(avatarStorage);
+        AtomicInteger putCount2 = new AtomicInteger();
+        doAnswer(inv -> {
+            Object result = inv.callRealMethod();
+            if (putCount2.incrementAndGet() == 2) {
+                throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("put2 ack lost"));
+            }
+            return result;
         }).when(avatarStorage).put(anyString(), any(), anyString());
         doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("delete also down")))
                 .when(avatarStorage).delete(anyString());
 
-        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "fail2q.png", "image/png").with(sessionOf(account)))
+        mockMvc.perform(putAvatar(AvatarTestImages.png(64, 64), "ack2q.png", "image/png").with(sessionOf(account)))
                 .andExpect(status().isBadGateway());
         reset(avatarStorage);
-        assertThat(avatarService.sweepPendingDeletes()).isGreaterThanOrEqualTo(1);
-        assertThat(objectKeys(AVATAR_BUCKET)).isEqualTo(keysBefore);
+        assertThat(objectKeys(AVATAR_BUCKET)).hasSize(keysBefore.size() + 2);
+        assertThat(avatarService.sweepPendingDeletes()).isGreaterThanOrEqualTo(2);
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
 
         doThrow(new RuntimeException("simulated db error")).when(avatarRepository).saveAndFlush(any());
         doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("delete down on db fail")))
@@ -171,7 +224,45 @@ class AvatarCleanupIT extends AbstractAvatarMinioIT {
                 .andExpect(status().isInternalServerError());
         reset(avatarStorage, avatarRepository);
         assertThat(avatarService.sweepPendingDeletes()).isGreaterThanOrEqualTo(2);
-        assertThat(objectKeys(AVATAR_BUCKET)).isEqualTo(keysBefore);
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+    }
+
+    @Test
+    void focusPutAckLostLeavesNoOrphanAndPreservesExistingAvatar() throws Exception {
+        TestAccount account = createAccount("avatar.clean.focusack");
+        String existingAsset = upload(account, AvatarTestImages.strip8to1(100));
+        String existingSource = sourceIdOf(account.id());
+        List<String> keysBefore = objectKeys(AVATAR_BUCKET);
+
+        doAnswer(inv -> {
+            Object result = inv.callRealMethod();
+            throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("focus put ack lost"));
+        }).when(avatarStorage).put(anyString(), any(), anyString());
+
+        mockMvc.perform(putAvatarFocus(existingAsset, BigDecimal.ZERO, new BigDecimal("0.500"))
+                        .with(sessionOf(account)))
+                .andExpect(status().isBadGateway());
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
+
+        reset(avatarStorage);
+        doAnswer(inv -> {
+            Object result = inv.callRealMethod();
+            throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("focus put ack lost"));
+        }).when(avatarStorage).put(anyString(), any(), anyString());
+        doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("delete down")))
+                .when(avatarStorage).delete(anyString());
+
+        mockMvc.perform(putAvatarFocus(existingAsset, BigDecimal.ZERO, new BigDecimal("0.500"))
+                        .with(sessionOf(account)))
+                .andExpect(status().isBadGateway());
+        reset(avatarStorage);
+        assertThat(objectKeys(AVATAR_BUCKET)).hasSize(keysBefore.size() + 1);
+        assertThat(avatarService.sweepPendingDeletes()).isGreaterThanOrEqualTo(1);
+        assertThat(objectKeys(AVATAR_BUCKET)).containsExactlyInAnyOrderElementsOf(keysBefore);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(existingAsset))).isTrue();
+        assertThat(objectExists(AVATAR_BUCKET, sourceKey(existingSource))).isTrue();
     }
 
     private BufferedImage decodeServed(TestAccount account, String assetId) throws Exception {
