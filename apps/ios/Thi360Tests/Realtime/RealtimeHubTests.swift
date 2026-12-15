@@ -420,14 +420,20 @@ final class RealtimeHubTests: XCTestCase {
 
             let first401 = await waitUntilCondition {
                 let h = await hub.health()
-                return driver.openCalls.count == 1 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(5)
+                return driver.openCalls.count == 1
+                    && h == .unhealthy(.closed)
+                    && clock.recordedSleepDurations.last == .seconds(5)
+                    && clock.activeWaiterCount == 1
             }
             XCTAssertTrue(first401)
             await clock.advance(by: .seconds(5))
 
             let second401 = await waitUntilCondition {
                 let h = await hub.health()
-                return driver.openCalls.count == 2 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(10)
+                return driver.openCalls.count == 2
+                    && h == .unhealthy(.closed)
+                    && clock.recordedSleepDurations.last == .seconds(10)
+                    && clock.activeWaiterCount == 1
             }
             XCTAssertTrue(second401, "First 401 reconnect fires at 5s and schedules 10s backoff")
             await clock.advance(by: .seconds(5))
