@@ -135,9 +135,6 @@ final class MyExamsAPI: MyExamsAPIClientProtocol, Sendable {
             let nameEn: String?
         }
         struct ItemDTO: Decodable {
-            let state: String?
-            let saleState: String?
-            let actions: [String]?
             let questionCount: IntRangeDTO?
             let durationMinutes: IntRangeDTO?
             let scopeLabel: LocalizedNameDTO?
@@ -173,8 +170,8 @@ final class MyExamsAPI: MyExamsAPIClientProtocol, Sendable {
                 durationMinutes: extra?.durationMinutes.map { MyExamIntRange(min: $0.min, max: $0.max) },
                 attemptsLeft: Int(dto.attemptsLeft),
                 attemptsTotal: Int(dto.attemptsTotal),
-                saleState: dto.saleState == .UNKNOWN_DEFAULT ? dto.saleState.rawValue : (extra?.saleState ?? dto.saleState.rawValue),
-                state: dto.state == .UNKNOWN_DEFAULT ? dto.state.rawValue : (extra?.state ?? dto.state.rawValue),
+                saleState: dto.saleState.rawValue,
+                state: dto.state.rawValue,
                 activeAttemptId: dto.activeAttemptId,
                 activeAttemptState: dto.activeAttemptState?.rawValue,
                 resultAttemptId: dto.resultAttemptId,

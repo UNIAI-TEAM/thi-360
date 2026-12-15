@@ -1869,6 +1869,9 @@ enum AnalysisFormat {
     }
 
     static func questionTypeTitle(_ rawType: String, locale: AppLocale) -> String {
+        if rawType.isEmpty || rawType == "UNKNOWN_DEFAULT" {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
         guard knownQuestionTypes.contains(rawType) else { return rawType }
         return AnalysisStrings.text("analysis.questionType.\(rawType)", locale: locale)
     }
@@ -1882,6 +1885,9 @@ enum AnalysisFormat {
         let fromPayload = pickName(vi: nameVi, en: nameEn, fallback: "", locale: locale)
         if !fromPayload.isEmpty {
             return fromPayload
+        }
+        if code.isEmpty || code == "UNKNOWN_DEFAULT" {
+            return UnknownDataStrings.updateToView(locale: locale)
         }
         if knownDifficultyCodes.contains(code) {
             return AnalysisStrings.text("analysis.difficulty.\(code)", locale: locale)

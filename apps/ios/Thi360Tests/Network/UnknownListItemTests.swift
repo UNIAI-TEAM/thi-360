@@ -385,7 +385,7 @@ final class UnknownListItemTests: XCTestCase {
               "compensated": false,
               "essayAiPending": false,
               "evaluation": {
-                "level": "FAIR",
+                "level": { "code": "FAIR", "rate": 0.5 },
                 "rate": 0.5,
                 "correct": 2,
                 "partial": 0,
@@ -393,12 +393,12 @@ final class UnknownListItemTests: XCTestCase {
                 "blank": 0,
                 "pendingReview": 0,
                 "questionTypeStats": [
-                  { "questionType": "FUTURE_QTYPE_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" },
-                  { "questionType": "FUTURE_QTYPE_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" }
+                  { "questionType": "FUTURE_QTYPE_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": { "code": "FAIR", "rate": 0.5 } },
+                  { "questionType": "FUTURE_QTYPE_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": { "code": "FAIR", "rate": 0.5 } }
                 ],
                 "difficultyStats": [
-                  { "levelCode": "FUTURE_LVL_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" },
-                  { "levelCode": "FUTURE_LVL_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": "FAIR" }
+                  { "levelCode": "FUTURE_LVL_1", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": { "code": "FAIR", "rate": 0.5 } },
+                  { "levelCode": "FUTURE_LVL_2", "total": 2, "correct": 1, "partial": 0, "wrong": 1, "blank": 0, "rate": 0.5, "level": { "code": "FAIR", "rate": 0.5 } }
                 ]
               }
             }
@@ -545,23 +545,17 @@ final class UnknownListItemTests: XCTestCase {
 
         for locale in [AppLocale.vi, .en] {
             // 1. UnsupportedQuestionCardView
-            let (qWin, qVC) = PlayerViewTestHost.host(
+            let (qWin, _, _, qSink) = ResultViewTestHelper.host(
                 UnsupportedQuestionCardView(item: unsupportedItem, locale: locale),
-                size: CGSize(width: 390, height: 240),
-                locale: locale
+                size: CGSize(width: 390, height: 240)
             )
             defer { qWin.isHidden = true }
-            let qNodes = HostedViewInspector.collectNodes(in: qVC.view, window: qWin)
-            let qCombined = qNodes.map(\.label).joined(separator: " | ")
+            let renderedTitle = try XCTUnwrap(qSink.nodes["question.unsupported.title.item-unsupported-1"]?.label)
+            let renderedBody = try XCTUnwrap(qSink.nodes["question.unsupported.item-unsupported-1"]?.label)
             let expectedQuestionHeading = QuestionStrings.questionLabel(no: 1, locale: locale)
-            XCTAssertTrue(
-                qCombined.contains(expectedQuestionHeading),
-                "UnsupportedQuestionCardView (\(locale)) must show '\(expectedQuestionHeading)', got: \(qCombined)"
-            )
-            XCTAssertFalse(
-                qCombined.contains("question.number"),
-                "UnsupportedQuestionCardView (\(locale)) must not leak raw key 'question.number'"
-            )
+            XCTAssertEqual(renderedTitle, expectedQuestionHeading)
+            XCTAssertEqual(renderedBody, UnknownDataStrings.questionMessage(locale: locale))
+            XCTAssertFalse(renderedTitle.contains("question.number"))
 
             // 2. ResultView unknownStateCard
             let (resWin, _, resSink, _) = ResultViewTestHelper.host(

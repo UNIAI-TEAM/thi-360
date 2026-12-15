@@ -819,6 +819,13 @@ struct ReviewView: View {
         .accessibilityIdentifier("review.palette.wideSidebar")
     }
 
+    private func outcomeLabel(_ outcome: QuestionOutcome) -> String {
+        if outcome == .unknown {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+        return ResultStrings.text("review.outcomes.\(outcome.rawValue)", locale: locale)
+    }
+
     private func paletteCell(
         group: ReviewGroup,
         scrollProxy: ScrollViewProxy,
@@ -826,7 +833,7 @@ struct ReviewView: View {
     ) -> some View {
         let isActive = viewModel.activeGroup?.id == group.id
         let style = paletteCellStyle(for: group.outcome)
-        let outcomeText = ResultStrings.text("review.outcomes.\(group.outcome.rawValue)", locale: locale)
+        let outcomeText = outcomeLabel(group.outcome)
         let ariaLabel = ResultStrings.text(
             "review.nav.paletteItemAria",
             locale: locale,
@@ -923,7 +930,7 @@ struct ReviewView: View {
 
     private func legendItem(outcome: QuestionOutcome) -> some View {
         let style = paletteCellStyle(for: outcome)
-        let title = ResultStrings.text("review.outcomes.\(outcome.rawValue)", locale: locale)
+        let title = outcomeLabel(outcome)
 
         return HStack(spacing: 5) {
             ZStack {

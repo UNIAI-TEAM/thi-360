@@ -258,17 +258,14 @@ struct UnsupportedQuestionCardView: View {
 
     var body: some View {
         let message = UnknownDataStrings.questionMessage(locale: locale)
-        let questionLabel = QuestionStrings.text(
-            "question.number",
-            locale: locale,
-            replacements: ["number": String(item.displayNo)]
-        )
+        let questionLabel = QuestionStrings.questionLabel(no: item.displayNo, locale: locale)
 
         VStack(alignment: .leading, spacing: 10) {
             Text(questionLabel)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(palette.textColor)
                 .accessibilityAddTraits(.isHeader)
+                .questionProbe(id: "question.unsupported.title.\(item.id)", label: questionLabel)
 
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "arrow.down.app")

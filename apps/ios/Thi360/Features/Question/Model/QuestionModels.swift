@@ -33,6 +33,10 @@ enum QuestionOutcome: String, Codable, Hashable, Sendable, CaseIterable {
     case blank = "BLANK"
     case pendingReview = "PENDING_REVIEW"
     case unknown = "UNKNOWN"
+
+    init(rawOrUnknown rawValue: String) {
+        self = QuestionOutcome(rawValue: rawValue) ?? .unknown
+    }
 }
 
 enum AnswerFormat: String, Codable, Hashable, Sendable, CaseIterable {

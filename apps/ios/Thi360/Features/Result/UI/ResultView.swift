@@ -642,8 +642,8 @@ struct ResultView: View {
     private var unknownStateCard: some View {
         let heading = UnknownDataStrings.updateToView(locale: locale)
         let message = UnknownDataStrings.attemptStateMessage(locale: locale)
-        let historyTitle = ResultStrings.text("result.actions.goHistory", locale: locale)
-        let myExamsTitle = ResultStrings.text("result.actions.goMyExams", locale: locale)
+        let historyTitle = ResultStrings.text("result.backToHistory", locale: locale)
+        let myExamsTitle = ResultStrings.text("result.actions.myExams", locale: locale)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {

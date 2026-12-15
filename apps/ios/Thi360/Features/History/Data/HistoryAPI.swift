@@ -40,7 +40,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                     Components.Schemas.PageResponseAttemptHistoryItem.self,
                     from: data
                 )
-                return Self.mapPage(generated, rawJSONData: data)
+                return Self.mapPage(generated)
             case let .badRequest(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 400, body: try response.body.any)
             case let .unauthorized(response):
@@ -79,24 +79,10 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
         _ = try? await refresher.refreshIfNeeded(failedAccessToken: nil)
     }
 
-    private struct RawStateSnapshot: Decodable {
-        struct Item: Decodable {
-            let state: String?
-            let action: String?
-        }
-        let items: [Item]
-    }
-
     static func mapPage(
-        _ dto: Components.Schemas.PageResponseAttemptHistoryItem,
-        rawJSONData: Data? = nil
+        _ dto: Components.Schemas.PageResponseAttemptHistoryItem
     ) -> HistoryPageResponse {
-        let rawItems = rawJSONData
-            .flatMap { try? MobileAPIClient.makeJSONDecoder().decode(RawStateSnapshot.self, from: $0).items }
-            ?? []
-
-        let mapped = dto.items.enumerated().map { index, item -> HistoryAttemptItem in
-            let raw = index < rawItems.count ? rawItems[index] : nil
+        let mapped = dto.items.map { item -> HistoryAttemptItem in
             let sortedChoices: [HistoryAttemptChoice] = (item.choices?.additionalProperties ?? [:])
                 .sorted { $0.key < $1.key }
                 .map { key, value in
@@ -122,7 +108,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 startedAt: item.startedAt,
                 finishedAt: item.finishedAt,
                 gradedAt: item.gradedAt,
-                state: item.state == .UNKNOWN_DEFAULT ? item.state?.rawValue : (raw?.state ?? item.state?.rawValue),
+                state: item.state?.rawValue,
                 regrading: item.regrading ?? false,
                 regradingLabel: item.regradingLabel,
                 practiceScoring: item.practiceScoring,
@@ -130,7 +116,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 displayScore: item.displayScore,
                 maxScore: item.maxScore,
                 scaleMax: item.scaleMax,
-                action: item.action == .UNKNOWN_DEFAULT ? nil : (raw?.action ?? item.action?.rawValue),
+                action: item.action == .UNKNOWN_DEFAULT ? nil : item.action?.rawValue,
                 faultFlag: item.faultFlag,
                 faultReason: item.faultReason,
                 compensated: item.compensated ?? false

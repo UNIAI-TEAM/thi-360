@@ -303,21 +303,7 @@ extension StudentNotification: Decodable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: DiscriminatorKey.self)
         let rawKind = try container.decode(String.self, forKey: .kind)
-        guard let kind = StudentNotificationKind(rawValue: rawKind), kind != .unknown else {
-            let id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
-            let createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
-            let readAt = try? container.decodeIfPresent(Date.self, forKey: .readAt)
-            self = .unknown(
-                UnknownNotificationData(
-                    id: id,
-                    rawKind: rawKind,
-                    createdAt: createdAt,
-                    readAt: readAt
-                )
-            )
-            return
-        }
-        switch kind {
+        switch StudentNotificationKind(rawValue: rawKind) {
         case .announcement:
             let dto = try Components.Schemas.AnnouncementNotificationView(from: decoder)
             guard let id = dto.value2.id,
@@ -341,7 +327,7 @@ extension StudentNotification: Decodable {
                     readAt: dto.value2.readAt
                 )
             )
-        case .essayGraded, .essayRegraded, .appealApproved, .appealRejected:
+        case let kind? where kind == .essayGraded || kind == .essayRegraded || kind == .appealApproved || kind == .appealRejected:
             let dto = try Components.Schemas.SystemNotificationView(from: decoder)
             guard let id = dto.value2.id,
                   let attemptId = dto.value2.attemptId,
@@ -363,7 +349,7 @@ extension StudentNotification: Decodable {
                     readAt: dto.value2.readAt
                 )
             )
-        case .unknown:
+        case .unknown, nil:
             let id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
             let createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
             let readAt = try? container.decodeIfPresent(Date.self, forKey: .readAt)

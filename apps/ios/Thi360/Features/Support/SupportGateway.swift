@@ -221,7 +221,8 @@ struct SupportGateway: SupportSubmissionService {
         switch try await client.putMySupportUpload(path: .init(messageKey: key, fileKey: fileKey), body: body) {
         case let .ok(r):
             let status = try r.body.json
-            return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: status.state.rawValue, name: name)
+            let mappedState = status.state == .UNKNOWN_DEFAULT ? "UNKNOWN" : status.state.rawValue
+            return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: mappedState, name: name)
         case .contentTooLarge, .unsupportedMediaType:
             throw SupportFailure.invalidFile
         case .forbidden:
@@ -241,7 +242,8 @@ struct SupportGateway: SupportSubmissionService {
         switch try await client.getMySupportUpload(path: .init(messageKey: key, fileKey: attachment.id)) {
         case let .ok(r):
             let remote = try await MobileAPIClient.decodeJSONBody(Components.Schemas.SupportUploadStatus.self, from: r.body.any)
-            return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: remote.state.rawValue, name: attachment.name)
+            let mappedState = remote.state == .UNKNOWN_DEFAULT ? "UNKNOWN" : remote.state.rawValue
+            return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: mappedState, name: attachment.name)
         case .notFound:
             return nil
         case .forbidden:
