@@ -3,12 +3,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BrowserContext, Page, Request } from "@playwright/test";
+import type { BrowserContext, Request } from "@playwright/test";
+import { allowedHostsFrom, assertAllowedBaseUrl } from "../../../perf/k6/guard.mjs";
+import { parsePerfMarks, type PerfMark } from "../../../perf/realtime/matcher.mjs";
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-export const STUDENT_URL = (process.env.PERF_STUDENT_URL ?? "http://127.0.0.1:18360").replace(/\/+$/, "");
-export const ADMIN_URL = (process.env.PERF_ADMIN_URL ?? "http://127.0.0.1:18364").replace(/\/+$/, "");
-export const API_URL = (process.env.PERF_API_URL ?? "http://127.0.0.1:18361").replace(/\/+$/, "");
+const ALLOWED_HOSTS = allowedHostsFrom(process.env.PERF_ALLOWED_HOSTS);
+
+function validatedBaseUrl(raw: string): string {
+  const normalized = raw.replace(/\/+$/, "");
+  assertAllowedBaseUrl(normalized, ALLOWED_HOSTS);
+  return normalized;
+}
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const STUDENT_URL = validatedBaseUrl(process.env.PERF_STUDENT_URL ?? "http://127.0.0.1:18360");
+export const ADMIN_URL = validatedBaseUrl(process.env.PERF_ADMIN_URL ?? "http://127.0.0.1:18364");
+export const API_URL = validatedBaseUrl(process.env.PERF_API_URL ?? "http://127.0.0.1:18361");
 
 export interface PerfSecrets {
   platformPassword: string;
@@ -29,11 +39,7 @@ export interface OpenSseResult {
   close(): void;
 }
 
-export interface PerfMark {
-  topic: string;
-  matchKey: string;
-  commitAt: number;
-}
+export type { PerfMark };
 
 export function loadPerfSecrets(): PerfSecrets {
   const envPath = resolve(REPO_ROOT, "perf/stack/.env.perf");
@@ -280,7 +286,7 @@ function redisContainerId(): string {
   return id;
 }
 
-export function redisCli(args: string[]): string {
+function redisCli(args: string[]): string {
   const container = redisContainerId();
   return runDocker(["exec", container, "redis-cli", "--raw", ...args]);
 }
@@ -291,13 +297,7 @@ export function clearPerfMarks(): void {
 
 export function readPerfMarks(): PerfMark[] {
   const raw = redisCli(["LRANGE", "thi360:perf:marks", "0", "-1"]);
-  const marks: PerfMark[] = [];
-  for (const line of raw.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const parsed = JSON.parse(line) as PerfMark;
-    marks.push(parsed);
-  }
-  return marks;
+  return parsePerfMarks(raw.split(/\r?\n/));
 }
 
 export function readSlotCount(realm: "APP" | "MASTER", accountId: string): number {
@@ -349,11 +349,6 @@ export class ReadCounter {
   attachContext(group: string, context: BrowserContext): void {
     const entry = this.ensureGroup(group);
     context.on("request", (req) => this.record(entry, req));
-  }
-
-  attachPage(group: string, page: Page): void {
-    const entry = this.ensureGroup(group);
-    page.on("request", (req) => this.record(entry, req));
   }
 
   private ensureGroup(group: string) {

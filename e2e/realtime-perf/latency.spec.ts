@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chromium, expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, expect, test, type Browser, type BrowserContext, type Page, type Request } from "@playwright/test";
 import {
   evaluateCoalesceBurst,
   evaluateLatencyGroup,
@@ -42,6 +42,11 @@ async function launchBrowserPool(totalContexts: number, maxPerBrowser = 40): Pro
   return Promise.all(Array.from({ length: count }, () => chromium.launch({ args: CHROMIUM_ARGS })));
 }
 
+/**
+ * Giới hạn đã biết: `openTrackedPage` kiểm HTTP 200 của kết nối SSE (`/api/v1/{me,admin}/events`)
+ * ở tầng mạng thay vì đọc khung `ready` bên trong trình duyệt, kết hợp nhịp chờ ổn định phía sau
+ * trước khi kích hoạt thao tác ghi. Việc proxy không gom đệm khung `ready` được kiểm riêng ở `hops.spec.ts`.
+ */
 async function openTrackedPage(
   browser: Browser,
   session: CookieSession,
@@ -72,6 +77,20 @@ function parseDisplayedInt(raw: string | null): number | null {
   if (!raw) return null;
   const digits = raw.replace(/[^0-9]/g, "");
   return digits ? Number(digits) : null;
+}
+
+type CompletedHttpRequest = { startAt: number; endAt: number };
+
+function pickLatestRequestBefore(
+  completed: CompletedHttpRequest[],
+  uiAt: number | null,
+  commitAt: number,
+): CompletedHttpRequest | null {
+  if (uiAt === null) return null;
+  const eligible = completed.filter((c) => c.endAt <= uiAt);
+  if (!eligible.length) return null;
+  const afterCommit = eligible.filter((c) => c.startAt >= commitAt - 50);
+  return (afterCommit.length ? afterCommit : eligible).at(-1) ?? null;
 }
 
 function summarizeDistribution(values: number[]) {
@@ -171,8 +190,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       initialUnread: number;
       ctx: BrowserContext;
       page: Page;
-      fetchStartAt: number | null;
-      fetchEndAt: number | null;
+      completedRequests: CompletedHttpRequest[];
     }> = [];
     const bellSseClients: Array<{
       seq: number;
@@ -193,8 +211,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     let sendingObserved = 0;
     let bellBrowserStageRecords: Array<{
       accountId: string;
-      fetchStartAt: number | null;
-      fetchEndAt: number | null;
+      completedRequests: CompletedHttpRequest[];
       uiAt: number | null;
     }> = [];
     let bellSseStageRecords: Array<{
@@ -216,18 +233,26 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           initialUnread: u.initialUnread,
           ctx,
           page,
-          fetchStartAt: null as number | null,
-          fetchEndAt: null as number | null,
+          completedRequests: [] as CompletedHttpRequest[],
         };
+        const inFlight = new Map<Request, number>();
         page.on("request", (req) => {
           if (bellStartedAt > 0 && req.url().includes("/api/v1/me/notifications/unread-count")) {
-            if (rec.fetchStartAt === null) rec.fetchStartAt = nowServerMs();
+            inFlight.set(req, nowServerMs());
           }
         });
         page.on("response", (res) => {
-          if (bellStartedAt > 0 && res.status() === 200 && res.url().includes("/api/v1/me/notifications/unread-count")) {
-            rec.fetchEndAt = nowServerMs();
+          const req = res.request();
+          const startAt = inFlight.get(req);
+          if (startAt !== undefined) {
+            inFlight.delete(req);
+            if (res.status() === 200) {
+              rec.completedRequests.push({ startAt, endAt: nowServerMs() });
+            }
           }
+        });
+        page.on("requestfailed", (req) => {
+          inFlight.delete(req);
         });
         return rec;
       });
@@ -376,8 +401,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
       bellBrowserStageRecords = browserDone.map((item) => ({
         accountId: item.tab.accountId,
-        fetchStartAt: item.tab.fetchStartAt,
-        fetchEndAt: item.tab.fetchEndAt,
+        completedRequests: [...item.tab.completedRequests],
         uiAt: item.uiAt,
       }));
       bellSseStageRecords = sseDone.map((item) => ({
@@ -441,12 +465,14 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     groupResults["learner.bell"] = {
       ...bellEval,
       samples: undefined,
+      latencies: bellEval.samples.map((s) => s.latencyMs),
       browserTabCount: bellBrowserTabs,
       browserSubset: {
         count: browserSamples.length,
         p50: percentile(browserLatencies, 50),
         p95: percentile(browserLatencies, 95),
         max: browserLatencies.length ? Math.max(...browserLatencies) : null,
+        latencies: browserLatencies,
       },
     };
     const sseCommitToSse: number[] = [];
@@ -469,9 +495,12 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       if (!mk) continue;
       bellCommitIndices.push(mk.index);
       bellDispatchOffsets.push(mk.commitAt - bellStartedAt);
-      if (r.fetchStartAt !== null) browserCommitToFetchStart.push(r.fetchStartAt - mk.commitAt);
-      if (r.fetchStartAt !== null && r.fetchEndAt !== null) browserHttpUnread.push(r.fetchEndAt - r.fetchStartAt);
-      if (r.fetchEndAt !== null && r.uiAt !== null) browserDomRender.push(r.uiAt - r.fetchEndAt);
+      const reqPair = pickLatestRequestBefore(r.completedRequests, r.uiAt, mk.commitAt);
+      if (reqPair) {
+        browserCommitToFetchStart.push(reqPair.startAt - mk.commitAt);
+        browserHttpUnread.push(reqPair.endAt - reqPair.startAt);
+        if (r.uiAt !== null) browserDomRender.push(r.uiAt - reqPair.endAt);
+      }
     }
     stageBreakdown["learner.bell"] = {
       totalMarksInRedis: bellMarks.length,
@@ -535,8 +564,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       attemptId: string;
       ctx: BrowserContext;
       page: Page;
-      fetchStartAt: number | null;
-      fetchEndAt: number | null;
+      completedRequests: CompletedHttpRequest[];
     }> = [];
     const attemptSseClients: Array<{
       seq: number;
@@ -559,8 +587,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     let workerPaused = false;
     let attemptBrowserStageRecords: Array<{
       accountId: string;
-      fetchStartAt: number | null;
-      fetchEndAt: number | null;
+      completedRequests: CompletedHttpRequest[];
       uiAt: number | null;
     }> = [];
     const attemptProbeSseByAccount = new Map<string, number | null>();
@@ -595,19 +622,27 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           attemptId: item.started.attemptId,
           ctx,
           page,
-          fetchStartAt: null as number | null,
-          fetchEndAt: null as number | null,
+          completedRequests: [] as CompletedHttpRequest[],
         };
         const resultPath = `/api/v1/me/attempts/${item.started.attemptId}/result`;
+        const inFlight = new Map<Request, number>();
         page.on("request", (req) => {
           if (attemptStartedAt > 0 && req.url().includes(resultPath)) {
-            rec.fetchStartAt = nowServerMs();
+            inFlight.set(req, nowServerMs());
           }
         });
         page.on("response", (res) => {
-          if (attemptStartedAt > 0 && res.status() === 200 && res.url().includes(resultPath)) {
-            rec.fetchEndAt = nowServerMs();
+          const req = res.request();
+          const startAt = inFlight.get(req);
+          if (startAt !== undefined) {
+            inFlight.delete(req);
+            if (res.status() === 200) {
+              rec.completedRequests.push({ startAt, endAt: nowServerMs() });
+            }
           }
+        });
+        page.on("requestfailed", (req) => {
+          inFlight.delete(req);
         });
         return rec;
       });
@@ -771,8 +806,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
       attemptBrowserStageRecords = browserDone.map((item) => ({
         accountId: item.tab.accountId,
-        fetchStartAt: item.tab.fetchStartAt,
-        fetchEndAt: item.tab.fetchEndAt,
+        completedRequests: [...item.tab.completedRequests],
         uiAt: item.uiAt,
       }));
 
@@ -832,12 +866,14 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     groupResults["attempt"] = {
       ...attemptEval,
       samples: undefined,
+      latencies: attemptEval.samples.map((s) => s.latencyMs),
       browserTabCount: attemptBrowserTabs,
       browserSubset: {
         count: attemptBrowserSamples.length,
         p50: percentile(attemptBrowserLat, 50),
         p95: percentile(attemptBrowserLat, 95),
         max: attemptBrowserLat.length ? Math.max(...attemptBrowserLat) : null,
+        latencies: attemptBrowserLat,
       },
     };
     const attWorkerCommit: number[] = [];
@@ -850,13 +886,16 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       const commitAt = attemptMarkByAccount.get(r.accountId);
       if (commitAt === undefined) continue;
       attWorkerCommit.push(commitAt - attemptStartedAt);
-      if (r.fetchStartAt !== null) attCommitToFetchStart.push(r.fetchStartAt - commitAt);
-      if (r.fetchStartAt !== null && r.fetchEndAt !== null) attHttpResult.push(r.fetchEndAt - r.fetchStartAt);
-      if (r.fetchEndAt !== null && r.uiAt !== null) attDomRender.push(r.uiAt - r.fetchEndAt);
+      const reqPair = pickLatestRequestBefore(r.completedRequests, r.uiAt, commitAt);
+      if (reqPair) {
+        attCommitToFetchStart.push(reqPair.startAt - commitAt);
+        attHttpResult.push(reqPair.endAt - reqPair.startAt);
+        if (r.uiAt !== null) attDomRender.push(r.uiAt - reqPair.endAt);
+      }
       const sseAt = attemptProbeSseByAccount.get(r.accountId);
       if (sseAt !== null && sseAt !== undefined) {
         attCommitToSseProbe.push(sseAt - commitAt);
-        if (r.fetchStartAt !== null) attSseToFetchStartProbe.push(r.fetchStartAt - sseAt);
+        if (reqPair) attSseToFetchStartProbe.push(reqPair.startAt - sseAt);
       }
     }
     stageBreakdown["attempt"] = {
@@ -922,7 +961,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
         const opId = `desk-ticket-${specOp.seq}`;
         const marker = `PERF-DT23-T${String(specOp.seq).padStart(2, "0")}-${randomUUID().slice(0, 6)}`;
-        const startedAt = Date.now();
+        const startedAt = nowServerMs();
         const created = await ticketSender.request<{ ticketId: string }>("POST", "/me/support/tickets", {
           body: {
             requestKey: `rt-lat-${specOp.seq}-${randomUUID().slice(0, 8)}`,
@@ -944,7 +983,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           );
         }, 10_000, 100);
         expect(visibleInApi).toBe(true);
-        const completedAt = Date.now();
+        const completedAt = nowServerMs();
 
         recordedDeskOps.push({
           id: opId,
@@ -959,7 +998,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           deskContexts.map(async ({ page }, idx) => {
             try {
               await page.getByText(marker).first().waitFor({ state: "visible", timeout: deskGroup.p95LimitMs + 4_000 });
-              deskObservations.push({ operationId: opId, tab: `desk-${idx + 1}`, uiAt: Date.now() });
+              deskObservations.push({ operationId: opId, tab: `desk-${idx + 1}`, uiAt: nowServerMs() });
             } catch {
               deskObservations.push({ operationId: opId, tab: `desk-${idx + 1}`, uiAt: null });
             }
@@ -978,7 +1017,11 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       expectedCount: deskGroup.expectedSamples,
       p95LimitMs: deskGroup.p95LimitMs,
     });
-    groupResults["desk.tickets"] = { ...deskEval, samples: undefined };
+    groupResults["desk.tickets"] = {
+      ...deskEval,
+      samples: undefined,
+      latencies: deskEval.samples.map((s) => s.latencyMs),
+    };
     console.log(
       `[latency] desk.tickets: ok=${deskEval.ok} matched=${deskEval.matchedCount}/${deskEval.expectedCount} p50=${deskEval.p50} p95=${deskEval.p95} max=${deskEval.max}`,
     );
@@ -1058,7 +1101,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           expected,
           { timeout: timeoutMs },
         );
-        return Date.now();
+        return nowServerMs();
       } catch {
         return null;
       }
@@ -1083,7 +1126,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
         const opId = `ops-queue-${specOp.seq}`;
         const itemId = waitingItems[itemCursor++]!.itemId;
         const expectedNext = currentWaiting - 1;
-        const startedAt = Date.now();
+        const startedAt = nowServerMs();
         const claimed = await admin.request("POST", `/admin/grading/items/${itemId}/claim`);
         expect(claimed.status).toBe(200);
 
@@ -1092,7 +1135,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           return c.status === 200 && c.json?.waiting === expectedNext;
         }, 10_000, 100);
         expect(countChanged).toBe(true);
-        const completedAt = Date.now();
+        const completedAt = nowServerMs();
         currentWaiting = expectedNext;
 
         recordedOpsOps.push({
@@ -1114,7 +1157,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
       // Chờ thoát cửa sổ gộp 15s trước khi chạy đợt gộp ops.queues.
       await new Promise((r) => setTimeout(r, 16_000));
-      const burstStartedAt = Date.now();
+      const burstStartedAt = nowServerMs();
       const burstTargetWaiting = currentWaiting - opsBurstCfg.writes;
       for (let i = 0; i < opsBurstCfg.writes; i += 1) {
         const itemId = waitingItems[itemCursor++]!.itemId;
@@ -1127,7 +1170,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
         return c.status === 200 && c.json?.waiting === burstTargetWaiting;
       }, 10_000, 100);
       expect(burstApiOk).toBe(true);
-      const burstCompletedAt = Date.now();
+      const burstCompletedAt = nowServerMs();
 
       const burstObs = await Promise.all(
         opsContexts.map(async ({ page }, idx) => {
@@ -1166,7 +1209,11 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       expectedCount: opsGroup.expectedSamples,
       p95LimitMs: opsGroup.p95LimitMs,
     });
-    groupResults["ops.queues"] = { ...opsEval, samples: undefined };
+    groupResults["ops.queues"] = {
+      ...opsEval,
+      samples: undefined,
+      latencies: opsEval.samples.map((s) => s.latencyMs),
+    };
     groupResults["ops.queues:burst"] = opsBurstEval;
     console.log(
       `[latency] ops.queues: ok=${opsEval.ok} matched=${opsEval.matchedCount}/${opsEval.expectedCount} p50=${opsEval.p50} p95=${opsEval.p95} burstOk=${opsBurstEval?.ok} burstMax=${opsBurstEval?.maxObservedMs}`,
@@ -1215,7 +1262,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
         const opId = `audit-${specOp.seq}`;
         const code = `AUDIT-${String(specOp.seq).padStart(2, "0")}-${randomUUID().slice(0, 6).toUpperCase()}`;
-        const startedAt = Date.now();
+        const startedAt = nowServerMs();
         const targetId = await triggerAuditedClass(code);
 
         const auditVisible = await waitUntil(async () => {
@@ -1226,7 +1273,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           return check.status === 200 && Boolean(check.json?.items?.some((it) => it.targetId === targetId));
         }, 12_000, 150);
         expect(auditVisible).toBe(true);
-        const completedAt = Date.now();
+        const completedAt = nowServerMs();
 
         recordedAuditOps.push({
           id: opId,
@@ -1241,7 +1288,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
           auditContexts.map(async ({ page }, idx) => {
             try {
               await page.getByText(code).first().waitFor({ state: "visible", timeout: auditGroup.p95LimitMs + 4_000 });
-              auditObservations.push({ operationId: opId, tab: `audit-${idx + 1}`, uiAt: Date.now() });
+              auditObservations.push({ operationId: opId, tab: `audit-${idx + 1}`, uiAt: nowServerMs() });
             } catch {
               auditObservations.push({ operationId: opId, tab: `audit-${idx + 1}`, uiAt: null });
             }
@@ -1251,7 +1298,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
       // Chờ thoát cửa sổ gộp 15s trước khi chạy đợt gộp audit.feed.
       await new Promise((r) => setTimeout(r, 16_000));
-      const burstStartedAt = Date.now();
+      const burstStartedAt = nowServerMs();
       let finalBurstCode = "";
       let finalBurstTargetId = "";
       for (let i = 1; i <= auditBurstCfg.writes; i += 1) {
@@ -1267,7 +1314,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
         return check.status === 200 && Boolean(check.json?.items?.some((it) => it.targetId === finalBurstTargetId));
       }, 12_000, 150);
       expect(burstVisible).toBe(true);
-      const burstCompletedAt = Date.now();
+      const burstCompletedAt = nowServerMs();
 
       const burstObs = await Promise.all(
         auditContexts.map(async ({ page }, idx) => {
@@ -1276,7 +1323,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
               .getByText(finalBurstCode)
               .first()
               .waitFor({ state: "visible", timeout: auditBurstCfg.maxLatencyMs + 6_000 });
-            return { operationId: "audit-burst", tab: `audit-${idx + 1}`, uiAt: Date.now(), reachedFinalValue: true };
+            return { operationId: "audit-burst", tab: `audit-${idx + 1}`, uiAt: nowServerMs(), reachedFinalValue: true };
           } catch {
             return { operationId: "audit-burst", tab: `audit-${idx + 1}`, uiAt: null, reachedFinalValue: false };
           }
@@ -1308,7 +1355,11 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       expectedCount: auditGroup.expectedSamples,
       p95LimitMs: auditGroup.p95LimitMs,
     });
-    groupResults["audit.feed"] = { ...auditEval, samples: undefined };
+    groupResults["audit.feed"] = {
+      ...auditEval,
+      samples: undefined,
+      latencies: auditEval.samples.map((s) => s.latencyMs),
+    };
     groupResults["audit.feed:burst"] = auditBurstEval;
     console.log(
       `[latency] audit.feed: ok=${auditEval.ok} matched=${auditEval.matchedCount}/${auditEval.expectedCount} p50=${auditEval.p50} p95=${auditEval.p95} burstOk=${auditBurstEval?.ok} burstMax=${auditBurstEval?.maxObservedMs}`,
