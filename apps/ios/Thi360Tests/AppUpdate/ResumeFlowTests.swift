@@ -112,9 +112,9 @@ final class ResumeFlowTests: XCTestCase {
         }
 
         // Network/server error -> .error (NEVER .empty), then retry succeeds
-        var shouldFail = true
+        let shouldFail = LockedBox(true)
         controller.open(sessionState: .active, accountKey: "acc-1", locale: .vi) {
-            if shouldFail {
+            if shouldFail.value {
                 throw URLError(.notConnectedToInternet)
             }
             return [cardA, cardB]
@@ -123,7 +123,7 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertTrue(reachedError)
         XCTAssertNotEqual(controller.listState, .empty)
 
-        shouldFail = false
+        shouldFail.value = false
         controller.retryLoad(accountKey: "acc-1", locale: .vi) {
             [cardA, cardB]
         }
@@ -237,7 +237,7 @@ final class ResumeFlowTests: XCTestCase {
 
     func testLockedAndUnlockedInResumePlayerKeepsAttemptOfflineWithoutRefetchingExams() async {
         let flow = ResumeFlowController()
-        var fetchCalls = 0
+        let fetchCalls = LockedBox(0)
         let card = Self.makeExamCard(
             code: "OFF-01",
             name: "Đề ngoại tuyến",
@@ -245,12 +245,12 @@ final class ResumeFlowTests: XCTestCase {
             activeAttemptState: "IN_PROGRESS"
         )
         flow.open(sessionState: .active, accountKey: "acc-1", locale: .vi) {
-            fetchCalls += 1
+            fetchCalls.modify { $0 += 1 }
             return [card]
         }
         let entered = await HostedViewInspector.waitUntil { flow.activeAttemptId == "att-offline-1" }
         XCTAssertTrue(entered)
-        XCTAssertEqual(fetchCalls, 1)
+        XCTAssertEqual(fetchCalls.value, 1)
 
         // Biometric lock triggers while taking exam in ResumeFlow.
         flow.handleSessionChange(
@@ -258,7 +258,7 @@ final class ResumeFlowTests: XCTestCase {
             accountKey: "acc-1",
             locale: .vi,
             fetchExams: {
-                fetchCalls += 1
+                fetchCalls.modify { $0 += 1 }
                 throw URLError(.notConnectedToInternet)
             },
             releaseAttempt: { XCTFail("Must not release active attempt on biometric lock: \($0)") }
@@ -271,13 +271,13 @@ final class ResumeFlowTests: XCTestCase {
             accountKey: "acc-1",
             locale: .vi,
             fetchExams: {
-                fetchCalls += 1
+                fetchCalls.modify { $0 += 1 }
                 throw URLError(.notConnectedToInternet)
             },
             releaseAttempt: { XCTFail("Must not release active attempt on same-account unlock: \($0)") }
         )
         XCTAssertEqual(flow.activeAttemptId, "att-offline-1")
-        XCTAssertEqual(fetchCalls, 1)
+        XCTAssertEqual(fetchCalls.value, 1)
     }
 
     func testResumeOnlyPrepareAPINeverSendsPostCreateAttemptAndReportsAbortedStartingAttempt() async throws {

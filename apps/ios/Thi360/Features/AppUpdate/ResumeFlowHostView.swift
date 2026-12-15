@@ -16,12 +16,7 @@ final class ResumeOnlyPrepareAPI: PrepareAPIClientProtocol, Sendable {
     func prepare(entitlementId _: String) async throws -> AttemptPrepareResponse {
         throw MobileApiError.api(
             statusCode: 403,
-            error: ApiError(
-                code: AppUpdateController.updateRequiredErrorCode,
-                message: "",
-                fieldErrors: [],
-                traceId: nil
-            )
+            error: ApiError(code: AppUpdateController.updateRequiredErrorCode)
         )
     }
 
@@ -32,12 +27,7 @@ final class ResumeOnlyPrepareAPI: PrepareAPIClientProtocol, Sendable {
     ) async throws -> StartAttemptResult {
         throw MobileApiError.api(
             statusCode: 403,
-            error: ApiError(
-                code: AppUpdateController.updateRequiredErrorCode,
-                message: "",
-                fieldErrors: [],
-                traceId: nil
-            )
+            error: ApiError(code: AppUpdateController.updateRequiredErrorCode)
         )
     }
 

@@ -201,7 +201,7 @@ final class UpdateDuringAttemptTests: XCTestCase {
         let transport = ContractFakeTransport()
         let tokenStore = InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens())
         let principalStore = PrincipalStore()
-        principalStore.bind("p-1")
+        _ = principalStore.bind("p-1")
         let apiClient = MobileAPIClient(
             serverURL: URL(string: "https://api.thi360.test")!,
             tokenStore: tokenStore,
@@ -230,7 +230,7 @@ final class UpdateDuringAttemptTests: XCTestCase {
         await clock.settle()
 
         let initialHealth = await realtimeHub.health()
-        XCTAssertEqual(initialHealth, .healthy)
+        XCTAssertTrue(initialHealth.isHealthy)
 
         let controller = AppUpdateController(
             gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
@@ -259,7 +259,7 @@ final class UpdateDuringAttemptTests: XCTestCase {
         await clock.settle()
 
         let healthInAttempt = await realtimeHub.health()
-        XCTAssertEqual(healthInAttempt, .healthy, "SSE must not stop while the learner is still inside the attempt")
+        XCTAssertTrue(healthInAttempt.isHealthy, "SSE must not stop while the learner is still inside the attempt")
         XCTAssertFalse(firstStream.isClosed)
         XCTAssertEqual(hubDriver.openCalls.count, 1)
 

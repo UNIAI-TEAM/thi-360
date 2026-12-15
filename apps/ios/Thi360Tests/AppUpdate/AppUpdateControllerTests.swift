@@ -74,7 +74,7 @@ final class AppUpdateControllerTests: XCTestCase {
     }
 
     func testRecommendedSnoozeLastsThreeDaysRePromptsWhenBuildIncreasesOrClockRollsBack() async {
-        var now: Int64 = 1_700_000_000_000
+        let now = LockedBox<Int64>(1_700_000_000_000)
         let snoozeStore = InMemoryAppUpdateSnoozeStore()
         let gateway = StubAppVersionPolicyGateway(
             policy: AppVersionPolicy(minimumBuild: 202612141332, recommendedBuild: 202612151500)
@@ -83,7 +83,7 @@ final class AppUpdateControllerTests: XCTestCase {
             gateway: gateway,
             buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
             snoozeStore: snoozeStore,
-            nowMillis: { now }
+            nowMillis: { now.value }
         )
 
         await controller.checkForUpdates()
@@ -91,13 +91,13 @@ final class AppUpdateControllerTests: XCTestCase {
 
         controller.dismissRecommended()
         XCTAssertEqual(controller.state, .none)
-        XCTAssertEqual(snoozeStore.stored, UpdateReminderSnooze(recommendedBuild: 202612151500, snoozedAtMillis: now))
+        XCTAssertEqual(snoozeStore.stored, UpdateReminderSnooze(recommendedBuild: 202612151500, snoozedAtMillis: now.value))
 
-        now += AppUpdateController.snoozeDurationMillis - 1
+        now.value += AppUpdateController.snoozeDurationMillis - 1
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .none, "Reminder must remain snoozed before 3 full days elapse")
 
-        now += 1
+        now.value += 1
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612151500), "Reminder must reappear at 3 full days")
 
@@ -108,13 +108,13 @@ final class AppUpdateControllerTests: XCTestCase {
         gateway.setHandler {
             AppVersionPolicy(minimumBuild: 202612141332, recommendedBuild: 202612160000)
         }
-        now += 1_000
+        now.value += 1_000
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612160000))
 
         // Clock rolled backwards must not permanently silence reminders.
         controller.dismissRecommended()
-        now -= 60_000
+        now.value -= 60_000
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612160000))
     }
