@@ -38,12 +38,4 @@ public record AppBuild(Platform platform, OptionalLong build) {
     public static AppBuild of(Platform platform, long build) {
         return new AppBuild(platform, OptionalLong.of(build));
     }
-
-    public boolean isUnknown() {
-        return platform == Platform.UNKNOWN || build.isEmpty();
-    }
-
-    public String buildSegment() {
-        return build.isPresent() ? Long.toString(build.getAsLong()) : "unknown";
-    }
 }

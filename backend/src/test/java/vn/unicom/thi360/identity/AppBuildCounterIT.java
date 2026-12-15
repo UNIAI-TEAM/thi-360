@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,11 +12,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -140,7 +137,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         createdDates.clear();
     }
 
-    /** AC-5 (ca đỏ #1): lệnh Redis của bộ đếm bị giữ không trả lời — cả ba API phiên vẫn trả ngay, không chờ. */
     @Test
     void stalledRedisDoesNotBlockMobileSessionEndpoints() throws Exception {
         setVietnamTime("2031-05-01", "10:00:00");
@@ -182,7 +178,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         }
     }
 
-    /** AC-7 (ca đỏ #2): TTL của mọi khoá ≤ 90 ngày và không bị kéo dài khi đếm thêm sau đó. */
     @Test
     void recountingDoesNotExtendKeyTtl() throws Exception {
         String day = "2031-05-02";
@@ -232,7 +227,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
                 .isLessThanOrEqualTo(shortenedSeconds);
     }
 
-    /** AC-5: lỗi Redis trong bộ đếm không làm hỏng ba API phiên và không ghi log mã người dùng. */
     @Test
     void redisErrorDoesNotBreakMobileSessionEndpoints(CapturedOutput output) throws Exception {
         setVietnamTime("2031-05-03", "10:00:00");
@@ -274,7 +268,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
                 .doesNotContain(existing.getId().toString());
     }
 
-    /** AC-3: lần lượt thiếu, sai, lặp từng header trong khi hai header kia đúng — ba API trả như trước, đếm vào unknown. */
     @Test
     void missingInvalidOrDuplicateHeadersFallIntoUnknownWithoutBreakingSessions() throws Exception {
         String day = "2031-05-04";
@@ -286,15 +279,15 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         PendingRegistrationData pending = startPendingRegistration("cnt.hdrreg." + suffix);
 
         List<HeaderVariant> variants = List.of(
-                new HeaderVariant("missing-platform", null, List.of("26121501"), List.of("1.0.2"), "unknown:unknown"),
-                new HeaderVariant("invalid-platform", List.of("WEB"), List.of("26121501"), List.of("1.0.2"), "unknown:unknown"),
-                new HeaderVariant("dup-platform", List.of("ANDROID", "IOS"), List.of("26121501"), List.of("1.0.2"), "unknown:unknown"),
-                new HeaderVariant("missing-build", List.of("ANDROID"), null, List.of("1.0.2"), "android:unknown"),
-                new HeaderVariant("invalid-build", List.of("ANDROID"), List.of("not-a-number"), List.of("1.0.2"), "android:unknown"),
-                new HeaderVariant("dup-build", List.of("ANDROID"), List.of("26121501", "26121502"), List.of("1.0.2"), "android:unknown"),
-                new HeaderVariant("missing-version", List.of("IOS"), List.of("202612151500"), null, "ios:unknown"),
-                new HeaderVariant("invalid-version", List.of("IOS"), List.of("202612151500"), List.of("1.0.2 bad space"), "ios:unknown"),
-                new HeaderVariant("dup-version", List.of("IOS"), List.of("202612151500"), List.of("1.0.2", "1.0.3"), "ios:unknown"));
+                new HeaderVariant(null, List.of("26121501"), List.of("1.0.2")),
+                new HeaderVariant(List.of("WEB"), List.of("26121501"), List.of("1.0.2")),
+                new HeaderVariant(List.of("ANDROID", "IOS"), List.of("26121501"), List.of("1.0.2")),
+                new HeaderVariant(List.of("ANDROID"), null, List.of("1.0.2")),
+                new HeaderVariant(List.of("ANDROID"), List.of("not-a-number"), List.of("1.0.2")),
+                new HeaderVariant(List.of("ANDROID"), List.of("26121501", "26121502"), List.of("1.0.2")),
+                new HeaderVariant(List.of("IOS"), List.of("202612151500"), null),
+                new HeaderVariant(List.of("IOS"), List.of("202612151500"), List.of("1.0.2 bad space")),
+                new HeaderVariant(List.of("IOS"), List.of("202612151500"), List.of("1.0.2", "1.0.3")));
 
         CountDownLatch writes = latchNextStoreCalls(variants.size() + 2);
         String lastRefreshToken = null;
@@ -337,7 +330,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         assertThat(redisTemplate.opsForHyperLogLog().size(dayKey + ":ios:unknown")).isEqualTo(3L);
     }
 
-    /** AC-4: cùng học viên nhiều lần trong ngày tính 1; thất bại không đếm; ranh giới ngày theo giờ VN. */
     @Test
     void deduplicatesPerStudentPerDayIgnoresFailuresAndUsesVietnamMidnight() throws Exception {
         String dayBefore = "2031-05-05";
@@ -347,7 +339,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         String suffix = SelfRegistrationSupport.suffix();
         UserAccount student = createStudent("cnt.dedup." + suffix);
 
-        // 23:59:50+07 on 2031-05-05 = 16:59:50Z
         setVietnamTime(dayBefore, "23:59:50");
         CountDownLatch dayBeforeWrites = latchNextStoreCalls(3);
         MvcResult login1 = mockMvc.perform(withValidAndroidHeaders(post("/api/v1/auth/mobile/login")
@@ -374,7 +365,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         assertThat(redisTemplate.opsForHyperLogLog().size(AppBuildCounter.KEY_PREFIX + dayBefore + ":android:26121501"))
                 .isEqualTo(1L);
 
-        // 00:00:05+07 on 2031-05-06 = 17:00:05Z on 2031-05-05
         setVietnamTime(dayAfter, "00:00:05");
         CountDownLatch dayAfterWrite = latchNextStoreCalls(1);
         mockMvc.perform(withValidAndroidHeaders(post("/api/v1/auth/mobile/login")
@@ -387,7 +377,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         assertThat(redisTemplate.opsForHyperLogLog().size(AppBuildCounter.KEY_PREFIX + dayAfter + ":android:26121501"))
                 .isEqualTo(1L);
 
-        // Failures must never be counted
         setVietnamTime(dayFailed, "12:00:00");
         AtomicInteger unexpectedCalls = new AtomicInteger();
         doAnswer(inv -> {
@@ -418,7 +407,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         assertThat(redisTemplate.keys(AppBuildCounter.KEY_PREFIX + dayFailed + "*")).isEmpty();
     }
 
-    /** AC-7: khoá chỉ có ngày, nền tảng, build; không mã người dùng/IP/model; trần 200 build/nền tảng/ngày. */
     @Test
     void keysContainOnlyDatePlatformBuildAndCapAt200BuildsPerPlatform() throws Exception {
         String day = "2031-05-08";
@@ -449,7 +437,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         }
     }
 
-    /** AC-5: hàng đợi đầy thì bỏ qua, không chặn và không ghi log mã người dùng. */
     @Test
     void fullQueueDropsCountWithoutThrowingOrLoggingUserId(CapturedOutput output) throws Exception {
         CountDownLatch blocker = new CountDownLatch(1);
@@ -477,7 +464,6 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
             tinyCounter.record(UUID.randomUUID(), AppBuild.of(AppBuild.Platform.ANDROID, 100L));
             assertThat(workerStarted.await(5, TimeUnit.SECONDS)).isTrue();
             tinyCounter.record(UUID.randomUUID(), AppBuild.of(AppBuild.Platform.ANDROID, 101L));
-            // Third submission overflows the 1-slot queue and must be dropped silently
             tinyCounter.record(droppedUserId, AppBuild.of(AppBuild.Platform.ANDROID, 102L));
         } finally {
             blocker.countDown();
@@ -612,11 +598,9 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
     private record PendingRegistrationData(UUID registrationId, String otp) {}
 
     private record HeaderVariant(
-            String name,
             List<String> platforms,
             List<String> builds,
-            List<String> versions,
-            String expectedMember) {}
+            List<String> versions) {}
 
     @FunctionalInterface
     private interface ThrowingMvcCall {

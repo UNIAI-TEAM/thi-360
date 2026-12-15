@@ -51,7 +51,6 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
     @Test
     void computesDistinctTotalsUnknownUnionSelectedBuildsAndMissingDays() throws Exception {
         LocalDate d1 = LocalDate.of(2031, 6, 1);
-        LocalDate d2 = LocalDate.of(2031, 6, 2); // intentionally no data
         LocalDate d3 = LocalDate.of(2031, 6, 3);
         touchedDays.addAll(List.of("2031-06-01", "2031-06-02", "2031-06-03"));
 
@@ -66,13 +65,10 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
         long oldIos = 202612141332L;
         long max64Ios = Long.MAX_VALUE;
 
-        // Day 1: userTwoBuilds uses oldAndroid and newAndroid; userOldAndUnknown uses oldIos
         record(d1, AppBuild.Platform.ANDROID, OptionalLong.of(oldAndroid), userTwoBuilds);
         record(d1, AppBuild.Platform.ANDROID, OptionalLong.of(newAndroid), userTwoBuilds);
         record(d1, AppBuild.Platform.IOS, OptionalLong.of(oldIos), userOldAndUnknown);
 
-        // Day 3: userOldAndUnknown also hits unknown; userUnknownOnly hits android:unknown & unknown:unknown
-        // userNewIosOnly uses max64Ios; userMax64Build also uses max64Ios
         record(d3, AppBuild.Platform.UNKNOWN, OptionalLong.empty(), userOldAndUnknown);
         record(d3, AppBuild.Platform.ANDROID, OptionalLong.empty(), userUnknownOnly);
         record(d3, AppBuild.Platform.UNKNOWN, OptionalLong.empty(), userUnknownOnly);
@@ -86,11 +82,8 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
         assertThat(stats.path("requestedDays").asInt()).isEqualTo(3);
         assertThat(stats.path("daysWithData").asInt()).isEqualTo(2);
 
-        // 5 distinct users across all builds + unknown (userTwoBuilds & userOldAndUnknown deduplicated)
         assertThat(stats.path("totalDistinct").asLong()).isEqualTo(5L);
-        // unknown group: userOldAndUnknown + userUnknownOnly = 2 (deduplicated across android:unknown & unknown:unknown)
         assertThat(stats.path("unknownDistinct").asLong()).isEqualTo(2L);
-        // selected (oldAndroid, oldIos) union unknown: userTwoBuilds, userOldAndUnknown, userUnknownOnly = 3
         assertThat(stats.path("selectedWithUnknownDistinct").asLong()).isEqualTo(3L);
         assertThat(stats.path("selectedBuilds"))
                 .extracting(JsonNode::asText)
