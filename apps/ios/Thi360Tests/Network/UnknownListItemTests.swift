@@ -607,4 +607,186 @@ final class UnknownListItemTests: XCTestCase {
             )
         }
     }
+
+    func testAllContractEnumLabelMappersNeverFallBackToUpdateToViewWhileUnknownValuesDo() throws {
+        let contractURL = ContractFixtureLoader.contractsMobileURL
+            .appendingPathComponent("openapi-mobile.json")
+        let contractData = try Data(contentsOf: contractURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: contractData) as? [String: Any])
+        let components = try XCTUnwrap(root["components"] as? [String: Any])
+        let schemas = try XCTUnwrap(components["schemas"] as? [String: Any])
+
+        func enumValues(_ schemaName: String, property: String) throws -> [String] {
+            let schema = try XCTUnwrap(schemas[schemaName] as? [String: Any], "Missing schema \(schemaName)")
+            let props = try XCTUnwrap(schema["properties"] as? [String: Any], "Missing properties on \(schemaName)")
+            let prop = try XCTUnwrap(props[property] as? [String: Any], "Missing property \(schemaName).\(property)")
+            let values = try XCTUnwrap(prop["enum"] as? [String], "Missing enum on \(schemaName).\(property)")
+            XCTAssertFalse(values.isEmpty)
+            return values
+        }
+
+        let publicMessageAuthors = try enumValues("PublicMessage", property: "author")
+        let ticketStates = try enumValues("TicketView", property: "state")
+        let ticketCategories = try enumValues("TicketView", property: "category")
+        let uploadStates = try enumValues("SupportUploadStatus", property: "state")
+        let myExamStates = try enumValues("MyExamCard", property: "state").filter { $0 != "NONE" }
+        let historyStates = try enumValues("AttemptHistoryItem", property: "state")
+        let orderStates = try enumValues("OrderDetail", property: "state")
+        let paymentStates = try enumValues("OrderPaymentView", property: "state")
+        let paymentMethods = try enumValues("OrderDetail", property: "paymentMethod")
+        let partStates = try enumValues("AttemptPartStateView", property: "state")
+        let resultStates = try enumValues("AttemptResultResponse", property: "state")
+        let endReasons = try enumValues("AttemptResultResponse", property: "endReason")
+        let evalQuestionTypes = try enumValues("AttemptEvaluationQuestionTypeStat", property: "questionType")
+        let evalDifficulties = try enumValues("AttemptEvaluationDifficultyStat", property: "levelCode")
+        let reviewOutcomes = try enumValues("AttemptReviewItem", property: "outcome")
+
+        for locale in [AppLocale.vi, .en] {
+            let updateLabel = UnknownDataStrings.updateToView(locale: locale)
+
+            // 1. PublicMessage.author (QA-IOS-01: LEARNER|STAFF only; STUDENT/SYSTEM are not in contract)
+            for value in publicMessageAuthors {
+                let label = SupportFormatting.authorLabel(for: value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "PublicMessage.author '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("support."), "PublicMessage.author '\(value)' (\(locale)) must resolve localization key, got \(label)")
+            }
+            XCTAssertEqual(SupportFormatting.authorLabel(for: "LEARNER", locale: locale), SupportStrings.text("support.LEARNER", locale))
+            XCTAssertEqual(SupportFormatting.authorLabel(for: "STAFF", locale: locale), SupportStrings.text("support.STAFF", locale))
+            for nonContract in ["STUDENT", "SYSTEM", "FUTURE_AUTHOR"] {
+                XCTAssertEqual(
+                    SupportFormatting.authorLabel(for: nonContract, locale: locale),
+                    updateLabel,
+                    "Non-contract author '\(nonContract)' (\(locale)) must fall back to updateToView"
+                )
+            }
+
+            // 2. TicketView.state
+            for value in ticketStates {
+                let label = SupportFormatting.ticketStateLabel(for: value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "TicketView.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("support."))
+            }
+            XCTAssertEqual(SupportFormatting.ticketStateLabel(for: "FUTURE_TICKET_STATE", locale: locale), updateLabel)
+
+            // 3. TicketView.category
+            for value in ticketCategories {
+                let label = SupportFormatting.categoryLabel(for: value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "TicketView.category '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("support."))
+            }
+            XCTAssertEqual(SupportFormatting.categoryLabel(for: "FUTURE_CATEGORY", locale: locale), updateLabel)
+
+            // 4. SupportUploadStatus.state
+            for value in uploadStates {
+                let key = SupportFormatting.attachmentStateKey(for: value)
+                XCTAssertNotEqual(key, "support.UNKNOWN", "SupportUploadStatus.state '\(value)' must not map to support.UNKNOWN")
+                XCTAssertFalse(SupportStrings.text(key, locale).hasPrefix("support."))
+            }
+            XCTAssertEqual(SupportFormatting.attachmentStateKey(for: "FUTURE_UPLOAD_STATE"), "support.UNKNOWN")
+
+            // 5. MyExamCard.state (IN_PROGRESS, CAN_START, CHECKING, EXHAUSTED)
+            for value in myExamStates {
+                let label = MyExamsStrings.examStateLabel(for: value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "MyExamCard.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("home."))
+            }
+            XCTAssertEqual(MyExamsStrings.examStateLabel(for: "FUTURE_EXAM_STATE", locale: locale), updateLabel)
+
+            // 6. AttemptHistoryItem.state
+            for value in historyStates {
+                let info = HistoryRowFormat.resolveStatus(state: value, regrading: false)
+                XCTAssertFalse(info.isUnknown, "AttemptHistoryItem.state '\(value)' must not be marked unknown")
+                XCTAssertNotEqual(info.displayLabel(locale: locale), updateLabel)
+            }
+            let unknownHistory = HistoryRowFormat.resolveStatus(state: "FUTURE_HISTORY_STATE", regrading: false)
+            XCTAssertTrue(unknownHistory.isUnknown)
+            XCTAssertEqual(unknownHistory.displayLabel(locale: locale), updateLabel)
+
+            // 7. OrderDetail.state
+            for value in orderStates {
+                let label = PaymentFormatters.orderStateLabel(value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "OrderDetail.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("orders."))
+            }
+            XCTAssertEqual(PaymentFormatters.orderStateLabel("FUTURE_ORDER_STATE", locale: locale), updateLabel)
+
+            // 8. OrderPaymentView.state
+            for value in paymentStates {
+                let wire = try XCTUnwrap(WireEnum.OrderPaymentViewState(rawValue: value))
+                let label = PaymentFormatters.paymentStateLabel(wire, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "OrderPaymentView.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("orders."))
+            }
+            XCTAssertEqual(PaymentFormatters.paymentStateLabel(.UNKNOWN_DEFAULT, locale: locale), updateLabel)
+
+            // 9. OrderDetail.paymentMethod
+            for value in paymentMethods {
+                let wire = try XCTUnwrap(WireEnum.OrderDetailPaymentMethod(rawValue: value))
+                let label = PaymentFormatters.formatPaymentMethodBadge(paymentMethod: wire, voucherDiscountVnd: 0, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "OrderDetail.paymentMethod '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("orders."))
+            }
+            XCTAssertEqual(PaymentFormatters.formatPaymentMethodBadge(paymentMethod: .UNKNOWN_DEFAULT, voucherDiscountVnd: 0, locale: locale), updateLabel)
+
+            // 10. AttemptPartStateView.state
+            for value in partStates {
+                let wire = try XCTUnwrap(WireEnum.AttemptPartStateViewState(rawValue: value))
+                let label = PlayerStrings.partStateLabel(wire, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "AttemptPartStateView.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("attempt."))
+            }
+            XCTAssertEqual(PlayerStrings.partStateLabel(.UNKNOWN_DEFAULT, locale: locale), updateLabel)
+
+            // 11. AttemptResultResponse.state
+            for value in resultStates {
+                let wire = try XCTUnwrap(WireEnum.AttemptResultResponseState(rawValue: value))
+                let mapped = AttemptResultState(contractState: wire)
+                let label = ResultFormat.resolveStatusLabel(state: mapped, regrading: false, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "AttemptResultResponse.state '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("result."))
+            }
+            XCTAssertEqual(
+                ResultFormat.resolveStatusLabel(state: AttemptResultState(contractState: .UNKNOWN_DEFAULT), regrading: false, locale: locale),
+                updateLabel
+            )
+
+            // 12. AttemptResultResponse.endReason
+            for value in endReasons {
+                let wire = try XCTUnwrap(WireEnum.AttemptResultResponseEndReason(rawValue: value))
+                let mapped = AttemptResultEndReason(contractReason: wire)
+                let label = ResultFormat.resolveEndReasonLabel(mapped, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "AttemptResultResponse.endReason '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("result."))
+            }
+            XCTAssertEqual(
+                ResultFormat.resolveEndReasonLabel(AttemptResultEndReason(contractReason: .UNKNOWN_DEFAULT), locale: locale),
+                updateLabel
+            )
+
+            // 13. AttemptEvaluationQuestionTypeStat.questionType
+            for value in evalQuestionTypes {
+                let label = AnalysisFormat.questionTypeTitle(value, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "questionType '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertNotEqual(label, value, "questionType '\(value)' (\(locale)) must resolve to localized label")
+            }
+            XCTAssertEqual(AnalysisFormat.questionTypeTitle("UNKNOWN_DEFAULT", locale: locale), updateLabel)
+
+            // 14. AttemptEvaluationDifficultyStat.levelCode
+            for value in evalDifficulties {
+                let label = AnalysisFormat.difficultyLevelTitle(code: value, nameVi: nil, nameEn: nil, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "difficulty '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertNotEqual(label, value, "difficulty '\(value)' (\(locale)) must resolve to localized label")
+            }
+            XCTAssertEqual(AnalysisFormat.difficultyLevelTitle(code: "UNKNOWN_DEFAULT", nameVi: nil, nameEn: nil, locale: locale), updateLabel)
+
+            // 15. AttemptReviewItem.outcome
+            for value in reviewOutcomes {
+                let mapped = QuestionOutcome(rawOrUnknown: value)
+                let label = QuestionStrings.outcomeLabel(mapped, locale: locale)
+                XCTAssertNotEqual(label, updateLabel, "outcome '\(value)' (\(locale)) must not fall back to updateToView")
+                XCTAssertFalse(label.hasPrefix("question."))
+            }
+            XCTAssertEqual(QuestionStrings.outcomeLabel(.unknown, locale: locale), updateLabel)
+        }
+    }
 }
