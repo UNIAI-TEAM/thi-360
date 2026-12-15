@@ -457,4 +457,137 @@ class UpdateRealtimeInteractionTest {
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()
         }
     }
+
+    @Test
+    fun requiredToNoneTransitionWithOverlappingForegroundOwnerAndRapidTwoWayFlipsResumesAndStopsSse() {
+        val principal = "principal-overlap-flip"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(ssePayload())
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-flip", "refresh-flip", 300, 604800, false, "student.flip", accountId = "acc-flip"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val currentPolicy = AtomicReference<ApiResult<AppUpdatePolicy>>(
+            ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)),
+        )
+        val updateController = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> = currentPolicy.get()
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+        fun setRequired(required: Boolean) {
+            currentPolicy.set(
+                if (required) {
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+                } else {
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null))
+                },
+            )
+            runBlocking { updateController.checkForUpdates() }
+        }
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val activity1 = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var activity1Destroyed = false
+        var activity2: org.robolectric.android.controller.ActivityController<MainActivity>? = null
+        var activity2Destroyed = false
+        val overlappingOwner = Any()
+        try {
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            AppSessionContainer.onActivityAttached(overlappingOwner, stack.realtimeHub)
+            AppSessionContainer.onActivityStarted(overlappingOwner, stack.realtimeHub)
+
+            setRequired(true)
+            drainMainLooper()
+            assertEquals(UpdateState.Required, updateController.visibleState.value)
+
+            setRequired(false)
+            drainMainLooper()
+            assertEquals(UpdateState.None, updateController.visibleState.value)
+            val resumeDeadline = System.currentTimeMillis() + 2_000L
+            while (stack.realtimeHub.health.value !is Health.Healthy && System.currentTimeMillis() < resumeDeadline) {
+                drainMainLooper()
+                Thread.sleep(20L)
+            }
+            assertTrue(
+                "RealtimeHub must remain/resume Healthy after None -> Required -> None with overlapping owner, was ${stack.realtimeHub.health.value}",
+                stack.realtimeHub.health.value is Health.Healthy,
+            )
+
+            AppSessionContainer.onActivityDetached(overlappingOwner, notifyBackground = true)
+            drainMainLooper()
+
+            activity2 = Robolectric.buildActivity(MainActivity::class.java).setup()
+            drainMainLooper()
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            setRequired(true)
+            waitUntil { stack.realtimeHub.health.value == Health.Idle }
+
+            setRequired(false)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            setRequired(true)
+            setRequired(false)
+            drainMainLooper()
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            setRequired(true)
+            waitUntil { stack.realtimeHub.health.value == Health.Idle }
+
+            setRequired(false)
+            setRequired(true)
+            drainMainLooper()
+            waitUntil { stack.realtimeHub.health.value == Health.Idle }
+
+            activity1.pause().stop().destroy()
+            activity1Destroyed = true
+            activity2.pause().stop().destroy()
+            activity2Destroyed = true
+        } finally {
+            runCatching { AppSessionContainer.onActivityDetached(overlappingOwner, notifyBackground = true) }
+            if (!activity1Destroyed) runCatching { activity1.pause().stop().destroy() }
+            if (!activity2Destroyed) runCatching { activity2?.pause()?.stop()?.destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
 }

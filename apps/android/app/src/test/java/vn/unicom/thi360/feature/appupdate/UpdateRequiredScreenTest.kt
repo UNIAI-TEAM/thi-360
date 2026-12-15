@@ -7,8 +7,10 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -252,6 +254,25 @@ class UpdateRequiredScreenTest {
 
         composeRule.onNodeWithText("A new version is available").assertIsDisplayed()
         composeRule.onNodeWithText("Update for a more stable app and the latest features.").assertIsDisplayed()
+
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_TITLE)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(titleLayouts)
+        assertTrue("Expected TextLayoutResult for recommended dialog title", titleLayouts.isNotEmpty())
+        assertEquals(
+            "UpdateRecommendedDialog must render at real 200% fontScale inside its Dialog window",
+            2.0f,
+            titleLayouts.first().layoutInput.density.fontScale,
+            0.01f,
+        )
+        assertFalse(
+            "Recommended dialog title must not overflow visually at 200% fontScale",
+            titleLayouts.first().hasVisualOverflow,
+        )
+
         composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_UPDATE_BUTTON)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
