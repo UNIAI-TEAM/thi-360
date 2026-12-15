@@ -856,10 +856,10 @@ final class UpdateDuringAttemptTests: XCTestCase {
         defer { subTask.cancel() }
 
         await sessionStore.syncRealtimeSessionNow()
-        await clock.settle()
+        let openedFirst = await waitUntilCondition { hubDriver.openCalls.count == 1 }
+        XCTAssertTrue(openedFirst)
         stream1.send(SseFrame(event: "ready", key: nil))
-        await clock.settle()
-        let initialHealthy = await realtimeHub.health().isHealthy
+        let initialHealthy = await waitUntilCondition { await realtimeHub.health().isHealthy }
         XCTAssertTrue(initialHealthy)
         XCTAssertEqual(hubDriver.openCalls.count, 1)
 
