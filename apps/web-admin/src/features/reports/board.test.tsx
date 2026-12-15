@@ -530,7 +530,6 @@ describe("Reports Board", () => {
         sourceCuts: "Mốc dữ liệu từng nguồn",
         noSourceCut: "Chưa ghi nhận mốc",
         unspecified: "Chưa có mô tả",
-        showFilterValue: "Xem giá trị đã lọc",
       })[key] ?? key;
 
     const { container } = renderWithProviders(
