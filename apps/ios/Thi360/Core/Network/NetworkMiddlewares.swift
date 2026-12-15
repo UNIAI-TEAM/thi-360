@@ -254,3 +254,56 @@ struct RetryAfterMiddleware: ClientMiddleware {
         return (response, collectedData.isEmpty ? nil : HTTPBody(collectedData))
     }
 }
+
+struct ApiErrorCodeMiddleware: ClientMiddleware {
+    private static let contentEncodingField = HTTPField.Name("Content-Encoding")!
+
+    let apiErrorCodes: ApiErrorCodes
+    let maxInspectBytes: Int
+    let maxReplayBytes: Int
+
+    init(
+        apiErrorCodes: ApiErrorCodes = .shared,
+        maxInspectBytes: Int = 65_536,
+        maxReplayBytes: Int = 1_048_576
+    ) {
+        self.apiErrorCodes = apiErrorCodes
+        self.maxInspectBytes = maxInspectBytes
+        self.maxReplayBytes = maxReplayBytes
+    }
+
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let (response, responseBody) = try await next(request, body, baseURL)
+        guard response.status.code >= 400, let responseBody else {
+            return (response, responseBody)
+        }
+
+        var collected = Data()
+        var exceededReplayLimit = false
+        for try await chunk in responseBody {
+            if collected.count + chunk.count <= maxReplayBytes {
+                collected.append(contentsOf: chunk)
+            } else {
+                let remaining = maxReplayBytes - collected.count
+                if remaining > 0 {
+                    collected.append(contentsOf: chunk.prefix(remaining))
+                }
+                exceededReplayLimit = true
+                break
+            }
+        }
+
+        if !exceededReplayLimit && collected.count <= maxInspectBytes {
+            let contentEncoding = response.headerFields[Self.contentEncodingField]
+            apiErrorCodes.publishErrorBody(collected, contentEncoding: contentEncoding)
+        }
+
+        return (response, collected.isEmpty ? nil : HTTPBody(collected))
+    }
+}
