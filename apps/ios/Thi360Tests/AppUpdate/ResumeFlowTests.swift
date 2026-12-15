@@ -1129,6 +1129,330 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertFalse(router.resumeFlowController.showClosedNotice)
     }
 
+    func testR31LoginDuringSignOutWithStale401RefreshKeepsNewActiveSession() async throws {
+        try await assertStale401RefreshDuringEstablishKeepsNewSession(mode: .loginDuringSignOut)
+    }
+
+    func testR31ReauthenticateFromLockWithStale401RefreshKeepsNewActiveSession() async throws {
+        try await assertStale401RefreshDuringEstablishKeepsNewSession(mode: .reauthenticateFromLock)
+    }
+
+    private enum R31EstablishMode {
+        case loginDuringSignOut
+        case reauthenticateFromLock
+    }
+
+    private func assertStale401RefreshDuringEstablishKeepsNewSession(mode: R31EstablishMode) async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r31-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let accountA = "019320a0-0000-7000-8000-000000000311"
+        let accountB = "019320a0-0000-7000-8000-000000000312"
+
+        let loginBPayload = Data("""
+        {
+          "accessToken": "access-b-r31",
+          "refreshToken": "refresh-b-r31",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let meBPayload = Data("""
+        {
+          "id": "\(accountB)",
+          "username": "student.b.r31",
+          "fullName": "Học viên B R31",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let revoked401 = try ContractFixtureLoader.loadAuthFixture("refresh-401-session-revoked.json")
+
+        let refreshGate = AppUpdateAsyncGate()
+        let signOutGate = AppUpdateAsyncGate()
+        let transport = ContractFakeTransport()
+        transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+            await refreshGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(statusCode: 401, data: revoked401)
+        }
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBPayload)
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meBPayload,
+            headers: ["Thi360-Principal": "principal-b-r31"]
+        )
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(
+                username: "student.a.r31",
+                accountId: accountA,
+                accessToken: "access-a-r31",
+                refreshToken: "refresh-a-r31"
+            )
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-a-r31")
+
+        let streamOpened = LockedBox<Bool>(false)
+        let onCloseHook = LockedBox<(@Sendable () -> Void)?>(nil)
+        let realtimeHub = RealtimeHub(openStream: { _ in
+            streamOpened.set(true)
+            let frames = AsyncThrowingStream<SseFrame, Error> { _ in }
+            return .open(
+                principal: "principal-a-r31",
+                frames: frames,
+                close: {
+                    if let hook = onCloseHook.snapshot() {
+                        onCloseHook.set(nil)
+                        hook()
+                    }
+                }
+            )
+        })
+
+        let initialState: SessionState = (mode == .loginDuringSignOut) ? .active : .locked
+        let onBeforeSignOut: (@Sendable (PushSessionContext?) async -> Void)?
+        if mode == .loginDuringSignOut {
+            onBeforeSignOut = { _ in
+                await signOutGate.enterAndWait()
+            }
+        } else {
+            onBeforeSignOut = nil
+        }
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            realtimeHub: realtimeHub,
+            storeProvider: AccountScopedStoreProvider(rootDirectoryURL: dir),
+            initialStateOverride: initialState,
+            skipsLaunchValidation: true,
+            onBeforeSignOut: onBeforeSignOut
+        )
+        var clearedCount = 0
+        sessionStore.onSessionCleared = {
+            clearedCount += 1
+        }
+
+        var signOutTask: Task<Void, Never>?
+        if mode == .loginDuringSignOut {
+            signOutTask = Task {
+                await sessionStore.signOut(reason: .none)
+            }
+            await signOutGate.waitUntilEntered()
+        }
+
+        // Open a probe stream on RealtimeHub so closeRealtimeForAccountBoundary() deterministically invokes onCloseHook
+        // after sessionGeneration increments and before the post-await principalStore.reset() in the unfixed code.
+        let probeSub = await realtimeHub.subscribe(topic: .attempt, key: "r31-probe")
+        let probeSubTask = Task {
+            for await _ in probeSub {}
+        }
+        defer { probeSubTask.cancel() }
+
+        let epochBefore = apiClient.principalStore.epoch()
+        await realtimeHub.setSession(
+            RealtimeSessionContext(accountId: accountA, principal: "principal-a-r31", epoch: epochBefore)
+        )
+        let opened = await HostedViewInspector.waitUntil {
+            streamOpened.snapshot()
+        }
+        XCTAssertTrue(opened)
+
+        // Start a stale refresh from Account A that pauses inside POST /refresh with principalEpochAtStart == epochBefore.
+        let refreshDoneSem = DispatchSemaphore(value: 0)
+        let refreshTask = Task {
+            _ = try? await apiClient.refresher.refreshIfNeeded(failedAccessToken: nil)
+            refreshDoneSem.signal()
+        }
+        await refreshGate.waitUntilEntered()
+
+        onCloseHook.set {
+            Task {
+                await refreshGate.release()
+            }
+            _ = refreshDoneSem.wait(timeout: .now() + 2.0)
+        }
+
+        switch mode {
+        case .loginDuringSignOut:
+            try await sessionStore.login(identifier: "student.b.r31", password: "Password123!")
+        case .reauthenticateFromLock:
+            try await sessionStore.reauthenticateFromLock(identifier: "student.b.r31", password: "Password123!")
+        }
+
+        await refreshTask.value
+        if let signOutTask {
+            await signOutGate.release()
+            await signOutTask.value
+        }
+
+        XCTAssertEqual(
+            sessionStore.state,
+            .active,
+            "R3-1: valid login/reauth must stay .active when stale 401 refresh arrives during closeRealtimeForAccountBoundary"
+        )
+        XCTAssertEqual(sessionStore.currentAccountId, accountB)
+        XCTAssertEqual(try tokenStore.read()?.refreshToken, "refresh-b-r31")
+        XCTAssertEqual(
+            clearedCount,
+            0,
+            "R3-1: stale 401 refresh must not fire onSessionCleared after new login begins"
+        )
+    }
+
+    func testR32SignOutReceiving410AppUpdateRequiredBlocksResumeFlowUntilSignOutCompletes() async throws {
+        let suite = "vn.unicom.thi360.tests.appupdate.r32.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r32-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let accountA = "019320a0-0000-7000-8000-000000000321"
+        let attemptId = "att-r32-\(UUID().uuidString.lowercased())"
+        defer { PlayerRuntime.shared.release(attemptId: attemptId) }
+
+        let storeProvider = AccountScopedStoreProvider(rootDirectoryURL: dir)
+        _ = try await storeProvider.write(
+            Data("account-a-draft".utf8),
+            accountId: accountA,
+            namespace: "drafts",
+            key: "item-1"
+        )
+        XCTAssertTrue(storeProvider.accountDirectoryExists(for: accountA))
+
+        let examsPayload = try Self.makeMyExamsJSON(
+            code: "HSA-R32",
+            name: "Đề R32",
+            activeAttemptId: attemptId,
+            activeAttemptState: "IN_PROGRESS"
+        )
+        let stateData = try Self.makeAttemptStateJSON(attemptId: attemptId, variant: "in-progress-shared")
+        let claimData = try AttemptFixtureCatalog.loadData(operationId: Operations.claimSession.id, status: 200)
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .get, path: "/api/v1/me/exams", statusCode: 200, data: examsPayload)
+        transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptId)", statusCode: 200, data: stateData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptId)/session", statusCode: 200, data: claimData)
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let apiErrorCodes = ApiErrorCodes()
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(
+                username: "student.a.r32",
+                accountId: accountA
+            )
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            apiErrorCodes: apiErrorCodes,
+            localeProvider: { .vi }
+        )
+
+        let signOutGate = AppUpdateAsyncGate()
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            initialStateOverride: .active,
+            skipsLaunchValidation: true,
+            onBeforeSignOut: { _ in
+                await signOutGate.enterAndWait()
+            }
+        )
+
+        let controller = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        controller.startObservingApiErrorCodes(apiErrorCodes.stream())
+        defer { controller.stopObservingApiErrorCodes() }
+
+        let router = AppRouter(initialDestination: .myExams)
+        let preferences = AppPreferences(userDefaults: defaults)
+        let sink = ResultInspectionSink()
+        let rootView = AppRootView(
+            router: router,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            appUpdateController: controller
+        )
+        .environment(\.resultInspector, sink)
+        .environment(\.scenePhase, .active)
+
+        let (window, _) = HostedViewInspector.host(rootView)
+        defer { window.isHidden = true }
+
+        // Start signOut and pause inside onBeforeSignOut while state is still .active.
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await signOutGate.waitUntilEntered()
+        XCTAssertEqual(sessionStore.state, .active)
+
+        let examsCallsBefore = transport.callCount(method: .get, path: "/api/v1/me/exams")
+
+        // 410 APP_UPDATE_REQUIRED arrives during signOut -> UpdateRequiredView appears immediately.
+        apiErrorCodes.publish("APP_UPDATE_REQUIRED")
+        let requiredVisible = await HostedViewInspector.waitUntil {
+            controller.state == .required && sink.nodes["appUpdate.required.title"] != nil
+        }
+        XCTAssertTrue(requiredVisible)
+
+        // Tapping "Resume unfinished exam" during signOut must NOT open ResumeFlow, call /me/exams, or create AttemptEngine.
+        _ = sink.performAction(for: "appUpdate.required.resumeButton")
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        XCTAssertFalse(
+            router.resumeFlowController.isOpen,
+            "R3-2: ResumeFlow must not open while SessionStore.signOut is in progress"
+        )
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/exams"),
+            examsCallsBefore,
+            "R3-2: GET /api/v1/me/exams must not fire while SessionStore.signOut is in progress"
+        )
+        XCTAssertNil(
+            PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptId),
+            "R3-2: AttemptEngine must not be created for a signing-out session"
+        )
+
+        // Complete signOut -> account A directory is cleanly wiped and tapping Resume now opens login step.
+        await signOutGate.release()
+        await signOutTask.value
+        HostedViewInspector.settle(window: window)
+
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+        XCTAssertFalse(
+            storeProvider.accountDirectoryExists(for: accountA),
+            "Account A directory on disk must stay cleanly wiped after signOut"
+        )
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        HostedViewInspector.settle(window: window)
+        XCTAssertTrue(router.resumeFlowController.isOpen)
+        XCTAssertNotNil(
+            sink.nodes["appUpdate.resume.loginHeading"],
+            "After signOut finishes, tapping Resume must open login step"
+        )
+    }
+
     private static func makeMyExamsJSON(
         code: String,
         name: String,
