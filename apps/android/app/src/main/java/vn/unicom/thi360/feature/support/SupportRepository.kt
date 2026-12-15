@@ -123,9 +123,12 @@ internal class SupportRepository(
     }
 
     suspend fun messages(id: UUID, cursor: String? = null) = body { api.listMySupportMessages(id, cursor) }
-    suspend fun sources(category: CreateTicket.Category) = body {
-        api.listMySupportSources(MySupportControllerApi.KindListMySupportSources.valueOf(category.name))
-    }.filter { it.kind.name == category.name }
+    suspend fun sources(category: CreateTicket.Category): List<SourceRef> {
+        if (category == CreateTicket.Category.UNKNOWN_DEFAULT_OPEN_API) return emptyList()
+        return body {
+            api.listMySupportSources(MySupportControllerApi.KindListMySupportSources.valueOf(category.name))
+        }.filter { it.kind.name == category.name }
+    }
 
     private fun read(slot: String): SupportDraft? {
         guard()

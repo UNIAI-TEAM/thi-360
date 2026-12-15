@@ -2,13 +2,19 @@ package vn.unicom.thi360.core.network
 
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -289,5 +295,87 @@ class AppBuildHeaderTest {
         val externalReqs = externalServer.requests("GET", "/cdn/file.png")
         assertEquals(2, externalReqs.size)
         assertNoBuildHeaders(externalReqs[1], "redirect hop 2 (external)")
+    }
+
+    @Test
+    fun streamingRequestBodyWithNullContentTypeAndUnknownLengthIsNotBufferedIntoRam() = runBlocking(Dispatchers.IO) {
+        val stack = createStack()
+        apiServer.respond("POST", "/api/v1/me/stream-upload") {
+            MockResponse().setResponseCode(200).setBody("ok")
+        }
+        val writeCalls = AtomicInteger(0)
+        val streamingBody = object : RequestBody() {
+            override fun contentType(): MediaType? = null
+            override fun contentLength(): Long = -1L
+            override fun writeTo(sink: BufferedSink) {
+                writeCalls.incrementAndGet()
+                sink.writeUtf8("streaming-binary-payload")
+            }
+        }
+        stack.authenticatedOkHttpClient.newCall(
+            Request.Builder()
+                .url(apiServer.url("/api/v1/me/stream-upload"))
+                .post(streamingBody)
+                .build(),
+        ).execute().use { response ->
+            assertEquals(200, response.code)
+        }
+        assertEquals(
+            "Streaming RequestBody with null contentType and unknown contentLength must not be buffered by interceptor",
+            1,
+            writeCalls.get(),
+        )
+    }
+
+    @Test
+    fun userFreeTextContainingUnknownSentinelIsAllowedWhileRealEnumPlaceholderIsBlocked() = runBlocking(Dispatchers.IO) {
+        val stack = createStack()
+        val jsonMedia = "application/json; charset=utf-8".toMediaType()
+        apiServer.respondJson("POST", "/api/v1/me/support/tickets", 200, """{"ok":true}""")
+        apiServer.respondJson("GET", "/api/v1/me/history", 200, """{"items":[]}""")
+
+        stack.authenticatedOkHttpClient.newCall(
+            Request.Builder()
+                .url(apiServer.url("/api/v1/me/support/tickets"))
+                .post("""{"category":"OTHER","text":"unknown_default_open_api"}""".toRequestBody(jsonMedia))
+                .build(),
+        ).execute().use { response ->
+            assertEquals(200, response.code)
+        }
+
+        stack.authenticatedOkHttpClient.newCall(
+            Request.Builder()
+                .url(apiServer.url("/api/v1/me/history?q=unknown_default_open_api"))
+                .get()
+                .build(),
+        ).execute().use { response ->
+            assertEquals(200, response.code)
+        }
+
+        val blockedQuery = runCatching {
+            stack.authenticatedOkHttpClient.newCall(
+                Request.Builder()
+                    .url(apiServer.url("/api/v1/me/orders?state=unknown_default_open_api"))
+                    .get()
+                    .build(),
+            ).execute()
+        }
+        assertTrue(
+            "Enum query parameter with unknown_default_open_api must be blocked",
+            blockedQuery.exceptionOrNull() is IOException,
+        )
+
+        val blockedBody = runCatching {
+            stack.authenticatedOkHttpClient.newCall(
+                Request.Builder()
+                    .url(apiServer.url("/api/v1/me/support/tickets"))
+                    .post("""{"category":"unknown_default_open_api","text":"normal text"}""".toRequestBody(jsonMedia))
+                    .build(),
+            ).execute()
+        }
+        assertTrue(
+            "Enum JSON field with unknown_default_open_api must be blocked",
+            blockedBody.exceptionOrNull() is IOException,
+        )
     }
 }

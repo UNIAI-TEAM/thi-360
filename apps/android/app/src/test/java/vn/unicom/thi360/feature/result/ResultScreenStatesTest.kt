@@ -18,6 +18,10 @@ import java.io.File
 import java.math.BigDecimal
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -549,5 +553,26 @@ class ResultScreenStatesTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(ResultTestTags.EVALUATION_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun unknownAttemptResultStateShowsUpdateAppCardAndNavigation() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        ResultTestFixtures.installCatalogRoutes(server)
+        val base = Json.parseToJsonElement(
+            ResultTestFixtures.readIndexedRaw("getResult", 200, "scored"),
+        ).jsonObject
+        val mutated = JsonObject(base + ("state" to JsonPrimitive("FUTURE_RESULT_STATE"))).toString()
+        server.respondJson("GET", "/api/v1/me/attempts/$attemptId/result", 200, mutated)
+
+        mountWithServer(attemptId)
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.STATUS_CHIP))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.STATUS_CHIP).assertTextContains("Cập nhật app để xem")
+        composeRule.onNodeWithTag(ResultTestTags.HISTORY_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResultTestTags.MY_EXAMS_BUTTON).assertIsDisplayed()
     }
 }

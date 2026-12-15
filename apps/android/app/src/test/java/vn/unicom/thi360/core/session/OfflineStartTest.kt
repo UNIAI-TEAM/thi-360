@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -71,7 +73,9 @@ class OfflineStartTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = true)
+            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = true) &&
+                composeRule.onAllNodes(hasTestTag(LoginTestTags.OFFLINE_RETRY_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitForIdle()
 
@@ -96,7 +100,9 @@ class OfflineStartTest {
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_RETRY_BUTTON).performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = false)
+            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = false) &&
+                composeRule.onAllNodes(hasTestTag(LoginTestTags.OFFLINE_BANNER))
+                    .fetchSemanticsNodes().isEmpty()
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_BANNER).assertDoesNotExist()
@@ -184,12 +190,18 @@ class OfflineStartTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = true)
+            sessionManager.state.value == SessionState.Active(username = "student.offline", isOffline = true) &&
+                composeRule.onAllNodes(hasTestTag(LoginTestTags.OFFLINE_RETRY_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_RETRY_BUTTON).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { retryStarted.isCompleted }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            retryStarted.isCompleted &&
+                composeRule.onAllNodes(hasTestTag(LoginTestTags.OFFLINE_RETRY_BUTTON) and isNotEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LoginTestTags.OFFLINE_RETRY_BUTTON)

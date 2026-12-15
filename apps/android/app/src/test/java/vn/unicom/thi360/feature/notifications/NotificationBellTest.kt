@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -191,19 +192,30 @@ class NotificationBellTest {
         composeRule.onNodeWithText(n1.attemptId.toString(), substring = true).assertDoesNotExist()
 
         composeRule.onNodeWithTag(NotificationTestTags.itemCard(n1.id.toString())).performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE) and hasText("2"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(ResultTestFixtures.ATTEMPT_UUID_1, openedAttemptId)
         composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertTextEquals("2")
 
         composeRule.runOnIdle { showList = true }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.MARK_ALL_READ_BUTTON))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag(NotificationTestTags.MARK_ALL_READ_BUTTON).performClick()
         composeRule.waitUntil(5_000L) {
             server.requestCount("POST", "/api/v1/me/notifications/read-all") >= 1 &&
                 vm.state.value.unreadCount == 0L
         }
         composeRule.runOnIdle { showList = false }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BUTTON))
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodes(hasTestTag(NotificationTestTags.BELL_BADGE))
+                    .fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onNodeWithTag(NotificationTestTags.BELL_BADGE).assertDoesNotExist()
         vm.close()
     }
@@ -511,7 +523,9 @@ class NotificationBellTest {
         vm.loadNotifications()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(NotificationTestTags.itemCard(ann.id.toString())))
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes().isNotEmpty() &&
+                server.requests("GET", "/api/v1/me/notifications/unread-count").isNotEmpty() &&
+                vm.state.value.unreadCount == 1L
         }
         composeRule.onNodeWithTag(NotificationTestTags.announcementBadge(ann.id.toString()), useUnmergedTree = true)
             .assertIsDisplayed()

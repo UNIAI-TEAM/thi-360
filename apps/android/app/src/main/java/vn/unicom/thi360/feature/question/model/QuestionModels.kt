@@ -13,6 +13,7 @@ enum class QuestionType {
     MATCHING,
     ESSAY,
     QUESTION_SET,
+    UNSUPPORTED,
 }
 
 @Immutable
@@ -191,6 +192,18 @@ sealed interface QuestionItem {
         val effectiveBlankNumbers: List<Int>
             get() = blankNumbers.ifEmpty { children.map { it.displayNo } }
     }
+
+    @Immutable
+    data class Unsupported(
+        override val id: String,
+        override val displayNo: Int,
+        override val stem: String = "",
+        override val optionOrder: List<String> = emptyList(),
+        override val points: BigDecimal? = null,
+        val rawType: String? = null,
+    ) : QuestionItem {
+        override val type: QuestionType = QuestionType.UNSUPPORTED
+    }
 }
 
 @Immutable
@@ -200,6 +213,7 @@ enum class ItemOutcome {
     WRONG,
     BLANK,
     PENDING_REVIEW,
+    UNKNOWN,
 }
 
 @Immutable

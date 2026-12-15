@@ -94,6 +94,7 @@ enum class DeletionBlocker {
     ATTEMPT_IN_PROGRESS,
     ORDER_BEING_CHECKED,
     ORDER_PENDING_PAYMENT,
+    UNKNOWN,
 }
 
 data class DeletionCheck(

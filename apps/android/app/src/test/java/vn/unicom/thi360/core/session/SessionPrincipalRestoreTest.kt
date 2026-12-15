@@ -10,9 +10,12 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -1089,15 +1092,17 @@ class SessionPrincipalRestoreTest {
         val armReadLatch = AtomicBoolean(false)
         val lockHeld = CountDownLatch(1)
         val releaseLock = CountDownLatch(1)
-        val identityEntered = CompletableDeferred<Unit>()
-        val releaseIdentity = CompletableDeferred<Unit>()
-        val loginThreadRef = AtomicReference<Thread?>()
+        val principalReadyArmed = AtomicBoolean(true)
+        val principalReadyEntered = CountDownLatch(1)
+        val allowEnterFinally = CountDownLatch(1)
+        val afterPrincipalReady = AtomicBoolean(false)
+        val finallyEnteredOrCompleted = CountDownLatch(1)
 
         val blockingStore = object : TokenStore {
             override fun read(): Tokens? {
                 if (armReadLatch.compareAndSet(true, false)) {
                     lockHeld.countDown()
-                    releaseLock.await(5, TimeUnit.SECONDS)
+                    releaseLock.await(15, TimeUnit.SECONDS)
                 }
                 return delegate.read()
             }
@@ -1120,42 +1125,64 @@ class SessionPrincipalRestoreTest {
             override suspend fun logout(refreshToken: String): ApiResult<Unit> = ApiResult.Success(Unit)
         }
 
+        val principalStore = PrincipalStore()
+        // Pause login() right after ensureIdentityResolved() has released the session lock and bound
+        // principal-B, immediately before exiting try { withContext(NonCancellable) } into finally.
+        val principalReadyListener = principalStore.addPrincipalReadyListener {
+            if (principalReadyArmed.compareAndSet(true, false)) {
+                principalReadyEntered.countDown()
+                allowEnterFinally.await(15, TimeUnit.SECONDS)
+            }
+        }
+
         val sessionManager = SessionManager(
             tokenStore = blockingStore,
             authGateway = gateway,
+            principalStore = principalStore,
             identityResolver = {
-                loginThreadRef.set(Thread.currentThread())
-                identityEntered.complete(Unit)
-                releaseIdentity.await()
                 ResolvedIdentity(accountId = "acc-B", principal = "principal-B")
             },
         )
 
+        val finallyProbe = object : ThreadContextElement<Unit> {
+            override val key: CoroutineContext.Key<*> =
+                object : CoroutineContext.Key<ThreadContextElement<Unit>> {}
+
+            override fun updateThreadContext(context: CoroutineContext) {
+                if (afterPrincipalReady.get() && context[Job]?.isActive == true) {
+                    finallyEnteredOrCompleted.countDown()
+                }
+            }
+
+            override fun restoreThreadContext(context: CoroutineContext, oldState: Unit) = Unit
+        }
+
         val loginExecutor = Executors.newSingleThreadExecutor()
         val loginDispatcher = loginExecutor.asCoroutineDispatcher()
         try {
-            val loginJob = launch(loginDispatcher) {
+            val loginJob = launch(loginDispatcher + finallyProbe) {
                 sessionManager.login("userB", "PassB1!")
             }
-            identityEntered.await()
+            loginJob.invokeOnCompletion { finallyEnteredOrCompleted.countDown() }
+            assertTrue(
+                "login() must bind principal before entering finally",
+                principalReadyEntered.await(10, TimeUnit.SECONDS),
+            )
 
             armReadLatch.set(true)
             val contenderJob = launch(Dispatchers.IO) {
                 sessionManager.ensureAccountIdResolved()
             }
-            assertTrue("Contender must acquire session lock", lockHeld.await(5, TimeUnit.SECONDS))
+            assertTrue("Contender must acquire session lock", lockHeld.await(10, TimeUnit.SECONDS))
 
+            afterPrincipalReady.set(true)
             loginJob.cancel()
-            releaseIdentity.complete(Unit)
+            allowEnterFinally.countDown()
 
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (!loginJob.isCompleted && System.nanoTime() < deadline) {
-                val t = loginThreadRef.get()
-                if (t != null && t.state == Thread.State.BLOCKED) {
-                    break
-                }
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(2))
-            }
+            assertTrue(
+                "Cancelled login() must either enter NonCancellable finally or complete on contended lock",
+                finallyEnteredOrCompleted.await(5, TimeUnit.SECONDS),
+            )
 
             releaseLock.countDown()
             contenderJob.join()
@@ -1175,8 +1202,9 @@ class SessionPrincipalRestoreTest {
                 sessionManager.refreshSession() is RefreshOutcome.Refreshed,
             )
         } finally {
-            releaseIdentity.complete(Unit)
+            allowEnterFinally.countDown()
             releaseLock.countDown()
+            principalReadyListener.close()
             loginDispatcher.close()
             loginExecutor.shutdownNow()
         }

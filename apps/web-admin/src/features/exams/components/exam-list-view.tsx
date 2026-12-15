@@ -25,7 +25,7 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import { FileText, Plus, Search, TriangleAlert } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
@@ -38,6 +38,7 @@ import {
   FILTER_SELECT,
   FILTER_TOGGLES,
 } from "@/features/users/components/list-filters";
+import { formatExamChoiceLines } from "../api-mapping";
 import { examTabHref } from "../editor-tabs";
 import { useExamList } from "../queries";
 import { EXAM_CHECK_TONE, EXAM_STATUS_TONE } from "../status";
@@ -193,6 +194,7 @@ function BreakableCode({ code }: { code: string }) {
 const CREATE_EXAM_HREF = "/exams/new";
 
 export function ExamListView() {
+  const locale = useLocale();
   const t = useTranslations("exams");
   const common = useTranslations("common");
   const permissions = usePermissions();
@@ -273,9 +275,8 @@ export function ExamListView() {
   const option = (value: string, label: string) => ({ value, label });
   const allOption = option(ALL, t("list.filters.all"));
 
-  const { structureText, updatedText, choiceText } = useMemo(
+  const { structureText, updatedText, choiceLines } = useMemo(
     () => ({
-      /** Số câu và thời lượng: thời lượng chung ghi "chung", chưa có thời lượng ghi "—", còn lại ghi tổng thời lượng. */
       structureText: (exam: ExamSummary) => {
         const key =
           exam.durationMinutes <= 0
@@ -286,18 +287,21 @@ export function ExamListView() {
         return t(key, { questions: exam.totalQuestions, minutes: exam.durationMinutes });
       },
       updatedText: (exam: ExamSummary) => formatDateTime(exam.updatedAt),
-      choiceText: (exam: ExamSummary): string | null => {
-        if (exam.scope === "PART") return exam.partCodes.length > 0 ? exam.partCodes.map(partNameFor(exam.kind)).join(", ") : null;
-        const options = [
-          ...(exam.englishOption ? [t("list.choice.english")] : []),
-          ...(exam.combinationCount > 0 ? [t("list.choice.combinations", { count: exam.combinationCount })] : []),
-          ...((exam.branchCount ?? 0) > 0 ? [t("list.choice.branches", { count: exam.branchCount ?? 0 })] : []),
-        ].join(" + ");
-        const subjectText = exam.subjectCode ? lookup.subject(exam.subjectCode) : "";
-        return [subjectText, options].filter(Boolean).join(" · ") || null;
-      },
+      choiceLines: (exam: ExamSummary): string[] =>
+        formatExamChoiceLines(exam, {
+          locale,
+          subjectName: lookup.subject,
+          partName: partNameFor(exam.kind),
+          knownOptionName: (code) => (t.has(`list.choice.known.${code}`) ? t(`list.choice.known.${code}`) : null),
+          elective: (options) => t("list.choice.elective", { options }),
+          partElective: (order, options) => t("list.choice.partElective", { order, options }),
+          combinations: (count) => t("list.choice.combinations", { count }),
+          namedCombinations: (name, combinations) => t("list.choice.namedCombinations", { name, combinations }),
+          branches: (count) => t("list.choice.branches", { count }),
+          subjectChoiceFallback: (count) => t("list.choice.subjectChoiceFallback", { count }),
+        }),
     }),
-    [t, partNameFor, lookup],
+    [locale, t, partNameFor, lookup],
   );
 
   const columns = useMemo<ColumnDef<ExamSummary>[]>(
@@ -344,7 +348,7 @@ export function ExamListView() {
         id: "choice",
         header: () => <span data-col="choice">{t("list.table.choice")}</span>,
         enableSorting: false,
-        cell: ({ row }) => <ChoiceCell text={choiceText(row.original)} />,
+        cell: ({ row }) => <ChoiceCell lines={choiceLines(row.original)} />,
       },
       {
         id: "structure",
@@ -404,40 +408,54 @@ export function ExamListView() {
         ),
       },
     ],
-    [t, structureText, updatedText, choiceText, kindLabel, focusSearchAfterDelete],
+    [t, structureText, updatedText, choiceLines, kindLabel, focusSearchAfterDelete],
   );
 
   const cards = useMemo<TableCards<ExamSummary>>(
     () => ({
-      render: (exam) => (
-        <ListCard
-          title={
-            <ListCardTitleLink linkComponent={Link} href={examTabHref(exam.id, "general")}>
-              {exam.name}
-            </ListCardTitleLink>
-          }
-          actions={<ExamListRowActions exam={exam} onAnnounce={setLiveMessage} onDeleted={focusSearchAfterDelete} />}
-          caption={exam.code}
-          status={<ExamStatusChip exam={exam} />}
-          tags={
-            <>
-              <ListCardTag>{kindLabel(exam.kind)}</ListCardTag>
-              <ListCardTag>{t(`scope.${exam.scope}`)}</ListCardTag>
-              {exam.hasEssay && <ListCardTag>{t("list.essay")}</ListCardTag>}
-              {exam.hasUnpublishedChanges && <StatusChip tone="warning">{t("list.unpublished")}</StatusChip>}
-            </>
-          }
-          meta={[
-            { label: t("list.table.choice"), value: choiceText(exam) ?? t("list.choice.none") },
-            { label: t("list.table.structure"), value: structureText(exam) },
-            { label: t("list.table.updated"), value: updatedText(exam) },
-          ]}
-        >
-          <ExamCheckCell exam={exam} />
-        </ListCard>
-      ),
+      render: (exam) => {
+        const lines = choiceLines(exam);
+        return (
+          <ListCard
+            title={
+              <ListCardTitleLink linkComponent={Link} href={examTabHref(exam.id, "general")}>
+                {exam.name}
+              </ListCardTitleLink>
+            }
+            actions={<ExamListRowActions exam={exam} onAnnounce={setLiveMessage} onDeleted={focusSearchAfterDelete} />}
+            caption={exam.code}
+            status={<ExamStatusChip exam={exam} />}
+            tags={
+              <>
+                <ListCardTag>{kindLabel(exam.kind)}</ListCardTag>
+                <ListCardTag>{t(`scope.${exam.scope}`)}</ListCardTag>
+                {exam.hasEssay && <ListCardTag>{t("list.essay")}</ListCardTag>}
+                {exam.hasUnpublishedChanges && <StatusChip tone="warning">{t("list.unpublished")}</StatusChip>}
+              </>
+            }
+            meta={[
+              {
+                label: t("list.table.choice"),
+                value:
+                  lines.length > 0 ? (
+                    lines.join(" · ")
+                  ) : (
+                    <span className="text-text-muted">
+                      <span aria-hidden>—</span>
+                      <span className="sr-only">{t("list.choice.none")}</span>
+                    </span>
+                  ),
+              },
+              { label: t("list.table.structure"), value: structureText(exam) },
+              { label: t("list.table.updated"), value: updatedText(exam) },
+            ]}
+          >
+            <ExamCheckCell exam={exam} />
+          </ListCard>
+        );
+      },
     }),
-    [t, structureText, updatedText, choiceText, kindLabel, focusSearchAfterDelete],
+    [t, structureText, updatedText, choiceLines, kindLabel, focusSearchAfterDelete],
   );
 
   const items = examsQuery.data?.content ?? [];
@@ -662,17 +680,21 @@ export function ExamListView() {
   );
 }
 
-/** Ô Lựa chọn; không có lựa chọn thì gạch ngang kèm chữ cho trình đọc màn hình. */
-function ChoiceCell({ text }: { text: string | null }) {
+function ChoiceCell({ lines }: { lines: string[] }) {
   const t = useTranslations("exams.list");
+  if (lines.length === 0) {
+    return (
+      <span data-col="choice" className="block min-w-24 max-w-[14rem] text-text-muted">
+        <span aria-hidden>—</span>
+        <span className="sr-only">{t("choice.none")}</span>
+      </span>
+    );
+  }
   return (
-    <span data-col="choice" className="block min-w-24 max-w-[10.5rem]">
-      {text ?? (
-        <span className="text-text-muted">
-          <span aria-hidden>—</span>
-          <span className="sr-only">{t("choice.none")}</span>
-        </span>
-      )}
+    <span data-col="choice" className="flex min-w-24 max-w-[14rem] flex-col gap-0.5 wrap-break-word">
+      {lines.map((line, index) => (
+        <span key={index}>{line}</span>
+      ))}
     </span>
   );
 }

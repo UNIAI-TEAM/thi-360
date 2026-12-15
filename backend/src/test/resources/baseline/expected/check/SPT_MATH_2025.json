@@ -53,66 +53,16 @@
     "status" : "PASS"
   }, {
     "group" : "POINTS",
-    "issues" : [ {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:4",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "PART_POINTS_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "PART_POINTS_MISMATCH|uuid-2|||||||",
-      "location" : {
-        "partId" : "uuid-2"
-      },
-      "optionId" : null,
-      "partId" : "uuid-2",
-      "partName" : "Phần III · Trả lời ngắn",
-      "questionCodes" : null,
-      "required" : "n:1",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
-      "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:10",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "POINTS_TOTAL_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "POINTS_TOTAL_MISMATCH|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : "n:7",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
-      "subjectCount" : null
-    } ],
-    "status" : "FAIL"
+    "issues" : [ ],
+    "status" : "PASS"
   }, {
     "group" : "DISPLAY",
     "issues" : [ ],
     "status" : "PASS"
   } ],
   "invalidReason" : null,
-  "issueCount" : "n:3",
-  "maxScore" : "n:7",
+  "issueCount" : "n:1",
+  "maxScore" : "n:10",
   "partCount" : "n:3",
   "paths" : [ {
     "blocks" : [ {
@@ -245,60 +195,10 @@
       "severity" : "WARNING",
       "subjectCode" : "TOAN",
       "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:4",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "PART_POINTS_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "PART_POINTS_MISMATCH|uuid-2|||||||",
-      "location" : {
-        "partId" : "uuid-2"
-      },
-      "optionId" : null,
-      "partId" : "uuid-2",
-      "partName" : "Phần III · Trả lời ngắn",
-      "questionCodes" : null,
-      "required" : "n:1",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
-      "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:10",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "POINTS_TOTAL_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "POINTS_TOTAL_MISMATCH|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : "n:7",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
-      "subjectCount" : null
     } ],
     "partIds" : [ "uuid-5", "uuid-8", "uuid-2" ],
     "pathId" : "default",
-    "result" : "INVALID",
+    "result" : "VALID",
     "selections" : [ ],
     "subjects" : [ {
       "answerQuotas" : [ ],
@@ -347,6 +247,6 @@
     "subjectCode" : "TOAN"
   } ],
   "stale" : false,
-  "status" : "INVALID",
+  "status" : "VALID",
   "totalPoints" : "n:10"
 }

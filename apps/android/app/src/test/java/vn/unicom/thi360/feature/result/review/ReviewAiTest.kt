@@ -194,14 +194,18 @@ class ReviewAiTest {
             composeRule.waitUntil(5_000) {
                 val st = vmRef?.state?.value
                 st?.loadState is LoadState.Loaded &&
-                    st.aiExplanations[readyItemId] is AiBlockState.Ready
+                    st.aiExplanations[readyItemId] is AiBlockState.Ready &&
+                    composeRule.onAllNodes(hasTestTag(ReviewTestTags.aiToggleButton(readyItemId)))
+                        .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(readyItemId)).assertIsDisplayed()
             composeRule.onNodeWithTag(ReviewTestTags.aiToggleButton(readyItemId)).performClick()
             composeRule.waitUntil(5_000) {
-                server.requestCount("POST", "/api/v1/me/ai-outputs/$outputId/view") == 1
+                server.requestCount("POST", "/api/v1/me/ai-outputs/$outputId/view") == 1 &&
+                    composeRule.onAllNodes(hasText("Giải thích của AI")).fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodes(hasTestTag(AiTestTags.REPORT_LINK)).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
@@ -300,7 +304,9 @@ class ReviewAiTest {
             composeRule.runOnIdle { vmRef?.requestAiExplanation(itemId) }
             composeRule.waitUntil(5_000) {
                 val st = vmRef?.state?.value?.aiExplanations?.get(itemId)
-                st is AiBlockState.NoBenefit && st.showNotice
+                st is AiBlockState.NoBenefit &&
+                    st.showNotice &&
+                    composeRule.onAllNodes(hasText("Chưa có quyền dùng AI")).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
@@ -433,7 +439,8 @@ class ReviewAiTest {
                 }
             }
             composeRule.waitUntil(5_000) {
-                server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") }
+                server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") } &&
+                    composeRule.onAllNodesWithText("Phản hồi AI").fetchSemanticsNodes().size == 2
             }
             composeRule.waitForIdle()
 

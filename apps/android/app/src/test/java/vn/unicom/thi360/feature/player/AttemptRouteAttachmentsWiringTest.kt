@@ -47,6 +47,7 @@ import vn.unicom.thi360.shell.Thi360App
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.LocalPlayerRouteOverrides
 import vn.unicom.thi360.shell.routes.PlayerRouteOverrides
+import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-xhdpi")
@@ -78,7 +79,7 @@ class AttemptRouteAttachmentsWiringTest {
                     refreshExpiresIn = 604_800,
                     mustChangePassword = false,
                     username = "student.route.audio",
-                    accountId = "acc-route-audio",
+                    accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
                 ),
             ),
             localeProvider = { AppLocale.VI },
@@ -250,10 +251,10 @@ class AttemptRouteAttachmentsWiringTest {
     }
 
     private fun launchPlayerRoute(attemptId: UUID): AppNavigator {
-        val store = AccountScopedStore(storeRoot, "acc-route-audio")
+        val store = AccountScopedStore(storeRoot, ContractFakeServer.DEFAULT_ME_ACCOUNT_ID)
         val overrides = PlayerRouteOverrides(
             store = store,
-            accountId = "acc-route-audio",
+            accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
             connectivity = MutableConnectivityMonitor(true),
         )
         var navigator: AppNavigator? = null

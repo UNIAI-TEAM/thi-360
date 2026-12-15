@@ -55,7 +55,8 @@ final class PlayerRuntime {
                 accountId: accountId,
                 api: api,
                 store: store,
-                connectivity: resolvedConnectivity
+                connectivity: resolvedConnectivity,
+                realtimeHub: sessionStore?.realtimeHub
             )
         }
     }

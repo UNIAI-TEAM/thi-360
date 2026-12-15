@@ -1215,6 +1215,7 @@ internal fun AppSessionContent(
                                 memory.cacheAnnouncement(item)
                                 activeShellNavigator.openAnnouncementDetail(item.id.toString())
                             }
+                            is NotificationItem.Unknown -> activeShellNavigator.openNotifications()
                         }
                     }
 

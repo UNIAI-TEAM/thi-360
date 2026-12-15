@@ -8,8 +8,10 @@
 -- ARGV[3..]: danh sach build can hop voi nhom khong ro (dinh dang <android|ios>:<build>, cach nhau boi dau phay hoac tham so rieng)
 
 local KEY_PREFIX = 'thi360:app-build:'
-local MAX_RANGE_DAYS = 366
+local MAX_RANGE_DAYS = 90
+local MAX_TOTAL_KEYS = 13000
 local DIRECT_PFCOUNT_LIMIT = 1000
+local TEMP_KEY_TTL_SECONDS = 60
 
 local function is_leap(year)
   return (year % 4 == 0 and year % 100 ~= 0) or (year % 400 == 0)
@@ -85,15 +87,20 @@ end
 local function pfcount_union(keys, tempKeySuffix)
   local n = #keys
   if n == 0 then
-    return 0
+    return 0, nil
   end
   if n <= DIRECT_PFCOUNT_LIMIT then
-    return redis.call('PFCOUNT', unpack(keys))
+    local res = redis.pcall('PFCOUNT', unpack(keys))
+    if type(res) == 'table' and res.err then
+      return nil, res
+    end
+    return res, nil
   end
   local now = redis.call('TIME')
   local tempKey = KEY_PREFIX .. '_tmp_stats:' .. now[1] .. ':' .. now[2] .. ':' .. tempKeySuffix
   redis.call('DEL', tempKey)
   local idx = 1
+  local err = nil
   while idx <= n do
     local stop = idx + DIRECT_PFCOUNT_LIMIT - 1
     if stop > n then
@@ -103,12 +110,34 @@ local function pfcount_union(keys, tempKeySuffix)
     for j = idx, stop do
       table.insert(chunk, keys[j])
     end
-    redis.call('PFMERGE', tempKey, unpack(chunk))
+    local mergeRes = redis.pcall('PFMERGE', tempKey, unpack(chunk))
+    if type(mergeRes) == 'table' and mergeRes.err then
+      err = mergeRes
+      break
+    end
+    if idx == 1 then
+      local expireRes = redis.pcall('EXPIRE', tempKey, TEMP_KEY_TTL_SECONDS)
+      if type(expireRes) == 'table' and expireRes.err then
+        err = expireRes
+        break
+      end
+    end
     idx = stop + 1
   end
-  local count = redis.call('PFCOUNT', tempKey)
-  redis.call('DEL', tempKey)
-  return count
+  local count = nil
+  if not err then
+    local countRes = redis.pcall('PFCOUNT', tempKey)
+    if type(countRes) == 'table' and countRes.err then
+      err = countRes
+    else
+      count = countRes
+    end
+  end
+  redis.pcall('DEL', tempKey)
+  if err then
+    return nil, err
+  end
+  return count, nil
 end
 
 if #ARGV < 2 then
@@ -155,6 +184,9 @@ for _, day in ipairs(dates) do
     for _, member in ipairs(members) do
       local hllKey = dayKey .. ':' .. member
       table.insert(allKeys, hllKey)
+      if #allKeys > MAX_TOTAL_KEYS then
+        return redis.error_reply('ERR total HLL keys exceed ' .. MAX_TOTAL_KEYS .. '; query a shorter date range')
+      end
       if string.sub(member, -8) == ':unknown' then
         table.insert(unknownKeys, hllKey)
       else
@@ -169,8 +201,14 @@ for _, day in ipairs(dates) do
   end
 end
 
-local totalDistinct = pfcount_union(allKeys, 'total')
-local unknownDistinct = pfcount_union(unknownKeys, 'unknown')
+local totalDistinct, totalErr = pfcount_union(allKeys, 'total')
+if totalErr then
+  return totalErr
+end
+local unknownDistinct, unknownErr = pfcount_union(unknownKeys, 'unknown')
+if unknownErr then
+  return unknownErr
+end
 
 local buildNames = {}
 for name, _ in pairs(keysByBuild) do
@@ -179,31 +217,53 @@ end
 table.sort(buildNames)
 
 local buildJsonParts = {}
+local countByBuild = {}
 for idx, name in ipairs(buildNames) do
   local plat, buildStr = string.match(name, '^([^:]+):(.+)$')
-  local count = pfcount_union(keysByBuild[name], 'b' .. idx)
+  local count, countErr = pfcount_union(keysByBuild[name], 'b' .. idx)
+  if countErr then
+    return countErr
+  end
+  countByBuild[name] = count
   table.insert(
     buildJsonParts,
     '{"platform":"' .. string.upper(plat) .. '","build":' .. buildStr .. ',"distinctUsers":' .. tostring(count) .. '}'
   )
 end
 
-local selectedUnionKeys = {}
-for _, k in ipairs(unknownKeys) do
-  table.insert(selectedUnionKeys, k)
-end
 local selectedJsonParts = {}
-for _, sel in ipairs(selectedBuilds) do
-  local plat, buildStr = string.match(sel, '^([^:]+):(.+)$')
-  table.insert(selectedJsonParts, '"' .. string.upper(plat) .. ':' .. buildStr .. '"')
-  local bucket = keysByBuild[sel]
-  if bucket then
-    for _, k in ipairs(bucket) do
-      table.insert(selectedUnionKeys, k)
+local selectedWithUnknownDistinct = unknownDistinct
+if #selectedBuilds > 0 then
+  local selectedUnionKeys = {}
+  for _, k in ipairs(unknownKeys) do
+    table.insert(selectedUnionKeys, k)
+  end
+  local matchedBuilds = 0
+  local singleMatchedBuild = nil
+  for _, sel in ipairs(selectedBuilds) do
+    local plat, buildStr = string.match(sel, '^([^:]+):(.+)$')
+    table.insert(selectedJsonParts, '"' .. string.upper(plat) .. ':' .. buildStr .. '"')
+    local bucket = keysByBuild[sel]
+    if bucket then
+      matchedBuilds = matchedBuilds + 1
+      singleMatchedBuild = sel
+      for _, k in ipairs(bucket) do
+        table.insert(selectedUnionKeys, k)
+      end
+    end
+  end
+  if matchedBuilds > 0 then
+    if #unknownKeys == 0 and matchedBuilds == 1 then
+      selectedWithUnknownDistinct = countByBuild[singleMatchedBuild]
+    else
+      local selErr
+      selectedWithUnknownDistinct, selErr = pfcount_union(selectedUnionKeys, 'sel')
+      if selErr then
+        return selErr
+      end
     end
   end
 end
-local selectedWithUnknownDistinct = pfcount_union(selectedUnionKeys, 'sel')
 
 local json = '{'
   .. '"fromDate":"' .. fromDt.str .. '",'

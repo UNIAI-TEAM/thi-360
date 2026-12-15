@@ -22,16 +22,20 @@ public final class AppBuildHeaderParser {
         if (request == null) {
             return AppBuild.unknown();
         }
-        AppBuild.Platform platform = parsePlatform(singleHeader(request, PLATFORM_HEADER));
-        if (platform == AppBuild.Platform.UNKNOWN) {
+        try {
+            AppBuild.Platform platform = parsePlatform(singleHeader(request, PLATFORM_HEADER));
+            if (platform == AppBuild.Platform.UNKNOWN) {
+                return AppBuild.unknown();
+            }
+            OptionalLong build = parseBuild(singleHeader(request, BUILD_HEADER));
+            Optional<String> version = singleHeader(request, VERSION_HEADER);
+            if (build.isEmpty() || version.isEmpty() || !VERSION_PATTERN.matcher(version.get()).matches()) {
+                return AppBuild.unknownBuild(platform);
+            }
+            return AppBuild.of(platform, build.getAsLong());
+        } catch (RuntimeException ex) {
             return AppBuild.unknown();
         }
-        OptionalLong build = parseBuild(singleHeader(request, BUILD_HEADER));
-        Optional<String> version = singleHeader(request, VERSION_HEADER);
-        if (build.isEmpty() || version.isEmpty() || !VERSION_PATTERN.matcher(version.get()).matches()) {
-            return AppBuild.unknownBuild(platform);
-        }
-        return AppBuild.of(platform, build.getAsLong());
     }
 
     private static AppBuild.Platform parsePlatform(Optional<String> raw) {
@@ -66,7 +70,19 @@ public final class AppBuildHeaderParser {
         if (headers.hasMoreElements() || first == null) {
             return Optional.empty();
         }
-        String trimmed = first.trim();
+        String trimmed = trimHttpOws(first);
         return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+    }
+
+    private static String trimHttpOws(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && (value.charAt(start) == ' ' || value.charAt(start) == '\t')) {
+            start++;
+        }
+        while (end > start && (value.charAt(end - 1) == ' ' || value.charAt(end - 1) == '\t')) {
+            end--;
+        }
+        return value.substring(start, end);
     }
 }
