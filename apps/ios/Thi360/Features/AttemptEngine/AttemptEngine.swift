@@ -669,15 +669,6 @@ final class AttemptEngine {
                 }
             }
 
-        case let .unknownState(serverNow):
-            if let serverNow {
-                serverClock.reanchor(serverNow: serverNow, at: clock.now)
-            }
-            loadTask?.cancel()
-            loadTask = Task { @MainActor [weak self] in
-                _ = await self?.reloadStateFromServer(reconcileLocalDrafts: false)
-            }
-
         case .evicted:
             state.command = .idle
             heartbeatLoop.stop()

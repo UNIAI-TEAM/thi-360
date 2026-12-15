@@ -253,6 +253,9 @@ final class UnknownAttemptDataTests: XCTestCase {
                 obj["state"] = "FUTURE_HEARTBEAT_STATE"
             }
         )
+        server.mutateState { json in
+            json["state"] = "FUTURE_ATTEMPT_STATE"
+        }
 
         await clock.advance(by: .seconds(30))
         let heartbeatFired = await clock.waitUntil {

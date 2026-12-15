@@ -183,7 +183,7 @@ struct DeleteAccountView: View {
                 .accessibilityIdentifier("deleteAccount.openMyExamsButton")
                 .accountProbe(id: "deleteAccount.openMyExamsButton", label: title)
 
-            case .orderBeingChecked:
+            case .orderBeingChecked, .unknown:
                 EmptyView()
 
             case .orderPendingPayment:
