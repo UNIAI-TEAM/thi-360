@@ -507,7 +507,7 @@ if (preset.pushDevices > 0 && pushDevices < 1) {
 let announcementAudienceEstimate = null;
 if (CASE === "latency") {
   const est = await admin.must("POST", "/admin/announcements/estimate", {
-    body: { type: "ALL_STUDENTS" },
+    body: { audience: { type: "ALL_STUDENTS", product: null, userIds: null } },
   });
   announcementAudienceEstimate = est.recipientCount ?? est.count ?? null;
   if (typeof announcementAudienceEstimate !== "number" || announcementAudienceEstimate < 10_000) {

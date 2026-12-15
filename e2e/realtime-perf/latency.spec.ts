@@ -95,10 +95,10 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     const bellGroup = lat.groups.find((g) => g.kind === "learner.bell");
     if (!bellGroup) throw new Error("Thiếu nhóm learner.bell trong scenarios.json");
 
-    const estRes = await admin.request<{ recipientCount?: number }>("POST", "/admin/announcements/estimate", {
-      body: { type: "ALL_STUDENTS" },
+    const estRes = await admin.request<{ count?: number }>("POST", "/admin/announcements/estimate", {
+      body: { audience: { type: "ALL_STUDENTS", product: null, userIds: null } },
     });
-    const estimatedRecipients = estRes.json?.recipientCount ?? 0;
+    const estimatedRecipients = estRes.json?.count ?? 0;
     expect(estimatedRecipients, "Điều kiện đầu ĐT 23 chuông cần >= 10.000 học viên hoạt động").toBeGreaterThanOrEqual(
       bellGroup.announcementAudience ?? 10_000,
     );
