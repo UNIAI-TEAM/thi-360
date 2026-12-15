@@ -14,7 +14,7 @@ import {
   notify,
 } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -60,7 +60,7 @@ function GroupFormBody({
   const locale = useLocale();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [pendingFocusField, setPendingFocusField] = useState<keyof FormValues | null>(null);
+  const pendingFocusRef = useRef<keyof FormValues | null>(null);
 
   const schema = useMemo(() => {
     const requiredMsg = t("form.nameRequired");
@@ -89,11 +89,12 @@ function GroupFormBody({
   });
 
   useEffect(() => {
-    if (!submitting && pendingFocusField) {
-      setFocus(pendingFocusField);
-      setPendingFocusField(null);
+    if (!submitting && pendingFocusRef.current) {
+      const field = pendingFocusRef.current;
+      pendingFocusRef.current = null;
+      setFocus(field);
     }
-  }, [pendingFocusField, setFocus, submitting]);
+  }, [setFocus, submitting]);
 
   const isEdit = editingGroup !== null;
   const nameHint = t("form.nameHint", { max: SUPPORT_GROUP_NAME_MAX_LENGTH });
@@ -135,7 +136,7 @@ function GroupFormBody({
             }
           }
           if (firstField) {
-            setPendingFocusField(firstField);
+            pendingFocusRef.current = firstField;
           } else {
             setSubmitError(t("form.nameTaken"));
           }
@@ -161,7 +162,7 @@ function GroupFormBody({
             }
           }
           if (firstField) {
-            setPendingFocusField(firstField);
+            pendingFocusRef.current = firstField;
           } else {
             setSubmitError(t("errors.validation"));
           }

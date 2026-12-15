@@ -261,12 +261,12 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
       permissionCount: 3,
       userCount: 1,
       version: 1,
+      createdAt: "2026-12-15T00:00:00Z",
+      updatedAt: "2026-12-15T00:00:00Z",
     };
     const roleDetail: RoleDetailResponse = {
       ...roleSummary,
       permissionCodes: ["SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE"],
-      createdAt: "2026-12-15T00:00:00Z",
-      updatedAt: "2026-12-15T00:00:00Z",
     };
     const apiPermissions: PermissionResponse[] = [
       {
@@ -337,7 +337,7 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
             items: [roleSummary],
             page: 0,
             size: 20,
-            totalElements: 1,
+            totalItems: 1,
             totalPages: 1,
           })}
           listPermissions={vi.fn(async () => [])}
@@ -384,7 +384,7 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
             items: [roleSummary],
             page: 0,
             size: 20,
-            totalElements: 1,
+            totalItems: 1,
             totalPages: 1,
           })}
           listPermissions={async () => apiPermissions}
