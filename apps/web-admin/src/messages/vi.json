@@ -12543,5 +12543,87 @@
       "cancel": "Hủy",
       "close": "Đóng"
     }
+  },
+  "opsScope": {
+    "title": "Phạm vi vận hành",
+    "description": "Chọn nhóm hỗ trợ và nhóm báo cáo mà người này được xem. Người này làm được gì vẫn do vai trò và quyền ở phía trên quyết định.",
+    "supportGroupsTitle": "Nhóm hỗ trợ",
+    "supportGroupsCount": "{count} nhóm",
+    "addGroupButton": "Thêm nhóm",
+    "addGroupDisabledTooltip": "Chỉ có thể thêm nhóm cho tài khoản đang hoạt động.",
+    "addGroupSearchPlaceholder": "Tên nhóm",
+    "addGroupSearchLabel": "Tìm nhóm hỗ trợ",
+    "addGroupListLabel": "Chọn nhóm hỗ trợ để thêm",
+    "addGroupEmpty": "Không còn nhóm nào để thêm",
+    "supportGroupsEmpty": "Người này chưa thuộc nhóm hỗ trợ nào.",
+    "intakeBadge": "Nhóm tiếp nhận",
+    "suspendedBadge": "Tạm ngưng",
+    "removeGroupAria": "Gỡ khỏi nhóm {name}",
+    "removeGroupTooltip": "Gỡ khỏi nhóm",
+    "reportGroupsTitle": "Nhóm báo cáo",
+    "statusOn": "Có",
+    "statusOff": "Không",
+    "metricSwitchAria": "{action} nhóm báo cáo {name}",
+    "metrics": {
+      "COMMERCE": {
+        "name": "Giao dịch và cấp lượt",
+        "description": "Đơn hàng, doanh thu và lượt đã cấp"
+      },
+      "EXAM_LEARNING": {
+        "name": "Hoạt động thi",
+        "description": "Lượt thi và phân bổ điểm"
+      },
+      "AI": {
+        "name": "Tác vụ AI",
+        "description": "Tác vụ AI và chi phí"
+      },
+      "SUPPORT": {
+        "name": "Hỗ trợ",
+        "description": "Số phiếu đã nhận và đã xử lý"
+      }
+    },
+    "banners": {
+      "inactive": "Tài khoản này đang ngừng hoạt động. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
+      "deleted": "Tài khoản này đã bị xóa. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
+      "readOnly": "Bạn đang ở chế độ chỉ xem. Để thay đổi, bạn cần quyền Gán vai trò, kèm quyền Xem phiếu hỗ trợ hoặc Xem báo cáo, và nhóm đó phải thuộc phạm vi của bạn."
+    },
+    "notes": {
+      "missingSupportView": "Cần thêm quyền Xem phiếu hỗ trợ thì mới xem được phiếu của các nhóm này.",
+      "missingSupportModify": "Hiện chỉ xem được phiếu. Cần thêm quyền Xử lý phiếu hỗ trợ để xử lý.",
+      "missingReportView": "Cần thêm quyền Xem báo cáo thì mới xem được các nhóm này.",
+      "supportReportTotals": "Vì có nhóm báo cáo Hỗ trợ, trang Báo cáo sẽ hiện số liệu tổng của các nhóm hỗ trợ này."
+    },
+    "dialogs": {
+      "grantGroupTitle": "Thêm vào nhóm hỗ trợ?",
+      "grantGroupDescription": "{person} sẽ được thêm vào nhóm “{name}”. Người này xem được phiếu của nhóm khi có quyền Xem phiếu hỗ trợ.",
+      "grantGroupConfirm": "Thêm vào nhóm",
+      "revokeGroupTitle": "Gỡ khỏi nhóm hỗ trợ?",
+      "revokeGroupDescription": "Từ lần tải dữ liệu tiếp theo, {person} sẽ không còn xem được phiếu của nhóm “{name}”, kể cả trên trang đang mở. Vai trò và quyền của người này không thay đổi.",
+      "revokeGroupConfirm": "Gỡ khỏi nhóm",
+      "grantMetricTitle": "Bật nhóm báo cáo?",
+      "grantMetricDescription": "{person} xem được số liệu “{name}” trong Báo cáo khi có quyền Xem báo cáo.",
+      "grantMetricConfirm": "Bật",
+      "revokeMetricTitle": "Tắt nhóm báo cáo?",
+      "revokeMetricDescription": "{person} sẽ không còn xem được số liệu “{name}” hoặc tải tệp xuất của nhóm này, kể cả tệp đã tạo và tệp đang xử lý.",
+      "revokeMetricConfirm": "Tắt"
+    },
+    "toasts": {
+      "grantGroupSuccess": "Đã thêm vào nhóm “{name}”.",
+      "revokeGroupSuccess": "Đã gỡ khỏi nhóm “{name}”.",
+      "grantMetricSuccess": "Đã bật nhóm báo cáo “{name}”.",
+      "revokeMetricSuccess": "Đã tắt nhóm báo cáo “{name}”.",
+      "alreadyGrantedGroup": "Người này đã thuộc nhóm “{name}”.",
+      "alreadyRevokedGroup": "Người này đã không còn thuộc nhóm “{name}”.",
+      "alreadyGrantedMetric": "Nhóm báo cáo “{name}” đã được bật.",
+      "alreadyRevokedMetric": "Nhóm báo cáo “{name}” đã được tắt."
+    },
+    "errors": {
+      "loadTitle": "Không tải được phạm vi vận hành",
+      "loadDescription": "Vui lòng kiểm tra kết nối mạng rồi thử lại.",
+      "groupInactive": "Nhóm này vừa bị tạm ngưng nên không thêm được. Danh sách nhóm đã được cập nhật.",
+      "targetInactive": "Tài khoản này không còn hoạt động nên không thể thêm phạm vi mới.",
+      "forbidden": "Bạn không có quyền thực hiện thay đổi này.",
+      "generic": "Không thể cập nhật phạm vi vận hành. Vui lòng thử lại."
+    }
   }
 }
