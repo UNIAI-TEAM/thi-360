@@ -98,7 +98,7 @@ final class QuestionItemMapperTests: XCTestCase {
         first["essayFeedback"] = [
             "comment": "Tốt",
             "criteria": [
-                ["id": "Luận điểm", "points": 8.0]
+                ["id": "criterion-1", "name": "Luận điểm", "points": 8.0]
             ]
         ]
         items[0] = first

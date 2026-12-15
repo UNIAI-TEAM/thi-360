@@ -143,7 +143,7 @@ struct LockView: View {
                     .modifier(ShakeEffect(travel: shakeCount))
                 }
                 .buttonStyle(.pressScale)
-                .disabled(viewModel.isAuthenticating)
+                .disabled(viewModel.isAuthenticating || viewModel.isSigningOut)
                 .accessibilityLabel(viewModel.unlockButtonTitle(locale: locale))
                 .accessibilityIdentifier("lock.unlockBiometricButton")
             } else {
@@ -209,6 +209,7 @@ struct LockView: View {
                     .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(.pressScale)
+            .disabled(viewModel.isSigningOut)
             .accessibilityIdentifier("lock.enterPasswordButton")
 
             // Chữ lớn (Dynamic Type) không vừa một dòng thì xếp hai dòng, không bẻ đôi nút.

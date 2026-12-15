@@ -9,6 +9,8 @@ final class LocalPersistenceScanTests: XCTestCase {
     // - BiometricManager / BiometricStores: phase-1 biometric enrollment & prompt state.
     // - SessionStore: UI-test isolated defaults suite wiring for first-run cleaner.
     // - LegalRepository: read-only check of bundled legal JSON files.
+    // - InstallationIdStore: device-scoped push installation UUID, prompt flags, and monotonic sequence in no-backup Application Support (Plan-P P-8; no PII, must survive logout and clear on uninstall).
+    // - PushStateStore: Keychain (ThisDeviceOnly) crash-recovery queue for in-flight push PUT/DELETE across cold starts and account switches (Plan-P P-8 / P7-04; no PII, cleared on logout or installationId mismatch).
     private static let allowedRelativePaths: Set<String> = [
         "Core/Storage/AccountScopedStore.swift",
         "Core/Storage/AccountScopedStoreProvider.swift",
@@ -22,6 +24,8 @@ final class LocalPersistenceScanTests: XCTestCase {
         "Core/Biometric/BiometricKeychainStore.swift",
         "Core/Biometric/BiometricModels.swift",
         "Core/Legal/LegalRepository.swift",
+        "Core/Push/InstallationIdStore.swift",
+        "Core/Push/PushStateStore.swift",
         "Features/RichContent/Assets/AttemptAssetSource.swift"
     ]
 
