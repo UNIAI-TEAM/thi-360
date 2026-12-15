@@ -322,7 +322,10 @@ export function Detail({ id }: { id: string }) {
               .gatedFetch(
                 historySource,
                 () => api.getSupportTicketHistory(client(), id),
-                { denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses },
+                {
+                  denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses,
+                  queryKey: detailQueryKey,
+                },
               )
               .catch(async (e) => {
                 const status = getErrorStatus(e);
@@ -362,12 +365,15 @@ export function Detail({ id }: { id: string }) {
   // Subscribe to TanStack Query's tracked data updates while reading gated accepted snapshots.
   void query.data;
   const ticketGateDenial = store.getGateDenial({ gate: "ticket-view", resource: id });
-  const acceptedRecord = store.getAccepted<RecordView>(ticketSource);
+  const acceptedRecord = store.getAccepted<RecordView>(ticketSource, detailQueryKey);
   const messagesDenial = store.getDenial(messagesSource);
-  const acceptedMessages = store.getAccepted<Messages>(messagesSource);
+  const acceptedMessages = store.getAccepted<Messages>(messagesSource, detailQueryKey);
   const historyDenial = canWrite ? store.getDenial(historySource) : null;
   const acceptedHistory = canWrite
-    ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(historySource)
+    ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(
+        historySource,
+        detailQueryKey,
+      )
     : undefined;
 
   const ticketCode =

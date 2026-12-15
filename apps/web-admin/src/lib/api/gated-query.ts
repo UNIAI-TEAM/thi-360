@@ -58,7 +58,7 @@ export interface GatedClientStore {
     call: (generation: number) => Promise<T>,
     options?: GatedSourceFetchOptions,
   ): Promise<T>;
-  getAccepted<T>(source: RealtimeSourceKey): T | undefined;
+  getAccepted<T>(source: RealtimeSourceKey, queryKey?: QueryKey): T | undefined;
   acceptExternal<T>(source: RealtimeSourceKey, value: T, queryKey?: QueryKey): void;
   setQueryData<T>(
     source: RealtimeSourceKey,
@@ -87,14 +87,16 @@ function gatePrefix(gate: GateKey): string {
   return gateKeyString(gate).slice(0, -1) + ",";
 }
 
+const NO_QUERY_KEY = "";
+
 export function createGatedClientStore(queryClient: QueryClient): GatedClientStore {
   const guard = getPrincipalGuard();
   const denialStore = createDenialStore({ epoch: () => guard.epoch() });
-  const acceptedValues = new Map<string, AcceptedEntry>();
+  const acceptedValues = new Map<string, Map<string, AcceptedEntry>>();
   const queryKeysByGate = new Map<string, Map<string, QueryKey>>();
-  const sourceByQueryHash = new Map<string, RealtimeSourceKey>();
-  const startedGatesInEpoch = new Set<string>();
+  const sourcesByQueryHash = new Map<string, Map<string, RealtimeSourceKey>>();
   const listeners = new Set<() => void>();
+  let lastSyncedEpoch = guard.epoch();
   let ver = 0;
 
   function notify(): void {
@@ -129,7 +131,42 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
       queryKeysByGate.set(gKey, keys);
     }
     keys.set(qHash, queryKey);
-    sourceByQueryHash.set(qHash, source);
+    let tracked = sourcesByQueryHash.get(qHash);
+    if (!tracked) {
+      tracked = new Map();
+      sourcesByQueryHash.set(qHash, tracked);
+    }
+    tracked.set(sourceKey(source), source);
+  }
+
+  function setAcceptedEntry(
+    source: RealtimeSourceKey,
+    queryKey: QueryKey | undefined,
+    entry: AcceptedEntry,
+  ): void {
+    const sKey = sourceKey(source);
+    const qHash = queryKey ? hashKey(queryKey) : NO_QUERY_KEY;
+    let byQuery = acceptedValues.get(sKey);
+    if (!byQuery) {
+      byQuery = new Map();
+      acceptedValues.set(sKey, byQuery);
+    }
+    byQuery.set(qHash, entry);
+  }
+
+  function deleteAcceptedEntry(source: RealtimeSourceKey, queryKey?: QueryKey): boolean {
+    const sKey = sourceKey(source);
+    const byQuery = acceptedValues.get(sKey);
+    if (!byQuery) return false;
+    if (!queryKey) {
+      acceptedValues.delete(sKey);
+      return true;
+    }
+    const deleted = byQuery.delete(hashKey(queryKey));
+    if (byQuery.size === 0) {
+      acceptedValues.delete(sKey);
+    }
+    return deleted;
   }
 
   function pruneGateAccepted(gate: GateKey): void {
@@ -147,12 +184,12 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     }
   }
 
-  function syncEpochAndClear(epoch: number): void {
+  function syncEpochAndClear(epoch: number, emitNotify = true): void {
+    lastSyncedEpoch = epoch;
     const prevVer = denialStore.version();
     suppressNotify = true;
     denialStore.syncEpoch(epoch);
     suppressNotify = false;
-    startedGatesInEpoch.clear();
     const hadAccepted = acceptedValues.size > 0;
     if (hadAccepted) {
       acceptedValues.clear();
@@ -162,16 +199,39 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
         clearCachedDataForKey(queryKey);
       }
     }
-    if (hadAccepted || denialStore.version() !== prevVer) {
+    if (emitNotify && (hadAccepted || denialStore.version() !== prevVer)) {
       notify();
+    }
+  }
+
+  function ensureEpochSynced(emitNotify = false): void {
+    const epoch = guard.epoch();
+    if (epoch !== lastSyncedEpoch) {
+      syncEpochAndClear(epoch, emitNotify);
     }
   }
 
   function connectEpoch(): () => void {
     syncEpochAndClear(guard.epoch());
-    return onPrincipalEpochChange(guard, () => {
+    const unsubEpoch = onPrincipalEpochChange(guard, () => {
       syncEpochAndClear(guard.epoch());
     });
+    // Strip unaccepted data synchronously whenever TanStack Query writes to QueryCache.
+    const unsubCache = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.query.state.data === undefined) return;
+      const tracked = sourcesByQueryHash.get(event.query.queryHash);
+      if (!tracked || tracked.size === 0) return;
+      for (const src of tracked.values()) {
+        if (getAccepted(src, event.query.queryKey) === undefined) {
+          event.query.setState({ data: undefined, dataUpdatedAt: 0 });
+          return;
+        }
+      }
+    });
+    return () => {
+      unsubEpoch();
+      unsubCache();
+    };
   }
 
   async function gatedFetch<T>(
@@ -180,49 +240,36 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     options?: GatedSourceFetchOptions,
   ): Promise<T> {
     trackQueryKey(source, options?.queryKey);
-    const startedUnbound = guard.current() === null;
-    const startEpoch = guard.epoch();
-    const gKey = gateKeyString(source);
+    ensureEpochSynced(true);
     const generation = denialStore.begin(source);
-    startedGatesInEpoch.add(gKey);
     try {
       const value = await call(generation);
+      ensureEpochSynced(false);
       const prevVer = denialStore.version();
       suppressNotify = true;
-      let acceptedGen = generation;
-      let accepted = denialStore.recordSuccess(source, generation);
-      if (
-        !accepted &&
-        startedUnbound &&
-        guard.current() !== null &&
-        guard.epoch() === startEpoch + 1 &&
-        !startedGatesInEpoch.has(gKey) &&
-        !denialStore.isDenied(source) &&
-        !denialStore.isGateDenied(source) &&
-        acceptedValues.get(sourceKey(source)) === undefined
-      ) {
-        // D-55: PrincipalGuard already verified the pre-bind response belongs to the newly bound principal.
-        acceptedGen = denialStore.begin(source);
-        startedGatesInEpoch.add(gKey);
-        accepted = denialStore.recordSuccess(source, acceptedGen);
-      }
+      const accepted = denialStore.recordSuccess(source, generation);
       suppressNotify = false;
       if (accepted) {
-        acceptedValues.set(sourceKey(source), { generation: acceptedGen, value });
-      } else if (options?.queryKey) {
-        const targetKey = options.queryKey;
-        // Clear TanStack Query's cache after it finishes writing the rejected late 2xx value.
-        queueMicrotask(() => {
-          if (getAccepted(source) === undefined) {
-            clearCachedDataForKey(targetKey);
+        setAcceptedEntry(source, options?.queryKey, { generation, value });
+      } else {
+        const currentAccepted = getAccepted<T>(source, options?.queryKey);
+        if (currentAccepted === undefined) {
+          if (options?.queryKey) {
+            clearCachedDataForKey(options.queryKey);
           }
-        });
+        } else {
+          if (denialStore.version() !== prevVer) {
+            notify();
+          }
+          return currentAccepted;
+        }
       }
       if (denialStore.version() !== prevVer) {
         notify();
       }
       return value;
     } catch (error) {
+      ensureEpochSynced(false);
       const prevVer = denialStore.version();
       suppressNotify = true;
       const recorded = denialStore.recordError(source, generation, error, options);
@@ -237,17 +284,17 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     }
   }
 
-  function getAccepted<T>(source: RealtimeSourceKey): T | undefined {
-    denialStore.syncEpoch(guard.epoch());
+  function getAccepted<T>(source: RealtimeSourceKey, queryKey?: QueryKey): T | undefined {
+    ensureEpochSynced(false);
     if (denialStore.isDenied(source) || denialStore.isGateDenied(source)) {
       return undefined;
     }
-    const entry = acceptedValues.get(sourceKey(source));
+    const byQuery = acceptedValues.get(sourceKey(source));
+    if (!byQuery) return undefined;
+    const entry = queryKey
+      ? byQuery.get(hashKey(queryKey))
+      : (byQuery.get(NO_QUERY_KEY) ?? (byQuery.size === 1 ? byQuery.values().next().value : undefined));
     if (!entry) return undefined;
-    if (!denialStore.accepts(source, entry.generation)) {
-      acceptedValues.delete(sourceKey(source));
-      return undefined;
-    }
     return entry.value as T;
   }
 
@@ -257,7 +304,7 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     queryKey?: QueryKey,
   ): void {
     trackQueryKey(source, queryKey);
-    denialStore.syncEpoch(guard.epoch());
+    ensureEpochSynced(true);
     if (denialStore.isDenied(source) || denialStore.isGateDenied(source)) {
       return;
     }
@@ -267,7 +314,7 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     const accepted = denialStore.recordSuccess(source, generation);
     suppressNotify = false;
     if (accepted) {
-      acceptedValues.set(sourceKey(source), { generation, value });
+      setAcceptedEntry(source, queryKey, { generation, value });
       notify();
     } else if (denialStore.version() !== prevVer) {
       notify();
@@ -280,32 +327,37 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     updater: T | ((prev: T | undefined) => T | undefined),
   ): T | undefined {
     trackQueryKey(source, queryKey);
-    denialStore.syncEpoch(guard.epoch());
+    ensureEpochSynced(true);
     if (denialStore.isDenied(source) || denialStore.isGateDenied(source)) {
       return undefined;
     }
-    const prev = getAccepted<T>(source) ?? queryClient.getQueryData<T>(queryKey);
+    const prev = getAccepted<T>(source, queryKey);
     const next =
       typeof updater === "function"
         ? (updater as (current: T | undefined) => T | undefined)(prev)
         : updater;
     if (next === undefined) {
-      const deleted = acceptedValues.delete(sourceKey(source));
+      const deleted = deleteAcceptedEntry(source, queryKey);
       clearCachedDataForKey(queryKey);
       if (deleted) {
         notify();
       }
       return undefined;
     }
-    queryClient.setQueryData<T>(queryKey, () => next);
     acceptExternal(source, next, queryKey);
+    queryClient.setQueryData<T>(queryKey, () => next);
     return next;
   }
 
   function isQueryKeyAccepted(queryKey: QueryKey): boolean {
-    const source = sourceByQueryHash.get(hashKey(queryKey));
-    if (!source) return false;
-    return getAccepted(source) !== undefined;
+    const tracked = sourcesByQueryHash.get(hashKey(queryKey));
+    if (!tracked || tracked.size === 0) return false;
+    for (const src of tracked.values()) {
+      if (getAccepted(src, queryKey) === undefined) {
+        return false;
+      }
+    }
+    return true;
   }
 
   return {
@@ -315,20 +367,20 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     acceptExternal,
     setQueryData,
     isDenied: (source) => {
-      denialStore.syncEpoch(guard.epoch());
+      ensureEpochSynced(false);
       return denialStore.isDenied(source);
     },
     isGateDenied: (gate) => {
-      denialStore.syncEpoch(guard.epoch());
+      ensureEpochSynced(false);
       return denialStore.isGateDenied(gate);
     },
     isQueryKeyAccepted,
     getDenial: (source) => {
-      denialStore.syncEpoch(guard.epoch());
+      ensureEpochSynced(false);
       return denialStore.getDenial(source);
     },
     getGateDenial: (gate) => {
-      denialStore.syncEpoch(guard.epoch());
+      ensureEpochSynced(false);
       return denialStore.getGateDenial(gate);
     },
     connectEpoch,
@@ -361,19 +413,10 @@ export function GatedStoreProvider({
 }
 
 export function useGatedStore(): GatedClientStore {
-  const contextStore = useContext(GatedStoreContext);
-  const queryClient = useQueryClient();
-  // Local fallback only for isolated legacy tests that wrap bare <QueryClientProvider>.
-  const [fallbackStore] = useState<GatedClientStore | null>(() =>
-    contextStore === null ? createGatedClientStore(queryClient) : null,
-  );
-  const store = contextStore ?? fallbackStore!;
-
-  useEffect(() => {
-    if (contextStore !== null) return;
-    return store.connectEpoch();
-  }, [contextStore, store]);
-
+  const store = useContext(GatedStoreContext);
+  if (store === null) {
+    throw new Error("useGatedStore must be used within <GatedStoreProvider>.");
+  }
   useSyncExternalStore(store.subscribe, store.version, store.version);
   return store;
 }
@@ -671,7 +714,7 @@ export function useGatedQuery<
   // Subscribe to TanStack Query's tracked data updates even when rendering from acceptedValues.
   void query.data;
   const denied = store.getDenial(source);
-  const accepted = store.getAccepted<TData>(source);
+  const accepted = store.getAccepted<TData>(source, queryOptions.queryKey);
   const visibleData =
     denied !== null || store.isGateDenied(source)
       ? undefined

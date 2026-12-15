@@ -559,7 +559,7 @@ describe("QueryProvider: lỗi toàn cục", () => {
     }
   });
 
-  it("D-55: lần gắn chủ đầu tiên nhận thẳng phản hồi khớp chủ đang bay mà không huỷ hay nạp lại (client trực tiếp và useGatedQuery retry:false)", async () => {
+  it("D-55 & R2-1: client trực tiếp nhận phản hồi khớp chủ ở lần gắn đầu (adminGetCalls === 1); useGatedQuery luôn fail-closed khi epoch đổi", async () => {
     const actualSession = await vi.importActual<typeof SessionApi>("@/features/session/api");
     const guard = getPrincipalGuard();
     guard.reset();
@@ -622,7 +622,7 @@ describe("QueryProvider: lỗi toàn cục", () => {
       expect(directResult.data).toEqual({ ok: true, attempt: 1 });
       expect(adminGetCalls).toBe(1);
 
-      // useGatedQuery với retry:false bắt đầu trước khi gắn chủ lần đầu vẫn hồi phục sạch sau bind đầu.
+      // R2-1: useGatedQuery bắt đầu lúc chưa gắn chủ phải fail-closed khi bind(A) đổi epoch.
       guard.reset();
       adminGetCalls = 0;
       const firstGated = Promise.withResolvers<Response>();
@@ -694,8 +694,10 @@ describe("QueryProvider: lỗi toàn cục", () => {
         }),
       );
 
-      await waitFor(() => expect(screen.getByTestId("d47-count")).toHaveTextContent("1"));
-      expect(adminGetCalls).toBe(1);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(screen.getByTestId("d47-count")).toHaveTextContent("EMPTY");
     } finally {
       vi.unstubAllGlobals();
       guard.reset();
@@ -826,36 +828,28 @@ describe("QueryProvider: lỗi toàn cục", () => {
 
       expect(store.getAccepted(source)).toBeUndefined();
 
-      // Kịch bản 1b: 1 GET đơn qua createBrowserApiClient().GET đua microtask với bind(A) (như P5d).
+      // Kịch bản 1b: 1 GET đơn qua createBrowserApiClient().GET đọc xong lúc unbound (thiếu header) rồi bind(A) đua ngay trước khi gatedFetch nhận.
       guard.reset();
       const singleSource = REALTIME_SOURCES.dashOrdersAttention.source("r2-1-gap1-single");
       const singleKey = ["r2-1-gap1-single"] as const;
-      const holdSingle = Promise.withResolvers<Response>();
-      fetchMock.mockImplementationOnce(async () => holdSingle.promise);
+      fetchMock.mockImplementationOnce(async () =>
+        new Response(JSON.stringify({ totalAttentionOrders: 777 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
 
       const singlePending = store.gatedFetch(
         singleSource,
         async () => {
           const res = await createBrowserApiClient().GET("/api/v1/admin/orders/attention");
+          guard.bind("APP:u-A");
           return res.data;
         },
         { queryKey: singleKey },
       );
 
-      holdSingle.resolve(
-        new Response(JSON.stringify({ totalAttentionOrders: 777 }), {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json",
-            [PRINCIPAL_HEADER_NAME]: "APP:u-B",
-          },
-        }),
-      );
-      await Promise.resolve();
-      await Promise.resolve();
-      guard.bind("APP:u-A");
       await singlePending;
-
       expect(store.getAccepted(singleSource)).toBeUndefined();
     } finally {
       disconnect();
