@@ -29,6 +29,14 @@ function xsrfFromCookies(cookies: SessionCookies): string {
   return cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
 }
 
+async function readAccountPrincipal(request: APIRequestContext): Promise<string> {
+  const res = await request.get(`${WEB_URL}/api/v1/me`);
+  expect(res.ok(), `GET /api/v1/me: ${res.status()} ${await res.text()}`).toBe(true);
+  const principal = res.headers()["thi360-principal"]?.trim();
+  expect(principal, "GET /api/v1/me thiếu header Thi360-Principal").toBeTruthy();
+  return principal!;
+}
+
 async function buyExamForAccount(
   browser: Browser,
   cookies: SessionCookies,
@@ -302,11 +310,13 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         { timeout: 30_000 },
       ).toBe(true);
 
+      const principal = await readAccountPrincipal(studentCtx.request);
       let holdGrading = true;
       await page.route(`**/api/v1/me/attempts/${attemptId}/result`, async (route) => {
         if (holdGrading) {
           await route.fulfill({
             status: 200,
+            headers: { "Thi360-Principal": principal },
             contentType: "application/json",
             body: JSON.stringify({
               attemptId,
@@ -416,12 +426,8 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       let tab2StreamRequests = 0;
       const sse = await startControllableSseServer();
 
-      // Read account's real Thi360-Principal from /api/v1/me so the controlled SSE matches the guard
-      const meCheck = await studentCtx.request.get(`${WEB_URL}/api/v1/me`);
-      const realPrincipal = meCheck.headers()["thi360-principal"];
-      if (realPrincipal) {
-        sse.setPrincipal(realPrincipal);
-      }
+      const realPrincipal = await readAccountPrincipal(studentCtx.request);
+      sse.setPrincipal(realPrincipal);
 
       await studentCtx.route("**/api/v1/me/events", async (route) => {
         await route.continue({ url: sse.url });
@@ -656,6 +662,8 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
     try {
       await studentCtx.addCookies(cookies);
+      const principal = await readAccountPrincipal(studentCtx.request);
+      const principalHeaders = { "Thi360-Principal": principal };
       const page = await studentCtx.newPage();
 
       // 1. Initial GET hanging -> 503 -> 404 -> 403 inline-denied (keeps session, never /forbidden)
@@ -676,6 +684,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
           await hangPromise;
           await route.fulfill({
             status: 503,
+            headers: principalHeaders,
             contentType: "application/json",
             body: JSON.stringify({
               code: "SERVICE_UNAVAILABLE",
@@ -689,6 +698,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         if (resultPhase === 404) {
           await route.fulfill({
             status: 404,
+            headers: principalHeaders,
             contentType: "application/json",
             body: JSON.stringify({
               code: "ATTEMPT_NOT_FOUND",
@@ -701,6 +711,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         }
         await route.fulfill({
           status: 403,
+          headers: principalHeaders,
           contentType: "application/json",
           body: JSON.stringify({
             code: "ATTEMPT_FORBIDDEN",
@@ -750,6 +761,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await page.route("**/api/v1/me/notifications/unread-count*", async (route) => {
         await route.fulfill({
           status: 200,
+          headers: principalHeaders,
           contentType: "application/json",
           body: JSON.stringify({ count: 1 }),
         });
@@ -781,6 +793,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
               ];
         await route.fulfill({
           status: 200,
+          headers: principalHeaders,
           contentType: "application/json",
           body: JSON.stringify({
             items,
@@ -793,7 +806,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       });
       await page.route("**/api/v1/me/notifications/read-all*", async (route) => {
         await readAllHold;
-        await route.fulfill({ status: 204, body: "" });
+        await route.fulfill({ status: 204, headers: principalHeaders, body: "" });
       });
 
       await page.goto(`${WEB_URL}/home`);
@@ -821,190 +834,236 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       // 3. #8 deadline debt (120s ping-only catch-up + background at 119s -> visible after 120s) & #21 60s catch-up
       await page.close();
       const edgeSse = await startControllableSseServer();
-      const meEdge = await studentCtx.request.get(`${WEB_URL}/api/v1/me`);
-      const edgePrincipal = meEdge.headers()["thi360-principal"];
-      if (edgePrincipal) {
-        edgeSse.setPrincipal(edgePrincipal);
-      }
+      edgeSse.setPrincipal(principal);
 
-      const clockPage = await studentCtx.newPage();
-      await clockPage.route("**/api/v1/me/events", async (route) => {
-        await route.continue({ url: edgeSse.url });
-      });
-      await clockPage.clock.install();
+      // Each timed scenario uses a fresh BrowserContext so clock.install() only runs after next dev hydration
+      // (Playwright scopes fake clocks to the BrowserContext and injects an initScript for later navigations).
+      const runWithClockAfterReady = async (
+        run: (
+          clockPage: Page,
+          installClockAndAdvance: (waitForFirstFetch: () => number, releaseFirstFetch: () => void) => Promise<void>,
+        ) => Promise<void>,
+      ) => {
+        const clockCtx = await browser.newContext();
+        try {
+          await clockCtx.addCookies(cookies);
+          const clockPage = await clockCtx.newPage();
+          await clockPage.route("**/api/v1/me/events", async (route) => {
+            await route.continue({ url: edgeSse.url });
+          });
+          await run(clockPage, async (readFirstFetchCount, releaseFirstFetch) => {
+            await expect(clockPage.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+            await expect.poll(readFirstFetchCount, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+            await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+            await clockPage.clock.install();
+            edgeSse.pushFrame("ping");
+            releaseFirstFetch();
+          });
+        } finally {
+          await clockCtx.close();
+          await expect.poll(() => edgeSse.getClientCount(), { timeout: 5_000 }).toBe(0);
+        }
+      };
+
+      const advanceWithPings = async (clockPage: Page, totalMs: number) => {
+        let remaining = totalMs;
+        while (remaining > 0) {
+          const step = Math.min(20_000, remaining);
+          await clockPage.clock.runFor(step);
+          remaining -= step;
+          if (remaining > 0) {
+            edgeSse.pushFrame("ping");
+          }
+        }
+      };
 
       try {
-        const debtAttempt1 = randomUUID();
-        let debt1Calls = 0;
-        await clockPage.route(`**/api/v1/me/attempts/${debtAttempt1}/result`, async (route) => {
-          debt1Calls += 1;
-          await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              attemptId: debtAttempt1,
-              examId: "exam-debt-1",
-              examVersionNo: 1,
-              examName: "Đề nợ bù 120s",
-              examKindCode: "HSA",
-              scope: "FULL",
-              attemptNo: 1,
-              state: "GRADING",
-              regrading: false,
-              reviewAvailable: false,
-              essayAiPending: false,
-            }),
+        await runWithClockAfterReady(async (clockPage, installClockAfterFirstFetch) => {
+          const debtAttempt1 = randomUUID();
+          let debt1Calls = 0;
+          let releaseDebt1First!: () => void;
+          const debt1FirstGate = new Promise<void>((r) => {
+            releaseDebt1First = r;
           });
-        });
-
-        const advanceWithPings = async (totalMs: number) => {
-          let remaining = totalMs;
-          while (remaining > 0) {
-            const step = Math.min(20_000, remaining);
-            await clockPage.clock.runFor(step);
-            remaining -= step;
-            if (remaining > 0) {
-              edgeSse.pushFrame("ping");
+          await clockPage.route(`**/api/v1/me/attempts/${debtAttempt1}/result`, async (route) => {
+            debt1Calls += 1;
+            if (debt1Calls === 1) {
+              await debt1FirstGate;
             }
-          }
-        };
+            await route.fulfill({
+              status: 200,
+              headers: principalHeaders,
+              contentType: "application/json",
+              body: JSON.stringify({
+                attemptId: debtAttempt1,
+                examId: "exam-debt-1",
+                examVersionNo: 1,
+                examName: "Đề nợ bù 120s",
+                examKindCode: "HSA",
+                scope: "FULL",
+                attemptNo: 1,
+                state: "GRADING",
+                regrading: false,
+                reviewAvailable: false,
+                essayAiPending: false,
+              }),
+            });
+          });
 
-        await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt1}/result`);
-        await expect.poll(() => debt1Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        edgeSse.pushFrame("ping");
-        await advanceWithPings(119_000);
-        const callsBefore120 = debt1Calls;
-        // Crossing 120s MUST perform a post-deadline catch-up GET before reporting timeout
-        await clockPage.clock.runFor(2_500);
-        await expect.poll(() => debt1Calls, { timeout: 5_000 }).toBeGreaterThan(callsBefore120);
-        await expect(clockPage.getByRole("button", { name: "Tải lại" })).toBeVisible();
-        await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt1}/result`);
+          await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt1}/result`);
+          await installClockAfterFirstFetch(() => debt1Calls, releaseDebt1First);
+          await expect(clockPage.getByRole("heading", { level: 1, name: "Đề nợ bù 120s" })).toBeVisible();
+          await advanceWithPings(clockPage, 119_000);
+          const callsBefore120 = debt1Calls;
+          // Crossing 120s MUST perform a post-deadline catch-up GET before reporting timeout
+          await clockPage.clock.runFor(2_500);
+          await expect.poll(() => debt1Calls, { timeout: 5_000 }).toBeGreaterThan(callsBefore120);
+          await expect(clockPage.getByRole("button", { name: "Tải lại" })).toBeVisible();
+        });
 
         // Background at 119s, ready at 120s, return visible at 125s -> 1 GET applies SCORED without timeout
-        const debtAttempt2 = randomUUID();
-        let debt2Scored = false;
-        let debt2Calls = 0;
-        await clockPage.route(`**/api/v1/me/attempts/${debtAttempt2}/result`, async (route) => {
-          debt2Calls += 1;
-          await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              attemptId: debtAttempt2,
-              examId: "exam-debt-2",
-              examVersionNo: 1,
-              examName: "Đề nợ bù nền 119s",
-              examKindCode: "HSA",
-              scope: "FULL",
-              attemptNo: 1,
-              state: debt2Scored ? "SCORED" : "GRADING",
-              displayScore: debt2Scored ? 95 : undefined,
-              rawScore: debt2Scored ? 95 : undefined,
-              rawMaxScore: 100,
-              scaleMax: 100,
-              regrading: false,
-              reviewAvailable: true,
-              essayAiPending: false,
-            }),
+        await runWithClockAfterReady(async (clockPage, installClockAfterFirstFetch) => {
+          const debtAttempt2 = randomUUID();
+          let debt2Scored = false;
+          let debt2Calls = 0;
+          let releaseDebt2First!: () => void;
+          const debt2FirstGate = new Promise<void>((r) => {
+            releaseDebt2First = r;
           });
+          await clockPage.route(`**/api/v1/me/attempts/${debtAttempt2}/result`, async (route) => {
+            debt2Calls += 1;
+            if (debt2Calls === 1) {
+              await debt2FirstGate;
+            }
+            await route.fulfill({
+              status: 200,
+              headers: principalHeaders,
+              contentType: "application/json",
+              body: JSON.stringify({
+                attemptId: debtAttempt2,
+                examId: "exam-debt-2",
+                examVersionNo: 1,
+                examName: "Đề nợ bù nền 119s",
+                examKindCode: "HSA",
+                scope: "FULL",
+                attemptNo: 1,
+                state: debt2Scored ? "SCORED" : "GRADING",
+                displayScore: debt2Scored ? 95 : undefined,
+                rawScore: debt2Scored ? 95 : undefined,
+                rawMaxScore: 100,
+                scaleMax: 100,
+                regrading: false,
+                reviewAvailable: true,
+                essayAiPending: false,
+              }),
+            });
+          });
+
+          await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt2}/result`);
+          await installClockAfterFirstFetch(() => debt2Calls, releaseDebt2First);
+          await expect(
+            clockPage.getByRole("heading", { level: 1, name: "Đề nợ bù nền 119s" }),
+          ).toBeVisible();
+          await advanceWithPings(clockPage, 119_000);
+          await setPageVisibility(clockPage, "hidden");
+          const callsWhileHidden = debt2Calls;
+          debt2Scored = true;
+          await clockPage.clock.runFor(6_000);
+          expect(debt2Calls).toBe(callsWhileHidden);
+
+          await setPageVisibility(clockPage, "visible");
+          await clockPage.clock.runFor(500);
+          await expect(clockPage.getByRole("heading", { level: 2, name: "Tổng điểm" })).toBeVisible();
+          await expect(clockPage.getByText("95")).toBeVisible();
         });
-
-        await clockPage.goto(`${WEB_URL}/attempts/${debtAttempt2}/result`);
-        await expect.poll(() => debt2Calls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        edgeSse.pushFrame("ping");
-        await advanceWithPings(119_000);
-        await setPageVisibility(clockPage, "hidden");
-        const callsWhileHidden = debt2Calls;
-        debt2Scored = true;
-        await clockPage.clock.runFor(6_000);
-        expect(debt2Calls).toBe(callsWhileHidden);
-
-        await setPageVisibility(clockPage, "visible");
-        await clockPage.clock.runFor(500);
-        await expect(clockPage.getByRole("heading", { level: 2, name: "Tổng điểm" })).toBeVisible();
-        await expect(clockPage.getByText("95")).toBeVisible();
-        await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt2}/result`);
 
         // 4. #21 checkout result: signal arrives on real SSE stream while final GET near ~60s is in flight -> 1 catch-up GET
-        const orderCode = "DHE2ECATCH60";
-        let orderCalls = 0;
-        let holdFinalPoll = false;
-        let finalPollCallIndex = 0;
-        let releaseFinalPoll!: () => void;
-        const finalPollHold = new Promise<void>((r) => {
-          releaseFinalPoll = r;
-        });
-        await clockPage.route(`**/api/v1/me/orders/${orderCode}`, async (route) => {
-          orderCalls += 1;
-          const currentCall = orderCalls;
-          if (holdFinalPoll && finalPollCallIndex === 0) {
-            finalPollCallIndex = currentCall;
-            await finalPollHold;
-          }
-          const state =
-            finalPollCallIndex > 0 && currentCall > finalPollCallIndex
-              ? "FULFILLED"
-              : "PENDING_PAYMENT";
-          await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              id: randomUUID(),
-              code: orderCode,
-              userId: randomUUID(),
-              buyerUsername: "e2e",
-              buyerFullName: "E2E",
-              productType: "EXAM",
-              examId: randomUUID(),
-              examVersionNo: 1,
-              optionCodes: [],
-              productCode: "HSA-01",
-              productName: "Đề E2E checkout 60s",
-              listPriceVnd: 100000,
-              promotionDiscountVnd: 0,
-              voucherDiscountVnd: 0,
-              discountApplied: "NONE",
-              amountDueVnd: 100000,
-              attemptsGranted: 1,
-              benefits: {},
-              paymentMethod: "VNPAY",
-              state,
-              createdAt: "2026-12-15T01:00:00Z",
-              updatedAt: "2026-12-15T01:01:00Z",
-              items: [],
-              payments: [],
-              history: [],
-            }),
+        await runWithClockAfterReady(async (clockPage, installClockAfterFirstFetch) => {
+          const orderCode = "DHE2ECATCH60";
+          let orderCalls = 0;
+          let releaseOrderFirst!: () => void;
+          const orderFirstGate = new Promise<void>((r) => {
+            releaseOrderFirst = r;
           });
-        });
+          let holdFinalPoll = false;
+          let finalPollCallIndex = 0;
+          let releaseFinalPoll!: () => void;
+          const finalPollHold = new Promise<void>((r) => {
+            releaseFinalPoll = r;
+          });
+          await clockPage.route(`**/api/v1/me/orders/${orderCode}`, async (route) => {
+            orderCalls += 1;
+            const currentCall = orderCalls;
+            if (currentCall === 1) {
+              await orderFirstGate;
+            }
+            if (holdFinalPoll && finalPollCallIndex === 0) {
+              finalPollCallIndex = currentCall;
+              await finalPollHold;
+            }
+            const state =
+              finalPollCallIndex > 0 && currentCall > finalPollCallIndex
+                ? "FULFILLED"
+                : "PENDING_PAYMENT";
+            await route.fulfill({
+              status: 200,
+              headers: principalHeaders,
+              contentType: "application/json",
+              body: JSON.stringify({
+                id: randomUUID(),
+                code: orderCode,
+                userId: randomUUID(),
+                buyerUsername: "e2e",
+                buyerFullName: "E2E",
+                productType: "EXAM",
+                examId: randomUUID(),
+                examVersionNo: 1,
+                optionCodes: [],
+                productCode: "HSA-01",
+                productName: "Đề E2E checkout 60s",
+                listPriceVnd: 100000,
+                promotionDiscountVnd: 0,
+                voucherDiscountVnd: 0,
+                discountApplied: "NONE",
+                amountDueVnd: 100000,
+                attemptsGranted: 1,
+                benefits: {},
+                paymentMethod: "VNPAY",
+                state,
+                createdAt: "2026-12-15T01:00:00Z",
+                updatedAt: "2026-12-15T01:01:00Z",
+                items: [],
+                payments: [],
+                history: [],
+              }),
+            });
+          });
 
-        await clockPage.goto(`${WEB_URL}/checkout/result?order=${orderCode}&state=checking`);
-        await expect.poll(() => orderCalls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-        await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+          await clockPage.goto(`${WEB_URL}/checkout/result?order=${orderCode}&state=checking`);
+          await installClockAfterFirstFetch(() => orderCalls, releaseOrderFirst);
+          await expect(
+            clockPage.getByRole("heading", { level: 1, name: "Đang chờ xác nhận thanh toán" }),
+          ).toBeVisible();
 
-        // Advance to 56s (just before the 60s polling deadline), then hold the next poll in flight past 60s
-        for (let tick = 1; tick <= 28; tick += 1) {
-          if (tick % 10 === 0) edgeSse.pushFrame("ping");
+          // Advance to 56s (just before the 60s polling deadline), then hold the next poll in flight past 60s
+          for (let tick = 1; tick <= 28; tick += 1) {
+            if (tick % 10 === 0) edgeSse.pushFrame("ping");
+            await clockPage.clock.runFor(2_000);
+          }
+          holdFinalPoll = true;
           await clockPage.clock.runFor(2_000);
-        }
-        holdFinalPoll = true;
-        await clockPage.clock.runFor(2_000);
-        await expect.poll(() => finalPollCallIndex, { timeout: 10_000 }).toBeGreaterThan(0);
+          await expect.poll(() => finalPollCallIndex, { timeout: 10_000 }).toBeGreaterThan(0);
 
-        // Push order.status while the final GET is still in flight, cross past the 60s timeout
-        edgeSse.pushFrame("order.status", orderCode);
-        await clockPage.clock.runFor(6_000);
+          // Push order.status while the final GET is still in flight, cross past the 60s timeout
+          edgeSse.pushFrame("order.status", orderCode);
+          await clockPage.clock.runFor(6_000);
 
-        // Final GET resolves PENDING_PAYMENT -> exactly 1 catch-up GET runs and applies FULFILLED
-        releaseFinalPoll();
-        await clockPage.clock.runFor(500);
-        await expect(clockPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
-        expect(orderCalls).toBe(finalPollCallIndex + 1);
-
-        await clockPage.unroute(`**/api/v1/me/orders/${orderCode}`);
-        await clockPage.close();
+          // Final GET resolves PENDING_PAYMENT -> exactly 1 catch-up GET runs and applies FULFILLED
+          releaseFinalPoll();
+          await clockPage.clock.runFor(500);
+          await expect(clockPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+          expect(orderCalls).toBe(finalPollCallIndex + 1);
+        });
       } finally {
         await edgeSse.close();
       }
