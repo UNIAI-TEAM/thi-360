@@ -596,4 +596,308 @@ final class AvatarEditorViewTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(saveFrame.height, 44)
         }
     }
+
+    func testUncertainStateLocksEditorControlsAndDoesNotInviteDragging() async throws {
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.register(method: .put, path: "/api/v1/me/avatar/focus") { _ in
+                throw URLError(.networkConnectionLost)
+            }
+            transport.register(method: .get, path: "/api/v1/me/profile") { _ in
+                throw URLError(.notConnectedToInternet)
+            }
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let service = OpenAPIProfileService(apiClient: stack.sessionStore.apiClient)
+        let profile = AccountProfile(
+            username: "student.demo",
+            fullName: "Trần Minh Anh",
+            email: "student.demo@thi360.vn",
+            emailVerified: true,
+            avatarAssetId: "00000000-0000-7000-8000-000000000003",
+            avatarUrl: "/api/v1/avatars/00000000-0000-7000-8000-000000000003",
+            avatarSourceUrl: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002",
+            avatarFocus: AvatarFocusPoint(x: 0.5, y: 0.2)
+        )
+        let portraitImage = try XCTUnwrap(UIImage(data: ProfileFixtureHelper.makeSamplePNG(width: 240, height: 480)))
+        let model = AvatarEditorModel(
+            profile: profile,
+            sourceImage: portraitImage,
+            sourceUrl: try XCTUnwrap(profile.avatarSourceUrl),
+            assetId: try XCTUnwrap(profile.avatarAssetId),
+            profileService: service
+        )
+        model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.7))
+        await model.save()
+        XCTAssertEqual(model.saveState, .uncertain)
+
+        let view = AvatarEditorView(model: model, locale: .vi)
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+
+        let (window, controller) = ProfileFixtureHelper.host(
+            view,
+            size: CGSize(width: 390, height: 844),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { ProfileFixtureHelper.teardown(window) }
+
+        let ids = ProfileFixtureHelper.collectAccessibilityIdentifiers(in: controller.view)
+        XCTAssertTrue(ids.contains("profile.avatar.editor.uncertainBanner"))
+        XCTAssertTrue(ids.contains("profile.avatar.editor.retryReconcileButton"))
+
+        let retryFrame = try XCTUnwrap(
+            ProfileFixtureHelper.findElementFrame(
+                identifier: "profile.avatar.editor.retryReconcileButton",
+                in: controller.view,
+                window: window
+            )
+        )
+        XCTAssertGreaterThanOrEqual(retryFrame.width, 44)
+        XCTAssertGreaterThanOrEqual(retryFrame.height, 44)
+
+        let labels = ProfileFixtureHelper.collectAccessibilityLabels(in: controller.view)
+        XCTAssertFalse(
+            labels.contains(ProfileStrings.text("account.profile.avatar.editor.description", locale: .vi)),
+            "Uncertain state must not show drag invitation description"
+        )
+        XCTAssertTrue(
+            labels.contains {
+                $0.contains(ProfileStrings.text("account.profile.avatar.editor.stageLabel", locale: .vi))
+                    && $0.contains(ProfileStrings.text("account.profile.avatar.editor.saveUncertain", locale: .vi))
+            },
+            "Stage accessibility label must announce uncertain state instead of normal editable label"
+        )
+    }
+
+    func testFoldingPhoneTwoPaneWhileAvatarEditorIsOpenOrSavingOrUncertainKeepsProfileAndEditor() async throws {
+        let profileData = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let savedData = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-200.json")
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+        let sourceGate = TestAsyncGate()
+        let saveGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/profile", statusCode: 200, data: profileData)
+            transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                await sourceGate.enterAndWait()
+                return (
+                    HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                    HTTPBody(sourcePNG)
+                )
+            }
+            transport.register(method: .put, path: "/api/v1/me/avatar/focus") { _ in
+                await saveGate.enterAndWait()
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: savedData)
+            }
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let router = AppRouter(initialDestination: .account)
+        let accountVM = router.accountViewModel(
+            sessionStore: stack.sessionStore,
+            biometricManager: stack.biometricManager
+        )
+        await accountVM.loadProfile()
+
+        let rootView = AppRootView(
+            router: router,
+            preferences: stack.preferences,
+            sessionStore: stack.sessionStore,
+            biometricManager: stack.biometricManager,
+            idiomOverride: .phone
+        )
+
+        let (window, controller) = RecoveryViewTestHelper.host(
+            rootView,
+            size: CGSize(width: 951, height: 669),
+            sizeClass: .regular,
+            themeMode: .light
+        )
+        defer { window.isHidden = true }
+
+        let twoPaneReady = await ProfileFixtureHelper.waitUntil(timeout: 5.0) {
+            accountVM.existingProfileViewModel() != nil && accountVM.isInTwoPaneLayout
+        }
+        XCTAssertTrue(twoPaneReady)
+        XCTAssertEqual(accountVM.selectedDetail, .profile)
+        XCTAssertFalse(accountVM.hasExplicitDetailSelection)
+        XCTAssertTrue(router.path(for: .account).isEmpty)
+
+        let profileVM = try XCTUnwrap(accountVM.existingProfileViewModel())
+        XCTAssertFalse(profileVM.hasUnsavedDraft)
+
+        let openTask = Task { @MainActor in
+            await profileVM.beginAdjustAvatar(locale: .vi)
+        }
+        await sourceGate.waitUntilEntered()
+        XCTAssertTrue(profileVM.isLoadingAvatarSource)
+        XCTAssertTrue(profileVM.hasUnsavedDraft, "hasUnsavedDraft must be true while loading avatar source")
+        await sourceGate.release()
+        await openTask.value
+
+        let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+        XCTAssertTrue(profileVM.hasUnsavedDraft, "hasUnsavedDraft must be true while avatar editor is open")
+
+        let saveTask = Task { @MainActor in
+            await editor.save()
+        }
+        await saveGate.waitUntilEntered()
+        XCTAssertTrue(editor.isSaving)
+
+        window.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        controller.traitOverrides.horizontalSizeClass = .compact
+        window.setNeedsLayout()
+        window.layoutIfNeeded()
+
+        let keptProfileOnFold = await ProfileFixtureHelper.waitUntil(timeout: 2.0) {
+            router.path(for: .account) == [.profile]
+        }
+        XCTAssertTrue(keptProfileOnFold, "Folding phone two-pane while avatar editor is saving must push .profile")
+        XCTAssertEqual(accountVM.existingProfileViewModel()?.activeAvatarEditor?.id, editor.id)
+        XCTAssertTrue(editor.isSaving)
+
+        await saveGate.release()
+        await saveTask.value
+
+        let uncertainStack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            let failGet = LockedBool(false)
+            transport.register(method: .get, path: "/api/v1/me/profile") { _ in
+                if failGet.value { throw URLError(.notConnectedToInternet) }
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: profileData)
+            }
+            transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                failGet.set(true)
+                return (
+                    HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                    HTTPBody(sourcePNG)
+                )
+            }
+            transport.register(method: .put, path: "/api/v1/me/avatar/focus") { _ in
+                throw URLError(.networkConnectionLost)
+            }
+        }
+        defer { UserDefaults(suiteName: uncertainStack.defaultsSuiteName)?.removePersistentDomain(forName: uncertainStack.defaultsSuiteName) }
+
+        let uncertainAccountVM = AccountViewModel(
+            sessionStore: uncertainStack.sessionStore,
+            biometricManager: uncertainStack.biometricManager
+        )
+        await uncertainAccountVM.loadProfile()
+        let uncertainProfileVM = uncertainAccountVM.ensureProfileViewModel()
+        await uncertainProfileVM.beginAdjustAvatar(locale: .vi)
+        let uncertainEditor = try XCTUnwrap(uncertainProfileVM.activeAvatarEditor)
+        await uncertainEditor.save()
+        uncertainEditor.cancel()
+
+        XCTAssertTrue(uncertainProfileVM.isAvatarUncertain)
+        XCTAssertTrue(uncertainProfileVM.hasUnsavedDraft, "hasUnsavedDraft must be true while avatar state is uncertain")
+    }
+
+    func testSave409AvatarChangedWhenProfileReloadFailsMarksUncertainWithRetryAndRestoresNewAvatar() async throws {
+        let initialData = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let changed409 = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-409-changed.json")
+        let replacedProfileData = try ProfileFixtureHelper.mutateJSON("me-profile-200-with-avatar-source.json") { dict in
+            dict["avatarAssetId"] = "00000000-0000-7000-8000-000000000051"
+            dict["avatarUrl"] = "/api/v1/avatars/00000000-0000-7000-8000-000000000051"
+            dict["avatarSourceUrl"] = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000052"
+        }
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+
+        let profileMode = LockedString("initial")
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.register(method: .get, path: "/api/v1/me/profile") { _ in
+                switch profileMode.value {
+                case "initial":
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: initialData)
+                case "fail":
+                    throw URLError(.notConnectedToInternet)
+                default:
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: replacedProfileData)
+                }
+            }
+            transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                (
+                    HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                    HTTPBody(sourcePNG)
+                )
+            }
+            transport.registerJSON(method: .put, path: "/api/v1/me/avatar/focus", statusCode: 409, data: changed409)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let accountVM = AccountViewModel(sessionStore: stack.sessionStore, biometricManager: stack.biometricManager)
+        await accountVM.loadProfile()
+        let profileVM = accountVM.ensureProfileViewModel()
+        await profileVM.beginAdjustAvatar(locale: .vi)
+        let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+
+        profileMode.set("fail")
+        await editor.save()
+
+        XCTAssertNil(profileVM.activeAvatarEditor)
+        XCTAssertTrue(profileVM.isAvatarUncertain, "409 AVATAR_CHANGED with failed profile reload must mark avatar uncertain")
+        XCTAssertEqual(profileVM.avatarNotice?.messageKey, "account.profile.avatar.editor.avatarChanged")
+        XCTAssertEqual(profileVM.avatarNotice?.action, .retryRefreshProfile, "Must provide Retry action to reload current profile")
+
+        let staleProfile = try XCTUnwrap(profileVM.profile)
+        XCTAssertFalse(profileVM.canShowAdjustAvatarButton(for: staleProfile))
+        XCTAssertFalse(profileVM.canShowRemoveAvatarButton(for: staleProfile))
+
+        let view = NavigationStack {
+            ProfileView(viewModel: profileVM, preferences: stack.preferences)
+        }
+        .environment(\.brandPalette, .defaultLight)
+        .environment(\.statusPalette, .light)
+
+        let (window, controller) = ProfileFixtureHelper.host(
+            view,
+            size: CGSize(width: 390, height: 1000),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { ProfileFixtureHelper.teardown(window) }
+
+        let ids = ProfileFixtureHelper.collectAccessibilityIdentifiers(in: controller.view)
+        XCTAssertTrue(ids.contains("profile.avatar.uncertain"))
+        XCTAssertFalse(ids.contains("profile.avatar.image"))
+        XCTAssertFalse(ids.contains("profile.avatar.adjustButton"))
+        XCTAssertFalse(ids.contains("profile.avatar.removeButton"))
+        XCTAssertTrue(ids.contains("profile.avatar.noticeRetryButton"))
+
+        profileMode.set("replaced")
+        await profileVM.handleAvatarNoticeAction(.retryRefreshProfile, locale: .vi)
+
+        XCTAssertFalse(profileVM.isAvatarUncertain)
+        XCTAssertNil(profileVM.avatarNotice)
+        let restored = try XCTUnwrap(profileVM.profile)
+        XCTAssertEqual(restored.avatarAssetId, "00000000-0000-7000-8000-000000000051")
+        XCTAssertTrue(profileVM.canShowAdjustAvatarButton(for: restored))
+        XCTAssertTrue(profileVM.canShowRemoveAvatarButton(for: restored))
+    }
+}
+
+private final class LockedBool: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: Bool
+    init(_ value: Bool) { self._value = value }
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return _value }
+    func set(_ next: Bool) { lock.lock(); _value = next; lock.unlock() }
+}
+
+private final class LockedString: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: String
+    init(_ value: String) { self._value = value }
+    var value: String { lock.lock(); defer { lock.unlock() }; return _value }
+    func set(_ next: String) { lock.lock(); _value = next; lock.unlock() }
 }

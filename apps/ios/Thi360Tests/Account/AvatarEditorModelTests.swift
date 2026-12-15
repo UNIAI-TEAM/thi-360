@@ -846,6 +846,218 @@ final class AvatarEditorModelTests: XCTestCase {
             XCTAssertEqual(profileVM.avatarNotice?.messageKey, "account.profile.avatar.editor.sourceMissing")
         }
     }
+
+    func testUncertainAndSavedStatesBlockEditsAndDuplicateSaveWhileRetryReconcileStillWorks() async throws {
+        let sourceUrl = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000010"
+        let baseProfile = AccountProfile(
+            username: "student.demo",
+            fullName: "Nguyễn Minh Anh",
+            email: "student.demo@thi360.vn",
+            emailVerified: false,
+            phone: "0912345678",
+            avatarAssetId: "00000000-0000-7000-8000-000000000001",
+            avatarUrl: "/api/v1/avatars/00000000-0000-7000-8000-000000000001",
+            avatarSourceUrl: sourceUrl,
+            avatarFocus: AvatarFocusPoint(x: 0.5, y: 0.5)
+        )
+        let savedProfileJSON = try ProfileFixtureHelper.mutateJSON("me-profile-200-with-avatar-source.json") { dict in
+            dict["avatarAssetId"] = "00000000-0000-7000-8000-000000000002"
+            dict["avatarUrl"] = "/api/v1/avatars/00000000-0000-7000-8000-000000000002"
+            dict["avatarSourceUrl"] = sourceUrl
+            dict["avatarFocus"] = ["x": 0.5, "y": 0.2]
+        }
+        let changed409 = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-409-changed.json")
+        let image = try XCTUnwrap(UIImage(data: ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)))
+
+        let putCount = LockedCounter()
+        let failProfileGet = LockedFlag(true)
+        let probe = AvatarEditorURLProtocolHarness()
+        defer { probe.reset() }
+        probe.setHandler { req in
+            let method = req.httpMethod ?? "GET"
+            let path = req.url?.path ?? ""
+            if method == "PUT", path == "/api/v1/me/avatar/focus" {
+                let n = putCount.incrementAndGet()
+                if n == 1 {
+                    throw URLError(.networkConnectionLost)
+                }
+                return (409, ["Content-Type": "application/json"], changed409)
+            }
+            if method == "GET", path == "/api/v1/me/profile" {
+                if failProfileGet.value {
+                    throw URLError(.notConnectedToInternet)
+                }
+                return (200, ["Content-Type": "application/json"], savedProfileJSON)
+            }
+            return (404, ["Content-Type": "application/json"], Data("{}".utf8))
+        }
+
+        var outcomes: [AvatarEditorOutcome] = []
+        let model = AvatarEditorModel(
+            profile: baseProfile,
+            sourceImage: image,
+            sourceUrl: sourceUrl,
+            assetId: "00000000-0000-7000-8000-000000000001",
+            profileService: probe.makeProfileService()
+        ) { outcomes.append($0) }
+
+        let submittedFocus = AvatarFocusPoint(x: 0.5, y: 0.2)
+        model.updateFocus(submittedFocus)
+        await model.save()
+
+        XCTAssertEqual(model.saveState, .uncertain)
+        XCTAssertEqual(probe.requestCount(method: "PUT", path: "/api/v1/me/avatar/focus"), 1)
+        XCTAssertEqual(probe.requestCount(method: "GET", path: "/api/v1/me/profile"), 1)
+
+        model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.9))
+        model.pan(from: submittedFocus, delta: CGSize(width: 0, height: 120), in: CGSize(width: 300, height: 300))
+        model.nudge(.down, in: CGSize(width: 300, height: 300))
+        model.resetToCenter()
+        XCTAssertEqual(model.focus, submittedFocus, "Edits must be blocked while saveState is .uncertain")
+
+        await model.save()
+        XCTAssertEqual(
+            probe.requestCount(method: "PUT", path: "/api/v1/me/avatar/focus"),
+            1,
+            "Calling save() while .uncertain must not issue another PUT /api/v1/me/avatar/focus"
+        )
+        XCTAssertEqual(model.saveState, .uncertain)
+        XCTAssertTrue(outcomes.isEmpty)
+
+        failProfileGet.set(false)
+        await model.retryReconcile()
+        XCTAssertEqual(probe.requestCount(method: "PUT", path: "/api/v1/me/avatar/focus"), 1)
+        XCTAssertEqual(probe.requestCount(method: "GET", path: "/api/v1/me/profile"), 2)
+        XCTAssertEqual(outcomes.count, 1)
+        guard case .saved = outcomes.first else {
+            return XCTFail("Expected .saved after retryReconcile, got \(outcomes)")
+        }
+
+        model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.9))
+        model.pan(from: submittedFocus, delta: CGSize(width: 0, height: 120), in: CGSize(width: 300, height: 300))
+        model.nudge(.up, in: CGSize(width: 300, height: 300))
+        model.resetToCenter()
+        await model.save()
+        model.cancel()
+        await model.retryReconcile()
+
+        XCTAssertEqual(model.focus, submittedFocus, "Edits must be blocked after .saved")
+        XCTAssertEqual(
+            probe.requestCount(method: "PUT", path: "/api/v1/me/avatar/focus"),
+            1,
+            "Calling save() after .saved must not issue another PUT"
+        )
+        XCTAssertEqual(outcomes.count, 1, "onComplete must fire at most once")
+    }
+
+    func testSessionChangeWhileSavingCancelsAndIgnoresStaleOutcomesWithoutFetchingProfileForNewAccount() async throws {
+        let profileAData = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let savedAData = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-200.json")
+        let changed409 = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-409-changed.json")
+        let profileBData = try ProfileFixtureHelper.mutateJSON("me-profile-200.json") { dict in
+            dict["username"] = "student.b"
+            dict["fullName"] = "Học Viên B"
+        }
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+
+        for branch in ["200", "409-changed", "network-loss"] {
+            let putGate = TestAsyncGate()
+            let switchedToB = LockedFlag(false)
+            let stack = AccountTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens(username: "student.demo", accessToken: "token-a")
+            ) { transport in
+                transport.register(method: .get, path: "/api/v1/me/profile") { _ in
+                    let data = switchedToB.value ? profileBData : profileAData
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
+                }
+                transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                    (
+                        HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                        HTTPBody(sourcePNG)
+                    )
+                }
+                transport.register(method: .put, path: "/api/v1/me/avatar/focus") { _ in
+                    await putGate.enterAndWait()
+                    switch branch {
+                    case "200":
+                        return ContractFakeTransport.jsonResponse(statusCode: 200, data: savedAData)
+                    case "409-changed":
+                        return ContractFakeTransport.jsonResponse(statusCode: 409, data: changed409)
+                    default:
+                        throw URLError(.networkConnectionLost)
+                    }
+                }
+            }
+            defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+            let accountVM = AccountViewModel(sessionStore: stack.sessionStore, biometricManager: stack.biometricManager)
+            await accountVM.loadProfile()
+            let profileVM = accountVM.ensureProfileViewModel()
+            await profileVM.beginAdjustAvatar(locale: .vi)
+            let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+            editor.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.2))
+
+            let inFlightSave = Task { @MainActor in
+                await editor.save()
+            }
+            await putGate.waitUntilEntered()
+
+            let getCountBeforeReset = stack.transport.requests(method: .get, path: "/api/v1/me/profile").count
+            switchedToB.set(true)
+            accountVM.resetForSessionChange()
+
+            await putGate.release()
+            await inFlightSave.value
+
+            XCTAssertEqual(
+                stack.transport.requests(method: .get, path: "/api/v1/me/profile").count,
+                getCountBeforeReset,
+                "Branch \(branch): invalidated editor must not call GET /api/v1/me/profile after session change"
+            )
+            XCTAssertNil(profileVM.activeAvatarEditor, "Branch \(branch): activeAvatarEditor must remain nil")
+            XCTAssertFalse(profileVM.isAvatarUncertain, "Branch \(branch): stale outcome must not mark uncertain")
+            XCTAssertNil(profileVM.avatarNotice, "Branch \(branch): stale outcome must not set avatarNotice")
+            XCTAssertNil(profileVM.profile, "Branch \(branch): stale outcome must not repopulate wiped profileStore")
+
+            let accountVMB = AccountViewModel(sessionStore: stack.sessionStore, biometricManager: stack.biometricManager)
+            await accountVMB.loadProfile()
+            let profileVMB = accountVMB.ensureProfileViewModel()
+            XCTAssertEqual(profileVMB.profile?.username, "student.b")
+            XCTAssertNil(profileVMB.avatarNotice)
+            XCTAssertFalse(profileVMB.isAvatarUncertain)
+            XCTAssertNil(profileVMB.activeAvatarEditor)
+        }
+
+        let sourceGate = TestAsyncGate()
+        let stackLoad = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens(username: "student.demo", accessToken: "token-a")
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/profile", statusCode: 200, data: profileAData)
+            transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                await sourceGate.enterAndWait()
+                return (
+                    HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                    HTTPBody(sourcePNG)
+                )
+            }
+        }
+        defer { UserDefaults(suiteName: stackLoad.defaultsSuiteName)?.removePersistentDomain(forName: stackLoad.defaultsSuiteName) }
+
+        let accountVMLoad = AccountViewModel(sessionStore: stackLoad.sessionStore, biometricManager: stackLoad.biometricManager)
+        await accountVMLoad.loadProfile()
+        let profileVMLoad = accountVMLoad.ensureProfileViewModel()
+        let loadTask = Task { @MainActor in
+            await profileVMLoad.beginAdjustAvatar(locale: .vi)
+        }
+        await sourceGate.waitUntilEntered()
+        accountVMLoad.resetForSessionChange()
+        await sourceGate.release()
+        await loadTask.value
+
+        XCTAssertNil(profileVMLoad.activeAvatarEditor, "In-flight source load after session change must not open editor")
+        XCTAssertFalse(profileVMLoad.isLoadingAvatarSource)
+        XCTAssertNil(profileVMLoad.avatarNotice)
+    }
 }
 
 private final class LockedFlag: @unchecked Sendable {
