@@ -2,6 +2,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
+import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { PermissionsTab } from "../components/permissions-tab";
@@ -128,5 +130,58 @@ describe("Tab Quyền: danh sách thẻ khi vùng nội dung hẹp (UNI-2587)", 
     for (const header of headers) expect(header).not.toHaveClass("hidden");
     expect(within(table).getByText("USER.VIEW", { selector: "td > code" })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "Tài khoản" })).toHaveAttribute("scope", "colgroup");
+  });
+
+  it("AC-6 (ĐT 48): thẻ quyền hiện đúng nhóm Thông báo / Announcements và hai tên quyền vi/en", async () => {
+    mockContainerWidth(328);
+    const announcementPermissions: PermissionResponse[] = [
+      {
+        id: "perm-ann-view",
+        code: "ANNOUNCEMENT.VIEW",
+        bitIndex: 33,
+        groupCode: "ANNOUNCEMENT",
+        groupName: "raw-group",
+        name: "raw-view",
+        scope: "MANAGE",
+        roleCount: 2,
+        userCount: 5,
+      },
+      {
+        id: "perm-ann-modify",
+        code: "ANNOUNCEMENT.MODIFY",
+        bitIndex: 34,
+        groupCode: "ANNOUNCEMENT",
+        groupName: "raw-group",
+        name: "raw-modify",
+        scope: "MANAGE",
+        roleCount: 2,
+        userCount: 5,
+      },
+    ];
+
+    const viRender = renderWithProviders(
+      <SessionProvider
+        loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions: ["PERMISSION.VIEW", "USER.VIEW"] })}
+      >
+        <PermissionsTab listPermissions={async () => announcementPermissions} />
+      </SessionProvider>,
+      { locale: "vi", messages: viMessages },
+    );
+    const viList = await screen.findByRole("list", { name: "Thông báo" });
+    expect(within(viList).getByText("Xem thông báo đã gửi")).toBeInTheDocument();
+    expect(within(viList).getByText("Gửi thông báo")).toBeInTheDocument();
+    viRender.unmount();
+
+    renderWithProviders(
+      <SessionProvider
+        loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions: ["PERMISSION.VIEW", "USER.VIEW"] })}
+      >
+        <PermissionsTab listPermissions={async () => announcementPermissions} />
+      </SessionProvider>,
+      { locale: "en", messages: enMessages },
+    );
+    const enList = await screen.findByRole("list", { name: "Announcements" });
+    expect(within(enList).getByText("View sent announcements")).toBeInTheDocument();
+    expect(within(enList).getByText("Send announcements")).toBeInTheDocument();
   });
 });

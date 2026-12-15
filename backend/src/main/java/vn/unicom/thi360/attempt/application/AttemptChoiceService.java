@@ -107,6 +107,7 @@ public class AttemptChoiceService {
     private final TransactionTemplate readTx;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public record ChoiceCommandResult(boolean queuedNewGeneration, PartChoiceResponse snapshot) {}
 
@@ -141,7 +142,8 @@ public class AttemptChoiceService {
             AttemptSessionChecker attemptSessionChecker,
             AttemptLifecycleService attemptLifecycleService,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
@@ -163,6 +165,7 @@ public class AttemptChoiceService {
         this.requiresNewTx = new TransactionTemplate(txMgr);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     /** Confirms an after-start Part 3 choice idempotently and queues background generation. */
@@ -282,6 +285,7 @@ public class AttemptChoiceService {
         UUID generationToken = Ids.newId();
         part.startRetryGenerating(generationToken, lockNow);
         attemptPartRepository.saveAndFlush(part);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         PartGenerationJob job =
                 new PartGenerationJob(
@@ -313,6 +317,7 @@ public class AttemptChoiceService {
             Instant now) {
         part.failGeneration(reason);
         attemptPartRepository.saveAndFlush(part);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         int tries = part.getGenerationTries();
         Map<String, Object> data = new LinkedHashMap<>();
@@ -464,6 +469,7 @@ public class AttemptChoiceService {
         UUID generationToken = Ids.newId();
         part.confirmChoiceAndStartGenerating(choiceMap, lockNow, generationToken, lockNow);
         attemptPartRepository.saveAndFlush(part);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         Map<String, Object> eventData = new LinkedHashMap<>();
         eventData.put("partCode", part.getPartCode());
@@ -914,6 +920,7 @@ public class AttemptChoiceService {
                                         siblingData));
                     }
                     attemptEventRepository.saveAll(openedEvents);
+                    attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
                 });
     }
 

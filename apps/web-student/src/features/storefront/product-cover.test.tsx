@@ -4,9 +4,26 @@ import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { FULL_CARD } from "@/test/storefront-fixtures";
 import { ProductCover } from "./product-cover";
+import type { FocusPoint } from "./types";
 
-function cover(code: string, format: string, coverUrl?: string | null) {
-  return <ProductCover product={{ ...FULL_CARD, examKind: { ...FULL_CARD.examKind, code }, format, coverUrl }} />;
+function cover(
+  code: string,
+  format: string,
+  coverUrl?: string | null,
+  options: { coverFocus?: FocusPoint | null; detail?: boolean } = {},
+) {
+  return (
+    <ProductCover
+      product={{
+        ...FULL_CARD,
+        examKind: { ...FULL_CARD.examKind, code },
+        format,
+        coverUrl,
+        coverFocus: options.coverFocus,
+      }}
+      detail={options.detail}
+    />
+  );
 }
 
 describe("ProductCover", () => {
@@ -60,5 +77,43 @@ describe("ProductCover", () => {
       complete.mockRestore();
       naturalWidth.mockRestore();
     }
+  });
+
+  it("applies saved focus to card and detail covers and defaults to center when missing", () => {
+    const { container, rerender } = renderWithProviders(
+      cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.25, y: 0.8 } }),
+    );
+    const cardImage = container.querySelector("img")!;
+    expect(cardImage.style.objectPosition).toBe("25% 80%");
+    expect(cardImage).toHaveAttribute("loading", "lazy");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.5, y: 0 }, detail: true }));
+    const detailImage = container.querySelector("img")!;
+    expect(detailImage.style.objectPosition).toBe("50% 0%");
+    expect(detailImage).toHaveAttribute("loading", "eager");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.5, y: 1 }, detail: true }));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 100%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: null }));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 50%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1"));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 50%");
+  });
+
+  it("keeps printed fallback and error recovery unchanged when coverFocus is provided", () => {
+    const { container, rerender } = renderWithProviders(
+      cover("HSA", "FULL", null, { coverFocus: { x: 0.1, y: 0.9 } }),
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[data-cover-preset="HSA"]')).toBeInTheDocument();
+
+    rerender(cover("HSA", "FULL", "/covers/broken-focus", { coverFocus: { x: 0.1, y: 0.9 } }));
+    const image = container.querySelector("img")!;
+    expect(image.style.objectPosition).toBe("10% 90%");
+    fireEvent.error(image);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[data-cover-preset="HSA"]')).toBeInTheDocument();
   });
 });

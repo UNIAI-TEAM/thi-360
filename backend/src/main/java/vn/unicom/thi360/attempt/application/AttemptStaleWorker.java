@@ -43,6 +43,7 @@ public class AttemptStaleWorker {
     private final AttemptGenerationProperties properties;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public AttemptStaleWorker(
             AttemptRepository attemptRepository,
@@ -50,12 +51,14 @@ public class AttemptStaleWorker {
             EntitlementPort entitlementPort,
             AttemptGenerationProperties properties,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptEventRepository = Objects.requireNonNull(attemptEventRepository);
         this.entitlementPort = Objects.requireNonNull(entitlementPort);
         this.properties = Objects.requireNonNull(properties);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
         this.requiresNewTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -96,6 +99,7 @@ public class AttemptStaleWorker {
         }
         attempt.abort(AbortReason.STALE_STARTING, now);
         attemptRepository.saveAndFlush(attempt);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
         attemptEventRepository.save(new AttemptEvent(
                 Ids.newId(),
                 attempt.getId(),

@@ -5011,11 +5011,45 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Đặt ảnh đại diện (jpg, png, webp, ≤5 MB, ≤4.096 px; lưu PNG 256px) */
+        /** Đặt ảnh đại diện (jpg, png, webp, ≤20 MB, ≤50 triệu điểm ảnh; lưu ảnh gốc và PNG 256px) */
         put: operations["replaceMyAvatar"];
         post?: never;
         /** Xóa ảnh đại diện (không có ảnh thì không làm gì) */
         delete: operations["removeMyAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/avatar/focus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cập nhật vị trí hiển thị ảnh đại diện từ ảnh gốc đã lưu */
+        put: operations["updateMyAvatarFocus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/avatar/source/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đọc ảnh gốc ảnh đại diện hiện tại của chính tài khoản */
+        get: operations["getMyAvatarSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -12739,6 +12773,13 @@ export interface components {
              * @enum {string}
              */
             access: "MANAGE" | "EXAM";
+            /** @description Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí */
+            avatarFocus?: components["schemas"]["FocusPoint"] | null;
+            /**
+             * @description Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc
+             * @example /api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002
+             */
+            avatarSourceUrl?: string | null;
             /**
              * @description Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh
              * @example /api/v1/avatars/0192f3a1-0000-7000-8000-000000000001
@@ -15096,6 +15137,13 @@ export interface components {
              * @description Mã ảnh đại diện; null khi chưa có ảnh
              */
             avatarAssetId?: string | null;
+            /** @description Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí */
+            avatarFocus?: components["schemas"]["FocusPoint"] | null;
+            /**
+             * @description Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc
+             * @example /api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002
+             */
+            avatarSourceUrl?: string | null;
             /**
              * @description Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh
              * @example /api/v1/avatars/0192f3a1-0000-7000-8000-000000000001
@@ -17169,6 +17217,18 @@ export interface components {
              * @example 0
              */
             version: number;
+        };
+        /** @description Yêu cầu cập nhật vị trí hiển thị ảnh đại diện */
+        UpdateAvatarFocusRequest: {
+            /**
+             * Format: uuid
+             * @description Mã ảnh đại diện hiện tại mà người dùng đang chỉnh
+             */
+            assetId: string;
+            /** @description Vị trí ngang (0–1) */
+            x: number;
+            /** @description Vị trí dọc (0–1) */
+            y: number;
         };
         /** @description Yêu cầu cập nhật bản nháp/bản làm việc của bộ đề (TM 16.4) */
         UpdateBundleRequest: {
@@ -28025,6 +28085,8 @@ export interface operations {
                 headers: {
                     /** @description private, no-store */
                     "Cache-Control"?: string;
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     /** @description no */
                     "X-Accel-Buffering"?: string;
                     [name: string]: unknown;
@@ -61005,6 +61067,250 @@ export interface operations {
             };
         };
     };
+    updateMyAvatarFocus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAvatarFocusRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã cập nhật vị trí hiển thị */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            /** @description Thiếu trường bắt buộc hoặc định dạng JSON không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ảnh đại diện đã thay đổi (AVATAR_CHANGED) hoặc không có ảnh gốc (AVATAR_SOURCE_MISSING) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vị trí ngoài khoảng 0–1 (OUT_OF_RANGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyAvatarSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy ảnh gốc hiện tại của tài khoản */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     quoteMyCart: {
         parameters: {
             query?: never;
@@ -61752,6 +62058,8 @@ export interface operations {
                 headers: {
                     /** @description private, no-store */
                     "Cache-Control"?: string;
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     /** @description no */
                     "X-Accel-Buffering"?: string;
                     [name: string]: unknown;
@@ -62230,6 +62538,7 @@ export interface operations {
         parameters: {
             query?: {
                 supports?: string[];
+                expectedPrincipal?: string;
             };
             header?: never;
             path?: never;
@@ -62240,6 +62549,8 @@ export interface operations {
             /** @description Đã đánh dấu tất cả đã đọc */
             204: {
                 headers: {
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -62280,13 +62591,15 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Chủ tài khoản dự kiến không khớp với phiên hiện tại */
             409: {
                 headers: {
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Precondition Failed */

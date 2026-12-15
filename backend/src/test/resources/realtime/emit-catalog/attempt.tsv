@@ -1,2 +1,79 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-pending
+AnswerService	executeSaveAnswers	attempt.attempt_item	JPA_SAVE	1	không phát	lưu đáp án và cờ đánh dấu khi đang làm bài, không màn nào poll chờ đáp án
+AnswerService	recordSaveRejected	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện SAVE_REJECTED; chỉ sự kiện COMPENSATED phát attempt
+AnswerService	updatePositionIfValid	attempt.attempt	JPA_SAVE	1	không phát	lưu vị trí câu đang xem khi làm bài, không màn nào poll chờ vị trí
+AnswerService	writeFinalAnswers	attempt.attempt_item	JPA_SAVE	1	không phát	lưu đáp án cuối trong giao dịch đóng phần hoặc nộp bài; AttemptLifecycleService phát attempt cùng giao dịch
+AttemptAdminService	executeCompensate	attempt.attempt_event	JPA_SAVE	1	attempt	ghi sự kiện COMPENSATED sau khi bù lượt thi cho học viên
+AttemptAdminService	markFault	attempt.attempt	JPA_SAVE	1	attempt	đánh dấu lỗi hệ thống cho lượt thi
+AttemptAdminService	restoreFinalizedEssayItems	attempt.attempt_item	JPA_SAVE	1	attempt,ops.queues	khôi phục câu tự luận đã chấm khi chấm lại GRADING_ERROR; phát ops.queues và AttemptGradingService phát attempt cùng giao dịch
+AttemptChoiceService	executeConfirmChoice	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện CHOICE_CONFIRMED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt_part đã phát attempt cùng giao dịch)
+AttemptChoiceService	executeConfirmChoice	attempt.attempt_part	JPA_SAVE	1	attempt	xác nhận môn tự chọn và chuyển phần sang GENERATING
+AttemptChoiceService	persistGeneratedPart	attempt.attempt	JPA_SAVE	1	attempt	bắt đầu đồng hồ chung sau khi sinh xong phần tự chọn
+AttemptChoiceService	persistGeneratedPart	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện PART_OPENED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt_part đã phát attempt cùng giao dịch)
+AttemptChoiceService	persistGeneratedPart	attempt.attempt_item	JPA_SAVE	2	attempt	lưu câu hỏi của phần tự chọn vừa sinh, phát attempt cùng giao dịch
+AttemptChoiceService	persistGeneratedPart	attempt.attempt_part	JPA_SAVE	1	attempt	chuyển phần tự chọn từ GENERATING sang OPEN
+AttemptChoiceService	recordPartGenerationFailureInLock	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GENERATION_FAILED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt_part đã phát attempt cùng giao dịch)
+AttemptChoiceService	recordPartGenerationFailureInLock	attempt.attempt_part	JPA_SAVE	1	attempt	chuyển phần sang GENERATION_FAILED khi sinh đề thất bại
+AttemptChoiceService	startRetryInLock	attempt.attempt_part	JPA_SAVE	1	attempt	chuyển phần từ GENERATION_FAILED sang GENERATING để thử sinh lại
+AttemptGradingService	gradeAndAggregateLocked	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GRADED/REGRADED; chỉ sự kiện COMPENSATED phát từ attempt_event (reaggregateLockedAttempt đã phát attempt cùng giao dịch)
+AttemptGradingService	gradeAndAggregateLocked	attempt.attempt_item	JPA_SAVE	1	attempt,ops.queues	lưu kết quả chấm câu; reaggregateLockedAttempt phát attempt và nhánh pendingReview phát ops.queues cùng giao dịch
+AttemptGradingService	markGradingError	attempt.attempt	JPA_SAVE	1	attempt	chuyển lượt thi sang GRADING_ERROR sau khi hết lượt thử chấm
+AttemptGradingService	markGradingError	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GRADING_FAILED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+AttemptGradingService	publishCorrection	attempt.attempt	JPA_SAVE	1	attempt	cập nhật điểm công bố sau sửa điểm
+AttemptGradingService	publishCorrection	attempt.attempt_item	IMPLICIT	1	attempt	cập nhật ngầm entity AttemptItem (item.recordGrading) trong cùng giao dịch với attemptRepository.saveAndFlush và PublishedScoreCorrections.publishOne
+AttemptGradingService	reaggregateLockedAttempt	attempt.attempt	JPA_SAVE	1	attempt	tổng hợp điểm và cập nhật trạng thái lượt thi (PENDING_REVIEW hoặc SCORED)
+AttemptGradingService	reaggregateLockedAttempt	attempt.official_grade_revision	FN_CALL	1	attempt	chụp phiên bản điểm chính thức (official_grade_revision và official_grade_item) cùng giao dịch reaggregateLockedAttempt
+AttemptGradingService	rollUpAndPersistQuestionSetsIfChanged	attempt.attempt_item	JPA_SAVE	1	attempt	tổng hợp điểm câu chùm trong cùng giao dịch reaggregateLockedAttempt đã phát attempt
+AttemptLifecycleService	advanceOverdueParts	attempt.attempt_event	JPA_SAVE	2	không phát	sự kiện PART_CLOSED/PART_OPENED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt_part đã phát attempt cùng giao dịch)
+AttemptLifecycleService	advanceOverdueParts	attempt.attempt_part	JPA_SAVE	1	attempt	đóng phần quá hạn và mở phần kế tiếp
+AttemptLifecycleService	closeAttemptInLock	attempt.attempt	JPA_SAVE	1	attempt	đóng lượt thi sang GRADING (SUBMITTED, TIME_UP, CHOICE_TIMEOUT, FAULT_CLOSED)
+AttemptLifecycleService	closeAttemptInLock	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện PART_CLOSED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+AttemptLifecycleService	closeAttemptInLock	attempt.attempt_part	JPA_SAVE	1	attempt	đóng hoặc bỏ qua các phần khi đóng lượt thi
+AttemptLifecycleService	executeFinishPart	attempt.attempt_event	JPA_SAVE	2	không phát	sự kiện PART_CLOSED/PART_OPENED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt_part đã phát attempt cùng giao dịch)
+AttemptLifecycleService	executeFinishPart	attempt.attempt_part	JPA_SAVE	1	attempt	đóng phần hiện tại và mở phần kế tiếp hoặc chờ chọn môn
+AttemptLifecycleService	recordAttemptClosedEvent	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện SUBMITTED/TIME_UP/CHOICE_TIMEOUT; chỉ sự kiện COMPENSATED phát từ attempt_event (closeAttemptInLock đã phát attempt cùng giao dịch)
+AttemptStaleWorker	abortStaleById	attempt.attempt	JPA_SAVE	1	attempt	hủy lượt STARTING quá hạn sang ABORTED(STALE_STARTING)
+AttemptStaleWorker	abortStaleById	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GENERATION_FAILED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+AttemptStartService	abortGeneration	attempt.attempt	JPA_SAVE	1	attempt	hủy lượt STARTING sang ABORTED khi sinh đề thất bại
+AttemptStartService	abortGeneration	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GENERATION_FAILED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+AttemptStartService	executeStartOrResume	attempt.attempt	JPA_SAVE	1	attempt	tạo mới lượt thi ở trạng thái STARTING
+AttemptStartService	persistGeneratedPaper	attempt.attempt	JPA_SAVE	1	attempt	chuyển lượt thi từ STARTING sang IN_PROGRESS sau khi sinh đề xong
+AttemptStartService	persistGeneratedPaper	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện STARTED/PART_OPENED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+AttemptStartService	persistGeneratedPaper	attempt.attempt_item	JPA_SAVE	2	attempt	lưu câu hỏi gốc và câu hỏi con khi sinh đề xong, phát attempt cùng giao dịch
+AttemptStartService	persistGeneratedPaper	attempt.attempt_part	JPA_SAVE	1	attempt	tạo và mở các phần thi khi sinh đề xong, phát attempt cùng giao dịch
+EditSessionService	executeClaimSession	attempt.attempt	JPA_SAVE	3	không phát	cập nhật phiên sửa đơn thiết bị (edit_session_id/seen_at), không màn nào poll chờ phiên
+EditSessionService	executeClaimSession	attempt.attempt_event	JPA_SAVE	3	không phát	sự kiện SESSION_CLAIMED/SESSION_TAKEN_OVER; chỉ sự kiện COMPENSATED phát từ attempt_event
+EditSessionService	heartbeat	attempt.attempt	JPA_SAVE	1	không phát	heartbeat cập nhật edit_session_seen_at
+EssayAssignmentService	assignSingleInTx	attempt.essay_assignment	JPA_SAVE	2	ops.queues	giao chấm hoặc gỡ giao chấm câu tự luận cho nhân viên
+EssayAssignmentService	assignSingleInTx	attempt.essay_grade	JPA_SAVE	2	ops.queues	chuyển nháp chấm tự luận sang giám khảo mới; không phát attempt vì nháp nội bộ nhân viên
+EssayAssignmentService	changeDue	attempt.essay_assignment	JPA_SAVE	1	ops.queues	đổi hạn chấm câu tự luận
+EssayDraftSinkAdapter	markFailed	attempt.essay_ai_draft	JPA_SAVE	1	attempt	đánh dấu nháp AI thất bại khi đúng trạng thái GENERATING và resultKey (P-16)
+EssayDraftSinkAdapter	markGenerating	attempt.essay_ai_draft	JPA_SAVE	1	attempt	chuyển nháp AI sang GENERATING cho lượt thi tương ứng (P-16)
+EssayDraftSinkAdapter	publish	attempt.essay_ai_draft	JPA_SAVE	2	attempt	công bố nháp AI (READY) hoặc đánh dấu INVALID_RESULT (FAILED) khi đổi dòng thật; nhánh trả sớm không phát (P-16)
+EssayDraftSinkAdapter	recordAutoDecision	attempt.essay_ai_draft	SQL_INSERT	1	không phát	chỉ ghi quyết định tự động với state=NONE, không đổi trạng thái màn chờ; nhánh chạy tiếp gọi markGenerating phát
+EssayGradingService	claim	attempt.essay_grade	JPA_SAVE	4	ops.queues	nhận chấm, chạm hoặc tiếp quản nháp chấm tự luận; không phát attempt vì nháp nội bộ nhân viên
+EssayGradingService	completeRegradeRoundIfReady	attempt.regrade_case	JPA_SAVE	1	attempt,ops.queues	hoàn tất vòng chấm lại (RESOLVED) cho học viên và hàng chấm
+EssayGradingService	finalizeGrade	attempt.attempt_event	JPA_SAVE	1	không phát	sự kiện GRADED/REGRADED; chỉ sự kiện COMPENSATED phát từ attempt_event (attempt đã phát cùng giao dịch)
+EssayGradingService	finalizeGrade	attempt.attempt_item	JPA_SAVE	1	attempt,ops.queues	ghi điểm chốt câu tự luận; phát ops.queues và reaggregateLockedAttempt phát attempt cùng giao dịch
+EssayGradingService	finalizeGrade	attempt.essay_grade	JPA_SAVE	1	attempt,ops.queues	chốt bản chấm tự luận FINAL; phát ops.queues và reaggregateLockedAttempt phát attempt cùng giao dịch
+EssayGradingService	saveDraft	attempt.essay_grade	JPA_SAVE	1	ops.queues	lưu nháp chấm tự luận; miễn phát attempt (ĐT AC-5), vẫn phát ops.queues
+FirstRoundAssignmentListener	onPending	attempt.essay_assignment	JPA_SAVE	1	ops.queues	tạo phân công vòng chấm đầu cho các câu tự luận chờ chấm
+JdbcAnnouncementNotificationSink	<class>	attempt.student_notification	SQL_INSERT	1	learner.bell	chèn lô thông báo quản trị; chỉ phát cho các user_id thực sự được chèn qua RETURNING (ON CONFLICT DO NOTHING không phát)
+JdbcStudentNotificationWriter	<class>	attempt.student_notification	SQL_INSERT	1	learner.bell	chèn thông báo hệ thống cho học viên; chỉ phát khi RETURNING trả dòng mới
+PublishedScoreCorrections	create	attempt.score_correction	SQL_INSERT	1	không phát	tạo bản nháp sửa điểm DRAFT nội bộ, chưa gắn lượt thi và chưa công bố
+PublishedScoreCorrections	decide	attempt.score_correction	SQL_UPDATE	1	không phát	duyệt hoặc từ chối hồ sơ sửa điểm nội bộ; publishOne phát khi công bố thật
+PublishedScoreCorrections	preview	attempt.score_correction	SQL_UPDATE	1	không phát	chuyển hồ sơ sửa điểm sang IN_REVIEW nội bộ, chưa công bố điểm mới
+PublishedScoreCorrections	preview	attempt.score_correction_target	SQL_INSERT	1	không phát	ghi danh sách lượt thi xem trước nội bộ ở trạng thái IN_REVIEW, chưa công bố
+PublishedScoreCorrections	publishOne	attempt.attempt	SQL_UPDATE	1	attempt	tăng version lượt thi khi công bố sửa điểm chính thức
+PublishedScoreCorrections	publishOne	attempt.official_grade_revision	FN_CALL	1	attempt	chụp phiên bản điểm chính thức (official_grade_revision và official_grade_item) khi công bố sửa điểm
+PublishedScoreCorrections	publishOne	attempt.score_publication	SQL_INSERT	1	attempt	ghi bản công bố sửa điểm chính thức và phát attempt tới chủ lượt thi
+RegradeCaseService	decideInternal	attempt.attempt_item	JPA_SAVE	1	attempt,ops.queues	mở lại câu tự luận khi duyệt phúc khảo hoặc mở chấm lại
+RegradeCaseService	decideInternal	attempt.essay_assignment	JPA_SAVE	2	ops.queues	cập nhật hoặc tạo phân công vòng chấm lại khi duyệt hồ sơ
+RegradeCaseService	decideInternal	attempt.essay_grade	JPA_SAVE	2	attempt,ops.queues	thay thế bản chấm cũ bằng nháp vòng chấm lại khi duyệt hồ sơ
+RegradeCaseService	decideInternal	attempt.regrade_case	JPA_SAVE	2	attempt,ops.queues	từ chối hoặc duyệt hồ sơ phúc khảo / mở chấm lại
+RegradeCaseService	decideInternal	attempt.regrade_case_item	JPA_SAVE	1	attempt,ops.queues	gắn bản nháp chấm mới cho từng câu trong hồ sơ chấm lại
+RegradeCaseService	requestStaff	attempt.regrade_case	JPA_SAVE	1	attempt,ops.queues	nhân viên tạo yêu cầu mở chấm lại
+RegradeCaseService	requestStaff	attempt.regrade_case_item	JPA_SAVE	1	attempt,ops.queues	gắn câu tự luận vào yêu cầu mở chấm lại
+RegradeCaseService	submitAppeal	attempt.regrade_case	JPA_SAVE	1	attempt,ops.queues	học viên gửi yêu cầu phúc khảo (không phát khi replay idempotent)
+RegradeCaseService	submitAppeal	attempt.regrade_case_item	JPA_SAVE	1	attempt,ops.queues	gắn câu tự luận vào yêu cầu phúc khảo
+StudentNotificationQuery	<class>	attempt.student_notification	SQL_UPDATE	3	learner.bell	điểm phát của S2 khi đánh dấu đã đọc (MARK_READ_SQL, MARK_ALL_READ_SQL, MARK_ALL_SYSTEM_READ_SQL)

@@ -313,7 +313,7 @@ class QueryDrWorkerIT extends AbstractIntegrationTest {
             assertThat(nextQueryValues).hasSize(4).containsOnly((Object) null);
 
             QueryDrClaimRepository isolatedClaimRepo =
-                    new QueryDrClaimRepository(isolated, new JdbcTransactionManager(ds));
+                    new QueryDrClaimRepository(isolated, new JdbcTransactionManager(ds), signal -> {});
             List<ClaimedPayment> claimed = isolatedClaimRepo.claimEligibleForWorker(
                     baseNow, Duration.ofMinutes(15), Duration.ofHours(24), Duration.ofMinutes(5), 20);
 

@@ -1,12 +1,15 @@
 package vn.unicom.thi360.attempt.api;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -21,8 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
 import vn.unicom.thi360.attempt.notification.NotificationView;
 import vn.unicom.thi360.attempt.notification.StudentNotificationQuery;
+import vn.unicom.thi360.attempt.notification.StudentNotificationQuery.ReadAllResult;
+import vn.unicom.thi360.attempt.notification.StudentNotificationWriter;
 import vn.unicom.thi360.shared.api.ApiError;
+import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.PageResponse;
+import vn.unicom.thi360.shared.security.PrincipalTag;
 
 @Tag(name = "My Notifications", description = "Thông báo trong ứng dụng cho học viên")
 @RestController
@@ -90,13 +97,37 @@ public class MeNotificationController {
     }
 
     @Operation(operationId = "markAllMyNotificationsRead", summary = "Đánh dấu tất cả thông báo là đã đọc")
-    @ApiResponse(responseCode = "204", description = "Đã đánh dấu tất cả đã đọc")
+    @ApiResponse(
+            responseCode = "204",
+            description = "Đã đánh dấu tất cả đã đọc",
+            headers = @Header(
+                    name = PrincipalTag.HEADER_NAME,
+                    description = "Định danh mờ của tài khoản hiện hành",
+                    schema = @Schema(implementation = String.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Chủ tài khoản dự kiến không khớp với phiên hiện tại",
+            headers = @Header(
+                    name = PrincipalTag.HEADER_NAME,
+                    description = "Định danh mờ của tài khoản hiện hành",
+                    schema = @Schema(implementation = String.class)),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ApiError.class)))
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/read-all")
     public void markAllRead(
-            @RequestParam(name = "supports", required = false) List<String> supports) {
+            @RequestParam(name = "supports", required = false) List<String> supports,
+            @RequestParam(name = "expectedPrincipal", required = false) String expectedPrincipal) {
         UUID userId = attemptAccessGate.requireLearner();
-        notificationQuery.markAllRead(userId, supportsAnnouncement(supports));
+        Set<StudentNotificationWriter.Kind> supportedKinds = supportsAnnouncement(supports)
+                ? Set.of(StudentNotificationWriter.Kind.ANNOUNCEMENT)
+                : Set.of();
+        ReadAllResult result = notificationQuery.readAll(userId, supportedKinds, Optional.ofNullable(expectedPrincipal));
+        switch (result) {
+            case ReadAllResult.Ok ignored -> {}
+            case ReadAllResult.Mismatch ignored -> throw new ConflictException("PRINCIPAL_MISMATCH");
+        }
     }
 
     private static boolean supportsAnnouncement(List<String> supports) {
