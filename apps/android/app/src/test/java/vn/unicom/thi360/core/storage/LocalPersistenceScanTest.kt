@@ -26,6 +26,8 @@ class LocalPersistenceScanTest {
      * - core/preferences/AppPreferences.kt: device-level theme & locale DataStore (Phase 1)
      * - core/appearance/AppearanceCache.kt: public appearance tokens cache (Phase 1)
      * - core/session/SessionCleanup.kt: writes/deletes pending cleanup marker during logout/startup
+     * - core/push/InstallationIdStore.kt: installation-scoped Keystore-encrypted push device state excluded from backup (UNI-3290)
+     * - core/push/PushNotificationChannel.kt: installation-scoped PendingIntent request-code watermark in thi360_push_installation.xml (UNI-3290)
      * - feature/richcontent/assets/AttemptAssetSource.kt: ephemeral viewer temp files in cacheDir/attempt-assets/ purged on close/leave/logout/start (R-177, P2-D-44)
      */
     private val allowlist = setOf(
@@ -37,6 +39,8 @@ class LocalPersistenceScanTest {
         "core/preferences/AppPreferences.kt",
         "core/appearance/AppearanceCache.kt",
         "core/session/SessionCleanup.kt",
+        "core/push/InstallationIdStore.kt",
+        "core/push/PushNotificationChannel.kt",
         "feature/richcontent/assets/AttemptAssetSource.kt",
     )
 
