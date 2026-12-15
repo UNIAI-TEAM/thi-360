@@ -1,10 +1,10 @@
 package vn.unicom.thi360.support.workflow;
 
 import java.sql.Date;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -96,7 +96,7 @@ class JdbcBusinessCalendarRepository implements BusinessCalendarReader {
                 .param(1, id, Types.OTHER)
                 .param(2, year, Types.INTEGER)
                 .param(3, source, Types.VARCHAR)
-                .param(4, Timestamp.from(now), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param(4, now.atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param(5, actorId, Types.OTHER)
                 .param(6, actorRealm == null ? null : actorRealm.name(), Types.VARCHAR)
                 .param(7, actorName, Types.VARCHAR)
@@ -136,7 +136,7 @@ class JdbcBusinessCalendarRepository implements BusinessCalendarReader {
                         """)
                 .param(1, source, Types.VARCHAR)
                 .param(2, nextVersion, Types.INTEGER)
-                .param(3, Timestamp.from(now), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param(3, now.atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param(4, actorId, Types.OTHER)
                 .param(5, actorRealm == null ? null : actorRealm.name(), Types.VARCHAR)
                 .param(6, actorName, Types.VARCHAR)

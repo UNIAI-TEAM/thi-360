@@ -12746,7 +12746,7 @@
     "unconfiguredReadOnly": "Year {year} has not been configured yet.",
     "source": {
       "label": "Official reference",
-      "placeholder": "Example: Notice No. 6150/TB-BLDTBXH",
+      "placeholder": "Example: Notice No. .../TB-...",
       "hint": "Reference number of the official notice or decision (up to {max} characters).",
       "required": "Please enter the official reference number.",
       "tooLong": "Official reference must be at most {max} characters.",

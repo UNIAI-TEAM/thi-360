@@ -187,7 +187,6 @@ export function SupportHolidaysView({
 
   const serverData = yearQuery.data;
 
-  // Synchronize draft when server data arrives for a new year or when there are no unsaved edits.
   const effectiveSource =
     draft && draft.year === selectedYear ? draft.source : (serverData?.source ?? "");
   const effectiveHolidays = useMemo(
@@ -276,7 +275,6 @@ export function SupportHolidaysView({
     },
   });
 
-  // Protect unsaved changes on browser close / refresh and in-app anchor clicks.
   useEffect(() => {
     if (!isDirty) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {

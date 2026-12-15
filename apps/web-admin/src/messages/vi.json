@@ -12746,7 +12746,7 @@
     "unconfiguredReadOnly": "Năm {year} chưa được khai báo lịch nghỉ lễ.",
     "source": {
       "label": "Số văn bản",
-      "placeholder": "Ví dụ: Thông báo số 6150/TB-BLĐTBXH",
+      "placeholder": "Ví dụ: Thông báo số .../TB-...",
       "hint": "Ghi số hiệu văn bản hoặc thông báo chính thức làm căn cứ (tối đa {max} ký tự).",
       "required": "Vui lòng nhập số văn bản làm căn cứ.",
       "tooLong": "Số văn bản tối đa {max} ký tự.",
