@@ -488,12 +488,14 @@ public class PublishedExamReader implements PublishedExamPort {
     private Listing listing(JsonNode config) {
         JsonNode listing = config.path("listing");
         if (!listing.isObject()) return null;
+        UUID coverAssetId = uuid(listing, "coverAssetId");
         return new Listing(text(listing, "summary"), text(listing, "objectives"), text(listing, "audience"),
                 listing.hasNonNull("listPriceVnd") ? listing.path("listPriceVnd").asLong() : null,
                 integer(listing, "attemptsGranted"), listing.path("benefitAiExplanation").asBoolean(false),
                 listing.path("benefitStrengthWeakness").asBoolean(false),
                 text(listing, "benefitNote"), text(listing, "description"),
-                uuid(listing, "coverAssetId"));
+                coverAssetId,
+                coverAssetId == null ? null : ExamListingSnapshot.readFocus(listing.path("coverFocus")));
     }
 
     private Part part(JsonNode part, ExamPart structure) {

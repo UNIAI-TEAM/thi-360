@@ -291,7 +291,15 @@ public enum Permission {
             34,
             Access.MANAGE,
             "Gửi thông báo",
-            "Soạn, ước tính người nhận, gửi ngay, hẹn giờ, sửa và hủy thông báo tới học viên");
+            "Soạn, ước tính người nhận, gửi ngay, hẹn giờ, sửa và hủy thông báo tới học viên"),
+    SUPPORT_MANAGE(
+            PermissionObject.SUPPORT,
+            Kind.EXTRA,
+            Permissions.SUPPORT_MANAGE,
+            35,
+            Access.MANAGE,
+            "Quản lý nhóm hỗ trợ",
+            "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận và xem thành viên nhóm hỗ trợ");
 
     public enum Kind {
         VIEW,

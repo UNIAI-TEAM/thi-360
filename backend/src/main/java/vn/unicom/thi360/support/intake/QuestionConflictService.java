@@ -23,6 +23,7 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.support.intake.spi.QuestionConflictIntake;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 @Service
 class QuestionConflictService implements QuestionConflictIntake {
@@ -34,6 +35,7 @@ class QuestionConflictService implements QuestionConflictIntake {
     private final Clock clock;
     private final ObjectMapper json;
     private final SupportGroupDirectory supportGroups;
+    private final SupportSignals signals;
 
     QuestionConflictService(
             JdbcClient db,
@@ -41,13 +43,15 @@ class QuestionConflictService implements QuestionConflictIntake {
             AuditRecorder audit,
             Clock clock,
             ObjectMapper json,
-            SupportGroupDirectory supportGroups) {
+            SupportGroupDirectory supportGroups,
+            SupportSignals signals) {
         this.db = db;
         this.codes = codes;
         this.audit = audit;
         this.clock = clock;
         this.json = json;
         this.supportGroups = supportGroups;
+        this.signals = signals;
     }
 
     @Override
@@ -64,6 +68,7 @@ class QuestionConflictService implements QuestionConflictIntake {
                 UUID ticketId = openTicket.get();
                 if (recordReport(conflict.outputId(), ticketId, clock.instant())) {
                     incrementReportCount(ticketId);
+                    signals.deskTickets();
                     return ticketId;
                 }
                 return findReportedTicket(conflict.outputId()).orElse(ticketId);
@@ -157,6 +162,7 @@ class QuestionConflictService implements QuestionConflictIntake {
                         .actor(null, null, List.of(), AuditActorType.SYSTEM)
                         .after(Map.of("ticketId", ticketId.toString(), "teamId", queue.toString()))
                         .build());
+        signals.deskTickets();
         return ticketId;
     }
 

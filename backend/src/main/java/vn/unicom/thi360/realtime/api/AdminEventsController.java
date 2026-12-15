@@ -1,6 +1,12 @@
 package vn.unicom.thi360.realtime.api;
 
-import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -17,6 +23,7 @@ import vn.unicom.thi360.realtime.channel.ChannelKind;
 import vn.unicom.thi360.realtime.channel.ChannelRegistry;
 import vn.unicom.thi360.realtime.spi.RecipientAccess;
 import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.UnauthenticatedException;
 import vn.unicom.thi360.shared.security.CurrentUser;
@@ -24,8 +31,8 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.shared.security.SessionFilter;
 
+@Tag(name = "Realtime Events", description = "Luồng sự kiện thời gian thực (SSE)")
 @RestController
-@Hidden
 public class AdminEventsController {
 
     private final CurrentUserProvider currentUserProvider;
@@ -44,6 +51,42 @@ public class AdminEventsController {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
+    @Operation(
+            operationId = "streamAdminEvents",
+            summary = "Mở luồng sự kiện thời gian thực (SSE) cho quản trị viên")
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Luồng sự kiện SSE đã mở (event: ready|ping|evicted|resync|<chủ đề>, data: {\"key\":\"...\"} hoặc {})",
+                headers = {
+                    @Header(
+                            name = HttpHeaders.CACHE_CONTROL,
+                            description = "private, no-store",
+                            schema = @Schema(implementation = String.class)),
+                    @Header(
+                            name = "X-Accel-Buffering",
+                            description = "no",
+                            schema = @Schema(implementation = String.class))
+                },
+                content =
+                        @Content(
+                                mediaType = MediaType.TEXT_EVENT_STREAM_VALUE,
+                                schema = @Schema(type = "string"))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Chưa xác thực hoặc access token đã hết hạn (UNAUTHENTICATED, ACCESS_EXPIRED)",
+                content =
+                        @Content(
+                                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                schema = @Schema(implementation = ApiError.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Không phải phiên quản trị hoặc thiếu quyền đọc sự kiện (FORBIDDEN)",
+                content =
+                        @Content(
+                                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                schema = @Schema(implementation = ApiError.class)))
+    })
     @GetMapping("/api/v1/admin/events")
     @RequirePermission(
             anyOf = {

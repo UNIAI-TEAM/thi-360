@@ -11,3 +11,6 @@ thi360:
       scheduling-enabled: false
   s3:
     mode: memory
+  push:
+    worker:
+      scheduling-enabled: false

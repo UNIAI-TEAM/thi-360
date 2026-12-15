@@ -85,6 +85,7 @@ class MobileFixtureInventoryTest {
                 MobileResultFixturesIT.Fixtures.SET,
                 MobileNotificationFixturesIT.Fixtures.SET,
                 MobilePushDeviceFixturesIT.Fixtures.SET,
+                RealtimeContractFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
@@ -331,6 +332,7 @@ class MobileFixtureInventoryTest {
         m.put("me-notifications-read", "markMyNotificationRead");
         m.put("me-push-devices-put", "registerMyPushDevice");
         m.put("me-push-devices-delete", "unregisterMyPushDevice");
+        m.put("me-events", "streamMyEvents");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
@@ -412,14 +414,17 @@ class MobileFixtureInventoryTest {
                 "api/register-resend-200.json",
                 "api/register-resend-422-email-code-expired.json",
                 "api/register-resend-429-rate-limited.json",
-                // 6.1 Catalog & Exam Access (11)
+                // 6.1 Catalog & Exam Access (14)
                 "api/storefront-filters-200.json",
                 "api/storefront-filters-429-rate-limited.json",
                 "api/storefront-products-list-200.json",
+                "api/storefront-products-list-200-with-cover-focus.json",
                 "api/storefront-products-list-200-empty.json",
                 "api/storefront-products-list-429-rate-limited.json",
                 "api/storefront-products-detail-200-exam.json",
+                "api/storefront-products-detail-200-exam-with-cover-focus.json",
                 "api/storefront-products-detail-200-bundle.json",
+                "api/storefront-products-detail-200-bundle-with-cover-focus.json",
                 "api/storefront-products-detail-404-not-found.json",
                 "api/storefront-products-detail-410-product-discontinued.json",
                 "api/exam-access-query-200.json",
@@ -449,8 +454,9 @@ class MobileFixtureInventoryTest {
                 "api/vnpay-return-200-pending.json",
                 "api/vnpay-return-404-order-not-found.json",
                 "api/vnpay-return-422-vnpay-signature-invalid.json",
-                // 6.3 My Exams, History, Catalog Options (9)
+                // 6.3 My Exams, History, Catalog Options (10)
                 "api/my-exams-list-200.json",
+                "api/my-exams-list-200-with-cover-focus.json",
                 "api/my-exams-list-200-empty.json",
                 "api/my-exams-list-403-forbidden.json",
                 "api/attempts-list-200.json",
@@ -585,6 +591,9 @@ class MobileFixtureInventoryTest {
                 "api/me-push-devices-put-400-token.json",
                 "api/me-push-devices-put-403-not-student.json",
                 "api/me-push-devices-put-409-stale.json",
+                // UNI-3311 Realtime SSE (2)
+                "api/me-events-401.json",
+                "api/me-events-403.json",
                 // 6.7 Profile, Avatar, Email (17)
                 "api/me-profile-200-avatar-pending-email.json",
                 "api/me-profile-update-200.json",
