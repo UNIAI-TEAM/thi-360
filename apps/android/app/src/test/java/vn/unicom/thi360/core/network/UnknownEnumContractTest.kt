@@ -675,6 +675,74 @@ class UnknownEnumContractTest {
         }
     }
 
+    @Test
+    fun interceptorEnumGuardCoversAllRequestEnumParamsAndFieldsInMobileOpenApi() {
+        val specJson = Json.parseToJsonElement(
+            ContractFixtureLoader.openApiSpecFile().readText(Charsets.UTF_8),
+        ).jsonObject
+        val schemas = specJson["components"]!!.jsonObject["schemas"]!!.jsonObject
+        val paths = specJson["paths"]!!.jsonObject
+        val httpMethods = setOf("get", "head", "post", "put", "patch", "delete")
+        val queryEnumParams = LinkedHashSet<String>()
+        val bodyEnumFields = LinkedHashSet<String>()
+
+        fun collectBodyEnumFields(schemaObj: JsonObject, propName: String?, visiting: Set<String>) {
+            val ref = schemaObj["\$ref"]?.jsonPrimitive?.contentOrNull
+            if (ref != null) {
+                val target = ref.substringAfterLast('/')
+                if (target in visiting) return
+                schemas[target]?.jsonObject?.let {
+                    collectBodyEnumFields(it, propName, visiting + target)
+                }
+                return
+            }
+            if (schemaObj["enum"] != null && propName != null) {
+                bodyEnumFields.add(propName)
+                return
+            }
+            schemaObj["properties"]?.jsonObject?.forEach { (k, v) ->
+                (v as? JsonObject)?.let { collectBodyEnumFields(it, k, visiting) }
+            }
+            (schemaObj["items"] as? JsonObject)?.let { collectBodyEnumFields(it, propName, visiting) }
+            schemaObj["allOf"]?.jsonArray?.forEach { sub ->
+                (sub as? JsonObject)?.let { collectBodyEnumFields(it, propName, visiting) }
+            }
+            schemaObj["oneOf"]?.jsonArray?.forEach { sub ->
+                (sub as? JsonObject)?.let { collectBodyEnumFields(it, propName, visiting) }
+            }
+        }
+
+        for ((_, pathItemEl) in paths) {
+            val pathItem = pathItemEl.jsonObject
+            for (method in httpMethods) {
+                val op = pathItem[method]?.jsonObject ?: continue
+                op["parameters"]?.jsonArray?.forEach { pEl ->
+                    val pObj = pEl.jsonObject
+                    val paramIn = pObj["in"]?.jsonPrimitive?.contentOrNull
+                    val name = pObj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    val schema = pObj["schema"]?.jsonObject ?: return@forEach
+                    if (paramIn == "query" && schema["enum"] != null) {
+                        queryEnumParams.add(name)
+                    }
+                }
+                val bodySchema = op["requestBody"]?.jsonObject
+                    ?.get("content")?.jsonObject
+                    ?.get("application/json")?.jsonObject
+                    ?.get("schema")?.jsonObject
+                if (bodySchema != null) {
+                    collectBodyEnumFields(bodySchema, null, emptySet())
+                }
+            }
+        }
+
+        assertTrue("Expected query enum params in openapi-mobile.json", queryEnumParams.isNotEmpty())
+        assertTrue("Expected body enum fields in openapi-mobile.json", bodyEnumFields.isNotEmpty())
+        val missingQuery = queryEnumParams - Thi360RequestInterceptor.ENUM_QUERY_PARAM_NAMES
+        val missingBody = bodyEnumFields - Thi360RequestInterceptor.ENUM_BODY_FIELD_NAMES
+        assertTrue("Missing query enum params in Thi360RequestInterceptor: $missingQuery", missingQuery.isEmpty())
+        assertTrue("Missing body enum fields in Thi360RequestInterceptor: $missingBody", missingBody.isEmpty())
+    }
+
     companion object {
         private const val UNKNOWN_ENUM_VALUE = "__UNKNOWN_FUTURE_ENUM_VALUE__"
     }

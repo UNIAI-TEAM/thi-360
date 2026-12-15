@@ -302,7 +302,8 @@ internal fun TicketList(repo: SupportRepository, navigator: AppNavigator) {
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val options: List<TicketView.State?> = listOf(null) + TicketView.State.entries
+                        val options: List<TicketView.State?> = listOf(null) +
+                            TicketView.State.entries.filter { it != TicketView.State.UNKNOWN_DEFAULT_OPEN_API }
                         options.forEach { stateOption ->
                             val selected = filter == stateOption
                             FilterChip(

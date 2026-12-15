@@ -4,6 +4,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.GZIPInputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -67,6 +72,8 @@ class Thi360RequestInterceptor(
             throw IOException("Refusing to send unknown OpenAPI placeholder in request path")
         }
         for (i in 0 until url.querySize) {
+            val name = url.queryParameterName(i)
+            if (name !in ENUM_QUERY_PARAM_NAMES) continue
             val value = url.queryParameterValue(i) ?: continue
             if (value.equals(UNKNOWN_OPENAPI_SENTINEL, ignoreCase = true)) {
                 throw IOException("Refusing to send unknown OpenAPI placeholder in query parameter")
@@ -74,17 +81,32 @@ class Thi360RequestInterceptor(
         }
         val body = request.body ?: return
         val mediaType = body.contentType()
-        val isJson = mediaType == null ||
+        val isJson = mediaType != null &&
             mediaType.subtype.contains("json", ignoreCase = true)
         if (!isJson || body.isOneShot()) return
         val contentLength = runCatching { body.contentLength() }.getOrDefault(-1L)
-        if (contentLength > MAX_REQUEST_INSPECT_BYTES) return
+        if (contentLength !in 0L..MAX_REQUEST_INSPECT_BYTES) return
         val buffer = Buffer()
         body.writeTo(buffer)
-        val raw = buffer.readUtf8()
-        if (raw.contains(UNKNOWN_OPENAPI_JSON_LITERAL, ignoreCase = true)) {
+        val parsed = runCatching { Json.parseToJsonElement(buffer.readUtf8()) }.getOrNull() ?: return
+        if (containsUnknownEnumField(parsed)) {
             throw IOException("Refusing to send unknown OpenAPI placeholder in request body")
         }
+    }
+
+    private fun containsUnknownEnumField(element: JsonElement): Boolean = when (element) {
+        is JsonObject -> element.entries.any { (key, value) ->
+            (key in ENUM_BODY_FIELD_NAMES && isUnknownSentinelValue(value)) ||
+                containsUnknownEnumField(value)
+        }
+        is JsonArray -> element.any { containsUnknownEnumField(it) }
+        else -> false
+    }
+
+    private fun isUnknownSentinelValue(element: JsonElement): Boolean = when (element) {
+        is JsonPrimitive -> element.isString && element.content.equals(UNKNOWN_OPENAPI_SENTINEL, ignoreCase = true)
+        is JsonArray -> element.any { isUnknownSentinelValue(it) }
+        else -> false
     }
 
     private data class Origin(
@@ -104,9 +126,24 @@ class Thi360RequestInterceptor(
         const val HEADER_APP_VERSION = "Thi360-App-Version"
         const val PLATFORM_ANDROID = "ANDROID"
         private const val UNKNOWN_OPENAPI_SENTINEL = "unknown_default_open_api"
-        private const val UNKNOWN_OPENAPI_JSON_LITERAL = "\"unknown_default_open_api\""
         private const val MAX_REQUEST_INSPECT_BYTES = 1024L * 1024L
         private const val MAX_ERROR_PEEK_BYTES = 64L * 1024L
+
+        internal val ENUM_QUERY_PARAM_NAMES = setOf(
+            "state",
+            "kind",
+            "format",
+            "sort",
+        )
+
+        internal val ENUM_BODY_FIELD_NAMES = setOf(
+            "state",
+            "category",
+            "kind",
+            "platform",
+            "apnsEnvironment",
+            "appLocale",
+        )
 
         private fun decompressGzipBounded(compressed: ByteArray, maxBytes: Int): String? {
             if (compressed.isEmpty()) return null
