@@ -960,7 +960,7 @@ describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
     expect(hub.subscriberCount("attempt")).toBe(1);
 
     await act(async () => {
-      resolveFirst({ attemptId: "att-r1-10-review", items: [] });
+      resolveFirst({ attemptId: ATTEMPT_ID, locale: "vi", items: [] });
       await Promise.resolve();
     });
     await waitFor(() => expect(hub.subscriberCount("attempt")).toBe(0));

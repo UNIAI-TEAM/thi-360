@@ -99,11 +99,13 @@ export function createTestRealtimeHub(options: {
 }): RealtimeHub {
   const heldLocks = new Set<string>();
   const locks: WebLocksLike = {
-    async request(name, _opts, callback) {
-      if (heldLocks.has(name)) return undefined;
+    async request<T>(name: string, _opts: { signal?: AbortSignal }, callback: () => Promise<T>): Promise<T> {
+      if (heldLocks.has(name)) {
+        return new Promise<T>(() => {});
+      }
       heldLocks.add(name);
       try {
-        return await callback({ name });
+        return await callback();
       } finally {
         heldLocks.delete(name);
       }
@@ -114,9 +116,6 @@ export function createTestRealtimeHub(options: {
     getItem: (k) => map.get(k) ?? null,
     setItem: (k, v) => {
       map.set(k, v);
-    },
-    removeItem: (k) => {
-      map.delete(k);
     },
   };
   const peers = new Set<(event: { data: unknown }) => void>();

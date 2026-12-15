@@ -92,11 +92,12 @@ export function useAttemptResultQuery({
   const cachedOnMountKeyRef = useRef<string | null>(null);
   const hadCachedDataOnMountRef = useRef(false);
   const cacheIdentity = `${attemptId}:${userId ?? ""}`;
-  if (cachedOnMountKeyRef.current !== cacheIdentity) {
+  useEffect(() => {
+    if (cachedOnMountKeyRef.current === cacheIdentity) return;
     cachedOnMountKeyRef.current = cacheIdentity;
     hadCachedDataOnMountRef.current =
       queryClient.getQueryData<AttemptResultResponse>(queryKey) !== undefined;
-  }
+  }, [cacheIdentity, queryClient, queryKey]);
 
   const source = useMemo(
     () => (attemptId ? attemptResultSource(attemptId) : null),

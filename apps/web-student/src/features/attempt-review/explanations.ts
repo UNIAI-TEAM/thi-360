@@ -231,12 +231,13 @@ export function useExplanations(
 
   const cachedOnMountKeyRef = useRef<string | null>(null);
   const hadCachedDataOnMountRef = useRef(false);
-  const cacheIdentity = `${attemptId}:${locale}`;
-  if (cachedOnMountKeyRef.current !== cacheIdentity) {
+  const cacheIdentity = `${attemptId}:${userId ?? ""}:${locale}`;
+  useEffect(() => {
+    if (cachedOnMountKeyRef.current === cacheIdentity) return;
     cachedOnMountKeyRef.current = cacheIdentity;
     hadCachedDataOnMountRef.current =
       queryClient.getQueryData<AttemptExplanationsResponse>(queryKey) !== undefined;
-  }
+  }, [cacheIdentity, queryClient, queryKey]);
 
   const query = useGatedQuery(source, {
     queryKey,

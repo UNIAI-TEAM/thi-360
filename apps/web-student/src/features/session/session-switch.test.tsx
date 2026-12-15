@@ -345,8 +345,8 @@ describe("Student session switching & principal binding (AC-5, AC-8)", () => {
   });
 
   it("R1-2: đổi phiên xóa chủ và dữ liệu cũ đồng bộ trước mọi await; đăng xuất lúc đang nạp lại không hồi sinh B; B rồi C liên tiếp nạp C", async () => {
-    let activeUser: StudentSession = USER_A;
-    let activePrincipal = "principal-A";
+    const activeUser: StudentSession = USER_A;
+    const activePrincipal = "principal-A";
     let pendingRebindB: ReturnType<typeof deferred<Response>> | null = null;
     let pendingRebindC: ReturnType<typeof deferred<Response>> | null = null;
     let mode: "normal" | "hold-b" | "hold-b-then-c" = "normal";

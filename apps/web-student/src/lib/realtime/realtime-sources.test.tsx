@@ -4,8 +4,8 @@ import { createDenialStore, RealtimeProvider, type DenialStore } from "@thi360/w
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttemptPlayer, type AttemptPlayerDeps } from "@/features/attempt-player/attempt-player";
-import type { AttemptStateResponse } from "@/features/attempt-player/api";
 import { PreparingScreen } from "@/features/attempt-prepare/preparing-screen";
+import type { AttemptStateResponse } from "@/features/attempt-prepare/api";
 import type { AttemptResultResponse } from "@/features/attempt-result/api";
 import { useAttemptResultQuery } from "@/features/attempt-result/use-attempt-result-query";
 import {
@@ -282,13 +282,11 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       const deps: AttemptPlayerDeps = {
         loadAttemptStateFn,
         claimEditSessionFn: vi.fn(async () => ({ sessionId: "s-1", state: "ACTIVE", leaseExpiresAt: "2026-12-15T12:00:00Z" }) as never),
-        heartbeatEditSessionFn: vi.fn(async () => ({ sessionId: "s-1", state: "ACTIVE", leaseExpiresAt: "2026-12-15T12:00:00Z" }) as never),
         saveAnswersFn: vi.fn(async () => ({ saved: 0 }) as never),
         finishPartFn: vi.fn(async () => ({}) as never),
         submitAttemptFn: vi.fn(async () => ({}) as never),
         refreshSessionFn: vi.fn(async () => {}),
         navigateFn: vi.fn(),
-        loadCurrentSessionFn: vi.fn(async () => STUDENT_SESSION),
       };
 
       const view = renderWithProviders(
@@ -333,13 +331,11 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       const deps: AttemptPlayerDeps = {
         loadAttemptStateFn,
         claimEditSessionFn: vi.fn(async () => ({ sessionId: "s-1", state: "ACTIVE", leaseExpiresAt: "2026-12-15T12:00:00Z" }) as never),
-        heartbeatEditSessionFn: vi.fn(async () => ({ sessionId: "s-1", state: "ACTIVE", leaseExpiresAt: "2026-12-15T12:00:00Z" }) as never),
         saveAnswersFn: vi.fn(async () => ({ saved: 0 }) as never),
         finishPartFn: vi.fn(async () => ({}) as never),
         submitAttemptFn: vi.fn(async () => ({}) as never),
         refreshSessionFn: vi.fn(async () => {}),
         navigateFn: vi.fn(),
-        loadCurrentSessionFn: vi.fn(async () => STUDENT_SESSION),
       };
       const view = renderWithProviders(
         <RealtimeProvider hub={hub}>
@@ -451,6 +447,7 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       const staleDef = deferred<AttemptExplanationsResponse>();
       const makeExp = (text: string): AttemptExplanationsResponse => ({
         attemptId: "att-src-11",
+        locale: "vi",
         items: [
           {
             itemId: "q-1",
@@ -514,6 +511,7 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const payload: AttemptExplanationsResponse = {
         attemptId: "att-src-11c",
+        locale: "vi",
         items: [
           {
             itemId: "q-1",
@@ -576,7 +574,7 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
         if (call === 4) return Promise.reject(new ApiStatusError(503, "Unavailable"));
         return Promise.resolve(makeCom("Nhận xét mới #14"));
       });
-      const scope = { kind: "HSA", range: "30d" as const };
+      const scope = { kind: "HSA", range: "D30" as const };
       const { result, unmount } = renderHook(
         () =>
           useCommentary(scope, {
@@ -638,7 +636,7 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
           } as never,
         })
         .mockRejectedValueOnce(new ApiStatusError(503, "Unavailable"));
-      const scope = { kind: "HSA", range: "30d" as const };
+      const scope = { kind: "HSA", range: "D30" as const };
       const { result, unmount } = renderHook(
         () =>
           useCommentary(scope, {

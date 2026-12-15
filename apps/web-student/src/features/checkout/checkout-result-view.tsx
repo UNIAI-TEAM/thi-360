@@ -158,12 +158,13 @@ export function CheckoutResultView({
   const cachedOrderKeyRef = useRef<string | null>(null);
   const hadCachedOrderOnMountRef = useRef(false);
   const orderCacheIdentity = `${verifiedOrderCode}:${session?.id ?? ""}`;
-  if (cachedOrderKeyRef.current !== orderCacheIdentity) {
+  useEffect(() => {
+    if (cachedOrderKeyRef.current === orderCacheIdentity) return;
     cachedOrderKeyRef.current = orderCacheIdentity;
     hadCachedOrderOnMountRef.current = Boolean(
       verifiedOrderCode && queryClient.getQueryData<OrderDetail>(orderQueryKey) !== undefined,
     );
-  }
+  }, [orderCacheIdentity, orderQueryKey, queryClient, verifiedOrderCode]);
 
   const orderSource = useMemo(
     () => (verifiedOrderCode ? checkoutOrderSource(verifiedOrderCode) : null),

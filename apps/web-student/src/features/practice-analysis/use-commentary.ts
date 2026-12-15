@@ -125,13 +125,14 @@ export function useCommentary(
 
   const cachedOnMountKeyRef = useRef<string | null>(null);
   const hadCachedDataOnMountRef = useRef(false);
-  const cacheIdentity = scopeKey ?? "";
-  if (cachedOnMountKeyRef.current !== cacheIdentity) {
+  const cacheIdentity = `${scopeKey ?? ""}:${userId ?? ""}`;
+  useEffect(() => {
+    if (cachedOnMountKeyRef.current === cacheIdentity) return;
     cachedOnMountKeyRef.current = cacheIdentity;
     hadCachedDataOnMountRef.current = Boolean(
       activeScope && queryClient.getQueryData<CommentaryResponse>(queryKey) !== undefined,
     );
-  }
+  }, [activeScope, cacheIdentity, queryClient, queryKey]);
 
   const query = useGatedQuery(source, {
     queryKey,
