@@ -181,7 +181,7 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
     }
 
     func fetchAvatarSource(from rawURL: String) async -> Result<Data, AvatarSourceLoadError> {
-        guard let sourceId = Self.extractAvatarSourceId(from: rawURL) else {
+        guard let sourceId = AvatarSourcePath.extractSourceId(from: rawURL) else {
             return .failure(.failed)
         }
         do {
@@ -567,24 +567,6 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
         default:
             .rejected
         }
-    }
-
-    static func extractAvatarSourceId(from rawURL: String) -> String? {
-        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let path: String
-        if trimmed.hasPrefix("/") {
-            path = URLComponents(string: trimmed)?.path ?? trimmed
-        } else if let url = URL(string: trimmed) {
-            path = url.path
-        } else {
-            return nil
-        }
-        let prefix = "/api/v1/me/avatar/source/"
-        guard path.hasPrefix(prefix) else { return nil }
-        let id = String(path.dropFirst(prefix.count))
-        guard !id.isEmpty, !id.contains("/") else { return nil }
-        return id
     }
 
     private static func decodeAvatarFocus(from data: Data?) -> AvatarFocusPoint? {

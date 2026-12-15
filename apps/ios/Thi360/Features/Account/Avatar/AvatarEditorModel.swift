@@ -174,8 +174,23 @@ final class AvatarEditorModel: Identifiable {
         emitCompletion(isUncertain ? .uncertain : .cancelled)
     }
 
-    @discardableResult
-    func startSave() -> Task<Void, Never>? {
+    func startSave() {
+        _ = enqueueSaveTask()
+    }
+
+    func save() async {
+        await enqueueSaveTask()?.value
+    }
+
+    func startRetryReconcile() {
+        _ = enqueueRetryReconcileTask()
+    }
+
+    func retryReconcile() async {
+        await enqueueRetryReconcileTask()?.value
+    }
+
+    private func enqueueSaveTask() -> Task<Void, Never>? {
         guard canSave else { return nil }
         let submitted = beginSavingSubmission()
         let task = Task<Void, Never> { [weak self] in
@@ -186,12 +201,7 @@ final class AvatarEditorModel: Identifiable {
         return task
     }
 
-    func save() async {
-        await startSave()?.value
-    }
-
-    @discardableResult
-    func startRetryReconcile() -> Task<Void, Never>? {
+    private func enqueueRetryReconcileTask() -> Task<Void, Never>? {
         guard canRetryReconcile, let submitted = lastSubmittedFocus else { return nil }
         saveState = .saving
         let task = Task<Void, Never> { [weak self] in
@@ -200,10 +210,6 @@ final class AvatarEditorModel: Identifiable {
         }
         saveTask = task
         return task
-    }
-
-    func retryReconcile() async {
-        await startRetryReconcile()?.value
     }
 
     private func beginSavingSubmission() -> AvatarFocusPoint {
