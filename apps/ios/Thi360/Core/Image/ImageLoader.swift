@@ -97,6 +97,16 @@ struct ClientTransportImageDataFetcher: ImageDataFetching {
     }
 }
 
+private final class CachedImageEntry {
+    let image: UIImage
+    let sessionEpoch: UInt64?
+
+    init(image: UIImage, sessionEpoch: UInt64?) {
+        self.image = image
+        self.sessionEpoch = sessionEpoch
+    }
+}
+
 final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
     let id = "core.imageLoader"
     let apiBaseURL: URL
@@ -104,7 +114,10 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
     private let tokenStore: any TokenStore
     private let refresher: TokenRefresher?
     private let fetcher: any ImageDataFetching
-    private let cache = NSCache<NSString, UIImage>()
+    private let cacheLock = NSLock()
+    private let authenticatedCache = NSCache<NSString, CachedImageEntry>()
+    private let publicCache = NSCache<NSString, UIImage>()
+    private var lastAuthenticatedEpoch: UInt64?
 
     init(
         apiBaseURL: URL,
@@ -117,7 +130,8 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         self.tokenStore = tokenStore
         self.refresher = refresher
         self.fetcher = fetcher
-        self.cache.countLimit = maxCachedImages
+        self.authenticatedCache.countLimit = maxCachedImages
+        self.publicCache.countLimit = maxCachedImages
     }
 
     func resolveURL(_ rawURL: String) -> URL? {
@@ -151,7 +165,13 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
     }
 
     func cachedImage(for url: URL) -> UIImage? {
-        cache.object(forKey: url.absoluteString as NSString)
+        let cacheKey = url.absoluteString as NSString
+        return cacheLock.withLock {
+            if let image = cachedAuthenticatedImageLocked(forKey: cacheKey) {
+                return image
+            }
+            return publicCache.object(forKey: cacheKey)
+        }
     }
 
     func loadImage(from rawURL: String, authenticated: Bool = true) async throws -> UIImage {
@@ -163,17 +183,29 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
 
     func loadImage(from url: URL, authenticated: Bool = true) async throws -> UIImage {
         let cacheKey = url.absoluteString as NSString
-        if let cached = cache.object(forKey: cacheKey) {
+        let attachBearer = authenticated && shouldAttachBearer(for: url)
+        if let cached = cachedImage(forKey: cacheKey, authenticated: attachBearer) {
             return cached
         }
 
-        let attachBearer = authenticated && shouldAttachBearer(for: url)
         let snapshot: SessionAuthSnapshot?
         let initialTokens: SessionTokens?
+        var skipAuthenticatedCacheWrite = false
         if attachBearer {
-            if let refresher, let captured = try? refresher.captureAuthSnapshot(using: tokenStore) {
-                snapshot = captured
-                initialTokens = captured.tokens
+            if let refresher {
+                do {
+                    if let captured = try refresher.captureAuthSnapshot(using: tokenStore) {
+                        snapshot = captured
+                        initialTokens = captured.tokens
+                    } else {
+                        snapshot = nil
+                        initialTokens = try? tokenStore.read()
+                    }
+                } catch {
+                    snapshot = nil
+                    initialTokens = nil
+                    skipAuthenticatedCacheWrite = true
+                }
             } else {
                 snapshot = nil
                 initialTokens = try? tokenStore.read()
@@ -223,10 +255,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
             guard let image = UIImage(data: retryData) else {
                 throw ImageLoaderError.invalidImageData
             }
-            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
-                throw CancellationError()
-            }
-            cache.setObject(image, forKey: cacheKey)
+            try storeAuthenticatedImage(image, forKey: cacheKey, snapshot: snapshot)
             return image
         }
 
@@ -240,19 +269,78 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         guard let image = UIImage(data: data) else {
             throw ImageLoaderError.invalidImageData
         }
-        if let snapshot, let refresher, !refresher.isAuthSnapshotCurrent(snapshot) {
-            throw CancellationError()
+        if attachBearer {
+            if !skipAuthenticatedCacheWrite {
+                try storeAuthenticatedImage(image, forKey: cacheKey, snapshot: snapshot)
+            }
+        } else {
+            cacheLock.withLock {
+                publicCache.setObject(image, forKey: cacheKey)
+            }
         }
-        cache.setObject(image, forKey: cacheKey)
         return image
     }
 
     func clearMemoryCache() {
-        cache.removeAllObjects()
+        cacheLock.withLock {
+            authenticatedCache.removeAllObjects()
+            lastAuthenticatedEpoch = nil
+        }
     }
 
     func onLogout(accountId: String) async throws {
         clearMemoryCache()
+    }
+
+    private func cachedImage(forKey cacheKey: NSString, authenticated: Bool) -> UIImage? {
+        cacheLock.withLock {
+            if authenticated {
+                return cachedAuthenticatedImageLocked(forKey: cacheKey)
+            }
+            return publicCache.object(forKey: cacheKey)
+        }
+    }
+
+    private func cachedAuthenticatedImageLocked(forKey cacheKey: NSString) -> UIImage? {
+        guard let entry = authenticatedCache.object(forKey: cacheKey) else {
+            return nil
+        }
+        if let epoch = entry.sessionEpoch,
+           let refresher,
+           !refresher.isAuthSnapshotCurrent(SessionAuthSnapshot(epoch: epoch, tokens: nil))
+        {
+            authenticatedCache.removeAllObjects()
+            lastAuthenticatedEpoch = nil
+            return nil
+        }
+        return entry.image
+    }
+
+    private func storeAuthenticatedImage(
+        _ image: UIImage,
+        forKey cacheKey: NSString,
+        snapshot: SessionAuthSnapshot?
+    ) throws {
+        try cacheLock.withLock {
+            if let snapshot, let refresher {
+                guard refresher.isAuthSnapshotCurrent(snapshot) else {
+                    throw CancellationError()
+                }
+                if lastAuthenticatedEpoch != snapshot.epoch {
+                    authenticatedCache.removeAllObjects()
+                    lastAuthenticatedEpoch = snapshot.epoch
+                }
+                authenticatedCache.setObject(
+                    CachedImageEntry(image: image, sessionEpoch: snapshot.epoch),
+                    forKey: cacheKey
+                )
+            } else {
+                authenticatedCache.setObject(
+                    CachedImageEntry(image: image, sessionEpoch: nil),
+                    forKey: cacheKey
+                )
+            }
+        }
     }
 
     private func fetchData(url: URL, bearerToken: String?) async throws -> (Data, Int) {
