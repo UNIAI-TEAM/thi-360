@@ -152,7 +152,9 @@ final class ResumeFlowTests: XCTestCase {
             skipsLaunchValidation: true
         )
         let controller = AppUpdateController(
-            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            gateway: StubAppVersionPolicyGateway(
+                policy: AppVersionPolicy(minimumBuild: 202612150000, recommendedBuild: 202612150100)
+            ),
             buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
             snoozeStore: InMemoryAppUpdateSnoozeStore()
         )
