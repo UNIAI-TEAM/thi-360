@@ -80,10 +80,13 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         RecordingSignalSink forwardingSignalSink(RedisSignalTransport redisSignalTransport) {
             return new RecordingSignalSink() {
                 @Override
-                public void publishSignal(Signal signal) {
-                    super.publishSignal(signal);
-                    if (signal.key() == null || !signal.key().startsWith(SENTINEL_PREFIX)) {
-                        redisSignalTransport.publishSignal(signal);
+                public void publishSignals(List<Signal> signals) {
+                    super.publishSignals(signals);
+                    List<Signal> forwarded = signals.stream()
+                            .filter(signal -> signal.key() == null || !signal.key().startsWith(SENTINEL_PREFIX))
+                            .toList();
+                    if (!forwarded.isEmpty()) {
+                        redisSignalTransport.publishSignals(forwarded);
                     }
                 }
 

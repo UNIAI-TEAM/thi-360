@@ -2,7 +2,9 @@ package vn.unicom.thi360.realtime.publish;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -25,19 +27,24 @@ import vn.unicom.thi360.realtime.spi.Signal;
 @Component
 public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
 
+    private static final int MAX_BATCH_SIZE = 256;
+
     private static final Logger log = LoggerFactory.getLogger(AfterCommitPublisher.class);
     private static final long DROP_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final long RESYNC_RETRY_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(1);
 
     private final SignalTransport transport;
     private final PerfMarkSink perfMarkSink;
     private final Clock clock;
     private final SignalDropFilter dropFilter;
-    private final ArrayBlockingQueue<QueuedSignal> queue;
+    private final ArrayBlockingQueue<PerfMarkSink.Mark> queue;
     private final AtomicBoolean resyncPending = new AtomicBoolean(false);
     private final AtomicLong droppedCount = new AtomicLong(0);
-    private final AtomicLong lastWarnLogNanos = new AtomicLong(0);
+    private final AtomicLong lastWarnLogNanos = new AtomicLong(System.nanoTime() - DROP_LOG_INTERVAL_NANOS);
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final Thread worker;
+    private boolean resyncBackedOff;
+    private long nextResyncAttemptNanos;
 
     @Autowired
     public AfterCommitPublisher(
@@ -92,7 +99,7 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
         if (dropFilter != null && dropFilter.shouldDrop(signal.topic())) {
             return;
         }
-        if (!queue.offer(new QueuedSignal(signal, commitAt))) {
+        if (!queue.offer(new PerfMarkSink.Mark(signal, commitAt))) {
             long totalDropped = droppedCount.incrementAndGet();
             resyncPending.set(true);
             warnRateLimited("Realtime publish queue full; dropped signals so far: " + totalDropped, null);
@@ -100,37 +107,68 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
     }
 
     private void drainLoop() {
-        while (running.get() || !queue.isEmpty()) {
+        while ((running.get() || !queue.isEmpty()) && !Thread.currentThread().isInterrupted()) {
             try {
                 maybePublishResync();
-                QueuedSignal item = resyncPending.get()
-                        ? queue.poll(50, TimeUnit.MILLISECONDS)
-                        : queue.poll(250, TimeUnit.MILLISECONDS);
-                if (item != null) {
-                    publishItem(item);
-                    maybePublishResync();
+                PerfMarkSink.Mark first = pollNext();
+                if (first != null) {
+                    List<PerfMarkSink.Mark> batch = new ArrayList<>();
+                    batch.add(first);
+                    queue.drainTo(batch, MAX_BATCH_SIZE - 1);
+                    publishBatch(batch);
+                    if (!Thread.currentThread().isInterrupted()) {
+                        maybePublishResync();
+                    }
                 }
             } catch (InterruptedException ex) {
-                if (!running.get()) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
+                Thread.currentThread().interrupt();
+                break;
             } catch (RuntimeException ex) {
                 warnRateLimited("Unexpected error in realtime publish worker", ex);
             }
         }
+        if (!Thread.currentThread().isInterrupted()) {
+            maybePublishResync();
+        }
     }
 
-    private void publishItem(QueuedSignal item) {
-        try {
-            transport.publishSignal(item.signal());
-        } catch (RuntimeException ex) {
-            warnRateLimited("Failed to publish realtime signal to bus", ex);
+    private PerfMarkSink.Mark pollNext() throws InterruptedException {
+        if (!running.get()) {
+            return queue.poll();
+        }
+        if (resyncPending.get()) {
+            if (resyncBackedOff) {
+                long remainingNanos = nextResyncAttemptNanos - System.nanoTime();
+                if (remainingNanos > 0) {
+                    long waitMs = Math.min(250L, TimeUnit.NANOSECONDS.toMillis(remainingNanos) + 1L);
+                    return queue.poll(waitMs, TimeUnit.MILLISECONDS);
+                }
+                return queue.poll();
+            }
+            return queue.poll(50, TimeUnit.MILLISECONDS);
+        }
+        return queue.poll(250, TimeUnit.MILLISECONDS);
+    }
+
+    private void publishBatch(List<PerfMarkSink.Mark> batch) {
+        List<Signal> signals = new ArrayList<>(batch.size());
+        for (PerfMarkSink.Mark item : batch) {
+            signals.add(item.signal());
         }
         try {
-            perfMarkSink.record(item.signal(), item.commitAt());
+            transport.publishSignals(signals);
+            resyncBackedOff = false;
         } catch (RuntimeException ex) {
-            warnRateLimited("Failed to record realtime perf mark", ex);
+            resyncPending.set(true);
+            warnRateLimited("Failed to publish realtime signal batch to bus", ex);
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            return;
+        }
+        try {
+            perfMarkSink.recordBatch(batch);
+        } catch (RuntimeException ex) {
+            warnRateLimited("Failed to record realtime perf marks", ex);
         }
     }
 
@@ -138,13 +176,19 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
         if (queue.remainingCapacity() <= 0) {
             return;
         }
+        if (resyncBackedOff && System.nanoTime() - nextResyncAttemptNanos < 0) {
+            return;
+        }
         if (!resyncPending.compareAndSet(true, false)) {
             return;
         }
         try {
             transport.publishResync();
+            resyncBackedOff = false;
         } catch (RuntimeException ex) {
             resyncPending.set(true);
+            resyncBackedOff = true;
+            nextResyncAttemptNanos = System.nanoTime() + RESYNC_RETRY_INTERVAL_NANOS;
             warnRateLimited("Failed to publish realtime resync to bus", ex);
         }
     }
@@ -164,15 +208,17 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
     @Override
     public void destroy() {
         running.set(false);
-        worker.interrupt();
         try {
             worker.join(2_000);
+            if (worker.isAlive()) {
+                worker.interrupt();
+                worker.join(200);
+            }
         } catch (InterruptedException ex) {
+            worker.interrupt();
             Thread.currentThread().interrupt();
         }
     }
-
-    private record QueuedSignal(Signal signal, Instant commitAt) {}
 
     private final class TxBatch implements TransactionSynchronization {
         private final Set<Signal> signals = new LinkedHashSet<>();

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,21 +39,39 @@ public class PerfMarkSink {
         return properties.perfMarks().enabled();
     }
 
-    public void record(Signal signal, Instant commitAt) {
-        if (!isEnabled() || signal == null || commitAt == null) {
+    public record Mark(Signal signal, Instant commitAt) {}
+
+    public void recordBatch(List<Mark> marks) {
+        if (!isEnabled() || marks == null || marks.isEmpty()) {
             return;
         }
-        String matchKey = resolveMatchKey(signal);
+        List<String> payloads = new ArrayList<>(marks.size());
+        for (Mark mark : marks) {
+            if (mark == null || mark.signal() == null || mark.commitAt() == null) {
+                continue;
+            }
+            try {
+                payloads.add(encodeMark(mark.signal(), mark.commitAt()));
+            } catch (JsonProcessingException | RuntimeException ex) {
+                log.atWarn().setCause(ex).log("Failed to encode realtime perf mark");
+            }
+        }
+        if (payloads.isEmpty()) {
+            return;
+        }
+        try {
+            redisTemplate.opsForList().rightPushAll(REDIS_KEY, payloads);
+        } catch (RuntimeException ex) {
+            log.atWarn().setCause(ex).log("Failed to write realtime perf marks");
+        }
+    }
+
+    private String encodeMark(Signal signal, Instant commitAt) throws JsonProcessingException {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("topic", signal.topic().wireName());
-        node.put("matchKey", matchKey);
+        node.put("matchKey", resolveMatchKey(signal));
         node.put("commitAt", commitAt.toEpochMilli());
-        try {
-            String json = objectMapper.writeValueAsString(node);
-            redisTemplate.opsForList().rightPush(REDIS_KEY, json);
-        } catch (JsonProcessingException | RuntimeException ex) {
-            log.atWarn().setCause(ex).log("Failed to write realtime perf mark");
-        }
+        return objectMapper.writeValueAsString(node);
     }
 
     public static String resolveMatchKey(Signal signal) {

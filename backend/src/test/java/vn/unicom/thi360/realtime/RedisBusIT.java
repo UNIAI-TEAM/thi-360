@@ -2,7 +2,15 @@ package vn.unicom.thi360.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.pubsub.RedisPubSubAdapter;
+import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.Container;
+import vn.unicom.thi360.realtime.bus.RedisSignalTransport;
 import vn.unicom.thi360.realtime.bus.SignalBus;
 import vn.unicom.thi360.realtime.bus.SignalCodec;
 import vn.unicom.thi360.realtime.channel.Channel;
@@ -29,6 +38,9 @@ class RedisBusIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private SignalCodec signalCodec;
+
+    @Autowired
+    private RedisSignalTransport redisSignalTransport;
 
     @Autowired
     private ChannelRegistry channelRegistry;
@@ -141,6 +153,56 @@ class RedisBusIT extends AbstractRealtimeStreamIT {
             assertThat(frame).isNotNull();
             assertThat(frame.event()).isEqualTo("order.status");
             assertThat(frame.key()).isEqualTo("ORD-STILL-ALIVE");
+        }
+    }
+
+    @Test
+    void publishSignalsBatchViaRealRedisPipelineDeliversAllInFifoOrder() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.bus.pipe");
+        Audience owner = new Audience.Owner(learner.userId(), Realm.APP, null);
+
+        List<Signal> batch = List.of(
+                new Signal(Topic.ATTEMPT, "pipe-1", owner),
+                new Signal(Topic.ATTEMPT, "pipe-2", owner),
+                new Signal(Topic.ATTEMPT, "pipe-3", owner),
+                new Signal(Topic.ATTEMPT, "pipe-4", owner),
+                new Signal(Topic.ATTEMPT, "pipe-5", owner));
+
+        RedisClient rawClient = RedisClient.create(RedisURI.create(REDIS.getHost(), REDIS.getMappedPort(6379)));
+        BlockingQueue<String> wirePayloads = new LinkedBlockingQueue<>();
+        try (StatefulRedisPubSubConnection<String, String> subConn = rawClient.connectPubSub();
+                var sseConn = openAndAwaitReady("/api/v1/me/events", learner.cookieHeader())) {
+            subConn.addListener(new RedisPubSubAdapter<>() {
+                @Override
+                public void message(String channel, String message) {
+                    if (SignalBus.SIGNAL_CHANNEL.equals(channel)) {
+                        wirePayloads.offer(message);
+                    }
+                }
+            });
+            subConn.sync().subscribe(SignalBus.SIGNAL_CHANNEL);
+
+            redisSignalTransport.publishSignals(batch);
+
+            List<String> expectedPayloads = batch.stream().map(signalCodec::encodeSignal).toList();
+            List<String> receivedPayloads = new ArrayList<>();
+            for (int i = 0; i < batch.size(); i++) {
+                String payload = wirePayloads.poll(5, TimeUnit.SECONDS);
+                assertThat(payload).isNotNull();
+                receivedPayloads.add(payload);
+            }
+            assertThat(receivedPayloads).containsExactlyElementsOf(expectedPayloads);
+
+            List<String> sseKeys = new ArrayList<>();
+            for (int i = 0; i < batch.size(); i++) {
+                RealtimeStreamClient.SseFrame frame = sseConn.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(frame).isNotNull();
+                assertThat(frame.event()).isEqualTo("attempt");
+                sseKeys.add(frame.key());
+            }
+            assertThat(sseKeys).containsExactlyInAnyOrder("pipe-1", "pipe-2", "pipe-3", "pipe-4", "pipe-5");
+        } finally {
+            rawClient.shutdown();
         }
     }
 }

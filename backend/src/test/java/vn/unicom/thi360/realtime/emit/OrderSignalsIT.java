@@ -82,9 +82,9 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                 RecordingSignalSink orderSignalSink, RedisSignalTransport redisSignalTransport) {
             return new SignalTransport() {
                 @Override
-                public void publishSignal(Signal signal) {
-                    orderSignalSink.publishSignal(signal);
-                    redisSignalTransport.publishSignal(signal);
+                public void publishSignals(List<Signal> signals) {
+                    orderSignalSink.publishSignals(signals);
+                    redisSignalTransport.publishSignals(signals);
                 }
 
                 @Override

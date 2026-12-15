@@ -21,9 +21,11 @@ public class RecordingSignalSink implements SignalTransport {
     private final AtomicInteger resyncCount = new AtomicInteger();
 
     @Override
-    public void publishSignal(Signal signal) {
-        recorded.add(signal);
-        queue.offer(signal);
+    public void publishSignals(List<Signal> signals) {
+        for (Signal signal : signals) {
+            recorded.add(signal);
+            queue.offer(signal);
+        }
     }
 
     @Override

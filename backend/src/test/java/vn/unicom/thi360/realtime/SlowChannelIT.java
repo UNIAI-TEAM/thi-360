@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -278,21 +279,23 @@ class SlowChannelIT extends AbstractRealtimeStreamIT {
 
         SignalTransport flakyTransport = new SignalTransport() {
             @Override
-            public void publishSignal(Signal signal) {
-                if ("k1".equals(signal.key())) {
-                    enteredPublish.countDown();
-                    try {
-                        releasePublish.await(5, TimeUnit.SECONDS);
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
+            public void publishSignals(List<Signal> signals) {
+                for (Signal signal : signals) {
+                    if ("k1".equals(signal.key())) {
+                        enteredPublish.countDown();
+                        try {
+                            releasePublish.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ex) {
+                            Thread.currentThread().interrupt();
+                        }
                     }
-                }
-                if ("k-sentinel".equals(signal.key())) {
-                    sentinelPublished.countDown();
-                    return;
-                }
-                if (failNext.get()) {
-                    throw new RuntimeException("Simulated Redis publish failure");
+                    if ("k-sentinel".equals(signal.key())) {
+                        sentinelPublished.countDown();
+                        return;
+                    }
+                    if (failNext.get()) {
+                        throw new RuntimeException("Simulated Redis publish failure");
+                    }
                 }
             }
 
