@@ -1,4 +1,5 @@
 import Foundation
+import OpenAPIRuntime
 import OpenAPIURLSession
 import XCTest
 @testable import Thi360
@@ -539,5 +540,319 @@ final class LogoutUnregistersPushTests: XCTestCase {
         XCTAssertEqual(queryItems.first(where: { $0.name == "sequence" })?.value, "3")
         XCTAssertNil(try tokenStore.read())
         XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-inflight-1"))
+    }
+
+    func testLogoutPreservesPrincipalDuringDeleteAndBlocksLateWriteDuringSessionCleanup() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-principal-cleanup-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-cleanup-1",
+            refreshToken: "refresh-token-cleanup-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.cleanup",
+            accountId: "account-cleanup-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111130",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("initial".utf8),
+            accountId: "account-cleanup-1",
+            namespace: "drafts",
+            key: "old"
+        )
+
+        let cleanupGate = TestAsyncGate()
+        final class GatedCleanupParticipant: SessionCleanupParticipant, @unchecked Sendable {
+            let id = "test.logout.cleanup.gate"
+            let gate: TestAsyncGate
+            init(gate: TestAsyncGate) { self.gate = gate }
+            func onLogout(accountId: String) async throws {
+                await gate.enterAndWait()
+            }
+        }
+        let sessionCleanup = SessionCleanup(storeProvider: storeProvider)
+        await sessionCleanup.register(GatedCleanupParticipant(gate: cleanupGate))
+
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meGate = TestAsyncGate()
+        let lock = NSLock()
+        var principalDuringDelete: String?
+        var epochDuringDelete: UInt64?
+
+        let transport = ContractFakeTransport()
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+        let initialEpoch = apiClient.principalStore.epoch()
+
+        transport.register(method: .get, path: "/api/v1/me") { _ in
+            await meGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(
+                statusCode: 200,
+                data: meData,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+        }
+        transport.register(method: .delete, path: "/api/v1/me/push-devices/\(originalInstallationId)") { _ in
+            let currentPrincipal = apiClient.principalStore.current()
+            let currentEpoch = apiClient.principalStore.epoch()
+            lock.withLock {
+                principalDuringDelete = currentPrincipal
+                epochDuringDelete = currentEpoch
+            }
+            return ContractFakeTransport.emptyResponse(
+                statusCode: 204,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+        }
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: sessionCleanup,
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        let lateTask = Task<PrincipalError?, Never> {
+            do {
+                _ = try await apiClient.authenticatedClient.me()
+                _ = try? await storeProvider.write(
+                    Data("late-write".utf8),
+                    accountId: "account-cleanup-1",
+                    namespace: "drafts",
+                    key: "late"
+                )
+                return nil
+            } catch {
+                return (error as? PrincipalError) ?? ((error as? ClientError)?.underlyingError as? PrincipalError)
+            }
+        }
+        await meGate.waitUntilEntered()
+
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .none)
+        }
+        await cleanupGate.waitUntilEntered()
+
+        let observedPrincipalDuringDelete = lock.withLock { principalDuringDelete }
+        let observedEpochDuringDelete = lock.withLock { epochDuringDelete }
+        XCTAssertEqual(
+            observedPrincipalDuringDelete,
+            "principal-A",
+            "DELETE /push-devices during onBeforeSignOut must still validate against old account's Thi360-Principal"
+        )
+        XCTAssertEqual(observedEpochDuringDelete, initialEpoch)
+        XCTAssertNil(
+            apiClient.principalStore.current(),
+            "Principal must be reset after onBeforeSignOut and before sessionCleanup.runLogout"
+        )
+        XCTAssertGreaterThan(apiClient.principalStore.epoch(), initialEpoch)
+
+        await meGate.release()
+        let lateError = await lateTask.value
+        XCTAssertEqual(
+            lateError,
+            .staleSessionEpoch,
+            "Late response arriving during sessionCleanup must be rejected with staleSessionEpoch"
+        )
+        let lateWritten = await storeProvider.read(
+            accountId: "account-cleanup-1",
+            namespace: "drafts",
+            key: "late"
+        )
+        XCTAssertNil(lateWritten, "Late response arriving during sessionCleanup must not repopulate account data")
+
+        await cleanupGate.release()
+        await signOutTask.value
+
+        XCTAssertEqual(transport.callCount(method: .delete, path: "/api/v1/me/push-devices/\(originalInstallationId)"), 1)
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-cleanup-1"))
+        XCTAssertNil(try tokenStore.read())
+        XCTAssertNil(apiClient.principalStore.current())
+    }
+
+    func testAccountDeletedSignOutSkipsPushDeleteAndStillResetsPrincipalBeforeCleanup() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-logout-account-deleted-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let installationStore = InstallationIdStore(
+            directoryURL: tempRoot.appendingPathComponent("push", isDirectory: true)
+        )
+        let originalInstallationId = installationStore.installationId
+        let initialSeq = installationStore.nextSequence()
+
+        let tokens = SessionTokens(
+            accessToken: "access-token-del-1",
+            refreshToken: "refresh-token-del-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.del",
+            accountId: "account-del-1"
+        )
+        let sessionContext = SessionStore.pushSessionContext(from: tokens)
+        let stateStore = InMemoryPushStateStore(
+            initialState: PushPersistedState(
+                installationId: originalInstallationId,
+                activeRegistration: ActivePushRegistration(
+                    sessionId: sessionContext.sessionId,
+                    accountId: sessionContext.accountId,
+                    token: "test-token-11111111-1111-4111-8111-111111111131",
+                    apnsEnvironment: .development,
+                    registrationVersion: 1,
+                    appVersion: "1.0.0",
+                    appLocale: "vi",
+                    sequence: initialSeq
+                )
+            )
+        )
+
+        let tokenStore = InMemoryTokenStore(initialTokens: tokens)
+        let storeProvider = AccountScopedStoreProvider(
+            rootDirectoryURL: tempRoot.appendingPathComponent("accounts", isDirectory: true)
+        )
+        _ = try await storeProvider.write(
+            Data("initial".utf8),
+            accountId: "account-del-1",
+            namespace: "drafts",
+            key: "old"
+        )
+
+        let cleanupGate = TestAsyncGate()
+        final class GatedCleanupParticipant: SessionCleanupParticipant, @unchecked Sendable {
+            let id = "test.logout.deleted.cleanup.gate"
+            let gate: TestAsyncGate
+            init(gate: TestAsyncGate) { self.gate = gate }
+            func onLogout(accountId: String) async throws {
+                await gate.enterAndWait()
+            }
+        }
+        let sessionCleanup = SessionCleanup(storeProvider: storeProvider)
+        await sessionCleanup.register(GatedCleanupParticipant(gate: cleanupGate))
+
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meGate = TestAsyncGate()
+        let transport = ContractFakeTransport()
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            logger: RedactingAppLogger(environment: .dev, sink: InMemoryLogSink()),
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-del")
+        let initialEpoch = apiClient.principalStore.epoch()
+
+        transport.register(method: .get, path: "/api/v1/me") { _ in
+            await meGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(
+                statusCode: 200,
+                data: meData,
+                headers: ["Thi360-Principal": "principal-del"]
+            )
+        }
+
+        let coordinator = PushRegistrationCoordinator(
+            installationStore: installationStore,
+            stateStore: stateStore,
+            api: OpenAPIPushDeviceAPI(apiClient: apiClient),
+            apsEnvironmentReader: BundleAPSEnvironmentReader(infoDictionary: [BundleAPSEnvironmentReader.infoPlistKey: "development"])
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            sessionCleanup: sessionCleanup,
+            onBeforeSignOut: { session in
+                await coordinator.unregisterForLogout(session: session, timeout: .seconds(5))
+            }
+        )
+
+        let lateTask = Task<PrincipalError?, Never> {
+            do {
+                _ = try await apiClient.authenticatedClient.me()
+                _ = try? await storeProvider.write(
+                    Data("late-write".utf8),
+                    accountId: "account-del-1",
+                    namespace: "drafts",
+                    key: "late"
+                )
+                return nil
+            } catch {
+                return (error as? PrincipalError) ?? ((error as? ClientError)?.underlyingError as? PrincipalError)
+            }
+        }
+        await meGate.waitUntilEntered()
+
+        let signOutTask = Task {
+            await sessionStore.signOut(reason: .accountDeleted)
+        }
+        await cleanupGate.waitUntilEntered()
+
+        XCTAssertNil(apiClient.principalStore.current())
+        XCTAssertGreaterThan(apiClient.principalStore.epoch(), initialEpoch)
+
+        await meGate.release()
+        let lateError = await lateTask.value
+        XCTAssertEqual(lateError, .staleSessionEpoch)
+        let lateWritten = await storeProvider.read(
+            accountId: "account-del-1",
+            namespace: "drafts",
+            key: "late"
+        )
+        XCTAssertNil(lateWritten)
+
+        await cleanupGate.release()
+        await signOutTask.value
+
+        XCTAssertEqual(transport.callCount(method: .delete, path: "/api/v1/me/push-devices/\(originalInstallationId)"), 0)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/auth/mobile/logout"), 0)
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "account-del-1"))
+        XCTAssertNil(try tokenStore.read())
     }
 }
