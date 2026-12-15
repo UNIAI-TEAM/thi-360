@@ -5560,7 +5560,7 @@
         "check": "Last check",
         "updated": "Updated",
         "actions": "Actions",
-        "choice": "Options"
+        "choice": "Subject / section"
       },
       "actions": {
         "create": "Create exam",
@@ -5605,9 +5605,21 @@
       "structureValueNoDuration": "{questions, plural, one {# question} other {# questions}} · —",
       "essay": "Has essay",
       "choice": {
-        "english": "English",
+        "elective": "Elective: {options}",
+        "partElective": "Part {order, number}: {options}",
         "combinations": "{count, plural, one {# combination} other {# combinations}}",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, plural, one {# branch} other {# branches}}",
+        "subjectChoiceFallback": "{count, plural, one {Choose # subject} other {Choose # subjects}}",
+        "known": {
+          "ANH": "English",
+          "CS": "Computer science",
+          "ENGLISH": "English",
+          "ICT": "Applied informatics",
+          "KH": "Science",
+          "SCIENCE": "Science",
+          "TA": "English"
+        },
         "none": "No elective part"
       }
     },
@@ -5639,13 +5651,9 @@
         "structure": "Structure",
         "structureValue": "{parts, plural, one {# part} other {# parts}} · {questions, plural, one {# question} other {# questions}} · {minutes, number} min",
         "paths": "Learner paths",
-        "pathsEnglishOnly": "English",
-        "pathsCombinationsOnly": "{count, plural, one {# combination} other {# combinations}}",
-        "pathsFixed": "No elective part",
         "attempts": "Attempts",
         "attemptsValue": "{count, plural, one {# attempt} other {# attempts}}",
         "updated": "Last updated",
-        "pathsBranches": "{count, plural, one {# branch} other {# branches}}",
         "years": "Structure {structureYear} · matrix {matrixYear}",
         "yearsConfirmed": "Matrix targets",
         "yearsConfirmedYes": "Confirmed by an expert",

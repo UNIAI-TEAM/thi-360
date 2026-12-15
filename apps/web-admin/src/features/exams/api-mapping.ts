@@ -1,4 +1,5 @@
 import type { components } from "@thi360/api-client";
+import { pickName } from "@thi360/web-kit/i18n";
 import type { ExamScope, ExamTiming, PracticeScoring } from "@/features/content/types";
 import type {
   AnswerQuotas,
@@ -7,6 +8,8 @@ import type {
   BlockExpectedScoring,
   BlockMatrix,
   ExamCheckStatus,
+  ExamChoiceOption,
+  ExamChoicePart,
   ExamDeleteBlockReason,
   ExamDetail,
   ExamNavigationMode,
@@ -405,17 +408,183 @@ export function toApiParts(parts: readonly ExamPart[]): ApiPart[] {
 }
 
 
-function branchCountOf(parts: readonly ExamPart[]): number {
-  return parts.flatMap((part) => (part.mode === "CHOICE" ? part.options : [])).filter((option) => option.kind === "BRANCH").length;
-}
-
 function sumDurations(parts: readonly ExamPart[]): number {
   return parts.reduce((total, part) => total + (part.durationMinutes ?? 0), 0);
 }
 
+const KNOWN_CHOICE_CODES = new Set(["ANH", "CS", "ENGLISH", "ICT", "KH", "SCIENCE", "TA"]);
+
+function nonBlank(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function choiceOptionFromPartOption(option: ExamPartOption): ExamChoiceOption | null {
+  const code = nonBlank(option.code);
+  const upper = code?.toUpperCase() ?? "";
+  const isKnown = KNOWN_CHOICE_CODES.has(upper);
+  const rawName = isKnown ? null : nonBlank(option.name);
+  if (option.kind === "SUBJECT") {
+    return { kind: "SUBJECT", code, nameVi: rawName, nameEn: null, chooseSubjects: null, combinationCount: null };
+  }
+  if (option.kind === "SUBJECT_CHOICE") {
+    return {
+      kind: "SUBJECT_CHOICE",
+      code,
+      nameVi: rawName,
+      nameEn: null,
+      chooseSubjects: option.chooseSubjects ?? null,
+      combinationCount: null,
+    };
+  }
+  if (option.kind === "BRANCH") {
+    return { kind: "BRANCH", code, nameVi: rawName, nameEn: null, chooseSubjects: null, combinationCount: null };
+  }
+  return null;
+}
+
+export function deriveChoicePartsFromParts(parts: readonly ExamPart[], combinationCount: number): ExamChoicePart[] {
+  const ordered = parts
+    .map((part, index) => ({ part, order: part.order > 0 ? part.order : index + 1, index }))
+    .sort((a, b) => a.order - b.order || a.index - b.index);
+  const result: ExamChoicePart[] = [];
+  for (const { part, order } of ordered) {
+    const options: ExamChoiceOption[] = [];
+    if (part.codeSource && combinationCount > 0) {
+      const branch = nonBlank(part.codeSource.branch);
+      options.push({ kind: "COMBINATION", code: branch, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount });
+    }
+    if (part.mode === "CHOICE") {
+      let comboOptionCount = 0;
+      for (const opt of part.options) {
+        if (opt.kind === "COMBINATION") {
+          comboOptionCount += 1;
+          continue;
+        }
+        const mapped = choiceOptionFromPartOption(opt);
+        if (mapped) options.push(mapped);
+      }
+      if (comboOptionCount > 0) {
+        options.push({ kind: "COMBINATION", code: null, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: comboOptionCount });
+      }
+    }
+    if (options.length > 0) {
+      result.push({ partId: nonBlank(part.id), partOrder: order, options });
+    }
+  }
+  return result;
+}
+
+export interface ExamChoiceFormatters {
+  locale: string;
+  subjectName: (code: string) => string;
+  partName: (code: string) => string;
+  knownOptionName?: (code: string) => string | null;
+  elective: (options: string) => string;
+  partElective: (order: number, options: string) => string;
+  combinations: (count: number) => string;
+  namedCombinations: (name: string, combinations: string) => string;
+  branches: (count: number) => string;
+  subjectChoiceFallback: (count: number) => string;
+}
+
+function resolveOptionLabel(
+  option: ExamChoiceOption,
+  locale: string,
+  knownOptionName?: (code: string) => string | null,
+): string {
+  const picked = pickName({ nameVi: option.nameVi, nameEn: option.nameEn }, locale);
+  if (picked) return picked;
+  if (option.code && knownOptionName) {
+    const known = knownOptionName(option.code.toUpperCase());
+    if (known) return known;
+  }
+  return "";
+}
+
+export function formatExamChoiceLines(
+  exam: Pick<ExamSummary, "scope" | "partCodes" | "subjectCode" | "choiceParts">,
+  fmt: ExamChoiceFormatters,
+): string[] {
+  if (exam.scope === "PART") {
+    return exam.partCodes.length > 0 ? [exam.partCodes.map(fmt.partName).join(", ")] : [];
+  }
+  const listFormatter = new Intl.ListFormat(fmt.locale, { style: "long", type: "disjunction" });
+  const formattedParts: Array<{ order: number; text: string }> = [];
+  for (const part of exam.choiceParts) {
+    const labels: string[] = [];
+    let unnamedBranches = 0;
+    for (const option of part.options) {
+      if (option.kind === "COMBINATION") {
+        if ((option.combinationCount ?? 0) <= 0) continue;
+        const combo = fmt.combinations(option.combinationCount!);
+        const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+        labels.push(name ? fmt.namedCombinations(name, combo) : combo);
+      } else if (option.kind === "SUBJECT") {
+        const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+        if (name) {
+          labels.push(name);
+        } else if (option.code) {
+          const fromRef = fmt.subjectName(option.code);
+          if (fromRef && fromRef !== option.code) labels.push(fromRef);
+        }
+      } else if (option.kind === "SUBJECT_CHOICE") {
+        const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+        if (name) {
+          labels.push(name);
+        } else if ((option.chooseSubjects ?? 0) > 0) {
+          labels.push(fmt.subjectChoiceFallback(option.chooseSubjects!));
+        }
+      } else if (option.kind === "BRANCH") {
+        const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+        if (name) {
+          labels.push(name);
+        } else {
+          unnamedBranches += 1;
+        }
+      }
+    }
+    if (unnamedBranches > 0) {
+      labels.push(fmt.branches(unnamedBranches));
+    }
+    if (labels.length > 0) {
+      formattedParts.push({ order: part.partOrder, text: listFormatter.format(labels) });
+    }
+  }
+  const choiceLines =
+    formattedParts.length === 0
+      ? []
+      : formattedParts.length === 1
+        ? [fmt.elective(formattedParts[0]!.text)]
+        : formattedParts.map((part) => fmt.partElective(part.order, part.text));
+
+  if (exam.scope === "SUBJECT") {
+    const subjectLine = exam.subjectCode ? fmt.subjectName(exam.subjectCode) : "";
+    return [...(subjectLine ? [subjectLine] : []), ...choiceLines];
+  }
+  return choiceLines;
+}
+
+function mapChoiceParts(parts: readonly Schemas["ExamChoicePart"][] | undefined): ExamChoicePart[] {
+  return (parts ?? []).map((part) => ({
+    partId: nullable(part.partId),
+    partOrder: part.partOrder,
+    options: (part.options ?? []).map((option) => ({
+      kind: option.kind,
+      code: nullable(option.code),
+      nameVi: nullable(option.nameVi),
+      nameEn: nullable(option.nameEn),
+      chooseSubjects: nullable(option.chooseSubjects),
+      combinationCount: nullable(option.combinationCount),
+    })),
+  }));
+}
+
 const person = (value: Schemas["PersonRef"] | undefined) => value ?? { id: "", name: "" };
 
-function mapExamCore(row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason">): Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
+function mapExamCore(
+  row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason" | "totalDurationMinutes" | "choiceParts">,
+): Omit<ExamSummary, "deletable" | "deleteBlockReason" | "choiceParts"> {
   return {
     id: row.id,
     code: row.code,
@@ -428,7 +597,6 @@ function mapExamCore(row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "de
     hasUnpublishedChanges: row.hasUnpublishedChanges,
     totalQuestions: row.questionCount,
     durationMinutes: row.durationMinutes ?? 0,
-    englishOption: row.hasEnglishOption,
     combinationCount: row.combinationCount,
     partCode: nullable(row.partCode),
     partCodes: row.partCodes ?? (row.partCode ? [row.partCode] : []),
@@ -446,8 +614,16 @@ function mapExamCore(row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "de
 }
 
 export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary {
+  const durationMinutes =
+    row.timing === "SHARED"
+      ? (row.durationMinutes ?? 0)
+      : row.totalDurationMinutes !== undefined
+        ? (row.totalDurationMinutes ?? 0)
+        : (row.durationMinutes ?? 0);
   return {
     ...mapExamCore(row),
+    durationMinutes,
+    choiceParts: mapChoiceParts(row.choiceParts),
     deletable: row.deletable,
     deleteBlockReason: row.deletable ? null : ((row.deleteBlockReason ?? null) as ExamDeleteBlockReason | null),
   };
@@ -473,7 +649,7 @@ export function mapExamDetail(response: Schemas["ExamDetailResponse"]): ExamDeta
     aiEssayDraft: response.aiEssayDraft ?? false,
     // `timing = SHARED` dùng thời lượng chung của bài; `PER_PART` luôn cộng thời lượng từng phần để khớp xem trước & kiểm tra.
     durationMinutes: response.timing === "SHARED" ? (response.durationMinutes ?? sum) : sum,
-    branchCount: branchCountOf(parts),
+    choiceParts: deriveChoicePartsFromParts(parts, response.combinationCount),
     description: nullable(response.description),
     instructions: nullable(response.instructions),
     templateCode: nullable(response.templateCode),

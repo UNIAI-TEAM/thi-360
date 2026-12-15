@@ -5560,7 +5560,7 @@
         "check": "Kiểm tra gần nhất",
         "updated": "Cập nhật",
         "actions": "Thao tác",
-        "choice": "Lựa chọn"
+        "choice": "Môn / phần thi"
       },
       "actions": {
         "create": "Tạo bài thi",
@@ -5605,9 +5605,21 @@
       "structureValueNoDuration": "{questions, number} câu · —",
       "essay": "Có tự luận",
       "choice": {
-        "english": "Tiếng Anh",
+        "elective": "Tự chọn: {options}",
+        "partElective": "Phần {order, number}: {options}",
         "combinations": "{count, number} tổ hợp",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, number} nhánh",
+        "subjectChoiceFallback": "Chọn {count, number} môn",
+        "known": {
+          "ANH": "Tiếng Anh",
+          "CS": "Khoa học máy tính",
+          "ENGLISH": "Tiếng Anh",
+          "ICT": "Tin học ứng dụng",
+          "KH": "Khoa học",
+          "SCIENCE": "Khoa học",
+          "TA": "Tiếng Anh"
+        },
         "none": "Không có phần tự chọn"
       }
     },
@@ -5639,13 +5651,9 @@
         "structure": "Cấu trúc",
         "structureValue": "{parts, number} phần · {questions, number} câu · {minutes, number} phút",
         "paths": "Đường lựa chọn",
-        "pathsEnglishOnly": "Tiếng Anh",
-        "pathsCombinationsOnly": "{count, number} tổ hợp",
-        "pathsFixed": "Không có phần tự chọn",
         "attempts": "Lượt làm",
         "attemptsValue": "{count, number} lượt",
         "updated": "Cập nhật lần cuối",
-        "pathsBranches": "{count, number} nhánh",
         "years": "Năm cấu trúc {structureYear} · năm ma trận {matrixYear}",
         "yearsConfirmed": "Chỉ tiêu ma trận",
         "yearsConfirmedYes": "Chuyên gia đã xác nhận",

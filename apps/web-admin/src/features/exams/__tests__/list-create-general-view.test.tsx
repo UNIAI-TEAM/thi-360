@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import en from "@/messages/en.json";
 import { createExam } from "../api";
 import { ExamGeneralForm } from "../components/exam-general-form";
 import { ExamsBackend } from "./fake-exams-backend";
@@ -137,5 +138,47 @@ describe("red: D-56 ExamFactsCard Đường lựa chọn", () => {
     await screen.findByRole("heading", { name: "Tình trạng" });
     expect(facts().queryByText("Tiếng Anh")).not.toBeInTheDocument();
     expect(facts().getByText("Không có phần tự chọn")).toBeInTheDocument();
+  });
+
+  it("giao diện en: ExamFactsCard dùng cùng hàm dựng chữ với danh sách (nhiều phần tự chọn không trộn tiếng Việt)", async () => {
+    const part2 = {
+      id: "part-2",
+      order: 2,
+      name: "Phần 2",
+      durationMinutes: 45,
+      questionCount: 4,
+      participation: { mode: "CHOICE", choose: 1 },
+      sections: [],
+      options: [
+        { id: "o1", kind: "BRANCH", code: "CS", name: "Khoa học máy tính", sections: [], blocks: [] },
+        { id: "o2", kind: "BRANCH", code: "ICT", name: "Tin học ứng dụng", sections: [], blocks: [] },
+      ],
+    } as unknown as typeof FIXED_PART;
+    const part3 = {
+      id: "part-3",
+      order: 3,
+      name: "Phần 3",
+      durationMinutes: 60,
+      questionCount: 50,
+      participation: { mode: "CHOICE", choose: 1 },
+      sections: [],
+      options: [
+        { id: "o3", kind: "SUBJECT_CHOICE", code: "SCIENCE", name: "Khoa học", chooseSubjects: 3, countsByPick: [17, 17, 16], sections: [], blocks: [] },
+        { id: "o4", kind: "SUBJECT", code: "ANH", name: "Tiếng Anh", sections: [], blocks: [] },
+      ],
+    } as unknown as typeof FIXED_PART;
+    const detail = examDetailWire({ id: EXAM_ID, kind: "HSA", scope: "FULL", hasEnglishOption: true, parts: [FIXED_PART, part2, part3] });
+    new FakeServer()
+      .on("GET", EXAM_PATH, { status: 200, body: detail })
+      .on("GET", `${EXAM_PATH}/structure`, { status: 200, body: { examId: detail.id, revision: detail.revision, parts: detail.parts, combinations: [] } })
+      .on("GET", "/api/v1/admin/exam-kinds", { status: 200, body: examKindsWire("en") })
+      .on("GET", "/api/v1/admin/exam-templates", { status: 200, body: [] })
+      .install();
+    window.history.replaceState(null, "", `/exams/${detail.id}`);
+    renderExamsUi(<ExamGeneralForm mode="edit" examId={detail.id} />, { locale: "en", messages: en });
+
+    const panel = (await screen.findByRole("heading", { name: "Status" })).closest("div")!;
+    expect(within(panel).getByText("Part 2: Computer science or Applied informatics")).toBeInTheDocument();
+    expect(within(panel).getByText("Part 3: Science or English")).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import en from "@/messages/en.json";
 import { getContentReferenceFixture as getContentReference } from "@/test/fixtures/content-reference";
 import { ExamListView } from "../components/exam-list-view";
 import { examDetailWire, FakeServer, type Recorded } from "./fake-exams-server";
@@ -266,5 +267,119 @@ describe("red: UNI-3368 lỗi cột Môn / phần thi và tổng thời lượng
     const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
     const tr = (await within(table).findByRole("link", { name: "HSA FULL · Có tổng thời lượng phần" })).closest("tr")!;
     expect(within(tr).getByText("150 câu · 195 phút")).toBeInTheDocument();
+  });
+});
+
+describe("UNI-3368 nghiệm thu danh sách bài thi (vi/en, nhánh, tổ hợp, nhiều phần, tên dài)", () => {
+  it("hiện đúng tổ hợp, nhánh, nhiều phần tự chọn, bài theo phần/theo môn, thiếu thời lượng và tên dài không vỡ", async () => {
+    const rows = [
+      {
+        ...row("e-qda", "QDA-F-001", "QDA FULL · Tổ hợp", 150),
+        kind: "QDA",
+        totalDurationMinutes: 195,
+        combinationCount: 5,
+        choiceParts: [{ partId: "p3", partOrder: 3, options: [{ kind: "COMBINATION", combinationCount: 5 }] }],
+      },
+      {
+        ...row("e-tin", "THPTQG-TIN-001", "THPTQG Tin học", 28, 50),
+        kind: "THPTQG",
+        scope: "SUBJECT",
+        subjectCode: "INFORMATICS",
+        timing: "SHARED",
+        totalDurationMinutes: 50,
+        choiceParts: [
+          {
+            partId: "p2",
+            partOrder: 2,
+            options: [
+              { kind: "BRANCH", code: "CS", nameVi: "Khoa học máy tính", nameEn: "Computer science" },
+              { kind: "BRANCH", code: "ICT", nameVi: "Tin học ứng dụng", nameEn: "Applied informatics" },
+            ],
+          },
+        ],
+      },
+      {
+        ...row("e-multi", "MULTI-F-001", "Bài nhiều phần tự chọn", 100),
+        totalDurationMinutes: null,
+        choiceParts: [
+          {
+            partId: "p2",
+            partOrder: 2,
+            options: [
+              { kind: "BRANCH", code: "CS", nameVi: "Khoa học máy tính", nameEn: "Computer science" },
+              { kind: "BRANCH", code: "ICT", nameVi: "Tin học ứng dụng", nameEn: "Applied informatics" },
+            ],
+          },
+          {
+            partId: "p3",
+            partOrder: 3,
+            options: [
+              { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học tự nhiên và Công nghệ nâng cao định hướng chuyên sâu", nameEn: "Advanced Natural Sciences and Specialized Technology", chooseSubjects: 3 },
+              { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+            ],
+          },
+        ],
+      },
+      {
+        ...row("e-part", "HSA-P-001", "HSA Phần Toán", 50),
+        scope: "PART",
+        partCode: "MATH",
+        partCodes: ["MATH"],
+        totalDurationMinutes: 75,
+        choiceParts: [],
+      },
+    ];
+    new FakeServer().on("GET", LIST_PATH, page(rows)).install();
+    renderExamsUi(<ExamListView />);
+
+    const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
+    const rowOf = (name: string) => within(within(table).getByRole("link", { name }).closest("tr")!);
+
+    await within(table).findByRole("link", { name: "QDA FULL · Tổ hợp" });
+    expect(rowOf("QDA FULL · Tổ hợp").getByText("Tự chọn: 5 tổ hợp")).toBeInTheDocument();
+    expect(rowOf("QDA FULL · Tổ hợp").getByText("150 câu · 195 phút")).toBeInTheDocument();
+
+    expect(rowOf("THPTQG Tin học").getByText("Tin học")).toBeInTheDocument();
+    expect(rowOf("THPTQG Tin học").getByText("Tự chọn: Khoa học máy tính hoặc Tin học ứng dụng")).toBeInTheDocument();
+    expect(rowOf("THPTQG Tin học").queryByText(/\bCS\b|\bICT\b/)).not.toBeInTheDocument();
+
+    const multi = rowOf("Bài nhiều phần tự chọn");
+    expect(multi.getByText("Phần 2: Khoa học máy tính hoặc Tin học ứng dụng")).toBeInTheDocument();
+    expect(
+      multi.getByText("Phần 3: Khoa học tự nhiên và Công nghệ nâng cao định hướng chuyên sâu hoặc Tiếng Anh"),
+    ).toBeInTheDocument();
+    expect(multi.getByText("100 câu · —")).toBeInTheDocument();
+    const choiceCell = multi.getByText("Phần 2: Khoa học máy tính hoặc Tin học ứng dụng").closest("[data-col=choice]")!;
+    expect(choiceCell).toHaveClass("max-w-[14rem]", "wrap-break-word");
+
+    expect(rowOf("HSA Phần Toán").getByText("Toán")).toBeInTheDocument();
+    expect(rowOf("HSA Phần Toán").getByText("50 câu · 75 phút")).toBeInTheDocument();
+  });
+
+  it("giao diện tiếng Anh dùng Subject / section và tên tiếng Anh không trộn tiếng Việt hay mã", async () => {
+    const hsa = {
+      ...row(HSA_ID, "HSA-F-EN", "HSA FULL EN", 150),
+      hasEnglishOption: true,
+      totalDurationMinutes: 195,
+      choiceParts: [
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: 3 },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+      ],
+    };
+    new FakeServer().on("GET", LIST_PATH, page([hsa])).install();
+    renderExamsUi(<ExamListView />, { locale: "en", messages: en });
+
+    const table = await screen.findByRole("table", { name: "Exam list" });
+    expect(within(table).getByRole("columnheader", { name: "Subject / section" })).toBeInTheDocument();
+    const tr = (await within(table).findByRole("link", { name: "HSA FULL EN" })).closest("tr")!;
+    expect(within(tr).getByText("Elective: Science or English")).toBeInTheDocument();
+    expect(within(tr).getByText("150 questions · 195 min")).toBeInTheDocument();
+    expect(within(tr).queryByText(/Khoa học|Tiếng Anh|\bSCIENCE\b|\bANH\b/)).not.toBeInTheDocument();
   });
 });

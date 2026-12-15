@@ -1,6 +1,15 @@
 import type { components } from "@thi360/api-client";
 import { describe, expect, it } from "vitest";
-import { mapExamDetail, mapExamTemplate, mapPart, toApiParts } from "../api-mapping";
+import {
+  deriveChoicePartsFromParts,
+  formatExamChoiceLines,
+  mapExamDetail,
+  mapExamSummary,
+  mapExamTemplate,
+  mapPart,
+  toApiParts,
+  type ExamChoiceFormatters,
+} from "../api-mapping";
 
 type Template = components["schemas"]["ExamTemplateResponse"];
 
@@ -153,5 +162,153 @@ describe("mapPart và toApiParts", () => {
     expect(sent!.participation).toEqual({ mode: "ALL" });
     expect(JSON.stringify(sent)).not.toContain('"match"');
     expect(JSON.stringify(sent)).not.toContain('"taskTypeCode"');
+  });
+});
+
+describe("mapExamSummary & formatExamChoiceLines (UNI-3368)", () => {
+  const fmt = (locale: "vi" | "en"): ExamChoiceFormatters => ({
+    locale,
+    subjectName: (code) =>
+      ({
+        INFORMATICS: locale === "en" ? "Informatics" : "Tin học",
+        ANH: locale === "en" ? "English" : "Tiếng Anh",
+      })[code] ?? code,
+    partName: (code) => ({ MATH: locale === "en" ? "Math" : "Toán", LITERATURE: locale === "en" ? "Literature" : "Văn" })[code] ?? code,
+    elective: (options) => (locale === "en" ? `Elective: ${options}` : `Tự chọn: ${options}`),
+    partElective: (order, options) => (locale === "en" ? `Part ${order}: ${options}` : `Phần ${order}: ${options}`),
+    combinations: (count) => (locale === "en" ? `${count} ${count === 1 ? "combination" : "combinations"}` : `${count} tổ hợp`),
+    namedCombinations: (name, combinations) => `${name} (${combinations})`,
+    branches: (count) => (locale === "en" ? `${count} ${count === 1 ? "branch" : "branches"}` : `${count} nhánh`),
+    subjectChoiceFallback: (count) => (locale === "en" ? `Choose ${count} subjects` : `Chọn ${count} môn`),
+  });
+
+  it("mapExamSummary lấy totalDurationMinutes cho PER_PART và giữ 0 khi thiếu thời lượng phần", () => {
+    const base = {
+      id: "e1",
+      code: "HSA-1",
+      name: "HSA",
+      kind: "HSA",
+      scope: "FULL",
+      partCodes: [],
+      status: "DRAFT",
+      revision: 1,
+      hasUnpublishedChanges: false,
+      questionCount: 150,
+      hasEssay: false,
+      hasEnglishOption: true,
+      combinationCount: 0,
+      timing: "PER_PART",
+      practiceScoring: "RAW",
+      check: { status: "UNCHECKED", issueCount: 0 },
+      attemptCount: 0,
+      updatedAt: "2026-12-15T00:00:00Z",
+      deletable: true,
+    } as unknown as Parameters<typeof mapExamSummary>[0];
+
+    const complete = mapExamSummary({
+      ...base,
+      totalDurationMinutes: 195,
+      choiceParts: [
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: 3 },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+      ],
+    });
+    expect(complete.durationMinutes).toBe(195);
+    expect(complete.choiceParts).toHaveLength(1);
+    expect("englishOption" in complete).toBe(false);
+    expect("branchCount" in complete).toBe(false);
+
+    const missing = mapExamSummary({ ...base, totalDurationMinutes: undefined, choiceParts: [] });
+    expect(missing.durationMinutes).toBe(0);
+  });
+
+  it("dựng chữ song ngữ vi/en không lộ mã: HSA, tổ hợp, nhánh, nhiều phần tự chọn, fallback khi thiếu tên", () => {
+    const hsaChoiceParts = [
+      {
+        partId: "p3",
+        partOrder: 3,
+        options: [
+          { kind: "SUBJECT_CHOICE" as const, code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: 3, combinationCount: null },
+          { kind: "SUBJECT" as const, code: "ANH", nameVi: "Tiếng Anh", nameEn: "English", chooseSubjects: null, combinationCount: null },
+        ],
+      },
+    ];
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: hsaChoiceParts }, fmt("vi"))).toEqual([
+      "Tự chọn: Khoa học hoặc Tiếng Anh",
+    ]);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: hsaChoiceParts }, fmt("en"))).toEqual([
+      "Elective: Science or English",
+    ]);
+
+    const multiParts = [
+      {
+        partId: "p2",
+        partOrder: 2,
+        options: [
+          { kind: "BRANCH" as const, code: "CS", nameVi: "Khoa học máy tính", nameEn: "Computer science", chooseSubjects: null, combinationCount: null },
+          { kind: "BRANCH" as const, code: "ICT", nameVi: "Tin học ứng dụng", nameEn: "Applied informatics", chooseSubjects: null, combinationCount: null },
+        ],
+      },
+      {
+        partId: "p3",
+        partOrder: 3,
+        options: [{ kind: "COMBINATION" as const, code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: null, combinationCount: 4 }],
+      },
+    ];
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: multiParts }, fmt("vi"))).toEqual([
+      "Phần 2: Khoa học máy tính hoặc Tin học ứng dụng",
+      "Phần 3: Khoa học (4 tổ hợp)",
+    ]);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: multiParts }, fmt("en"))).toEqual([
+      "Part 2: Computer science or Applied informatics",
+      "Part 3: Science (4 combinations)",
+    ]);
+
+    const unnamedFallback = [
+      {
+        partId: "p2",
+        partOrder: 2,
+        options: [
+          { kind: "SUBJECT_CHOICE" as const, code: "CUSTOM_GRP", nameVi: null, nameEn: null, chooseSubjects: 3, combinationCount: null },
+          { kind: "BRANCH" as const, code: "BR1", nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: null },
+          { kind: "BRANCH" as const, code: "BR2", nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: null },
+        ],
+      },
+    ];
+    const fallbackVi = formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: unnamedFallback }, fmt("vi"));
+    expect(fallbackVi).toEqual(["Tự chọn: Chọn 3 môn hoặc 2 nhánh"]);
+    expect(fallbackVi.join(" ")).not.toMatch(/CUSTOM_GRP|BR1|BR2/);
+
+    expect(formatExamChoiceLines({ scope: "PART", partCodes: ["MATH", "LITERATURE"], subjectCode: null, choiceParts: hsaChoiceParts }, fmt("vi"))).toEqual([
+      "Toán, Văn",
+    ]);
+    expect(
+      formatExamChoiceLines({ scope: "SUBJECT", partCodes: [], subjectCode: "INFORMATICS", choiceParts: [multiParts[0]!] }, fmt("en")),
+    ).toEqual(["Informatics", "Elective: Computer science or Applied informatics"]);
+  });
+
+  it("deriveChoicePartsFromParts bỏ qua phần bắt buộc có Tiếng Anh và suy đúng phần codeSource", () => {
+    const fixedEnglish = mapPart(
+      { id: "p1", order: 1, name: "P1", participation: { mode: "ALL" }, sections: [{ subjectCode: "ANH", blocks: [] }] },
+      0,
+    );
+    const coded = mapPart(
+      { id: "p3", order: 3, name: "P3", participation: { mode: "ALL" }, codeSource: { source: "GLOBAL_LIST" }, sections: [] },
+      2,
+    );
+    expect(deriveChoicePartsFromParts([fixedEnglish], 0)).toEqual([]);
+    expect(deriveChoicePartsFromParts([fixedEnglish, coded], 4)).toEqual([
+      {
+        partId: "p3",
+        partOrder: 3,
+        options: [{ kind: "COMBINATION", code: null, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: 4 }],
+      },
+    ]);
   });
 });
