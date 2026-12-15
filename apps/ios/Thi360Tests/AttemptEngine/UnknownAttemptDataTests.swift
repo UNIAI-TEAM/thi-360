@@ -68,7 +68,7 @@ final class UnknownAttemptDataTests: XCTestCase {
         )
         defer { engine.dispose() }
 
-        let loaded = await AttemptEngineTestHarness.waitUntil(timeoutSeconds: 3) {
+        let loaded = await clock.waitUntil {
             engine.state.attempt?.state == .UNKNOWN_DEFAULT
         }
         XCTAssertTrue(loaded, "Engine must load attempt with UNKNOWN_DEFAULT state")
@@ -125,7 +125,7 @@ final class UnknownAttemptDataTests: XCTestCase {
         )
         defer { engine.dispose() }
 
-        let loaded = await AttemptEngineTestHarness.waitUntil(timeoutSeconds: 3) {
+        let loaded = await clock.waitUntil {
             engine.state.attempt != nil
         }
         XCTAssertTrue(loaded)
