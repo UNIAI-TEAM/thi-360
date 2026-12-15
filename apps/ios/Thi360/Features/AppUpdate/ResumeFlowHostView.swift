@@ -49,26 +49,21 @@ struct ResumeFlowHostView: View {
     @Bindable var preferences: AppPreferences
     let sessionStore: SessionStore
     let biometricManager: BiometricManager?
-    let idiom: UIUserInterfaceIdiom
     let fetchExams: @Sendable () async throws -> [MyExamCard]
     let onExitToRequired: () -> Void
 
-    @Environment(\.brandPalette) private var palette
-    @Environment(\.statusPalette) private var statusPalette
-    @Environment(\.scenePhase) private var scenePhase
-
     private var accountKey: String? {
-        if let accountId = sessionStore.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !accountId.isEmpty
-        {
-            return accountId
+        guard let accountId = sessionStore.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !accountId.isEmpty
+        else {
+            return nil
         }
-        if let username = sessionStore.currentUsername?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !username.isEmpty
-        {
-            return username
-        }
-        return nil
+        return accountId
+    }
+
+    private var sessionEpoch: UInt64 {
+        _ = sessionStore.accountIdentityRevision
+        return sessionStore.apiClient.principalStore.epoch()
     }
 
     var body: some View {
@@ -82,7 +77,6 @@ struct ResumeFlowHostView: View {
                     preferences: preferences,
                     sessionStore: sessionStore,
                     biometricManager: biometricManager,
-                    idiom: idiom,
                     mode: .signedOut(reason),
                     onCancel: onExitToRequired
                 )
@@ -92,7 +86,6 @@ struct ResumeFlowHostView: View {
                     preferences: preferences,
                     sessionStore: sessionStore,
                     biometricManager: biometricManager,
-                    idiom: idiom,
                     mode: .locked,
                     onCancel: onExitToRequired
                 )
@@ -102,7 +95,6 @@ struct ResumeFlowHostView: View {
                     preferences: preferences,
                     sessionStore: sessionStore,
                     biometricManager: biometricManager,
-                    idiom: idiom,
                     mode: .mustChangePassword,
                     onCancel: onExitToRequired
                 )
@@ -112,6 +104,7 @@ struct ResumeFlowHostView: View {
             flowController.handleSessionChange(
                 state: newState,
                 accountKey: accountKey,
+                sessionEpoch: sessionEpoch,
                 locale: preferences.locale,
                 fetchExams: fetchExams,
                 releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
@@ -122,6 +115,18 @@ struct ResumeFlowHostView: View {
             flowController.handleSessionChange(
                 state: .active,
                 accountKey: newKey,
+                sessionEpoch: sessionEpoch,
+                locale: preferences.locale,
+                fetchExams: fetchExams,
+                releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
+            )
+        }
+        .onChange(of: sessionEpoch) { _, newEpoch in
+            guard sessionStore.state == .active else { return }
+            flowController.handleSessionChange(
+                state: .active,
+                accountKey: accountKey,
+                sessionEpoch: newEpoch,
                 locale: preferences.locale,
                 fetchExams: fetchExams,
                 releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
@@ -141,12 +146,17 @@ struct ResumeFlowHostView: View {
                 onRetry: {
                     flowController.retryLoad(
                         accountKey: accountKey,
+                        sessionEpoch: sessionEpoch,
                         locale: preferences.locale,
                         fetchExams: fetchExams
                     )
                 },
                 onSelectAttempt: { attemptId in
-                    flowController.selectAttempt(attemptId, accountKey: accountKey)
+                    flowController.selectAttempt(
+                        attemptId,
+                        accountKey: accountKey,
+                        sessionEpoch: sessionEpoch
+                    )
                 }
             )
         case let .player(attemptId):
@@ -161,6 +171,7 @@ struct ResumeFlowHostView: View {
                     flowController.handleAttemptAlreadyClosed(
                         attemptId: closedAttemptId,
                         accountKey: accountKey,
+                        sessionEpoch: sessionEpoch,
                         locale: preferences.locale,
                         fetchExams: fetchExams,
                         releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
@@ -182,7 +193,6 @@ private struct ResumeAuthStepView: View {
     @Bindable var preferences: AppPreferences
     let sessionStore: SessionStore
     let biometricManager: BiometricManager?
-    let idiom: UIUserInterfaceIdiom
     let mode: ResumeAuthMode
     let onCancel: () -> Void
 
@@ -346,7 +356,7 @@ private struct ResumeLoginFormHostView: View {
                 if let onBackToLock {
                     Button(action: onBackToLock) {
                         HStack(spacing: 6) {
-                            Image(systemName: "faceid")
+                            Image(systemName: "chevron.left")
                                 .font(.body.weight(.medium))
                                 .accessibilityHidden(true)
                             Text(AccountStrings.text("lock.backToLockLabel", locale: locale))

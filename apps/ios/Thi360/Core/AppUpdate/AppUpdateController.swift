@@ -6,7 +6,7 @@ import Observation
 final class AppUpdateController {
     static let snoozeDurationMillis: Int64 = 3 * 24 * 60 * 60 * 1_000
     static let policyTimeoutNanoseconds: UInt64 = 5_000_000_000
-    static let updateRequiredErrorCode = "APP_UPDATE_REQUIRED"
+    nonisolated static let updateRequiredErrorCode = "APP_UPDATE_REQUIRED"
 
     private(set) var state: UpdateState = .none
     private(set) var inAttemptScreen: Bool = false

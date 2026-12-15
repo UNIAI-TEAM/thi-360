@@ -63,22 +63,9 @@ struct Thi360App: App {
                 await pushCoordinator.setPermissionGranted(granted)
             }
         )
-        let pushTapCoordinator = PushNotificationTapCoordinator(
-            repositoryProvider: {
-                NotificationBellRegistry.shared.model(sessionStore: sessionStore).repository
-            },
-            bellModelProvider: {
-                NotificationBellRegistry.shared.model(sessionStore: sessionStore)
-            },
-            onOpenAttemptResult: { attemptId in
-                router.openResult(attemptId: attemptId)
-            },
-            onOpenAnnouncementDetail: { announcement in
-                router.openAnnouncementDetail(announcement)
-            },
-            onOpenUnavailableNotificationsList: {
-                router.openNotifications(unavailableBanner: true)
-            }
+        let pushTapCoordinator = Self.makePushTapCoordinator(
+            router: router,
+            sessionStore: sessionStore
         )
 
         PushRuntime.shared.bind(
@@ -115,6 +102,33 @@ struct Thi360App: App {
         self.imageLoader = imageLoader
         self.attemptDataCleanup = AttemptDataCleanup(storeProvider: storeProvider)
         self.catalogOptionsCache = catalogOptionsCache
+    }
+
+    @MainActor
+    static func makePushTapCoordinator(
+        router: AppRouter,
+        sessionStore: SessionStore
+    ) -> PushNotificationTapCoordinator {
+        PushNotificationTapCoordinator(
+            repositoryProvider: {
+                NotificationBellRegistry.shared.model(sessionStore: sessionStore).repository
+            },
+            bellModelProvider: {
+                NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+            },
+            onOpenAttemptResult: { attemptId in
+                guard !router.inboundLinkRouter.isBlockedByRequiredUpdate else { return }
+                router.openResult(attemptId: attemptId)
+            },
+            onOpenAnnouncementDetail: { announcement in
+                guard !router.inboundLinkRouter.isBlockedByRequiredUpdate else { return }
+                router.openAnnouncementDetail(announcement)
+            },
+            onOpenUnavailableNotificationsList: {
+                guard !router.inboundLinkRouter.isBlockedByRequiredUpdate else { return }
+                router.openNotifications(unavailableBanner: true)
+            }
+        )
     }
 
     var body: some Scene {

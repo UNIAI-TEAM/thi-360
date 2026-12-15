@@ -418,7 +418,7 @@ struct AppRootView: View {
         if isInMainShellAttempt {
             return false
         }
-        return appUpdateController.visibleState == .required
+        return appUpdateController.state == .required
     }
 
     private var isRealtimeBlockedByRequiredUpdate: Bool {
@@ -426,7 +426,7 @@ struct AppRootView: View {
         if isInAttemptScreen {
             return false
         }
-        return appUpdateController.visibleState == .required
+        return appUpdateController.state == .required
     }
 
     private var shouldRealtimeBeForeground: Bool {
@@ -468,17 +468,12 @@ struct AppRootView: View {
     }
 
     private var currentResumeAccountKey: String? {
-        if let accountId = sessionStore?.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !accountId.isEmpty
-        {
-            return accountId
+        guard let accountId = sessionStore?.currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !accountId.isEmpty
+        else {
+            return nil
         }
-        if let username = sessionStore?.currentUsername?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !username.isEmpty
-        {
-            return username
-        }
-        return nil
+        return accountId
     }
 
     private func makeResumeExamsFetcher() -> @Sendable () async throws -> [MyExamCard] {
@@ -490,13 +485,19 @@ struct AppRootView: View {
         }
         let api = MyExamsAPI(apiClient: sessionStore.apiClient)
         return {
-            try await api.fetchMyExams()
+            if await MainActor.run(body: { sessionStore.currentAccountId }) == nil {
+                await sessionStore.fetchAndPersistAccountIdIfMissing()
+            }
+            return try await api.fetchMyExams()
         }
     }
 
     private func syncUpdateRuntimeState() {
         appUpdateController?.setInAttemptScreen(isInAttemptScreen)
         router.inboundLinkRouter.setBlockedByRequiredUpdate(showsRequiredUpdateFlow)
+        if showsRequiredUpdateFlow {
+            pushTapCoordinator?.dismissFailure()
+        }
         if !showsRequiredUpdateFlow && router.resumeFlowController.isOpen {
             router.resumeFlowController.close(releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) })
         }
@@ -547,6 +548,11 @@ struct AppRootView: View {
         }
         .onChange(of: showsRequiredUpdateFlow) { _, _ in
             syncUpdateRuntimeState()
+        }
+        .onChange(of: pushTapCoordinator?.loadFailure) { _, newFailure in
+            if newFailure != nil && showsRequiredUpdateFlow {
+                pushTapCoordinator?.dismissFailure()
+            }
         }
         .onChange(of: isRealtimeBlockedByRequiredUpdate) { _, _ in
             let active = shouldRealtimeBeForeground
@@ -684,7 +690,6 @@ struct AppRootView: View {
                     preferences: preferences,
                     sessionStore: sessionStore,
                     biometricManager: resolvedBiometricManager,
-                    idiom: resolvedIdiom,
                     fetchExams: makeResumeExamsFetcher(),
                     onExitToRequired: {
                         router.resumeFlowController.close(releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) })
@@ -700,6 +705,7 @@ struct AppRootView: View {
                         router.resumeFlowController.open(
                             sessionState: sessionStore.state,
                             accountKey: currentResumeAccountKey,
+                            sessionEpoch: sessionStore.apiClient.principalStore.epoch(),
                             locale: preferences.locale,
                             fetchExams: makeResumeExamsFetcher()
                         )

@@ -164,6 +164,7 @@ final class InboundLinkRouter {
     }
 
     func requeueNotificationTapIfEmpty(_ tap: PendingNotificationTap) {
+        guard !isBlockedByRequiredUpdate else { return }
         if pendingNotificationTap == nil {
             pendingNotificationTap = tap
         }
