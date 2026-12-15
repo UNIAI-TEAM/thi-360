@@ -6,9 +6,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,7 +39,17 @@ import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
+import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
+import vn.unicom.thi360.core.network.generated.model.AttemptReviewItem
+import vn.unicom.thi360.core.network.generated.model.AttemptReviewOption
+import vn.unicom.thi360.core.network.generated.model.AttemptReviewQuestionBody
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.FinalAnswerResult
+import vn.unicom.thi360.core.network.generated.model.HeartbeatResponse
+import vn.unicom.thi360.core.network.generated.model.OptionView
+import vn.unicom.thi360.core.network.generated.model.SaveAnswersRequest
+import vn.unicom.thi360.core.network.generated.model.SaveAnswersResponse
+import vn.unicom.thi360.core.network.generated.model.SingleChoice
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
 import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
@@ -275,5 +290,365 @@ class UnknownAttemptDataTest {
         composeRule.onNodeWithText("Cập nhật app để xem").assertIsDisplayed()
         composeRule.onNodeWithTag(PlayerTestTags.UNSUPPORTED_STATE_RELOAD).performClick()
         assertEquals(1, reloadClicks.get())
+    }
+
+    @Test
+    fun unknownFinalAnswerResultStatusDoesNotLoopSaveAnswersAndPreservesDraft() = runTest {
+        val server = FakeAttemptServer()
+        val attempt = server.loadStateFixture("in-progress-shared") { it.withFutureDeadlines() }
+        val itemId = attempt.firstLeafItem().itemId!!
+        val store = AccountScopedStore(storeRoot, "account-A")
+        val draftStore = DraftStore(store)
+        val saveCalls = AtomicInteger(0)
+        val delegateApi = server.virtualTimeApi()
+        val unknownStatusApi = object : AttemptApi by delegateApi {
+            override suspend fun saveAnswers(
+                attemptId: UUID,
+                sessionId: UUID,
+                request: SaveAnswersRequest,
+            ): ApiResult<SaveAnswersResponse> {
+                saveCalls.incrementAndGet()
+                delay(100L)
+                val results = request.changes.orEmpty().map { change ->
+                    FinalAnswerResult(
+                        itemId = change.itemId,
+                        seq = change.seq,
+                        status = FinalAnswerResult.Status.UNKNOWN_DEFAULT_OPEN_API,
+                    )
+                }
+                return ApiResult.Success(
+                    SaveAnswersResponse(
+                        results = results,
+                        serverNow = attempt.serverNow,
+                    ),
+                )
+            }
+        }
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "account-A",
+            api = unknownStatusApi,
+            store = store,
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        try {
+            engine.answer(itemId, SingleChoiceAnswer("a"))
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            assertEquals(
+                "SAVE_ANSWERS must only be called once when server returns UNKNOWN_DEFAULT_OPEN_API status",
+                1,
+                saveCalls.get(),
+            )
+            assertNotNull(
+                "Local draft must be preserved when SAVE_ANSWERS result status is unknown",
+                draftStore.readDraft(attempt.attemptId, itemId),
+            )
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun reconcileAfterUnconfirmedSubmitWithUnknownAttemptStatePreservesDraftAndDoesNotClose() = runTest {
+        val server = FakeAttemptServer()
+        val attempt = server.loadStateFixture("in-progress-shared") { it.withFutureDeadlines() }
+        val itemId = attempt.firstLeafItem().itemId!!
+        val store = AccountScopedStore(storeRoot, "account-A")
+        val draftStore = DraftStore(store)
+        val delegateApi = server.virtualTimeApi()
+        val stateOverride = AtomicReference<AttemptStateResponse?>(null)
+        val api = object : AttemptApi by delegateApi {
+            override suspend fun getState(attemptId: UUID): ApiResult<AttemptStateResponse> =
+                stateOverride.get()?.let { ApiResult.Success(it) } ?: delegateApi.getState(attemptId)
+        }
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "account-A",
+            api = api,
+            store = store,
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        try {
+            val connectivityOfflineDraft = DraftRecord(seq = 2L, answer = SingleChoiceAnswer("a"), flagged = false)
+            draftStore.writeDraft(attempt.attemptId, itemId, connectivityOfflineDraft)
+            server.enqueueServerError(AttemptOperation.SUBMIT, 503)
+            engine.submit()
+            runCurrent()
+            assertEquals(CommandState.Unconfirmed(UnconfirmedCommandKind.Submit), engine.state.value.command)
+
+            stateOverride.set(attempt.copy(state = AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API))
+            engine.reconcile()
+            runCurrent()
+
+            assertNotNull(
+                "Local draft must be preserved when reconcile receives unknown attempt state",
+                draftStore.readDraft(attempt.attemptId, itemId),
+            )
+            assertNull(
+                "Attempt must not be marked closed when reconcile receives unknown attempt state",
+                engine.state.value.closed,
+            )
+            assertEquals(
+                EditSessionState.ReadOnly(ReadOnlyReason.UnsupportedAttemptState),
+                engine.state.value.session,
+            )
+            assertEquals(CommandState.Idle, engine.state.value.command)
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun reconcileAfterUnconfirmedFinishPartWithUnknownPartStatePreservesDraftAndDoesNotClosePart() = runTest {
+        val server = FakeAttemptServer()
+        val attempt = server.loadStateFixture("in-progress-per-part") { it.withFutureDeadlines() }
+        val openPart = attempt.firstOpenPart()
+        val partId = openPart.partId!!
+        val itemId = PartSelection.leafItems(openPart).first().itemId!!
+        val store = AccountScopedStore(storeRoot, "account-A")
+        val draftStore = DraftStore(store)
+        val delegateApi = server.virtualTimeApi()
+        val stateOverride = AtomicReference<AttemptStateResponse?>(null)
+        val api = object : AttemptApi by delegateApi {
+            override suspend fun getState(attemptId: UUID): ApiResult<AttemptStateResponse> =
+                stateOverride.get()?.let { ApiResult.Success(it) } ?: delegateApi.getState(attemptId)
+        }
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "account-A",
+            api = api,
+            store = store,
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        val events = mutableListOf<EngineEvent>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            engine.events.collect { events.add(it) }
+        }
+
+        try {
+            draftStore.writeDraft(attempt.attemptId, itemId, DraftRecord(seq = 3L, answer = SingleChoiceAnswer("b")))
+            server.enqueueServerError(AttemptOperation.FINISH_PART, 503)
+            engine.finishPart(partId)
+            runCurrent()
+            assertEquals(CommandState.Unconfirmed(UnconfirmedCommandKind.FinishPart), engine.state.value.command)
+
+            val attemptWithUnknownPart = attempt.copy(
+                parts = attempt.parts.orEmpty().map { part ->
+                    if (part.partId == partId) {
+                        part.copy(state = AttemptPartStateView.State.UNKNOWN_DEFAULT_OPEN_API)
+                    } else {
+                        part
+                    }
+                },
+            )
+            stateOverride.set(attemptWithUnknownPart)
+            engine.reconcile()
+            runCurrent()
+
+            assertNotNull(
+                "Local draft must be preserved when finishPart reconcile sees unknown part state",
+                draftStore.readDraft(attempt.attemptId, itemId),
+            )
+            assertFalse(
+                "PartClosed event must not be emitted for unknown part state",
+                events.any { it is EngineEvent.PartClosed && it.partId == partId },
+            )
+            assertEquals(CommandState.Idle, engine.state.value.command)
+        } finally {
+            collector.cancel()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun unknownHeartbeatStateWithFailedReloadPreservesDraftAndDoesNotClose() = runTest {
+        val server = FakeAttemptServer()
+        val attempt = server.loadStateFixture("in-progress-shared") { it.withFutureDeadlines() }
+        val itemId = attempt.firstLeafItem().itemId!!
+        val store = AccountScopedStore(storeRoot, "account-A")
+        val draftStore = DraftStore(store)
+        val delegateApi = server.virtualTimeApi()
+        val failNextGetState = AtomicInteger(0)
+        val api = object : AttemptApi by delegateApi {
+            override suspend fun getState(attemptId: UUID): ApiResult<AttemptStateResponse> =
+                if (failNextGetState.get() > 0) {
+                    ApiResult.NetworkFailure(IOException("transient reload error"))
+                } else {
+                    delegateApi.getState(attemptId)
+                }
+
+            override suspend fun heartbeat(
+                attemptId: UUID,
+                sessionId: UUID,
+            ): ApiResult<HeartbeatResponse> = ApiResult.Success(
+                HeartbeatResponse(
+                    state = HeartbeatResponse.State.UNKNOWN_DEFAULT_OPEN_API,
+                    serverNow = attempt.serverNow,
+                ),
+            )
+        }
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "account-A",
+            api = api,
+            store = store,
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        try {
+            draftStore.writeDraft(attempt.attemptId, itemId, DraftRecord(seq = 4L, answer = SingleChoiceAnswer("a")))
+            failNextGetState.set(1)
+            advanceTimeBy(HEARTBEAT_INTERVAL_MS + 1_000L)
+            runCurrent()
+
+            assertNotNull(
+                "Local draft must be preserved when heartbeat returns unknown state and reload fails",
+                draftStore.readDraft(attempt.attemptId, itemId),
+            )
+            assertNull(
+                "Attempt must not be closed when heartbeat returns unknown state and reload fails",
+                engine.state.value.closed,
+            )
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun unknownPartStateInOpenAttemptPreservesDraftAndSendsNoWritesForThatPart() = runTest {
+        val server = FakeAttemptServer()
+        val attempt = server.loadStateFixture("in-progress-per-part") { it.withFutureDeadlines() }
+        val openPart = attempt.firstOpenPart()
+        val partId = openPart.partId!!
+        val itemId = PartSelection.leafItems(openPart).first().itemId!!
+        val mutatedAttempt = attempt.copy(
+            parts = attempt.parts.orEmpty().map { part ->
+                if (part.partId == partId) {
+                    part.copy(state = AttemptPartStateView.State.UNKNOWN_DEFAULT_OPEN_API)
+                } else {
+                    part
+                }
+            },
+        )
+        val store = AccountScopedStore(storeRoot, "account-A")
+        val draftStore = DraftStore(store)
+        draftStore.writeDraft(
+            attempt.attemptId,
+            itemId,
+            DraftRecord(seq = 5L, answer = SingleChoiceAnswer("a"), flagged = true),
+        )
+        val delegateApi = server.virtualTimeApi()
+        val api = object : AttemptApi by delegateApi {
+            override suspend fun getState(attemptId: UUID): ApiResult<AttemptStateResponse> =
+                ApiResult.Success(mutatedAttempt)
+        }
+        val engine = AttemptEngine(
+            attemptId = attempt.attemptId,
+            accountId = "account-A",
+            api = api,
+            store = store,
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        try {
+            assertNotNull(
+                "Local draft must be preserved when part state is UNKNOWN_DEFAULT_OPEN_API",
+                draftStore.readDraft(attempt.attemptId, itemId),
+            )
+            assertEquals(
+                "No SAVE_ANSWERS write may be sent for a part with UNKNOWN_DEFAULT_OPEN_API state",
+                0,
+                server.callCount(AttemptOperation.SAVE_ANSWERS),
+            )
+            assertEquals(AnswerSyncStatus.Locked, engine.state.value.answers[itemId]?.sync)
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun knownQuestionBodyWithUnsupportedAnswerOrUnknownQuestionTypeMapsToUnsupportedCard() {
+        val itemId = UUID.fromString("99999999-0000-4000-8000-000000000010")
+        val knownBody = SingleChoice(options = listOf(OptionView(id = "a", content = "A")))
+
+        val unsupportedAnswerItem = AttemptItemView(
+            itemId = itemId,
+            displayNo = 3,
+            questionType = AttemptItemView.QuestionType.SINGLE_CHOICE,
+            content = "<p>Câu hỏi</p>",
+            questionBody = knownBody,
+            answer = UnsupportedAnswerValue("NEW_ANS"),
+        )
+        val mappedFromUnsupportedAnswer = QuestionItemMapper.mapAttemptItem(unsupportedAnswerItem)
+        assertTrue(
+            "Known body with UnsupportedAnswerValue must map to QuestionItem.Unsupported, got $mappedFromUnsupportedAnswer",
+            mappedFromUnsupportedAnswer is QuestionItem.Unsupported,
+        )
+
+        val unknownTypeWithKnownBodyItem = AttemptItemView(
+            itemId = itemId,
+            displayNo = 4,
+            questionType = AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API,
+            content = "<p>Câu hỏi</p>",
+            questionBody = knownBody,
+            answer = null,
+        )
+        val mappedFromUnknownType = QuestionItemMapper.mapAttemptItem(unknownTypeWithKnownBodyItem)
+        assertTrue(
+            "Known body with UNKNOWN_DEFAULT_OPEN_API questionType must map to QuestionItem.Unsupported, got $mappedFromUnknownType",
+            mappedFromUnknownType is QuestionItem.Unsupported,
+        )
+
+        val reviewItemWithUnsupportedAnswer = AttemptReviewItem(
+            itemId = itemId,
+            displayNo = 5,
+            questionType = AttemptReviewItem.QuestionType.SINGLE_CHOICE,
+            content = "<p>Câu hỏi xem lại</p>",
+            body = AttemptReviewQuestionBody(options = listOf(AttemptReviewOption(id = "a", content = "A"))),
+            studentAnswer = UnsupportedAnswerValue("NEW_ANS"),
+        )
+        val mappedReview = QuestionItemMapper.mapReviewItem(reviewItemWithUnsupportedAnswer)
+        assertTrue(
+            "Review item with UnsupportedAnswerValue must map to QuestionItem.Unsupported, got $mappedReview",
+            mappedReview is QuestionItem.Unsupported,
+        )
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                QuestionView(
+                    item = mappedFromUnsupportedAnswer!!,
+                    answer = unsupportedAnswerItem.answer,
+                    mode = QuestionMode.Answering,
+                )
+            }
+        }
+        composeRule.onNodeWithText(
+            "Bạn cần cập nhật app để xem câu này. Bạn cũng có thể làm câu này trên web nhé.",
+        ).assertIsDisplayed()
     }
 }

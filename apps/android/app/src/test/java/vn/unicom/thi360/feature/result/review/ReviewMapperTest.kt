@@ -4,6 +4,7 @@ import java.math.BigDecimal
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,7 @@ import vn.unicom.thi360.core.network.generated.model.AttemptReviewStatement
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewTrueFalseKey
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
 import vn.unicom.thi360.core.network.generated.model.MatchingAnswer
+import vn.unicom.thi360.core.network.generated.model.ReviewClozeBlankResult
 import vn.unicom.thi360.core.network.generated.model.ReviewGradingDetail
 import vn.unicom.thi360.core.network.generated.model.ReviewMatchingPairResult
 import vn.unicom.thi360.core.network.generated.model.ReviewStatementResult
@@ -466,6 +468,60 @@ class ReviewMapperTest {
         assertNull(group.mode.review.earned)
         assertEquals(0, BigDecimal("7").compareTo(group.mode.review.essay?.preliminary?.points))
         assertTrue(group.essayCriteriaBlocks.isEmpty())
+    }
+
+    @Test
+    fun unknownReviewOutcomeIsNotMappedToBlank() {
+        val partId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val response = AttemptReviewResponse(
+            attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
+            state = AttemptReviewResponse.State.SCORED,
+            parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
+            items = listOf(
+                AttemptReviewItem(
+                    itemId = itemId,
+                    partId = partId,
+                    partCode = "P1",
+                    displayNo = 1,
+                    ord = 1,
+                    questionType = AttemptReviewItem.QuestionType.CLOZE,
+                    content = "<p>Điền từ</p>",
+                    body = AttemptReviewQuestionBody(
+                        passage = "A [[b1]] B",
+                        blanks = listOf(vn.unicom.thi360.core.network.generated.model.AttemptReviewClozeBlank(id = "b1")),
+                    ),
+                    pointsMax = BigDecimal.ONE,
+                    outcome = AttemptReviewItem.Outcome.UNKNOWN_DEFAULT_OPEN_API,
+                    gradingDetail = ReviewGradingDetail(
+                        blankResults = listOf(
+                            ReviewClozeBlankResult(
+                                id = "b1",
+                                outcome = ReviewClozeBlankResult.Outcome.UNKNOWN_DEFAULT_OPEN_API,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val mapped = ReviewMapper.map(response)
+        val group = mapped.parts.single().groups.single()
+        assertNotEquals(
+            "Unknown item outcome must not be mapped to BLANK",
+            ItemOutcome.BLANK,
+            group.outcome,
+        )
+        assertNotEquals(
+            "Unknown cloze blank outcome must not be mapped to BLANK",
+            ItemOutcome.BLANK,
+            group.mode.review.detail["b1"]?.outcome,
+        )
+        val summary = ReviewMapper.computePaletteSummary(mapped.parts.single().groups)
+        assertEquals(
+            "Unknown item outcome must not increment blank count in palette summary",
+            0,
+            summary.blank,
+        )
     }
 
     private fun childItem(outcome: AttemptReviewItem.Outcome): AttemptReviewItem = AttemptReviewItem(

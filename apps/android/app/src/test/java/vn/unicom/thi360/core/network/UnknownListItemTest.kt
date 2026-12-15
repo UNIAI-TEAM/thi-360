@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -416,6 +417,35 @@ class UnknownListItemTest {
             }
             composeRule.onNodeWithText("Tạo yêu cầu tiếp nối").assertDoesNotExist()
             composeRule.onNodeWithText("Gửi").assertDoesNotExist()
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun supportFilterChipsExcludeUnknownPlaceholderOnNormalData() {
+        val server = ContractFakeServer(installDefaultMeHandler = false).start()
+        try {
+            val listJson = ContractFixtureLoader.readApiFixture("support-listMySupportTickets-200.json")
+            server.respondJson("GET", "/api/v1/me/support/tickets", 200, listJson)
+            val repo = syntheticRepo(server, AccountScopedStore(tempFolder.root, "account-A")) { true }
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    val nav = rememberNavController()
+                    val navigator = remember(nav) { AppNavigator(nav) }
+                    TicketList(repo, navigator)
+                }
+            }
+            composeRule.waitUntil(10_000L) {
+                composeRule.onAllNodesWithText("Mobile contract", substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Tất cả").assertExists()
+            composeRule.onAllNodesWithText("Mới").onFirst().assertExists()
+            composeRule.onAllNodesWithText("Đang xử lý").onFirst().assertExists()
+            composeRule.onAllNodesWithText("Đã xử lý").onFirst().assertExists()
+            composeRule.onNodeWithText("Cập nhật app để xem").assertDoesNotExist()
         } finally {
             server.shutdown()
         }

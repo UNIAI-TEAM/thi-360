@@ -326,4 +326,36 @@ class SupportEditorTest {
         assertEquals("No further GETs after catch-up", 5, file1Calls)
         assertEquals(true, job.isCompleted)
     }
+
+    @Test
+    fun supportCategoryDropdownExcludesUnknownPlaceholderAndDoesNotSendUnknownKind() {
+        val server = ContractFakeServer(false).start()
+        try {
+            val repo = syntheticRepo(server, AccountScopedStore(folder.root, "A")) { true }
+            val unknownSources = runBlocking { repo.sources(CreateTicket.Category.UNKNOWN_DEFAULT_OPEN_API) }
+            assertEquals(emptyList<Any>(), unknownSources)
+            assertEquals(0, server.requests("GET").size)
+
+            val route = AppRoute.SupportForm(category = "UNKNOWN_DEFAULT_OPEN_API")
+            compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText(text(R.string.support_other)).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(
+                "Opening form with UNKNOWN_DEFAULT_OPEN_API route category must not request unknown kind",
+                0,
+                server.requests("GET").count { it.path.orEmpty().contains("unknown_default_open_api", ignoreCase = true) },
+            )
+
+            compose.onNodeWithText(text(R.string.support_other)).performClick()
+            compose.waitForIdle()
+            compose.onAllNodesWithText(text(R.string.support_order)).assertCountEquals(1)
+            compose.onAllNodesWithText(text(R.string.support_attempt)).assertCountEquals(1)
+            compose.onAllNodesWithText(text(R.string.support_result)).assertCountEquals(1)
+            compose.onAllNodesWithText(text(R.string.support_ai)).assertCountEquals(1)
+            compose.onAllNodesWithText(text(R.string.support_other)).assertCountEquals(2)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

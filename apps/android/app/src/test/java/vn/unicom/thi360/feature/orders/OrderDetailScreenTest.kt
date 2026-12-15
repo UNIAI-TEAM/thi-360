@@ -1,5 +1,9 @@
 package vn.unicom.thi360.feature.orders
 
+import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -491,6 +495,72 @@ class OrderDetailScreenTest {
                 scope.cancel()
                 harness.close()
             }
+        }
+    }
+
+    @Test
+    fun unknownPaymentMethodAndFutureHistoryStateShowUpdateAppCopyNotVnpayOrRawCode() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val viRes = baseContext.createConfigurationContext(
+            Configuration(baseContext.resources.configuration).apply { setLocale(Locale.forLanguageTag("vi")) },
+        ).resources
+        val enRes = baseContext.createConfigurationContext(
+            Configuration(baseContext.resources.configuration).apply { setLocale(Locale.forLanguageTag("en")) },
+        ).resources
+
+        assertEquals("Cập nhật app để xem", PaymentFormatters.formatStateName("FUTURE_STATE", viRes))
+        assertEquals("Update the app to view", PaymentFormatters.formatStateName("FUTURE_STATE", enRes))
+
+        val unknownPaymentDetail = PaymentTestFixtures.mutateJson("orders-detail-200-pending-payment.json") { obj ->
+            val h1 = buildJsonObject {
+                put("id", "00000000-0000-7000-8000-000000000090")
+                put("fromState", "PENDING_PAYMENT")
+                put("toState", "FUTURE_STATE")
+                put("actor", "SYSTEM")
+                put("reason", "ORDER_CREATED")
+                put("at", "2026-11-20T10:00:00Z")
+            }
+            JsonObject(
+                obj + mapOf(
+                    "paymentMethod" to JsonPrimitive("FUTURE_WALLET"),
+                    "payments" to JsonArray(emptyList()),
+                    "history" to JsonArray(listOf(h1)),
+                ),
+            )
+        }
+        val harness = PaymentTestFixtures.createHarness {
+            respondJson("GET", "/api/v1/me/orders/${PaymentTestFixtures.ORDER_CODE}", 200, unknownPaymentDetail)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = OrderDetailViewModel(
+            orderCode = PaymentTestFixtures.ORDER_CODE,
+            gateway = PaymentTestFixtures.createGateway(harness),
+            scope = scope,
+        )
+        try {
+            vm.load()
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    OrderDetailScreen(
+                        viewModel = vm,
+                        supportContact = SupportContact(),
+                        onBack = {},
+                        onOpenOrders = {},
+                        onOpenOrder = {},
+                        onOpenMyExams = {},
+                        onSwitchAccount = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_SNAPSHOT_CARD).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodesWithText("Cập nhật app để xem", substring = true).onFirst().assertIsDisplayed()
+            composeRule.onNodeWithText("VNPAY", ignoreCase = true).assertDoesNotExist()
+            composeRule.onNodeWithText("FUTURE_STATE", substring = true).assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            harness.close()
         }
     }
 }
