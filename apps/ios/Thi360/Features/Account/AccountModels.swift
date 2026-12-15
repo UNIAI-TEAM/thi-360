@@ -8,6 +8,8 @@ struct AccountProfile: Equatable, Sendable {
     let phone: String?
     let avatarAssetId: String?
     let avatarUrl: String?
+    let avatarSourceUrl: String?
+    let avatarFocus: AvatarFocusPoint?
     let pendingEmail: String?
 
     init(
@@ -18,6 +20,8 @@ struct AccountProfile: Equatable, Sendable {
         phone: String? = nil,
         avatarAssetId: String? = nil,
         avatarUrl: String? = nil,
+        avatarSourceUrl: String? = nil,
+        avatarFocus: AvatarFocusPoint? = nil,
         pendingEmail: String? = nil
     ) {
         self.username = username
@@ -27,10 +31,15 @@ struct AccountProfile: Equatable, Sendable {
         self.phone = Self.nonEmptyTrimmed(phone)
         self.avatarAssetId = Self.nonEmptyTrimmed(avatarAssetId)
         self.avatarUrl = Self.nonEmptyTrimmed(avatarUrl)
+        self.avatarSourceUrl = Self.nonEmptyTrimmed(avatarSourceUrl)
+        self.avatarFocus = avatarFocus
         self.pendingEmail = Self.nonEmptyTrimmed(pendingEmail)
     }
 
-    init(from response: Components.Schemas.ProfileResponse) {
+    init(
+        from response: Components.Schemas.ProfileResponse,
+        avatarFocus: AvatarFocusPoint? = nil
+    ) {
         self.init(
             username: response.username,
             fullName: response.fullName,
@@ -39,6 +48,8 @@ struct AccountProfile: Equatable, Sendable {
             phone: response.phone,
             avatarAssetId: response.avatarAssetId,
             avatarUrl: response.avatarUrl,
+            avatarSourceUrl: response.avatarSourceUrl,
+            avatarFocus: avatarFocus,
             pendingEmail: response.pendingEmail
         )
     }
@@ -63,8 +74,20 @@ struct AccountProfile: Equatable, Sendable {
         Self.nonEmptyTrimmed(avatarUrl)
     }
 
+    var trimmedAvatarSourceUrl: String? {
+        Self.nonEmptyTrimmed(avatarSourceUrl)
+    }
+
+    var effectiveAvatarFocus: AvatarFocusPoint {
+        avatarFocus ?? .center
+    }
+
     var hasAvatar: Bool {
         trimmedAvatarUrl != nil
+    }
+
+    var canAdjustAvatar: Bool {
+        trimmedAvatarSourceUrl != nil && avatarAssetId != nil
     }
 
     var trimmedPendingEmail: String? {
@@ -97,6 +120,8 @@ struct AccountProfile: Equatable, Sendable {
             phone: phone,
             avatarAssetId: nil,
             avatarUrl: nil,
+            avatarSourceUrl: nil,
+            avatarFocus: nil,
             pendingEmail: pendingEmail
         )
     }
@@ -110,6 +135,8 @@ struct AccountProfile: Equatable, Sendable {
             phone: phone,
             avatarAssetId: avatarAssetId,
             avatarUrl: avatarUrl,
+            avatarSourceUrl: avatarSourceUrl,
+            avatarFocus: avatarFocus,
             pendingEmail: newPendingEmail
         )
     }
@@ -123,6 +150,8 @@ struct AccountProfile: Equatable, Sendable {
             phone: phone,
             avatarAssetId: avatarAssetId,
             avatarUrl: avatarUrl,
+            avatarSourceUrl: avatarSourceUrl,
+            avatarFocus: avatarFocus,
             pendingEmail: pendingEmail
         )
     }
@@ -136,6 +165,8 @@ struct AccountProfile: Equatable, Sendable {
             phone: phone,
             avatarAssetId: avatarAssetId,
             avatarUrl: avatarUrl,
+            avatarSourceUrl: avatarSourceUrl,
+            avatarFocus: avatarFocus,
             pendingEmail: nil
         )
     }

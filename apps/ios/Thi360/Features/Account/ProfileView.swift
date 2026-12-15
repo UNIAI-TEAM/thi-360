@@ -76,8 +76,11 @@ struct ProfileView: View {
         .task {
             await viewModel.onAppearLoad()
         }
-        .onChange(of: viewModel.profile) { _, _ in
+        .onChange(of: viewModel.profile) { oldProfile, newProfile in
             viewModel.syncFromStoreIfChanged()
+            if oldProfile?.avatarAssetId != newProfile?.avatarAssetId {
+                avatarReloadToken &+= 1
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
@@ -141,6 +144,9 @@ struct ProfileView: View {
                 }
             )
             .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $viewModel.activeAvatarEditor) { editorModel in
+            AvatarEditorView(model: editorModel, locale: locale)
         }
     }
 
