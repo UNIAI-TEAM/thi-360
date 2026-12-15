@@ -98,10 +98,6 @@ public class AvatarImageProcessor {
         }
     }
 
-    public byte[] process(byte[] content) {
-        return render(prepareSource(content), null);
-    }
-
     private static BufferedImage resizeToArgb(BufferedImage src, int targetW, int targetH) {
         if (src.getWidth() == targetW && src.getHeight() == targetH && src.getType() == BufferedImage.TYPE_INT_ARGB) {
             return src;

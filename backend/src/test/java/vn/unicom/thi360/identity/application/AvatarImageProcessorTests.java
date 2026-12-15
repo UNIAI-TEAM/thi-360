@@ -133,7 +133,7 @@ class AvatarImageProcessorTests {
             CoverTestImages.rgbWebp(360, 640, true),
             CoverTestImages.webpAlphaWithTransparentCorner(256, 256, 64)
         }) {
-            BufferedImage out = decode(processor.process(source));
+            BufferedImage out = decode(processor.render(processor.prepareSource(source), null));
             assertThat(out.getWidth()).isEqualTo(256);
             assertThat(out.getHeight()).isEqualTo(256);
         }
@@ -145,8 +145,12 @@ class AvatarImageProcessorTests {
         int sixMb = 6 * 1024 * 1024;
         int twentyMb = 20 * 1024 * 1024;
 
-        assertThat(decode(processor.process(AvatarTestImages.padded(png, sixMb))).getWidth()).isEqualTo(256);
-        assertThat(decode(processor.process(AvatarTestImages.padded(png, twentyMb))).getWidth()).isEqualTo(256);
+        assertThat(decode(processor.render(processor.prepareSource(AvatarTestImages.padded(png, sixMb)), null))
+                        .getWidth())
+                .isEqualTo(256);
+        assertThat(decode(processor.render(processor.prepareSource(AvatarTestImages.padded(png, twentyMb)), null))
+                        .getWidth())
+                .isEqualTo(256);
         assertThatThrownBy(() -> processor.prepareSource(AvatarTestImages.padded(png, twentyMb + 1)))
                 .satisfies(ex -> assertThat(reasonOf(ex)).isEqualTo(Reason.TOO_LARGE));
         assertThatThrownBy(() -> processor.prepareSource(new byte[twentyMb + 1]))

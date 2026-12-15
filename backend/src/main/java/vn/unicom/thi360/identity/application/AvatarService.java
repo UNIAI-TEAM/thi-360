@@ -44,7 +44,7 @@ import vn.unicom.thi360.shared.web.AppMessages;
 /**
  * Manages user avatar rendered and source objects across {@code APP} and {@code MASTER} realms.
  * Storage I/O stays outside DB transactions so row locks are never held across network calls;
- * any object left behind by a failed second upload, DB failure, or lost concurrency race is
+ * any object left behind by a failed upload, DB failure, or lost concurrency race is
  * deleted or queued in {@code identity.avatar_object_cleanup}.
  */
 @Service
@@ -100,21 +100,19 @@ public class AvatarService {
         UUID sourceId = Ids.newId();
         String sourceKey = sourceObjectKey(sourceId);
 
-        storage.put(renderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
-        try {
-            storage.put(sourceKey, source.png(), AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
-        } catch (RuntimeException ex) {
-            deleteOrQueue(storage, renderedKey, true);
-            throw ex;
-        }
-
+        List<String> writtenKeys = new ArrayList<>(2);
         PreviousObjects previous;
         try {
+            writtenKeys.add(renderedKey);
+            storage.put(renderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
+            writtenKeys.add(sourceKey);
+            storage.put(sourceKey, source.png(), AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
             previous = transactionTemplate.execute(
                     status -> swapRow(currentUser, assetId, renderedKey, renderedPng.length, sourceId, sourceKey));
         } catch (RuntimeException ex) {
-            deleteOrQueue(storage, renderedKey, true);
-            deleteOrQueue(storage, sourceKey, true);
+            for (String key : writtenKeys) {
+                deleteOrQueue(storage, key, true);
+            }
             throw ex;
         }
         if (previous != null) {
@@ -139,20 +137,21 @@ public class AvatarService {
         }
 
         UUID expectedSourceId = snapshot.getSourceId();
+        String expectedSourceKey = snapshot.getSourceObjectKey();
         ObjectStorage storage = storage();
-        byte[] sourceBytes = storage.get(snapshot.getSourceObjectKey())
-                .orElseThrow(() -> new ConflictException("AVATAR_SOURCE_MISSING"));
+        byte[] sourceBytes = storage.get(expectedSourceKey)
+                .orElseThrow(() -> classifyMissingSource(
+                        currentUser, expectedAssetId, expectedSourceId, expectedSourceKey));
         byte[] renderedPng = imageProcessor.render(sourceBytes, focus);
 
         UUID newAssetId = Ids.newId();
         String newRenderedKey = objectKey(newAssetId);
-        storage.put(newRenderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
-
         PreviousObjects previous;
         try {
+            storage.put(newRenderedKey, renderedPng, AvatarImageProcessor.OUTPUT_CONTENT_TYPE);
             previous = transactionTemplate.execute(status -> swapFocusRow(
-                    currentUser, expectedAssetId, expectedSourceId, newAssetId, newRenderedKey, renderedPng.length,
-                    focus));
+                    currentUser, expectedAssetId, expectedSourceId, expectedSourceKey,
+                    newAssetId, newRenderedKey, renderedPng.length, focus));
         } catch (RuntimeException ex) {
             deleteOrQueue(storage, newRenderedKey, true);
             throw ex;
@@ -248,24 +247,47 @@ public class AvatarService {
         return previous;
     }
 
+    private ConflictException classifyMissingSource(
+            CurrentUser currentUser, UUID expectedAssetId, UUID expectedSourceId, String expectedSourceKey) {
+        return Objects.requireNonNull(transactionTemplate.execute(status -> {
+            Owner owner = lockOwner(currentUser, false);
+            UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
+            ConflictException conflict = checkExpectedAvatar(
+                    current, expectedAssetId, expectedSourceId, expectedSourceKey);
+            return conflict != null ? conflict : new ConflictException("AVATAR_SOURCE_MISSING");
+        }));
+    }
+
+    private static ConflictException checkExpectedAvatar(
+            UserAvatar current, UUID expectedAssetId, UUID expectedSourceId, String expectedSourceKey) {
+        if (current == null || !current.getAssetId().equals(expectedAssetId)) {
+            return new ConflictException("AVATAR_CHANGED");
+        }
+        if (!current.hasSource()) {
+            return new ConflictException("AVATAR_SOURCE_MISSING");
+        }
+        if (!expectedSourceId.equals(current.getSourceId())
+                || !expectedSourceKey.equals(current.getSourceObjectKey())) {
+            return new ConflictException("AVATAR_CHANGED");
+        }
+        return null;
+    }
+
     private PreviousObjects swapFocusRow(
             CurrentUser currentUser,
             UUID expectedAssetId,
             UUID expectedSourceId,
+            String expectedSourceKey,
             UUID newAssetId,
             String newRenderedKey,
             long sizeBytes,
             FocusPoint focus) {
         Owner owner = lockOwner(currentUser, false);
         UserAvatar current = avatarRepository.findByUserIdForUpdate(owner.id()).orElse(null);
-        if (current == null || !current.getAssetId().equals(expectedAssetId)) {
-            throw new ConflictException("AVATAR_CHANGED");
-        }
-        if (!current.hasSource()) {
-            throw new ConflictException("AVATAR_SOURCE_MISSING");
-        }
-        if (!expectedSourceId.equals(current.getSourceId())) {
-            throw new ConflictException("AVATAR_CHANGED");
+        ConflictException conflict = checkExpectedAvatar(
+                current, expectedAssetId, expectedSourceId, expectedSourceKey);
+        if (conflict != null) {
+            throw conflict;
         }
         BigDecimal beforeFocusX = current.getFocusX();
         BigDecimal beforeFocusY = current.getFocusY();
@@ -390,6 +412,9 @@ public class AvatarService {
                             .log("Avatar object could not be queued for deletion and stays orphaned");
                 }
             }
+            return;
+        }
+        if (needsQueueRow) {
             return;
         }
         try {
