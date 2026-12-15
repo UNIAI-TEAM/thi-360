@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_update_required_title">Cập nhật app để tiếp tục nhé</string>
+    <string name="app_update_required_body">Phiên bản bạn đang dùng đã cũ và không còn được hỗ trợ. Cập nhật miễn phí, bài làm và tài khoản của bạn vẫn được giữ nguyên.</string>
+    <string name="app_update_action_update">Cập nhật</string>
+    <string name="app_update_action_resume">Làm tiếp bài đang dở</string>
+    <string name="app_update_recommended_title">Đã có phiên bản mới</string>
+    <string name="app_update_recommended_body">Cập nhật để dùng app ổn định hơn và có các tính năng mới nhất.</string>
+    <string name="app_update_action_later">Để sau</string>
+    <string name="app_update_resume_title">Bài đang làm dở</string>
+    <string name="app_update_resume_back">Quay lại</string>
+    <string name="app_update_resume_loading">Đang tải danh sách bài đang làm dở…</string>
+    <string name="app_update_resume_empty">Bạn không có bài nào đang làm dở</string>
+    <string name="app_update_resume_error">Không tải được danh sách bài đang làm dở. Vui lòng thử lại.</string>
+    <string name="app_update_resume_retry">Thử lại</string>
+    <string name="app_update_resume_continue_action">Làm tiếp</string>
+    <string name="app_update_resume_status_starting">Đang tạo đề</string>
+    <string name="app_update_resume_status_in_progress">Đang làm dở</string>
+    <string name="app_update_resume_closed_notice">Lượt thi này đã hết giờ hoặc đã được nộp ở thiết bị khác. Danh sách đã được làm mới.</string>
+    <string name="app_update_resume_auth_cancel">Quay lại màn yêu cầu cập nhật</string>
+</resources>

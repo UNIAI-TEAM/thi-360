@@ -70,6 +70,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
 import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.appupdate.AppUpdateController
+import vn.unicom.thi360.core.appupdate.UpdateState
 import vn.unicom.thi360.core.biometric.BiometricAuthenticator
 import vn.unicom.thi360.core.biometric.BiometricController
 import vn.unicom.thi360.core.biometric.BiometricState
@@ -115,6 +117,8 @@ import vn.unicom.thi360.feature.account.ProfileGateway
 import vn.unicom.thi360.feature.account.ReadOnlyProfileGatewayAdapter
 import vn.unicom.thi360.feature.account.UserProfile
 import vn.unicom.thi360.feature.account.rememberSessionProfileDraftStore
+import vn.unicom.thi360.feature.appupdate.ResumeFlowHost
+import vn.unicom.thi360.feature.appupdate.UpdateRequiredScreen
 import vn.unicom.thi360.feature.lock.BiometricEnablePromptScreen
 import vn.unicom.thi360.feature.lock.LockHost
 import vn.unicom.thi360.feature.lock.LockTestTags
@@ -204,6 +208,7 @@ fun AppRoot(
     pushRuntime: PushRuntime? = null,
     pushPermissionRequester: (((Boolean) -> Unit) -> Unit)? = null,
     externalBrowserOpener: ExternalBrowserOpener? = null,
+    appUpdateController: AppUpdateController? = null,
 ) {
     if (startDestination != null && sessionManager == null && initialIntent == null) {
         Thi360App(
@@ -383,6 +388,7 @@ fun AppRoot(
         pushRuntime = activePushRuntime,
         pushPermissionRequester = pushPermissionRequester,
         externalBrowserOpener = externalBrowserOpener,
+        appUpdateController = appUpdateController,
     )
 }
 
@@ -429,6 +435,7 @@ internal fun AppSessionContent(
     pushRuntime: PushRuntime? = null,
     pushPermissionRequester: (((Boolean) -> Unit) -> Unit)? = null,
     externalBrowserOpener: ExternalBrowserOpener? = null,
+    appUpdateController: AppUpdateController? = null,
 ) {
     val context = LocalContext.current
     val latestSelectLocale by rememberUpdatedState(onSelectLocale)
@@ -460,6 +467,10 @@ internal fun AppSessionContent(
     val shouldShowPushPrime by (pushRuntime?.permissionController?.shouldShowPrimePrompt
         ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
+    val visibleUpdateState by (appUpdateController?.visibleState
+        ?: remember { MutableStateFlow<UpdateState>(UpdateState.None) })
+        .collectAsStateWithLifecycle()
+    var isResumeFlowOpen by remember { mutableStateOf(false) }
     val accountNotificationRowState by (pushRuntime?.permissionController?.accountRowState
         ?: remember { MutableStateFlow(AccountNotificationRowState.Unavailable) })
         .collectAsStateWithLifecycle()
@@ -624,6 +635,25 @@ internal fun AppSessionContent(
                     recoveryGateway = recoveryGateway,
                     onBackToLogin = { onOpenForgotPasswordOverlay(false) },
                     clockMillis = clockMillis,
+                )
+            }
+        }
+        return
+    }
+
+    if (visibleUpdateState == UpdateState.Required) {
+        Thi360Theme(
+            preferences = preferences,
+            brandPalette = brandPalette,
+        ) {
+            if (isResumeFlowOpen) {
+                ResumeFlowHost(
+                    onExitToRequired = { isResumeFlowOpen = false },
+                )
+            } else {
+                UpdateRequiredScreen(
+                    onUpdateClick = {},
+                    onResumeClick = { isResumeFlowOpen = true },
                 )
             }
         }
