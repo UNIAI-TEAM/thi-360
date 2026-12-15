@@ -232,7 +232,7 @@ final class ProfileViewModel {
     func requestAvatarSourceSelection() {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
-        avatarNotice = nil
+        clearTransientAvatarNotice()
         isShowingCameraDeniedBanner = false
         isShowingAvatarSourceDialog = true
     }
@@ -279,7 +279,7 @@ final class ProfileViewModel {
     func handleSelectedImageData(_ rawData: Data, locale: AppLocale) async {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
-        avatarNotice = nil
+        clearTransientAvatarNotice()
         isShowingCameraDeniedBanner = false
         isUploadingAvatar = true
         defer { isUploadingAvatar = false }
@@ -295,6 +295,7 @@ final class ProfileViewModel {
             case let .success(updated):
                 missingAvatarSourceUrl = nil
                 isAvatarUncertain = false
+                avatarNotice = nil
                 profileStore.replace(updated)
                 syncedProfile = updated
                 showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
@@ -307,7 +308,7 @@ final class ProfileViewModel {
     func removeAvatar(locale: AppLocale) async {
         guard !isAvatarBusy else { return }
         avatarErrorKey = nil
-        avatarNotice = nil
+        clearTransientAvatarNotice()
         isRemovingAvatar = true
         defer { isRemovingAvatar = false }
 
@@ -315,6 +316,7 @@ final class ProfileViewModel {
         case .success:
             missingAvatarSourceUrl = nil
             isAvatarUncertain = false
+            avatarNotice = nil
             if let current = profileStore.loadedProfile {
                 let updated = current.clearingAvatar()
                 profileStore.replace(updated)
@@ -653,6 +655,12 @@ final class ProfileViewModel {
         resetCooldown()
         toastDismissTask?.cancel()
         toastDismissTask = nil
+    }
+
+    private func clearTransientAvatarNotice() {
+        if !isAvatarUncertain {
+            avatarNotice = nil
+        }
     }
 
     private func clearMissingAvatarSourceIfChanged(_ profile: AccountProfile) {

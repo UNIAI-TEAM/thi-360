@@ -369,6 +369,142 @@ final class AvatarEditorViewTests: XCTestCase {
         XCTAssertNil(profileVM.avatarNotice)
     }
 
+    func testUncertainStatePreservedDuringUploadAndAfterRejectionUntilUploadOrRefreshSucceeds() async throws {
+        let withSource = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let uploadedWithSource = try ContractFixtureLoader.loadApiFixture("me-avatar-put-200-with-avatar-source.json")
+        let tooLarge413 = try ContractFixtureLoader.loadApiFixture("me-avatar-put-413-avatar-too-large.json")
+        let dimensions422 = try ContractFixtureLoader.loadApiFixture("me-avatar-put-422-avatar-dimensions-exceeded.json")
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+        let validPNG = try ProfileFixtureHelper.makeSamplePNG(width: 64, height: 64)
+
+        final class StateBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _failProfileGet = false
+            private var _uploadMode = "413"
+            var failProfileGet: Bool {
+                get { lock.lock(); defer { lock.unlock() }; return _failProfileGet }
+                set { lock.lock(); _failProfileGet = newValue; lock.unlock() }
+            }
+            var uploadMode: String {
+                get { lock.lock(); defer { lock.unlock() }; return _uploadMode }
+                set { lock.lock(); _uploadMode = newValue; lock.unlock() }
+            }
+        }
+        let state = StateBox()
+        let uploadGate = TestAsyncGate()
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.register(method: .get, path: "/api/v1/me/profile") { _ in
+                if state.failProfileGet {
+                    throw URLError(.notConnectedToInternet)
+                }
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: withSource)
+            }
+            transport.register(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002") { _ in
+                (
+                    HTTPResponse(status: .ok, headerFields: [.contentType: "image/png"]),
+                    HTTPBody(sourcePNG)
+                )
+            }
+            transport.register(method: .put, path: "/api/v1/me/avatar/focus") { _ in
+                throw URLError(.networkConnectionLost)
+            }
+            transport.register(method: .put, path: "/api/v1/me/avatar") { _ in
+                switch state.uploadMode {
+                case "413":
+                    await uploadGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(statusCode: 413, data: tooLarge413)
+                case "422":
+                    return ContractFakeTransport.jsonResponse(statusCode: 422, data: dimensions422)
+                default:
+                    return ContractFakeTransport.jsonResponse(statusCode: 200, data: uploadedWithSource)
+                }
+            }
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let accountVM = AccountViewModel(sessionStore: stack.sessionStore, biometricManager: stack.biometricManager)
+        await accountVM.loadProfile()
+        let profileVM = accountVM.ensureProfileViewModel()
+        await profileVM.beginAdjustAvatar(locale: .vi)
+        let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+
+        state.failProfileGet = true
+        await editor.save()
+        editor.cancel()
+
+        func assertUncertainUI(_ context: String) {
+            let profile = profileVM.profile!
+            XCTAssertTrue(profileVM.isAvatarUncertain, "\(context): isAvatarUncertain must remain true")
+            XCTAssertFalse(profileVM.canShowAdjustAvatarButton(for: profile), "\(context): Adjust must stay hidden")
+            XCTAssertFalse(profileVM.canShowRemoveAvatarButton(for: profile), "\(context): Remove must stay hidden")
+            XCTAssertEqual(
+                profileVM.avatarNotice,
+                AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.saveUncertain",
+                    style: .error,
+                    action: .retryRefreshProfile
+                ),
+                "\(context): retry reload notice must remain available"
+            )
+
+            let view = NavigationStack {
+                ProfileView(viewModel: profileVM, preferences: stack.preferences)
+            }
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+            let (window, controller) = ProfileFixtureHelper.host(
+                view,
+                size: CGSize(width: 390, height: 1000),
+                sizeClass: .compact,
+                themeMode: .light
+            )
+            defer { ProfileFixtureHelper.teardown(window) }
+
+            let ids = ProfileFixtureHelper.collectAccessibilityIdentifiers(in: controller.view)
+            XCTAssertTrue(ids.contains("profile.avatar.uncertain"), "\(context): must show uncertain placeholder")
+            XCTAssertFalse(ids.contains("profile.avatar.image"), "\(context): must not show old avatar as current")
+            XCTAssertFalse(ids.contains("profile.avatar.adjustButton"), "\(context): must hide Adjust")
+            XCTAssertFalse(ids.contains("profile.avatar.removeButton"), "\(context): must hide Remove")
+            XCTAssertTrue(ids.contains("profile.avatar.noticeRetryButton"), "\(context): must keep Retry reload path")
+        }
+
+        profileVM.requestAvatarSourceSelection()
+        profileVM.cancelMediaPicker()
+        assertUncertainUI("picker cancelled")
+
+        await profileVM.handleSelectedImageData(Data("not-an-image".utf8), locale: .vi)
+        XCTAssertEqual(profileVM.avatarErrorKey, "account.profile.avatar.errors.INVALID_IMAGE")
+        assertUncertainUI("local unreadable rejection")
+
+        let inFlight413 = Task { @MainActor in
+            await profileVM.handleSelectedImageData(validPNG, locale: .vi)
+        }
+        await uploadGate.waitUntilEntered()
+        XCTAssertTrue(profileVM.isUploadingAvatar)
+        assertUncertainUI("while uploading")
+        await uploadGate.release()
+        await inFlight413.value
+        XCTAssertEqual(profileVM.avatarErrorKey, "account.profile.avatar.errors.TOO_LARGE")
+        assertUncertainUI("413 rejection")
+
+        state.uploadMode = "422"
+        await profileVM.handleSelectedImageData(validPNG, locale: .vi)
+        XCTAssertEqual(profileVM.avatarErrorKey, "account.profile.avatar.errors.DIMENSIONS_EXCEEDED")
+        assertUncertainUI("422 rejection")
+
+        state.uploadMode = "200"
+        await profileVM.handleSelectedImageData(validPNG, locale: .vi)
+        XCTAssertFalse(profileVM.isAvatarUncertain)
+        XCTAssertNil(profileVM.avatarNotice)
+        XCTAssertNil(profileVM.avatarErrorKey)
+        let restoredProfile = try XCTUnwrap(profileVM.profile)
+        XCTAssertTrue(profileVM.canShowAdjustAvatarButton(for: restoredProfile))
+        XCTAssertTrue(profileVM.canShowRemoveAvatarButton(for: restoredProfile))
+    }
+
     func testAvatarEditorWideLandscapeIPadAndDuoShowsStageCenterAndSaveSimultaneously() async throws {
         let stack = AccountTestFactory.makeContractStack(initialTokens: AccountTestFactory.sampleTokens())
         defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
