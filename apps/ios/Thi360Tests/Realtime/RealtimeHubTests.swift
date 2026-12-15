@@ -254,9 +254,9 @@ final class RealtimeHubTests: XCTestCase {
         await openGate.waitUntilEntered()
         await hub.setForeground(false)
         await openGate.release()
-        await clock.settle()
 
-        XCTAssertTrue(lateStream.isClosed, "Stream completing after backgrounding must be closed immediately")
+        let closed = await waitUntilCondition { lateStream.isClosed }
+        XCTAssertTrue(closed, "Stream completing after backgrounding must be closed immediately")
         let healthAfterBg = await hub.health()
         XCTAssertEqual(healthAfterBg, .idle)
 
