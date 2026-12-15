@@ -327,9 +327,14 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         await route.continue();
       });
 
+      const streamsBeforeResult = eventStreamStatuses.filter((status) => status === 200).length;
       await page.goto(`${WEB_URL}/attempts/${attemptId}/result`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect.poll(() => eventStreamStatuses.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+      await expect
+        .poll(() => eventStreamStatuses.filter((status) => status === 200).length, {
+          timeout: 15_000,
+        })
+        .toBeGreaterThan(streamsBeforeResult);
 
       holdGrading = false;
       const submitAt = Date.now();
@@ -349,9 +354,9 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         true,
       );
       await expect(page.getByRole("heading", { level: 2, name: "Tổng điểm" })).toBeVisible({
-        timeout: 10_000,
+        timeout: 3_000,
       });
-      expect(Date.now() - submitAt).toBeLessThan(10_000);
+      expect(Date.now() - submitAt).toBeLessThanOrEqual(3_000);
 
       await expect(page.getByText(/SSE|EventSource|kênh trực tiếp/i)).toHaveCount(0);
     } finally {

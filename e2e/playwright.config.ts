@@ -31,16 +31,15 @@ const webEnv: Record<string, string> = {
   NEXT_PUBLIC_THI360_WEB_URL: webUrl,
   NEXT_PUBLIC_THI360_ADMIN_URL: adminUrl,
 };
-const enableRealtimeSupportIntake =
-  process.argv.some((arg) => arg.includes("realtime-student")) &&
-  !process.argv.some((arg) => arg.includes("student-support"));
 
 export default defineConfig({
   testDir: "./tests",
-  // orders-refund-decision runs only through its own Java-provisioned config. With isolated fixtures, CI runs
-  // the specs below in their own jobs (Java fixture first), so the shared stack skips them.
+  // orders-refund-decision runs through its Java-provisioned config; realtime-student needs support intake
+  // enabled and runs through playwright.realtime-student.config.ts so @legacy support specs stay unaffected.
+  // With isolated fixtures, CI also runs the specs below in their own jobs.
   testIgnore: [
     "**/orders-refund-decision.spec.ts",
+    "**/realtime-student.spec.ts",
     ...(process.env.E2E_ISOLATED_FIXTURES === "1" ? [
       "**/operations/web-native-receipt.spec.ts", "**/operations-reports.spec.ts",
       "**/operations/report-cuts.spec.ts", "**/operations/desk-journal-roundtrip.spec.ts",
@@ -105,14 +104,6 @@ export default defineConfig({
         // GET /api/v1/public/** is limited to 120 requests a minute per IP (TM 10.2); the e2e web server renders the
         // catalog from loopback, so exempt it (plan B6, FS-1). The suite must never see a 429 from the catalog.
         THI360_SECURITY_RATELIMIT_EXEMPTIPS: process.env.THI360_SECURITY_RATELIMIT_EXEMPTIPS ?? "127.0.0.1,::1",
-        ...(enableRealtimeSupportIntake
-          ? {
-              THI360_OPERATIONS_INTAKE_WEB_ENABLED:
-                process.env.THI360_OPERATIONS_INTAKE_WEB_ENABLED ?? "true",
-              THI360_OPERATIONS_INTAKE_WEB_VERSION:
-                process.env.THI360_OPERATIONS_INTAKE_WEB_VERSION ?? "privacy-2026-12-12",
-            }
-          : {}),
       },
     },
     {
