@@ -41,6 +41,7 @@ import {
   SessionReconcilerProvider,
   StaleGatedResponseError,
   type SessionReconcileEvent,
+  type SessionReconcileOutcome,
   type SessionReconciler,
 } from "@/lib/realtime/gated-query";
 import {
@@ -50,6 +51,30 @@ import {
 
 export const FORBIDDEN_PATH = "/forbidden";
 export const LOGIN_PATH = "/login";
+export const SESSION_REBIND_TIMEOUT_MS = 15_000;
+
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    promise.catch(() => {});
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (reason) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(reason);
+      },
+    );
+  });
+}
 
 function clearAllQueryData(client: QueryClient): void {
   client.removeQueries({ type: "inactive" });
@@ -160,6 +185,10 @@ export function QueryProvider({
   }, [ownedHub]);
 
   const forbiddenMessage = t("forbiddenToast");
+  const forbiddenMessageRef = useRef(forbiddenMessage);
+  useEffect(() => {
+    forbiddenMessageRef.current = forbiddenMessage;
+  }, [forbiddenMessage]);
   const recoveryRef = useRef<ReturnType<typeof createUnauthorizedRecovery> | null>(null);
   const navigateRef = useRef(navigate);
   useEffect(() => {
@@ -175,15 +204,47 @@ export function QueryProvider({
   );
 
   const reconcileSeqRef = useRef(0);
+  const activeReconcileRef = useRef<{
+    seq: number;
+    controller: AbortController;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const [reconcilerHub] = useState(() => {
     const listeners = new Set<(event: SessionReconcileEvent) => void>();
-    let reconciling = false;
-    const emit = (event: SessionReconcileEvent) => {
-      reconciling = event.phase === "started";
+    let activeSeq: number | null = null;
+    let latestSeq = 0;
+
+    const notifyListeners = (event: SessionReconcileEvent) => {
       for (const listener of Array.from(listeners)) {
         listener(event);
       }
     };
+
+    const start = (seq: number) => {
+      if (seq <= latestSeq) return;
+      latestSeq = seq;
+      activeSeq = seq;
+      notifyListeners({ phase: "started", seq });
+    };
+
+    const settle = (seq: number, outcome: SessionReconcileOutcome): boolean => {
+      if (activeSeq !== seq) return false;
+      activeSeq = null;
+      notifyListeners({ phase: "settled", seq, outcome });
+      return true;
+    };
+
+    const logout = (seq: number) => {
+      if (seq <= latestSeq) return;
+      latestSeq = seq;
+      activeSeq = null;
+      notifyListeners({ phase: "logged-out", seq });
+    };
+
+    const abortAll = () => {
+      activeSeq = null;
+    };
+
     const reconciler: SessionReconciler = {
       subscribe(listener) {
         listeners.add(listener);
@@ -191,23 +252,34 @@ export function QueryProvider({
           listeners.delete(listener);
         };
       },
-      isReconciling: () => reconciling,
+      isReconciling: () => activeSeq !== null,
     };
-    return { emit, reconciler };
+    return { start, settle, logout, abortAll, reconciler };
   });
 
   useEffect(() => {
+    const cancelActiveReconcile = () => {
+      const current = activeReconcileRef.current;
+      if (!current) return;
+      activeReconcileRef.current = null;
+      clearTimeout(current.timer);
+      if (!current.controller.signal.aborted) {
+        current.controller.abort();
+      }
+    };
+
     recoveryRef.current ??= createUnauthorizedRecovery({
       refreshSession,
       clearSessionBestEffort,
       getErrorStatus,
       onReload: (url) => navigateRef.current(url),
       onRedirectLogin: (currentHref) => {
+        cancelActiveReconcile();
         const seq = ++reconcileSeqRef.current;
         activeHubRef.current?.notifyLogout();
         studentPrincipalGuard.reset();
         denialStore.reset();
-        reconcilerHub.emit({ phase: "logged-out", seq });
+        reconcilerHub.logout(seq);
         navigateRef.current(buildLoginUrl(webUrl(), currentHref));
       },
     });
@@ -221,20 +293,41 @@ export function QueryProvider({
     };
 
     const reconcileSession = (sessionEventId?: string) => {
+      cancelActiveReconcile();
       const seq = ++reconcileSeqRef.current;
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        if (!controller.signal.aborted) {
+          controller.abort();
+        }
+      }, SESSION_REBIND_TIMEOUT_MS);
+      activeReconcileRef.current = { seq, controller, timer };
+
+      const isCurrent = () => seq === reconcileSeqRef.current && !controller.signal.aborted;
+
       clearSessionSynchronously();
-      reconcilerHub.emit({ phase: "started", seq });
+      reconcilerHub.start(seq);
 
       return (async () => {
-        await client.cancelQueries();
-        if (seq !== reconcileSeqRef.current) return;
+        let settledKind: "session" | "guest" | null = null;
 
         try {
-          const result = await loadSessionForRebind(
-            sessionEventId,
-            () => seq === reconcileSeqRef.current,
+          try {
+            await raceWithAbort(
+              Promise.resolve().then(() => client.cancelQueries()),
+              controller.signal,
+            );
+          } catch {
+            // Best-effort cancellation; only abort if this run was cancelled or superseded.
+          }
+          if (!isCurrent()) return;
+
+          const result = await raceWithAbort(
+            loadSessionForRebind(sessionEventId, isCurrent, controller.signal),
+            controller.signal,
           );
-          if (seq !== reconcileSeqRef.current) return;
+          clearTimeout(timer);
+          if (!isCurrent()) return;
 
           if (result.kind === "session") {
             activeHubRef.current?.notifySessionChange(
@@ -246,30 +339,44 @@ export function QueryProvider({
             if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
               client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, result.session);
             }
-            reconcilerHub.emit({
-              phase: "settled",
-              seq,
-              outcome: { kind: "session", session: result.session },
-            });
+            reconcilerHub.settle(seq, { kind: "session", session: result.session });
+            settledKind = "session";
+          } else {
+            activeHubRef.current?.notifyLogout();
+            if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
+              client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, null);
+            }
+            reconcilerHub.settle(seq, { kind: "guest" });
+            settledKind = "guest";
+          }
+        } catch {
+          // Handled unconditionally in finally when this run is still active.
+        } finally {
+          clearTimeout(timer);
+          if (activeReconcileRef.current?.seq === seq) {
+            activeReconcileRef.current = null;
+          }
+          if (seq === reconcileSeqRef.current) {
+            reconcilerHub.settle(seq, { kind: "error" });
+          }
+        }
+
+        if (settledKind === null || seq !== reconcileSeqRef.current) return;
+
+        try {
+          if (settledKind === "session") {
             await client.invalidateQueries({
               predicate: (query) =>
                 !isSameQueryKey(query.queryKey, SESSION_QUERY_KEY) &&
                 !isSameQueryKey(query.queryKey, OPTIONAL_SESSION_QUERY_KEY),
             });
           } else {
-            activeHubRef.current?.notifyLogout();
-            if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
-              client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, null);
-            }
-            reconcilerHub.emit({ phase: "settled", seq, outcome: { kind: "guest" } });
             await client.invalidateQueries({
               predicate: (query) => !isSameQueryKey(query.queryKey, OPTIONAL_SESSION_QUERY_KEY),
             });
           }
         } catch {
-          if (seq === reconcileSeqRef.current) {
-            reconcilerHub.emit({ phase: "settled", seq, outcome: { kind: "error" } });
-          }
+          // Best-effort cache invalidation after session settlement.
         }
       })();
     };
@@ -283,10 +390,13 @@ export function QueryProvider({
         void reconcileSession(event.sessionEventId);
         return;
       }
+      cancelActiveReconcile();
       const seq = ++reconcileSeqRef.current;
       clearSessionSynchronously(true);
-      reconcilerHub.emit({ phase: "logged-out", seq });
-      void client.cancelQueries();
+      reconcilerHub.logout(seq);
+      void Promise.resolve()
+        .then(() => client.cancelQueries())
+        .catch(() => {});
     });
 
     const handleError = (error: unknown, isRealtimeQuery: boolean) => {
@@ -306,7 +416,7 @@ export function QueryProvider({
           activeHubRef.current?.notifyLogout();
         }
         if (guard.claimForbidden()) {
-          notify.error(forbiddenMessage);
+          notify.error(forbiddenMessageRef.current);
           router.replace(FORBIDDEN_PATH);
         }
       }
@@ -323,12 +433,15 @@ export function QueryProvider({
       }
     });
     return () => {
+      reconcileSeqRef.current += 1;
+      cancelActiveReconcile();
+      reconcilerHub.abortAll();
       unsubMismatch();
       unsubSessionSync();
       unsubQuery();
       unsubMutation();
     };
-  }, [client, denialStore, forbiddenMessage, guard, reconcilerHub, router]);
+  }, [client, denialStore, guard, reconcilerHub, router]);
 
   return (
     <QueryClientProvider client={client}>

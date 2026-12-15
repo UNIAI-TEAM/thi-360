@@ -44,7 +44,9 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
   const denialStore = useDenialStore();
   const reconciler = useSessionReconciler();
   const [access, setAccess] = useState<Access>({ kind: "loading" });
-  const [suppressSharedHeader, setSuppressSharedHeader] = useState(false);
+  const [suppressSharedHeader, setSuppressSharedHeader] = useState(
+    () => reconciler?.isReconciling() ?? false,
+  );
   const [epoch, bump] = useState(0);
   const lastOwnerIdRef = useRef<string | null>(null);
   const recheckRef = useRef<() => void>(() => {});
@@ -151,6 +153,7 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
           });
           const unsubSession = subscribeStudentSessionEvents((event) => {
             if (event.type === "session-logged-out") {
+              studentPrincipalGuard.reset();
               denialStore.reset();
               setGuestSynchronously();
             } else {

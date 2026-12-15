@@ -65,9 +65,13 @@ export type RebindSessionResult =
 export async function loadSessionForRebind(
   sessionEventId?: string,
   shouldBind: () => boolean = () => true,
+  signal?: AbortSignal,
 ): Promise<RebindSessionResult> {
   const client = createUnboundApiClient();
-  const { data, error, response } = await client.GET("/api/v1/me");
+  const { data, error, response } = await client.GET("/api/v1/me", { signal });
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
   if (response.status === 401) {
     return { kind: "guest" };
   }
@@ -75,7 +79,7 @@ export async function loadSessionForRebind(
     throw toApiStatusError(response.status, error);
   }
   const principal = response.headers ? readPrincipalHeader(response.headers) : null;
-  if (principal !== null && shouldBind()) {
+  if (principal !== null && !signal?.aborted && shouldBind()) {
     studentPrincipalGuard.bind(principal, sessionEventId);
   }
   return { kind: "session", session: data, principal };
