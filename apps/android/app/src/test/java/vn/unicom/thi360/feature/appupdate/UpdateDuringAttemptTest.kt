@@ -121,9 +121,6 @@ class UpdateDuringAttemptTest {
         override suspend fun save(snooze: UpdateReminderSnooze) {
             stored = snooze
         }
-        override suspend fun clear() {
-            stored = null
-        }
     }
 
     private fun waitUntilWithMainLooper(timeoutMillis: Long = 10_000L, condition: () -> Boolean) {

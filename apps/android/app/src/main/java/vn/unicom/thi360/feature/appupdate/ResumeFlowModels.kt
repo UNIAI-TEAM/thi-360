@@ -77,6 +77,7 @@ class ResumeFlowController(
     private val scope: CoroutineScope,
     initialSessionState: SessionState,
     initialSessionGeneration: Long,
+    initialAttemptId: String? = null,
 ) {
     private val lock = Any()
     private var currentSessionState: SessionState = initialSessionState
@@ -85,8 +86,20 @@ class ResumeFlowController(
     private var loadEpoch: Long = 0L
     private var inFlightJob: Job? = null
 
+    private val sanitizedInitialAttemptId = initialAttemptId?.takeIf {
+        it.isNotBlank() && (initialSessionState is SessionState.Active || initialSessionState is SessionState.Locked)
+    }
+
+    private val _activeAttemptId = MutableStateFlow<String?>(sanitizedInitialAttemptId)
+    val activeAttemptId: StateFlow<String?> = _activeAttemptId.asStateFlow()
+
     private val _step = MutableStateFlow<ResumeFlowStep>(
-        if (initialSessionState is SessionState.Active) ResumeFlowStep.List else ResumeFlowStep.Auth,
+        when {
+            initialSessionState is SessionState.Active && sanitizedInitialAttemptId != null ->
+                ResumeFlowStep.Player(sanitizedInitialAttemptId)
+            initialSessionState is SessionState.Active -> ResumeFlowStep.List
+            else -> ResumeFlowStep.Auth
+        },
     )
     val step: StateFlow<ResumeFlowStep> = _step.asStateFlow()
 
@@ -97,7 +110,7 @@ class ResumeFlowController(
     val closedAttemptNotice: StateFlow<Boolean> = _closedAttemptNotice.asStateFlow()
 
     init {
-        if (initialSessionState is SessionState.Active) {
+        if (initialSessionState is SessionState.Active && sanitizedInitialAttemptId == null) {
             triggerLoad(sessionGeneration = initialSessionGeneration, allowAutoEnter = true)
         }
     }
@@ -115,23 +128,33 @@ class ResumeFlowController(
                     inFlightJob = null
                     loadEpoch += 1L
                     lastLoadedSessionGeneration = null
+                    _activeAttemptId.value = null
                     _listState.value = ResumeListState.Loading
                     _closedAttemptNotice.value = false
                 }
                 _step.value = ResumeFlowStep.Auth
                 shouldLoad = false
             } else {
-                val needsReload = generationChanged ||
-                    lastLoadedSessionGeneration != sessionGeneration ||
-                    _step.value == ResumeFlowStep.Auth
-                if (needsReload) {
-                    if (generationChanged) {
-                        _closedAttemptNotice.value = false
-                    }
+                if (generationChanged) {
+                    _activeAttemptId.value = null
+                    _closedAttemptNotice.value = false
                     _step.value = ResumeFlowStep.List
                     shouldLoad = true
                 } else {
-                    shouldLoad = false
+                    val resumeAttempt = _activeAttemptId.value
+                    if (resumeAttempt != null) {
+                        _step.value = ResumeFlowStep.Player(resumeAttempt)
+                        shouldLoad = false
+                    } else {
+                        val needsReload = lastLoadedSessionGeneration != sessionGeneration ||
+                            _step.value == ResumeFlowStep.Auth
+                        if (needsReload) {
+                            _step.value = ResumeFlowStep.List
+                            shouldLoad = true
+                        } else {
+                            shouldLoad = false
+                        }
+                    }
                 }
             }
         }
@@ -152,12 +175,14 @@ class ResumeFlowController(
         synchronized(lock) {
             if (currentSessionState !is SessionState.Active) return
             _closedAttemptNotice.value = false
+            _activeAttemptId.value = attemptId
             _step.value = ResumeFlowStep.Player(attemptId)
         }
     }
 
     fun onAttemptAlreadyClosed() {
         val generation = synchronized(lock) {
+            _activeAttemptId.value = null
             if (currentSessionState !is SessionState.Active) {
                 _step.value = ResumeFlowStep.Auth
                 return
@@ -204,12 +229,16 @@ class ResumeFlowController(
                         is ApiResult.Success -> {
                             val items = extractResumableAttempts(result.data, localeProvider())
                             if (items.isEmpty()) {
+                                _activeAttemptId.value = null
                                 _listState.value = ResumeListState.Empty
                                 _step.value = ResumeFlowStep.List
                             } else if (items.size == 1 && allowAutoEnter) {
+                                val singleId = items.single().attemptId
+                                _activeAttemptId.value = singleId
                                 _listState.value = ResumeListState.Loaded(items)
-                                _step.value = ResumeFlowStep.Player(items.single().attemptId)
+                                _step.value = ResumeFlowStep.Player(singleId)
                             } else {
+                                _activeAttemptId.value = null
                                 _listState.value = ResumeListState.Loaded(items)
                                 _step.value = ResumeFlowStep.List
                             }

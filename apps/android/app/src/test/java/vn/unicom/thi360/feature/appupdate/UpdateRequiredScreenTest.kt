@@ -87,9 +87,6 @@ class UpdateRequiredScreenTest {
         override suspend fun save(snooze: UpdateReminderSnooze) {
             stored = snooze
         }
-        override suspend fun clear() {
-            stored = null
-        }
     }
 
     private fun requiredController(): AppUpdateController = AppUpdateController(

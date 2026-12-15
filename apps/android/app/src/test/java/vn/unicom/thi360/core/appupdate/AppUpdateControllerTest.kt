@@ -56,9 +56,6 @@ class AppUpdateControllerTest {
         override suspend fun save(snooze: UpdateReminderSnooze) {
             stored = snooze
         }
-        override suspend fun clear() {
-            stored = null
-        }
     }
 
     private fun openApiGateway(): AppUpdatePolicyGateway {
@@ -428,7 +425,6 @@ class AppUpdateControllerTest {
             override suspend fun save(snooze: UpdateReminderSnooze) {
                 throw IOException("Simulated disk full")
             }
-            override suspend fun clear() = Unit
         }
         val controller = AppUpdateController(
             currentBuild = 200L,
@@ -443,5 +439,31 @@ class AppUpdateControllerTest {
         controller.dismissRecommended()
         assertEquals(UpdateState.None, controller.state.value)
         assertEquals(UpdateState.None, controller.visibleState.value)
+    }
+
+    @Test
+    fun deviceClockMovingBackwardDoesNotPermanentlySuppressRecommendedReminder() = runBlocking {
+        val nowMillis = AtomicLong(1_700_000_000_000L)
+        val controller = AppUpdateController(
+            currentBuild = 200L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 150L, recommendedBuild = 250L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            clockMillis = { nowMillis.get() },
+        )
+
+        assertEquals(UpdateState.Recommended(250L), controller.checkForUpdates())
+        controller.dismissRecommended()
+        assertEquals(UpdateState.None, controller.checkForUpdates())
+
+        nowMillis.addAndGet(-60_000L)
+        assertEquals(
+            "Backward clock jump must not suppress reminder indefinitely",
+            UpdateState.Recommended(250L),
+            controller.checkForUpdates(),
+        )
     }
 }

@@ -28,7 +28,6 @@ data class UpdateReminderSnooze(
 interface UpdateReminderSnoozeStore {
     suspend fun read(): UpdateReminderSnooze?
     suspend fun save(snooze: UpdateReminderSnooze)
-    suspend fun clear()
 }
 
 class AppPreferencesUpdateSnoozeStore(
@@ -50,10 +49,6 @@ class AppPreferencesUpdateSnoozeStore(
             recommendedBuild = snooze.recommendedBuild,
             snoozedAtMillis = snooze.snoozedAtMillis,
         )
-    }
-
-    override suspend fun clear() {
-        preferencesRepository.clearUpdateReminderSnooze()
     }
 }
 

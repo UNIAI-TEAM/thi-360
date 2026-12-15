@@ -56,7 +56,6 @@ interface AppPreferencesRepository {
     suspend fun setLocale(locale: AppLocale)
     suspend fun setThemeMode(themeMode: ThemeMode?)
     suspend fun setUpdateReminderSnooze(recommendedBuild: Long, snoozedAtMillis: Long)
-    suspend fun clearUpdateReminderSnooze()
 }
 
 private val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -104,13 +103,6 @@ class DataStoreAppPreferencesRepository(
         dataStore.edit { prefs ->
             prefs[KEY_UPDATE_SNOOZED_BUILD] = recommendedBuild
             prefs[KEY_UPDATE_SNOOZED_AT_MILLIS] = snoozedAtMillis
-        }
-    }
-
-    override suspend fun clearUpdateReminderSnooze() {
-        dataStore.edit { prefs ->
-            prefs.remove(KEY_UPDATE_SNOOZED_BUILD)
-            prefs.remove(KEY_UPDATE_SNOOZED_AT_MILLIS)
         }
     }
 

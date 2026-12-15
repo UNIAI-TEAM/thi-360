@@ -483,13 +483,39 @@ internal fun AppSessionContent(
     val shouldShowPushPrime by (pushRuntime?.permissionController?.shouldShowPrimePrompt
         ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
+    val rawUpdateState by (appUpdateController?.state
+        ?: remember { MutableStateFlow<UpdateState>(UpdateState.None) })
+        .collectAsStateWithLifecycle()
     val visibleUpdateState by (appUpdateController?.visibleState
         ?: remember { MutableStateFlow<UpdateState>(UpdateState.None) })
         .collectAsStateWithLifecycle()
+    val rootActivity = remember(context) { context.findComponentActivityOrNull() }
     var isResumeFlowOpen by rememberSaveable { mutableStateOf(false) }
-    var isResumePlayerActive by remember { mutableStateOf(false) }
+    var activeResumeAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeResumeAttemptUsername by rememberSaveable { mutableStateOf<String?>(null) }
+    var shellInAttemptRoute by rememberSaveable(sessionGeneration) { mutableStateOf(false) }
+    val currentSessionUsername = when (sessionState) {
+        is SessionState.Active -> sessionState.username
+        is SessionState.Locked -> sessionState.username
+        else -> null
+    }
+    val resumeAttemptMatchesUser = activeResumeAttemptId != null &&
+        (sessionState is SessionState.Active || sessionState is SessionState.Locked) &&
+        (activeResumeAttemptUsername == null ||
+            currentSessionUsername == null ||
+            activeResumeAttemptUsername == currentSessionUsername)
+    val effectiveResumeAttemptId = if (isResumeFlowOpen && resumeAttemptMatchesUser) {
+        activeResumeAttemptId
+    } else {
+        null
+    }
+    val inMainShellAttempt = shellInAttemptRoute &&
+        (sessionState is SessionState.Active || sessionState is SessionState.Locked)
+    val inResumeAttempt = effectiveResumeAttemptId != null
+    val isInAttemptScreen = inMainShellAttempt || inResumeAttempt
     val showRequiredUpdateFlow = visibleUpdateState == UpdateState.Required ||
-        (isResumeFlowOpen && isResumePlayerActive)
+        inResumeAttempt ||
+        (isResumeFlowOpen && rawUpdateState == UpdateState.Required)
     val resolvedStoreLauncher = remember(storeLauncher, context) {
         storeLauncher ?: AndroidStoreLauncher(context)
     }
@@ -497,13 +523,15 @@ internal fun AppSessionContent(
     LaunchedEffect(showRequiredUpdateFlow) {
         if (!showRequiredUpdateFlow) {
             isResumeFlowOpen = false
-            isResumePlayerActive = false
+            activeResumeAttemptId = null
+            activeResumeAttemptUsername = null
         }
     }
 
     val hasBlockingPromptForRecommended = (sessionState is SessionState.Active &&
         ((shouldPromptEnable && biometricController != null) ||
-            (shouldShowPushPrime && pushRuntime != null))) ||
+            (shouldShowPushPrime && pushRuntime != null) ||
+            tapErrorNotificationId != null)) ||
         activeResetOverlay != null ||
         openForgotPasswordOverlay ||
         sessionState is SessionState.Locked ||
@@ -511,11 +539,15 @@ internal fun AppSessionContent(
 
     SideEffect {
         inboundLinkRouter?.setUpdateRequiredBlocking(showRequiredUpdateFlow)
+        appUpdateController?.setInAttemptScreen(isInAttemptScreen)
         appUpdateController?.setBlockingPromptActive(hasBlockingPromptForRecommended)
     }
-    DisposableEffect(inboundLinkRouter) {
+    DisposableEffect(inboundLinkRouter, appUpdateController, rootActivity) {
         onDispose {
             inboundLinkRouter?.setUpdateRequiredBlocking(false)
+            if (rootActivity?.isChangingConfigurations != true) {
+                appUpdateController?.setInAttemptScreen(false)
+            }
         }
     }
     val accountNotificationRowState by (pushRuntime?.permissionController?.accountRowState
@@ -607,6 +639,10 @@ internal fun AppSessionContent(
         val generationChanged = sessionGeneration != prevGeneration
         lastSeenSessionGeneration = sessionGeneration
         if (isSignedOut || generationChanged) {
+            shellInAttemptRoute = false
+            activeResumeAttemptId = null
+            activeResumeAttemptUsername = null
+            appUpdateController?.setInAttemptScreen(false)
             shellSaveableStateHolder.removeState("shell_$prevGeneration")
             ChangePasswordDraftViewModel.clearAllActiveDrafts()
             ProfileDraftViewModel.clearAllActiveDrafts()
@@ -639,15 +675,22 @@ internal fun AppSessionContent(
                         recoveryGateway = recoveryGateway,
                         onSelectLocale = { latestSelectLocale(it) },
                         onExitToRequired = {
-                            isResumePlayerActive = false
+                            activeResumeAttemptId = null
+                            activeResumeAttemptUsername = null
                             isResumeFlowOpen = false
+                            appUpdateController?.setInAttemptScreen(inMainShellAttempt)
                         },
                         biometricController = biometricController,
                         biometricAuthenticator = biometricAuthenticator,
                         clockMillis = clockMillis,
                         lockedContent = lockedContent,
                         resumableAttemptsGateway = resumableAttemptsGateway,
-                        onPlayerActiveChanged = { active -> isResumePlayerActive = active },
+                        initialAttemptId = effectiveResumeAttemptId,
+                        onActiveAttemptChanged = { attemptId ->
+                            activeResumeAttemptId = attemptId
+                            activeResumeAttemptUsername = if (attemptId != null) currentSessionUsername else null
+                            appUpdateController?.setInAttemptScreen(inMainShellAttempt || attemptId != null)
+                        },
                     )
                 } else {
                     UpdateRequiredScreen(
@@ -847,7 +890,7 @@ internal fun AppSessionContent(
                     )
                     extraDestinations()
                 }
-                if (visibleUpdateState is UpdateState.Recommended) {
+                if (visibleUpdateState is UpdateState.Recommended && tapErrorNotificationId == null) {
                     UpdateRecommendedDialog(
                         onUpdateClick = { resolvedStoreLauncher.openStore() },
                         onLaterClick = {
@@ -1016,16 +1059,19 @@ internal fun AppSessionContent(
                 }
             }
         }
-        val shellActivity = remember(context) { context.findComponentActivityOrNull() }
-        DisposableEffect(shellNavController, appUpdateController, shellActivity) {
+        DisposableEffect(shellNavController, appUpdateController) {
             var previousRoute = shellNavController.currentDestination?.route
-            appUpdateController?.setShellInAttemptScreen(previousRoute == AppRoute.ATTEMPT_PATTERN)
+            val initialInAttempt = previousRoute == AppRoute.ATTEMPT_PATTERN
+            shellInAttemptRoute = initialInAttempt
+            appUpdateController?.setInAttemptScreen(initialInAttempt || inResumeAttempt)
             val profileRoute = AppRoute.tabRoute(Destination.Account, AppRoute.PROFILE_PATH)
             val verifyEmailRoute = AppRoute.tabRoute(Destination.Account, AppRoute.PROFILE_VERIFY_EMAIL_PATH)
             val accountRootRoute = AppRoute.rootRouteFor(Destination.Account)
             val draftCleanupListener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
                 val nextRoute = destination.route
-                appUpdateController?.setShellInAttemptScreen(nextRoute == AppRoute.ATTEMPT_PATTERN)
+                val nextInAttempt = nextRoute == AppRoute.ATTEMPT_PATTERN
+                shellInAttemptRoute = nextInAttempt
+                appUpdateController?.setInAttemptScreen(nextInAttempt || inResumeAttempt)
                 val inProfileFlow = nextRoute == accountRootRoute ||
                     nextRoute == profileRoute ||
                     nextRoute == verifyEmailRoute
@@ -1041,9 +1087,6 @@ internal fun AppSessionContent(
             shellNavController.addOnDestinationChangedListener(draftCleanupListener)
             onDispose {
                 shellNavController.removeOnDestinationChangedListener(draftCleanupListener)
-                if (shellActivity?.isChangingConfigurations != true) {
-                    appUpdateController?.setShellInAttemptScreen(false)
-                }
                 val nextState = sessionManager.state.value
                 val sameGeneration = sessionManager.sessionGeneration.value == sessionGeneration
                 if (navController != null) {
@@ -1276,7 +1319,7 @@ internal fun AppSessionContent(
                     }
                 }
 
-                if (visibleUpdateState is UpdateState.Recommended) {
+                if (visibleUpdateState is UpdateState.Recommended && tapErrorNotificationId == null) {
                     Thi360Theme(
                         preferences = preferences,
                         brandPalette = brandPalette,

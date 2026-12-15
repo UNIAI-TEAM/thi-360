@@ -25,9 +25,10 @@ class AppUpdateController(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private val stateLock = Any()
-    private var mutationEpoch: Long = 0L
+    private var externalMutationEpoch: Long = 0L
+    private var nextCheckSeq: Long = 0L
+    private var lastAppliedCheckSeq: Long = 0L
     private var inAttemptScreen: Boolean = false
-    private var shellInAttemptScreen: Boolean = false
     private var blockingPromptActive: Boolean = false
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.None)
@@ -52,14 +53,6 @@ class AppUpdateController(
         }
     }
 
-    internal fun setShellInAttemptScreen(active: Boolean) {
-        synchronized(stateLock) {
-            if (shellInAttemptScreen == active) return
-            shellInAttemptScreen = active
-            recomputeVisibleStateLocked()
-        }
-    }
-
     fun setBlockingPromptActive(active: Boolean) {
         synchronized(stateLock) {
             if (blockingPromptActive == active) return
@@ -72,9 +65,12 @@ class AppUpdateController(
         if (isDebugBuild) {
             return _state.value
         }
-        val startedEpoch = synchronized(stateLock) {
-            mutationEpoch += 1L
-            mutationEpoch
+        val startedExternalEpoch: Long
+        val checkSeq: Long
+        synchronized(stateLock) {
+            startedExternalEpoch = externalMutationEpoch
+            nextCheckSeq += 1L
+            checkSeq = nextCheckSeq
         }
         val result = try {
             withTimeoutOrNull(timeoutMillis) {
@@ -92,9 +88,10 @@ class AppUpdateController(
 
         val next = evaluatePolicy(result.data) ?: return _state.value
         synchronized(stateLock) {
-            if (mutationEpoch != startedEpoch) {
+            if (startedExternalEpoch != externalMutationEpoch || checkSeq <= lastAppliedCheckSeq) {
                 return _state.value
             }
+            lastAppliedCheckSeq = checkSeq
             _state.value = next
             recomputeVisibleStateLocked()
             return next
@@ -106,7 +103,7 @@ class AppUpdateController(
             return
         }
         synchronized(stateLock) {
-            mutationEpoch += 1L
+            externalMutationEpoch += 1L
             _state.value = UpdateState.Required
             recomputeVisibleStateLocked()
         }
@@ -114,14 +111,20 @@ class AppUpdateController(
 
     suspend fun dismissRecommended() {
         val current = _state.value as? UpdateState.Recommended ?: return
-        snoozeStore.save(
-            UpdateReminderSnooze(
-                recommendedBuild = current.build,
-                snoozedAtMillis = clockMillis(),
-            ),
-        )
+        try {
+            snoozeStore.save(
+                UpdateReminderSnooze(
+                    recommendedBuild = current.build,
+                    snoozedAtMillis = clockMillis(),
+                ),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Disk/DataStore I/O errors must not crash the app when dismissing a reminder.
+        }
         synchronized(stateLock) {
-            mutationEpoch += 1L
+            externalMutationEpoch += 1L
             if (_state.value == current) {
                 _state.value = UpdateState.None
                 recomputeVisibleStateLocked()
@@ -165,9 +168,8 @@ class AppUpdateController(
 
     private fun recomputeVisibleStateLocked() {
         val raw = _state.value
-        val activeAttempt = inAttemptScreen || shellInAttemptScreen
         _visibleState.value = when {
-            activeAttempt -> UpdateState.None
+            inAttemptScreen -> UpdateState.None
             raw == UpdateState.Required -> UpdateState.Required
             raw is UpdateState.Recommended && blockingPromptActive -> UpdateState.None
             else -> raw

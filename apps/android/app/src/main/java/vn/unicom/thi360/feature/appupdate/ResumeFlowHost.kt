@@ -82,12 +82,13 @@ fun ResumeFlowHost(
     clockMillis: () -> Long = System::currentTimeMillis,
     lockedContent: (@Composable () -> Unit)? = null,
     resumableAttemptsGateway: ResumableAttemptsGateway? = null,
-    onPlayerActiveChanged: (Boolean) -> Unit = {},
+    initialAttemptId: String? = null,
+    onActiveAttemptChanged: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val locale = LocalAppLocale.current
     val latestLocale by rememberUpdatedState(locale)
-    val latestPlayerActiveChanged by rememberUpdatedState(onPlayerActiveChanged)
+    val latestActiveAttemptChanged by rememberUpdatedState(onActiveAttemptChanged)
     val scope = rememberCoroutineScope()
 
     val resolvedGateway = remember(resumableAttemptsGateway, context) {
@@ -102,12 +103,12 @@ fun ResumeFlowHost(
             scope = scope,
             initialSessionState = sessionState,
             initialSessionGeneration = sessionGeneration,
+            initialAttemptId = initialAttemptId,
         )
     }
 
     DisposableEffect(controller) {
         onDispose {
-            latestPlayerActiveChanged(false)
             controller.close()
         }
     }
@@ -117,11 +118,12 @@ fun ResumeFlowHost(
     }
 
     val step by controller.step.collectAsStateWithLifecycle()
+    val activeAttemptId by controller.activeAttemptId.collectAsStateWithLifecycle()
     val listState by controller.listState.collectAsStateWithLifecycle()
     val closedAttemptNotice by controller.closedAttemptNotice.collectAsStateWithLifecycle()
 
-    LaunchedEffect(step) {
-        latestPlayerActiveChanged(step is ResumeFlowStep.Player)
+    LaunchedEffect(activeAttemptId) {
+        latestActiveAttemptChanged(activeAttemptId)
     }
 
     Box(

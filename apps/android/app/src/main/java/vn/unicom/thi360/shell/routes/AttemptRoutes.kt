@@ -11,27 +11,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.api.AttemptsApi
 import vn.unicom.thi360.core.network.generated.api.MyExamsApi
+import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.StartAttemptRequest
+import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.AccountScopedStore
@@ -119,21 +127,89 @@ fun NavGraphBuilder.attemptGraph(
     }
 }
 
+internal class ResumePlayerStoreHolderViewModel : ViewModel() {
+    private val stores = HashMap<String, ViewModelStore>()
+
+    fun storeOwnerFor(attemptId: String): ViewModelStoreOwner {
+        val store = stores.getOrPut(attemptId) { ViewModelStore() }
+        return object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+    }
+
+    fun clearAttempt(attemptId: String) {
+        stores.remove(attemptId)?.clear()
+    }
+
+    override fun onCleared() {
+        stores.values.forEach { it.clear() }
+        stores.clear()
+    }
+}
+
+private class ResumeOnlyPrepareApi(
+    private val delegate: PrepareApi,
+    private val onAttemptAborted: () -> Unit,
+) : PrepareApi {
+    private val notified = AtomicBoolean(false)
+
+    private fun notifyOnce() {
+        if (notified.compareAndSet(false, true)) {
+            onAttemptAborted()
+        }
+    }
+
+    override suspend fun prepare(entitlementId: UUID): ApiResult<AttemptPrepareResponse> =
+        ApiResult.HttpFailure(statusCode = 403, error = null)
+
+    override suspend fun start(
+        idempotencyKey: String,
+        request: StartAttemptRequest,
+    ): ApiResult<StartAttemptResponse> {
+        notifyOnce()
+        return ApiResult.HttpFailure(statusCode = 403, error = null)
+    }
+
+    override suspend fun getAttemptState(attemptId: UUID): ApiResult<AttemptStateResponse> {
+        val result = delegate.getAttemptState(attemptId)
+        if (result is ApiResult.Success) {
+            val state = result.data.state
+            if (state == AttemptStateResponse.State.ABORTED || PartSelection.isClosedState(state)) {
+                notifyOnce()
+            }
+        }
+        return result
+    }
+}
+
 @Composable
 fun ResumePlayerContent(
     attemptId: String,
     onExitToRequired: () -> Unit,
     onAttemptAlreadyClosed: () -> Unit,
 ) {
-    val storeOwner = remember(attemptId) {
-        val store = ViewModelStore()
-        object : ViewModelStoreOwner {
-            override val viewModelStore: ViewModelStore = store
+    val context = LocalContext.current
+    val activity = remember(context) { context.findAttemptComponentActivityOrNull() }
+    val hostViewModelStoreOwner = LocalViewModelStoreOwner.current
+    val storeHolder = remember(hostViewModelStoreOwner) {
+        hostViewModelStoreOwner?.let {
+            ViewModelProvider(it)[ResumePlayerStoreHolderViewModel::class.java]
         }
     }
-    DisposableEffect(storeOwner) {
+    val storeOwner = remember(storeHolder, attemptId) {
+        storeHolder?.storeOwnerFor(attemptId) ?: object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(storeHolder, storeOwner, attemptId, activity) {
         onDispose {
-            storeOwner.viewModelStore.clear()
+            if (activity?.isChangingConfigurations != true) {
+                if (storeHolder != null) {
+                    storeHolder.clearAttempt(attemptId)
+                } else {
+                    storeOwner.viewModelStore.clear()
+                }
+            }
         }
     }
     PlayerRouteContent(
@@ -146,6 +222,7 @@ fun ResumePlayerContent(
         onOpenPrepare = { onExitToRequired() },
         autoRetryChain = null,
         onAttemptAlreadyClosedOnInitialLoad = onAttemptAlreadyClosed,
+        restrictToResumeOnly = true,
     )
 }
 
@@ -170,6 +247,7 @@ private fun PlayerRoute(
         onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
         autoRetryChain = autoRetryChain,
         onAttemptAlreadyClosedOnInitialLoad = null,
+        restrictToResumeOnly = false,
     )
 }
 
@@ -184,6 +262,7 @@ private fun PlayerRouteContent(
     onOpenPrepare: (String) -> Unit,
     autoRetryChain: vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain?,
     onAttemptAlreadyClosedOnInitialLoad: (() -> Unit)?,
+    restrictToResumeOnly: Boolean,
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -228,8 +307,19 @@ private fun PlayerRouteContent(
     val attemptApi = remember(overrides, attemptsApi) {
         overrides?.attemptApi ?: OpenApiAttemptApi(attemptsApi)
     }
-    val prepareApi = remember(overrides, attemptsApi) {
+    val basePrepareApi = remember(overrides, attemptsApi) {
         overrides?.prepareApi ?: OpenApiPrepareApi(attemptsApi)
+    }
+    val latestOnAttemptAlreadyClosed by rememberUpdatedState(onAttemptAlreadyClosedOnInitialLoad)
+    val prepareApi = remember(basePrepareApi, restrictToResumeOnly, attemptId) {
+        if (restrictToResumeOnly) {
+            ResumeOnlyPrepareApi(
+                delegate = basePrepareApi,
+                onAttemptAborted = { latestOnAttemptAlreadyClosed?.invoke() },
+            )
+        } else {
+            basePrepareApi
+        }
     }
     val startContextStore = remember(overrides, resolvedStore) {
         overrides?.startContextStore ?: StartContextStore(resolvedStore)
@@ -237,10 +327,10 @@ private fun PlayerRouteContent(
     val connectivity = remember(overrides, app) {
         overrides?.connectivity ?: app?.connectivityMonitor ?: MutableConnectivityMonitor(true)
     }
-    val partChoiceMetadataApi = remember(overrides, sessionStack, prepareApi) {
+    val partChoiceMetadataApi = remember(overrides, sessionStack, basePrepareApi) {
         overrides?.partChoiceMetadataApi ?: OpenApiPartChoiceMetadataApi(
             myExamsApi = sessionStack.authenticatedService(MyExamsApi::class.java),
-            prepareApi = prepareApi,
+            prepareApi = basePrepareApi,
         )
     }
     val partChoiceLoader = remember(startContextStore, partChoiceMetadataApi, connectivity) {
@@ -269,24 +359,27 @@ private fun PlayerRouteContent(
     val engine = viewModel.engine
 
     if (onAttemptAlreadyClosedOnInitialLoad != null) {
-        var sawOpenState by remember(attemptId) { mutableStateOf(false) }
+        var sawInProgress by remember(attemptId) { mutableStateOf(false) }
         var notifiedClosed by remember(attemptId) { mutableStateOf(false) }
         LaunchedEffect(engine, attemptId) {
             engine.state.collect { state ->
                 val attempt = state.attempt
                 val attemptState = attempt?.state
-                if (attemptState == AttemptStateResponse.State.STARTING ||
-                    attemptState == AttemptStateResponse.State.IN_PROGRESS
-                ) {
-                    sawOpenState = true
+                if (attemptState == AttemptStateResponse.State.IN_PROGRESS) {
+                    sawInProgress = true
                     return@collect
                 }
-                if (!sawOpenState && !notifiedClosed) {
-                    val alreadyClosed = (attemptState != null &&
-                        (PartSelection.isClosedState(attemptState) || attemptState == AttemptStateResponse.State.ABORTED)) ||
-                        state.closed != null ||
-                        (state.load as? LoadState.Failed)?.kind == LoadFailureKind.NotFound
-                    if (alreadyClosed) {
+                if (attemptState == AttemptStateResponse.State.STARTING) {
+                    return@collect
+                }
+                if (!notifiedClosed) {
+                    val aborted = attemptState == AttemptStateResponse.State.ABORTED
+                    val closedBeforeOpening = !sawInProgress && (
+                        (attemptState != null && PartSelection.isClosedState(attemptState)) ||
+                            state.closed != null ||
+                            (state.load as? LoadState.Failed)?.kind == LoadFailureKind.NotFound
+                        )
+                    if (aborted || closedBeforeOpening) {
                         notifiedClosed = true
                         onAttemptAlreadyClosedOnInitialLoad()
                     }
