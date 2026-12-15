@@ -305,6 +305,13 @@ class BusinessCalendarIT extends AbstractIntegrationTest {
 
         while (outboxRelay.relayBatch(500) > 0) {}
 
+        jdbc.update(
+                """
+                INSERT INTO identity.platform_admin (id, username)
+                VALUES (?, 'platform')
+                ON CONFLICT (id) DO NOTHING
+                """,
+                PLATFORM_ADMIN_ID);
         sessionStore.createSession("test-sid", PLATFORM_ADMIN_ID, Realm.MASTER);
         byte[] auditBytes = mockMvc.perform(get("/api/v1/admin/audit-events")
                         .param("targetType", "BUSINESS_CALENDAR")
