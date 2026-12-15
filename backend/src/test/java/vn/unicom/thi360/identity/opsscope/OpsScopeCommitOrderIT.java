@@ -139,7 +139,7 @@ class OpsScopeCommitOrderIT extends OpsScopeTestSupport {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var peerResult = tx.execute(status -> {
                 int leaderPid = pgBackendPid();
-                supportGroups.suspend(groupId, group.version());
+                supportGroups.suspend(groupId, group.version(), null);
 
                 var future = CompletableFuture.supplyAsync(() -> {
                     try {

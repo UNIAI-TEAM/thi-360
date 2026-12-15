@@ -22,6 +22,7 @@ import {
   LISTING_LIMITS,
   listingSchema,
   priceDigits,
+  sameCoverFocus,
   termsOfValues,
   toListingRequest,
   type ListingFormValues,
@@ -70,7 +71,12 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
       onSaved();
     },
   });
-  const cover = useCoverField(exam.id, listing.coverAssetId && listing.coverUrl ? { assetId: listing.coverAssetId, url: listing.coverUrl } : null);
+  const cover = useCoverField(
+    exam.id,
+    listing.coverAssetId && listing.coverUrl
+      ? { assetId: listing.coverAssetId, url: listing.coverUrl, focus: listing.coverFocus }
+      : null,
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const schema = useMemo(
     () =>
@@ -94,8 +100,10 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
   const { control, register, handleSubmit, setError, reset, formState } = form;
   const values = useWatch({ control });
   const live = { ...formValuesOf(listing), ...values } as ListingFormValues;
-  const terms = termsOfValues(live, cover.cover?.assetId ?? null);
-  const coverChanged = (cover.cover?.assetId ?? null) !== listing.coverAssetId;
+  const terms = termsOfValues(live, cover.cover?.assetId ?? null, cover.cover?.focus ?? null);
+  const coverChanged =
+    (cover.cover?.assetId ?? null) !== listing.coverAssetId ||
+    (cover.cover !== null && !sameCoverFocus(cover.cover.focus, listing.coverFocus));
   const unchanged = !formState.isDirty && !coverChanged;
   const hasUnsavedChanges = canEdit && !unchanged;
   const guard = useUnsavedChangesGuard(hasUnsavedChanges);
@@ -162,7 +170,9 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
           return;
         }
         try {
-          await save.mutateAsync(toListingRequest(submitted, cover.cover?.assetId ?? null, listing.revision));
+          await save.mutateAsync(
+            toListingRequest(submitted, cover.cover?.assetId ?? null, listing.revision, cover.cover?.focus ?? null),
+          );
           // Chạy điều hướng sau khi promise giải quyết để không bị bỏ qua khi `ListingTab` dựng lại form theo `listing.revision` mới.
           navigateForIntent(intent, true, pendingLeaveHref);
         } catch (error) {

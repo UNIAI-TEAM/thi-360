@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.scale
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -76,9 +77,11 @@ class AndroidAvatarImagePreparer(
     @SuppressLint("ExifInterface")
     private fun decodeWithBitmapFactory(uri: Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { stream ->
+        val opened = contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: return null
+            true
+        } ?: false
+        if (!opened) return null
 
         val srcWidth = bounds.outWidth
         val srcHeight = bounds.outHeight
@@ -86,7 +89,7 @@ class AndroidAvatarImagePreparer(
 
         val orientation = contentResolver.openInputStream(uri)?.use { stream ->
             runCatching {
-                android.media.ExifInterface(stream).getAttributeInt(
+                android.media.ExifInterface(BufferedInputStream(stream)).getAttributeInt(
                     android.media.ExifInterface.TAG_ORIENTATION,
                     android.media.ExifInterface.ORIENTATION_NORMAL,
                 )

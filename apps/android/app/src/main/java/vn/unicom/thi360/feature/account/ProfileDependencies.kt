@@ -20,6 +20,7 @@ import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionManager
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorHostViewModel
 
 class ProfileDraftStore {
     var baselineUsername by mutableStateOf<String?>(null)
@@ -35,6 +36,7 @@ class ProfileDraftStore {
     var newEmail by mutableStateOf("")
     var changeEmailPassword by mutableStateOf("")
     var pendingCode by mutableStateOf("")
+    var hasActiveAvatarEditorState by mutableStateOf(false)
     private var preserveNextExitFlag: Boolean = false
 
     val hasActiveInfoDraft: Boolean
@@ -43,7 +45,8 @@ class ProfileDraftStore {
     val hasAnyDraft: Boolean
         get() = hasActiveInfoDraft ||
             (isChangeEmailOpen && (newEmail.isNotEmpty() || changeEmailPassword.isNotEmpty())) ||
-            pendingCode.isNotEmpty()
+            pendingCode.isNotEmpty() ||
+            hasActiveAvatarEditorState
 
     fun preserveNextExit() {
         preserveNextExitFlag = true
@@ -85,6 +88,7 @@ class ProfileDraftStore {
         newEmail = ""
         changeEmailPassword = ""
         pendingCode = ""
+        hasActiveAvatarEditorState = false
         preserveNextExitFlag = false
     }
 }
@@ -111,6 +115,7 @@ class ProfileDraftViewModel : ViewModel() {
         fun clearAllActiveDrafts() {
             val snapshot = synchronized(activeDrafts) { activeDrafts.keys.toList() }
             snapshot.forEach { it.draftStore.clear() }
+            AvatarEditorHostViewModel.clearAllActiveHosts()
         }
     }
 }

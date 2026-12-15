@@ -61,6 +61,11 @@ UniAI (workspace `uni2026`, project **Thi 360** `9c107463-64c7-4a3a-bb62-d4466e8
 - **Lỗi:** dùng định dạng lỗi chung `{code, message, fieldErrors[], traceId}`. Không trả stack trace hay thông báo lỗi kỹ thuật nguyên văn cho client.
 - **Gọi Keycloak:** chỉ qua lớp `KeycloakIdentityClient` trong `identity/infrastructure`. Không truy vấn bảng của Keycloak.
 - **Kiểm thử:** test tích hợp chạy với Testcontainers (PostgreSQL, Redis, Keycloak thật), không dùng H2. Test phân quyền gồm trường hợp thiếu quyền trả 403.
+- **Tương thích API app mobile (`contracts/mobile/`):**
+  - API app di động dùng chỉ được thêm (không sửa hoặc xóa thao tác, trường, kiểu hay định dạng đang có; mọi PR chạm `contracts/mobile/**` phải vượt cổng tương thích `contracts/mobile/tools/compat-mobile.mjs` đối chiếu với toàn bộ bản mốc trong `contracts/mobile/baselines/`).
+  - Giá trị `enum` hoặc loại phân nhánh mới chỉ được trả cho bản app đã chịu được dữ liệu lạ (hoặc khi client gửi tham số khai báo hỗ trợ).
+  - Loại câu hỏi mới phải được chặn ở bước chuẩn bị với bản app chưa hỗ trợ, trước khi trừ lượt và trước khi chạy giờ.
+  - PR có thay đổi hợp đồng mobile phải kèm bảng thay đổi trong mô tả PR, nêu rõ mã lỗi hoặc ý nghĩa nào đổi; vì CI không tự phát hiện hai loại thay đổi này, chúng bắt buộc có test hành vi chạy bằng request của app cũ.
 
 ## 5. Frontend (Next.js, TypeScript)
 

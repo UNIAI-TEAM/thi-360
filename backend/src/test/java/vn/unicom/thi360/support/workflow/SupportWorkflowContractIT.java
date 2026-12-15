@@ -8,7 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupAdministration;
+import vn.unicom.thi360.identity.application.supportgroup.SupportGroupRecord;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
 
@@ -17,6 +20,8 @@ import java.util.UUID;
 
 class SupportWorkflowContractIT extends SupportHttpFixture {
     private static final String DESK = "/api/v1/admin/support/tickets";
+
+    @Autowired private SupportGroupAdministration supportGroupAdmin;
 
     @Test
     void queueSortsByActivityButFiltersAndFindsBacklogByIntake() throws Exception {
@@ -161,6 +166,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(rowA.required("assigneeName").asText()).isEqualTo("Trần Thị Hỗ Trợ");
         assertThat(rowA.required("lastActivityAt").asText()).isNotBlank();
         assertThat(rowA.required("responseDueAt").asText()).isNotBlank();
+        assertThat(rowA.required("queueNameVi").asText()).isNotBlank();
+        assertThat(rowA.required("queueNameEn").asText()).isNotBlank();
 
         // Filter state=NEW keeps stateCounts across all states while total reflects NEW only
         var onlyNew = ok(read(viewer, DESK + "/search?filterVersion=1&state=NEW&accountId=" + owner));
@@ -197,6 +204,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(detail.required("summary").asText()).hasSize(140).endsWith("…");
         assertThat(detail.required("responseDueAt").asText()).isNotBlank();
         assertThat(detail.required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(detail.required("queueNameVi").asText()).isNotBlank();
+        assertThat(detail.required("queueNameEn").asText()).isNotBlank();
 
         // Search by HT short code via both code and q parameters
         var byShortCode = ok(read(viewer, DESK + "/search?filterVersion=1&code=" + ticketACode));
@@ -227,8 +236,11 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(assigneeIds).contains(staffId.toString());
         assertThat(assigneeIds).doesNotContain(viewOnlyId.toString());
 
-        // Transfer queues excludes the current queue and includes other authorized queues
-        UUID otherQueue = UUID.randomUUID();
+        // Transfer queues excludes the current queue and includes other authorized active queues
+        String otherSuffix = UUID.randomUUID().toString().substring(0, 8);
+        SupportGroupRecord otherGroup = supportGroupAdmin.create(
+                "Nhóm chuyển " + otherSuffix, "Transfer team " + otherSuffix);
+        UUID otherQueue = otherGroup.id();
         jdbc.update(
                 "INSERT INTO identity.ops_group_grant(realm, principal_id, kind, group_key) VALUES ('APP', ?, 'QUEUE', ?)",
                 staffId,
@@ -237,6 +249,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(transferQueues.size()).isEqualTo(1);
         assertThat(transferQueues.get(0).required("queueId").asText()).isEqualTo(otherQueue.toString());
         assertThat(transferQueues.get(0).required("code").asText()).startsWith("NH-");
+        assertThat(transferQueues.get(0).required("nameVi").asText()).isEqualTo(otherGroup.nameVi());
+        assertThat(transferQueues.get(0).required("nameEn").asText()).isEqualTo(otherGroup.nameEn());
 
         // Incident gets SC short code and links cleanly into ticket detail & history
         UUID incidentId = UUID.fromString(
@@ -260,6 +274,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(incidentDetail.required("incident").required("code").asText()).isEqualTo(incidentCode);
         assertThat(incidentDetail.required("incident").required("queueCode").asText()).startsWith("NH-");
         assertThat(incidentDetail.required("incident").required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(incidentDetail.required("incident").required("queueNameVi").asText()).isNotBlank();
+        assertThat(incidentDetail.required("incident").required("queueNameEn").asText()).isNotBlank();
         assertThat(incidentDetail.required("incident").required("linkedTicketCount").asLong()).isEqualTo(1);
         assertThat(incidentDetail.required("incident").required("creatorName").asText()).isEqualTo("Trần Thị Hỗ Trợ");
         assertThat(incidentDetail.required("incident").required("creatorRealm").asText()).isEqualTo("APP");
@@ -272,7 +288,10 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         var learner = login(false, ANDROID);
         UUID ticketA = create(learner, ANDROID);
         UUID ticketB = create(learner, ANDROID);
-        UUID otherQueue = UUID.randomUUID();
+        String otherSuffix = UUID.randomUUID().toString().substring(0, 8);
+        SupportGroupRecord otherGroup = supportGroupAdmin.create(
+                "Hỗ trợ thanh toán " + otherSuffix, "Payment support " + otherSuffix);
+        UUID otherQueue = otherGroup.id();
         jdbc.update("UPDATE support.ticket SET queue_id=? WHERE id=?", otherQueue, ticketB);
 
         newAccount();
@@ -328,6 +347,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(rowA.required("title").asText()).isEqualTo("Sự cố đăng nhập nhóm mặc định");
         assertThat(rowA.required("queueCode").asText()).startsWith("NH-");
         assertThat(rowA.required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(rowA.required("queueNameVi").asText()).isNotBlank();
+        assertThat(rowA.required("queueNameEn").asText()).isNotBlank();
         assertThat(rowA.required("linkedTicketCount").asLong()).isEqualTo(1);
         assertThat(rowA.required("creatorName").asText()).isEqualTo("Phạm Minh Anh");
         assertThat(rowA.required("creatorUsername").asText()).isEqualTo(staffAUsername);
@@ -360,6 +381,8 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(platformRowB.required("title").asText()).isEqualTo("Sự cố thanh toán nhóm khác");
         assertThat(platformRowB.required("queueCode").asText()).startsWith("NH-");
         assertThat(platformRowB.required("defaultIntakeQueue").asBoolean()).isFalse();
+        assertThat(platformRowB.required("queueNameVi").asText()).isEqualTo(otherGroup.nameVi());
+        assertThat(platformRowB.required("queueNameEn").asText()).isEqualTo(otherGroup.nameEn());
         assertThat(platformRowB.required("linkedTicketCount").asLong()).isEqualTo(1);
         assertThat(platformRowB.required("creatorName").asText()).isEqualTo("Lê Quốc Bảo");
         assertThat(platformRowB.required("creatorRealm").asText()).isEqualTo("APP");

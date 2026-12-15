@@ -6,13 +6,7 @@ import { useTranslations } from "next-intl";
 import type { AnnouncementDetail } from "../types";
 import { formatProductOptionLabel } from "./announcement-pickers";
 
-export function AnnouncementCancelSummary({
-  detail,
-  showHint = true,
-}: {
-  detail: AnnouncementDetail;
-  showHint?: boolean;
-}) {
+export function AnnouncementCancelSummary({ detail }: { detail: AnnouncementDetail }) {
   const t = useTranslations("announcements");
 
   const audienceText =
@@ -34,22 +28,19 @@ export function AnnouncementCancelSummary({
   });
 
   return (
-    <span className="mt-1 flex flex-col gap-3 text-left">
-      {showHint && <span>{t("cancelDialog.description")}</span>}
-      <span className="flex flex-col gap-2 rounded-lg border border-border bg-subtle p-3.5 text-body">
-        <span className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-text-muted">{t("confirmDialog.titleLabel")}</span>
-          <span className="text-right font-semibold text-text wrap-anywhere">{detail.title}</span>
-        </span>
-        <span className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-text-muted">{t("confirmDialog.time")}</span>
-          <span className="text-right font-semibold text-text tabular-nums">{scheduleText}</span>
-        </span>
-        <span className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-text-muted">{t("confirmDialog.audience")}</span>
-          <span className="text-right font-semibold text-text wrap-anywhere">{audienceText}</span>
-        </span>
-      </span>
-    </span>
+    <dl className="m-0 flex flex-col gap-2 rounded-lg border border-border bg-subtle p-3.5 text-body">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <dt className="text-text-muted">{t("confirmDialog.titleLabel")}</dt>
+        <dd className="m-0 text-right font-semibold text-text wrap-anywhere">{detail.title}</dd>
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <dt className="text-text-muted">{t("confirmDialog.time")}</dt>
+        <dd className="m-0 text-right font-semibold text-text tabular-nums">{scheduleText}</dd>
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <dt className="text-text-muted">{t("confirmDialog.audience")}</dt>
+        <dd className="m-0 text-right font-semibold text-text wrap-anywhere">{audienceText}</dd>
+      </div>
+    </dl>
   );
 }

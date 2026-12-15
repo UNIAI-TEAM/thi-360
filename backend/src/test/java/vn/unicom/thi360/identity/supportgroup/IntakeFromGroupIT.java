@@ -101,7 +101,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
             if (!directory.intakeGroupId().equals(originalIntakeId)) {
                 setPlatformActor();
                 int v = versionOf(originalIntakeId);
-                administration.makeIntake(originalIntakeId, v);
+                administration.makeIntake(originalIntakeId, v, null);
             }
         } finally {
             SecurityContextHolder.clearContext();
@@ -123,7 +123,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         setPlatformActor();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         SupportGroupRecord nextGroup = administration.create("Hỗ trợ thanh toán " + suffix, "Payment support " + suffix);
-        administration.makeIntake(nextGroup.id(), nextGroup.version());
+        administration.makeIntake(nextGroup.id(), nextGroup.version(), null);
         SecurityContextHolder.clearContext();
 
         UUID ticketAfterSwitch = submitTicket(learner, VerifiedIntakeChannel.ANDROID, "android-next-" + UUID.randomUUID());
@@ -166,7 +166,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         String suffix = shortSuffix();
         SupportGroupRecord groupA = administration.create("Nhóm học viên A " + suffix, "Learner race A " + suffix);
         SupportGroupRecord groupB = administration.create("Nhóm học viên B " + suffix, "Learner race B " + suffix);
-        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        groupA = administration.makeIntake(groupA.id(), groupA.version(), null);
         SecurityContextHolder.clearContext();
 
         var learner = createLearner();
@@ -185,7 +185,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
                 int leaderPid = pid();
                 setPlatformActor();
                 try {
-                    administration.makeIntake(groupBId, groupBVersion);
+                    administration.makeIntake(groupBId, groupBVersion, null);
                 } finally {
                     SecurityContextHolder.clearContext();
                 }
@@ -225,7 +225,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         }
 
         setPlatformActor();
-        administration.suspend(groupAId, versionOf(groupAId));
+        administration.suspend(groupAId, versionOf(groupAId), null);
         SecurityContextHolder.clearContext();
         assertThat(directory.find(groupAId).orElseThrow().active()).isFalse();
     }
@@ -236,7 +236,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         String suffix = shortSuffix();
         SupportGroupRecord groupA = administration.create("Nhóm ghi trước A " + suffix, "Write-first A " + suffix);
         SupportGroupRecord groupB = administration.create("Nhóm ghi trước B " + suffix, "Write-first B " + suffix);
-        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        groupA = administration.makeIntake(groupA.id(), groupA.version(), null);
         SecurityContextHolder.clearContext();
 
         var learner = createLearner();
@@ -280,7 +280,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
                     try {
                         tx.executeWithoutResult(other -> {
                             switchPid.complete(pid());
-                            administration.makeIntake(groupBId, groupBVersion);
+                            administration.makeIntake(groupBId, groupBVersion, null);
                         });
                     } finally {
                         SecurityContextHolder.clearContext();
@@ -303,7 +303,7 @@ class IntakeFromGroupIT extends AbstractIntegrationTest {
         }
 
         setPlatformActor();
-        administration.suspend(groupAId, versionOf(groupAId));
+        administration.suspend(groupAId, versionOf(groupAId), null);
         SecurityContextHolder.clearContext();
         assertThat(directory.intakeGroupId()).isEqualTo(groupBId);
         assertThat(directory.find(groupAId).orElseThrow().active()).isFalse();

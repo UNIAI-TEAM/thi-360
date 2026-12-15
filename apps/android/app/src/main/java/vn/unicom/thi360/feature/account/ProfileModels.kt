@@ -2,6 +2,15 @@ package vn.unicom.thi360.feature.account
 
 import vn.unicom.thi360.core.ui.LoadState
 
+data class AvatarFocus(
+    val x: Double,
+    val y: Double,
+) {
+    companion object {
+        val Center = AvatarFocus(0.5, 0.5)
+    }
+}
+
 data class UserProfile(
     val username: String,
     val fullName: String,
@@ -10,8 +19,30 @@ data class UserProfile(
     val phone: String? = null,
     val avatarAssetId: String? = null,
     val avatarUrl: String? = null,
+    val avatarSourceUrl: String? = null,
+    val avatarFocus: AvatarFocus? = null,
     val pendingEmail: String? = null,
 )
+
+sealed interface AvatarFocusUpdateResult {
+    data class Success(val profile: UserProfile) : AvatarFocusUpdateResult
+    data object Changed : AvatarFocusUpdateResult
+    data object SourceMissing : AvatarFocusUpdateResult
+    data object Invalid : AvatarFocusUpdateResult
+    data object Unknown : AvatarFocusUpdateResult
+}
+
+sealed interface AvatarSourceFetchResult {
+    data class Success(val bytes: ByteArray) : AvatarSourceFetchResult {
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is Success && bytes.contentEquals(other.bytes))
+
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+
+    data object NotFound : AvatarSourceFetchResult
+    data object Failed : AvatarSourceFetchResult
+}
 
 class PreparedAvatar(
     val bytes: ByteArray,

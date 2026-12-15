@@ -180,7 +180,11 @@ class AvatarImageTest {
             }
 
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                server.requestCount("GET", avatarPath) >= 1
+                server.requestCount("GET", avatarPath) >= 1 &&
+                    runCatching {
+                        composeRule.onNodeWithTag(AccountTestTags.PROFILE_AVATAR_INITIALS).assertIsDisplayed()
+                        true
+                    }.getOrDefault(false)
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(AccountTestTags.PROFILE_AVATAR_INITIALS).assertIsDisplayed()
@@ -190,7 +194,11 @@ class AvatarImageTest {
             server.respond("GET", avatarPath) { MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START) }
             composeRule.onNodeWithTag(AccountTestTags.PROFILE_ROW).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                server.requestCount("GET", avatarPath) > afterFirstFailure
+                server.requestCount("GET", avatarPath) > afterFirstFailure &&
+                    runCatching {
+                        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_INITIALS).assertIsDisplayed()
+                        true
+                    }.getOrDefault(false)
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(ProfileTestTags.AVATAR_INITIALS).assertIsDisplayed()

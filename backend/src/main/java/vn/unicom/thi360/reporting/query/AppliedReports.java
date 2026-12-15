@@ -10,7 +10,9 @@ import java.sql.Array;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -28,6 +30,8 @@ import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.OperationsAccess.ReportDetail;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.identity.spi.SupportReportScope;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.security.Realm;
@@ -36,25 +40,43 @@ import vn.unicom.thi360.shared.security.Realm;
 @Service
 @Transactional(isolation = Isolation.REPEATABLE_READ)
 public class AppliedReports implements ReportSnapshotReader {
+    public record SupportTeamOption(UUID id, String nameVi, String nameEn, boolean active, boolean intake) {}
+
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final OperationsAccess access;
     private final SupportReportScope supportScope;
+    private final SupportGroupDirectory supportGroups;
     private final ReportSources sources;
     private final AuditRecorder audit;
 
     AppliedReports(JdbcTemplate db, ObjectMapper json, OperationsAccess access, SupportReportScope supportScope,
-            ReportSources sources, AuditRecorder audit) {
+            SupportGroupDirectory supportGroups, ReportSources sources, AuditRecorder audit) {
         this.db = db;
         this.json = json;
         this.access = access;
         this.supportScope = supportScope;
+        this.supportGroups = supportGroups;
         this.sources = sources;
         this.audit = audit;
     }
 
     public List<ReportDictionary.Definition> dictionary() {
         return ReportDictionary.forGroups(access.reportGroups(access.currentSession()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportTeamOption> supportTeams() {
+        Set<UUID> queueIds = supportScope.currentAggregateQueueIds();
+        if (queueIds.isEmpty()) {
+            return List.of();
+        }
+        return supportGroups.byIds(queueIds).values().stream()
+                .sorted(Comparator.comparing(SupportGroupRef::intake).reversed()
+                        .thenComparing(ref -> ref.nameVi() == null ? "" : ref.nameVi().toLowerCase(Locale.ROOT))
+                        .thenComparing(SupportGroupRef::id))
+                .map(ref -> new SupportTeamOption(ref.id(), ref.nameVi(), ref.nameEn(), ref.active(), ref.intake()))
+                .toList();
     }
 
     private void requireScope(Session owner, ReportFilter f) {

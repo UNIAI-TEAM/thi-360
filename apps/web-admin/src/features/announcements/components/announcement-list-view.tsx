@@ -585,14 +585,10 @@ export function AnnouncementListView() {
           }
         }}
         title={t("cancelDialog.title")}
-        description={
-          cancelState.stage === "closed" ? (
-            ""
-          ) : (
-            <AnnouncementCancelSummary
-              detail={cancelState.detail}
-              showHint={cancelState.stage === "confirming"}
-            />
+        description={cancelState.stage === "confirming" ? t("cancelDialog.description") : ""}
+        details={
+          cancelState.stage === "closed" ? undefined : (
+            <AnnouncementCancelSummary detail={cancelState.detail} />
           )
         }
         confirmLabel={cancelDialogConfirmLabel}

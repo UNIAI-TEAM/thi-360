@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.classroom.spi.ClassroomInfo;
@@ -16,10 +17,13 @@ import vn.unicom.thi360.commerce.tracefeed.spi.CommittedUsageFeed;
 import vn.unicom.thi360.commerce.tracefeed.spi.MoneyTraceFeed;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.support.spi.TicketScopeLookup;
 
 /** Batch-resolves actor usernames and business target labels for already-authorized audit rows and trace edges. */
 @Component
@@ -29,6 +33,26 @@ class AuditDisplayResolver {
     private final MoneyTraceFeed money;
     private final CommittedUsageFeed usage;
     private final PublishedExamPort exams;
+    private final TicketScopeLookup tickets;
+    private final SupportGroupDirectory supportGroups;
+
+    @Autowired
+    AuditDisplayResolver(
+            UserDirectory users,
+            ClassroomLookupPort classes,
+            MoneyTraceFeed money,
+            CommittedUsageFeed usage,
+            PublishedExamPort exams,
+            TicketScopeLookup tickets,
+            SupportGroupDirectory supportGroups) {
+        this.users = users;
+        this.classes = classes;
+        this.money = money;
+        this.usage = usage;
+        this.exams = exams;
+        this.tickets = tickets;
+        this.supportGroups = supportGroups;
+    }
 
     AuditDisplayResolver(
             UserDirectory users,
@@ -36,11 +60,7 @@ class AuditDisplayResolver {
             MoneyTraceFeed money,
             CommittedUsageFeed usage,
             PublishedExamPort exams) {
-        this.users = users;
-        this.classes = classes;
-        this.money = money;
-        this.usage = usage;
-        this.exams = exams;
+        this(users, classes, money, usage, exams, null, null);
     }
 
     AuditEventSummary resolveOne(AuditEventSummary row, AuditEventScope.Viewer viewer) {
@@ -91,6 +111,7 @@ class AuditDisplayResolver {
                 case ASSIGNMENT -> !canReadClasses ? null : resolveAssignmentLabel(id);
                 case EXAM_SNAPSHOT, PRODUCT -> !(canReadExams || canReadOrders) ? null : resolveExamLabel(id);
                 case GRANT -> resolveGrantLabel(id, canReadClasses, canReadOrders, canReadExams || canReadClasses || canReadOrders);
+                case TICKET -> resolveTicketTraceLabel(id, viewer);
                 default -> null;
             };
         } catch (ForbiddenException | NotFoundException ignored) {
@@ -138,7 +159,9 @@ class AuditDisplayResolver {
     private Map<UUID, String> resolveTargetLabels(List<AuditEventSummary> rows, AuditEventScope.Viewer viewer) {
         Set<UUID> userTargetIds = new LinkedHashSet<>();
         Set<UUID> classIds = new LinkedHashSet<>();
+        Set<UUID> ticketIds = new LinkedHashSet<>();
         Map<UUID, UUID> rowToClassId = new HashMap<>();
+        Map<UUID, UUID> rowToTicketId = new HashMap<>();
         Map<UUID, String> result = new HashMap<>();
         Map<UUID, String> orderCache = new HashMap<>();
         Map<UUID, String> paymentCache = new HashMap<>();
@@ -147,6 +170,7 @@ class AuditDisplayResolver {
         boolean canReadOrders = viewer != null && viewer.mayReadOrders();
         boolean canReadExams = viewer != null && viewer.mayReadExams();
         boolean canReadClasses = viewer != null && viewer.has(Permission.CLASS_VIEW);
+        boolean canReadSupport = viewer != null && viewer.has(Permission.SUPPORT_VIEW);
 
         for (AuditEventSummary row : rows) {
             if (hasReadableLabel(row.targetLabel()) || row.targetType() == null) {
@@ -204,6 +228,12 @@ class AuditDisplayResolver {
                         result.put(row.id(), label);
                     }
                 }
+                case "TICKET" -> {
+                    if (canReadSupport && tickets != null && supportGroups != null) {
+                        ticketIds.add(targetUuid);
+                        rowToTicketId.put(row.id(), targetUuid);
+                    }
+                }
                 default -> {
                     // Other target types rely on stored target_label or target type display.
                 }
@@ -235,7 +265,58 @@ class AuditDisplayResolver {
             }
         }
 
+        if (!ticketIds.isEmpty() && tickets != null && supportGroups != null) {
+            Map<UUID, TicketScopeLookup.TicketBinding> bindings = tickets.lookup(Set.copyOf(ticketIds));
+            Set<UUID> queueIds = new LinkedHashSet<>();
+            for (var binding : bindings.values()) {
+                if (binding.queueId() != null && viewer.seesQueue(binding.queueId())) {
+                    queueIds.add(binding.queueId());
+                }
+            }
+            if (!queueIds.isEmpty()) {
+                Map<UUID, SupportGroupRef> groupMap = supportGroups.byIds(queueIds);
+                for (var entry : rowToTicketId.entrySet()) {
+                    var binding = bindings.get(entry.getValue());
+                    if (binding != null && binding.queueId() != null && viewer.seesQueue(binding.queueId())) {
+                        String label = formatSupportGroup(groupMap.get(binding.queueId()));
+                        if (label != null) {
+                            result.put(entry.getKey(), label);
+                        }
+                    }
+                }
+            }
+        }
+
         return result;
+    }
+
+    private String resolveTicketTraceLabel(UUID ticketId, AuditEventScope.Viewer viewer) {
+        if (tickets == null || supportGroups == null) {
+            return null;
+        }
+        if (viewer != null && !viewer.has(Permission.SUPPORT_VIEW)) {
+            return null;
+        }
+        var binding = tickets.lookup(Set.of(ticketId)).get(ticketId);
+        if (binding == null || binding.queueId() == null) {
+            return null;
+        }
+        if (viewer != null && !viewer.seesQueue(binding.queueId())) {
+            return null;
+        }
+        return supportGroups.find(binding.queueId()).map(AuditDisplayResolver::formatSupportGroup).orElse(null);
+    }
+
+    private static String formatSupportGroup(SupportGroupRef ref) {
+        if (ref == null) {
+            return null;
+        }
+        String vi = ref.nameVi() == null ? null : ref.nameVi().trim();
+        if (vi != null && !vi.isBlank()) {
+            return vi;
+        }
+        String en = ref.nameEn() == null ? null : ref.nameEn().trim();
+        return (en != null && !en.isBlank()) ? en : null;
     }
 
     private String resolveAssignmentLabel(UUID assignmentId) {

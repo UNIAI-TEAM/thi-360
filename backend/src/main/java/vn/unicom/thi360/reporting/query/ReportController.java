@@ -33,6 +33,13 @@ public class ReportController {
         return reports.dictionary();
     }
 
+    @GetMapping("/support-teams")
+    @RequirePermission(Permissions.REPORT_VIEW)
+    @Operation(operationId = "listReportSupportTeams")
+    public List<AppliedReports.SupportTeamOption> supportTeams() {
+        return reports.supportTeams();
+    }
+
     @PostMapping("/snapshots")
     @RequirePermission(Permissions.REPORT_VIEW)
     @Operation(operationId = "applyReportSnapshot")

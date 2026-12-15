@@ -1,0 +1,231 @@
+{
+  "description": "Tập fixture HEAD cho contracts/mobile/tools/legacy-decode.sh (SPEC-V R-1 AC-6). Chỉ chọn các phản hồi mà yêu cầu của bản mốc có thể nhận; mọi biến thể bị loại đều ghi rõ lý do. SHA mốc được đọc từ contracts/mobile/baselines/*/baseline.json.",
+  "include": [
+    {
+      "file": "api/me-notifications-list-200.json",
+      "operationId": "listMyNotifications",
+      "status": 200,
+      "variant": "",
+      "reason": "Phản hồi danh sách thông báo mặc định khi bản mốc gọi GET /api/v1/me/notifications không gửi supports."
+    },
+    {
+      "file": "api/me-notifications-list-200-empty.json",
+      "operationId": "listMyNotifications",
+      "status": 200,
+      "variant": "empty",
+      "reason": "Phản hồi danh sách thông báo rỗng khi bản mốc gọi GET /api/v1/me/notifications không gửi supports."
+    },
+    {
+      "file": "api/me-notifications-unread-200.json",
+      "operationId": "getMyUnreadNotificationCount",
+      "status": 200,
+      "variant": "",
+      "reason": "Phản hồi số thông báo chưa đọc khi bản mốc gọi GET /api/v1/me/notifications/unread-count không gửi supports."
+    },
+    {
+      "file": "api/me-notifications-read-204.json",
+      "operationId": "markMyNotificationRead",
+      "status": 204,
+      "variant": "",
+      "reason": "Phản hồi 204 khi bản mốc đánh dấu một thông báo đã đọc."
+    },
+    {
+      "file": "api/me-notifications-read-404-not-found.json",
+      "operationId": "markMyNotificationRead",
+      "status": 404,
+      "variant": "not-found",
+      "reason": "Phản hồi 404 ApiError khi bản mốc đánh dấu đã đọc thông báo không tồn tại."
+    },
+    {
+      "file": "api/me-notifications-read-all-204.json",
+      "operationId": "markAllMyNotificationsRead",
+      "status": 204,
+      "variant": "",
+      "reason": "Phản hồi 204 khi bản mốc gọi POST /api/v1/me/notifications/read-all không gửi supports hay expectedPrincipal."
+    },
+    {
+      "file": "api/me-200-with-avatar-source.json",
+      "operationId": "me",
+      "status": 200,
+      "variant": "with-avatar-source",
+      "reason": "Phản hồi GET /api/v1/me có thêm trường tùy chọn avatarSourceUrl và avatarFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/me-profile-200-with-avatar-source.json",
+      "operationId": "getMyProfile",
+      "status": 200,
+      "variant": "with-avatar-source",
+      "reason": "Phản hồi GET /api/v1/me/profile có thêm trường tùy chọn avatarSourceUrl và avatarFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/me-avatar-put-200-with-avatar-source.json",
+      "operationId": "replaceMyAvatar",
+      "status": 200,
+      "variant": "with-avatar-source",
+      "reason": "Phản hồi PUT /api/v1/me/avatar có thêm trường tùy chọn avatarSourceUrl và avatarFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/my-exams-list-200-with-cover-focus.json",
+      "operationId": "listMyExams",
+      "status": 200,
+      "variant": "with-cover-focus",
+      "reason": "Phản hồi GET /api/v1/me/exams có thêm trường tùy chọn coverFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/storefront-products-list-200-with-cover-focus.json",
+      "operationId": "listStorefrontProducts",
+      "status": 200,
+      "variant": "with-cover-focus",
+      "reason": "Phản hồi GET /api/v1/public/storefront/products có thêm trường tùy chọn coverFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/storefront-products-detail-200-exam-with-cover-focus.json",
+      "operationId": "getStorefrontProduct",
+      "status": 200,
+      "variant": "exam-with-cover-focus",
+      "reason": "Phản hồi chi tiết bài thi storefront có thêm trường tùy chọn coverFocus; bản mốc phải bỏ qua trường lạ."
+    },
+    {
+      "file": "api/storefront-products-detail-200-bundle-with-cover-focus.json",
+      "operationId": "getStorefrontProduct",
+      "status": 200,
+      "variant": "bundle-with-cover-focus",
+      "reason": "Phản hồi chi tiết bộ đề storefront có thêm trường tùy chọn coverFocus; bản mốc phải bỏ qua trường lạ."
+    }
+  ],
+  "excluded": [
+    {
+      "file": "api/me-notifications-list-200-with-announcement.json",
+      "operationId": "listMyNotifications",
+      "status": 200,
+      "variant": "with-announcement",
+      "reason": "Chỉ trả về khi client gửi supports=ANNOUNCEMENT; bản mốc 1.0.1 không gửi supports nên không nhận item ANNOUNCEMENT."
+    },
+    {
+      "file": "api/me-notifications-unread-200-with-announcement.json",
+      "operationId": "getMyUnreadNotificationCount",
+      "status": 200,
+      "variant": "with-announcement",
+      "reason": "Chỉ áp dụng khi client gửi supports=ANNOUNCEMENT; bản mốc 1.0.1 không gửi supports."
+    },
+    {
+      "file": "api/me-notifications-read-all-409.json",
+      "operationId": "markAllMyNotificationsRead",
+      "status": 409,
+      "variant": "",
+      "reason": "Chỉ trả về 409 PRINCIPAL_MISMATCH khi client gửi tham số expectedPrincipal; bản mốc 1.0.1 không gửi tham số này."
+    },
+    {
+      "file": "api/me-notifications-get-200-announcement.json",
+      "operationId": "getMyNotification",
+      "status": 200,
+      "variant": "announcement",
+      "reason": "Thao tác mới GET /api/v1/me/notifications/{id} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-notifications-get-200-system.json",
+      "operationId": "getMyNotification",
+      "status": 200,
+      "variant": "system",
+      "reason": "Thao tác mới GET /api/v1/me/notifications/{id} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-notifications-get-404-not-found.json",
+      "operationId": "getMyNotification",
+      "status": 404,
+      "variant": "not-found",
+      "reason": "Thao tác mới GET /api/v1/me/notifications/{id} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-delete-204.json",
+      "operationId": "unregisterMyPushDevice",
+      "status": 204,
+      "variant": "",
+      "reason": "Thao tác mới DELETE /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-put-200.json",
+      "operationId": "registerMyPushDevice",
+      "status": 200,
+      "variant": "",
+      "reason": "Thao tác mới PUT /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-put-400-apns-environment.json",
+      "operationId": "registerMyPushDevice",
+      "status": 400,
+      "variant": "apns-environment",
+      "reason": "Thao tác mới PUT /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-put-400-token.json",
+      "operationId": "registerMyPushDevice",
+      "status": 400,
+      "variant": "token",
+      "reason": "Thao tác mới PUT /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-put-403-not-student.json",
+      "operationId": "registerMyPushDevice",
+      "status": 403,
+      "variant": "not-student",
+      "reason": "Thao tác mới PUT /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-push-devices-put-409-stale.json",
+      "operationId": "registerMyPushDevice",
+      "status": 409,
+      "variant": "stale",
+      "reason": "Thao tác mới PUT /api/v1/me/push-devices/{installationId} chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-events-401.json",
+      "operationId": "streamMyEvents",
+      "status": 401,
+      "variant": "",
+      "reason": "Thao tác mới GET /api/v1/me/events chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-events-403.json",
+      "operationId": "streamMyEvents",
+      "status": 403,
+      "variant": "",
+      "reason": "Thao tác mới GET /api/v1/me/events chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-avatar-focus-200.json",
+      "operationId": "updateMyAvatarFocus",
+      "status": 200,
+      "variant": "",
+      "reason": "Thao tác mới PUT /api/v1/me/avatar/focus chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-avatar-focus-409-changed.json",
+      "operationId": "updateMyAvatarFocus",
+      "status": 409,
+      "variant": "changed",
+      "reason": "Thao tác mới PUT /api/v1/me/avatar/focus chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-avatar-focus-409-missing.json",
+      "operationId": "updateMyAvatarFocus",
+      "status": 409,
+      "variant": "missing",
+      "reason": "Thao tác mới PUT /api/v1/me/avatar/focus chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-avatar-focus-422.json",
+      "operationId": "updateMyAvatarFocus",
+      "status": 422,
+      "variant": "",
+      "reason": "Thao tác mới PUT /api/v1/me/avatar/focus chưa có trên bản mốc 1.0.1."
+    },
+    {
+      "file": "api/me-avatar-source-404.json",
+      "operationId": "getMyAvatarSource",
+      "status": 404,
+      "variant": "",
+      "reason": "Thao tác mới GET /api/v1/me/avatar/source/{sourceId} chưa có trên bản mốc 1.0.1."
+    }
+  ]
+}

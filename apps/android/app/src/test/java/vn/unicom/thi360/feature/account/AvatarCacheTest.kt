@@ -1,6 +1,7 @@
 package vn.unicom.thi360.feature.account
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -121,11 +122,21 @@ class AvatarCacheTest {
             assertEquals("Same avatarAssetId must reuse memory cache without extra GET", 1, server.requestCount("GET", avatarPath))
 
             composeRule.onNodeWithTag(ProfileTestTags.BACK_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag(AccountTestTags.LOGOUT_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithTag(AccountTestTags.LOGOUT_BUTTON).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag(AccountTestTags.LOGOUT_CONFIRM_BUTTON))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithTag(AccountTestTags.LOGOUT_CONFIRM_BUTTON).performClick()
 
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                stack.sessionManager.state.value is SessionState.SignedOut
+                stack.sessionManager.state.value is SessionState.SignedOut &&
+                    composeRule.onAllNodes(hasTestTag(LoginTestTags.IDENTIFIER_FIELD))
+                        .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
             assertEquals("Logout must clear memory cache", 0L, loader.imageLoader.memoryCache?.size ?: 0L)
@@ -134,7 +145,9 @@ class AvatarCacheTest {
             composeRule.onNodeWithTag(LoginTestTags.PASSWORD_FIELD).performTextInput("Secret123!")
             composeRule.onNodeWithTag(LoginTestTags.SUBMIT_BUTTON).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                stack.sessionManager.state.value is SessionState.Active
+                stack.sessionManager.state.value is SessionState.Active &&
+                    composeRule.onAllNodes(hasTestTag(ShellTestTags.navItem(Destination.Account)))
+                        .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Account)).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) {
