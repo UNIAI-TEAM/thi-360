@@ -944,6 +944,7 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             NotificationBellRegistry.shared.reset()
             defer { NotificationBellRegistry.shared.reset() }
 
+            let bellAInFlightGate = TestAsyncGate()
             let driver = MockSseHubDriver()
             let streamA = driver.enqueueOpen()
             let streamB = driver.enqueueOpen()
@@ -963,6 +964,7 @@ final class SessionPrincipalRestoreTests: XCTestCase {
                         headers: ["Thi360-Principal": "principal-B"]
                     )
                 }
+                await bellAInFlightGate.enterAndWait()
                 return ContractFakeTransport.jsonResponse(
                     statusCode: 200,
                     data: Data(#"{"count":3}"#.utf8),
@@ -988,11 +990,10 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
             await sessionStore.fetchAndPersistAccountIdIfMissing()
 
-            // Bell A starts and subscribes; keep an unread signal in the stream buffer right before login(B).
+            // Hold bellA's initial GET in flight while A's channel becomes healthy and queues buffered signals.
             let bellA = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
             bellA.start(isSceneActive: true)
-            let loadedA = await waitUntilCondition { await MainActor.run { bellA.unreadCount == 3 } }
-            XCTAssertTrue(loadedA)
+            await bellAInFlightGate.waitUntilEntered()
             let openedA = await waitUntilCondition { driver.openCalls.count == 1 }
             XCTAssertTrue(openedA)
             streamA.send(SseFrame(event: "ready"))
@@ -1005,8 +1006,10 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             let aBellCallsBeforeSwitch = transport.requests(method: .get, path: "/api/v1/me/notifications/unread-count")
                 .filter { $0.header(.authorization) == "Bearer accA-access" }
                 .count
+            XCTAssertEqual(aBellCallsBeforeSwitch, 1)
 
             try await sessionStore.login(identifier: "student.b", password: "Password123!")
+            await bellAInFlightGate.release()
 
             // Draining rawStreamA after switch must yield ZERO stale buffered elements from A.
             var drainedAfterSwitch: [SyncReason] = []

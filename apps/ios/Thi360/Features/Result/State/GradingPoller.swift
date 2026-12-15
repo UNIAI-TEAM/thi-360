@@ -224,6 +224,7 @@ actor GradingPoller {
             pollTask?.cancel()
             pollTask = nil
             cancelRealtimeSubscriptions()
+            currentHealth = .idle
             isPollInFlight = false
             pendingSync = false
             pendingFallbackFromHealthy = false

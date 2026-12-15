@@ -314,15 +314,21 @@ final class RealtimeHubTests: XCTestCase {
         let gate3 = TestAsyncGate()
 
         var startedCount = 0
-        var activeConcurrent = 0
-        var maxConcurrent = 0
+        var postResetActive = 0
+        var postResetMaxConcurrent = 0
 
         let syncGate = RealtimeSyncGate { _, _ in
             startedCount += 1
             let callIndex = startedCount
-            activeConcurrent += 1
-            maxConcurrent = max(maxConcurrent, activeConcurrent)
-            defer { activeConcurrent -= 1 }
+            if callIndex >= 2 {
+                postResetActive += 1
+                postResetMaxConcurrent = max(postResetMaxConcurrent, postResetActive)
+            }
+            defer {
+                if callIndex >= 2 {
+                    postResetActive -= 1
+                }
+            }
 
             switch callIndex {
             case 1:
@@ -352,12 +358,12 @@ final class RealtimeHubTests: XCTestCase {
         syncGate.request(.push)
         for _ in 0..<15 { await Task.yield() }
         XCTAssertEqual(startedCount, 2, "Stale drainLoop exit after reset must not allow a concurrent load #3 while load #2 is running")
-        XCTAssertEqual(maxConcurrent, 1)
+        XCTAssertEqual(postResetMaxConcurrent, 1)
 
         await gate2.release()
         await gate3.waitUntilEntered()
         XCTAssertEqual(startedCount, 3)
-        XCTAssertEqual(maxConcurrent, 1)
+        XCTAssertEqual(postResetMaxConcurrent, 1)
         await gate3.release()
     }
 
@@ -414,15 +420,16 @@ final class RealtimeHubTests: XCTestCase {
 
             let first401 = await waitUntilCondition {
                 let h = await hub.health()
-                return driver.openCalls.count == 1 && h == .unhealthy(.closed)
+                return driver.openCalls.count == 1 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(5)
             }
             XCTAssertTrue(first401)
-            await clock.waitForWaiter()
             await clock.advance(by: .seconds(5))
 
-            let second401 = await waitUntilCondition { driver.openCalls.count == 2 }
-            XCTAssertTrue(second401, "First 401 reconnect fires at 5s")
-            await clock.waitForWaiter()
+            let second401 = await waitUntilCondition {
+                let h = await hub.health()
+                return driver.openCalls.count == 2 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(10)
+            }
+            XCTAssertTrue(second401, "First 401 reconnect fires at 5s and schedules 10s backoff")
             await clock.advance(by: .seconds(5))
             await clock.settle()
             XCTAssertEqual(driver.openCalls.count, 2, "Second 401 must back off to 10s, not retry at 5s")

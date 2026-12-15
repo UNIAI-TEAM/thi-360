@@ -289,6 +289,16 @@ final class SupportEditorUploadPollTests: XCTestCase {
             let subAttached = await waitUntilCondition { await hub.subscriberCount() == 2 }
             XCTAssertTrue(subAttached)
 
+            let sentinelCount = LockedBox<Int>(0)
+            let sentinelSub = Task {
+                let s = await hub.subscribe(topic: .supportUpload, key: "msg-coalesce")
+                for await _ in s {
+                    sentinelCount.modify { $0 += 1 }
+                }
+            }
+            defer { sentinelSub.cancel() }
+            _ = await waitUntilCondition { await hub.subscriberCount() == 3 }
+
             // Signal #1 opens GET #1; signals #2, #3, #4 arrive while GET #1 is in flight.
             stream.send(SseFrame(event: "support.upload", key: "msg-coalesce"))
             await firstGetGate.waitUntilEntered()
@@ -297,7 +307,9 @@ final class SupportEditorUploadPollTests: XCTestCase {
             stream.send(SseFrame(event: "support.upload", key: "msg-coalesce"))
             stream.send(SseFrame(event: "support.upload", key: "msg-coalesce"))
             stream.send(SseFrame(event: "support.upload", key: "msg-coalesce"))
-            await clock.settle()
+            let allDelivered = await waitUntilCondition { sentinelCount.snapshot() == 4 }
+            XCTAssertTrue(allDelivered)
+            await clock.settle(turns: 30)
 
             await firstGetGate.release()
             let ranMakeup = await waitUntilCondition { checkCount.snapshot() >= 2 }

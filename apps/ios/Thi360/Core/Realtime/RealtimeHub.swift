@@ -5,6 +5,16 @@ private final class SubscriptionChannel: @unchecked Sendable {
     private var pending: [[SyncReason]] = []
     private var waiter: CheckedContinuation<[SyncReason]?, Never>?
     private var terminated = false
+    private var notifiedTermination = false
+    private let onTerminate: (@Sendable () -> Void)?
+
+    init(onTerminate: (@Sendable () -> Void)? = nil) {
+        self.onTerminate = onTerminate
+    }
+
+    deinit {
+        finish(clearBuffer: true, notify: true)
+    }
 
     func yield(_ reasons: [SyncReason]) {
         let cont: CheckedContinuation<[SyncReason]?, Never>? = lock.withLock {
@@ -19,17 +29,23 @@ private final class SubscriptionChannel: @unchecked Sendable {
         cont?.resume(returning: reasons)
     }
 
-    func finish(clearBuffer: Bool) {
-        let cont: CheckedContinuation<[SyncReason]?, Never>? = lock.withLock {
+    func finish(clearBuffer: Bool, notify: Bool = false) {
+        let (cont, callback): (CheckedContinuation<[SyncReason]?, Never>?, (@Sendable () -> Void)?) = lock.withLock {
             terminated = true
             if clearBuffer {
                 pending.removeAll()
             }
             let existing = waiter
             waiter = nil
-            return existing
+            var cb: (@Sendable () -> Void)?
+            if notify && !notifiedTermination {
+                notifiedTermination = true
+                cb = onTerminate
+            }
+            return (existing, cb)
         }
         cont?.resume(returning: nil)
+        callback?()
     }
 
     func next() async -> [SyncReason]? {
@@ -81,7 +97,7 @@ private final class SubscriptionChannel: @unchecked Sendable {
                 }
             }
         } onCancel: {
-            self.finish(clearBuffer: true)
+            self.finish(clearBuffer: true, notify: true)
         }
     }
 }
@@ -207,16 +223,17 @@ actor RealtimeHub {
 
     func subscribe(topic: RealtimeTopic, key: String? = nil) -> AsyncStream<[SyncReason]> {
         let id = UUID()
-        let channel = SubscriptionChannel()
+        let channel = SubscriptionChannel(onTerminate: { [weak self] in
+            Task {
+                await self?.removeSubscription(id)
+            }
+        })
         subscriptions[id] = Subscription(topic: topic, key: key, channel: channel)
         evaluateConnection()
         return AsyncStream(unfolding: {
             await channel.next()
-        }, onCancel: { [weak self] in
-            channel.finish(clearBuffer: true)
-            Task {
-                await self?.removeSubscription(id)
-            }
+        }, onCancel: {
+            channel.finish(clearBuffer: true, notify: true)
         })
     }
 
@@ -254,7 +271,7 @@ actor RealtimeHub {
     }
 
     private func removeSubscription(_ id: UUID) {
-        subscriptions.removeValue(forKey: id)
+        guard subscriptions.removeValue(forKey: id) != nil else { return }
         if subscriptions.isEmpty {
             teardownConnection(resetReconnect: true)
             setHealth(.idle)

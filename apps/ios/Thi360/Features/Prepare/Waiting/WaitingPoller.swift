@@ -287,11 +287,19 @@ final class WaitingPoller {
         guard !Task.isCancelled, loopGeneration == activeGen else {
             return false
         }
+        if realtimeHub == nil {
+            _ = try? await clock.sleep(seconds: seconds)
+            return false
+        }
         let task = Task<Void, Never> { [clock] in
             _ = try? await clock.sleep(seconds: seconds)
         }
         sleepTask = task
-        await task.value
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
         if loopGeneration == activeGen, sleepTask == task {
             sleepTask = nil
         }
