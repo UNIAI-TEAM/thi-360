@@ -7,7 +7,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { ADMIN_URL, adminApi, createKnowledgeTree, RUN_ID, WEB_URL, type AdminApi } from "./helpers/editor-qa";
 import { ensureExamScoring } from "./helpers/exam-scoring";
 import { createVerifiedAccount, type SessionCookies } from "./helpers/mail";
-import { getExam, getStructure, publishApi, SOLVER_TIMEOUT_MS, type CheckResult } from "./helpers/wave-2b";
+import { getStructure, publishApi, SOLVER_TIMEOUT_MS, type CheckResult } from "./helpers/wave-2b";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXIF_FIXTURES_DIR = resolve(HERE, "../fixtures/images");
@@ -30,7 +30,6 @@ interface DedicatedExam {
   code: string;
   name: string;
   coverAssetId: string | null;
-  version: number;
 }
 
 interface DedicatedBundle {
@@ -40,7 +39,6 @@ interface DedicatedBundle {
   examKindItemId: string;
   examIds: string[];
   coverAssetId: string | null;
-  revision: number;
 }
 
 interface AdminListingResponse {
@@ -279,7 +277,6 @@ async function saveListingAndPublishExam(
   expect(pubRes.ok(), `POST publish (${exam.code}): ${await pubRes.text()}`).toBe(true);
   const { version } = (await pubRes.json()) as { version: number };
   exam.coverAssetId = coverAssetId;
-  exam.version = version;
 
   const expectedNormalizedFocus =
     coverAssetId && coverFocus && !(Math.abs(coverFocus.x - 0.5) < 0.001 && Math.abs(coverFocus.y - 0.5) < 0.001)
@@ -296,6 +293,7 @@ async function createPublishedDedicatedExam(
     name: string;
     coverFile?: { name: string; mimeType: string; buffer: Buffer };
     coverFocus?: FocusPoint | null;
+    onCreated: (examId: string) => void;
   },
 ): Promise<DedicatedExam> {
   const { api, headers } = admin;
@@ -313,6 +311,7 @@ async function createPublishedDedicatedExam(
   });
   expect(createRes.status(), `POST /exams (${opts.code}): ${await createRes.text()}`).toBe(201);
   const created = (await createRes.json()) as { id: string; code: string };
+  opts.onCreated(created.id);
 
   const structure = await getStructure(admin, created.id);
   const part = structure.parts[0];
@@ -344,7 +343,6 @@ async function createPublishedDedicatedExam(
     code: created.code,
     name: opts.name,
     coverAssetId,
-    version: 0,
   };
   await saveListingAndPublishExam(admin, exam, coverAssetId, opts.coverFocus ?? null);
   return exam;
@@ -359,6 +357,7 @@ async function createPublishedDedicatedBundle(
     examIds: string[];
     coverFile?: { name: string; mimeType: string; buffer: Buffer };
     coverFocus?: FocusPoint | null;
+    onCreated: (bundleId: string) => void;
   },
 ): Promise<DedicatedBundle> {
   const coverAssetId = opts.coverFile ? await uploadBundleCover(admin, opts.coverFile) : null;
@@ -381,13 +380,14 @@ async function createPublishedDedicatedBundle(
   });
   expect(createRes.status(), `POST /bundles (${opts.code}): ${await createRes.text()}`).toBe(201);
   const created = (await createRes.json()) as { id: string; revision: number };
+  opts.onCreated(created.id);
 
   const pubRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/bundles/${created.id}/publish`, {
     headers: admin.headers,
     data: { expectedRevision: created.revision },
   });
   expect(pubRes.status(), `POST /bundles/${created.id}/publish: ${await pubRes.text()}`).toBe(200);
-  const published = (await pubRes.json()) as { revision: number; servingVersion?: number };
+  const published = (await pubRes.json()) as { servingVersion?: number };
 
   const expectedNormalizedFocus =
     coverAssetId && opts.coverFocus && !(Math.abs(opts.coverFocus.x - 0.5) < 0.001 && Math.abs(opts.coverFocus.y - 0.5) < 0.001)
@@ -402,7 +402,6 @@ async function createPublishedDedicatedBundle(
     examKindItemId: opts.examKindItemId,
     examIds: opts.examIds,
     coverAssetId,
-    revision: published.revision,
   };
 }
 
@@ -441,8 +440,7 @@ async function updateAndRepublishBundleFocus(
     data: { expectedRevision: updated.revision },
   });
   expect(pubRes.status(), `POST /bundles/${bundle.id}/publish: ${await pubRes.text()}`).toBe(200);
-  const published = (await pubRes.json()) as { revision: number; servingVersion?: number };
-  bundle.revision = published.revision;
+  const published = (await pubRes.json()) as { servingVersion?: number };
 
   const expectedNormalizedFocus =
     bundle.coverAssetId && coverFocus && !(Math.abs(coverFocus.x - 0.5) < 0.001 && Math.abs(coverFocus.y - 0.5) < 0.001)
@@ -451,34 +449,100 @@ async function updateAndRepublishBundleFocus(
   await pollStorefrontFocus(admin, bundle.code, published.servingVersion ?? (current.servingVersion ?? 1) + 1, expectedNormalizedFocus);
 }
 
-async function discontinueBundleSafe(admin: AdminApi, bundleId: string | undefined): Promise<void> {
-  if (!bundleId) return;
-  try {
-    const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/bundles/${bundleId}`);
-    if (!detailRes.ok()) return;
-    const detail = (await detailRes.json()) as { status: string; revision: number };
-    if (detail.status === "PUBLISHED") {
-      await admin.api.post(`${ADMIN_URL}/api/v1/admin/bundles/${bundleId}/discontinue`, {
-        headers: admin.headers,
-        data: { expectedRevision: detail.revision },
-      });
-    }
-  } catch {
-    // Cleanup best-effort so failures in the test body are never masked.
+async function discontinueBundle(admin: AdminApi, bundleId: string): Promise<void> {
+  const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/bundles/${bundleId}`);
+  if (!detailRes.ok()) {
+    throw new Error(`GET /bundles/${bundleId}: HTTP ${detailRes.status()} ${await detailRes.text()}`);
+  }
+  const detail = (await detailRes.json()) as { status: string; revision: number };
+  if (detail.status !== "PUBLISHED") return;
+  const discRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/bundles/${bundleId}/discontinue`, {
+    headers: admin.headers,
+    data: { expectedRevision: detail.revision },
+  });
+  if (!discRes.ok()) {
+    throw new Error(`POST /bundles/${bundleId}/discontinue: HTTP ${discRes.status()} ${await discRes.text()}`);
   }
 }
 
-async function discontinueExamSafe(admin: AdminApi, examId: string): Promise<void> {
-  try {
-    const latest = await getExam(admin, examId);
-    if (latest.status === "PUBLISHED") {
-      await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${examId}/discontinue`, {
-        headers: admin.headers,
-        data: { expectedRevision: latest.revision },
-      });
+async function discontinueExam(admin: AdminApi, examId: string): Promise<void> {
+  const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/exams/${examId}`);
+  if (!detailRes.ok()) {
+    throw new Error(`GET /exams/${examId}: HTTP ${detailRes.status()} ${await detailRes.text()}`);
+  }
+  const latest = (await detailRes.json()) as { status: string; revision: number };
+  if (latest.status !== "PUBLISHED") return;
+  const discRes = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${examId}/discontinue`, {
+    headers: { ...admin.headers, "idempotency-key": randomUUID() },
+    data: { expectedRevision: latest.revision },
+  });
+  if (!discRes.ok()) {
+    throw new Error(`POST /exams/${examId}/discontinue: HTTP ${discRes.status()} ${await discRes.text()}`);
+  }
+}
+
+async function cleanupCreatedProducts(
+  admin: AdminApi,
+  bundleIds: readonly string[],
+  examIds: readonly string[],
+): Promise<string[]> {
+  const errors: string[] = [];
+  for (const bundleId of bundleIds) {
+    try {
+      await discontinueBundle(admin, bundleId);
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
     }
-  } catch {
-    // Cleanup best-effort so failures in the test body are never masked.
+  }
+  for (const examId of examIds) {
+    try {
+      await discontinueExam(admin, examId);
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return errors;
+}
+
+async function withProductCleanup(
+  fn: (ctx: {
+    admin: AdminApi;
+    trackExam: (id: string) => void;
+    trackBundle: (id: string) => void;
+  }) => Promise<void>,
+): Promise<void> {
+  const admin = await adminApi();
+  const createdExamIds: string[] = [];
+  const createdBundleIds: string[] = [];
+  let primaryError: unknown;
+
+  let cleanupErrors: string[] = [];
+  try {
+    await fn({
+      admin,
+      trackExam: (id) => createdExamIds.push(id),
+      trackBundle: (id) => createdBundleIds.push(id),
+    });
+  } catch (err) {
+    primaryError = err;
+  } finally {
+    try {
+      cleanupErrors = await cleanupCreatedProducts(admin, createdBundleIds, createdExamIds);
+    } finally {
+      await admin.api.dispose();
+    }
+  }
+  if (primaryError && cleanupErrors.length > 0) {
+    const detail = cleanupErrors.join("; ");
+    if (primaryError instanceof Error) {
+      primaryError.message = `${primaryError.message}\n[Cleanup failed]: ${detail}`;
+      throw primaryError;
+    }
+    throw new Error(`${String(primaryError)}\n[Cleanup failed]: ${detail}`);
+  }
+  if (primaryError) throw primaryError;
+  if (cleanupErrors.length > 0) {
+    throw new Error(`Cleanup failed: ${cleanupErrors.join("; ")}`);
   }
 }
 
@@ -584,9 +648,11 @@ async function assertBandedFrame(
   const inlinePos = await img.evaluate((el) => (el as HTMLElement).style.objectPosition);
   expect(inlinePos, `${frameLabel}: inline object-position`).toBe(expectedPosition);
 
+  // Lấy mẫu ở tâm dải biên (0.08 / 0.91) thay vì sát mép 0.94: trên WebKit, ảnh 80×45 của nhóm bộ đề
+  // tràn 2 px dưới nội dung <span> có border nên 0.94 kéo viền khung vào cửa sổ 3×3.
   const [topPixel, bottomPixel] = await sampleRenderedPixels(page, img, [
-    { x: 0.3, y: 0.06 },
-    { x: 0.3, y: 0.94 },
+    { x: 0.3, y: 0.08 },
+    { x: 0.3, y: 0.91 },
   ]);
   expect(
     classifyColor(topPixel!),
@@ -618,12 +684,8 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
   test("AC-2: ảnh 4:3 hiển thị đúng mép trên (y = 0), mép dưới (y = 1) và giữa (null) ở cả bốn khung web học viên", async ({
     browser,
   }, testInfo) => {
-    const admin = await adminApi();
     const tag = makeShortTag(testInfo.project.name, "F");
-    const createdExams: DedicatedExam[] = [];
-    let createdBundle: DedicatedBundle | undefined;
-
-    try {
+    await withProductCleanup(async ({ admin, trackExam, trackBundle }) => {
       const hsaKindId = await findHsaExamKindId(admin);
       const tree = await createKnowledgeTree(admin, "TOAN", tag);
       await createReadySingleChoiceQuestion(admin, tree.leafId, tag);
@@ -639,22 +701,23 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
         name: `Đề vị trí ảnh ${tag}`,
         coverFile: bandedFile,
         coverFocus: { x: 0.5, y: 0 },
+        onCreated: trackExam,
       });
-      createdExams.push(mainExam);
 
       const siblingExam = await createPublishedDedicatedExam(admin, tree.leafId, {
         code: `CF-B-${tag}`.slice(0, 30),
         name: `Đề phụ vị trí ảnh ${tag}`,
+        onCreated: trackExam,
       });
-      createdExams.push(siblingExam);
 
-      createdBundle = await createPublishedDedicatedBundle(admin, {
+      const createdBundle = await createPublishedDedicatedBundle(admin, {
         code: `BO-CF-${tag}`.slice(0, 30),
         name: `Bộ đề vị trí ảnh ${tag}`,
         examKindItemId: hsaKindId,
         examIds: [mainExam.id, siblingExam.id],
         coverFile: bandedFile,
         coverFocus: { x: 0.5, y: 0 },
+        onCreated: trackBundle,
       });
 
       const { cookies: studentCookies } = await createVerifiedAccount("cf.focus");
@@ -766,23 +829,13 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
       } finally {
         await studentCtx.close();
       }
-    } finally {
-      await discontinueBundleSafe(admin, createdBundle?.id);
-      for (const exam of createdExams) {
-        await discontinueExamSafe(admin, exam.id);
-      }
-      await admin.api.dispose();
-    }
+    });
   });
 
   test("AC-3 exif: bốn ảnh EXIF 1, 6, 8, 2 hiện dấu màu đúng bốn góc trên thẻ cửa hàng và Bài thi của tôi", async ({
     browser,
   }, testInfo) => {
-    const admin = await adminApi();
     const tag = makeShortTag(testInfo.project.name, "E");
-    const createdExams: DedicatedExam[] = [];
-    let createdBundle: DedicatedBundle | undefined;
-
     const exifFixtures = [
       { key: "1", fileName: "exif-1-normal.jpg" },
       { key: "6", fileName: "exif-6-rot-90cw.jpg" },
@@ -790,7 +843,7 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
       { key: "2", fileName: "exif-2-flip-h.jpg" },
     ] as const;
 
-    try {
+    await withProductCleanup(async ({ admin, trackExam, trackBundle }) => {
       const hsaKindId = await findHsaExamKindId(admin);
       const tree = await createKnowledgeTree(admin, "TOAN", tag);
       await createReadySingleChoiceQuestion(admin, tree.leafId, tag);
@@ -804,16 +857,17 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
           code: `${examPrefix}-${fixture.key}`.slice(0, 30),
           name: `Đề EXIF ${fixture.key} ${tag}`,
           coverFile: { name: fixture.fileName, mimeType: "image/jpeg", buffer },
+          onCreated: trackExam,
         });
-        createdExams.push(exam);
         examsByOrientation.push({ ...fixture, exam });
       }
 
-      createdBundle = await createPublishedDedicatedBundle(admin, {
+      const createdBundle = await createPublishedDedicatedBundle(admin, {
         code: `BO-EX-${tag}`.slice(0, 30),
         name: `Bộ đề EXIF ${tag}`,
         examKindItemId: hsaKindId,
-        examIds: createdExams.map((item) => item.id),
+        examIds: examsByOrientation.map((item) => item.exam.id),
+        onCreated: trackBundle,
       });
 
       const { cookies: studentCookies } = await createVerifiedAccount("cf.exif");
@@ -855,12 +909,6 @@ test.describe("Web học viên · hiển thị ảnh bìa (UNI-3351 A6)", () => 
       } finally {
         await studentCtx.close();
       }
-    } finally {
-      await discontinueBundleSafe(admin, createdBundle?.id);
-      for (const exam of createdExams) {
-        await discontinueExamSafe(admin, exam.id);
-      }
-      await admin.api.dispose();
-    }
+    });
   });
 });
