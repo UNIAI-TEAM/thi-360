@@ -30,8 +30,8 @@ final class SessionStore {
     private let principalRetryClock: any RealtimeClock
     private let skipsLaunchValidation: Bool
     private var hasTriggeredLaunchValidation = false
-    @ObservationIgnored private var sessionGeneration: UInt64 = 0
-    @ObservationIgnored private var activeSignOut: ActiveSignOut?
+    private var sessionGeneration: UInt64 = 0
+    private var activeSignOut: ActiveSignOut?
     @ObservationIgnored private var handlingMismatchEpoch: UInt64?
     @ObservationIgnored private var isRealtimeForeground = true
     @ObservationIgnored private var realtimeSessionQueueTask: Task<Void, Never>?
@@ -45,6 +45,10 @@ final class SessionStore {
 
     private var isSigningOutCurrentSession: Bool {
         activeSignOut?.generation == sessionGeneration
+    }
+
+    var isSigningOut: Bool {
+        isSigningOutCurrentSession
     }
 
     func currentSupportServices() -> SupportServices? {
@@ -381,9 +385,11 @@ final class SessionStore {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
                 sessionGeneration &+= 1
-                await closeRealtimeForAccountBoundary()
-                apiClient.principalStore.reset()
+                let clearGeneration = sessionGeneration
+                let resetEpoch = apiClient.principalStore.reset()
+                await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
                 await apiClient.refresher.invalidate()
+                guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
                 apiClient.principalStore.atomicResetAndMutateTokens {
                     try? tokenStore.clear()
                 }
@@ -418,11 +424,12 @@ final class SessionStore {
                 clearBiometricOnReplace: true
             )
 
-            if let previousRefreshToken,
+            if established,
+               let previousRefreshToken,
                !previousRefreshToken.isEmpty,
                previousRefreshToken != newTokens.refreshToken
             {
-                _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
+                await revokeRefreshTokenIfSafe(previousRefreshToken, reason: .none)
             }
 
             if established && !newTokens.mustChangePassword {
@@ -433,9 +440,11 @@ final class SessionStore {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
                 sessionGeneration &+= 1
-                await closeRealtimeForAccountBoundary()
-                apiClient.principalStore.reset()
+                let clearGeneration = sessionGeneration
+                let resetEpoch = apiClient.principalStore.reset()
+                await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
                 await apiClient.refresher.invalidate()
+                guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
                 apiClient.principalStore.atomicResetAndMutateTokens {
                     try? tokenStore.clear()
                 }
@@ -446,7 +455,7 @@ final class SessionStore {
                 state = .signedOut(reason: .studentOnly(username: trimmedIdentifier))
                 onSessionCleared?()
                 if let previousRefreshToken, !previousRefreshToken.isEmpty {
-                    _ = try? await apiClient.logout(refreshToken: previousRefreshToken)
+                    await revokeRefreshTokenIfSafe(previousRefreshToken, reason: .none)
                 }
                 logger.log(.info, category: "session", message: "Lock fallback rejected: APP_STUDENT_ONLY")
                 return
@@ -467,8 +476,8 @@ final class SessionStore {
     ) async throws -> Bool {
         sessionGeneration &+= 1
         let establishGeneration = sessionGeneration
-        await closeRealtimeForAccountBoundary()
-        apiClient.principalStore.reset()
+        let resetEpoch = apiClient.principalStore.reset()
+        await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
         await apiClient.refresher.invalidate()
         guard !isSigningOutCurrentSession, sessionGeneration == establishGeneration else {
             return false
@@ -608,9 +617,11 @@ final class SessionStore {
 
     func clearLocalSession(reason: SignedOutReason = .none) async {
         sessionGeneration &+= 1
-        await closeRealtimeForAccountBoundary()
-        apiClient.principalStore.reset()
+        let clearGeneration = sessionGeneration
+        let resetEpoch = apiClient.principalStore.reset()
+        await closeRealtimeForAccountBoundary(expectedEpoch: resetEpoch)
         await apiClient.refresher.invalidate()
+        guard !isSigningOutCurrentSession, sessionGeneration == clearGeneration else { return }
         apiClient.principalStore.atomicResetAndMutateTokens {
             try? tokenStore.clear()
         }

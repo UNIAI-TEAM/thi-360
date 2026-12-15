@@ -90,14 +90,28 @@ struct ResumeFlowHostView: View {
                     mode: authMode,
                     onCancel: onExitToRequired
                 )
+            } else if sessionStore.isSigningOut {
+                Color.clear
             } else {
                 activeContent
             }
         }
-        .onChange(of: sessionStore.state) { _, newState in
+        .onChange(of: sessionStore.isSigningOut) { _, isSigningOut in
+            guard isSigningOut else { return }
             flowController.handleSessionChange(
-                state: newState,
-                accountKey: accountKey,
+                state: .signedOut(reason: .none),
+                accountKey: nil,
+                sessionEpoch: sessionEpoch,
+                locale: preferences.locale,
+                fetchExams: fetchExams,
+                releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
+            )
+        }
+        .onChange(of: sessionStore.state) { _, newState in
+            let effectiveState: SessionState = sessionStore.isSigningOut ? .signedOut(reason: .none) : newState
+            flowController.handleSessionChange(
+                state: effectiveState,
+                accountKey: sessionStore.isSigningOut ? nil : accountKey,
                 sessionEpoch: sessionEpoch,
                 locale: preferences.locale,
                 fetchExams: fetchExams,
@@ -105,7 +119,7 @@ struct ResumeFlowHostView: View {
             )
         }
         .onChange(of: accountKey) { _, newKey in
-            guard sessionStore.state == .active else { return }
+            guard sessionStore.state == .active, !sessionStore.isSigningOut else { return }
             flowController.handleSessionChange(
                 state: .active,
                 accountKey: newKey,
@@ -116,7 +130,7 @@ struct ResumeFlowHostView: View {
             )
         }
         .onChange(of: sessionEpoch) { _, newEpoch in
-            guard sessionStore.state == .active else { return }
+            guard sessionStore.state == .active, !sessionStore.isSigningOut else { return }
             flowController.handleSessionChange(
                 state: .active,
                 accountKey: accountKey,

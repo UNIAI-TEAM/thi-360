@@ -485,8 +485,20 @@ struct AppRootView: View {
         }
         let api = MyExamsAPI(apiClient: sessionStore.apiClient)
         return {
+            let blockedBefore = await MainActor.run {
+                sessionStore.isSigningOut || sessionStore.state != .active
+            }
+            if blockedBefore {
+                throw CancellationError()
+            }
             if await MainActor.run(body: { sessionStore.currentAccountId }) == nil {
                 await sessionStore.fetchAndPersistAccountIdIfMissing()
+            }
+            let blockedAfter = await MainActor.run {
+                sessionStore.isSigningOut || sessionStore.state != .active
+            }
+            if blockedAfter {
+                throw CancellationError()
             }
             return try await api.fetchMyExams()
         }
@@ -701,7 +713,7 @@ struct AppRootView: View {
                     locale: preferences.locale,
                     onUpdate: { storeLauncher.openAppStore() },
                     onResumeUnfinishedExam: {
-                        guard let sessionStore else { return }
+                        guard let sessionStore, !sessionStore.isSigningOut else { return }
                         router.resumeFlowController.open(
                             sessionState: sessionStore.state,
                             accountKey: currentResumeAccountKey,
@@ -710,7 +722,8 @@ struct AppRootView: View {
                             fetchExams: makeResumeExamsFetcher()
                         )
                         syncUpdateRuntimeState()
-                    }
+                    },
+                    isResumeDisabled: sessionStore?.isSigningOut == true
                 )
             }
         } else if let sessionStore, let overlay = router.recoveryOverlay {

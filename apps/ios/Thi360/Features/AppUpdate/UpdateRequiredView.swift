@@ -4,6 +4,7 @@ struct UpdateRequiredView: View {
     let locale: AppLocale
     let onUpdate: () -> Void
     let onResumeUnfinishedExam: () -> Void
+    var isResumeDisabled: Bool = false
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -85,6 +86,7 @@ struct UpdateRequiredView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.pressScale)
+                        .disabled(isResumeDisabled)
                         .accessibilityLabel(resumeTitle)
                         .accessibilitySortPriority(0)
                         .accessibilityIdentifier("appUpdate.required.resumeButton")
