@@ -415,4 +415,45 @@ describe("operations entry points", () => {
       expect(trail?.item.id, path).toBe("announcements");
     }
   });
+
+  it("mục Nhóm hỗ trợ chỉ phụ thuộc SUPPORT.MANAGE, tách biệt với hàng chờ /support (ĐT-O 10, 11)", () => {
+    const operations = NAVIGATION.find((group) => group.id === "operations");
+    expect(operations).toBeDefined();
+    const deskItem = operations?.items.find((item) => item.id === "desk");
+    const groupsItem = operations?.items.find((item) => item.id === "supportGroups");
+    if (!deskItem || !groupsItem) throw new Error("Thiếu mục desk hoặc supportGroups trong NAVIGATION");
+
+    expect(groupsItem).toMatchObject({
+      id: "supportGroups",
+      href: "/support/groups",
+      permission: "SUPPORT.MANAGE",
+    });
+
+    // Người chỉ có SUPPORT.MANAGE (không có nhóm hay quyền desk) thấy Nhóm hỗ trợ, không thấy Hỗ trợ.
+    const onlyManage = new Set(["SUPPORT.MANAGE"]);
+    const manageVisible = filterNavigation(NAVIGATION, onlyManage);
+    expect(manageVisible.find((group) => group.id === "operations")?.items.map((item) => item.id)).toEqual([
+      "supportGroups",
+    ]);
+    expect(shortcutItems(NAVIGATION, onlyManage).map((item) => item.id)).toEqual(["supportGroups"]);
+
+    // Người chỉ có quyền desk + nhóm thấy Hỗ trợ, không thấy Nhóm hỗ trợ.
+    const onlyDesk = new Set(["SUPPORT.VIEW", "SUPPORT.MODIFY"]);
+    const deskEntries = new Set(["desk"] as const);
+    const deskVisible = filterNavigation(NAVIGATION, onlyDesk, [], deskEntries);
+    expect(deskVisible.find((group) => group.id === "operations")?.items.map((item) => item.id)).toEqual(["desk"]);
+    expect(shortcutItems(NAVIGATION, onlyDesk, deskEntries).map((item) => item.id)).toEqual(["desk"]);
+
+    // Khi ở /support/groups hoặc /support/groups/[id]: chỉ Nhóm hỗ trợ sáng, không sáng nhầm Hỗ trợ.
+    for (const path of ["/support/groups", "/support/groups/g-1"]) {
+      expect(isActivePath(groupsItem, path), path).toBe(true);
+      expect(isActivePath(deskItem, path), path).toBe(false);
+      const trail = resolveBreadcrumb(NAVIGATION, path);
+      expect(trail?.group.id, path).toBe("operations");
+      expect(trail?.item.id, path).toBe("supportGroups");
+    }
+    expect(isActivePath(deskItem, "/support")).toBe(true);
+    expect(isActivePath(deskItem, "/support/incidents")).toBe(true);
+    expect(isActivePath(groupsItem, "/support")).toBe(false);
+  });
 });

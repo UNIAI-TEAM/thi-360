@@ -2334,6 +2334,10 @@
         "label": "Support",
         "description": "View the support queue and cases."
       },
+      "supportGroups": {
+        "label": "Support teams",
+        "description": "Manage support teams, intake team, and members."
+      },
       "reports": {
         "label": "Reports",
         "description": "View reports for your assigned groups."
@@ -3161,7 +3165,8 @@
       "ROLE": "Roles",
       "USER": "Accounts",
       "GRADING": "Essay grading",
-      "ANNOUNCEMENT": "Announcements"
+      "ANNOUNCEMENT": "Announcements",
+      "SUPPORT": "Support"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3294,6 +3299,21 @@
       "ANNOUNCEMENT_MODIFY": {
         "name": "Send announcements",
         "shortName": "Send announcements"
+      },
+      "SUPPORT_VIEW": {
+        "description": "View support tickets in assigned teams",
+        "name": "View support tickets",
+        "shortName": "View support tickets"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Update support tickets in assigned teams",
+        "name": "Handle support tickets",
+        "shortName": "Handle support tickets"
+      },
+      "SUPPORT_MANAGE": {
+        "description": "Create, rename, suspend, reopen, set intake team, and view support team members",
+        "name": "Manage support teams",
+        "shortName": "Manage support teams"
       }
     },
     "permissionsTab": {
@@ -12536,6 +12556,158 @@
         "booleanYes": "Yes",
         "booleanNo": "No"
       }
+    }
+  },
+  "supportGroups": {
+    "status": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Suspended"
+    },
+    "accountStatus": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "intakeBadge": "Intake team",
+    "list": {
+      "title": "Support teams",
+      "description": "Teams handling support tickets and incidents. New student tickets go to the intake team.",
+      "addButton": "Add team",
+      "statusLegend": "Team status",
+      "filterAll": "All",
+      "filterActive": "Active",
+      "filterInactive": "Suspended",
+      "searchLabel": "Search",
+      "searchPlaceholder": "Search by team name",
+      "clearFilters": "Clear filters",
+      "count": "{count, plural, one {# team} other {# teams}}",
+      "tableAriaLabel": "Support teams",
+      "columns": {
+        "group": "Team",
+        "status": "Status",
+        "members": "Members",
+        "actions": "Actions"
+      },
+      "membersNone": "No active members",
+      "membersActive": "{count, plural, one {# active member} other {# active members}}",
+      "emptyTitle": "No matching teams",
+      "emptyDescription": "Try a different search term or clear filters to see all teams.",
+      "errorTitle": "Could not load support teams",
+      "errorDescription": "Please check your network connection and try again.",
+      "retry": "Retry",
+      "footnote": "Suspended teams do not receive new tickets, incidents, or members; existing tickets can still be handled normally."
+    },
+    "actions": {
+      "rename": "Rename",
+      "renameAria": "Rename team {name}",
+      "moreAria": "More actions for team {name}",
+      "makeIntake": "Set as intake team",
+      "suspend": "Suspend team",
+      "reopen": "Reopen team",
+      "suspendIntakeHint": "Choose another intake team before suspending this team."
+    },
+    "form": {
+      "createTitle": "Add support team",
+      "createDescription": "The new team is active right away. You can add members after creating it.",
+      "createSubmit": "Add team",
+      "editTitle": "Rename support team",
+      "editDescription": "Renaming does not affect tickets, members, or team history. Existing audit entries keep the previous name.",
+      "editSubmit": "Save changes",
+      "cancel": "Cancel",
+      "close": "Close",
+      "nameViLabel": "Vietnamese name",
+      "nameEnLabel": "English name",
+      "nameHint": "Up to {max} characters, unique across teams.",
+      "nameRequired": "Please enter a team name.",
+      "nameTooLong": "Team name must be at most {max} characters.",
+      "nameTaken": "This name is already used by another team. Please choose a different name.",
+      "createSuccess": "Added team “{name}”.",
+      "editSuccess": "Renamed team to “{name}”."
+    },
+    "confirm": {
+      "suspendTitle": "Suspend team?",
+      "suspendDescription": "Team “{name}” will no longer receive new tickets, incidents, or members. Members with ticket handling permission can still work on existing tickets.",
+      "suspendConfirm": "Suspend team",
+      "suspendSuccess": "Suspended team “{name}”.",
+      "reopenTitle": "Reopen team?",
+      "reopenDescription": "Team “{name}” will resume receiving tickets, incidents, and new members.",
+      "reopenConfirm": "Reopen team",
+      "reopenSuccess": "Reopened team “{name}”.",
+      "makeIntakeTitle": "Change intake team?",
+      "makeIntakeDescription": "From now on, new student tickets and question conflict tickets will go to “{name}” instead of “{current}”. Existing tickets stay in their current team.",
+      "makeIntakeDescriptionFallback": "From now on, new student tickets and question conflict tickets will go to “{name}”. Existing tickets stay in their current team.",
+      "makeIntakeConfirm": "Change intake team",
+      "makeIntakeSuccess": "Set “{name}” as the intake team."
+    },
+    "detail": {
+      "title": "Support team details",
+      "documentTitle": "{name} · Support teams",
+      "backToList": "Back to support teams",
+      "otherNameVi": "Vietnamese name: {name}",
+      "otherNameEn": "English name: {name}",
+      "metaNoMembers": "no members yet",
+      "metaMembers": "{total, plural, one {# member} other {# members}} · {active} active",
+      "suspendedBanner": "This team is suspended and does not accept new tickets or members. You can still remove members from the team.",
+      "membersTitle": "Members",
+      "membersCount": "{count, plural, one {# member} other {# members}}",
+      "addMember": "Add member",
+      "addMemberSuspendedHint": "Suspended teams cannot add new members.",
+      "membersTableAriaLabel": "Members",
+      "columns": {
+        "member": "Member",
+        "email": "Email",
+        "account": "Account",
+        "actions": "Actions"
+      },
+      "removeAria": "Remove {username} from team",
+      "removeTooltip": "Remove from team",
+      "emptyMembersTitle": "No members yet",
+      "emptyMembersDescription": "You can add members using the Add member button.",
+      "emptyMembersReadOnlyDescription": "This team currently has no members.",
+      "errorTitle": "Could not load team details",
+      "errorDescription": "Please check your network connection and try again.",
+      "notFoundTitle": "Support team not found",
+      "notFoundDescription": "This team does not exist or the link is invalid.",
+      "membersErrorTitle": "Could not load team members",
+      "membersErrorDescription": "Please check your network connection and try again.",
+      "footerManage": "Adding or removing members here also updates the support teams on their profile (Roles & permissions tab).",
+      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles, View support tickets, and access to this team.",
+      "addConfirmTitle": "Add member?",
+      "addConfirmDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have View support tickets permission.",
+      "addConfirmButton": "Add to team",
+      "addSuccess": "Added {person} to “{name}”.",
+      "alreadyMember": "{person} is already a member of this team.",
+      "removeConfirmTitle": "Remove from team?",
+      "removeConfirmDescription": "From the next data load, {person} will no longer see tickets in “{name}”, including on open pages. Their roles and permissions remain unchanged.",
+      "removeConfirmButton": "Remove from team",
+      "removeSuccess": "Removed {person} from “{name}”.",
+      "alreadyRemoved": "{person} is no longer in this team."
+    },
+    "picker": {
+      "ariaLabel": "Choose person to add",
+      "placeholder": "Name, username, or email",
+      "loading": "Searching for matching users…",
+      "empty": "No matching users found",
+      "error": "Could not load user list.",
+      "retry": "Retry"
+    },
+    "errors": {
+      "versionConflict": "This team was modified elsewhere. The data has been refreshed—please review before trying again.",
+      "intakeConflict": "Could not complete this action because the intake team status just changed. The data has been refreshed.",
+      "groupNotFound": "This team no longer exists. You can close this dialog.",
+      "groupInactive": "This team was just suspended and cannot accept new members. The data has been updated.",
+      "targetInactive": "This account is no longer active and cannot be added to the team. The picker list has been updated.",
+      "forbidden": "You do not have permission to perform this action.",
+      "validation": "Submitted data is invalid. Please review the fields.",
+      "generic": "Could not complete the action. Please try again."
+    },
+    "reasonDialog": {
+      "label": "Reason",
+      "optionalLabel": "Reason (optional)",
+      "hint": "Up to {max} characters. The reason will be recorded in the audit log.",
+      "required": "Please enter a reason.",
+      "tooLong": "Reason must be at most {max} characters.",
+      "cancel": "Cancel",
+      "close": "Close"
     }
   }
 }
