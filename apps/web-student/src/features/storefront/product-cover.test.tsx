@@ -4,9 +4,26 @@ import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { FULL_CARD } from "@/test/storefront-fixtures";
 import { ProductCover } from "./product-cover";
+import type { FocusPoint } from "./types";
 
-function cover(code: string, format: string, coverUrl?: string | null) {
-  return <ProductCover product={{ ...FULL_CARD, examKind: { ...FULL_CARD.examKind, code }, format, coverUrl }} />;
+function cover(
+  code: string,
+  format: string,
+  coverUrl?: string | null,
+  options: { coverFocus?: FocusPoint | null; detail?: boolean } = {},
+) {
+  return (
+    <ProductCover
+      product={{
+        ...FULL_CARD,
+        examKind: { ...FULL_CARD.examKind, code },
+        format,
+        coverUrl,
+        coverFocus: options.coverFocus,
+      }}
+      detail={options.detail}
+    />
+  );
 }
 
 describe("ProductCover", () => {
@@ -60,5 +77,25 @@ describe("ProductCover", () => {
       complete.mockRestore();
       naturalWidth.mockRestore();
     }
+  });
+
+  it("applies saved focus to card and detail covers and defaults to center when missing", () => {
+    const { container, rerender } = renderWithProviders(
+      cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.25, y: 0.8 } }),
+    );
+    const cardImage = container.querySelector("img")!;
+    expect(cardImage.style.objectPosition).toBe("25% 80%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.5, y: 0 }, detail: true }));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 0%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: { x: 0.5, y: 1 }, detail: true }));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 100%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1", { coverFocus: null }));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 50%");
+
+    rerender(cover("HSA", "FULL", "/covers/focus-1"));
+    expect(container.querySelector("img")!.style.objectPosition).toBe("50% 50%");
   });
 });

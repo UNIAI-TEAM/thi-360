@@ -4,9 +4,12 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { isBundleProduct } from "./format";
 import styles from "./product-cover.module.css";
-import type { ProductCard } from "./types";
+import type { FocusPoint, ProductCard } from "./types";
 
-type CoverProduct = Pick<ProductCard, "examKind" | "format" | "productType"> & { coverUrl?: string | null };
+type CoverProduct = Pick<ProductCard, "examKind" | "format" | "productType"> & {
+  coverUrl?: string | null;
+  coverFocus?: FocusPoint | null;
+};
 
 const inks = {
   deep: ["var(--art-deep)", "var(--art-paper)"],
