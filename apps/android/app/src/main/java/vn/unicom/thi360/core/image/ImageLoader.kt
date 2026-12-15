@@ -12,9 +12,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import vn.unicom.thi360.core.network.ApiErrorCodes
+import vn.unicom.thi360.core.network.AppBuildInfo
 import vn.unicom.thi360.core.network.AuthHeaderInterceptor
 import vn.unicom.thi360.core.network.PrincipalInterceptor
 import vn.unicom.thi360.core.network.SessionRequestStamp
+import vn.unicom.thi360.core.network.Thi360RequestInterceptor
 import vn.unicom.thi360.core.network.Thi360SessionStack
 import vn.unicom.thi360.core.network.TokenAuthenticator
 import vn.unicom.thi360.core.realtime.PrincipalStore
@@ -130,6 +133,8 @@ class Thi360ImageLoader(
             accessTokenProvider: () -> String?,
             tokenRefresher: TokenRefresher? = null,
             sessionCleanup: SessionCleanup? = null,
+            appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
+            apiErrorCodes: ApiErrorCodes? = null,
         ): Thi360ImageLoader = createInternal(
             context = context,
             apiBaseUrl = apiBaseUrl,
@@ -146,6 +151,8 @@ class Thi360ImageLoader(
             sessionIdProvider = null,
             onPrincipalMismatch = null,
             sessionCleanup = sessionCleanup,
+            appBuildInfo = appBuildInfo,
+            apiErrorCodes = apiErrorCodes,
         )
 
         private fun createInternal(
@@ -158,12 +165,25 @@ class Thi360ImageLoader(
             sessionIdProvider: (() -> Long)?,
             onPrincipalMismatch: ((Long, Long) -> Boolean)?,
             sessionCleanup: SessionCleanup?,
+            appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
+            apiErrorCodes: ApiErrorCodes? = null,
         ): Thi360ImageLoader {
             val apiHost = apiBaseUrl.toHttpUrlOrNull()?.host
                 ?: error("Invalid apiBaseUrl for ImageLoader: $apiBaseUrl")
             val clientBuilder = baseOkHttpClient.newBuilder()
                 .cache(null)
                 .addInterceptor(HostScopedBearerInterceptor(apiHost, sessionSnapshotProvider))
+            if (baseOkHttpClient.networkInterceptors.none { it is Thi360RequestInterceptor } &&
+                baseOkHttpClient.interceptors.none { it is Thi360RequestInterceptor }
+            ) {
+                clientBuilder.addNetworkInterceptor(
+                    Thi360RequestInterceptor(
+                        allowedBaseUrl = apiBaseUrl,
+                        appBuildInfo = appBuildInfo,
+                        apiErrorCodes = apiErrorCodes,
+                    ),
+                )
+            }
             if (principalStore != null) {
                 clientBuilder.addInterceptor(
                     HostScopedPrincipalInterceptor(
