@@ -1,11 +1,18 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { DeskHttpError } from "@thi360/api-client";
-import { isSessionLoss } from "@thi360/web-kit/realtime";
-import { describe, expect, it } from "vitest";
+import {
+  createRealtimeHub,
+  isSessionLoss,
+  RealtimeProvider,
+  type RealtimeHub,
+  type SseFrame,
+} from "@thi360/web-kit/realtime";
+import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
-import { gatedSourceFetch, useGatedQuery } from "./gated-query";
+import { gatedSourceFetch, setGatedQueryData, useGatedQuery } from "./gated-query";
 import { ApiStatusError } from "./query-client";
 import { REALTIME_SOURCES, type RealtimeSourceSpec } from "./realtime-sources";
+import { createControllableRealtimeHub } from "./realtime-test-helpers";
 
 describe("REALTIME_SOURCES gating", () => {
   it("late 2xx started before denial stays hidden", async () => {
@@ -202,5 +209,289 @@ describe("REALTIME_SOURCES gating", () => {
     // 401 vẫn là lỗi mất phiên (session loss), không che giấu như 403 tài nguyên.
     expect(isSessionLoss(new ApiStatusError(401))).toBe(true);
     expect(isSessionLoss(new ApiStatusError(403, "", "FORBIDDEN"))).toBe(false);
+  });
+
+  it("R1-2 (red-first): 403 xóa dữ liệu cached trong QueryClient để không lộ lại qua cache hoặc khi quay lại trang", async () => {
+    const source = REALTIME_SOURCES.deskIncident.source("inc-cache-clear");
+    const queryKey = ["r1-2-cache", "inc-cache-clear"] as const;
+    let shouldDeny = false;
+    let pendingRemount: PromiseWithResolvers<{ title: string }> | null = null;
+
+    function IncidentProbe() {
+      const q = useGatedQuery({
+        source,
+        spec: REALTIME_SOURCES.deskIncident,
+        queryKey,
+        retry: false,
+        gcTime: 60_000,
+        queryFn: async () => {
+          if (pendingRemount) return pendingRemount.promise;
+          if (shouldDeny) throw new DeskHttpError(403);
+          return { title: "SECRET-INCIDENT-CACHE" };
+        },
+      });
+      return <div data-testid="inc">{q.data?.title ?? "HIDDEN"}</div>;
+    }
+
+    const { client, unmount } = renderWithProviders(<IncidentProbe />);
+    await waitFor(() => expect(screen.getByTestId("inc")).toHaveTextContent("SECRET-INCIDENT-CACHE"));
+
+    shouldDeny = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey });
+    });
+    expect(screen.getByTestId("inc")).toHaveTextContent("HIDDEN");
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+
+    // Quay lại trang trong khi GET mới đang chờ: dữ liệu bị từ chối tuyệt đối không hiện lại.
+    unmount();
+    pendingRemount = Promise.withResolvers<{ title: string }>();
+    renderWithProviders(<IncidentProbe />, { client });
+    expect(screen.getByTestId("inc")).toHaveTextContent("HIDDEN");
+    expect(screen.queryByText("SECRET-INCIDENT-CACHE")).toBeNull();
+
+    await act(async () => {
+      pendingRemount?.resolve({ title: "RECOVERED-INCIDENT" });
+    });
+    await waitFor(() => expect(screen.getByTestId("inc")).toHaveTextContent("RECOVERED-INCIDENT"));
+  });
+
+  it("R1-6 (red-first): setGatedQueryData không ghi bẩn QueryCache khi nguồn đang bị từ chối", async () => {
+    const source = REALTIME_SOURCES.deskIncident.source("inc-r1-6");
+    const queryKey = ["desk-incident", "inc-r1-6"] as const;
+
+    const { client } = renderWithProviders(<div />);
+    await expect(
+      gatedSourceFetch(client, source, async () => {
+        throw new DeskHttpError(403);
+      }),
+    ).rejects.toBeInstanceOf(DeskHttpError);
+
+    const written = setGatedQueryData(client, source, queryKey, {
+      title: "MUTATED-WHILE-DENIED",
+    });
+
+    expect(written).toBeUndefined();
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+  });
+
+  it("R1-9 (red-first): đăng ký hub.subscribe trước lượt queryFn đầu và đọc bù 1 lượt khi cache đã ấm trên hub healthy", async () => {
+    const order: string[] = [];
+    const baseHub = createControllableRealtimeHub("healthy");
+    const wrappedHub: RealtimeHub = {
+      ...baseHub,
+      subscribe(topic, key, onSync) {
+        order.push("hub.subscribe");
+        return baseHub.subscribe(topic, key, onSync);
+      },
+    };
+
+    const coldSource = REALTIME_SOURCES.deskQueue.source("cold");
+    function ColdProbe() {
+      const q = useGatedQuery({
+        source: coldSource,
+        spec: REALTIME_SOURCES.deskQueue,
+        queryKey: ["r1-9-cold"],
+        retry: false,
+        queryFn: async () => {
+          order.push("queryFn.start");
+          return { ok: true };
+        },
+      });
+      return <div data-testid="cold">{q.data ? "OK" : "WAIT"}</div>;
+    }
+
+    renderWithProviders(
+      <RealtimeProvider hub={wrappedHub}>
+        <ColdProbe />
+      </RealtimeProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("cold")).toHaveTextContent("OK"));
+    expect(order.slice(0, 2)).toEqual(["hub.subscribe", "queryFn.start"]);
+
+    // Warm cache (staleTime > 0) khi gắn vào hub đã healthy: phải đọc bù 1 lượt sau khi đăng ký.
+    const warmSource = REALTIME_SOURCES.deskQueue.source("warm");
+    const warmKey = ["r1-9-warm"] as const;
+    const warmQueryFn = vi.fn(async () => ({ label: "FRESH-FROM-ATTACH" }));
+
+    function WarmProbe() {
+      const q = useGatedQuery({
+        source: warmSource,
+        spec: REALTIME_SOURCES.deskQueue,
+        queryKey: warmKey,
+        staleTime: 60_000,
+        retry: false,
+        queryFn: warmQueryFn,
+      });
+      return <div data-testid="warm">{q.data?.label ?? "EMPTY"}</div>;
+    }
+
+    const first = renderWithProviders(<div />);
+    first.client.setQueryData(warmKey, { label: "WARM-CACHE" });
+    first.unmount();
+
+    renderWithProviders(
+      <RealtimeProvider hub={baseHub}>
+        <WarmProbe />
+      </RealtimeProvider>,
+      { client: first.client },
+    );
+
+    await waitFor(() => expect(warmQueryFn).toHaveBeenCalledTimes(1));
+  });
+
+  it("R1-10 (red-first): ẩn tab quá hiddenCloseMs rồi quay lại (visible + ready) dưới createRealtimeHub thật không bắn 2 GET song song", async () => {
+    let visible = true;
+    const visListeners = new Set<(next: boolean) => void>();
+    const visibility = {
+      isVisible: () => visible,
+      subscribe: (listener: (next: boolean) => void) => {
+        visListeners.add(listener);
+        return () => visListeners.delete(listener);
+      },
+    };
+    const setVisible = (next: boolean) => {
+      visible = next;
+      for (const listener of [...visListeners]) listener(next);
+    };
+    const locks = {
+      request: async <T,>(
+        _name: string,
+        _options: { signal?: AbortSignal } | (() => Promise<T>),
+        callback?: () => Promise<T>,
+      ): Promise<T> => {
+        const fn = typeof _options === "function" ? _options : callback!;
+        return fn();
+      },
+    };
+    const createChannel = () => ({
+      postMessage: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      close: () => {},
+    });
+    let streamRelease: Array<() => void> = [];
+
+    const realHub = createRealtimeHub({
+      hiddenCloseMs: 40,
+      supportsStreamingFetch: true,
+      locks,
+      createChannel,
+      visibility,
+      principal: () => "APP:admin-sync-gate",
+      sessionEventId: () => "se-sync-gate",
+      epoch: () => 1,
+      open: async (signal) => {
+        const frames: AsyncIterable<SseFrame> = {
+          [Symbol.asyncIterator]() {
+            let sentReady = false;
+            return {
+              async next() {
+                if (signal.aborted) return { value: undefined, done: true };
+                if (!sentReady) {
+                  sentReady = true;
+                  return { value: { event: "ready", key: null }, done: false };
+                }
+                await new Promise<void>((resolve) => {
+                  if (signal.aborted) {
+                    resolve();
+                    return;
+                  }
+                  const done = () => resolve();
+                  signal.addEventListener("abort", done, { once: true });
+                  streamRelease.push(done);
+                });
+                return { value: undefined, done: true };
+              },
+            };
+          },
+        };
+        return {
+          kind: "open",
+          principal: "APP:admin-sync-gate",
+          frames,
+          close() {
+            for (const fn of streamRelease) fn();
+            streamRelease = [];
+          },
+        };
+      },
+    });
+
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let fetchCount = 0;
+    const pendingResolvers: Array<() => void> = [];
+    let holdFetches = false;
+
+    const source = REALTIME_SOURCES.deskQueue.source("r1-10-sync");
+    function SyncProbe() {
+      const q = useGatedQuery({
+        source,
+        spec: REALTIME_SOURCES.deskQueue,
+        queryKey: ["r1-10-sync"],
+        retry: false,
+        queryFn: async () => {
+          fetchCount += 1;
+          inFlight += 1;
+          maxConcurrent = Math.max(maxConcurrent, inFlight);
+          try {
+            if (holdFetches) {
+              await new Promise<void>((resolve) => {
+                pendingResolvers.push(resolve);
+              });
+            }
+            return { count: fetchCount };
+          } finally {
+            inFlight -= 1;
+          }
+        },
+      });
+      return <div data-testid="sync-count">{q.data?.count ?? 0}</div>;
+    }
+
+    try {
+      renderWithProviders(
+        <RealtimeProvider hub={realHub}>
+          <SyncProbe />
+        </RealtimeProvider>,
+      );
+
+      await waitFor(() => expect(realHub.health().kind).toBe("healthy"));
+      await waitFor(() => expect(fetchCount).toBeGreaterThanOrEqual(1));
+
+      // Ẩn tab quá hiddenCloseMs (40ms) cho tới khi hub đóng kênh về idle.
+      act(() => {
+        setVisible(false);
+      });
+      await waitFor(() => expect(realHub.health().kind).toBe("idle"));
+
+      // Bật giữ GET đang bay rồi quay lại tab: visible + ready không được tạo 2 GET song song.
+      maxConcurrent = 0;
+      holdFetches = true;
+      act(() => {
+        setVisible(true);
+      });
+
+      await waitFor(() => expect(realHub.health().kind).toBe("healthy"));
+      await waitFor(() => expect(pendingResolvers.length).toBeGreaterThanOrEqual(1));
+      // Cho microtask/event ổn định trước khi thả GET đầu.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+      expect(maxConcurrent).toBe(1);
+
+      holdFetches = false;
+      await act(async () => {
+        while (pendingResolvers.length > 0) {
+          pendingResolvers.shift()?.();
+          await Promise.resolve();
+        }
+      });
+      await waitFor(() => expect(inFlight).toBe(0));
+      expect(maxConcurrent).toBe(1);
+    } finally {
+      realHub.dispose();
+    }
   });
 });

@@ -566,3 +566,55 @@ it("AC-1 & AC-4: Incidents dùng 60s khi hub healthy + refetch theo tín hiệu,
   expect(listSpy).toHaveBeenLastCalledWith(expect.anything(), { status: "OPEN", size: 30 });
   expect(listSpy.mock.calls.length - callsBefore400).toBeLessThanOrEqual(2);
 });
+
+it("R1-2 (red-first): Incidents Filter A bị 403 rồi chuyển sang trang/cursor B đang tải không làm lộ dữ liệu cũ của Filter A qua placeholderData", async () => {
+  nav.search = "status=OPEN&cursor=page-1";
+  const pendingFilterB = Promise.withResolvers<Awaited<ReturnType<typeof api.listSupportIncidents>>>();
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "page-2") {
+      return pendingFilterB.promise;
+    }
+    return {
+      total: 1,
+      items: [
+        {
+          incidentId: "01a25ed2-0030-7000-8000-000000009901",
+          code: "SC261215SECRET-A",
+          title: "Sự cố bí mật bộ lọc A",
+          status: "OPEN",
+          createdAt: "2026-12-15T01:00:00Z",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          linkedTicketCount: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Incidents />);
+  expect(await screen.findByText("Sự cố bí mật bộ lọc A")).toBeVisible();
+
+  listSpy.mockImplementation(async (_client, query) => {
+    if (query?.cursor === "page-2") {
+      return pendingFilterB.promise;
+    }
+    throw new api.DeskHttpError(403);
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố bí mật bộ lọc A")).toBeNull());
+
+  nav.search = "status=OPEN&cursor=page-2";
+  rerender(<Incidents />);
+  await waitFor(() =>
+    expect(listSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ cursor: "page-2" })),
+  );
+
+  expect(screen.queryByText("Sự cố bí mật bộ lọc A")).toBeNull();
+  expect(screen.queryByText("SC261215SECRET-A")).toBeNull();
+
+  await act(async () => {
+    pendingFilterB.resolve({ total: 0, items: [] });
+  });
+});

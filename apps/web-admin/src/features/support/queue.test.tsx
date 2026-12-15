@@ -600,3 +600,57 @@ it("AC-1 & AC-4: Queue dùng 60s khi hub healthy + refetch theo tín hiệu, 4s 
   const callsAfter = searchSpy.mock.calls.length;
   expect(callsAfter - callsBefore400).toBeLessThanOrEqual(2);
 });
+
+it("R1-2 (red-first): Filter A bị 403 rồi chuyển sang Filter B đang tải không làm lộ dữ liệu cũ của Filter A qua placeholderData", async () => {
+  nav.search = "state=NEW";
+  const pendingFilterB = Promise.withResolvers<Awaited<ReturnType<typeof api.searchSupportQueue>>>();
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.state === "IN_PROGRESS") {
+      return pendingFilterB.promise;
+    }
+    return {
+      total: 1,
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89901",
+          code: "HT261215SECRET-A",
+          ownerName: "Học viên Mật A",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Phiếu bí mật bộ lọc A",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { client, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215SECRET-A")).toBeVisible();
+
+  searchSpy.mockImplementation(async (_client, query) => {
+    if (query?.state === "IN_PROGRESS") {
+      return pendingFilterB.promise;
+    }
+    throw new api.DeskHttpError(403);
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261215SECRET-A")).toBeNull());
+
+  nav.search = "state=IN_PROGRESS";
+  rerender(<Queue />);
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "IN_PROGRESS" })),
+  );
+
+  expect(screen.queryByText("HT261215SECRET-A")).toBeNull();
+  expect(screen.queryByText("Phiếu bí mật bộ lọc A")).toBeNull();
+
+  await act(async () => {
+    pendingFilterB.resolve({ total: 0, items: [] });
+  });
+});

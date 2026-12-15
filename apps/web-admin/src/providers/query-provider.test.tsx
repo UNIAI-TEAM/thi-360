@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createApiClient, getSupportDeskTicket, PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import {
+  createApiClient,
+  getSupportDeskTicket,
+  openEventStream,
+  PRINCIPAL_HEADER_NAME,
+} from "@thi360/api-client";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
@@ -382,5 +387,62 @@ describe("QueryProvider: lỗi toàn cục", () => {
     await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
     expect(guard.epoch()).toBe(epochBefore);
     guard.reset();
+  });
+
+  it("R1-1 (red-first): openEventStream dùng getPrincipalGuard() tự hủy signal khi reset() và phát onMismatch khi lệch chủ", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:admin-sse-A");
+
+    let capturedSignal: AbortSignal | undefined;
+    const streamClient = createApiClient("http://api.test", {
+      fetch: async (input) => {
+        const req = input instanceof Request ? input : new Request(String(input));
+        capturedSignal = req.signal;
+        const body = new ReadableStream<Uint8Array>({
+          start() {
+            // Keep SSE stream open until aborted by guard.reset().
+          },
+        });
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream",
+            [PRINCIPAL_HEADER_NAME]: "APP:admin-sse-A",
+          },
+        });
+      },
+    });
+
+    const opened = await openEventStream(streamClient, "/api/v1/admin/events", { guard });
+    expect(opened.kind).toBe("open");
+    expect(capturedSignal?.aborted).toBe(false);
+
+    guard.reset();
+    expect(capturedSignal?.aborted).toBe(true);
+    if (opened.kind === "open") {
+      opened.close();
+    }
+
+    guard.bind("APP:admin-sse-A");
+    const onMismatch = vi.fn();
+    const unsubMismatch = guard.onMismatch(onMismatch);
+    const mismatchClient = createApiClient("http://api.test", {
+      fetch: async () =>
+        new Response("", {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream",
+            [PRINCIPAL_HEADER_NAME]: "APP:admin-sse-B",
+          },
+        }),
+    });
+
+    const mismatchResult = await openEventStream(mismatchClient, "/api/v1/admin/events", { guard });
+    unsubMismatch();
+    guard.reset();
+
+    expect(mismatchResult.kind).toBe("mismatch");
+    expect(onMismatch).toHaveBeenCalledTimes(1);
   });
 });

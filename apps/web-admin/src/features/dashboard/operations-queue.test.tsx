@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiStatusError } from "@/lib/api/query-client";
@@ -201,4 +201,35 @@ it("AC-1 & AC-4: PendingCases nghe tín hiệu ops.queues và ẩn bảng tại 
   });
   await waitFor(() => expect(screen.queryByRole("link", { name: "DH-20261214-002" })).toBeNull());
   expect(await screen.findByText("Không có quyền xem danh sách việc này")).toBeVisible();
+});
+
+it("R1-5 (red-first): oldestGrade 403 rồi grades hồi phục về waiting=0 không bị kẹt thẻ từ chối vĩnh viễn", async () => {
+  vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue(clear);
+  const gradesSpy = vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+    waiting: 2,
+    inProgress: 0,
+    done: 0,
+    total: 2,
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockRejectedValue(
+    new ApiStatusError(403, "forbidden", "FORBIDDEN"),
+  );
+
+  renderWithProviders(<Queue grading />);
+
+  expect(await screen.findByText("Phần chấm tự luận không nằm trong phạm vi quyền")).toBeVisible();
+
+  gradesSpy.mockResolvedValue({
+    waiting: 0,
+    inProgress: 0,
+    done: 0,
+    total: 0,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại" }));
+
+  await waitFor(() => expect(gradesSpy).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.queryByText("Phần chấm tự luận không nằm trong phạm vi quyền")).toBeNull(),
+  );
+  expect(await screen.findByText("Không có việc đang chờ xử lý.")).toBeVisible();
 });

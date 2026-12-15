@@ -237,3 +237,42 @@ it("AC-1: TicketReturn dùng 60s khi hub healthy + refetch theo desk.tickets, ch
   expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
  });
 });
+
+it("R1-8 (red-first): ProfileSupportEntry và TicketReturn giữ liên kết đã tải khi lượt sau gặp lỗi tạm 503", async () => {
+ user.permissions = ["SUPPORT.VIEW", "USER.LEARNING_VIEW", "ORDER.VIEW"];
+ mockSearch.current = `supportTicket=${id}`;
+ const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+  total: 3,
+  items: [{ ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" }],
+ });
+ const getSpy = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+  version: 1,
+  queueId: "q-1",
+  ownerId: "s-1",
+  destination: { kind: "ORDER", key: "DH-503" },
+  ticket: { ticketId: id, state: "IN_PROGRESS", category: "ORDER", receivedAt: "2026-12-14T00:00:00Z" },
+ });
+
+ const { client } = renderWithProviders(
+  <>
+   <ProfileSupportEntry accountId="acc-503" />
+   <TicketReturn kind="ORDER" sourceKey="DH-503" />
+  </>,
+ );
+
+ expect(await screen.findByRole("link", { name: /\(3\)/ })).toBeVisible();
+ expect(await screen.findByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeVisible();
+
+ searchSpy.mockRejectedValue(new api.DeskHttpError(503));
+ getSpy.mockRejectedValue(new api.DeskHttpError(503));
+ await act(async () => {
+  await client.refetchQueries({ queryKey: ["desk-profile"] });
+  await client.refetchQueries({ queryKey: ["desk-return"] });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+ });
+
+ expect(searchSpy).toHaveBeenCalledTimes(2);
+ expect(getSpy).toHaveBeenCalledTimes(2);
+ expect(screen.getByRole("link", { name: /\(3\)/ })).toBeVisible();
+ expect(screen.getByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeVisible();
+});
