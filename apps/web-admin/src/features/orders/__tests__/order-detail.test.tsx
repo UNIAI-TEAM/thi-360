@@ -898,8 +898,9 @@ describe("Không hiện UUID trong chi tiết đơn hàng (UNI-3380)", () => {
 
   function assertNoUuidInDom(container: HTMLElement) {
     expect(container.textContent).not.toMatch(UUID_PATTERN);
-    for (const el of container.querySelectorAll("[aria-label]")) {
+    for (const el of container.querySelectorAll("[aria-label], [title]")) {
       expect(el.getAttribute("aria-label") ?? "").not.toMatch(UUID_PATTERN);
+      expect(el.getAttribute("title") ?? "").not.toMatch(UUID_PATTERN);
     }
   }
 
@@ -1064,4 +1065,182 @@ describe("Không hiện UUID trong chi tiết đơn hàng (UNI-3380)", () => {
       expect(within(grantsContainer).getByText(fallback)).toBeInTheDocument();
     },
   );
+
+  it.each([
+    { viewport: "wide", locale: "vi" },
+    { viewport: "narrow", locale: "en" },
+  ] as const)(
+    "R1-6: đơn nhiều dòng không hiện UUID trong text, aria-label hoặc title ($viewport, $locale) (UNI-3380-R1)",
+    async ({ viewport, locale }) => {
+      if (viewport === "narrow") {
+        installContainerWidth(PHONE_CONTENT_WIDTH);
+      }
+      const multi = makeMultiLineOrderDetail({
+        grants: [
+          makeGrant({
+            grantId: "019a0000-0000-7000-8000-000000000541",
+            entitlementId: "019a0000-0000-7000-8000-000000000542",
+            examId: "019a0000-0000-7000-8000-000000000211",
+          }),
+          makeGrant({
+            grantId: "019a0000-0000-7000-8000-000000000543",
+            entitlementId: "019a0000-0000-7000-8000-000000000544",
+            examId: "019a0000-0000-7000-8000-000000000223",
+          }),
+        ],
+      });
+      fakeApi.get("/api/v1/admin/orders/{code}", () => ok(multi));
+
+      const { container } = renderOrdersUi(<OrderDetailView code={multi.code} />, { locale });
+      const headingPrefix = locale === "vi" ? "Đơn hàng" : "Order";
+      expect(await screen.findByText(`${headingPrefix} ${multi.code}`)).toBeInTheDocument();
+
+      assertNoUuidInDom(container);
+      const grantsLabel = locale === "vi" ? "Quyền thi được cấp" : "Granted entitlements";
+      const grantsContainer =
+        viewport === "wide"
+          ? screen.getByRole("table", { name: grantsLabel })
+          : screen.getByRole("list", { name: grantsLabel });
+      expect(within(grantsContainer).getByText("Đề HSA Toán 01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("HSA-TOAN-01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("Đề HSA Vật lí 01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("HSA-LY-01")).toBeInTheDocument();
+    },
+  );
+
+  it("R1-2: tra lệnh hoàn gốc hiện Quyết định #N khớp RefundDialog và không lộ UUID decisionId (UNI-3380-R1)", async () => {
+    const user = userEvent.setup();
+    const decision1Id = "019a0000-0000-7000-8000-000000000911";
+    const decision2Id = "019a0000-0000-7000-8000-000000000912";
+    const original = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000491",
+      kind: "API",
+      state: "FAILED",
+      decisionId: decision2Id,
+      vnpRequestId: "VNP-CMD-2026-01",
+      requiresReconciliation: true,
+      amountVnd: 50000,
+    });
+    const refund = {
+      ...original,
+      reversal: {
+        id: "019a0000-0000-7000-8000-000000000492",
+        correctsId: "019a0000-0000-7000-8000-000000000493",
+        originalRefundId: original.id,
+        amountVnd: 50000,
+      },
+    };
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [makePayment({ id: refund.paymentId, refunds: [refund], refundableAmountVnd: 0 })],
+        }),
+      ),
+    );
+    fakeApi.get("/api/v1/admin/refunds/{id}", () => ok(refund));
+    fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+      ok({
+        paymentId: refund.paymentId,
+        collectedAmountVnd: 299000,
+        availableAmountVnd: 0,
+        heldAmountVnd: 0,
+        refundedAmountVnd: 0,
+        requiresReconciliation: true,
+        claims: [],
+        decisions: [
+          { id: decision1Id, verifiedClaimId: "019a0000-0000-7000-8000-000000000921", amountVnd: 100000 },
+          { id: decision2Id, verifiedClaimId: "019a0000-0000-7000-8000-000000000922", amountVnd: 50000 },
+        ],
+      }),
+    );
+
+    const { container, unmount } = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
+    await user.click((await screen.findAllByText("Read original refund"))[0]!);
+    const row = await screen.findByText(/Command VNP-CMD-2026-01/);
+    expect(row).toHaveTextContent("Decision #2");
+    expect(row.textContent).not.toContain(decision2Id);
+    assertNoUuidInDom(container);
+    unmount();
+
+    // Khi đọc danh sách quyết định lỗi vẫn hiện nhãn thân thiện, không lộ UUID và không dùng "No lookup code available"
+    fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+      fail(500, { code: "INTERNAL_ERROR" }),
+    );
+    const second = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
+    await user.click((await screen.findAllByText("Read original refund"))[0]!);
+    const fallbackRow = await screen.findByText(/Command VNP-CMD-2026-01/);
+    expect(fallbackRow).toHaveTextContent("decision unavailable");
+    expect(fallbackRow.textContent).not.toContain(decision2Id);
+    expect(fallbackRow.textContent).not.toContain("No lookup code available");
+    assertNoUuidInDom(second.container);
+  });
+
+  it("R1-5: khối xác nhận tiền hoàn đánh số tăng dần theo thời gian, kèm mã phân biệt và không trượt số khi có lần hoàn không gắn decisionId (UNI-3380-R1)", async () => {
+    const decision1 = "019a0000-0000-7000-8000-000000000931";
+    const decision2 = "019a0000-0000-7000-8000-000000000932";
+    // Backend trả payment.refunds theo requestedAt DESC
+    const newestWithDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000462",
+      decisionId: decision2,
+      amountVnd: 100000,
+      externalRef: "VCB-REF-02",
+      requestedAt: "2026-11-21T05:00:00Z",
+    });
+    const olderWithDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000461",
+      decisionId: decision1,
+      amountVnd: 100000,
+      externalRef: "VCB-REF-01",
+      requestedAt: "2026-11-21T03:00:00Z",
+    });
+    const legacyWithoutDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000460",
+      decisionId: undefined,
+      amountVnd: 50000,
+      requestedAt: "2026-11-21T06:00:00Z",
+    });
+
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [
+            makePayment({
+              refunds: [legacyWithoutDecision, newestWithDecision, olderWithDecision],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    const { container, unmount } = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+    await screen.findByText("Đơn hàng DH-261121-0001");
+
+    const summaries = Array.from(container.querySelectorAll("details > summary")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).toContain("#1");
+    expect(summaries[0]).toContain("VCB-REF-01");
+    expect(summaries[1]).toContain("#2");
+    expect(summaries[1]).toContain("VCB-REF-02");
+    assertNoUuidInDom(container);
+    unmount();
+
+    // Khi có 1 lần hoàn không gắn decisionId đứng trước 1 lần hoàn có decisionId, khối duy nhất không mang số #2
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [makePayment({ refunds: [legacyWithoutDecision, olderWithDecision] })],
+        }),
+      ),
+    );
+    const single = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+    await screen.findByText("Đơn hàng DH-261121-0001");
+    const singleSummaries = Array.from(single.container.querySelectorAll("details > summary")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(singleSummaries).toHaveLength(1);
+    expect(singleSummaries[0]).not.toContain("#2");
+    assertNoUuidInDom(single.container);
+  });
 });

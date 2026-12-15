@@ -589,6 +589,6 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
 
     expect(await screen.findByText("DH-261121-0001")).toBeInTheDocument();
     expect(container.textContent).not.toContain(missingUuid);
-    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đang lọc");
+    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đã chọn");
   });
 });

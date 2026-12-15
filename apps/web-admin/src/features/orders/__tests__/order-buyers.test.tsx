@@ -393,6 +393,6 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
 
     expect(await screen.findByText("Chưa có người mua")).toBeInTheDocument();
     expect(container.textContent).not.toContain(missingUuid);
-    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đang lọc");
+    expect(screen.getByRole("combobox", { name: "Bài thi" })).toHaveTextContent("Bài thi đã chọn");
   });
 });
