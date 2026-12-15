@@ -1,9 +1,13 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, expect, it, vi } from "vitest";
+import { ApiStatusError } from "@/lib/api/query-client";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { renderWithProviders } from "@/test/render";
 import * as orderApi from "@/features/orders/api";
 import * as gradingApi from "@/features/grading/api";
 import { OperationsQueue, useOperationsQueue } from "./operations-queue";
+import { PendingCases } from "./pending-cases";
 
 const clear = { paidUnfulfilled: 0, lateSuccessPending: 0, paymentUnknownOver24h: 0, duplicateUnrefunded: 0,
   needsReview: 0, refundUnknown: 0, totalAttentionOrders: 0 };
@@ -84,4 +88,117 @@ it("AC-6: khi waiting = 0 nhưng vẫn có câu trễ hạn, vẫn hiện dòng 
   const link = await screen.findByRole("link", { name: /Câu tự luận chờ chấm/ });
   expect(link).toHaveAttribute("href", "/grading?overdue=true");
   expect(within(link).getByText("2 trễ hạn")).toBeInTheDocument();
+});
+
+it("AC-1 & AC-4: tín hiệu ops.queues cập nhật OperationsQueue; 403 phần đơn ẩn số liệu/liên kết đơn hàng và hiện ô từ chối trong khi chấm tự luận vẫn cập nhật; đối chứng 200 -> 503 giữ dữ liệu", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const ordersSpy = vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue({
+    ...clear,
+    paidUnfulfilled: 4,
+    totalAttentionOrders: 4,
+  });
+  const gradingSpy = vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+    waiting: 2,
+    inProgress: 0,
+    done: 0,
+    total: 2,
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockResolvedValue({
+    items: [{ submittedAt: new Date(Date.now() - 10 * 60_000).toISOString() }],
+    page: 0,
+    size: 1,
+    totalItems: 2,
+    totalPages: 2,
+  });
+
+  renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Queue grading />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("link", { name: /Đơn chờ cấp quyền.*4/ })).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*2/ })).toBeVisible();
+  expect(hub.listenerCount("ops.queues")).toBeGreaterThanOrEqual(2);
+
+  // Đối chứng 200 -> 503: giữ nguyên dữ liệu đơn hàng cũ và hiện cảnh báo lỗi tải.
+  ordersSpy.mockRejectedValueOnce(new ApiStatusError(503));
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Đơn chờ cấp quyền.*4/ })).toBeVisible();
+
+  // 403 trên nguồn đơn hàng: ẩn dòng/số liệu/liên kết đơn hàng, hiện ô từ chối tại chỗ, phần chấm tự luận vẫn cập nhật theo tín hiệu.
+  ordersSpy.mockRejectedValue(new ApiStatusError(403, "forbidden", "FORBIDDEN"));
+  gradingSpy.mockResolvedValue({ waiting: 7, inProgress: 0, done: 0, total: 7 });
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: /Đơn chờ cấp quyền/ })).toBeNull());
+  expect(await screen.findByText("Phần đơn hàng không nằm trong phạm vi quyền")).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*7/ })).toBeVisible();
+
+  // Lượt sau 503 trên đơn hàng vẫn giữ ẩn đơn hàng.
+  ordersSpy.mockRejectedValueOnce(new ApiStatusError(503));
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  expect(screen.queryByRole("link", { name: /Đơn chờ cấp quyền/ })).toBeNull();
+});
+
+it("AC-1 & AC-4: PendingCases nghe tín hiệu ops.queues và ẩn bảng tại chỗ khi nhận 403", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const listOrdersSpy = vi.spyOn(orderApi, "listAdminOrders").mockResolvedValue({
+    items: [
+      {
+        orderId: "ord-1",
+        code: "DH-20261214-001",
+        productName: "Gói luyện HSA",
+        paidAt: "2026-12-14T01:00:00Z",
+        createdAt: "2026-12-14T00:50:00Z",
+      },
+    ],
+    page: 0,
+    size: 5,
+    totalItems: 1,
+    totalPages: 1,
+  } as Awaited<ReturnType<typeof orderApi.listAdminOrders>>);
+
+  renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <PendingCases orders grading={false} />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("link", { name: "DH-20261214-001" })).toBeVisible();
+  expect(hub.listenerCount("ops.queues")).toBe(1);
+
+  listOrdersSpy.mockResolvedValue({
+    items: [
+      {
+        orderId: "ord-2",
+        code: "DH-20261214-002",
+        productName: "Gói luyện TSA",
+        paidAt: "2026-12-14T02:00:00Z",
+        createdAt: "2026-12-14T01:50:00Z",
+      },
+    ],
+    page: 0,
+    size: 5,
+    totalItems: 1,
+    totalPages: 1,
+  } as Awaited<ReturnType<typeof orderApi.listAdminOrders>>);
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  expect(await screen.findByRole("link", { name: "DH-20261214-002" })).toBeVisible();
+
+  // 403 ẩn bảng & liên kết đơn hàng cũ tại chỗ
+  listOrdersSpy.mockRejectedValueOnce(new ApiStatusError(403, "forbidden", "FORBIDDEN"));
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "DH-20261214-002" })).toBeNull());
+  expect(await screen.findByText("Không có quyền xem danh sách việc này")).toBeVisible();
 });

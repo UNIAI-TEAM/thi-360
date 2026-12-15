@@ -343,7 +343,7 @@ export function useGatedQuery<
   useFallbackRefetch(currentBase, shouldSubscribe, handleSync);
 
   // Subscribe to TanStack Query's tracked data updates even when rendering from acceptedValues.
-  void query.dataUpdatedAt;
+  void query.data;
   const denied = store.getDenial(source);
   const accepted = store.getAccepted<TData>(source);
   const visibleData =

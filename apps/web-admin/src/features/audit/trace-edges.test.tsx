@@ -1,6 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { Branch } from "./trace";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
+import { Branch, Trace } from "./trace";
 
 vi.mock("next-intl", async (importActual) => {
   const actual = await importActual<typeof import("next-intl")>();
@@ -8,6 +12,7 @@ vi.mock("next-intl", async (importActual) => {
   return {
     ...actual,
     useLocale: () => "en",
+    useFormatter: () => ({ number: (value: number) => String(value) }),
     useTranslations: (namespace?: string) =>
       actual.createTranslator({ locale: "en", messages, namespace }),
   };
@@ -17,6 +22,9 @@ const allowed = vi.hoisted(() => vi.fn(() => true));
 beforeEach(() => {
   allowed.mockReturnValue(true);
 });
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}));
 vi.mock("@/features/session/session-provider", () => ({
   usePermissions: () => ({ can: allowed }),
 }));
@@ -189,4 +197,92 @@ it("displays only the time supplied for the visible edge and clears it on restri
   view.rerender(<Branch query={{}} step={vi.fn()} node={{ state: "RESTRICTED" }} />);
   expect(view.container.querySelector("time")).toBeNull();
   expect(view.container.innerHTML).not.toContain(at);
+});
+
+it("AC-1: Trace với eventId hợp lệ nghe audit.feed (60s healthy + signal refetch, 15s unhealthy); #33 Gate /me giữ 15s không subscribe hub", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const eventId = "01a25523-bc09-7d67-9441-70634ae25587";
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        id: "aud-1",
+        username: "auditor",
+        fullName: "Kiểm soát",
+        realm: "APP",
+        access: "MANAGE",
+        homeUrl: "/",
+        permissions: ["AUDIT.VIEW"],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  const chainSpy = vi.spyOn(api, "openAuditEventChain").mockResolvedValue({
+    state: "PRESENT",
+    targets: [{ kind: "ORDER", id: "ord-before" }],
+    edges: [
+      {
+        to: { kind: "ORDER", id: "ord-before" },
+        evidenceId: "ev-1",
+        relation: "GRANT_CREATED",
+        destinationOrderCode: "DH-BEFORE",
+        targetLabel: "DH-BEFORE",
+      },
+    ],
+  });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(
+      <RealtimeProvider hub={hub}>
+        <QueryClientProvider client={client}>
+          <Trace search={`eventId=${eventId}`} />
+        </QueryClientProvider>
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByText("DH-BEFORE")).toBeVisible();
+    // Chỉ có 1 listener (audit.feed của Trace); Gate /me (#33) không đăng ký vào hub.
+    expect(hub.listenerCount("audit.feed")).toBe(1);
+    expect(hub.listenerCount()).toBe(1);
+
+    const meQuery = client
+      .getQueryCache()
+      .findAll({ queryKey: ["session", "me"] })
+      .find((q) => q.observers.length > 0);
+    expect(meQuery?.observers[0]?.options.refetchInterval).toBe(15_000);
+
+    const chainQuery = client
+      .getQueryCache()
+      .findAll({ queryKey: ["journal"] })
+      .find((q) => q.queryKey[2] === "chain" && q.observers.length > 0);
+    expect(chainQuery?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+    chainSpy.mockResolvedValue({
+      state: "PRESENT",
+      targets: [{ kind: "ORDER", id: "ord-after" }],
+      edges: [
+        {
+          to: { kind: "ORDER", id: "ord-after" },
+          evidenceId: "ev-2",
+          relation: "GRANT_CREATED",
+          destinationOrderCode: "DH-AFTER",
+          targetLabel: "DH-AFTER",
+        },
+      ],
+    });
+    act(() => {
+      hub.emit("audit.feed");
+    });
+    expect(await screen.findByText("DH-AFTER")).toBeVisible();
+
+    act(() => {
+      hub.setHealth("unhealthy");
+    });
+    await waitFor(() => {
+      expect(chainQuery?.observers[0]?.options.refetchInterval).toBe(15_000);
+    });
+  } finally {
+    fetchSpy.mockRestore();
+    chainSpy.mockRestore();
+  }
 });

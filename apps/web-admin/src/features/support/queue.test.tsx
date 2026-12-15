@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
@@ -502,4 +504,99 @@ it("shows primary action and More menu items strictly according to ticket state 
   expect(screen.queryByRole("button", { name: "Giao cho nhân viên" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Thêm" })).toBeNull();
   expect(screen.getByText("Phiếu đã đóng và không thể gửi thêm phản hồi.")).toBeVisible();
+});
+
+it("AC-1 & AC-4: Queue dùng 60s khi hub healthy + refetch theo tín hiệu, 4s khi unhealthy; 403 ẩn bảng/bộ đếm tại chỗ; 400 cursor bỏ cursor gọi trang 1 một lần rồi dừng nếu tiếp tục lỗi", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1100, 100),
+  );
+  const hub = createControllableRealtimeHub("healthy");
+  nav.search = "state=NEW&cursor=expired-cursor";
+
+  const makeItem = (code: string, summary: string) => ({
+    ticketId: "01a25ed2-0001-7000-8000-000000000777",
+    code,
+    accountId: "owner-1",
+    ownerName: "Minh An",
+    category: "ORDER" as const,
+    state: "NEW" as const,
+    receivedAt: "2026-12-14T05:00:00Z",
+    summary,
+    queueCode: "NH-EB5AD7",
+    defaultIntakeQueue: true,
+    version: 1,
+  });
+
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+    total: 5,
+    items: [makeItem("HT261214Q01", "Phiếu ban đầu")],
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Queue />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByText("HT261214Q01")).toBeVisible();
+  expect(hub.listenerCount("desk.tickets")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["desk-queue"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  // Tín hiệu SSE cập nhật hàng chờ
+  searchSpy.mockResolvedValue({
+    total: 6,
+    items: [makeItem("HT261214Q02", "Phiếu mới qua SSE")],
+  });
+  act(() => {
+    hub.emit("desk.tickets");
+  });
+  expect(await screen.findByText("HT261214Q02")).toBeVisible();
+
+  // Mất kênh chuyển về 4s
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // 403 trên danh sách: giữ khung & SupportNavTabs, ẩn bảng và dòng cũ tại chỗ
+  searchSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.queryByText("HT261214Q02")).toBeNull());
+  expect(screen.getByRole("navigation", { name: "Điều hướng khu vực hỗ trợ" })).toBeVisible();
+
+  // Phục hồi 200 trước khi thử 400 cursor
+  searchSpy.mockResolvedValue({
+    total: 2,
+    items: [makeItem("HT261214Q03", "Phiếu trang 2")],
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() => expect(screen.getByText("HT261214Q03")).toBeVisible());
+
+  // 400 cursor: bỏ cursor, giữ bộ lọc state=NEW, thử tải trang 1 đúng một lần; nếu trang 1 cũng lỗi thì dừng và không lặp.
+  const callsBefore400 = searchSpy.mock.calls.length;
+  searchSpy.mockRejectedValue(new api.DeskHttpError(400));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+
+  expect(await screen.findByRole("button", { name: "Tải lại trang đầu" })).toBeVisible();
+  expect(screen.queryByText("HT261214Q03")).toBeNull();
+  expect(window.location.search).toContain("state=NEW");
+  expect(window.location.search).not.toContain("cursor=");
+  const callsAfter = searchSpy.mock.calls.length;
+  expect(callsAfter - callsBefore400).toBeLessThanOrEqual(2);
 });

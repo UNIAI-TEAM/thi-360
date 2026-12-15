@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { EventFields } from "./event-fields";
 const list = vi.hoisted(() => vi.fn());
 vi.mock("next-intl", async (importActual) => {
@@ -59,4 +61,59 @@ it("finds the selected receipt on a later page of events sharing its target, act
   expect(await screen.findByText("Selected receipt reason")).toBeVisible();
   expect(screen.queryByText("different receipt")).toBeNull();
   expect(list.mock.calls.map(([,q])=>q.page)).toEqual([0,1]);
+});
+
+it("AC-1: EventFields nghe audit.feed (60s healthy + signal refetch, 15s unhealthy)", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  list
+    .mockReset()
+    .mockResolvedValueOnce({
+      page: 0,
+      totalPages: 1,
+      items: [{ id: "ev-rt", reason: "Reason before SSE" }],
+    })
+    .mockResolvedValue({
+      page: 0,
+      totalPages: 1,
+      items: [{ id: "ev-rt", reason: "Reason after SSE" }],
+    });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <RealtimeProvider hub={hub}>
+      <QueryClientProvider client={client}>
+        <EventFields
+          scope="viewer"
+          row={{
+            id: "ev-rt",
+            targetType: "QUESTION",
+            targetId: "q",
+            action: "QUESTION.UPDATE",
+            occurredAt: "2026-01-01T00:00:00Z",
+          }}
+        />
+      </QueryClientProvider>
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByText("Reason before SSE")).toBeVisible();
+  expect(hub.listenerCount("audit.feed")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["journal", "viewer", "published-fields"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  act(() => {
+    hub.emit("audit.feed");
+  });
+  expect(await screen.findByText("Reason after SSE")).toBeVisible();
+
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(15_000);
+  });
 });

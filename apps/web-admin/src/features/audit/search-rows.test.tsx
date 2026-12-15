@@ -1,11 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { Search } from "./search";
-import { clearAuditNavigationHistory } from "./shared";
+import { auditSessionOptions, clearAuditNavigationHistory } from "./shared";
 
 const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -313,4 +315,77 @@ it("uses searchable selects for action, module, and targetType filters and trans
     expect.stringContaining("action=ATTEMPT_SUBMITTED"),
     { scroll: false },
   );
+});
+
+it("AC-1: Search nghe audit.feed (60s healthy + signal refetch, 15s unhealthy); #33 auditSessionOptions giữ 15s không đổi", async () => {
+  expect(auditSessionOptions.refetchInterval).toBe(15_000);
+  const hub = createControllableRealtimeHub("healthy");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1280, 600),
+  );
+  const listSpy = vi.spyOn(api, "listAuditEvents").mockResolvedValue({
+    items: [
+      {
+        id: "evt-rt-1",
+        action: "LOGIN",
+        module: "identity",
+        actorType: "USER",
+        actorUsername: "student01",
+        targetId: UUID_1,
+        targetType: "USER",
+        occurredAt: "2026-12-14T01:00:00Z",
+        outcome: "SUCCESS",
+      },
+    ],
+    totalItems: 1,
+    totalPages: 1,
+    page: 0,
+    size: 20,
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Search search="" />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  expect(hub.listenerCount("audit.feed")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["journal", "reader", "list"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  listSpy.mockResolvedValue({
+    items: [
+      {
+        id: "evt-rt-2",
+        action: "ORDER_PAID",
+        module: "commerce",
+        actorType: "USER",
+        actorUsername: "student02",
+        targetId: UUID_2,
+        targetType: "ORDER",
+        occurredAt: "2026-12-14T01:05:00Z",
+        outcome: "SUCCESS",
+      },
+    ],
+    totalItems: 1,
+    totalPages: 1,
+    page: 0,
+    size: 20,
+  });
+  act(() => {
+    hub.emit("audit.feed");
+  });
+  expect(await screen.findByRole("link", { name: "Đơn hàng đã thanh toán" })).toBeVisible();
+
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(15_000);
+  });
 });

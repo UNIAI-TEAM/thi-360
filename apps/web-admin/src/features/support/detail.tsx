@@ -290,16 +290,18 @@ export function Detail({ id }: { id: string }) {
     queryKey: ["desk-ticket", user?.realm, user?.id, canWrite, id],
     enabled: !!user,
     queryFn: async () => {
-      const record = await store.gatedFetch(
-        ticketSource,
-        () => api.getSupportDeskTicket(client(), id),
-        { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
-      );
-      const messages = await store.gatedFetch(
-        messagesSource,
-        () => api.listSupportDeskMessages(client(), id),
-        { denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses },
-      );
+      const [record, messages] = await Promise.all([
+        store.gatedFetch(
+          ticketSource,
+          () => api.getSupportDeskTicket(client(), id),
+          { denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses },
+        ),
+        store.gatedFetch(
+          messagesSource,
+          () => api.listSupportDeskMessages(client(), id),
+          { denyStatuses: REALTIME_SOURCES.deskTicketMessages.denyStatuses },
+        ),
+      ]);
       // Queue-level read and modify scopes can differ even when a user holds both permission codes.
       const history = canWrite
         ? await store
@@ -341,7 +343,7 @@ export function Detail({ id }: { id: string }) {
     : `${rememberedBackHref}#ticket-${encodeURIComponent(id)}`;
 
   // Subscribe to TanStack Query's tracked data updates while reading gated accepted snapshots.
-  void query.dataUpdatedAt;
+  void query.data;
   const ticketGateDenial = store.getGateDenial({ gate: "ticket-view", resource: id });
   const acceptedRecord = store.getAccepted<RecordView>(ticketSource);
   const messagesDenial = store.getDenial(messagesSource);

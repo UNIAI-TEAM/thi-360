@@ -1,20 +1,27 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {fireEvent,screen,within,waitFor,act} from "@testing-library/react";
 import * as api from "@thi360/api-client";
-import {clearReturnSource,useReturnPath} from "@/features/audit/return-link";
-import {renderWithProviders} from "@/test/render";
-import {Detail} from "./detail";
-import {listHref,queueQuery} from "./filters";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { clearReturnSource, useReturnPath } from "@/features/audit/return-link";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
+import { renderWithProviders } from "@/test/render";
+import { Detail } from "./detail";
+import { listHref, queueQuery } from "./filters";
+import { ProfileSupportEntry } from "./profile-entry";
+import { TicketReturn } from "./ticket-return";
 
 const user={id:"staff",realm:"APP",username:"desk-staff",homeUrl:"/",permissions:["SUPPORT.VIEW","SUPPORT.MODIFY","AUDIT.VIEW"]};
+const mockSearch = { current: "" };
 vi.mock("@/features/session/session-provider",()=>({useSession:()=>({status:"ready",session:user})}));
-vi.mock("next/navigation",()=>({useSearchParams:()=>new URLSearchParams()}));
+vi.mock("next/navigation",()=>({useSearchParams:()=>new URLSearchParams(mockSearch.current)}));
 const id="8e012faf-b142-4eeb-bc41-d3a440da894d";
 afterEach(()=>{
  vi.restoreAllMocks();
  clearReturnSource();
  history.replaceState(null,"","/");
  sessionStorage.clear();
+ mockSearch.current = "";
+ user.permissions = ["SUPPORT.VIEW","SUPPORT.MODIFY","AUDIT.VIEW"];
 });
 function fixture(){
  const row={version:4,queueId:"team",ownerId:"student",ticket:{ticketId:id,state:"IN_PROGRESS" as const,category:"OTHER" as const,receivedAt:"2026-12-01T00:12:00Z"}};
@@ -150,4 +157,83 @@ it("opens the attachment preview lightbox in admin chat using the shared authent
  fireEvent.click(screen.getByRole("button",{name:"Đóng"}));
  await waitFor(()=>expect(revokeUrl).toHaveBeenCalledWith("blob:admin-pdf"));
  expect(createUrl).toHaveBeenCalledTimes(1);
+});
+
+it("AC-1: ProfileSupportEntry dùng 60s khi hub healthy + refetch theo desk.tickets, chuyển 4s khi unhealthy", async () => {
+ user.permissions = ["SUPPORT.VIEW", "USER.LEARNING_VIEW"];
+ const hub = createControllableRealtimeHub("healthy");
+ const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+  total: 2,
+  items: [{ ticket: { ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" } }],
+ });
+
+ const { client } = renderWithProviders(
+  <RealtimeProvider hub={hub}>
+   <ProfileSupportEntry accountId="acc-1" />
+  </RealtimeProvider>,
+ );
+
+ expect(await screen.findByRole("link", { name: /\(2\)/ })).toBeVisible();
+ expect(hub.listenerCount("desk.tickets")).toBe(1);
+ const query = client
+  .getQueryCache()
+  .findAll({ queryKey: ["desk-profile"] })
+  .find((q) => q.observers.length > 0);
+ expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+ searchSpy.mockResolvedValue({
+  total: 5,
+  items: [{ ticket: { ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" } }],
+ });
+ act(() => {
+  hub.emit("desk.tickets");
+ });
+ expect(await screen.findByRole("link", { name: /\(5\)/ })).toBeVisible();
+
+ act(() => {
+  hub.setHealth("unhealthy");
+ });
+ await waitFor(() => {
+  expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+ });
+});
+
+it("AC-1: TicketReturn dùng 60s khi hub healthy + refetch theo desk.tickets, chuyển 4s khi unhealthy", async () => {
+ user.permissions = ["SUPPORT.VIEW", "ORDER.VIEW"];
+ mockSearch.current = `supportTicket=${id}`;
+ const hub = createControllableRealtimeHub("healthy");
+ const getSpy = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+  version: 1,
+  queueId: "q-1",
+  ownerId: "s-1",
+  destination: { kind: "ORDER", key: "DH-001" },
+  ticket: { ticketId: id, state: "IN_PROGRESS", category: "ORDER", receivedAt: "2026-12-14T00:00:00Z" },
+ });
+
+ const { client } = renderWithProviders(
+  <RealtimeProvider hub={hub}>
+   <TicketReturn kind="ORDER" sourceKey="DH-001" />
+  </RealtimeProvider>,
+ );
+
+ expect(await screen.findByRole("link")).toHaveAttribute("href", `/support/${id}`);
+ expect(hub.listenerCount("desk.tickets")).toBe(1);
+ const query = client
+  .getQueryCache()
+  .findAll({ queryKey: ["desk-return"] })
+  .find((q) => q.observers.length > 0);
+ expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+ getSpy.mockRejectedValueOnce(new api.DeskHttpError(404));
+ act(() => {
+  hub.emit("desk.tickets");
+ });
+ await waitFor(() => expect(screen.queryByRole("link")).toBeNull());
+
+ act(() => {
+  hub.setHealth("unhealthy");
+ });
+ await waitFor(() => {
+  expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+ });
 });

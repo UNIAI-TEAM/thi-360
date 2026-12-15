@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { isActivePath, NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
 import { renderWithProviders } from "@/test/render";
@@ -479,4 +481,88 @@ it("manages incident details, searchable scope, platform fault confirmation, bat
   expect(
     screen.getByText(/Quyền thi không giới hạn thời hạn bắt đầu nên không cần gia hạn: 1 quyền/),
   ).toBeVisible();
+});
+
+it("AC-1 & AC-4: Incidents dùng 60s khi hub healthy + refetch theo tín hiệu, 4s khi unhealthy; 403 ẩn bảng tại chỗ; 400 cursor bỏ cursor giữ status", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  nav.search = "status=OPEN&cursor=bad-cursor";
+
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000030",
+        code: "SC261214LIST01",
+        title: "Sự cố ban đầu",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:00:00Z",
+        queueCode: "NH-EB5AD7",
+        defaultIntakeQueue: true,
+        linkedTicketCount: 1,
+      },
+    ],
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Incidents />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByText("Sự cố ban đầu")).toBeVisible();
+  expect(hub.listenerCount("desk.tickets")).toBe(1);
+
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["desk-incidents"] })
+    .find((q) => q.observers.length > 0);
+  expect(query?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  listSpy.mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000030",
+        code: "SC261214LIST02",
+        title: "Sự cố cập nhật SSE",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:05:00Z",
+        queueCode: "NH-EB5AD7",
+        defaultIntakeQueue: true,
+        linkedTicketCount: 2,
+      },
+    ],
+  });
+  act(() => {
+    hub.emit("desk.tickets");
+  });
+  expect(await screen.findByText("Sự cố cập nhật SSE")).toBeVisible();
+
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(query?.observers[0]?.options.refetchInterval).toBe(4_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // 403 ẩn danh sách cũ nhưng giữ thanh tab
+  listSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  await waitFor(() => expect(screen.queryByText("Sự cố cập nhật SSE")).toBeNull());
+  expect(screen.getByRole("navigation", { name: "Điều hướng khu vực hỗ trợ" })).toBeVisible();
+
+  // 400 cursor bỏ cursor, giữ status=OPEN, hiện khối lỗi phân trang khi trang 1 cũng lỗi
+  const callsBefore400 = listSpy.mock.calls.length;
+  listSpy.mockRejectedValue(new api.DeskHttpError(400));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  expect(await screen.findByRole("button", { name: "Tải lại trang đầu" })).toBeVisible();
+  expect(listSpy).toHaveBeenLastCalledWith(expect.anything(), { status: "OPEN", size: 30 });
+  expect(listSpy.mock.calls.length - callsBefore400).toBeLessThanOrEqual(2);
 });

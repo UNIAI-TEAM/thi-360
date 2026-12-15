@@ -1,7 +1,10 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import * as api from "@thi360/api-client";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { getPrincipalGuard } from "@/lib/api/client";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { renderWithProviders } from "@/test/render";
 import { Detail } from "./detail";
 
@@ -30,6 +33,7 @@ const TICKET_ID = "8e012faf-b142-4eeb-bc41-d3a440da894d";
 afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
+  getPrincipalGuard().reset();
 });
 
 it("messages 404 then ticket 503 keeps ticket hidden", async () => {
@@ -86,4 +90,219 @@ it("messages 404 then ticket 503 keeps ticket hidden", async () => {
   expect(screen.queryByRole("heading", { name: /HT261214RED01/ })).toBeNull();
   expect(screen.queryByText("Secret learner message")).toBeNull();
   expect(screen.getByTestId("breadcrumb-leaf")).toBeEmptyDOMElement();
+});
+
+it("AC-1 & AC-2: hub healthy 60s + signal refetch, unhealthy 4s; 200 muộn không mở lại; ticket 200 mở lại phiếu còn /messages chỉ mở khi /messages 200; đổi phiên xóa denial", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const guard = getPrincipalGuard();
+  guard.reset();
+  guard.bind("APP:staff-A");
+
+  const makeTicket = (code = "HT261214AC2", version = 4) => ({
+    version,
+    queueId: "team-1",
+    ownerId: "student-1",
+    ownerName: "Minh An",
+    ticket: {
+      ticketId: TICKET_ID,
+      code,
+      state: "IN_PROGRESS" as const,
+      category: "OTHER" as const,
+      receivedAt: "2026-12-14T02:00:00Z",
+    },
+  });
+
+  const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue(makeTicket("HT261214AC2", 4));
+  const getMessages = vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-1", text: "Tin nhắn ban đầu" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  vi.spyOn(api, "getSupportTicketHistory").mockResolvedValue({ items: [] });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <BreadcrumbLeafProvider>
+        <BreadcrumbProbe />
+        <Detail id={TICKET_ID} />
+      </BreadcrumbLeafProvider>
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: /HT261214AC2/ })).toBeVisible();
+  expect(screen.getByText("Tin nhắn ban đầu")).toBeVisible();
+  expect(hub.listenerCount("desk.tickets")).toBeGreaterThanOrEqual(1);
+
+  const ticketQuery = client
+    .getQueryCache()
+    .findAll({ queryKey: ["desk-ticket"] })
+    .find((q) => q.observers.length > 0);
+  expect(ticketQuery?.observers[0]?.options.refetchInterval).toBe(60_000);
+
+  // Tín hiệu SSE cập nhật phiếu ngay lập tức
+  getTicket.mockResolvedValue(makeTicket("HT261214SSE", 5));
+  act(() => {
+    hub.emit("desk.tickets");
+  });
+  expect(await screen.findByRole("heading", { name: /HT261214SSE/ })).toBeVisible();
+
+  // Mất kênh -> chuyển về 4s
+  act(() => {
+    hub.setHealth("unhealthy");
+  });
+  await waitFor(() => {
+    expect(ticketQuery?.observers[0]?.options.refetchInterval).toBe(4_000);
+  });
+  act(() => {
+    hub.setHealth("healthy");
+  });
+
+  // Lượt GET /messages trả 404 trong khi /tickets đang treo và về 200 muộn -> vẫn ẩn phiếu.
+  const hangingTicket = Promise.withResolvers<Awaited<ReturnType<typeof api.getSupportDeskTicket>>>();
+  getTicket.mockReturnValueOnce(hangingTicket.promise);
+  getMessages.mockRejectedValueOnce(new api.DeskHttpError(404));
+  const refetchTurn = client.refetchQueries({ queryKey: ["desk-ticket"] });
+
+  await waitFor(() => {
+    expect(screen.queryByRole("heading", { name: /HT261214SSE/ })).toBeNull();
+  });
+  await act(async () => {
+    hangingTicket.resolve(makeTicket("HT261214LATE", 6));
+    await refetchTurn;
+  });
+  expect(screen.queryByRole("heading", { name: /HT261214LATE/ })).toBeNull();
+  expect(screen.queryByText("Tin nhắn ban đầu")).toBeNull();
+
+  // Lượt mới: ticket trả 200 nhưng /messages trả 503 -> phiếu mở lại, còn /messages giữ ẩn.
+  getTicket.mockResolvedValueOnce(makeTicket("HT261214REOPEN", 7));
+  getMessages.mockRejectedValueOnce(new api.DeskHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(await screen.findByRole("heading", { name: /HT261214REOPEN/ })).toBeVisible();
+  expect(screen.queryByText("Tin nhắn ban đầu")).toBeNull();
+
+  // Lượt mới: chính /messages trả 200 -> tin nhắn mở lại.
+  getTicket.mockResolvedValueOnce(makeTicket("HT261214REOPEN", 7));
+  getMessages.mockResolvedValueOnce({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-2", text: "Tin nhắn mới khôi phục" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(await screen.findByText("Tin nhắn mới khôi phục")).toBeVisible();
+
+  // Đổi tài khoản (epoch mới) xóa trạng thái từ chối của phiên trước.
+  getMessages.mockRejectedValueOnce(new api.DeskHttpError(404));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  await waitFor(() => expect(screen.queryByRole("heading", { name: /HT261214REOPEN/ })).toBeNull());
+
+  act(() => {
+    guard.bind("APP:staff-B");
+  });
+  getTicket.mockResolvedValue(makeTicket("HT261214STAFFB", 8));
+  getMessages.mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-3", text: "Tin nhắn của staff B" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(await screen.findByRole("heading", { name: /HT261214STAFFB/ })).toBeVisible();
+  expect(screen.getByText("Tin nhắn của staff B")).toBeVisible();
+});
+
+it("AC-3: /history 404 ẩn thao tác sửa (chỉ đọc) và lịch sử cũ qua 503 tới khi /history trả 200; đối chứng 200 -> 503 giữ nguyên dữ liệu", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  const ticketRow = {
+    version: 4,
+    queueId: "team-1",
+    ownerId: "student-1",
+    ownerName: "Minh An",
+    assignee: { realm: "APP" as const, id: "staff-1", displayName: "Staff", username: "desk.staff" },
+    ticket: {
+      ticketId: TICKET_ID,
+      code: "HT261214HIST",
+      state: "IN_PROGRESS" as const,
+      category: "OTHER" as const,
+      receivedAt: "2026-12-14T02:00:00Z",
+    },
+  };
+
+  const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue(ticketRow);
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-1", text: "Nội dung phiếu đọc được" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  const getHistory = vi.spyOn(api, "getSupportTicketHistory").mockResolvedValue({
+    items: [
+      {
+        transitionId: "tr-hist-1",
+        action: "ASSIGNED",
+        occurredAt: "2026-12-14T02:10:00Z",
+        reason: "Điều phối ban đầu",
+      },
+    ],
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Detail id={TICKET_ID} />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: /HT261214HIST/ })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Đóng phiếu" })).toBeVisible();
+  expect(screen.getByText(/Điều phối ban đầu/)).toBeVisible();
+
+  // Đối chứng 200 -> 503 trên /history: vẫn giữ lịch sử cũ và quyền sửa.
+  getTicket.mockResolvedValueOnce(ticketRow);
+  getHistory.mockRejectedValueOnce(new api.DeskHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(screen.getByText(/Điều phối ban đầu/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Đóng phiếu" })).toBeVisible();
+
+  // /history trả 404: ẩn thao tác sửa (chỉ đọc), ẩn lịch sử cũ, vẫn giữ nội dung phiếu.
+  getTicket.mockResolvedValue(ticketRow);
+  getHistory.mockRejectedValueOnce(new api.DeskHttpError(404));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull());
+  expect(screen.queryByText(/Điều phối ban đầu/)).toBeNull();
+  expect(screen.getByRole("heading", { name: /HT261214HIST/ })).toBeVisible();
+  expect(screen.getByText("Nội dung phiếu đọc được")).toBeVisible();
+
+  // Lượt sau ticket 200 và /history 503: vẫn chỉ đọc và ẩn lịch sử cũ.
+  getHistory.mockRejectedValueOnce(new api.DeskHttpError(503));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull();
+  expect(screen.queryByText(/Điều phối ban đầu/)).toBeNull();
+
+  // Lượt mới /history trả 200: khôi phục thao tác sửa và lịch sử mới.
+  getHistory.mockResolvedValueOnce({
+    items: [
+      {
+        transitionId: "tr-hist-2",
+        action: "ASSIGNED",
+        occurredAt: "2026-12-14T02:20:00Z",
+        reason: "Điều phối mới",
+      },
+    ],
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(await screen.findByText(/Điều phối mới/)).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Đóng phiếu" })).toBeVisible();
 });
