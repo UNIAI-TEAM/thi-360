@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -323,6 +324,214 @@ class AvatarUploadTest {
         } finally {
             largeFile.delete()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun unknownSaveStatePersistsAcrossInFlightAndRejectedUploadsUntilReloadOrValidUploadSucceeds() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val uploadedAvatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000001"
+        val releaseFirstRejectedUpload = CountDownLatch(1)
+
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", uploadedAvatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(500) },
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(500) },
+        )
+        server.respond("PUT", "/api/v1/me/avatar/focus") {
+            MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
+        server.respondSequence(
+            "PUT",
+            "/api/v1/me/avatar",
+            {
+                releaseFirstRejectedUpload.await(5, TimeUnit.SECONDS)
+                ContractFakeServer.apiFixtureResponse(413, "me-avatar-put-413-avatar-too-large.json")
+            },
+            { ContractFakeServer.apiFixtureResponse(422, "me-avatar-put-422-avatar-dimensions-exceeded.json") },
+            { ContractFakeServer.apiFixtureResponse(200, "me-avatar-put-200-with-avatar-source.json") },
+        )
+
+        var unreadableMode = false
+        val preparer = FakeAvatarImagePreparer {
+            if (unreadableMode) {
+                AvatarPrepareResult.Unreadable
+            } else {
+                AvatarPrepareResult.Prepared(
+                    PreparedAvatar(
+                        bytes = createSampleJpegBytes(),
+                        fileName = "avatar.jpg",
+                        mimeType = "image/jpeg",
+                    ),
+                )
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Thi360Application>()
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+        val owner = createPickerRegistry { Uri.parse("content://media/avatar/unknown-flow") }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                    ProfileScreen(
+                        dependencies = ProfileDependencies(
+                            profileStore = store,
+                            profileGateway = gateway,
+                            accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                            sessionManager = stack.sessionManager,
+                            imageLoader = coil3.SingletonImageLoader.get(context),
+                            apiBaseUrl = server.url("/"),
+                            cameraAccess = FakeCameraAccess(hasCamera = false),
+                            avatarPreparer = preparer,
+                        ),
+                    )
+                }
+            }
+        }
+
+        fun enterUnknownState() {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.EDITOR_UNKNOWN_BANNER).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(AvatarEditorTestTags.CANCEL_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                    composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).performScrollTo().assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+
+        fun assertUnknownStateIntact(expectRetryEnabled: Boolean) {
+            composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag(ProfileTestTags.AVATAR_IMAGE).assertDoesNotExist()
+            composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+            composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertDoesNotExist()
+            composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).performScrollTo().assertIsDisplayed()
+            val retryButton = composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_RETRY_BUTTON).performScrollTo()
+            retryButton.assertIsDisplayed()
+            if (expectRetryEnabled) {
+                retryButton.assertIsEnabled()
+            } else {
+                retryButton.assertIsNotEnabled()
+            }
+        }
+
+        enterUnknownState()
+        assertUnknownStateIntact(expectRetryEnabled = true)
+
+        unreadableMode = true
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_UPLOAD_BUTTON).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_SOURCE_GALLERY).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_ERROR)
+                    .performScrollTo()
+                    .assertTextContains("Không đọc được ảnh", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        assertUnknownStateIntact(expectRetryEnabled = true)
+
+        unreadableMode = false
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_UPLOAD_BUTTON).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_SOURCE_GALLERY).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_UPLOAD_BUTTON).performScrollTo().assertIsNotEnabled()
+                true
+            }.getOrDefault(false)
+        }
+        assertUnknownStateIntact(expectRetryEnabled = false)
+
+        releaseFirstRejectedUpload.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            server.requestCount("PUT", "/api/v1/me/avatar") == 1 && runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_ERROR)
+                    .performScrollTo()
+                    .assertTextContains("Ảnh quá lớn", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        assertUnknownStateIntact(expectRetryEnabled = true)
+
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_UPLOAD_BUTTON).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_SOURCE_GALLERY).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            server.requestCount("PUT", "/api/v1/me/avatar") == 2 && runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_ERROR)
+                    .performScrollTo()
+                    .assertTextContains("Ảnh có kích thước quá lớn", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        assertUnknownStateIntact(expectRetryEnabled = true)
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_RETRY_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_ERROR).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).performScrollTo().assertIsDisplayed()
+
+        enterUnknownState()
+        assertUnknownStateIntact(expectRetryEnabled = true)
+
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_UPLOAD_BUTTON).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_SOURCE_GALLERY).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            server.requestCount("PUT", "/api/v1/me/avatar") == 3 && runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(ProfileTestTags.SNACKBAR)
+                    .assertTextContains("Đã cập nhật ảnh đại diện.")
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).performScrollTo().assertIsDisplayed()
     }
 
     private fun writeUncompressedPngOverSixMiB(target: File) {

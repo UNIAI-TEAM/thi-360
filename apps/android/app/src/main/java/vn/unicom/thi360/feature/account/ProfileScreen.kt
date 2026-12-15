@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
@@ -485,7 +486,13 @@ fun ProfileScreen(
                     cooldown = effectiveCooldown,
                     cooldownRemainingSeconds = cooldownRemaining,
                     cooldownLiveMessage = cooldownLiveMessage,
-                    onRetryRefresh = { scope.launch { deps.profileStore.refresh() } },
+                    onRetryRefresh = {
+                        scope.launch {
+                            if (deps.profileStore.refresh() is ApiResult.Success) {
+                                editorHost.onAvatarReplacedOrRemoved()
+                            }
+                        }
+                    },
                     onOpenVerifyEmail = onOpenVerifyEmail,
                     onOpenAvatarSourceSheet = {
                         avatarError = null
@@ -500,6 +507,7 @@ fun ProfileScreen(
                     },
                     onRetryUnknownAvatar = {
                         if (!avatarBusy) {
+                            avatarError = null
                             editorHost.retryProfileAfterUnknown(deps.profileGateway)
                         }
                     },
