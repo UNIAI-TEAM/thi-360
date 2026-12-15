@@ -6417,23 +6417,16 @@
       "cover": {
         "label": "Cover image",
         "alt": "Exam cover image",
-        "uploading": "Uploading the image",
-        "current": "Selected cover image",
-        "none": "No cover image",
-        "choose": "Choose image",
-        "replace": "Replace image",
-        "remove": "Remove image",
-        "hint": "JPG, PNG or WEBP · up to {max, number} MB · short side at least 480 px, at most 4,096 × 4,096 px. Without an image the card uses a default one (only a warning when publishing).",
-        "keep": "The current image is kept.",
+        "publishNote": "Without an image the card uses a default one (only a warning when publishing).",
+        "keep": "Your current image has been kept.",
         "errors": {
-          "type": "File {name} is not a supported format. Choose a JPG, PNG or WEBP image.",
-          "tooLarge": "The image is larger than {max, number} MB. Choose a smaller image.",
-          "empty": "File {name} is empty. Choose another file.",
-          "dimensionsSmall": "The short side of the image is below 480 px. Choose a larger image.",
-          "dimensionsLarge": "The image is wider or taller than 4,096 px. Choose a smaller image.",
-          "corrupt": "File {name} is damaged or cannot be read completely. Choose another file.",
+          "type": "File {name} is not a JPG, PNG, or WEBP image. Please choose another file.",
+          "tooLarge": "Image exceeds the {max, number} MB limit. Please choose a smaller file.",
+          "empty": "File {name} is empty. Please choose another file.",
+          "dimensionsLarge": "Image {name} exceeds 50 megapixels, over the allowed limit. Please choose a smaller image.",
+          "corrupt": "File {name} is damaged or cannot be read completely. Please choose another file.",
           "forbidden": "You do not have permission to change the cover image.",
-          "generic": "Could not upload the image. Try again."
+          "generic": "Could not upload the image. Please try again."
         }
       },
       "benefit": {
@@ -11216,7 +11209,7 @@
       "cover": {
         "alt": "Bundle cover image",
         "fallbackLabel": "Bundle",
-        "hint": "JPG, PNG or WEBP · up to {max, number} MB · short side at least 480 px, at most 4,096 × 4,096 px. Without an image the card uses a default one."
+        "hintNote": "Without an image the card uses a default one."
       },
       "currency": "VND",
       "examKindsError": "Could not load exam kinds.",
