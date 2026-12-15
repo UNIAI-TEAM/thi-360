@@ -1,19 +1,16 @@
 package vn.unicom.thi360.feature.appupdate
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -857,7 +854,7 @@ class ResumeFlowTest {
 
         try {
             restorer.setContent {
-                val rotatingContext = androidx.compose.runtime.remember(composeRule.activity) {
+                val rotatingContext = remember(composeRule.activity) {
                     TestRotatingActivity(composeRule.activity) { changingConfig }
                 }
                 CompositionLocalProvider(
@@ -893,7 +890,6 @@ class ResumeFlowTest {
                     }.getOrDefault(false)
             }
 
-            // Start audio playback while online, then simulate rotation + light->dark theme change.
             composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).performClick()
             composeRule.waitUntil(10_000L) {
                 ShadowLooper.idleMainLooper()
@@ -917,7 +913,6 @@ class ResumeFlowTest {
             assertTrue("Audio must keep playing across rotation/theme change", playback.isPlaying())
             assertEquals("Config change must not re-fetch /me/exams", 1, listCalls.get())
 
-            // Go offline, record an unsynced draft, then rotate again -> still in Player with draft preserved.
             connectivity.setOnline(false)
             composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
             composeRule.waitUntil(5_000L) {
@@ -1029,14 +1024,12 @@ class ResumeFlowTest {
                     attemptServer.activeSessionId != null
             }
 
-            // Go offline and pick an answer so the unsynced draft is persisted in DraftStore before OS kills the process.
             connectivity.setOnline(false)
             composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption(optionId)).onFirst().performClick()
             composeRule.waitUntil(5_000L) {
                 DraftStore(store).readDraft(openAttempt.attemptId, itemId) != null
             }
 
-            // Simulate process death: brand new ViewModelStore, brand new SessionStack, brand new AppUpdateController (visibleState == None at frame 0!).
             val oldStore = vmOwner.viewModelStore
             restorer.recreate(
                 beforeRestore = {
@@ -1058,7 +1051,6 @@ class ResumeFlowTest {
                 },
             )
 
-            // At frame 0 (before checkForUpdates() runs), MyExams MUST NOT be exposed and player MUST be restored.
             composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertDoesNotExist()
             composeRule.waitUntil(10_000L) {
                 composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
@@ -1066,7 +1058,6 @@ class ResumeFlowTest {
             composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
             assertNotNull(DraftStore(store).readDraft(openAttempt.attemptId, itemId))
 
-            // Even after policy returns Required, player remains uninterrupted.
             runBlocking { activeController.checkForUpdates() }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
@@ -1152,7 +1143,6 @@ class ResumeFlowTest {
             composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Go offline, lock, then unlock -> must return straight to Player without calling /me/exams.
         offlineList.set(true)
         connectivity.setOnline(false)
         composeRule.runOnIdle { stack.sessionManager.lockSession() }
@@ -1198,7 +1188,6 @@ class ResumeFlowTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Locked -> password fallback must hide ForgotPassword link; Back from LockHost returns to Required.
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LockTestTags.LOCK_SCREEN).assertIsDisplayed()
@@ -1216,7 +1205,6 @@ class ResumeFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
-        // 2. SignedOut -> LoginScreen must hide ForgotPassword link AND duplicate FALLBACK_BACK_BUTTON; Back returns to Required.
         runBlocking { stack.sessionManager.clearSession(SignOutReason.Expired) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
@@ -1229,7 +1217,6 @@ class ResumeFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
-        // 3. MustChangePassword -> system Back returns to Required.
         server.respondAuthFixture("POST", "/api/v1/auth/mobile/login", 200, "login-200-must-change-password.json")
         runBlocking { stack.sessionManager.login("student.b", "Pass1234!") }
         composeRule.waitForIdle()

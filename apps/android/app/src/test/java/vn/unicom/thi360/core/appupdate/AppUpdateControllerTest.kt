@@ -15,7 +15,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -356,7 +355,6 @@ class AppUpdateControllerTest {
             scope = backgroundScope,
         )
 
-        // Scenario 1: slow check 1 returns None while check 2 starts later and fails with 503.
         controller.onApiErrorCode(ApiErrorCodes.APP_UPDATE_REQUIRED)
         assertEquals(UpdateState.Required, controller.state.value)
         val firstJob = async { controller.checkForUpdates() }
@@ -371,7 +369,6 @@ class AppUpdateControllerTest {
         assertEquals(UpdateState.None, controller.state.value)
         assertEquals(UpdateState.None, controller.visibleState.value)
 
-        // Scenario 2: slow check 3 (Required) must not overwrite newer successful check 4 (None).
         val staleJob = async { controller.checkForUpdates() }
         check3Started.await()
         assertEquals(UpdateState.None, controller.checkForUpdates())
@@ -383,7 +380,6 @@ class AppUpdateControllerTest {
             controller.state.value,
         )
 
-        // Scenario 3a: in-flight check 5 (None) must not overwrite onApiErrorCode(APP_UPDATE_REQUIRED).
         val raceWithErrorJob = async { controller.checkForUpdates() }
         check5Started.await()
         controller.onApiErrorCode(ApiErrorCodes.APP_UPDATE_REQUIRED)
@@ -391,7 +387,6 @@ class AppUpdateControllerTest {
         raceWithErrorJob.await()
         assertEquals(UpdateState.Required, controller.state.value)
 
-        // Scenario 3b: in-flight check 6 (Recommended) must not overwrite dismissRecommended().
         val controllerForDismiss = AppUpdateController(
             currentBuild = 200L,
             isDebugBuild = false,

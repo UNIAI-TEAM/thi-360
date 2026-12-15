@@ -1,12 +1,10 @@
 package vn.unicom.thi360.feature.appupdate
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -224,7 +222,6 @@ class UpdateDuringAttemptTest {
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
         composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
 
-        // Audio playback continues to work during required update policy.
         composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).performClick()
         waitUntilWithMainLooper {
             audioServer.calls(AudioEndpoint.OPEN_PLAY).isNotEmpty() &&
@@ -233,14 +230,12 @@ class UpdateDuringAttemptTest {
         }
         assertTrue(playback.isPlaying())
 
-        // Selecting and saving an answer still succeeds on server.
         composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
         waitUntilWithMainLooper {
             attemptServer.callCount(AttemptOperation.SAVE_ANSWERS) >= 1
         }
         assertTrue(attemptServer.callCount(AttemptOperation.SAVE_ANSWERS) >= 1)
 
-        // Submitting the attempt still succeeds while update overlay waits.
         composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_ACTION_BUTTON).performClick()
         waitUntilWithMainLooper {
             composeRule.onAllNodes(hasTestTag(PlayerTestTags.SUBMIT_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
@@ -252,7 +247,6 @@ class UpdateDuringAttemptTest {
         }
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        // Leaving PlayerRoute immediately shows UpdateRequiredScreen.
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_MY_EXAMS).performClick()
         composeRule.waitForIdle()
 
@@ -517,7 +511,7 @@ class UpdateDuringAttemptTest {
         var navigator: AppNavigator? = null
 
         composeRule.setContent {
-            val rotatingContext = androidx.compose.runtime.remember(composeRule.activity) {
+            val rotatingContext = remember(composeRule.activity) {
                 TestRotatingActivity(composeRule.activity) { changingConfig }
             }
             CompositionLocalProvider(
@@ -551,7 +545,6 @@ class UpdateDuringAttemptTest {
         composeRule.waitForIdle()
         assertEquals(UpdateState.None, controller.visibleState.value)
 
-        // Simulate Activity config-change dispose coinciding with session becoming SignedOut.
         composeRule.runOnIdle {
             changingConfig = true
             mounted = false
