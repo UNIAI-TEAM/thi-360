@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   ChartColumn,
   ClipboardCheck,
   ClipboardList,
@@ -145,9 +146,15 @@ export const NAVIGATION: readonly NavGroup[] = [
         href: "/support",
         icon: Headset,
         permission: "SUPPORT.VIEW",
-        excludePrefixes: ["/support/groups"],
+        excludePrefixes: ["/support/groups", "/support/holidays"],
       },
       { id: "supportGroups", href: "/support/groups", icon: UsersRound, permission: "SUPPORT.MANAGE" },
+      {
+        id: "supportHolidays",
+        href: "/support/holidays",
+        icon: CalendarDays,
+        permission: ["SUPPORT.VIEW", "SUPPORT.MANAGE"],
+      },
       { id: "reports", scoped: true, href: "/reports", icon: ChartColumn, permission: "REPORT.VIEW" },
       { id: "announcements", href: "/announcements", icon: Megaphone, permission: "ANNOUNCEMENT.VIEW" },
     ],

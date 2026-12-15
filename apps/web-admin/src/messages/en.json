@@ -2338,6 +2338,10 @@
         "label": "Support teams",
         "description": "Manage support teams, intake team, and members."
       },
+      "supportHolidays": {
+        "label": "Public holidays",
+        "description": "Manage annual public holidays used to calculate support and refund deadlines."
+      },
       "reports": {
         "label": "Reports",
         "description": "View reports for your assigned groups."
@@ -12378,6 +12382,7 @@
       "ATTEMPT_STARTED": "Attempt started",
       "ATTEMPT_SUBMITTED": "Attempt submitted",
       "ATTEMPT_TIME_UP": "Attempt time up",
+      "BUSINESS_CALENDAR_UPDATED": "Update public holiday calendar",
       "CLASS_EXAM_ASSIGNED": "Class exam assigned",
       "CLASS_GRANT_CREATED": "Class entitlement granted",
       "CLASS_GRANT_REVOKED": "Class entitlement revoked",
@@ -12453,6 +12458,7 @@
       "AUDIT_EVENT": "Audit event",
       "AUDIT_PARTITION": "Audit partition",
       "AUTHZ_BULK": "Bulk authorization",
+      "BUSINESS_CALENDAR": "Public holiday calendar",
       "COMPENSATION": "Attempt compensation",
       "DECISION": "Refund decision",
       "EXAM_SNAPSHOT": "Exam version snapshot",
@@ -12716,6 +12722,94 @@
       "tooLong": "Reason must be at most {max} characters.",
       "cancel": "Cancel",
       "close": "Close"
+    }
+  },
+  "supportHolidays": {
+    "title": "Public holidays",
+    "description": "Manage annual public holiday dates used to calculate support and refund deadlines.",
+    "yearLabel": "Calendar year",
+    "yearQuickLabel": "Quick year switcher",
+    "status": {
+      "configured": "Configured",
+      "unconfigured": "Not configured",
+      "dirty": "Unsaved changes"
+    },
+    "warning": {
+      "title": "Holiday calendar missing",
+      "bothMissing": "Public holidays for {currentYear} and {nextYear} are not configured yet. Deadlines falling in unconfigured years cannot be calculated.",
+      "currentMissing": "The current year ({year}) does not have a holiday calendar yet. Deadlines falling in this year cannot be calculated.",
+      "nextMissing": "Next year ({year}) does not have a holiday calendar yet. Configure it once the official notice is published to avoid deadline gaps.",
+      "openYear": "Open {year}"
+    },
+    "readOnlyNotice": "You are in view-only mode. To edit public holidays, you need Manage support teams permission.",
+    "unconfiguredBanner": "Year {year} has not been configured yet. Enter the official reference number and holiday dates, then save to apply immediately.",
+    "unconfiguredReadOnly": "Year {year} has not been configured yet.",
+    "source": {
+      "label": "Official reference",
+      "placeholder": "Example: Notice No. 6150/TB-BLDTBXH",
+      "hint": "Reference number of the official notice or decision (up to {max} characters).",
+      "required": "Please enter the official reference number.",
+      "tooLong": "Official reference must be at most {max} characters.",
+      "emptyReadOnly": "Not configured"
+    },
+    "picker": {
+      "label": "Add public holiday",
+      "placeholder": "dd/mm/yyyy",
+      "addButton": "Add date",
+      "required": "Please select or enter a valid date.",
+      "outOfYear": "Holiday date must belong to year {year}.",
+      "duplicate": "Date {date} is already in the list."
+    },
+    "list": {
+      "heading": "Public holidays in {year}",
+      "count": "{count, plural, one {# holiday} other {# holidays}}",
+      "emptyTitle": "No holidays added yet",
+      "emptyDescription": "Add official holiday dates for {year} above, or save an empty list if this year has no additional holidays.",
+      "emptyReadOnlyDescription": "No public holidays have been recorded for {year}.",
+      "removeButton": "Remove {date}",
+      "tableDate": "Date",
+      "tableWeekday": "Day of week",
+      "tableAction": "Action"
+    },
+    "meta": {
+      "version": "Version v{version}",
+      "updatedAt": "Updated {time}",
+      "updatedBy": "by {actor}",
+      "footnote": "Changes apply immediately to future deadline calculations. Previously stored deadlines are not recalculated."
+    },
+    "actions": {
+      "save": "Save {year} calendar",
+      "discard": "Discard changes",
+      "reload": "Reload latest",
+      "retry": "Retry"
+    },
+    "configuredYears": {
+      "heading": "Configured years",
+      "empty": "No years configured yet.",
+      "daysCount": "{count, plural, one {# day} other {# days}}"
+    },
+    "errors": {
+      "loadTitle": "Could not load public holidays",
+      "loadDescription": "A connection error occurred. Please try again.",
+      "versionConflict": "The {year} calendar was updated by someone else before you saved. Your edits are still preserved here—reload the latest version and review before saving again.",
+      "forbidden": "You do not have permission to edit public holidays.",
+      "validation": "Submitted data is invalid. Please check the reference number and holiday dates.",
+      "generic": "Could not save the holiday calendar. Please try again."
+    },
+    "toast": {
+      "saved": "Saved {year} public holiday calendar."
+    },
+    "unsavedDialog": {
+      "switchTitle": "Discard unsaved changes?",
+      "switchDescription": "You have unsaved changes for {currentYear}. Switching to {targetYear} will discard them.",
+      "switchConfirm": "Switch to {targetYear}",
+      "leaveTitle": "Leave this page?",
+      "leaveDescription": "You have unsaved changes for {currentYear}. Leaving this page will discard them.",
+      "leaveConfirm": "Leave page",
+      "reloadTitle": "Reload latest version?",
+      "reloadDescription": "Reloading will replace your unsaved edits for {currentYear} with the latest version from the server.",
+      "reloadConfirm": "Reload latest",
+      "stay": "Stay"
     }
   }
 }

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
+import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import {
   SupportHolidaysApiError,
@@ -12,10 +13,12 @@ import {
 } from "../api";
 import { SupportHolidaysView } from "../holidays-view";
 
+const routerPush = vi.fn();
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/support/holidays",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
 const MANAGE_SESSION: Session = {
@@ -36,6 +39,16 @@ const VIEW_ONLY_SESSION: Session = {
   access: "MANAGE",
   homeUrl: "http://localhost:3001",
   permissions: ["SUPPORT.VIEW"],
+};
+
+const NO_PERM_SESSION: Session = {
+  id: "user-none",
+  username: "order_only",
+  fullName: "Nhân viên đơn hàng",
+  realm: "APP",
+  access: "MANAGE",
+  homeUrl: "http://localhost:3001",
+  permissions: ["ORDER.VIEW"],
 };
 
 const PLATFORM_SESSION: Session = {
@@ -149,7 +162,7 @@ describe("Màn quản trị Ngày nghỉ lễ (red: UNI-3372)", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Ngày nghỉ lễ" })).toBeInTheDocument();
-    expect(await screen.findByText("TB-SYNTH-2026/01")).toBeInTheDocument();
+    expect((await screen.findAllByText("TB-SYNTH-2026/01")).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole("button", { name: "Lưu lịch năm 2026" })).toBeNull();
     viewOnly.unmount();
 
@@ -209,7 +222,104 @@ describe("Màn quản trị Ngày nghỉ lễ (red: UNI-3372)", () => {
     await user.type(sourceInput, "TB-SYNTH-2026/UNSAVED");
 
     await user.click(screen.getByRole("button", { name: "2027" }));
-    const dialog = await screen.findByRole("alertdialog").catch(() => screen.findByRole("dialog"));
-    expect(within(dialog).getByText(/thay đổi chưa lưu/i)).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /thay đổi chưa lưu/i })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Chuyển sang năm 2027" }));
+    await waitFor(() => {
+      expect(screen.getByText("Chưa khai")).toBeInTheDocument();
+    });
+  });
+
+  it("thêm ngày, xoá ngày, kiểm trùng ngày, kiểm thiếu số văn bản và lưu cả năm", async () => {
+    const user = userEvent.setup();
+    const saveYear = vi.fn(async (year: number, input: { source: string; holidays: string[]; version: number }) => ({
+      year,
+      configured: true,
+      source: input.source,
+      holidays: input.holidays,
+      version: input.version + 1,
+      updatedAt: "2026-06-11T02:00:00Z",
+      updatedByName: "holiday_manager",
+    }));
+    const deps = makeDeps({ saveYear });
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <SupportHolidaysView deps={deps} initialYear={2026} />
+      </SessionProvider>,
+    );
+
+    const saveBtn = await screen.findByRole("button", { name: "Lưu lịch năm 2026" });
+    await user.click(saveBtn);
+    expect(await screen.findByText("Vui lòng nhập số văn bản làm căn cứ.")).toBeInTheDocument();
+    expect(saveYear).not.toHaveBeenCalled();
+
+    const sourceInput = screen.getByLabelText(/Số văn bản/);
+    await user.type(sourceInput, "TB-SYNTH-2026/NEW");
+
+    const dateInput = screen.getByLabelText("Thêm ngày nghỉ lễ");
+    await user.type(dateInput, "15/06/2026");
+    await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
+    expect(await screen.findByText("15/06/2026")).toBeInTheDocument();
+
+    // Duplicate date is rejected cleanly
+    await user.type(dateInput, "15/06/2026");
+    await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
+    expect(await screen.findByText("Ngày 15/06/2026 đã có trong danh sách.")).toBeInTheDocument();
+
+    // Add second date and remove first
+    await user.clear(dateInput);
+    await user.type(dateInput, "18/06/2026");
+    await user.click(screen.getByRole("button", { name: "Thêm ngày" }));
+    expect(await screen.findByText("18/06/2026")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bỏ ngày 15/06/2026" }));
+    expect(screen.queryByText("15/06/2026")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Lưu lịch năm 2026" }));
+    await waitFor(() => {
+      expect(saveYear).toHaveBeenCalledWith(2026, {
+        source: "TB-SYNTH-2026/NEW",
+        holidays: ["2026-06-18"],
+        version: 0,
+      });
+    });
+  });
+
+  it("thiếu quyền hiện ForbiddenView; lỗi tải cho thử lại; bản en không trộn tiếng Việt", async () => {
+    const deps = makeDeps();
+    const denied = renderWithProviders(
+      <SessionProvider loadSession={async () => NO_PERM_SESSION}>
+        <SupportHolidaysView deps={deps} initialYear={2026} />
+      </SessionProvider>,
+    );
+    expect(await screen.findByText("Bạn không có quyền vào trang này")).toBeInTheDocument();
+    expect(deps.getYear).not.toHaveBeenCalled();
+    denied.unmount();
+
+    const failingDeps = makeDeps({
+      getYear: vi.fn(async () => {
+        throw new SupportHolidaysApiError(500, "boom");
+      }),
+    });
+    const failed = renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <SupportHolidaysView deps={failingDeps} initialYear={2026} />
+      </SessionProvider>,
+    );
+    expect(await screen.findByText("Chưa tải được lịch ngày nghỉ lễ")).toBeInTheDocument();
+    failed.unmount();
+
+    const enView = renderWithProviders(
+      <SessionProvider loadSession={async () => MANAGE_SESSION}>
+        <SupportHolidaysView deps={makeDeps({ getOverview: vi.fn(async () => CONFIGURED_OVERVIEW), getYear: vi.fn(async () => configuredYear2026()) })} initialYear={2026} />
+      </SessionProvider>,
+      { locale: "en", messages: enMessages },
+    );
+    expect(await screen.findByRole("heading", { name: "Public holidays" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Save 2026 calendar" })).toBeInTheDocument();
+    expect(enView.container.textContent).not.toMatch(/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i);
+    enView.unmount();
   });
 });
