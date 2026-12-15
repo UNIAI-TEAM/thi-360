@@ -1,17 +1,22 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { listAuditEvents, type components } from "@thi360/api-client";
 import { Card } from "@thi360/ui";
+import { groupLabel } from "@/features/support/group-label";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { useGatedQuery } from "@/lib/api/gated-query";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
+import { parseOpsScopeAuditEvent, resolveAuditGroupName } from "./ops-scope";
 import { auditFeedOptions, Notice } from "./shared";
 
 type Event = components["schemas"]["AuditEventSummary"];
 
 export function EventFields({ row, scope }: { row: Event; scope: string }) {
   const t = useTranslations("journal");
+  const auditOpsT = useTranslations("audit.opsScope");
+  const opsScopeT = useTranslations("opsScope");
+  const locale = useLocale();
   const source = useMemo(
     () => REALTIME_SOURCES.auditEventFields.source(row.id ?? ""),
     [row.id],
@@ -71,7 +76,42 @@ export function EventFields({ row, scope }: { row: Event; scope: string }) {
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
 
-  if (!revisions.length && !matched.reason && !matched.errorCode) {
+  const opsScope = parseOpsScopeAuditEvent(matched);
+  const opsScopeGroup = opsScope
+    ? groupLabel(
+        { groupNameVi: opsScope.groupNameVi, groupNameEn: opsScope.groupNameEn },
+        locale,
+        opsScope.metricGroup ? opsScopeT(`metrics.${opsScope.metricGroup}.name`) : "",
+      ) || null
+    : null;
+  const ticketTeam =
+    matched.targetType?.trim().toUpperCase() === "TICKET"
+      ? resolveAuditGroupName(matched, locale)
+      : null;
+  const beforeBag = matched.before as Record<string, unknown> | undefined;
+  const afterBag = matched.after as Record<string, unknown> | undefined;
+  const renamePrevious =
+    matched.action === "SUPPORT_GROUP_RENAME"
+      ? [beforeBag?.nameVi, beforeBag?.nameEn]
+          .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+          .join(" / ") || null
+      : null;
+  const renameNext =
+    matched.action === "SUPPORT_GROUP_RENAME"
+      ? [afterBag?.nameVi, afterBag?.nameEn]
+          .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+          .join(" / ") || null
+      : null;
+
+  if (
+    !revisions.length &&
+    !opsScopeGroup &&
+    !ticketTeam &&
+    !renamePrevious &&
+    !renameNext &&
+    !matched.reason &&
+    !matched.errorCode
+  ) {
     return null;
   }
 
@@ -79,6 +119,30 @@ export function EventFields({ row, scope }: { row: Event; scope: string }) {
     <Card padding="md" className="flex flex-col gap-4">
       <h2 className="text-title font-semibold text-text">{t("changesSection")}</h2>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-body @md:grid-cols-2">
+        {opsScopeGroup && (
+          <div className="flex flex-col gap-1">
+            <dt className="text-caption text-text-muted">{auditOpsT("scopeGroup")}</dt>
+            <dd className="font-medium wrap-anywhere text-text">{opsScopeGroup}</dd>
+          </div>
+        )}
+        {ticketTeam && (
+          <div className="flex flex-col gap-1">
+            <dt className="text-caption text-text-muted">{auditOpsT("supportTeam")}</dt>
+            <dd className="font-medium wrap-anywhere text-text">{ticketTeam}</dd>
+          </div>
+        )}
+        {renamePrevious && (
+          <div className="flex flex-col gap-1">
+            <dt className="text-caption text-text-muted">{auditOpsT("previousNames")}</dt>
+            <dd className="wrap-anywhere text-text">{renamePrevious}</dd>
+          </div>
+        )}
+        {renameNext && (
+          <div className="flex flex-col gap-1">
+            <dt className="text-caption text-text-muted">{auditOpsT("newNames")}</dt>
+            <dd className="font-medium wrap-anywhere text-text">{renameNext}</dd>
+          </div>
+        )}
         {revisions.map(({ key, versionNo, revisionId }) => (
           <div key={key} className="flex flex-col gap-1">
             <dt className="text-caption text-text-muted">{t(key)}</dt>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { searchSupportQueue } from "@thi360/api-client";
 import {
   Badge,
@@ -41,6 +42,7 @@ import { getErrorStatus } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListUrlState } from "@/lib/list-url-state";
 import { categories, cleanFilter, listHref, queueQuery, states } from "./filters";
+import { groupLabel } from "./group-label";
 import {
   categoryLabel,
   channelLabel,
@@ -283,6 +285,7 @@ function QueueRows({
   refreshing,
   nowMs,
   locale,
+  noSupportGroups,
 }: {
   items: Item[];
   filters: string;
@@ -291,6 +294,7 @@ function QueueRows({
   refreshing: boolean;
   nowMs: number;
   locale: string;
+  noSupportGroups: boolean;
 }) {
   const { t } = desk;
   const data = useMemo(() => items.filter((row): row is Row => !!row.ticketId), [items]);
@@ -307,6 +311,7 @@ function QueueRows({
           const item = row.original;
           const title = ticketTitle(item, desk);
           const displayCode = item.code?.trim();
+          const teamName = groupLabel(item, locale);
           return (
             <div className="flex min-w-56 max-w-md flex-col items-start gap-1 py-1">
               <TicketLink id={item.ticketId} filters={filters} label={title} />
@@ -318,6 +323,12 @@ function QueueRows({
                   </>
                 )}
                 <span>{categoryLabel(item.category, desk)}</span>
+                {teamName && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="text-text-secondary">{teamName}</span>
+                  </>
+                )}
                 {item.sourceLabel && (
                   <>
                     <span aria-hidden>·</span>
@@ -381,13 +392,18 @@ function QueueRows({
         <EmptyState
           headingLevel={2}
           icon={<Inbox />}
-          title={t("empty")}
-          description={t(filtered ? "emptyFiltered" : "emptyQueue")}
+          title={noSupportGroups ? t("emptyNoScopeTitle") : t("empty")}
+          description={
+            noSupportGroups
+              ? t("emptyNoScopeDescription")
+              : t(filtered ? "emptyFiltered" : "emptyQueue")
+          }
         />
       }
       cards={{
         render: (row) => {
           const title = ticketTitle(row, desk);
+          const teamName = groupLabel(row, locale);
           const subtitle = [row.code?.trim(), categoryLabel(row.category, desk), row.sourceLabel]
             .filter(Boolean)
             .join(" · ");
@@ -419,6 +435,7 @@ function QueueRows({
                 ) : undefined
               }
               meta={[
+                teamName ? { label: t("teamLabel"), value: teamName } : false,
                 { label: t("sender"), value: senderMetaText(row, desk) },
                 { label: t("assigneeColumn"), value: assigneeMetaText(row, t) },
                 latestRelative ? { label: t("lastActivityLabel"), value: latestRelative } : false,
@@ -689,6 +706,29 @@ export function Queue() {
     queryFn: () => searchSupportQueue(client(), queueQuery(params)),
   });
 
+  const emptyScopeQuery = useQuery({
+    queryKey: ["desk-empty-scope", user?.realm, user?.id, query.dataUpdatedAt],
+    enabled: Boolean(
+      user &&
+        user.realm !== "MASTER" &&
+        query.denied === null &&
+        query.isSuccess &&
+        (query.data?.total ?? 0) === 0,
+    ),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: "always",
+    queryFn: async () => {
+      try {
+        const res = await client().GET("/api/v1/admin/operations/entries", { cache: "no-store" });
+        return res.response.ok && res.data ? res.data : null;
+      } catch {
+        return null;
+      }
+    },
+  });
+  const hasNoSupportGroups = emptyScopeQuery.data?.desk === false;
+
   const shouldRecoverCursor =
     Boolean(currentCursor) && query.isError && getErrorStatus(query.error) === 400;
   if (shouldRecoverCursor && cursorRecoveryTarget !== filtersWithoutCursor) {
@@ -806,6 +846,7 @@ export function Queue() {
               refreshing={isRefreshing}
               nowMs={nowMs}
               locale={locale}
+              noSupportGroups={hasNoSupportGroups}
             />
             {query.data?.nextCursor && (
               <div className="flex justify-end border-t border-border px-4 py-3">

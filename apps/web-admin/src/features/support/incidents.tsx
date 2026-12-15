@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  DeskHttpError,
   createSupportIncident,
   listSupportIncidentQueues,
   listSupportIncidents,
@@ -47,6 +48,7 @@ import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListUrlState } from "@/lib/list-url-state";
+import { groupLabel, groupSearchText } from "./group-label";
 import {
   CopyIdButton,
   canModifySupport,
@@ -54,7 +56,6 @@ import {
   DeskListDeniedCard,
   formatIncidentDuration,
   formatIncidentWindowText,
-  formatQueueLabel,
   formatRelativeTime,
   formatShortVietnamDateTime,
   incidentStatusTone,
@@ -212,6 +213,7 @@ function CreateIncidentDialog({
   onCreated: () => void;
 }) {
   const { client, user, t } = desk;
+  const locale = useLocale();
   const [selectedQueueId, setSelectedQueueId] = useState("");
   const [title, setTitle] = useState("");
   const [lostAtLocal, setLostAtLocal] = useState("");
@@ -233,17 +235,26 @@ function CreateIncidentDialog({
     () => queues.find((q) => q.defaultIntake)?.queueId ?? queues[0]?.queueId ?? "",
     [queues],
   );
-  const effectiveQueueId = selectedQueueId || defaultQueueId;
+  const effectiveQueueId = useMemo(() => {
+    if (selectedQueueId && queues.some((q) => q.queueId === selectedQueueId)) {
+      return selectedQueueId;
+    }
+    return defaultQueueId;
+  }, [selectedQueueId, queues, defaultQueueId]);
 
   const queueOptions = useMemo<SelectOption[]>(
     () =>
       queues
         .filter((q): q is typeof q & { queueId: string } => Boolean(q.queueId))
-        .map((q) => ({
-          value: q.queueId,
-          label: formatQueueLabel(q.code, q.defaultIntake, t),
-        })),
-    [queues, t],
+        .map((q) => {
+          const text = groupLabel(q, locale, t("unknown"));
+          return {
+            value: q.queueId,
+            label: text,
+            textValue: groupSearchText(q) || text,
+          };
+        }),
+    [queues, locale, t],
   );
 
   const lostAtIso = lostAtLocal ? vietnamDateTimeLocalToIso(lostAtLocal) : null;
@@ -285,8 +296,18 @@ function CreateIncidentDialog({
       resetForm();
       onOpenChange(false);
       onCreated();
-    } catch {
-      setErrorText(t("incidentActionError"));
+    } catch (error) {
+      if (
+        error instanceof DeskHttpError &&
+        error.status === 409 &&
+        error.code === "SUPPORT_GROUP_INACTIVE"
+      ) {
+        setErrorText(t("incidentGroupInactive"));
+        setSelectedQueueId("");
+        void queuesQuery.refetch();
+      } else {
+        setErrorText(t("incidentActionError"));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -327,11 +348,15 @@ function CreateIncidentDialog({
                 {(fieldProps) => (
                   <Select
                     {...fieldProps}
+                    searchable
                     disabled={submitting}
                     value={effectiveQueueId || undefined}
                     options={queueOptions}
                     placeholder={t("selectQueuePlaceholder")}
-                    onValueChange={setSelectedQueueId}
+                    onValueChange={(nextQueueId) => {
+                      setSelectedQueueId(nextQueueId);
+                      setErrorText(null);
+                    }}
                   />
                 )}
               </FormField>
@@ -498,7 +523,7 @@ function IncidentRows({
         header: t("teamLabel"),
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text">
-            {formatQueueLabel(row.original.queueCode, row.original.defaultIntakeQueue, t)}
+            {groupLabel(row.original, locale, t("unknown"))}
           </span>
         ),
       },
@@ -595,7 +620,7 @@ function IncidentRows({
                 },
                 {
                   label: t("teamLabel"),
-                  value: formatQueueLabel(row.queueCode, row.defaultIntakeQueue, t),
+                  value: groupLabel(row, locale, t("unknown")),
                 },
                 { label: t("creatorColumn"), value: creatorMetaText(row, t) },
                 createdShort ? { label: t("createdAtColumn"), value: createdShort } : false,

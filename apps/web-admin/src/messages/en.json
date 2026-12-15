@@ -11769,8 +11769,11 @@
     "fallbackTitle": "{category} · {code}",
     "unknownAccount": "Unknown account",
     "assignedFallback": "Assigned",
-    "defaultIntakeQueue": "Default intake team",
-    "queueCodeLabel": "Support team {code}",
+    "emptyNoScopeTitle": "You are not assigned to any support team yet",
+    "emptyNoScopeDescription": "Your account has permission to view support tickets, but you have not been assigned to any support team yet. Please contact an administrator to be added to a team.",
+    "transferGroupInactive": "This team was just suspended and cannot receive transferred tickets. The team list has been updated.",
+    "transferQueueEmpty": "There are no other active support teams available to transfer this ticket to.",
+    "incidentGroupInactive": "This team was just suspended and cannot accept new incidents. The team list has been updated.",
     "filteredByStudent": "Filtered by selected student",
     "clearStudentFilter": "Clear student filter",
     "linkedTickets": "Linked tickets",
@@ -12072,7 +12075,7 @@
     "apply": "Apply at a new cut",
     "group": "Report group",
     "detailRows": "Detail rows",
-    "teamId": "Team ID",
+    "teamId": "Support team",
     "vietnamTime": "Vietnam time",
     "level": "Report detail",
     "totals": "Totals",
@@ -12199,7 +12202,6 @@
     "help_pendingOrders": "Pending orders grouped by creation date.",
     "help_primary": "Payments toward the order amount.",
     "help_excess": "Payments above the order amount.",
-    "showFilterValue": "Show filter value",
     "help_gross": "Order payments plus overpayments.",
     "help_voucherDiscount": "Total discount from voucher codes on orders counted in the period.",
     "help_refund": "Total refunds issued to customers.",
@@ -12496,6 +12498,11 @@
       "SCORE_CORRECTION_REJECTED": "Score correction rejected",
       "STUDENT_NOTIFICATION_READ": "Notification marked as read",
       "STUDENT_NOTIFICATION_READ_ALL": "All notifications marked as read",
+      "SUPPORT_GROUP_CREATE": "Create support team",
+      "SUPPORT_GROUP_RENAME": "Rename support team",
+      "SUPPORT_GROUP_REOPEN": "Reopen support team",
+      "SUPPORT_GROUP_SET_INTAKE": "Change intake team",
+      "SUPPORT_GROUP_SUSPEND": "Suspend support team",
       "TICKET_ASSIGNED": "Support ticket assigned",
       "TICKET_CHANNEL_RECORDED": "Recorded support ticket channel",
       "TICKET_CLOCK_ATTESTED": "Refund deadline milestone attested",
@@ -12544,6 +12551,7 @@
       "SCORING_TEMPLATE": "Scoring template",
       "STOREFRONT": "Storefront",
       "STUDENT_NOTIFICATION": "Student notification",
+      "SUPPORT_GROUP": "Support team",
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
     },
@@ -12780,6 +12788,100 @@
       "tooLong": "Reason must be at most {max} characters.",
       "cancel": "Cancel",
       "close": "Close"
+    }
+  },
+  "opsScope": {
+    "title": "Operations scope",
+    "description": "Choose which support teams and report groups this user can view. What they can do is still determined by the roles and permissions above.",
+    "supportGroupsTitle": "Support teams",
+    "supportGroupsCount": "{count, plural, =1 {1 team} other {# teams}}",
+    "addGroupButton": "Add team",
+    "addGroupDisabledTooltip": "Teams can only be added to an active account.",
+    "addGroupSearchPlaceholder": "Team name",
+    "addGroupSearchLabel": "Search support teams",
+    "addGroupListLabel": "Choose a support team to add",
+    "addGroupEmpty": "No more teams available to add",
+    "supportGroupsEmpty": "This user does not belong to any support team yet.",
+    "intakeBadge": "Intake team",
+    "suspendedBadge": "Suspended",
+    "removeGroupAria": "Remove from {name}",
+    "removeGroupTooltip": "Remove from team",
+    "reportGroupsTitle": "Report groups",
+    "statusOn": "Yes",
+    "statusOff": "No",
+    "metricSwitchAria": "{action} {name} report group",
+    "metrics": {
+      "COMMERCE": {
+        "name": "Sales and grants",
+        "description": "Orders, revenue, and granted attempts"
+      },
+      "EXAM_LEARNING": {
+        "name": "Exam activity",
+        "description": "Attempts and score distribution"
+      },
+      "AI": {
+        "name": "AI tasks",
+        "description": "AI tasks and usage cost"
+      },
+      "SUPPORT": {
+        "name": "Support",
+        "description": "Tickets received and resolved"
+      }
+    },
+    "banners": {
+      "inactive": "This account is inactive. You can only remove support teams or turn off report groups.",
+      "deleted": "This account has been deleted. You can only remove support teams or turn off report groups.",
+      "readOnly": "You are in read-only mode. To change another user's scope, you need Assign roles together with View support tickets or View reports, plus the matching management permission or access to that team or report group."
+    },
+    "notes": {
+      "missingSupportView": "Add the View support tickets permission so this user can view tickets in these teams.",
+      "missingSupportModify": "Currently view-only for tickets. Add the Handle support tickets permission to process them.",
+      "missingReportView": "Add the View reports permission so this user can view these report groups.",
+      "supportReportTotals": "With the Support report group enabled, Reports will include support totals for these teams."
+    },
+    "dialogs": {
+      "grantGroupTitle": "Add to support team?",
+      "grantGroupDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have the View support tickets permission.",
+      "grantGroupConfirm": "Add to team",
+      "revokeGroupTitle": "Remove from support team?",
+      "revokeGroupDescription": "From the next data load, {person} will no longer be able to view tickets in “{name}”, including on open pages. Their roles and permissions will not change.",
+      "revokeGroupConfirm": "Remove from team",
+      "grantMetricTitle": "Turn on report group?",
+      "grantMetricDescription": "{person} will see “{name}” metrics in Reports when they have the View reports permission.",
+      "grantMetricConfirm": "Turn on",
+      "revokeMetricTitle": "Turn off report group?",
+      "revokeMetricDescription": "{person} will no longer be able to view “{name}” metrics or download its exports, including completed and in-progress files.",
+      "revokeMetricConfirm": "Turn off"
+    },
+    "toasts": {
+      "grantGroupSuccess": "Added to “{name}”.",
+      "revokeGroupSuccess": "Removed from “{name}”.",
+      "grantMetricSuccess": "Turned on “{name}” report group.",
+      "revokeMetricSuccess": "Turned off “{name}” report group.",
+      "alreadyGrantedGroup": "This user is already in “{name}”.",
+      "alreadyRevokedGroup": "This user is no longer in “{name}”.",
+      "alreadyGrantedMetric": "“{name}” report group is already turned on.",
+      "alreadyRevokedMetric": "“{name}” report group is already turned off."
+    },
+    "errors": {
+      "loadTitle": "Could not load operations scope",
+      "loadDescription": "Please check your network connection and try again.",
+      "groupInactive": "This team was just suspended and cannot be added. The team list has been updated.",
+      "targetInactive": "This account is no longer active and cannot receive new scope.",
+      "forbidden": "You do not have permission to make this change.",
+      "generic": "Could not update operations scope. Please try again."
+    }
+  },
+  "audit": {
+    "opsScope": {
+      "grantQueue": "Added to support team",
+      "revokeQueue": "Removed from support team",
+      "grantMetric": "Report group turned on",
+      "revokeMetric": "Report group turned off",
+      "scopeGroup": "Scope group",
+      "supportTeam": "Support team",
+      "previousNames": "Previous name",
+      "newNames": "New name"
     }
   },
   "supportHolidays": {

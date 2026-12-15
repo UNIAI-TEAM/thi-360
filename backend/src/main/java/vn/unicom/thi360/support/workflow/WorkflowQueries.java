@@ -103,7 +103,6 @@ class WorkflowQueries {
 
     record QueueOption(
             UUID queueId,
-            String code,
             boolean defaultIntake,
             @JsonInclude(JsonInclude.Include.NON_NULL) String nameVi,
             @JsonInclude(JsonInclude.Include.NON_NULL) String nameEn) {}
@@ -151,8 +150,6 @@ class WorkflowQueries {
             @JsonInclude(JsonInclude.Include.NON_NULL) String closedByName,
             @JsonInclude(JsonInclude.Include.NON_NULL) String closedByUsername,
             @JsonInclude(JsonInclude.Include.NON_NULL) Realm closedByRealm,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String queueCode,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean defaultIntakeQueue,
             @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameVi,
             @JsonInclude(JsonInclude.Include.NON_NULL) String queueNameEn,
             long linkedTicketCount,
@@ -716,7 +713,6 @@ class WorkflowQueries {
                         .thenComparing(SupportGroupRef::id))
                 .map(ref -> new QueueOption(
                         ref.id(),
-                        SupportDisplay.queueShortCode(ref.id()),
                         ref.intake(),
                         ref.nameVi(),
                         ref.nameEn()))
@@ -786,7 +782,6 @@ class WorkflowQueries {
         var rawRows = q.query(WorkflowQueries::rawIncidentRow).list();
         var pageRows = rawRows.stream().limit(size).toList();
         var actors = loadIncidentActors(pageRows, List.of());
-        UUID intakeGroupId = supportGroups.intakeGroupId();
         Set<UUID> queueIds = pageRows.stream()
                 .map(RawIncidentRow::queueId)
                 .filter(Objects::nonNull)
@@ -798,7 +793,6 @@ class WorkflowQueries {
                         row.linkedTicketCount(),
                         row.scopeCount(),
                         actors,
-                        intakeGroupId,
                         groupRefs.get(row.queueId())))
                 .toList();
         return new Page<>(
@@ -933,7 +927,7 @@ class WorkflowQueries {
                 .toList();
 
         var groupRef = raw.queueId() == null ? null : supportGroups.find(raw.queueId()).orElse(null);
-        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors, supportGroups.intakeGroupId(), groupRef);
+        var row = toIncident(raw, rawTickets.size(), scopes.size(), actors, groupRef);
         return new IncidentDetail(row, scopes, history, ticketIds, ticketSummaries);
     }
 
@@ -995,7 +989,6 @@ class WorkflowQueries {
             long linkedTicketCount,
             int scopeCount,
             Map<ActorKey, UserDirectory.UserSummary> actors,
-            UUID intakeGroupId,
             SupportGroupRef groupRef) {
         var creator = row.createdBy() == null || row.creatorRealm() == null
                 ? null
@@ -1024,8 +1017,6 @@ class WorkflowQueries {
                 SupportDisplay.displayName(closer),
                 closer == null ? null : SupportDisplay.safeUsername(closer.username()),
                 row.closedByRealm(),
-                SupportDisplay.queueShortCode(row.queueId()),
-                intakeGroupId.equals(row.queueId()),
                 groupRef == null ? null : groupRef.nameVi(),
                 groupRef == null ? null : groupRef.nameEn(),
                 linkedTicketCount,

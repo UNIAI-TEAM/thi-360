@@ -32,6 +32,11 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import {
+  OPS_SCOPE_QUERY_KEYS,
+  OpsScopeSection,
+  type OpsScopeApiDeps,
+} from "@/features/users/components/ops-scope-section";
+import {
   getEffectivePermissions as defaultGetEffectivePermissions,
   getUserPermissions as defaultGetUserPermissions,
   getUserRoles as defaultGetUserRoles,
@@ -83,6 +88,7 @@ export interface UserRbacTabProps {
   getEffectivePermissions?: (userId: string) => Promise<EffectivePermissionsResponse>;
   listRoles?: (params?: ListRolesParams) => Promise<PageResponseRoleSummaryResponse>;
   listPermissions?: () => Promise<PermissionResponse[]>;
+  opsScopeDeps?: Partial<OpsScopeApiDeps>;
 }
 
 export function UserRbacTab({
@@ -97,6 +103,7 @@ export function UserRbacTab({
   getEffectivePermissions = defaultGetEffectivePermissions,
   listRoles = defaultListRoles,
   listPermissions = defaultListPermissions,
+  opsScopeDeps,
 }: UserRbacTabProps) {
   const t = useTranslations("rbac");
   const commonT = useTranslations("common");
@@ -222,6 +229,8 @@ export function UserRbacTab({
       queryClient.invalidateQueries({ queryKey: ["users", "detail", userId] }),
       queryClient.invalidateQueries({ queryKey: ["users", "list"] }),
       queryClient.invalidateQueries({ queryKey: ["users", "audit", userId] }),
+      queryClient.invalidateQueries({ queryKey: OPS_SCOPE_QUERY_KEYS.user(userId) }),
+      queryClient.invalidateQueries({ queryKey: OPS_SCOPE_QUERY_KEYS.grantable(userId) }),
     ]);
   }
 
@@ -640,6 +649,14 @@ export function UserRbacTab({
           }
         />
       </Card>
+
+      <OpsScopeSection
+        userId={userId}
+        username={username}
+        fullName={fullName}
+        effectivePermissionCodes={effectivePermissions.map((item) => item.code)}
+        deps={opsScopeDeps}
+      />
 
       <Dialog open={rolesDialogOpen} onOpenChange={setRolesDialogOpen}>
         <DialogContent size="md" closeLabel={t("actions.close")}>

@@ -337,8 +337,8 @@ it("shows short code, student and assignee names in Detail without raw UUIDs and
   vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
     version: 2,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId,
     ownerName: "Nguyễn Văn An",
     ownerUsername: "an.nv",
@@ -367,7 +367,7 @@ it("shows short code, student and assignee names in Detail without raw UUIDs and
   expect(screen.getByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
   expect(screen.getByText("support01")).toBeVisible();
-  expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
+  expect(screen.getByText("Tiếp nhận chung")).toBeVisible();
   expect(screen.getAllByText(shortCode).length).toBeGreaterThanOrEqual(1);
 
   // Raw UUIDs must NOT appear anywhere in visible text
@@ -389,8 +389,8 @@ it("shows primary action and More menu items strictly according to ticket state 
   const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
     version: 1,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId: "owner-1",
     ownerName: "Nguyễn Văn An",
     summary: "Cần hỗ trợ thanh toán",
@@ -420,7 +420,12 @@ it("shows primary action and More menu items strictly according to ticket state 
     },
   ]);
   vi.spyOn(api, "listSupportTransferQueues").mockResolvedValue([
-    { queueId: otherQueueId, code: "NH-OTHER1", defaultIntake: false },
+    {
+      queueId: otherQueueId,
+      defaultIntake: false,
+      nameVi: "Hỗ trợ thanh toán",
+      nameEn: "Payment support",
+    },
   ]);
   vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
     items: [{ incidentId: incId, code: "SC261210INC001", title: "Gián đoạn VNPAY" }],
@@ -445,8 +450,8 @@ it("shows primary action and More menu items strictly according to ticket state 
   getTicket.mockResolvedValue({
     version: 3,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId: "owner-1",
     ownerName: "Nguyễn Văn An",
     assignee: { realm: "APP", id: "agent", displayName: "Nhân viên Hiện Tại", username: "agent" },
@@ -522,8 +527,8 @@ it("AC-1 & AC-4: Queue dùng 60s khi hub healthy + refetch theo tín hiệu, 4s 
     state: "NEW" as const,
     receivedAt: "2026-12-14T05:00:00Z",
     summary,
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     version: 1,
   });
 
@@ -619,8 +624,8 @@ it("R1-2 (red-first): Filter A bị 403 rồi chuyển sang Filter B đang tải
           state: "NEW" as const,
           receivedAt: "2026-12-15T01:00:00Z",
           summary: "Phiếu bí mật bộ lọc A",
-          queueCode: "NH-EB5AD7",
-          defaultIntakeQueue: true,
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
           version: 1,
         },
       ],
@@ -691,8 +696,8 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
             state: "NEW" as const,
             receivedAt: "2026-12-15T01:05:00Z",
             summary: "Phiếu trang 2",
-            queueCode: "NH-EB5AD7",
-            defaultIntakeQueue: true,
+            queueNameVi: "Tiếp nhận chung",
+            queueNameEn: "General intake",
             version: 1,
           },
         ],
@@ -711,8 +716,8 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
           state: "NEW" as const,
           receivedAt: "2026-12-15T01:00:00Z",
           summary: "Phiếu bí mật trang 1",
-          queueCode: "NH-EB5AD7",
-          defaultIntakeQueue: true,
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
           version: 1,
         },
       ],
@@ -768,8 +773,8 @@ it("R2-2: các trang cùng bộ lọc không đè dữ liệu của nhau và 400
             state: "NEW" as const,
             receivedAt: "2026-12-15T01:05:00Z",
             summary: "Dữ liệu trang 2",
-            queueCode: "NH-EB5AD7",
-            defaultIntakeQueue: true,
+            queueNameVi: "Tiếp nhận chung",
+            queueNameEn: "General intake",
             version: 1,
           },
         ],
@@ -788,8 +793,8 @@ it("R2-2: các trang cùng bộ lọc không đè dữ liệu của nhau và 400
           state: "NEW" as const,
           receivedAt: "2026-12-15T01:00:00Z",
           summary: "Dữ liệu trang 1",
-          queueCode: "NH-EB5AD7",
-          defaultIntakeQueue: true,
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
           version: 1,
         },
       ],

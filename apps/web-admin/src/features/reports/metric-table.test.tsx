@@ -56,7 +56,8 @@ function board(mode: string, responses: Record<string, () => Response>, retained
   client = createApiClient("https://test.invalid", {
     fetch: async (req) => {
       calls.push(req.clone());
-      const path = new URL(req.url).pathname.split("/reports/")[1]!;
+      const pathname = new URL(req.url).pathname;
+      const path = pathname.includes("/reports/") ? pathname.split("/reports/")[1]! : pathname;
       if (path === "dictionary") return Response.json(retained.dictionary);
       if (path === "snapshots/original") return Response.json(retained);
       if (!responses[path]) throw Error("unexpected " + path);
@@ -138,28 +139,64 @@ it("keeps the original job intent during draft edits and clears the page on READ
   expect(calls.some((r) => r.url.includes("download"))).toBe(false);
 });
 it("previews the applied commerce dimensions after the draft platform and voucher change", async () => {
-  const voucher = "a".repeat(8) + "-1111-4111-8111-" + "0".repeat(12);
-  const draft = voucher.replace("aaaa", "bbbb");
-  board("totals", {}, {
-    ...summary,
-    dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
-    filter: { ...summary.filter, group: "COMMERCE", platform: "WEB", voucherId: voucher,
-      product: { type: "EXAM", id: "original-product" }, dimensions: { form: "FULL" } },
-  });
-  const trigger = await screen.findByRole("button", { name: "Export CSV" });
-  await selectFilter("Order platform","App");
-  const more = screen.getByRole("button",{name:"More filters"});
-  expect(more).toHaveAttribute("aria-expanded","false");
-  fireEvent.click(more);
-  expect(screen.getByLabelText("Voucher ID")).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Voucher ID"), {target: {value: draft}});
-  fireEvent.click(trigger);
-  const modal = await screen.findByRole("dialog");
-  for (const item of within(modal).getAllByText("Show filter value")) fireEvent.click(item);
-  for (const value of ["Totals", "Website", voucher, "Exam", "original-product", "Full exam"])
-    expect(within(modal).getByText(value, {exact: value !== "Totals"})).toBeVisible();
-  expect(modal).not.toHaveTextContent(draft);
-  expect(within(modal).queryByText("App",{exact:true})).toBeNull();
+  const prevPerms = session.permissions;
+  session.permissions = ["REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.VIEW", "EXAM.VIEW", "PROMOTION.VIEW"];
+  try {
+    const voucher = "a".repeat(8) + "-1111-4111-8111-" + "0".repeat(12);
+    const draft = voucher.replace("aaaa", "bbbb");
+    const productId = "c".repeat(8) + "-1111-4111-8111-" + "0".repeat(12);
+    board(
+      "totals",
+      {
+        "/api/v1/admin/promotions": () =>
+          Response.json({
+            items: [
+              { id: voucher, code: "SAVE50", name: "Save 50%" },
+              { id: draft, code: "DRAFT10", name: "Draft 10%" },
+            ],
+          }),
+        "/api/v1/admin/exams": () =>
+          Response.json({
+            items: [{ id: productId, code: "HSA-01", name: "HSA Exam" }],
+          }),
+        "/api/v1/catalog/options": () => Response.json([]),
+        [`/api/v1/admin/exams/${productId}/versions`]: () => Response.json({ items: [] }),
+      },
+      {
+        ...summary,
+        dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+        filter: {
+          ...summary.filter,
+          group: "COMMERCE",
+          platform: "WEB",
+          voucherId: voucher,
+          product: { type: "EXAM", id: productId },
+          dimensions: { form: "FULL" },
+        },
+      },
+    );
+    const trigger = await screen.findByRole("button", { name: "Export CSV" });
+    await selectFilter("Order platform", "App");
+    const more = screen.getByRole("button", { name: "More filters" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    await vi.waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Voucher ID" })).toHaveTextContent("SAVE50 · Save 50%"),
+    );
+    await selectFilter("Voucher ID", "DRAFT10 · Draft 10%");
+    fireEvent.click(trigger);
+    const modal = await screen.findByRole("dialog");
+    for (const value of ["Totals", "Website", "SAVE50 · Save 50%", "Exam", "HSA-01 · HSA Exam", "Full exam"])
+      expect(within(modal).getByText(value, { exact: value !== "Totals" })).toBeVisible();
+    expect(modal).not.toHaveTextContent("DRAFT10 · Draft 10%");
+    expect(modal).not.toHaveTextContent(voucher);
+    expect(modal).not.toHaveTextContent(draft);
+    expect(modal).not.toHaveTextContent(productId);
+    expect(within(modal).queryByText("Show filter value")).toBeNull();
+    expect(within(modal).queryByText("App", { exact: true })).toBeNull();
+  } finally {
+    session.permissions = prevPerms;
+  }
 });
 it("preserves a queued ticket job on the next protected page", async () => {
   let page = 0;

@@ -68,22 +68,21 @@ class OpsModuleBootstrapIT {
                     from identity.role_permission rp
                     join identity.role r on r.id = rp.role_id
                     join identity.permission p on p.id = rp.permission_id
-                    where p.code in ('SUPPORT.VIEW', 'SUPPORT.MODIFY', 'SUPPORT.MANAGE',
-                                     'REPORT.VIEW', 'REPORT.EXPORT')
+                    where p.code like 'SUPPORT.%' or p.code like 'REPORT.%'
                     """, String.class)).containsExactlyInAnyOrder(
                     "system_admin:SUPPORT.VIEW",
                     "system_admin:SUPPORT.MODIFY",
                     "system_admin:SUPPORT.MANAGE",
                     "system_admin:REPORT.VIEW",
                     "system_admin:REPORT.EXPORT",
+                    "system_admin:REPORT.MANAGE",
                     "operations:SUPPORT.VIEW",
                     "operations:SUPPORT.MODIFY",
                     "operations:REPORT.VIEW");
             assertThat(jdbc.queryForList("""
                     select p.code from identity.user_permission up
                     join identity.permission p on p.id = up.permission_id
-                    where p.code in ('SUPPORT.VIEW', 'SUPPORT.MODIFY', 'SUPPORT.MANAGE',
-                                     'REPORT.VIEW', 'REPORT.EXPORT')
+                    where p.code like 'SUPPORT.%' or p.code like 'REPORT.%'
                     """, String.class)).isEmpty();
             if (legacy) {
                 assertThat(jdbc.queryForObject("select name from identity.role where code = 'OPERATIONS'", String.class))

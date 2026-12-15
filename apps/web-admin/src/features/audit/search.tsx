@@ -42,7 +42,9 @@ import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { rememberListUrl } from "@/lib/list-return";
 import { EventTime } from "./event-time";
+import { parseOpsScopeAuditEvent, resolveAuditGroupName } from "./ops-scope";
 import { vietnamDate } from "@/features/support/filters";
+import { groupLabel } from "@/features/support/group-label";
 
 export function Search({ search }: { search: string }) {
   return <Gate>{(scope) => <Results scope={scope} search={search} />}</Gate>;
@@ -128,6 +130,9 @@ function EventRows({
   refreshing: boolean;
 }) {
   const t = useTranslations("journal");
+  const auditOpsT = useTranslations("audit.opsScope");
+  const opsScopeT = useTranslations("opsScope");
+  const locale = useLocale();
   const rootMessages = useTranslations();
   const router = useRouter();
   const actionLabels = useAuditActionLabels();
@@ -138,6 +143,38 @@ function EventRows({
         ? (rootMessages.raw("opsDashboard.bulkChanges") as Record<string, string>)
         : undefined,
     [rootMessages],
+  );
+
+  const resolveRowAction = useCallback(
+    (row: EventRow): { label: string; detail: string | null } => {
+      const opsScope = parseOpsScopeAuditEvent(row);
+      if (opsScope) {
+        const label = auditOpsT(opsScope.actionKey);
+        const fallbackMetric = opsScope.metricGroup
+          ? opsScopeT(`metrics.${opsScope.metricGroup}.name`)
+          : "";
+        const detail =
+          groupLabel(
+            { groupNameVi: opsScope.groupNameVi, groupNameEn: opsScope.groupNameEn },
+            locale,
+            fallbackMetric,
+          ) || null;
+        return { label, detail };
+      }
+      return { label: resolveAuditActionLabel(row.action, actionLabels), detail: null };
+    },
+    [actionLabels, auditOpsT, locale, opsScopeT],
+  );
+
+  const resolveRowTarget = useCallback(
+    (row: EventRow): string | null => {
+      if (row.targetType?.trim().toUpperCase() === "TICKET") {
+        const ticketGroup = resolveAuditGroupName(row, locale);
+        if (ticketGroup) return ticketGroup;
+      }
+      return resolveReadableTargetLabel(row.targetType, row.targetLabel, bulkChanges);
+    },
+    [bulkChanges, locale],
   );
 
   const openEvent = useCallback(
@@ -182,28 +219,28 @@ function EventRows({
       {
         id: "action",
         header: t("action"),
-        cell: ({ row }) => (
-          <div className="min-w-36">
-            <EventLink
-              row={row.original}
-              query={query}
-              scope={scope}
-              label={resolveAuditActionLabel(row.original.action, actionLabels)}
-              onNavigate={openEvent}
-            />
-          </div>
-        ),
+        cell: ({ row }) => {
+          const { label, detail } = resolveRowAction(row.original);
+          return (
+            <div className="min-w-36">
+              <EventLink
+                row={row.original}
+                query={query}
+                scope={scope}
+                label={label}
+                onNavigate={openEvent}
+              />
+              {detail && <span className="block text-caption text-text-muted">{detail}</span>}
+            </div>
+          );
+        },
       },
       {
         id: "target",
         header: t("target"),
         cell: ({ row }) => {
           const typeLabel = resolveAuditTargetTypeLabel(row.original.targetType, targetLabels);
-          const businessLabel = resolveReadableTargetLabel(
-            row.original.targetType,
-            row.original.targetLabel,
-            bulkChanges,
-          );
+          const businessLabel = resolveRowTarget(row.original);
           if (businessLabel && typeLabel) {
             return (
               <div className="flex min-w-32 flex-col">
@@ -232,7 +269,7 @@ function EventRows({
         ),
       },
     ],
-    [actionLabels, bulkChanges, openEvent, query, scope, t, targetLabels],
+    [openEvent, query, resolveRowAction, resolveRowTarget, scope, t, targetLabels],
   );
 
   return (
@@ -262,11 +299,8 @@ function EventRows({
             ? `${actor.primary} · ${actor.secondary}`
             : actor.primary;
           const typeLabel = resolveAuditTargetTypeLabel(row.targetType, targetLabels);
-          const businessLabel = resolveReadableTargetLabel(
-            row.targetType,
-            row.targetLabel,
-            bulkChanges,
-          );
+          const businessLabel = resolveRowTarget(row);
+          const { label: actionLabel, detail: actionDetail } = resolveRowAction(row);
           const targetValue =
             typeLabel && businessLabel
               ? `${typeLabel}: ${businessLabel}`
@@ -278,12 +312,22 @@ function EventRows({
                   row={row}
                   query={query}
                   scope={scope}
-                  label={resolveAuditActionLabel(row.action, actionLabels)}
+                  label={actionLabel}
                   cardTitle
                   onNavigate={openEvent}
                 />
               }
-              caption={<EventTime value={row.occurredAt} />}
+              caption={
+                actionDetail ? (
+                  <>
+                    <span>{actionDetail}</span>
+                    <span aria-hidden> · </span>
+                    <EventTime value={row.occurredAt} />
+                  </>
+                ) : (
+                  <EventTime value={row.occurredAt} />
+                )
+              }
               status={
                 <StatusChip tone={row.outcome === "SUCCESS" ? "success" : "danger"}>
                   {t(row.outcome)}

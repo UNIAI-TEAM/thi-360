@@ -61,7 +61,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -87,6 +87,7 @@ import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
+import { groupLabel, groupSearchText } from "./group-label";
 import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
 import { formatHistoryReason, OutageAssessmentDialog } from "./outage-assessment-dialog";
 import {
@@ -95,7 +96,6 @@ import {
   classifyResponseDeadline,
   CopyIdButton,
   DeskDetailError,
-  formatQueueLabel,
   formatSenderSummary,
   formatShortVietnamDateTime,
   formatTicketCode,
@@ -521,6 +521,7 @@ function CaseFile({
   reload: () => Promise<void>;
 }) {
   const { client, t, tQuestion, user } = desk;
+  const locale = useLocale();
   const tForbidden = useTranslations("forbidden");
   const search = useSearchParams();
   const sourceContext = new URLSearchParams({ supportTicket: id });
@@ -548,6 +549,7 @@ function CaseFile({
     "claim" | "reply" | "note" | DialogCommand | null
   >(null);
   const [status, setStatus] = useState<"conflict" | "uncertain" | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [outageOpen, setOutageOpen] = useState(false);
   const [channelReceiptOpen, setChannelReceiptOpen] = useState(false);
@@ -772,14 +774,14 @@ function CaseFile({
       transferQueues
         .filter((q): q is QueueOption & { queueId: string } => Boolean(q.queueId))
         .map((q) => {
-          const text = formatQueueLabel(q.code, q.defaultIntake, t);
+          const text = groupLabel(q, locale, t("unknown"));
           return {
             value: q.queueId,
-            textValue: `${text} ${q.code ?? ""}`.trim(),
+            textValue: groupSearchText(q) || text,
             label: text,
           };
         }),
-    [transferQueues, t],
+    [transferQueues, locale, t],
   );
 
   function openDialog(nextCmd: DialogCommand) {
@@ -790,6 +792,7 @@ function CaseFile({
     setSelectedAssigneeKey("");
     setSelectedIncidentId(nextCmd === "unlink" ? (record.incident?.incidentId ?? "") : "");
     setSelectedQueueId("");
+    setDialogError(null);
   }
 
   async function readAgain() {
@@ -897,6 +900,7 @@ function CaseFile({
     lock.current = true;
     setPending(true);
     setActiveAction(cmd);
+    setDialogError(null);
     const v = { expectedVersion: version };
     try {
       if (cmd === "assign" && selectedAssignee?.id && selectedAssignee.realm) {
@@ -949,8 +953,25 @@ function CaseFile({
       setCmd(null);
       await reload();
     } catch (e) {
-      if (isAccessDeniedStatus(getErrorStatus(e))) onLost(e);
-      else setStatus(getErrorStatus(e) === 409 ? "conflict" : "uncertain");
+      if (
+        e instanceof api.DeskHttpError &&
+        e.status === 409 &&
+        e.code === "SUPPORT_GROUP_INACTIVE"
+      ) {
+        if (cmd === "transfer") {
+          setDialogError(t("transferGroupInactive"));
+          setSelectedQueueId("");
+          void transferQueuesQuery.refetch();
+        } else if (cmd === "newIncident") {
+          setDialogError(t("incidentGroupInactive"));
+        } else {
+          setStatus("conflict");
+        }
+      } else if (isAccessDeniedStatus(getErrorStatus(e))) {
+        onLost(e);
+      } else {
+        setStatus(getErrorStatus(e) === 409 ? "conflict" : "uncertain");
+      }
     } finally {
       lock.current = false;
       setPending(false);
@@ -1401,7 +1422,7 @@ function CaseFile({
               <div className="flex flex-col gap-0.5">
                 <dt className="text-caption text-text-muted">{t("teamLabel")}</dt>
                 <dd className="text-text">
-                  {formatQueueLabel(record.queueCode, record.defaultIntakeQueue, t)}
+                  {groupLabel(record, locale, t("unknown"))}
                 </dd>
               </div>
 
@@ -1676,6 +1697,11 @@ function CaseFile({
                               </span>
                             )}
                           </div>
+                          {h.action === "TRANSFER" && groupLabel(h, locale) && (
+                            <p className="text-caption text-text-secondary">
+                              {t("teamLabel")}: {groupLabel(h, locale)}
+                            </p>
+                          )}
                           {h.reason && (
                             <p className="whitespace-pre-wrap text-caption text-text-secondary">
                               {t("reason")}: {formatHistoryReason(t, h.action, h.reason)}
@@ -1986,18 +2012,30 @@ function CaseFile({
 
                 {cmd === "transfer" && (
                   <>
-                    <FormField label={t("selectQueue")}>
-                      {(f) => (
-                        <Select
-                          {...f}
-                          searchable
-                          value={selectedQueueId || undefined}
-                          placeholder={t("selectQueuePlaceholder")}
-                          options={transferQueueOptions}
-                          onValueChange={setSelectedQueueId}
-                        />
-                      )}
-                    </FormField>
+                    {transferQueueOptions.length === 0 ? (
+                      <p
+                        role="status"
+                        className="rounded-lg border border-border bg-subtle/50 px-3 py-2 text-body text-text-muted"
+                      >
+                        {t("transferQueueEmpty")}
+                      </p>
+                    ) : (
+                      <FormField label={t("selectQueue")}>
+                        {(f) => (
+                          <Select
+                            {...f}
+                            searchable
+                            value={selectedQueueId || undefined}
+                            placeholder={t("selectQueuePlaceholder")}
+                            options={transferQueueOptions}
+                            onValueChange={(nextQueueId) => {
+                              setSelectedQueueId(nextQueueId);
+                              setDialogError(null);
+                            }}
+                          />
+                        )}
+                      </FormField>
+                    )}
                     <FormField label={t("reason")}>
                       {(f) => (
                         <Textarea
@@ -2011,6 +2049,15 @@ function CaseFile({
                       )}
                     </FormField>
                   </>
+                )}
+
+                {dialogError && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-caption text-danger"
+                  >
+                    {dialogError}
+                  </p>
                 )}
 
                 {(changed || blocked) && (

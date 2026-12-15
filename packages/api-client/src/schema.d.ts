@@ -9936,7 +9936,6 @@ export interface components {
             assignee?: components["schemas"]["DeskAssignee"];
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
-            defaultIntakeQueue?: boolean;
             destination?: components["schemas"]["DeskDestination"];
             incident?: components["schemas"]["DeskIncidentSummary"];
             ownerEmailMasked?: string;
@@ -9945,7 +9944,6 @@ export interface components {
             ownerName?: string;
             ownerUsername?: string;
             questionConflict?: components["schemas"]["QuestionConflictInfo"];
-            queueCode?: string;
             /** Format: uuid */
             queueId?: string;
             queueNameEn?: string;
@@ -12501,7 +12499,6 @@ export interface components {
             /** @enum {string} */
             creatorRealm?: "APP" | "MASTER";
             creatorUsername?: string;
-            defaultIntakeQueue?: boolean;
             /** Format: uuid */
             incidentId?: string;
             /** Format: int64 */
@@ -12515,7 +12512,6 @@ export interface components {
             /** @enum {string} */
             platformFaultConfirmedByRealm?: "APP" | "MASTER";
             platformFaultConfirmedByUsername?: string;
-            queueCode?: string;
             queueNameEn?: string;
             queueNameVi?: string;
             /** Format: date-time */
@@ -15807,7 +15803,6 @@ export interface components {
             usedIn: components["schemas"]["LedgerRef"][];
         };
         QueueOption: {
-            code?: string;
             defaultIntake?: boolean;
             nameEn?: string;
             nameVi?: string;

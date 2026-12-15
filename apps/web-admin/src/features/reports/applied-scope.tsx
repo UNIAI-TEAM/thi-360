@@ -60,9 +60,7 @@ export function AppliedScope({ saved, mode, t, resolvedLabels }: {
           <div key={key} className="min-w-0">
             <dt className="text-text-muted">{t(key)}</dt>
             <dd>{key.endsWith("Id")
-              ? (resolvedLabels?.[key] ?? (
-                  <details><summary className="cursor-pointer text-primary-text">{t("showFilterValue")}</summary>{value}</details>
-                ))
+              ? (resolvedLabels?.[key] ?? t("unspecified"))
               : t(String(value))}</dd>
           </div>
         ))}
