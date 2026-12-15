@@ -20,45 +20,62 @@ function toPascalId(name) {
   return pascal[0].toUpperCase() + pascal.slice(1);
 }
 
-function collectSchemaRefs(node, schemas, acc) {
+function collectRefs(node, schemas, responses, schemaAcc, responseAcc) {
   if (Array.isArray(node)) {
-    for (const item of node) collectSchemaRefs(item, schemas, acc);
+    for (const item of node) collectRefs(item, schemas, responses, schemaAcc, responseAcc);
     return;
   }
   if (!node || typeof node !== "object") return;
 
   for (const [key, value] of Object.entries(node)) {
     if (key === "$ref" && typeof value === "string") {
-      const target = value.split("/").pop();
-      if (target && Object.hasOwn(schemas, target) && !acc.has(target)) {
-        acc.add(target);
-        collectSchemaRefs(schemas[target], schemas, acc);
+      if (value.startsWith("#/components/responses/")) {
+        const target = value.slice("#/components/responses/".length);
+        if (target && Object.hasOwn(responses, target) && !responseAcc.has(target)) {
+          responseAcc.add(target);
+          collectRefs(responses[target], schemas, responses, schemaAcc, responseAcc);
+        }
+      } else {
+        const target = value.split("/").pop();
+        if (target && Object.hasOwn(schemas, target) && !schemaAcc.has(target)) {
+          schemaAcc.add(target);
+          collectRefs(schemas[target], schemas, responses, schemaAcc, responseAcc);
+        }
       }
     } else if (key === "mapping" && value && typeof value === "object") {
       for (const ref of Object.values(value)) {
         const target = String(ref).split("/").pop();
-        if (target && Object.hasOwn(schemas, target) && !acc.has(target)) {
-          acc.add(target);
-          collectSchemaRefs(schemas[target], schemas, acc);
+        if (target && Object.hasOwn(schemas, target) && !schemaAcc.has(target)) {
+          schemaAcc.add(target);
+          collectRefs(schemas[target], schemas, responses, schemaAcc, responseAcc);
         }
       }
     } else {
-      collectSchemaRefs(value, schemas, acc);
+      collectRefs(value, schemas, responses, schemaAcc, responseAcc);
     }
   }
 }
 
-export function collectResponseSchemaNames(spec) {
+function collectResponseGraph(spec) {
   const schemas = spec?.components?.schemas ?? {};
-  const names = new Set();
+  const responses = spec?.components?.responses ?? {};
+  const schemaNames = new Set();
+  const responseNames = new Set();
   for (const pathItem of Object.values(spec?.paths ?? {})) {
     if (!pathItem || typeof pathItem !== "object") continue;
     for (const [method, operation] of Object.entries(pathItem)) {
       if (!HTTP_METHODS.has(method.toLowerCase()) || !operation || typeof operation !== "object") continue;
-      collectSchemaRefs(operation.responses ?? {}, schemas, names);
+      collectRefs(operation.responses ?? {}, schemas, responses, schemaNames, responseNames);
     }
   }
-  return [...names].sort();
+  return {
+    schemaNames: [...schemaNames].sort(),
+    responseNames: [...responseNames].sort(),
+  };
+}
+
+export function collectResponseSchemaNames(spec) {
+  return collectResponseGraph(spec).schemaNames;
 }
 
 function isNullableEnumNode(node) {
@@ -80,10 +97,14 @@ function countEnumsInNode(node) {
 
 export function countResponseEnums(spec) {
   const schemas = spec?.components?.schemas ?? {};
-  const responseSchemas = collectResponseSchemaNames(spec);
+  const responses = spec?.components?.responses ?? {};
+  const { schemaNames, responseNames } = collectResponseGraph(spec);
   let total = 0;
-  for (const name of responseSchemas) {
+  for (const name of schemaNames) {
     total += countEnumsInNode(schemas[name]);
+  }
+  for (const name of responseNames) {
+    total += countEnumsInNode(responses[name]);
   }
   for (const pathItem of Object.values(spec?.paths ?? {})) {
     if (!pathItem || typeof pathItem !== "object") continue;
@@ -104,14 +125,15 @@ export function transformContract(rawContractJson) {
     throw new Error("OpenAPI contract is missing components.schemas");
   }
 
-  const responseSchemaNames = collectResponseSchemaNames(spec);
+  const { schemaNames: responseSchemaNames, responseNames: referencedResponseNames } = collectResponseGraph(spec);
   const existingSchemaNames = new Set(Object.keys(schemas));
   const extracted = [];
   const extractedIds = new Set();
 
-  function registerEnum(node, nameHint, trail) {
+  function registerEnum(node, nameHint, trail, { isTopLevelSchema = false, originalSchemaName = null } = {}) {
     const id = toPascalId(nameHint);
-    if (extractedIds.has(id) || existingSchemaNames.has(id)) {
+    const allowInPlace = isTopLevelSchema && id === originalSchemaName;
+    if (extractedIds.has(id) || (existingSchemaNames.has(id) && !allowInPlace)) {
       throw new Error(`Duplicate generated enum schema name "${id}" at ${trail}`);
     }
     const rawValues = node.enum.filter((v) => v !== null);
@@ -134,7 +156,7 @@ export function transformContract(rawContractJson) {
     }
     extractedIds.add(id);
     extracted.push({ id, values, trail, nullable: isNullableEnumNode(node) });
-    return { $ref: `#/components/schemas/${id}` };
+    return isTopLevelSchema ? { type: "string" } : { $ref: `#/components/schemas/${id}` };
   }
 
   function walk(node, nameHint, trail) {
@@ -179,7 +201,24 @@ export function transformContract(rawContractJson) {
   }
 
   for (const schemaName of responseSchemaNames) {
-    schemas[schemaName] = walk(schemas[schemaName], schemaName, schemaName);
+    const schemaNode = schemas[schemaName];
+    if (schemaNode && typeof schemaNode === "object" && !Array.isArray(schemaNode) && Array.isArray(schemaNode.enum)) {
+      schemas[schemaName] = registerEnum(schemaNode, schemaName, schemaName, {
+        isTopLevelSchema: true,
+        originalSchemaName: schemaName,
+      });
+    } else {
+      schemas[schemaName] = walk(schemaNode, schemaName, schemaName);
+    }
+  }
+
+  const componentsResponses = spec?.components?.responses ?? {};
+  for (const respName of referencedResponseNames) {
+    componentsResponses[respName] = walk(
+      componentsResponses[respName],
+      respName,
+      `components.responses.${respName}`,
+    );
   }
 
   for (const pathKey of Object.keys(spec.paths ?? {}).sort()) {
