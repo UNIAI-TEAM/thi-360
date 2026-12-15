@@ -7,7 +7,7 @@ enum TokenRefreshEvent: Equatable, Sendable {
 }
 
 final class RefreshEventSink: @unchecked Sendable {
-    typealias Handler = @Sendable (TokenRefreshEvent) async -> Void
+    typealias Handler = @Sendable (TokenRefreshEvent, UInt64?) async -> Void
 
     private let lock = NSLock()
     private var handler: Handler?
@@ -18,13 +18,13 @@ final class RefreshEventSink: @unchecked Sendable {
         lock.unlock()
     }
 
-    func emit(_ event: TokenRefreshEvent) async {
+    func emit(_ event: TokenRefreshEvent, expectedEpoch: UInt64? = nil) async {
         let activeHandler: Handler? = {
             lock.lock()
             defer { lock.unlock() }
             return handler
         }()
-        await activeHandler?(event)
+        await activeHandler?(event, expectedEpoch)
     }
 }
 
@@ -56,6 +56,19 @@ actor TokenRefresher {
         inFlightTask = nil
     }
 
+    nonisolated func captureAuthSnapshot(
+        using fallbackTokenStore: (any TokenStore)? = nil
+    ) throws -> SessionAuthSnapshot? {
+        guard let principalStore else { return nil }
+        let store = fallbackTokenStore ?? tokenStore
+        return try principalStore.atomicReadSnapshot { try store.read() }
+    }
+
+    nonisolated func isAuthSnapshotCurrent(_ snapshot: SessionAuthSnapshot) -> Bool {
+        guard let principalStore else { return true }
+        return principalStore.epoch() == snapshot.epoch
+    }
+
     func refreshIfNeeded(failedAccessToken: String? = nil) async throws -> SessionTokens {
         let requestSnapshotEpoch = PrincipalRequestContext.snapshot?.epoch
         if let requestSnapshotEpoch, let principalStore, principalStore.epoch() != requestSnapshotEpoch {
@@ -85,7 +98,16 @@ actor TokenRefresher {
         }
 
         guard let currentTokens else {
-            await eventSink.emit(.expired)
+            let eventEpoch: UInt64?
+            if let principalStore, let principalEpochAtStart {
+                guard let nextEpoch = principalStore.resetIfEpochMatches(principalEpochAtStart) else {
+                    throw MobileApiError.api(statusCode: 401, error: ApiError(code: "SESSION_REVOKED"))
+                }
+                eventEpoch = nextEpoch
+            } else {
+                eventEpoch = nil
+            }
+            await eventSink.emit(.expired, expectedEpoch: eventEpoch)
             throw MobileApiError.api(statusCode: 401, error: ApiError(code: "SESSION_REVOKED"))
         }
 
@@ -113,17 +135,22 @@ actor TokenRefresher {
     }
 
     func handleUnrecoverableUnauthorized(accessToken: String) async {
+        let requestSnapshotEpoch = PrincipalRequestContext.snapshot?.epoch
         if let principalStore {
             let snapshot = try? principalStore.atomicReadSnapshot { try tokenStore.read() }
             guard let snapshot, snapshot.tokens?.accessToken == accessToken else {
                 return
             }
-            invalidate()
-            let cleared = principalStore.atomicUpdateTokensIfEpochMatches(snapshot.epoch) {
-                try? tokenStore.clear()
+            if let requestSnapshotEpoch, snapshot.epoch != requestSnapshotEpoch {
+                return
             }
-            guard cleared else { return }
-            await eventSink.emit(.expired)
+            invalidate()
+            guard let nextEpoch = principalStore.atomicResetAndMutateTokensIfEpochMatches(snapshot.epoch, mutate: {
+                try? tokenStore.clear()
+            }) else {
+                return
+            }
+            await eventSink.emit(.expired, expectedEpoch: nextEpoch)
             return
         }
 
@@ -132,7 +159,7 @@ actor TokenRefresher {
         }
         invalidate()
         try? tokenStore.clear()
-        await eventSink.emit(.expired)
+        await eventSink.emit(.expired, expectedEpoch: nil)
     }
 
     private func performRefresh(
@@ -177,7 +204,7 @@ actor TokenRefresher {
                 try tokenStore.write(mergedTokens)
             }
 
-            await eventSink.emit(.refreshed(mergedTokens))
+            await eventSink.emit(.refreshed(mergedTokens), expectedEpoch: principalEpochAtStart)
             return mergedTokens
         } catch {
             if sessionEpoch == startEpoch {
@@ -201,28 +228,36 @@ actor TokenRefresher {
             }
 
             if classified.statusCode == 403, classified.apiCode == "APP_STUDENT_ONLY" {
+                let eventEpoch: UInt64?
                 if let principalStore, let principalEpochAtStart {
-                    let cleared = principalStore.atomicUpdateTokensIfEpochMatches(principalEpochAtStart) {
+                    guard let nextEpoch = principalStore.atomicResetAndMutateTokensIfEpochMatches(principalEpochAtStart, mutate: {
                         try? tokenStore.clear()
+                    }) else {
+                        throw classified
                     }
-                    guard cleared else { throw classified }
+                    eventEpoch = nextEpoch
                 } else {
                     try? tokenStore.clear()
+                    eventEpoch = nil
                 }
-                await eventSink.emit(.studentOnly(username: storedUsername ?? ""))
+                await eventSink.emit(.studentOnly(username: storedUsername ?? ""), expectedEpoch: eventEpoch)
                 throw classified
             }
 
             if classified.statusCode == 401 {
+                let eventEpoch: UInt64?
                 if let principalStore, let principalEpochAtStart {
-                    let cleared = principalStore.atomicUpdateTokensIfEpochMatches(principalEpochAtStart) {
+                    guard let nextEpoch = principalStore.atomicResetAndMutateTokensIfEpochMatches(principalEpochAtStart, mutate: {
                         try? tokenStore.clear()
+                    }) else {
+                        throw classified
                     }
-                    guard cleared else { throw classified }
+                    eventEpoch = nextEpoch
                 } else {
                     try? tokenStore.clear()
+                    eventEpoch = nil
                 }
-                await eventSink.emit(.expired)
+                await eventSink.emit(.expired, expectedEpoch: eventEpoch)
                 throw classified
             }
 

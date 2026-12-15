@@ -139,6 +139,19 @@ final class PrincipalStore: @unchecked Sendable {
         }
     }
 
+    func atomicResetAndMutateTokensIfEpochMatches(
+        _ expectedEpoch: UInt64,
+        mutate: () throws -> Void
+    ) rethrows -> UInt64? {
+        try lock.withLock {
+            guard sessionEpoch == expectedEpoch else { return nil }
+            try mutate()
+            boundPrincipal = nil
+            sessionEpoch &+= 1
+            return sessionEpoch
+        }
+    }
+
     @discardableResult
     func atomicUpdateTokensIfEpochMatches(_ expectedEpoch: UInt64, update: () throws -> Void) rethrows -> Bool {
         try lock.withLock {

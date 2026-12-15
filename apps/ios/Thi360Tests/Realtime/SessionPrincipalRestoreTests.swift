@@ -1379,9 +1379,9 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         gate: TestAsyncGate
     ) async {
         let sink = await sessionStore.apiClient.refresher.eventSink
-        sink.setHandler { [weak sessionStore] event in
+        sink.setHandler { [weak sessionStore] event, expectedEpoch in
             await gate.enterAndWait()
-            await sessionStore?.applyRefreshEvent(event)
+            await sessionStore?.applyRefreshEvent(event, expectedEpoch: expectedEpoch)
         }
     }
 }
