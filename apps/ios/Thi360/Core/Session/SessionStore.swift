@@ -289,7 +289,6 @@ final class SessionStore {
             try? tokenStore.clear()
         }
         guard cleared else { return }
-        accountIdentityRevision &+= 1
 
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
@@ -472,11 +471,13 @@ final class SessionStore {
     }
 
     var currentUsername: String? {
+        _ = state
         _ = accountIdentityRevision
         return (try? tokenStore.read())?.username
     }
 
     var currentAccountId: String? {
+        _ = state
         _ = accountIdentityRevision
         return (try? tokenStore.read())?.accountId
     }
@@ -569,7 +570,6 @@ final class SessionStore {
         apiClient.principalStore.atomicResetAndMutateTokens {
             try? tokenStore.clear()
         }
-        accountIdentityRevision &+= 1
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
         connectivityState = .online
@@ -611,7 +611,6 @@ final class SessionStore {
         apiClient.principalStore.atomicResetAndMutateTokens {
             try? tokenStore.clear()
         }
-        accountIdentityRevision &+= 1
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
         connectivityState = .online
