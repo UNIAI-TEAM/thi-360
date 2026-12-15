@@ -207,7 +207,7 @@ final class AnswerValueFuzzTests: XCTestCase {
                 let html = sampleEssayHTMLs[rng.int(in: 0..<sampleEssayHTMLs.count)]
                 value = AnswerValues.essay(html: html)
 
-            case .questionSet:
+            case .questionSet, .unsupported:
                 fatalError("Unreachable leaf")
             }
 

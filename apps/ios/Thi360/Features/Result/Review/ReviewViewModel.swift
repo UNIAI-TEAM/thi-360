@@ -176,7 +176,7 @@ final class ReviewViewModel {
             recordAiOutputViewIfNeeded(outputId: output.id)
         case .generating:
             startAiPollingIfNeeded()
-        case .failed, .paused, .noBenefit, .outdated, .notEnoughData, .hidden, .mediaUnsupported:
+        case .failed, .paused, .noBenefit, .outdated, .notEnoughData, .hidden, .mediaUnsupported, .unknown:
             break
         }
     }

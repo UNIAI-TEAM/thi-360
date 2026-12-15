@@ -225,6 +225,13 @@ enum QuestionTestFixtures {
                 passage: body["passage"] as? String ?? "",
                 children: children
             )
+        case .unknown:
+            return .unsupported(
+                id: id,
+                displayNo: displayNo,
+                points: points,
+                stem: stem
+            )
         }
     }
 
@@ -263,7 +270,7 @@ enum QuestionTestFixtures {
             let html = dict["html"] as? String ?? ""
             let wc = dict["wordCount"] as? Int
             return AnswerValues.essay(html: html, wordCount: wc)
-        case .questionSet:
+        case .questionSet, .unsupported:
             return nil
         }
     }
