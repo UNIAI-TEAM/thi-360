@@ -1,0 +1,1046 @@
+{
+  "latency": {
+    "name": "realtime-latency-dt23",
+    "durationMin": 5,
+    "groups": [
+      {
+        "kind": "learner.bell",
+        "count": 1000,
+        "screen": "/home",
+        "p95LimitMs": 3000,
+        "announcementAudience": 10000,
+        "minPushDevices": 1,
+        "expectedSamples": 1000
+      },
+      {
+        "kind": "attempt",
+        "count": 200,
+        "screen": "/attempts/:id/result",
+        "p95LimitMs": 3000,
+        "pauseWorkerUntilAllGrading": true,
+        "expectedSamples": 200
+      },
+      {
+        "kind": "desk.tickets",
+        "count": 10,
+        "screen": "/support",
+        "p95LimitMs": 8000,
+        "pageSize": 20,
+        "defaultFilter": true,
+        "expectedSamples": 500
+      },
+      {
+        "kind": "ops.queues",
+        "count": 5,
+        "screen": "/",
+        "p95LimitMs": 18000,
+        "expectedSamples": 100
+      },
+      {
+        "kind": "audit.feed",
+        "count": 5,
+        "screen": "/audit",
+        "p95LimitMs": 18000,
+        "expectedSamples": 100
+      }
+    ],
+    "operations": [
+      {
+        "at": 0,
+        "topic": "learner.bell",
+        "action": "announcement.send",
+        "markKey": "accountId"
+      },
+      {
+        "at": 0,
+        "topic": "attempt",
+        "action": "attempt.grade.resume",
+        "markKey": "accountId"
+      },
+      {
+        "at": 0,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 1
+      },
+      {
+        "at": 6,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 2
+      },
+      {
+        "at": 12,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 3
+      },
+      {
+        "at": 18,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 4
+      },
+      {
+        "at": 24,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 5
+      },
+      {
+        "at": 30,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 6
+      },
+      {
+        "at": 36,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 7
+      },
+      {
+        "at": 42,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 8
+      },
+      {
+        "at": 48,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 9
+      },
+      {
+        "at": 54,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 10
+      },
+      {
+        "at": 60,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 11
+      },
+      {
+        "at": 66,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 12
+      },
+      {
+        "at": 72,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 13
+      },
+      {
+        "at": 78,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 14
+      },
+      {
+        "at": 84,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 15
+      },
+      {
+        "at": 90,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 16
+      },
+      {
+        "at": 96,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 17
+      },
+      {
+        "at": 102,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 18
+      },
+      {
+        "at": 108,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 19
+      },
+      {
+        "at": 114,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 20
+      },
+      {
+        "at": 120,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 21
+      },
+      {
+        "at": 126,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 22
+      },
+      {
+        "at": 132,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 23
+      },
+      {
+        "at": 138,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 24
+      },
+      {
+        "at": 144,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 25
+      },
+      {
+        "at": 150,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 26
+      },
+      {
+        "at": 156,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 27
+      },
+      {
+        "at": 162,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 28
+      },
+      {
+        "at": 168,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 29
+      },
+      {
+        "at": 174,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 30
+      },
+      {
+        "at": 180,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 31
+      },
+      {
+        "at": 186,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 32
+      },
+      {
+        "at": 192,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 33
+      },
+      {
+        "at": 198,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 34
+      },
+      {
+        "at": 204,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 35
+      },
+      {
+        "at": 210,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 36
+      },
+      {
+        "at": 216,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 37
+      },
+      {
+        "at": 222,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 38
+      },
+      {
+        "at": 228,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 39
+      },
+      {
+        "at": 234,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 40
+      },
+      {
+        "at": 240,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 41
+      },
+      {
+        "at": 246,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 42
+      },
+      {
+        "at": 252,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 43
+      },
+      {
+        "at": 258,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 44
+      },
+      {
+        "at": 264,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 45
+      },
+      {
+        "at": 270,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 46
+      },
+      {
+        "at": 276,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 47
+      },
+      {
+        "at": 282,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 48
+      },
+      {
+        "at": 288,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 49
+      },
+      {
+        "at": 294,
+        "topic": "desk.tickets",
+        "action": "support.ticket.create",
+        "markKey": "",
+        "seq": 50
+      },
+      {
+        "at": 0,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 1
+      },
+      {
+        "at": 16,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 2
+      },
+      {
+        "at": 32,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 3
+      },
+      {
+        "at": 48,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 4
+      },
+      {
+        "at": 64,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 5
+      },
+      {
+        "at": 80,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 6
+      },
+      {
+        "at": 96,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 7
+      },
+      {
+        "at": 112,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 8
+      },
+      {
+        "at": 128,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 9
+      },
+      {
+        "at": 144,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 10
+      },
+      {
+        "at": 160,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 11
+      },
+      {
+        "at": 176,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 12
+      },
+      {
+        "at": 192,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 13
+      },
+      {
+        "at": 208,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 14
+      },
+      {
+        "at": 224,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 15
+      },
+      {
+        "at": 240,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 16
+      },
+      {
+        "at": 256,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 17
+      },
+      {
+        "at": 272,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 18
+      },
+      {
+        "at": 288,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 19
+      },
+      {
+        "at": 304,
+        "topic": "ops.queues",
+        "action": "grading.queue.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 20
+      },
+      {
+        "at": 0,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 1
+      },
+      {
+        "at": 16,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 2
+      },
+      {
+        "at": 32,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 3
+      },
+      {
+        "at": 48,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 4
+      },
+      {
+        "at": 64,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 5
+      },
+      {
+        "at": 80,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 6
+      },
+      {
+        "at": 96,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 7
+      },
+      {
+        "at": 112,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 8
+      },
+      {
+        "at": 128,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 9
+      },
+      {
+        "at": 144,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 10
+      },
+      {
+        "at": 160,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 11
+      },
+      {
+        "at": 176,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 12
+      },
+      {
+        "at": 192,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 13
+      },
+      {
+        "at": 208,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 14
+      },
+      {
+        "at": 224,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 15
+      },
+      {
+        "at": 240,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 16
+      },
+      {
+        "at": 256,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 17
+      },
+      {
+        "at": 272,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 18
+      },
+      {
+        "at": 288,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 19
+      },
+      {
+        "at": 304,
+        "topic": "audit.feed",
+        "action": "audit.event.write",
+        "markKey": "",
+        "changesDisplay": true,
+        "seq": 20
+      }
+    ],
+    "coalesceBursts": [
+      {
+        "topic": "ops.queues",
+        "tabs": 5,
+        "writes": 3,
+        "withinSec": 15,
+        "maxLatencyMs": 18000,
+        "finalDiffersFromInitial": true
+      },
+      {
+        "topic": "audit.feed",
+        "tabs": 5,
+        "writes": 3,
+        "withinSec": 15,
+        "maxLatencyMs": 18000,
+        "finalDiffersFromInitial": true
+      }
+    ]
+  },
+  "load": {
+    "it-doi": {
+      "name": "realtime-load-it-doi",
+      "durationMin": 30,
+      "groups": [
+        {
+          "kind": "student-home-bell-closed",
+          "count": 100,
+          "screen": "/home"
+        },
+        {
+          "kind": "student-home-bell-open",
+          "count": 10,
+          "screen": "/home?bell=open"
+        },
+        {
+          "kind": "student-grading",
+          "count": 50,
+          "screen": "/attempts/:id/result"
+        },
+        {
+          "kind": "student-prepare",
+          "count": 30,
+          "screen": "/prepare/:entitlementId"
+        },
+        {
+          "kind": "student-checkout",
+          "count": 20,
+          "screen": "/checkout/:code"
+        },
+        {
+          "kind": "student-support-thread",
+          "count": 20,
+          "screen": "/account/support/:id"
+        },
+        {
+          "kind": "student-ai-review",
+          "count": 20,
+          "screen": "/attempts/:id/review"
+        },
+        {
+          "kind": "staff-desk-tickets",
+          "count": 10,
+          "screen": "/support"
+        },
+        {
+          "kind": "staff-ops-queues",
+          "count": 5,
+          "screen": "/"
+        },
+        {
+          "kind": "staff-audit-feed",
+          "count": 5,
+          "screen": "/audit"
+        }
+      ],
+      "transitions": [
+        {
+          "atSec": 300,
+          "group": "student-home-bell-closed",
+          "count": 10,
+          "from": "/home",
+          "to": "/exams",
+          "backAtSec": 360
+        },
+        {
+          "atSec": 600,
+          "group": "student-home-bell-open",
+          "count": 5,
+          "from": "/home?bell=open",
+          "to": "/home",
+          "backAtSec": 660
+        },
+        {
+          "atSec": 900,
+          "group": "staff-desk-tickets",
+          "count": 5,
+          "from": "/support",
+          "to": "/support/:id",
+          "backAtSec": 960
+        },
+        {
+          "atSec": 1200,
+          "group": "staff-ops-queues",
+          "count": 2,
+          "from": "/",
+          "to": "/audit",
+          "backAtSec": 1260
+        }
+      ],
+      "writesPerMinPerGroup": 1,
+      "distinctKeys": true,
+      "burstTicketsIn60s": 0,
+      "burstEssaysIn60s": 0,
+      "burstWindowSec": 60,
+      "operations": [
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "learner.bell",
+          "action": "notification.write.distinct",
+          "markKey": "accountId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "attempt",
+          "action": "attempt.grade.distinct",
+          "markKey": "accountId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "support.thread",
+          "action": "support.reply.distinct",
+          "markKey": "ticketId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "desk.tickets",
+          "action": "support.ticket.create",
+          "markKey": ""
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "ops.queues",
+          "action": "ops.queue.write",
+          "markKey": ""
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "audit.feed",
+          "action": "audit.event.write",
+          "markKey": ""
+        }
+      ]
+    },
+    "don-ghi": {
+      "name": "realtime-load-don-ghi",
+      "durationMin": 30,
+      "groups": [
+        {
+          "kind": "student-home-bell-closed",
+          "count": 100,
+          "screen": "/home"
+        },
+        {
+          "kind": "student-home-bell-open",
+          "count": 10,
+          "screen": "/home?bell=open"
+        },
+        {
+          "kind": "student-grading",
+          "count": 50,
+          "screen": "/attempts/:id/result"
+        },
+        {
+          "kind": "student-prepare",
+          "count": 30,
+          "screen": "/prepare/:entitlementId"
+        },
+        {
+          "kind": "student-checkout",
+          "count": 20,
+          "screen": "/checkout/:code"
+        },
+        {
+          "kind": "student-support-thread",
+          "count": 20,
+          "screen": "/account/support/:id"
+        },
+        {
+          "kind": "student-ai-review",
+          "count": 20,
+          "screen": "/attempts/:id/review"
+        },
+        {
+          "kind": "staff-desk-tickets",
+          "count": 10,
+          "screen": "/support"
+        },
+        {
+          "kind": "staff-ops-queues",
+          "count": 5,
+          "screen": "/"
+        },
+        {
+          "kind": "staff-audit-feed",
+          "count": 5,
+          "screen": "/audit"
+        }
+      ],
+      "transitions": [
+        {
+          "atSec": 300,
+          "group": "student-home-bell-closed",
+          "count": 10,
+          "from": "/home",
+          "to": "/exams",
+          "backAtSec": 360
+        },
+        {
+          "atSec": 600,
+          "group": "student-home-bell-open",
+          "count": 5,
+          "from": "/home?bell=open",
+          "to": "/home",
+          "backAtSec": 660
+        },
+        {
+          "atSec": 900,
+          "group": "staff-desk-tickets",
+          "count": 5,
+          "from": "/support",
+          "to": "/support/:id",
+          "backAtSec": 960
+        },
+        {
+          "atSec": 1200,
+          "group": "staff-ops-queues",
+          "count": 2,
+          "from": "/",
+          "to": "/audit",
+          "backAtSec": 1260
+        }
+      ],
+      "writesPerMinPerGroup": 1,
+      "distinctKeys": true,
+      "burstTicketsIn60s": 100,
+      "burstEssaysIn60s": 50,
+      "burstWindowSec": 60,
+      "operations": [
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "learner.bell",
+          "action": "notification.write.distinct",
+          "markKey": "accountId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "attempt",
+          "action": "attempt.grade.distinct",
+          "markKey": "accountId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "support.thread",
+          "action": "support.reply.distinct",
+          "markKey": "ticketId"
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "desk.tickets",
+          "action": "support.ticket.create",
+          "markKey": ""
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "ops.queues",
+          "action": "ops.queue.write",
+          "markKey": ""
+        },
+        {
+          "at": 60,
+          "everySec": 60,
+          "topic": "audit.feed",
+          "action": "audit.event.write",
+          "markKey": ""
+        },
+        {
+          "at": 600,
+          "windowSec": 60,
+          "count": 100,
+          "topic": "desk.tickets",
+          "action": "support.ticket.burst",
+          "markKey": ""
+        },
+        {
+          "at": 900,
+          "windowSec": 60,
+          "count": 50,
+          "topic": "attempt",
+          "action": "attempt.grade.burst",
+          "markKey": "accountId"
+        }
+      ]
+    }
+  }
+}
