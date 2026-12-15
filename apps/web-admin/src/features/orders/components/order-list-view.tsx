@@ -287,8 +287,8 @@ export function OrderListView() {
     if (params.examId && !base.some((opt) => opt.value === params.examId)) {
       base.push({
         value: params.examId,
-        label: <span data-exam-content>{params.examId}</span>,
-        textValue: params.examId,
+        label: t("filters.examSelected"),
+        textValue: t("filters.examSelected"),
       });
     }
     return base;

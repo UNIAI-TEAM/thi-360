@@ -24,6 +24,7 @@ import {
   Textarea,
   cn,
   focusRing,
+  formatDateTime,
   notify,
 } from "@thi360/ui";
 
@@ -35,6 +36,13 @@ import { useSearchParams } from "next/navigation";
 import { orderErrorCode, orderFieldErrors, resolveOrderErrorMessage } from "../errors";
 import { formatVnd, parseDigits } from "../format";
 import { orderKeys } from "../keys";
+import {
+  formatClaimOptionLabel,
+  indexDecisionsById,
+  normalizeRefundRef,
+  resolveClaimSourceLabel,
+  sortRefundsChronologically,
+} from "../refund-labels";
 import {
   useCreateLineReturnMutation,
   useCreateRefundMutation,
@@ -65,6 +73,8 @@ const PREVIOUS_ERROR_CODES = new Set([
   "REFUND_PREVIOUS_DECISION_REQUIRED",
   "REFUND_PREVIOUS_DECISION_UNSETTLED",
 ]);
+const KNOWN_REFUND_KINDS = new Set(["API", "MANUAL"]);
+const KNOWN_REFUND_ROW_STATUSES = new Set(["PROCESSING", "SUCCEEDED", "FAILED", "UNKNOWN"]);
 
 export type RefundDialogMode = "AMOUNT" | "LINE_RETURN";
 
@@ -94,16 +104,20 @@ function RefundDialogBody({
   onBusyChange: (busy: boolean) => void;
 }) {
   const t = useTranslations("orders.dialogs.refund");
+  const tClaimSources = useTranslations("orders.dialogs.refund.claimSources");
   const tLate = useTranslations("orders.dialogs.lateSuccess");
   const tExcess = useTranslations("orders.excessReasons");
   const tDialogs = useTranslations("orders.dialogs");
   const tErrors = useTranslations("orders.errors");
   const tDetail = useTranslations("orders.detail");
+  const tRefundKinds = useTranslations("orders.refundKinds");
+  const tRefundRowStatuses = useTranslations("orders.refundRowStatuses");
+  const tFallback = useTranslations("orders.statusFallback");
   const locale = useLocale();
   const queryClient = useQueryClient();
   const search = useSearchParams();
   const ticketId = (search?.get("supportTicket") ?? search?.get("ticketId")) || undefined;
-  const sourceKey = [...orderKeys.detail(order.code), "refund-decisions", payment.id] as const;
+  const sourceKey = orderKeys.refundDecisions(order.code, payment.id);
   const sourceQuery = useQuery({
     queryKey: sourceKey, queryFn: ({ signal }) => readRefundDecisions(order.code, payment.id, signal),
     staleTime: 0, retry: false,
@@ -111,12 +125,18 @@ function RefundDialogBody({
   const summary = sourceQuery.data?.paymentId === payment.id && !sourceQuery.isError ? sourceQuery.data : undefined;
   const decisions = summary?.decisions ?? [];
   const claims = summary?.claims ?? [];
+  const decisionIndexById = indexDecisionsById(decisions);
   const [claimId, setClaimId] = useState("");
   const [documentId, setDocumentId] = useState("");
   const [previousId, setPreviousId] = useState("");
   // What the approved decision covers; the confirm step submits exactly this, not the live form.
   const [approved, setApproved] = useState<{
-    id: string; kind: RefundKind; amountVnd: number; trimmedReason: string; trimmedExternalRef: string;
+    id: string;
+    decisionNumber: number;
+    kind: RefundKind;
+    amountVnd: number;
+    trimmedReason: string;
+    trimmedExternalRef: string;
   } | null>(null);
   const [linkReason, setLinkReason] = useState("");
   const [linkedId, setLinkedId] = useState("");
@@ -547,7 +567,8 @@ function RefundDialogBody({
         ticketId, amountVnd: valid.amountVnd, reason: valid.trimmedReason,
       });
       if (!result.id || result.amountVnd !== valid.amountVnd) throw new Error(t("sourceUnavailable"));
-      setApproved({ ...valid, id: result.id, kind });
+      const decisionNumber = decisionIndexById.get(result.id) ?? decisions.length + 1;
+      setApproved({ ...valid, id: result.id, decisionNumber, kind });
       setStep(2);
       void sourceQuery.refetch();
     } catch (error) {
@@ -640,13 +661,35 @@ function RefundDialogBody({
             {({id, ...a11y}) => <Input {...a11y} id={id} value={linkReason} maxLength={1000}
               onChange={(e) => setLinkReason(e.target.value)} />}
           </FormField>}
-          <ul className="text-sm">{decisions.map((d) => <li key={d.id}>{d.id} · {formatVnd(d.amountVnd ?? 0, locale)}
-            {payment.refunds.filter((r) => r.decisionId === d.id).map((r) => <span key={r.id}> · {r.id} <RefundRowStateChip state={r.state} /></span>)}
-            {ticketId && d.id && !summary?.requiresReconciliation && <Button type="button" variant="secondary"
-              disabled={isBusy || !linkReason.trim() || linkedId === d.id}
-              onClick={() => void linkRecorded(d.id!)}>{t("linkTicket")}</Button>}
-            {linkedId && linkedId === d.id && <span role="status">{t("linkedTicket")}</span>}
-          </li>)}</ul>
+          <ul className="text-sm">{decisions.map((d, idx) => {
+            const decisionNumber = (d.id ? decisionIndexById.get(d.id) : undefined) ?? idx + 1;
+            const decisionRefunds = sortRefundsChronologically(
+              payment.refunds.filter((r) => r.decisionId === d.id),
+            );
+            return (
+              <li key={d.id ?? idx}>{t("decisionItem", { index: decisionNumber })} · {formatVnd(d.amountVnd ?? 0, locale)}
+                {decisionRefunds.map((r) => {
+                  const refCode = normalizeRefundRef(r);
+                  const kindLabel = KNOWN_REFUND_KINDS.has(r.kind)
+                    ? tRefundKinds(r.kind)
+                    : tFallback("unknown");
+                  return (
+                    <span key={r.id}>
+                      {" · "}
+                      {kindLabel}
+                      {" · "}
+                      {refCode ?? formatDateTime(r.requestedAt)}{" "}
+                      <RefundRowStateChip state={r.state} />
+                    </span>
+                  );
+                })}
+                {ticketId && d.id && !summary?.requiresReconciliation && <Button type="button" variant="secondary"
+                  disabled={isBusy || !linkReason.trim() || linkedId === d.id}
+                  onClick={() => void linkRecorded(d.id!)}>{t("linkTicket")}</Button>}
+                {linkedId && linkedId === d.id && <span role="status">{t("linkedTicket")}</span>}
+              </li>
+            );
+          })}</ul>
         </section>}
         {isExcessPayment ? (
           <div className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-text">
@@ -680,7 +723,15 @@ function RefundDialogBody({
               </div>
               <p className="text-xs text-text">{t("unknownNoticeBody")}</p>
               <p className="text-caption wrap-anywhere text-text-secondary tabular-nums">
-                {t("unknownRefundId", { id: unknownRefund.id })}
+                {(() => {
+                  const refCode = normalizeRefundRef(unknownRefund);
+                  return refCode
+                    ? t("unknownRefundId", { id: refCode })
+                    : t("refundPaymentContext", {
+                        txnRef: unknownRefund.paymentTxnRef,
+                        requestedAt: formatDateTime(unknownRefund.requestedAt),
+                      });
+                })()}
               </p>
             </div>
 
@@ -788,7 +839,15 @@ function RefundDialogBody({
               </div>
               <p className="text-xs text-text">{t("processingNoticeBody")}</p>
               <p className="text-caption wrap-anywhere text-text-secondary tabular-nums">
-                {t("processingRefundId", { id: processingRefund.id })}
+                {(() => {
+                  const refCode = normalizeRefundRef(processingRefund);
+                  return refCode
+                    ? t("processingRefundId", { id: refCode })
+                    : t("refundPaymentContext", {
+                        txnRef: processingRefund.paymentTxnRef,
+                        requestedAt: formatDateTime(processingRefund.requestedAt),
+                      });
+                })()}
               </p>
             </div>
 
@@ -826,10 +885,14 @@ function RefundDialogBody({
               </p>
               <p className="text-xs text-text-secondary">{approved.kind === "MANUAL" ? t("manualStep2Warning") : t("gatewayNotCredit")}</p>
               <p className="text-caption font-medium wrap-anywhere tabular-nums">
+                {t("decisionItem", {
+                  index: decisionIndexById.get(approved.id) ?? approved.decisionNumber,
+                })}{" "}
+                ·{" "}
                 {approved.kind === "MANUAL" ? t("manualStep2Summary", {
                   amount: formatVnd(approved.amountVnd, locale),
                   externalRef: approved.trimmedExternalRef,
-                }) : formatVnd(approved.amountVnd, locale)} · <span className="tabular-nums">{approved.id}</span>
+                }) : formatVnd(approved.amountVnd, locale)}
               </p>
             </div>
             {!summary && (
@@ -997,8 +1060,32 @@ function RefundDialogBody({
             <FormField label={t("verifiedClaim")} error={sourceInvalid ? t("sourceRequired") : undefined}>
               {({ id, ...a11y }) => (
                 <div ref={sourceRef} className="contents"><Select {...a11y} id={id} value={claimId || NO_CHOICE}
-                  options={[{ value: NO_CHOICE, label: t("chooseSource") }, ...claims.filter((c) => c.id).map((c) => ({
-                    value: c.id!, label: `${c.sourceCaseId} · ${formatVnd(c.ceilingVnd ?? 0, locale)}` }))]}
+                  options={[
+                    { value: NO_CHOICE, label: t("chooseSource") },
+                    ...claims.flatMap((c, idx) => {
+                      if (!c.id) return [];
+                      const matchedDecision = decisions.find((d) => d.verifiedClaimId === c.id);
+                      const matchedDecisionNumber = matchedDecision?.id
+                        ? decisionIndexById.get(matchedDecision.id)
+                        : undefined;
+                      return [
+                        {
+                          value: c.id,
+                          label: formatClaimOptionLabel({
+                            claim: c,
+                            claimIndex: idx + 1,
+                            orderLines: order.lines ?? [],
+                            locale,
+                            tClaimSources,
+                            decisionLabel:
+                              matchedDecisionNumber != null
+                                ? t("decisionItem", { index: matchedDecisionNumber })
+                                : undefined,
+                          }),
+                        },
+                      ];
+                    }),
+                  ]}
                   onValueChange={(value) => {
                     const id = value === NO_CHOICE ? "" : value;
                     setClaimId(id); setDocumentId(""); setSourceInvalid(false);
@@ -1018,8 +1105,40 @@ function RefundDialogBody({
             {previousShown && <FormField label={t("previousDecision")}
               error={previousInvalid ? t("previousRequired") : undefined}>
               {({ id, ...a11y }) => <div ref={previousRef} className="contents"><Select {...a11y} id={id} value={previousId || NO_CHOICE}
-                options={[{ value: NO_CHOICE, label: t("chooseSource") }, ...decisions.filter((d) => d.id).map((d) => ({
-                  value: d.id!, label: `${d.id} · ${formatVnd(d.amountVnd ?? 0, locale)}` }))]}
+                options={[
+                  { value: NO_CHOICE, label: t("chooseSource") },
+                  ...decisions
+                    .filter((d): d is typeof d & { id: string } => Boolean(d.id))
+                    .map((d) => {
+                      const decisionNumber = decisionIndexById.get(d.id)!;
+                      const matchedClaim = d.verifiedClaimId
+                        ? claims.find((c) => c.id === d.verifiedClaimId)
+                        : undefined;
+                      const sourceLabel = matchedClaim
+                        ? resolveClaimSourceLabel(matchedClaim.sourceType, tClaimSources)
+                        : undefined;
+                      const decisionRefunds = sortRefundsChronologically(
+                        payment.refunds.filter((r) => r.decisionId === d.id),
+                      );
+                      const latestRefund = decisionRefunds[decisionRefunds.length - 1];
+                      const latestStateLabel = latestRefund
+                        ? KNOWN_REFUND_ROW_STATUSES.has(latestRefund.state)
+                          ? tRefundRowStatuses(latestRefund.state)
+                          : tFallback("unknown")
+                        : undefined;
+                      return {
+                        value: d.id,
+                        label: [
+                          t("decisionItem", { index: decisionNumber }),
+                          formatVnd(d.amountVnd ?? 0, locale),
+                          sourceLabel,
+                          latestStateLabel,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      };
+                    }),
+                ]}
                 onValueChange={(value) => { setPreviousId(value === NO_CHOICE ? "" : value); setPreviousInvalid(false); }} /></div>}
             </FormField>}
 

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import OrdersLayout from "@/app/(shell)/orders/layout";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
@@ -45,23 +45,38 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
   it.each(["matching", "forbidden", "other refund"] as const)(
     "reads the original reversed command without enabling another payout: %s", async (variant) => {
       const user = userEvent.setup();
-      const original = makeRefund({ kind: "API", state: "FAILED", decisionId: "original-decision",
+      const decisionUuid = "019a0000-0000-7000-8000-000000000901";
+      const original = makeRefund({ kind: "API", state: "FAILED", decisionId: decisionUuid,
         vnpRequestId: "original-command", requiresReconciliation: true, amountVnd: 50000 });
-      const refund = { ...original, reversal: { id: "reversal", correctsId: "recorded",
+      const refund = { ...original, reversal: { id: "019a0000-0000-7000-8000-000000000902",
+        correctsId: "019a0000-0000-7000-8000-000000000903",
         originalRefundId: original.id, amountVnd: 50000 } };
       fakeApi.get("/api/v1/admin/orders/{code}", ok(makeOrderDetail({payments: [
         makePayment({ id: refund.paymentId, refunds: [refund], refundableAmountVnd: 0 }),
       ]})));
       const read = vi.fn(() => variant === "forbidden" ? fail(403, { code: "FORBIDDEN" }) :
-        ok(variant === "matching" ? refund : { ...refund, id: "another-refund" }));
+        ok(variant === "matching" ? refund : { ...refund, id: "019a0000-0000-7000-8000-000000000999" }));
       fakeApi.get("/api/v1/admin/refunds/{id}", read);
+      fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+        ok({
+          paymentId: refund.paymentId,
+          collectedAmountVnd: 299000,
+          availableAmountVnd: 0,
+          heldAmountVnd: 0,
+          refundedAmountVnd: 0,
+          requiresReconciliation: true,
+          claims: [],
+          decisions: [{ id: decisionUuid, verifiedClaimId: "019a0000-0000-7000-8000-000000000904", amountVnd: 50000 }],
+        }),
+      );
       renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
       const summary = (await screen.findAllByText("Read original refund"))[0]!;
       expect(read).not.toHaveBeenCalled();
       await user.click(summary);
       if (variant === "matching") {
         const row = await screen.findByText(/Command original-command/);
-        expect(row).toHaveTextContent("original-decision");
+        expect(row).toHaveTextContent("Decision #1");
+        expect(row.textContent).not.toContain(decisionUuid);
         expect(row).toHaveTextContent(/50[,.\s]000/);
         expect(row).toHaveTextContent("does not confirm bank credit");
       } else {
@@ -139,20 +154,23 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
     // Block 1 snapshot concrete values (R1-68)
     expect(screen.getByText("Nguyen Van An")).toBeInTheDocument();
     expect(screen.getByText("an.nguyen")).toBeInTheDocument();
-    expect(screen.getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
-    expect(screen.getByText("IELTS-AC-01")).toBeInTheDocument();
+    expect(screen.getAllByText("IELTS Academic Practice Test 01").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("IELTS-AC-01").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("350.000 đ")).toBeInTheDocument();
     expect(screen.getByText("-51.000 đ")).toBeInTheDocument();
     expect(screen.getAllByText("299.000 đ").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText(/Phương thức thanh toán:\s*VNPAY/)).toBeInTheDocument();
 
-    // Block 2 grants concrete values (R1-68)
+    // Block 2 grants concrete values (R1-68, UNI-3380: no entitlementId UUID)
+    const grantsTable = screen.getByRole("table", { name: "Quyền thi được cấp" });
     expect(
-      screen.getByText("019a0000-0000-7000-8000-000000000502"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
-    expect(screen.getByText("Còn hiệu lực")).toBeInTheDocument();
+      within(grantsTable).queryByText("019a0000-0000-7000-8000-000000000502"),
+    ).toBeNull();
+    expect(within(grantsTable).getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("IELTS-AC-01")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("2 / 3")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("Còn hiệu lực")).toBeInTheDocument();
 
     // Block 3 payments concrete values
     expect(screen.getByText("#01 · Chưa có mã tra cứu")).toBeInTheDocument();
@@ -267,10 +285,10 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
 
     // Query VNPAY action must be available for BOTH API PROCESSING and API UNKNOWN refunds (R1-7)
     expect(
-      screen.getByRole("button", { name: "Tra cứu lại lần hoàn (ref-proc)" }),
+      screen.getByRole("button", { name: "Tra cứu lại lần hoàn giao dịch lần 01 (TXN-PROC)" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Tra cứu lại lần hoàn (ref-unk)" }),
+      screen.getByRole("button", { name: "Tra cứu lại lần hoàn giao dịch lần 02 (TXN-UNK)" }),
     ).toBeInTheDocument();
   });
 
@@ -877,5 +895,367 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
     expect(cardReturnBtn1).toHaveAttribute("aria-labelledby");
     expect(cardReturnBtn2).not.toHaveAttribute("aria-label");
     expect(cardReturnBtn2).toHaveAttribute("aria-labelledby");
+  });
+});
+
+describe("Không hiện UUID trong chi tiết đơn hàng (UNI-3380)", () => {
+  const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+  beforeEach(() => {
+    fakeApi.reset();
+    resetMockNavigation("/orders/DH-261121-0001", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function assertNoUuidInDom(container: HTMLElement) {
+    expect(container.textContent).not.toMatch(UUID_PATTERN);
+    for (const el of container.querySelectorAll("[aria-label], [title]")) {
+      expect(el.getAttribute("aria-label") ?? "").not.toMatch(UUID_PATTERN);
+      expect(el.getAttribute("title") ?? "").not.toMatch(UUID_PATTERN);
+    }
+  }
+
+  function makeBundleOrderWithUuids() {
+    const exam1Id = "019a0000-0000-7000-8000-000000000211";
+    const exam2Id = "019a0000-0000-7000-8000-000000000212";
+    return makeOrderDetail({
+      code: "DH-BUNDLE-UUID",
+      productType: "BUNDLE",
+      bundleId: "019a0000-0000-7000-8000-000000000299",
+      bundleVersionNo: 2,
+      examId: undefined,
+      examVersionNo: undefined,
+      productCode: "BO-HSA-2026",
+      productName: "Bộ đề HSA 2026",
+      items: [
+        {
+          id: "019a0000-0000-7000-8000-000000000751",
+          position: 1,
+          examId: exam1Id,
+          examCode: "HSA-TOAN-01",
+          examName: "Đề HSA Toán 01",
+          examVersionNo: 1,
+          attemptsGranted: 2,
+          optionCodes: [],
+          benefits: {},
+        },
+        {
+          id: "019a0000-0000-7000-8000-000000000752",
+          position: 2,
+          examId: exam2Id,
+          examCode: "HSA-VAN-01",
+          examName: "Đề HSA Văn 01",
+          examVersionNo: 1,
+          attemptsGranted: 2,
+          optionCodes: [],
+          benefits: {},
+        },
+      ],
+      grants: [
+        makeGrant({
+          grantId: "019a0000-0000-7000-8000-000000000511",
+          entitlementId: "019a0000-0000-7000-8000-000000000512",
+          examId: exam1Id,
+        }),
+        makeGrant({
+          grantId: "019a0000-0000-7000-8000-000000000521",
+          entitlementId: "019a0000-0000-7000-8000-000000000522",
+          examId: exam2Id,
+        }),
+      ],
+    });
+  }
+
+  it.each([
+    { kind: "single-exam", viewport: "wide", locale: "vi" },
+    { kind: "single-exam", viewport: "wide", locale: "en" },
+    { kind: "single-exam", viewport: "narrow", locale: "vi" },
+    { kind: "single-exam", viewport: "narrow", locale: "en" },
+    { kind: "bundle", viewport: "wide", locale: "vi" },
+    { kind: "bundle", viewport: "wide", locale: "en" },
+    { kind: "bundle", viewport: "narrow", locale: "vi" },
+    { kind: "bundle", viewport: "narrow", locale: "en" },
+  ] as const)(
+    "không hiện UUID cho $kind ($viewport, $locale) và hiện tên cùng mã bài thi ở bảng Quyền thi được cấp",
+    async ({ kind, viewport, locale }) => {
+      if (viewport === "narrow") {
+        installContainerWidth(PHONE_CONTENT_WIDTH);
+      }
+
+      const detail =
+        kind === "bundle"
+          ? makeBundleOrderWithUuids()
+          : makeOrderDetail({
+              payments: [
+                makePayment({
+                  refunds: [
+                    makeRefund({
+                      id: "019a0000-0000-7000-8000-000000000499",
+                      kind: "API",
+                      state: "UNKNOWN",
+                    }),
+                  ],
+                  inProgressRefundAmountVnd: 299000,
+                  refundableAmountVnd: 0,
+                }),
+              ],
+            });
+
+      fakeApi.get("/api/v1/admin/orders/{code}", () => ok(detail));
+
+      const { container } = renderOrdersUi(<OrderDetailView code={detail.code} />, { locale });
+
+      const headingPrefix = locale === "vi" ? "Đơn hàng" : "Order";
+      expect(await screen.findByText(`${headingPrefix} ${detail.code}`)).toBeInTheDocument();
+
+      assertNoUuidInDom(container);
+
+      const grantsLabel = locale === "vi" ? "Quyền thi được cấp" : "Granted entitlements";
+      const grantsContainer =
+        viewport === "wide"
+          ? screen.getByRole("table", { name: grantsLabel })
+          : screen.getByRole("list", { name: grantsLabel });
+
+      if (viewport === "wide") {
+        const expectedHeader = locale === "vi" ? "Bài thi" : "Exam";
+        const legacyHeader = locale === "vi" ? "Mã quyền thi" : "Entitlement code";
+        expect(within(grantsContainer).getByRole("columnheader", { name: expectedHeader })).toBeInTheDocument();
+        expect(within(grantsContainer).queryByRole("columnheader", { name: legacyHeader })).toBeNull();
+      }
+
+      if (kind === "bundle") {
+        expect(within(grantsContainer).getByText("Đề HSA Toán 01")).toBeInTheDocument();
+        expect(within(grantsContainer).getByText("HSA-TOAN-01")).toBeInTheDocument();
+        expect(within(grantsContainer).getByText("Đề HSA Văn 01")).toBeInTheDocument();
+        expect(within(grantsContainer).getByText("HSA-VAN-01")).toBeInTheDocument();
+      } else {
+        expect(within(grantsContainer).getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+        expect(within(grantsContainer).getByText("IELTS-AC-01")).toBeInTheDocument();
+      }
+    },
+  );
+
+  it.each([
+    { viewport: "wide", locale: "vi", fallback: "Bài thi không xác định" },
+    { viewport: "wide", locale: "en", fallback: "Unknown exam" },
+    { viewport: "narrow", locale: "vi", fallback: "Bài thi không xác định" },
+    { viewport: "narrow", locale: "en", fallback: "Unknown exam" },
+  ] as const)(
+    "hiện nhãn thân thiện thay cho UUID khi không tra được tên bài thi ($viewport, $locale)",
+    async ({ viewport, locale, fallback }) => {
+      if (viewport === "narrow") {
+        installContainerWidth(PHONE_CONTENT_WIDTH);
+      }
+
+      fakeApi.get("/api/v1/admin/orders/{code}", () =>
+        ok(
+          makeOrderDetail({
+            grants: [
+              makeGrant({
+                grantId: "019a0000-0000-7000-8000-000000000591",
+                entitlementId: "019a0000-0000-7000-8000-000000000592",
+                examId: "019a0000-0000-7000-8000-000000000999",
+              }),
+            ],
+          }),
+        ),
+      );
+
+      const { container } = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale });
+
+      const headingPrefix = locale === "vi" ? "Đơn hàng" : "Order";
+      expect(await screen.findByText(`${headingPrefix} DH-261121-0001`)).toBeInTheDocument();
+
+      assertNoUuidInDom(container);
+
+      const grantsLabel = locale === "vi" ? "Quyền thi được cấp" : "Granted entitlements";
+      const grantsContainer =
+        viewport === "wide"
+          ? screen.getByRole("table", { name: grantsLabel })
+          : screen.getByRole("list", { name: grantsLabel });
+      expect(within(grantsContainer).getByText(fallback)).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    { viewport: "wide", locale: "vi" },
+    { viewport: "narrow", locale: "en" },
+  ] as const)(
+    "R1-6: đơn nhiều dòng không hiện UUID trong text, aria-label hoặc title ($viewport, $locale) (UNI-3380-R1)",
+    async ({ viewport, locale }) => {
+      if (viewport === "narrow") {
+        installContainerWidth(PHONE_CONTENT_WIDTH);
+      }
+      const multi = makeMultiLineOrderDetail({
+        grants: [
+          makeGrant({
+            grantId: "019a0000-0000-7000-8000-000000000541",
+            entitlementId: "019a0000-0000-7000-8000-000000000542",
+            examId: "019a0000-0000-7000-8000-000000000211",
+          }),
+          makeGrant({
+            grantId: "019a0000-0000-7000-8000-000000000543",
+            entitlementId: "019a0000-0000-7000-8000-000000000544",
+            examId: "019a0000-0000-7000-8000-000000000223",
+          }),
+        ],
+      });
+      fakeApi.get("/api/v1/admin/orders/{code}", () => ok(multi));
+
+      const { container } = renderOrdersUi(<OrderDetailView code={multi.code} />, { locale });
+      const headingPrefix = locale === "vi" ? "Đơn hàng" : "Order";
+      expect(await screen.findByText(`${headingPrefix} ${multi.code}`)).toBeInTheDocument();
+
+      assertNoUuidInDom(container);
+      const grantsLabel = locale === "vi" ? "Quyền thi được cấp" : "Granted entitlements";
+      const grantsContainer =
+        viewport === "wide"
+          ? screen.getByRole("table", { name: grantsLabel })
+          : screen.getByRole("list", { name: grantsLabel });
+      expect(within(grantsContainer).getByText("Đề HSA Toán 01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("HSA-TOAN-01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("Đề HSA Vật lí 01")).toBeInTheDocument();
+      expect(within(grantsContainer).getByText("HSA-LY-01")).toBeInTheDocument();
+    },
+  );
+
+  it("R1-2: tra lệnh hoàn gốc hiện Quyết định #N khớp RefundDialog và không lộ UUID decisionId (UNI-3380-R1)", async () => {
+    const user = userEvent.setup();
+    const decision1Id = "019a0000-0000-7000-8000-000000000911";
+    const decision2Id = "019a0000-0000-7000-8000-000000000912";
+    const original = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000491",
+      kind: "API",
+      state: "FAILED",
+      decisionId: decision2Id,
+      vnpRequestId: "VNP-CMD-2026-01",
+      requiresReconciliation: true,
+      amountVnd: 50000,
+    });
+    const refund = {
+      ...original,
+      reversal: {
+        id: "019a0000-0000-7000-8000-000000000492",
+        correctsId: "019a0000-0000-7000-8000-000000000493",
+        originalRefundId: original.id,
+        amountVnd: 50000,
+      },
+    };
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [makePayment({ id: refund.paymentId, refunds: [refund], refundableAmountVnd: 0 })],
+        }),
+      ),
+    );
+    fakeApi.get("/api/v1/admin/refunds/{id}", () => ok(refund));
+    fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+      ok({
+        paymentId: refund.paymentId,
+        collectedAmountVnd: 299000,
+        availableAmountVnd: 0,
+        heldAmountVnd: 0,
+        refundedAmountVnd: 0,
+        requiresReconciliation: true,
+        claims: [],
+        decisions: [
+          { id: decision1Id, verifiedClaimId: "019a0000-0000-7000-8000-000000000921", amountVnd: 100000 },
+          { id: decision2Id, verifiedClaimId: "019a0000-0000-7000-8000-000000000922", amountVnd: 50000 },
+        ],
+      }),
+    );
+
+    const { container, unmount } = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
+    await user.click((await screen.findAllByText("Read original refund"))[0]!);
+    const row = await screen.findByText(/Command VNP-CMD-2026-01/);
+    expect(row).toHaveTextContent("Decision #2");
+    expect(row.textContent).not.toContain(decision2Id);
+    assertNoUuidInDom(container);
+    unmount();
+
+    // Khi đọc danh sách quyết định lỗi vẫn hiện nhãn thân thiện, không lộ UUID và không dùng "No lookup code available"
+    fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+      fail(500, { code: "INTERNAL_ERROR" }),
+    );
+    const second = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
+    await user.click((await screen.findAllByText("Read original refund"))[0]!);
+    const fallbackRow = await screen.findByText(/Command VNP-CMD-2026-01/);
+    expect(fallbackRow).toHaveTextContent("decision unavailable");
+    expect(fallbackRow.textContent).not.toContain(decision2Id);
+    expect(fallbackRow.textContent).not.toContain("No lookup code available");
+    assertNoUuidInDom(second.container);
+  });
+
+  it("R1-5: khối xác nhận tiền hoàn đánh số tăng dần theo thời gian, kèm mã phân biệt và không trượt số khi có lần hoàn không gắn decisionId (UNI-3380-R1)", async () => {
+    const decision1 = "019a0000-0000-7000-8000-000000000931";
+    const decision2 = "019a0000-0000-7000-8000-000000000932";
+    // Backend trả payment.refunds theo requestedAt DESC
+    const newestWithDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000462",
+      decisionId: decision2,
+      amountVnd: 100000,
+      externalRef: "VCB-REF-02",
+      requestedAt: "2026-11-21T05:00:00Z",
+    });
+    const olderWithDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000461",
+      decisionId: decision1,
+      amountVnd: 100000,
+      externalRef: "VCB-REF-01",
+      requestedAt: "2026-11-21T03:00:00Z",
+    });
+    const legacyWithoutDecision = makeRefund({
+      id: "019a0000-0000-7000-8000-000000000460",
+      decisionId: undefined,
+      amountVnd: 50000,
+      requestedAt: "2026-11-21T06:00:00Z",
+    });
+
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [
+            makePayment({
+              refunds: [legacyWithoutDecision, newestWithDecision, olderWithDecision],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    const { container, unmount } = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+    await screen.findByText("Đơn hàng DH-261121-0001");
+
+    const summaries = Array.from(container.querySelectorAll("details > summary")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).toContain("#1");
+    expect(summaries[0]).toContain("VCB-REF-01");
+    expect(summaries[1]).toContain("#2");
+    expect(summaries[1]).toContain("VCB-REF-02");
+    assertNoUuidInDom(container);
+    unmount();
+
+    // Khi có 1 lần hoàn không gắn decisionId đứng trước 1 lần hoàn có decisionId, khối duy nhất không mang số #2
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          payments: [makePayment({ refunds: [legacyWithoutDecision, olderWithDecision] })],
+        }),
+      ),
+    );
+    const single = renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+    await screen.findByText("Đơn hàng DH-261121-0001");
+    const singleSummaries = Array.from(single.container.querySelectorAll("details > summary")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(singleSummaries).toHaveLength(1);
+    expect(singleSummaries[0]).not.toContain("#2");
+    assertNoUuidInDom(single.container);
   });
 });

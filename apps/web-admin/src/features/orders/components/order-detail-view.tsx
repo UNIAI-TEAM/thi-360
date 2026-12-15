@@ -39,6 +39,7 @@ import {
   formatVnpayPayDate,
 } from "../format";
 import { useAdminOrderDetailQuery } from "../queries";
+import { formatCreditRefundLabel, sortByRequestedAtAsc } from "../refund-labels";
 import type {
   AdminOrderDetailResponse,
   AdminOrderLineView,
@@ -110,6 +111,11 @@ interface TimelineEntry {
 interface RefundRowItem {
   refund: RefundResponse;
   payment: PaymentDetailView;
+}
+
+interface GrantExamLabel {
+  examName: string;
+  examCode: string;
 }
 
 type RefundModalState =
@@ -250,16 +256,35 @@ export function OrderDetailView({ code }: { code: string }) {
         : [],
     [isSingleBundleOrder, order],
   );
-  const bundleItemByExamId = useMemo(() => {
-    if (!order) return new Map<string, OrderItemView>();
-    if (isSingleBundleOrder) {
-      return new Map(sortedBundleItems.map((item) => [item.examId, item]));
+  const grantExamByExamId = useMemo(() => {
+    const map = new Map<string, GrantExamLabel>();
+    if (!order) return map;
+    const register = (
+      examId: string | undefined,
+      examName: string | undefined,
+      examCode: string | undefined,
+    ) => {
+      if (!examId || map.has(examId)) return;
+      const trimmedName = examName?.trim();
+      if (!trimmedName) return;
+      map.set(examId, { examName: trimmedName, examCode: examCode?.trim() ?? "" });
+    };
+    for (const item of order.items) {
+      register(item.examId, item.examName, item.examCode);
     }
-    if (orderLines.length > 1) {
-      return new Map(order.items.map((item) => [item.examId, item]));
+    for (const line of orderLines) {
+      for (const item of line.items) {
+        register(item.examId, item.examName, item.examCode);
+      }
+      if (line.productType === "EXAM") {
+        register(line.examId, line.productName, line.productCode);
+      }
     }
-    return new Map<string, OrderItemView>();
-  }, [isSingleBundleOrder, order, orderLines.length, sortedBundleItems]);
+    if (order.productType === "EXAM") {
+      register(order.examId, order.productName, order.productCode);
+    }
+    return map;
+  }, [order, orderLines]);
 
   const activeLateSuccessPayment: PaymentDetailView | undefined = useMemo(() => {
     if (!order || !lateSuccessPaymentId) return undefined;
@@ -379,23 +404,23 @@ export function OrderDetailView({ code }: { code: string }) {
   const grantColumns: ComponentProps<typeof Table<GrantView>>["columns"] = useMemo(
     () => [
       {
-        id: "code",
-        header: t("detail.grants.code"),
+        id: "exam",
+        header: t("detail.grants.exam"),
         cell: ({ row }) => {
-          const item = bundleItemByExamId.get(row.original.examId);
+          const exam = grantExamByExamId.get(row.original.examId);
+          if (!exam) {
+            return <span className="text-sm text-text-secondary">{t("detail.grants.unknownExam")}</span>;
+          }
           return (
-            <div className="flex flex-col gap-0.5">
-              {item ? (
-                <span className="text-xs font-medium text-text">
-                  <span data-exam-content>{item.examName}</span>{" "}
-                  <span className="text-text-secondary tabular-nums" data-exam-content>
-                    ({item.examCode})
-                  </span>
+            <div className="flex min-w-44 flex-col gap-0.5">
+              <span className="text-sm font-medium text-text" data-exam-content>
+                {exam.examName}
+              </span>
+              {exam.examCode ? (
+                <span className="text-xs text-text-secondary tabular-nums" data-exam-content>
+                  {exam.examCode}
                 </span>
               ) : null}
-              <span className="block max-w-[260px] text-xs wrap-anywhere text-text tabular-nums">
-                {row.original.entitlementId}
-              </span>
             </div>
           );
         },
@@ -433,7 +458,7 @@ export function OrderDetailView({ code }: { code: string }) {
         },
       },
     ],
-    [bundleItemByExamId, locale, t],
+    [grantExamByExamId, locale, t],
   );
 
   const paymentColumns: ComponentProps<typeof Table<PaymentDetailView>>["columns"] = useMemo(
@@ -647,7 +672,10 @@ export function OrderDetailView({ code }: { code: string }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t("detail.actions.queryRefundAria", { id: refund.id })}
+                aria-label={t("detail.actions.queryRefundAria", {
+                  seq: formatAttemptSeq(payment.attemptSeq),
+                  txnRef: payment.txnRef,
+                })}
                 onClick={() => setRefundModal({ mode: "AMOUNT", paymentId: payment.id })}
               >
                 {t("detail.actions.queryRefund")}
@@ -905,6 +933,13 @@ export function OrderDetailView({ code }: { code: string }) {
   const primaryRefundCandidate = selectPrimaryRefundCandidate(order.payments);
   const allRefunds: RefundRowItem[] = order.payments.flatMap((payment) =>
     payment.refunds.map((refund) => ({ refund, payment })),
+  );
+  const creditConfirmationRefunds = sortByRequestedAtAsc(
+    allRefunds.filter(
+      (item): item is RefundRowItem & { refund: RefundResponse & { decisionId: string } } =>
+        Boolean(item.refund.decisionId),
+    ),
+    (item) => item.refund,
   );
 
   let reviewReasonFormatted: string | null | undefined = order.reviewReason;
@@ -1378,17 +1413,20 @@ export function OrderDetailView({ code }: { code: string }) {
             empty={<p className="px-5 py-4 text-sm text-text-secondary">{t("detail.grants.empty")}</p>}
             cards={{
               render: (grant) => {
-                const item = bundleItemByExamId.get(grant.examId);
+                const exam = grantExamByExamId.get(grant.examId);
                 return (
                   <ListCard
-                    title={<span className="text-xs wrap-anywhere tabular-nums">{grant.entitlementId}</span>}
+                    title={
+                      exam ? (
+                        <span data-exam-content>{exam.examName}</span>
+                      ) : (
+                        <span className="text-text-secondary">{t("detail.grants.unknownExam")}</span>
+                      )
+                    }
                     caption={
-                      item ? (
-                        <span>
-                          <span data-exam-content>{item.examName}</span>{" "}
-                          <span className="tabular-nums" data-exam-content>
-                            ({item.examCode})
-                          </span>
+                      exam?.examCode ? (
+                        <span data-exam-content className="tabular-nums">
+                          {exam.examCode}
                         </span>
                       ) : undefined
                     }
@@ -1600,7 +1638,10 @@ export function OrderDetailView({ code }: { code: string }) {
                           type="button"
                           variant="outline"
                           size="sm"
-                          aria-label={t("detail.actions.queryRefundAria", { id: refund.id })}
+                          aria-label={t("detail.actions.queryRefundAria", {
+                            seq: formatAttemptSeq(payment.attemptSeq),
+                            txnRef: payment.txnRef,
+                          })}
                           onClick={() =>
                             setRefundModal({ mode: "AMOUNT", paymentId: payment.id })
                           }
@@ -1641,20 +1682,21 @@ export function OrderDetailView({ code }: { code: string }) {
         }}
       />
 
-      {canRefund && allRefunds.map(({ refund, payment }, index) => refund.decisionId ? (
+      {canRefund && creditConfirmationRefunds.map(({ refund, payment }, index) => (
         <RefundCreditConfirmation
           key={refund.id}
           orderId={refund.orderId}
           paymentId={payment.id}
           decisionId={refund.decisionId}
           refundId={refund.id}
-          refundLabel={
-            allRefunds.length > 1
-              ? `#${index + 1} · ${formatVnd(refund.amountVnd, locale)}`
-              : formatVnd(refund.amountVnd, locale)
-          }
+          refundLabel={formatCreditRefundLabel({
+            refund,
+            index: index + 1,
+            total: creditConfirmationRefunds.length,
+            locale,
+          })}
         />
-      ) : null)}
+      ))}
 
       {/* Block 4: Order History & Audit Log Timeline */}
       <Card className="p-5">

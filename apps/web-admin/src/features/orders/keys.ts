@@ -17,4 +17,6 @@ export const orderKeys = {
   lineReturnQuotes: (code: string) => [...orderKeys.detail(code), "line-return-quote"] as const,
   lineReturnQuote: (code: string, lineId: string, units?: number) =>
     [...orderKeys.lineReturnQuotes(code), lineId, units ?? "default"] as const,
+  refundDecisions: (code: string, paymentId: string) =>
+    [...orderKeys.detail(code), "refund-decisions", paymentId] as const,
 };
