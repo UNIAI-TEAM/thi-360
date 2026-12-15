@@ -373,6 +373,13 @@ function Results({ scope, search }: { scope: string; search: string }) {
     rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterResource = useMemo(() => {
+    const parsed = readFilters(new URLSearchParams(search));
+    if (parsed) {
+      const next = listParams({ ...parsed, page: 0 });
+      next.delete("page");
+      next.sort();
+      return next.toString();
+    }
     const next = new URLSearchParams(search);
     next.delete("page");
     next.delete("returnTo");
