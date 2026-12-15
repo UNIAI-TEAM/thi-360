@@ -299,7 +299,15 @@ public enum Permission {
             35,
             Access.MANAGE,
             "Quản lý nhóm hỗ trợ",
-            "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận và xem thành viên nhóm hỗ trợ");
+            "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận; xem, thêm và gỡ thành viên mọi nhóm hỗ trợ"),
+    REPORT_MANAGE(
+            PermissionObject.REPORT,
+            Kind.EXTRA,
+            Permissions.REPORT_MANAGE,
+            36,
+            Access.MANAGE,
+            "Quản lý nhóm báo cáo",
+            "Cấp và thu hồi mọi nhóm báo cáo cho người khác; không tự mở số liệu báo cáo");
 
     public enum Kind {
         VIEW,
