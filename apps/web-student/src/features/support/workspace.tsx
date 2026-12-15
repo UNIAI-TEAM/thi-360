@@ -15,7 +15,7 @@ import { useOptionalSession } from "@/features/session/use-optional-session";
 import { loadMyExams } from "@/features/my-exams/api";
 import { studentPrincipalGuard } from "@/lib/api/client";
 import { useListReturnHref } from "@/lib/list-return";
-import { DenialStoreProvider, useDenialStore } from "@/lib/realtime/gated-query";
+import { DenialStoreProvider, useDenialStore, useSessionReconciler } from "@/lib/realtime/gated-query";
 import { subscribeStudentSessionEvents } from "@/lib/realtime/session-sync";
 import { type DenialStore } from "@thi360/web-kit/realtime";
 import { returnPath } from "./context";
@@ -42,6 +42,7 @@ function Closed() {
 export function SupportWorkspace({ screen }: { screen: Screen }) {
   const t = useTranslations("supportFlow");
   const denialStore = useDenialStore();
+  const reconciler = useSessionReconciler();
   const [access, setAccess] = useState<Access>({ kind: "loading" });
   const [suppressSharedHeader, setSuppressSharedHeader] = useState(false);
   const [epoch, bump] = useState(0);
@@ -61,14 +62,42 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
         clear();
       }
     }
+    function setGuestSynchronously() {
+      revision++;
+      lastOwnerIdRef.current = null;
+      const clearGuest = () => {
+        setSuppressSharedHeader(true);
+        setAccess({ kind: "guest" });
+      };
+      try {
+        flushSync(clearGuest);
+      } catch {
+        clearGuest();
+      }
+    }
+    function applySession(session: Session | null, marker: string | null) {
+      if (!session || session.access !== "EXAM" || session.realm !== "APP") {
+        lastOwnerIdRef.current = null;
+        setSuppressSharedHeader(true);
+        setAccess({ kind: "guest" });
+      } else {
+        if (lastOwnerIdRef.current !== null && lastOwnerIdRef.current !== session.id) {
+          denialStore.reset();
+        }
+        lastOwnerIdRef.current = session.id;
+        setSuppressSharedHeader(false);
+        setAccess({ kind: "user", value: { session, marker } });
+      }
+    }
     async function check() {
+      if (reconciler?.isReconciling()) return;
       const n = ++revision;
       try {
         const readSession = async () => {
           try {
             return await loadOptionalSession();
           } catch (error) {
-            if (error instanceof PrincipalMismatchError && error.reason === "stale-epoch" && n === revision) {
+            if (error instanceof PrincipalMismatchError && error.reason === "stale-epoch" && n === revision && !reconciler?.isReconciling()) {
               return loadOptionalSession();
             }
             throw error;
@@ -80,20 +109,9 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
         const marker = sessionMarker();
         if (before !== marker) session = await readSession();
         if (marker !== sessionMarker()) throw new Error();
-        if (n !== revision) return;
-        if (!session || session.access !== "EXAM" || session.realm !== "APP") {
-          lastOwnerIdRef.current = null;
-          setSuppressSharedHeader(true);
-          setAccess({ kind: "guest" });
-        } else {
-          if (lastOwnerIdRef.current !== null && lastOwnerIdRef.current !== session.id) {
-            denialStore.reset();
-          }
-          lastOwnerIdRef.current = session.id;
-          setSuppressSharedHeader(false);
-          setAccess({ kind: "user", value: { session, marker } });
-        }
-      } catch { if (n === revision) setAccess({ kind: "error" }); }
+        if (n !== revision || reconciler?.isReconciling()) return;
+        applySession(session, marker);
+      } catch { if (n === revision && !reconciler?.isReconciling()) setAccess({ kind: "error" }); }
     }
     recheckRef.current = () => {
       hide();
@@ -108,35 +126,46 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     }
     const cookies = "cookieStore" in window ? window.cookieStore : null;
     cookies?.addEventListener("change", changed);
-    const unsubMismatch = studentPrincipalGuard.onMismatch(() => {
-      lastOwnerIdRef.current = null;
-      studentPrincipalGuard.reset();
-      denialStore.reset();
-      hide();
-      void check();
-    });
-    const unsubSession = subscribeStudentSessionEvents((event) => {
-      if (event.type === "session-logged-out") {
-        revision++;
-        lastOwnerIdRef.current = null;
-        denialStore.reset();
-        const clearGuest = () => {
-          setSuppressSharedHeader(true);
-          setAccess({ kind: "guest" });
-        };
-        try {
-          flushSync(clearGuest);
-        } catch {
-          clearGuest();
-        }
-      } else {
-        hide();
-        void check();
-      }
-    });
+    const unsubSessionFlow = reconciler
+      ? reconciler.subscribe((event) => {
+          if (event.phase === "started") {
+            lastOwnerIdRef.current = null;
+            hide();
+          } else if (event.phase === "logged-out") {
+            setGuestSynchronously();
+          } else if (event.outcome.kind === "session") {
+            applySession(event.outcome.session, sessionMarker());
+          } else if (event.outcome.kind === "guest") {
+            applySession(null, null);
+          } else {
+            setAccess({ kind: "error" });
+          }
+        })
+      : (() => {
+          const unsubMismatch = studentPrincipalGuard.onMismatch(() => {
+            lastOwnerIdRef.current = null;
+            studentPrincipalGuard.reset();
+            denialStore.reset();
+            hide();
+            void check();
+          });
+          const unsubSession = subscribeStudentSessionEvents((event) => {
+            if (event.type === "session-logged-out") {
+              denialStore.reset();
+              setGuestSynchronously();
+            } else {
+              hide();
+              void check();
+            }
+          });
+          return () => {
+            unsubMismatch();
+            unsubSession();
+          };
+        })();
     document.addEventListener("visibilitychange", visible); window.addEventListener("pagehide", hide); window.addEventListener("pageshow", restored);
-    return () => { revision++; unsubMismatch(); unsubSession(); cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
-  }, [denialStore, epoch]);
+    return () => { revision++; unsubSessionFlow(); cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
+  }, [denialStore, epoch, reconciler]);
   const onMarkerRotated = useCallback(() => {
     recheckRef.current();
   }, []);

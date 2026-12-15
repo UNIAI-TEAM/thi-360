@@ -38,7 +38,10 @@ import { webUrl } from "@/lib/env";
 import {
   DenialStoreProvider,
   isRealtimeManagedQuery,
+  SessionReconcilerProvider,
   StaleGatedResponseError,
+  type SessionReconcileEvent,
+  type SessionReconciler,
 } from "@/lib/realtime/gated-query";
 import {
   STUDENT_EVENTS_PATH,
@@ -172,6 +175,26 @@ export function QueryProvider({
   );
 
   const reconcileSeqRef = useRef(0);
+  const [reconcilerHub] = useState(() => {
+    const listeners = new Set<(event: SessionReconcileEvent) => void>();
+    let reconciling = false;
+    const emit = (event: SessionReconcileEvent) => {
+      reconciling = event.phase === "started";
+      for (const listener of Array.from(listeners)) {
+        listener(event);
+      }
+    };
+    const reconciler: SessionReconciler = {
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      isReconciling: () => reconciling,
+    };
+    return { emit, reconciler };
+  });
 
   useEffect(() => {
     recoveryRef.current ??= createUnauthorizedRecovery({
@@ -180,10 +203,11 @@ export function QueryProvider({
       getErrorStatus,
       onReload: (url) => navigateRef.current(url),
       onRedirectLogin: (currentHref) => {
-        reconcileSeqRef.current += 1;
+        const seq = ++reconcileSeqRef.current;
         activeHubRef.current?.notifyLogout();
         studentPrincipalGuard.reset();
         denialStore.reset();
+        reconcilerHub.emit({ phase: "logged-out", seq });
         navigateRef.current(buildLoginUrl(webUrl(), currentHref));
       },
     });
@@ -199,6 +223,7 @@ export function QueryProvider({
     const reconcileSession = (sessionEventId?: string) => {
       const seq = ++reconcileSeqRef.current;
       clearSessionSynchronously();
+      reconcilerHub.emit({ phase: "started", seq });
 
       return (async () => {
         await client.cancelQueries();
@@ -221,6 +246,11 @@ export function QueryProvider({
             if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
               client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, result.session);
             }
+            reconcilerHub.emit({
+              phase: "settled",
+              seq,
+              outcome: { kind: "session", session: result.session },
+            });
             await client.invalidateQueries({
               predicate: (query) =>
                 !isSameQueryKey(query.queryKey, SESSION_QUERY_KEY) &&
@@ -231,12 +261,15 @@ export function QueryProvider({
             if (client.getQueryCache().find({ queryKey: OPTIONAL_SESSION_QUERY_KEY })) {
               client.setQueryData(OPTIONAL_SESSION_QUERY_KEY, null);
             }
+            reconcilerHub.emit({ phase: "settled", seq, outcome: { kind: "guest" } });
             await client.invalidateQueries({
               predicate: (query) => !isSameQueryKey(query.queryKey, OPTIONAL_SESSION_QUERY_KEY),
             });
           }
         } catch {
-          // Transient error during rebind; preserve current location without clearing cookies.
+          if (seq === reconcileSeqRef.current) {
+            reconcilerHub.emit({ phase: "settled", seq, outcome: { kind: "error" } });
+          }
         }
       })();
     };
@@ -250,8 +283,9 @@ export function QueryProvider({
         void reconcileSession(event.sessionEventId);
         return;
       }
-      reconcileSeqRef.current += 1;
+      const seq = ++reconcileSeqRef.current;
       clearSessionSynchronously(true);
+      reconcilerHub.emit({ phase: "logged-out", seq });
       void client.cancelQueries();
     });
 
@@ -294,18 +328,20 @@ export function QueryProvider({
       unsubQuery();
       unsubMutation();
     };
-  }, [client, denialStore, forbiddenMessage, guard, router]);
+  }, [client, denialStore, forbiddenMessage, guard, reconcilerHub, router]);
 
   return (
     <QueryClientProvider client={client}>
       <DenialStoreProvider store={denialStore}>
-        <RealtimeProvider hub={activeHub}>
-          {children}
-          <Toaster
-            containerAriaLabel={commonT("notificationsLabel")}
-            closeButtonAriaLabel={commonT("closeToast")}
-          />
-        </RealtimeProvider>
+        <SessionReconcilerProvider reconciler={reconcilerHub.reconciler}>
+          <RealtimeProvider hub={activeHub}>
+            {children}
+            <Toaster
+              containerAriaLabel={commonT("notificationsLabel")}
+              closeButtonAriaLabel={commonT("closeToast")}
+            />
+          </RealtimeProvider>
+        </SessionReconcilerProvider>
       </DenialStoreProvider>
     </QueryClientProvider>
   );

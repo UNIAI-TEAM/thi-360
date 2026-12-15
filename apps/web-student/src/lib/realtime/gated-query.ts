@@ -28,7 +28,39 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import type { StudentSession } from "@/features/session/api";
 import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+
+export type SessionReconcileOutcome =
+  | { readonly kind: "session"; readonly session: StudentSession }
+  | { readonly kind: "guest" }
+  | { readonly kind: "error" };
+
+export type SessionReconcileEvent =
+  | { readonly phase: "started"; readonly seq: number }
+  | { readonly phase: "settled"; readonly seq: number; readonly outcome: SessionReconcileOutcome }
+  | { readonly phase: "logged-out"; readonly seq: number };
+
+export interface SessionReconciler {
+  subscribe(listener: (event: SessionReconcileEvent) => void): () => void;
+  isReconciling(): boolean;
+}
+
+const SessionReconcilerContext = createContext<SessionReconciler | null>(null);
+
+export function SessionReconcilerProvider({
+  reconciler,
+  children,
+}: {
+  reconciler: SessionReconciler;
+  children?: ReactNode;
+}) {
+  return createElement(SessionReconcilerContext.Provider, { value: reconciler }, children);
+}
+
+export function useSessionReconciler(): SessionReconciler | null {
+  return useContext(SessionReconcilerContext);
+}
 
 export const REALTIME_SOURCE_META_KEY = "realtimeSource";
 

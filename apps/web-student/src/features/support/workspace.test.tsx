@@ -735,7 +735,7 @@ it("R2-1: cây thật <QueryProvider><SupportWorkspace/> đổi phiên A->B qua 
     expect(screen.queryByText("Tin của student.b")).toBeNull();
     expect(screen.queryByText("Tin của student.c")).toBeNull();
     expect(bindSpy).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+    expect(screen.getAllByRole("link", { name: "Đăng nhập" }).length).toBeGreaterThanOrEqual(2);
   } finally {
     studentPrincipalGuard.reset();
     vi.unstubAllGlobals();
