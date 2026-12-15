@@ -207,6 +207,11 @@ private fun PrepareRoute(
     }
 
     DisposableEffect(lifecycleOwner, viewModel, activity) {
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+            activity?.isChangingConfigurations != true
+        ) {
+            viewModel.setForeground(false)
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.setForeground(true)

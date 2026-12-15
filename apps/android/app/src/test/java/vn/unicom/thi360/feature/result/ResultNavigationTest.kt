@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -313,13 +314,15 @@ class ResultNavigationTest {
 
     private fun waitUntilWithManualClock(
         timeoutMillis: Long = 5_000L,
+        message: () -> String = { "Condition not met within ${timeoutMillis}ms" },
         condition: () -> Boolean,
     ) {
         val deadline = System.nanoTime() + timeoutMillis * 1_000_000L
         while (!condition()) {
             if (System.nanoTime() >= deadline) {
-                throw AssertionError("Condition not met within ${timeoutMillis}ms")
+                throw AssertionError(message())
             }
+            ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             Thread.sleep(20L)
         }
@@ -418,11 +421,17 @@ class ResultNavigationTest {
             fakeHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
 
             composeRule.waitUntil(5_000L) {
+                ShadowLooper.idleMainLooper()
                 resultCalls.get() > callsBeforeSignal &&
-                    composeRule.onAllNodes(
-                        hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and
-                            hasText("4,5/5", substring = true),
-                    ).fetchSemanticsNodes().isNotEmpty()
+                    pollerRef.get()?.phase?.value is PollPhase.Idle
+            }
+            composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+                .performScrollToNode(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and
+                        hasText("4,5/5", substring = true),
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("4,5/5")
         } finally {
@@ -494,7 +503,12 @@ class ResultNavigationTest {
                 "Rapid tab switch back must resume GradingPoller from Paused, was ${pollerRef.get()?.phase?.value}",
                 pollerRef.get()?.phase?.value is PollPhase.Polling,
             )
-            waitUntilWithManualClock {
+            waitUntilWithManualClock(
+                timeoutMillis = 5_000L,
+                message = {
+                    "calls=${resultCalls.get()} beforeSwitch=$callsBeforeSwitch phase=${pollerRef.get()?.phase?.value} subs=${fakeHub.subscriberCount}"
+                },
+            ) {
                 resultCalls.get() > callsBeforeSwitch &&
                     fakeHub.subscriberCount >= 1
             }

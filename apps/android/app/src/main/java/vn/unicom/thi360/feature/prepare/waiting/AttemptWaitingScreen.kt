@@ -310,6 +310,9 @@ fun AttemptWaitingScreen(
     }
 
     DisposableEffect(lifecycleOwner, poller) {
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            poller?.setForeground(false)
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> poller?.setForeground(true)
