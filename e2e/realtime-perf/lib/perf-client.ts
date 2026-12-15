@@ -59,6 +59,25 @@ export function writePerfReport(payload: unknown): void {
   writeFileSync(outFile, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
 }
 
+export function mergePerfReport(section: string, payload: unknown): void {
+  const outFile = process.env.PERF_OUT_FILE;
+  if (!outFile) return;
+  mkdirSync(dirname(outFile), { recursive: true });
+  let existing: Record<string, unknown> = {};
+  if (existsSync(outFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(outFile, "utf8")) as unknown;
+      if (typeof parsed === "object" && parsed !== null) {
+        existing = parsed as Record<string, unknown>;
+      }
+    } catch {
+      existing = {};
+    }
+  }
+  existing[section] = payload;
+  writeFileSync(outFile, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+}
+
 function parseSseData(raw: string): string | null {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -360,12 +379,25 @@ export class ReadCounter {
   }
 }
 
+export interface BufferedSseOpen {
+  openedAt: number;
+  readySentAt: number | null;
+  closedAt: number | null;
+}
+
 export async function createBufferingProxy(
   upstreamBaseUrl: string,
   mode: "before-ready" | "after-ready",
-): Promise<{ url: string; close(): Promise<void> }> {
+): Promise<{ url: string; sseOpens: BufferedSseOpen[]; close(): Promise<void> }> {
   const target = new URL(upstreamBaseUrl);
+  const sseOpens: BufferedSseOpen[] = [];
   const server = http.createServer((req, res) => {
+    const isSse = req.method === "GET" && /^\/api\/v1\/(me|admin)\/events(?:\?|$)/.test(req.url ?? "");
+    const openRecord: BufferedSseOpen | null = isSse
+      ? { openedAt: Date.now(), readySentAt: null, closedAt: null }
+      : null;
+    if (openRecord) sseOpens.push(openRecord);
+
     const upstreamReq = http.request(
       {
         hostname: target.hostname,
@@ -375,7 +407,6 @@ export async function createBufferingProxy(
         headers: { ...req.headers, host: target.host },
       },
       (upstreamRes) => {
-        const isSse = req.method === "GET" && /^\/api\/v1\/(me|admin)\/events(?:\?|$)/.test(req.url ?? "");
         if (!isSse) {
           res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
           upstreamRes.pipe(res);
@@ -396,13 +427,19 @@ export async function createBufferingProxy(
               const firstFrame = pending.slice(0, boundary + 2);
               res.write(firstFrame);
               passedReady = true;
+              if (openRecord) openRecord.readySentAt = Date.now();
             }
           }
         });
         upstreamRes.on("end", () => res.end());
       },
     );
-    req.on("close", () => upstreamReq.destroy());
+    req.on("close", () => {
+      if (openRecord && openRecord.closedAt === null) {
+        openRecord.closedAt = Date.now();
+      }
+      upstreamReq.destroy();
+    });
     upstreamReq.on("error", () => {
       if (!res.headersSent) res.writeHead(502);
       res.end();
@@ -415,6 +452,7 @@ export async function createBufferingProxy(
   if (!addr || typeof addr === "string") throw new Error("Không mở được proxy gom đệm cục bộ");
   return {
     url: `http://127.0.0.1:${addr.port}`,
+    sseOpens,
     close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose())),
   };
 }

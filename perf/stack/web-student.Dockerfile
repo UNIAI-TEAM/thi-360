@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Ảnh web-student cho stack đo thi360-perf, không phải cấu hình triển khai. Build từ gốc repo.
 # Một stage: `next start` chạy trong workspace pnpm (gói workspace được transpile lúc build).
-FROM node:22.23.5-bookworm-slim
+ARG BASE_REGISTRY=mirror.gcr.io/library/
+FROM ${BASE_REGISTRY}node:22.23.5-bookworm-slim
 WORKDIR /repo
 RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./

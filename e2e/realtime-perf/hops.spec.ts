@@ -8,10 +8,10 @@ import {
   countNginxAccessLogs,
   createBufferingProxy,
   loadPerfSecrets,
+  mergePerfReport,
   readPerfMarks,
   readSlotCount,
   waitUntil,
-  writePerfReport,
 } from "./lib/perf-client";
 
 const secrets = loadPerfSecrets();
@@ -106,8 +106,7 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       expect(okPrincipalRes.principal).toBe(me.principal);
 
       expect(readSlotCount("APP", me.id)).toBeGreaterThanOrEqual(1);
-      writePerfReport({
-        case: "hops-student",
+      mergePerfReport("hopsStudent", {
         readyObservedMs,
         frameGapMs,
         readAllWrongStatus: wrongPrincipalRes.status,
@@ -190,9 +189,14 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
 
       await sendTicket("a2");
       const f2 = await nextDeskFrame(6_000);
-      expect(f2.receivedAt - f1.receivedAt).toBeGreaterThanOrEqual(1_500);
+      const adminFrameGapMs = f2.receivedAt - f1.receivedAt;
+      expect(adminFrameGapMs).toBeGreaterThanOrEqual(1_500);
 
       expect(readSlotCount("MASTER", me.id)).toBeGreaterThanOrEqual(1);
+      mergePerfReport("hopsAdmin", {
+        readyObservedMs,
+        frameGapMs: adminFrameGapMs,
+      });
     } finally {
       sse.close();
     }
@@ -252,6 +256,12 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       expect(adminElapsed).toBeGreaterThan(60_000);
       expect(readSlotCount("APP", studentMe.id)).toBeGreaterThanOrEqual(1);
       expect(readSlotCount("MASTER", adminMe.id)).toBeGreaterThanOrEqual(1);
+      mergePerfReport("hopsKeepalive", {
+        studentPings: studentPings.length,
+        studentElapsedMs: studentElapsed,
+        adminPings: adminPings.length,
+        adminElapsedMs: adminElapsed,
+      });
     } finally {
       studentSse.close();
       adminSse.close();
@@ -262,12 +272,28 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
   });
 
   test("@hops-buffer chèn bộ gom đệm trước ready (dự phòng sau 10s) và sau ready (dự phòng sau 60s)", async ({ browser }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
 
     const student = new CookieSession(STUDENT_URL);
     await student.login("perf-4", secrets.userPassword);
 
-    // 1. Gom đệm trước ready: không gửi byte nào sau header 200 -> trang phải vào dự phòng sau ~10 giây.
+    const ticketRes = await student.request<{ ticketId: string }>("POST", "/me/support/tickets", {
+      body: {
+        requestKey: `perf-buffer-${randomUUID().slice(0, 8)}`,
+        category: "OTHER",
+        description: "Phiếu kiểm tra bộ gom đệm SSE trước và sau ready",
+      },
+    });
+    expect([200, 201]).toContain(ticketRes.status);
+    const ticketId = ticketRes.json?.ticketId ?? "";
+    expect(ticketId).toBeTruthy();
+
+    let readyTimeoutObservedMs = 0;
+    let beforeReadyReads = 0;
+    let beforeReadyReconnects = 0;
+
+    // 1. Gom đệm trước ready: không gửi byte nào sau header 200 -> sau ~10s hub đóng luồng (ready-timeout),
+    // màn /account/support/:id giữ poll dự phòng 5s (không giãn 60s) và thử nối lại sau 5s.
     const beforeProxy = await createBufferingProxy(STUDENT_URL, "before-ready");
     try {
       const ctx = await browser.newContext();
@@ -275,20 +301,34 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       const page = await ctx.newPage();
       const readTimes: number[] = [];
       page.on("request", (req) => {
-        if (req.method() === "GET" && req.url().includes("/api/v1/me/notifications/unread-count")) {
+        if (req.method() === "GET" && req.url().endsWith(`/api/v1/me/support/tickets/${ticketId}`)) {
           readTimes.push(Date.now());
         }
       });
-      await page.goto(`${beforeProxy.url}/home`, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(16_000);
-      // Khi hub không nhận ready trong 10s, kênh bị coi là không khỏe và màn phải gọi dự phòng.
-      expect(readTimes.length).toBeGreaterThanOrEqual(2);
+      await page.goto(`${beforeProxy.url}/account/support/${ticketId}`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(18_000);
+
+      const firstOpen = beforeProxy.sseOpens[0];
+      expect(firstOpen, "trang phải mở luồng /api/v1/me/events qua proxy gom đệm").toBeTruthy();
+      expect(firstOpen?.closedAt, "hub phải hủy luồng khi quá hạn 10s chưa có ready").not.toBeNull();
+      readyTimeoutObservedMs = (firstOpen?.closedAt ?? 0) - (firstOpen?.openedAt ?? 0);
+      expect(readyTimeoutObservedMs).toBeGreaterThanOrEqual(8_500);
+      expect(readyTimeoutObservedMs).toBeLessThanOrEqual(13_500);
+      beforeReadyReads = readTimes.length;
+      beforeReadyReconnects = beforeProxy.sseOpens.length;
+      expect(beforeReadyReads, "trước ready màn hỗ trợ phải giữ chu kỳ poll 5s").toBeGreaterThanOrEqual(3);
+      expect(beforeReadyReconnects, "sau ready-timeout hub phải thử nối lại sau 5s").toBeGreaterThanOrEqual(2);
       await ctx.close();
     } finally {
       await beforeProxy.close();
     }
 
-    // 2. Gom đệm sau ready: nhả khung ready rồi im hẳn -> sau ~60 giây không khung nào phải vào dự phòng.
+    let silenceTimeoutObservedMs = 0;
+    let healthyWindowReads = 0;
+    let afterSilenceReads = 0;
+
+    // 2. Gom đệm sau ready: nhả khung ready rồi im hẳn -> trong cửa sổ khỏe giãn 60s (không poll 5s),
+    // tới ~60s không khung nào thì hub hủy luồng (silent) và gọi dự phòng ngay + về chu kỳ 5s.
     const afterProxy = await createBufferingProxy(STUDENT_URL, "after-ready");
     try {
       const ctx = await browser.newContext();
@@ -296,18 +336,39 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       const page = await ctx.newPage();
       const readTimes: number[] = [];
       page.on("request", (req) => {
-        if (req.method() === "GET" && req.url().includes("/api/v1/me/notifications/unread-count")) {
+        if (req.method() === "GET" && req.url().endsWith(`/api/v1/me/support/tickets/${ticketId}`)) {
           readTimes.push(Date.now());
         }
       });
-      const openedAt = Date.now();
-      await page.goto(`${afterProxy.url}/home`, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(66_000);
-      const afterSilenceReads = readTimes.filter((t) => t - openedAt >= 58_000);
-      expect(afterSilenceReads.length).toBeGreaterThanOrEqual(1);
+      await page.goto(`${afterProxy.url}/account/support/${ticketId}`, { waitUntil: "domcontentloaded" });
+      const gotReady = await waitUntil(() => Boolean(afterProxy.sseOpens[0]?.readySentAt), 15_000, 100);
+      expect(gotReady, "proxy phải nhận và chuyển khung ready đầu tiên").toBe(true);
+      const readySentAt = afterProxy.sseOpens[0]?.readySentAt ?? Date.now();
+
+      await page.waitForTimeout(72_000);
+
+      const firstOpen = afterProxy.sseOpens[0];
+      expect(firstOpen?.closedAt, "hub phải hủy luồng sau 60s im lặng").not.toBeNull();
+      silenceTimeoutObservedMs = (firstOpen?.closedAt ?? 0) - readySentAt;
+      expect(silenceTimeoutObservedMs).toBeGreaterThanOrEqual(58_000);
+      expect(silenceTimeoutObservedMs).toBeLessThanOrEqual(64_000);
+
+      healthyWindowReads = readTimes.filter((t) => t >= readySentAt + 4_000 && t <= readySentAt + 55_000).length;
+      afterSilenceReads = readTimes.filter((t) => t >= readySentAt + 58_000).length;
+      expect(healthyWindowReads, "khi khỏe poll phải giãn 60s, không còn poll 5s").toBeLessThanOrEqual(1);
+      expect(afterSilenceReads, "sau 60s im lặng phải gọi dự phòng ngay và về nhịp 5s").toBeGreaterThanOrEqual(2);
       await ctx.close();
     } finally {
       await afterProxy.close();
     }
+
+    mergePerfReport("hopsBuffer", {
+      readyTimeoutObservedMs,
+      beforeReadyReads,
+      beforeReadyReconnects,
+      silenceTimeoutObservedMs,
+      healthyWindowReads,
+      afterSilenceReads,
+    });
   });
 });
