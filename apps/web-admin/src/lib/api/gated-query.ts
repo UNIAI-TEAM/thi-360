@@ -38,12 +38,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  enterGatedFetch,
-  getPrincipalGuard,
-  isFirstBindStaleEpoch,
-  leaveGatedFetch,
-} from "./principal-guard";
+import { getPrincipalGuard } from "./principal-guard";
 import { REALTIME_SOURCE_META_KEY } from "./query-client";
 import type { GateKey, RealtimeSourceKey, RealtimeSourceSpec } from "./realtime-sources";
 
@@ -98,6 +93,7 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
   const acceptedValues = new Map<string, AcceptedEntry>();
   const queryKeysByGate = new Map<string, Map<string, QueryKey>>();
   const sourceByQueryHash = new Map<string, RealtimeSourceKey>();
+  const startedGatesInEpoch = new Set<string>();
   const listeners = new Set<() => void>();
   let ver = 0;
 
@@ -156,6 +152,7 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     suppressNotify = true;
     denialStore.syncEpoch(epoch);
     suppressNotify = false;
+    startedGatesInEpoch.clear();
     const hadAccepted = acceptedValues.size > 0;
     if (hadAccepted) {
       acceptedValues.clear();
@@ -183,57 +180,60 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
     options?: GatedSourceFetchOptions,
   ): Promise<T> {
     trackQueryKey(source, options?.queryKey);
-    let retriedFirstBind = false;
-
-    for (;;) {
-      const startedUnbound = guard.current() === null;
-      const startEpoch = guard.epoch();
-      const generation = denialStore.begin(source);
-      try {
-        let pending: Promise<T>;
-        enterGatedFetch();
-        try {
-          pending = call(generation);
-        } finally {
-          leaveGatedFetch();
-        }
-        const value = await pending;
-        const prevVer = denialStore.version();
-        suppressNotify = true;
-        const accepted = denialStore.recordSuccess(source, generation);
-        suppressNotify = false;
-        if (accepted) {
-          acceptedValues.set(sourceKey(source), { generation, value });
-        } else if (options?.queryKey) {
-          const targetKey = options.queryKey;
-          // Clear TanStack Query's cache after it finishes writing the rejected late 2xx value.
-          queueMicrotask(() => {
-            if (getAccepted(source) === undefined) {
-              clearCachedDataForKey(targetKey);
-            }
-          });
-        }
-        if (denialStore.version() !== prevVer) {
-          notify();
-        }
-        return value;
-      } catch (error) {
-        if (!retriedFirstBind && isFirstBindStaleEpoch(error, startedUnbound, startEpoch, guard)) {
-          retriedFirstBind = true;
-          continue;
-        }
-        const prevVer = denialStore.version();
-        suppressNotify = true;
-        const recorded = denialStore.recordError(source, generation, error, options);
-        suppressNotify = false;
-        if (recorded) {
-          pruneGateAccepted(source);
-        }
-        if (denialStore.version() !== prevVer) {
-          notify();
-        }
-        throw error;
+    const startedUnbound = guard.current() === null;
+    const startEpoch = guard.epoch();
+    const gKey = gateKeyString(source);
+    const generation = denialStore.begin(source);
+    startedGatesInEpoch.add(gKey);
+    try {
+      const value = await call(generation);
+      const prevVer = denialStore.version();
+      suppressNotify = true;
+      let acceptedGen = generation;
+      let accepted = denialStore.recordSuccess(source, generation);
+      if (
+        !accepted &&
+        startedUnbound &&
+        guard.current() !== null &&
+        guard.epoch() === startEpoch + 1 &&
+        !startedGatesInEpoch.has(gKey) &&
+        !denialStore.isDenied(source) &&
+        !denialStore.isGateDenied(source) &&
+        acceptedValues.get(sourceKey(source)) === undefined
+      ) {
+        // D-55: PrincipalGuard already verified the pre-bind response belongs to the newly bound principal.
+        acceptedGen = denialStore.begin(source);
+        startedGatesInEpoch.add(gKey);
+        accepted = denialStore.recordSuccess(source, acceptedGen);
       }
+      suppressNotify = false;
+      if (accepted) {
+        acceptedValues.set(sourceKey(source), { generation: acceptedGen, value });
+      } else if (options?.queryKey) {
+        const targetKey = options.queryKey;
+        // Clear TanStack Query's cache after it finishes writing the rejected late 2xx value.
+        queueMicrotask(() => {
+          if (getAccepted(source) === undefined) {
+            clearCachedDataForKey(targetKey);
+          }
+        });
+      }
+      if (denialStore.version() !== prevVer) {
+        notify();
+      }
+      return value;
+    } catch (error) {
+      const prevVer = denialStore.version();
+      suppressNotify = true;
+      const recorded = denialStore.recordError(source, generation, error, options);
+      suppressNotify = false;
+      if (recorded) {
+        pruneGateAccepted(source);
+      }
+      if (denialStore.version() !== prevVer) {
+        notify();
+      }
+      throw error;
     }
   }
 
