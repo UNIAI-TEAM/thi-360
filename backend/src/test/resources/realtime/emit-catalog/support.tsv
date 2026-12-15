@@ -19,6 +19,10 @@ IncidentWorkflow	updateIncident	support.incident	SQL_UPDATE	1	desk.tickets	cap n
 IncidentWorkflow	updateIncident	support.incident_scope	SQL_DELETE	1	desk.tickets	go pham vi lop su co qua recordChange cung giao dich
 IncidentWorkflow	updateIncident	support.incident_scope	SQL_INSERT	1	desk.tickets	them pham vi lop su co qua recordChange cung giao dich
 IncidentWorkflow	updateStatus	support.incident	SQL_UPDATE	2	desk.tickets	dong hoac mo lai su co qua recordChange cung giao dich
+JdbcBusinessCalendarRepository	insertHolidays	support.business_calendar_holiday	SQL_INSERT	1	không phát	cau hinh lich ngay nghi ho tro, khong man nao nghe SSE (BusinessCalendarService ghi audit.feed qua AuditRecorder)
+JdbcBusinessCalendarRepository	insertYear	support.business_calendar_year	SQL_INSERT	1	không phát	cau hinh lich ngay nghi ho tro, khong man nao nghe SSE (BusinessCalendarService ghi audit.feed qua AuditRecorder)
+JdbcBusinessCalendarRepository	updateYear	support.business_calendar_holiday	SQL_DELETE	1	không phát	thay danh sach ngay nghi trong nam, khong man nao nghe SSE (BusinessCalendarService ghi audit.feed qua AuditRecorder)
+JdbcBusinessCalendarRepository	updateYear	support.business_calendar_year	SQL_UPDATE	1	không phát	cap nhat cau hinh lich ngay nghi ho tro, khong man nao nghe SSE (BusinessCalendarService ghi audit.feed qua AuditRecorder)
 QuestionConflictService	incrementReportCount	support.question_conflict	SQL_UPDATE	1	desk.tickets	tang so bao cao mau thuan cau hoi (phieu SYSTEM)
 QuestionConflictService	recordReport	support.question_conflict_report	SQL_INSERT	1	desk.tickets	ghi bao cao mau thuan cau hoi khi chen that
 QuestionConflictService	tryCreateOpenTicket	support.question_conflict	SQL_INSERT	1	desk.tickets	tao chi tiet mau thuan cau hoi sau release savepoint
