@@ -8798,9 +8798,6 @@
             "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
             "type" : "string"
           },
-          "defaultIntakeQueue" : {
-            "type" : "boolean"
-          },
           "destination" : {
             "$ref" : "#/components/schemas/DeskDestination"
           },
@@ -8822,9 +8819,6 @@
           },
           "questionConflict" : {
             "$ref" : "#/components/schemas/QuestionConflictInfo"
-          },
-          "queueCode" : {
-            "type" : "string"
           },
           "queueId" : {
             "format" : "uuid",
@@ -14763,9 +14757,6 @@
           "creatorUsername" : {
             "type" : "string"
           },
-          "defaultIntakeQueue" : {
-            "type" : "boolean"
-          },
           "incidentId" : {
             "format" : "uuid",
             "type" : "string"
@@ -14793,9 +14784,6 @@
             "type" : "string"
           },
           "platformFaultConfirmedByUsername" : {
-            "type" : "string"
-          },
-          "queueCode" : {
             "type" : "string"
           },
           "queueNameEn" : {
@@ -21795,9 +21783,6 @@
       },
       "QueueOption" : {
         "properties" : {
-          "code" : {
-            "type" : "string"
-          },
           "defaultIntake" : {
             "type" : "boolean"
           },

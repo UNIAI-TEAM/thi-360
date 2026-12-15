@@ -94,8 +94,8 @@ function deskTicket(t: S["DeskTicket"], id?: string) {
     ...(t.summary ? { summary: t.summary } : {}),
     ...(t.responseDueAt ? { responseDueAt: t.responseDueAt } : {}),
     ...(incident ? { incident } : {}),
-    ...(t.queueCode ? { queueCode: t.queueCode } : {}),
-    ...(typeof t.defaultIntakeQueue === "boolean" ? { defaultIntakeQueue: t.defaultIntakeQueue } : {}),
+    ...(t.queueNameVi ? { queueNameVi: t.queueNameVi } : {}),
+    ...(t.queueNameEn ? { queueNameEn: t.queueNameEn } : {}),
     ticket: { ticketId, receivedAt, state, category, ...(code ? { code } : {}) },
   };
 }

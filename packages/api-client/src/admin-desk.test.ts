@@ -141,8 +141,8 @@ describe("DESK offline transport",()=>{
       summary:"Chưa thấy mở bài sau thanh toán",
       responseDueAt:"2026-12-11T05:00:00Z",
       incident:{incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"},
-      queueCode:"NH-EB5AD7",
-      defaultIntakeQueue:true,
+      queueNameVi:"Tiếp nhận chung",
+      queueNameEn:"General intake",
       ticket:{ticketId:id,code:"HT261210XYZ999",category:"ORDER",state:"IN_PROGRESS",receivedAt:"2026-12-10T02:00:00Z"},
     }));
     const row = await api.getSupportDeskTicket(c,id);
@@ -150,8 +150,8 @@ describe("DESK offline transport",()=>{
     expect(row.summary).toBe("Chưa thấy mở bài sau thanh toán");
     expect(row.responseDueAt).toBe("2026-12-11T05:00:00Z");
     expect(row.incident).toEqual({incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"});
-    expect(row.queueCode).toBe("NH-EB5AD7");
-    expect(row.defaultIntakeQueue).toBe(true);
+    expect(row.queueNameVi).toBe("Tiếp nhận chung");
+    expect(row.queueNameEn).toBe("General intake");
     expect(row.ownerName).toBe("Nguyễn Văn An");
     expect(row.ownerUsername).toBe("an.nv");
     expect(row.ownerEmailMasked).toBe("an***@example.com");
@@ -160,7 +160,7 @@ describe("DESK offline transport",()=>{
   });
   it("lists eligible assignees and transfer queues for a support ticket",async()=>{
     const assignees = [{realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01",emailMasked:"su***@example.com",platformAdmin:false}];
-    const queues = [{queueId:other,code:"NH-000001",defaultIntake:false}];
+    const queues = [{queueId:other,defaultIntake:false,nameVi:"Hỗ trợ thanh toán",nameEn:"Payment support"}];
     const {c,calls}=fixture(json(assignees),json(queues));
     expect(await api.listSupportTicketAssignees(c,id,{q:"Trần"})).toEqual(assignees);
     expect(new URL(calls[0]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/assignees`);
