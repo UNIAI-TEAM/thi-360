@@ -4,6 +4,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -65,7 +67,11 @@ class SupportEditorTest {
                         state = SupportUploadStatus.State.READY, attempted = true))))
             }
             compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
-            compose.waitUntil(5_000) { server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") } }
+            compose.waitUntil(5_000) {
+                server.requests("GET").any { it.path.orEmpty().startsWith("/api/v1/me/support/sources") } &&
+                    compose.onAllNodesWithText("Saved text").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText(text(R.string.support_busy)).fetchSemanticsNodes().isEmpty()
+            }
             compose.waitForIdle()
             compose.onNodeWithText("Saved text").assertExists()
             compose.onAllNodesWithText(text(R.string.support_result)).assertCountEquals(2)
@@ -89,21 +95,28 @@ class SupportEditorTest {
                 repo.restore(slot, SupportDraft(text = "Unsent draft text"))
             }
             compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("Unsent draft text").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("Unsent draft text").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText(text(R.string.support_discard)).fetchSemanticsNodes().isNotEmpty()
+            }
 
-            // Back button does NOT open any confirmation dialog and keeps the draft stored.
             compose.onNodeWithContentDescription(text(R.string.support_back)).performClick()
             compose.waitForIdle()
             compose.onNodeWithText(text(R.string.support_discard_title)).assertDoesNotExist()
             assertEquals("Unsent draft text", runBlocking { repo.restore(slot, SupportDraft()) }.text)
 
-            // Discard draft button opens confirmation dialog matching web copy, and confirming clears the draft.
             compose.onNodeWithText(text(R.string.support_discard)).performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText(text(R.string.support_discard_confirm)).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText(text(R.string.support_discard_title)).assertExists()
             compose.onNodeWithText(text(R.string.support_discard_description)).assertExists()
             compose.onNodeWithText(text(R.string.support_stay)).assertExists()
             compose.onNodeWithText(text(R.string.support_discard_confirm)).performClick()
-            compose.waitUntil(5_000) { runBlocking { repo.restore(slot, SupportDraft()) }.text.isEmpty() }
+            compose.waitUntil(5_000) {
+                runBlocking { repo.restore(slot, SupportDraft()) }.text.isEmpty() &&
+                    compose.onAllNodesWithText("Unsent draft text").fetchSemanticsNodes().isEmpty()
+            }
             compose.onNodeWithText("Unsent draft text").assertDoesNotExist()
         } finally { server.shutdown() }
     }
@@ -125,7 +138,10 @@ class SupportEditorTest {
                 ))
             }
             compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("3/3").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("3/3").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasText(text(R.string.support_send)) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText(text(R.string.support_files_full)).assertExists()
             compose.onNodeWithText(text(R.string.support_ready)).assertExists()
             compose.onNodeWithText(text(R.string.support_file_unknown)).assertExists()
@@ -150,17 +166,23 @@ class SupportEditorTest {
                 val nav = rememberNavController()
                 TicketDetail(repo, id, remember(nav) { AppNavigator(nav) })
             }
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("First msg").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("First msg").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasSetTextAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText(code).assertExists()
             compose.onAllNodesWithText(id.toString(), substring = true).assertCountEquals(0)
             compose.onAllNodesWithText(relatedId.toString(), substring = true).assertCountEquals(0)
             compose.onNodeWithText(text(R.string.support_related)).assertExists()
 
-            // Type a reply and reload: reply text must NOT be lost or editor recreated.
             compose.onNode(hasSetTextAction()).performTextReplacement("Draft reply in progress")
             compose.waitForIdle()
             compose.onNodeWithText(text(R.string.support_refresh)).performClick()
-            compose.waitUntil(5_000) { server.requestCount("GET", "/api/v1/me/support/tickets/$id") >= 2 }
+            compose.waitUntil(5_000) {
+                server.requestCount("GET", "/api/v1/me/support/tickets/$id") >= 2 &&
+                    server.requestCount("GET", "/api/v1/me/support/tickets/$id/messages") >= 2 &&
+                    compose.onAllNodes(hasText(text(R.string.support_refresh)) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.waitForIdle()
             compose.onNodeWithText("Draft reply in progress").assertExists()
         } finally { server.shutdown() }
@@ -203,14 +225,16 @@ class SupportEditorTest {
             )
             compose.setContent { SupportEditor(repo, route, null, AppNavigator(rememberNavController())) }
             compose.waitUntil(5_000) {
-                compose.onAllNodesWithText("Đơn DH261214A1 · Đề HSA").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasText("Đơn DH261214A1 · Đề HSA") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Đơn DH261214A1 · Đề HSA").assertExists()
             compose.onAllNodesWithText("aaaaaaaa", substring = true).assertCountEquals(0)
             compose.onAllNodesWithText("bbbbbbbb", substring = true).assertCountEquals(0)
 
             compose.onNodeWithText("Đơn DH261214A1 · Đề HSA").performClick()
-            compose.waitForIdle()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText(text(R.string.support_none)).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText(text(R.string.support_none)).assertExists()
             compose.onAllNodesWithText(text(R.string.support_order)).assertCountEquals(2)
             compose.onAllNodesWithText("aaaaaaaa", substring = true).assertCountEquals(0)
