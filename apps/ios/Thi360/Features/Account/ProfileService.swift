@@ -6,6 +6,8 @@ protocol ProfileServiceProtocol: Sendable {
     func fetchProfile() async throws -> AccountProfile
     func updateProfile(fullName: String, phone: String?) async -> Result<AccountProfile, ProfileError>
     func uploadAvatar(_ avatar: PreparedAvatar) async -> Result<AccountProfile, ProfileError>
+    func fetchAvatarSource(from rawURL: String) async -> Result<Data, AvatarSourceLoadError>
+    func updateAvatarFocus(assetId: String, focus: AvatarFocusPoint) async -> Result<AccountProfile, AvatarFocusSaveError>
     func removeAvatar() async -> Result<Void, ProfileError>
     func sendVerification() async -> Result<Void, ProfileError>
     func verifyEmail(code: String) async -> Result<Void, ProfileError>
@@ -128,6 +130,28 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                 return .failure(.avatarTooLarge)
             }
             return .failure(Self.mapAvatarUploadError(MobileApiError.classify(error)))
+        }
+    }
+
+    func fetchAvatarSource(from rawURL: String) async -> Result<Data, AvatarSourceLoadError> {
+        .failure(.failed)
+    }
+
+    func updateAvatarFocus(assetId: String, focus: AvatarFocusPoint) async -> Result<AccountProfile, AvatarFocusSaveError> {
+        do {
+            let rounded = focus.roundedTo3Decimals()
+            let output = try await apiClient.authenticatedClient.updateMyAvatarFocus(
+                body: .json(.init(assetId: assetId, x: rounded.x, y: rounded.y))
+            )
+            switch output {
+            case let .ok(response):
+                let payload = try response.body.json
+                return .success(AccountProfile(from: payload, avatarFocus: rounded))
+            default:
+                return .failure(.ambiguous)
+            }
+        } catch {
+            return .failure(.ambiguous)
         }
     }
 
