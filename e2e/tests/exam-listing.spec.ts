@@ -1,7 +1,7 @@
 import { expandedAdminNavigation } from "./helpers/admin-navigation";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
-import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, tinyPng, WEB_URL, type AdminApi } from "./helpers/editor-qa";
+import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL, type AdminApi } from "./helpers/editor-qa";
 import { createPlatformApiContext } from "./helpers/platform";
 import {
   applyMatrixCookies,
@@ -251,22 +251,35 @@ test.describe("FA-1: tab Thông tin bán", () => {
 
     // GIF: chặn ngay trên web, không gọi API, ảnh đang dùng giữ nguyên.
     await fileInput.setInputFiles({ name: "bia-hsa-thang-11.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
-    await expect(page.getByText("Tệp bia-hsa-thang-11.gif không đúng định dạng. Chọn ảnh JPG, PNG hoặc WEBP. Ảnh đang dùng được giữ nguyên.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Tệp bia-hsa-thang-11.gif không phải ảnh JPG, PNG hoặc WEBP. Bạn hãy chọn ảnh khác. Ảnh hiện tại vẫn được giữ nguyên.",
+      ),
+    ).toBeVisible();
     await expect(cover).toHaveAttribute("src", currentSrc!);
     expect(uploads).toHaveLength(1);
 
-    // Lớn hơn 2 MB: chặn ngay trên web.
-    await fileInput.setInputFiles({ name: "bia-lon.png", mimeType: "image/png", buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 1) });
-    await expect(page.getByText(/Ảnh lớn hơn 2 MB\. Chọn ảnh nhỏ hơn\./)).toBeVisible();
+    // Lớn hơn 20 MB: chặn ngay trên web.
+    const over20Mb = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(20 * 1024 * 1024 + 1),
+    ]);
+    await fileInput.setInputFiles({ name: "bia-lon.png", mimeType: "image/png", buffer: over20Mb });
+    await expect(listingForm(page).getByRole("alert")).toContainText(/bia-lon\.png.*20 MB.*Ảnh hiện tại vẫn được giữ nguyên\./);
     expect(uploads).toHaveLength(1);
 
-    // Cạnh ngắn dưới 480 px: máy chủ từ chối, web hiện lỗi bằng chữ của mình và giữ ảnh đang dùng.
+    // Tệp PNG hỏng: máy chủ từ chối 422 CORRUPT, web hiện lỗi bằng chữ của mình và giữ ảnh đang dùng.
+    const corruptPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
     const [rejected] = await Promise.all([
       page.waitForResponse((response) => response.url().includes(`/exams/${id}/cover`) && response.request().method() === "POST"),
-      fileInput.setInputFiles({ name: "bia-nho.png", mimeType: "image/png", buffer: tinyPng() }),
+      fileInput.setInputFiles({ name: "bia-hong.png", mimeType: "image/png", buffer: corruptPng }),
     ]);
     expect(rejected.status()).toBe(422);
-    await expect(page.getByText(/Cạnh ngắn của ảnh nhỏ hơn 480 px/)).toBeVisible();
+    await expect(
+      page.getByText(
+        "Tệp bia-hong.png bị hỏng hoặc không đọc hết được. Bạn hãy chọn ảnh khác. Ảnh hiện tại vẫn được giữ nguyên.",
+      ),
+    ).toBeVisible();
     await expect(cover).toHaveAttribute("src", currentSrc!);
 
     // Ảnh hợp lệ gắn vào bài khi Lưu.
