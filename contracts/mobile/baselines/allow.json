@@ -1,0 +1,351 @@
+{
+  "description": "Danh sách ngoại lệ tương thích đã duyệt đối với các bản mốc trong contracts/mobile/baselines/ (SPEC-V R-1 AC-4). Mỗi mục khóa cả baseline, operation, change, before, after kèm lý do và tên lớp test đang tồn tại trong repo.",
+  "entries": [
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:discriminator:added",
+      "before": null,
+      "after": {
+        "mapping": {
+          "ANNOUNCEMENT": "#/components/schemas/AnnouncementNotificationView",
+          "APPEAL_APPROVED": "#/components/schemas/SystemNotificationView",
+          "APPEAL_REJECTED": "#/components/schemas/SystemNotificationView",
+          "ESSAY_GRADED": "#/components/schemas/SystemNotificationView",
+          "ESSAY_REGRADED": "#/components/schemas/SystemNotificationView"
+        },
+        "propertyName": "kind"
+      },
+      "reason": "ĐT-P 30 (UNI-3290): StudentNotificationView chuyển sang discriminator theo kind; yêu cầu không gửi supports=ANNOUNCEMENT giữ nguyên nhánh SystemNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:attemptId:removed",
+      "before": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): attemptId chuyển xuống nhánh SystemNotificationView; yêu cầu không gửi supports=ANNOUNCEMENT luôn trả SystemNotificationView có attemptId",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:createdAt:removed",
+      "before": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): createdAt chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên createdAt)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:id:removed",
+      "before": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): id chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên id)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:kind:enum-removed",
+      "before": [
+        "ESSAY_GRADED",
+        "ESSAY_REGRADED",
+        "APPEAL_APPROVED",
+        "APPEAL_REJECTED"
+      ],
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): kind trên lớp cơ sở thành chuỗi discriminator ánh xạ 5 giá trị; không gửi supports=ANNOUNCEMENT chỉ trả 4 loại hệ thống cũ",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:payload:removed",
+      "before": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): payload chuyển xuống nhánh SystemNotificationView; yêu cầu không gửi supports=ANNOUNCEMENT giữ nguyên payload",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:readAt:removed",
+      "before": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): readAt chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên readAt)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:attemptId",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): attemptId là bắt buộc trên nhánh SystemNotificationView thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:createdAt",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): createdAt là bắt buộc trên từng nhánh discriminator thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:id",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): id là bắt buộc trên từng nhánh discriminator thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:204:header:Thi360-Principal:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "type": "string"
+        },
+        "style": "simple"
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): phản hồi 204 thêm header Thi360-Principal; app 1.0.1 bỏ qua header lạ (kiểm read-all không gửi expectedPrincipal)",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:header:Thi360-Principal:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "type": "string"
+        },
+        "style": "simple"
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): phản hồi 409 PRINCIPAL_MISMATCH thêm header Thi360-Principal (chỉ phát sinh khi client gửi expectedPrincipal)",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:content:*/*:removed",
+      "before": {
+        "schema": {
+          "$ref": "#/components/schemas/ApiError"
+        }
+      },
+      "after": null,
+      "reason": "ĐT-S AC-11 (UNI-3292): khai báo tường minh @ApiResponse 409 thay cho media type mặc định */* của global handler",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "android-26121410",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:content:application/json:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "$ref": "#/components/schemas/ApiError"
+        }
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): khai báo tường minh @ApiResponse 409 với content application/json ApiError",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:discriminator:added",
+      "before": null,
+      "after": {
+        "mapping": {
+          "ANNOUNCEMENT": "#/components/schemas/AnnouncementNotificationView",
+          "APPEAL_APPROVED": "#/components/schemas/SystemNotificationView",
+          "APPEAL_REJECTED": "#/components/schemas/SystemNotificationView",
+          "ESSAY_GRADED": "#/components/schemas/SystemNotificationView",
+          "ESSAY_REGRADED": "#/components/schemas/SystemNotificationView"
+        },
+        "propertyName": "kind"
+      },
+      "reason": "ĐT-P 30 (UNI-3290): StudentNotificationView chuyển sang discriminator theo kind; yêu cầu không gửi supports=ANNOUNCEMENT giữ nguyên nhánh SystemNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:attemptId:removed",
+      "before": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): attemptId chuyển xuống nhánh SystemNotificationView; yêu cầu không gửi supports=ANNOUNCEMENT luôn trả SystemNotificationView có attemptId",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:createdAt:removed",
+      "before": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): createdAt chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên createdAt)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:id:removed",
+      "before": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): id chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên id)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:kind:enum-removed",
+      "before": [
+        "ESSAY_GRADED",
+        "ESSAY_REGRADED",
+        "APPEAL_APPROVED",
+        "APPEAL_REJECTED"
+      ],
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): kind trên lớp cơ sở thành chuỗi discriminator ánh xạ 5 giá trị; không gửi supports=ANNOUNCEMENT chỉ trả 4 loại hệ thống cũ",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:payload:removed",
+      "before": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): payload chuyển xuống nhánh SystemNotificationView; yêu cầu không gửi supports=ANNOUNCEMENT giữ nguyên payload",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:property:readAt:removed",
+      "before": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "after": null,
+      "reason": "ĐT-P 30 (UNI-3290): readAt chuyển xuống từng nhánh discriminator (SystemNotificationView giữ nguyên readAt)",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:attemptId",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): attemptId là bắt buộc trên nhánh SystemNotificationView thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:createdAt",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): createdAt là bắt buộc trên từng nhánh discriminator thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "listMyNotifications",
+      "change": "response:200:content:application/json:property:items:items:required:removed:id",
+      "before": true,
+      "after": false,
+      "reason": "ĐT-P 30 (UNI-3290): id là bắt buộc trên từng nhánh discriminator thay vì lớp cơ sở StudentNotificationView",
+      "test": "MeNotificationCompatIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:204:header:Thi360-Principal:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "type": "string"
+        },
+        "style": "simple"
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): phản hồi 204 thêm header Thi360-Principal; app 1.0.1 bỏ qua header lạ (kiểm read-all không gửi expectedPrincipal)",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:header:Thi360-Principal:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "type": "string"
+        },
+        "style": "simple"
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): phản hồi 409 PRINCIPAL_MISMATCH thêm header Thi360-Principal (chỉ phát sinh khi client gửi expectedPrincipal)",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:content:*/*:removed",
+      "before": {
+        "schema": {
+          "$ref": "#/components/schemas/ApiError"
+        }
+      },
+      "after": null,
+      "reason": "ĐT-S AC-11 (UNI-3292): khai báo tường minh @ApiResponse 409 thay cho media type mặc định */* của global handler",
+      "test": "MeNotificationApiIT"
+    },
+    {
+      "baseline": "ios-202612141332",
+      "operation": "markAllMyNotificationsRead",
+      "change": "response:409:content:application/json:added",
+      "before": null,
+      "after": {
+        "schema": {
+          "$ref": "#/components/schemas/ApiError"
+        }
+      },
+      "reason": "ĐT-S AC-11 (UNI-3292): khai báo tường minh @ApiResponse 409 với content application/json ApiError",
+      "test": "MeNotificationApiIT"
+    }
+  ]
+}

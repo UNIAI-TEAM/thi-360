@@ -647,3 +647,43 @@ test("AC-3: thư mục mốc rỗng hoặc hỏng trả exit 2", (t) => {
   });
   assert.equal(badBool.status, 2);
 });
+
+test("AC-1: sửa trường bên trong nhánh con của discriminator bị chặn và không báo trùng", (t) => {
+  const res = runSingleBaseline(t, (doc) => {
+    doc.components.schemas.TextAnswer.allOf[1].properties.text = { type: "integer" };
+  });
+  assert.equal(res.status, 1);
+  assert.match(res.stdout, /TextAnswer|TEXT/);
+  assert.match(res.stdout, /text/);
+  // AnswerUnion dùng ở cả requestBody và response 200 của createItem -> đúng 2 dòng REJECTED (1 request + 1 response), không lặp chéo qua subtype
+  const rejectedLines = res.stdout.split(/\r?\n/).filter((l) => l.includes("[REJECTED]"));
+  assert.equal(rejectedLines.length, 2, `Không được lặp qua nhánh con:\n${res.stdout}`);
+});
+
+test("AC-1 & AC-2: hỗ trợ chuẩn OpenAPI 3.0 nullable: true theo đúng chiều request và phản hồi", (t) => {
+  const base = makeBaseDoc();
+  base.components.schemas.CreateItemRequest.properties.legacyNull = { type: "string", nullable: true };
+  base.components.schemas.ItemResponse.properties.legacyNull = { type: "string", nullable: true };
+
+  // Request: nullable -> non-null => Đỏ
+  const reqTighten = structuredClone(base);
+  reqTighten.components.schemas.CreateItemRequest.properties.legacyNull = { type: "string" };
+  assert.equal(
+    runTool(t, {
+      baselines: [{ id: "android-26121410", meta: defaultMeta("android-26121410"), doc: base }],
+      current: reqTighten,
+    }).status,
+    1,
+  );
+
+  // Response: nullable -> non-null => Xanh
+  const resTighten = structuredClone(base);
+  resTighten.components.schemas.ItemResponse.properties.legacyNull = { type: "string" };
+  assert.equal(
+    runTool(t, {
+      baselines: [{ id: "android-26121410", meta: defaultMeta("android-26121410"), doc: base }],
+      current: resTighten,
+    }).status,
+    0,
+  );
+});
