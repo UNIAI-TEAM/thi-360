@@ -1,11 +1,18 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { useEffect } from "react";
 import { expect, it, vi } from "vitest";
 import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
 import { UiStringsProvider } from "@thi360/ui";
 import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { ApiStatusError, createBrowserApiClient, studentPrincipalGuard } from "@/lib/api/client";
 import { writeListReturnUrl } from "@/lib/list-return";
+import {
+  type SessionReconcileEvent,
+  type SessionReconciler,
+  useSessionReconciler,
+} from "@/lib/realtime/gated-query";
 import { STUDENT_SESSION_CHANNEL_NAME } from "@/lib/realtime/session-sync";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import * as session from "@/features/session/api";
@@ -736,6 +743,575 @@ it("R2-1: cây thật <QueryProvider><SupportWorkspace/> đổi phiên A->B qua 
     expect(screen.queryByText("Tin của student.c")).toBeNull();
     expect(bindSpy).not.toHaveBeenCalled();
     expect(screen.getAllByRole("link", { name: "Đăng nhập" }).length).toBeGreaterThanOrEqual(2);
+  } finally {
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+function setDocumentHidden(hidden: boolean): () => void {
+  const prevHidden = Object.getOwnPropertyDescriptor(document, "hidden");
+  const prevState = Object.getOwnPropertyDescriptor(document, "visibilityState");
+  Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: hidden ? "hidden" : "visible",
+  });
+  return () => {
+    if (prevHidden) Object.defineProperty(document, "hidden", prevHidden);
+    else delete (document as { hidden?: boolean }).hidden;
+    if (prevState) Object.defineProperty(document, "visibilityState", prevState);
+    else delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState;
+  };
+}
+
+function ReconcileObserver({
+  events,
+  onReady,
+}: {
+  events: SessionReconcileEvent[];
+  onReady: (reconciler: SessionReconciler | null) => void;
+}) {
+  const reconciler = useSessionReconciler();
+  useEffect(() => {
+    onReady(reconciler);
+    if (!reconciler) return;
+    return reconciler.subscribe((event) => {
+      events.push(event);
+    });
+  }, [events, onReady, reconciler]);
+  return null;
+}
+
+function makeReconcileWorkspaceHarness() {
+  const id = crypto.randomUUID();
+  const USER_A = { ...STUDENT_SESSION, id: "u-r31-a", username: "student.a", fullName: "Học viên A" };
+  const USER_B = { ...STUDENT_SESSION, id: "u-r31-b", username: "student.b", fullName: "Học viên B" };
+  const USER_C = { ...STUDENT_SESSION, id: "u-r31-c", username: "student.c", fullName: "Học viên C" };
+  let activeSession = USER_A;
+  let activePrincipal = "principal-r31-A";
+  let meHandler: ((signal?: AbortSignal) => Promise<Response>) | null = null;
+  let meCalls = 0;
+
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const pathname = new URL(url, window.location.origin).pathname;
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (pathname === "/api/v1/me") {
+      meCalls += 1;
+      if (meHandler) {
+        return meHandler(signal);
+      }
+      return makeWorkspaceJson(activeSession, activePrincipal);
+    }
+    if (pathname.endsWith("/intake-state")) {
+      return makeWorkspaceJson({ intakeAllowed: false }, activePrincipal);
+    }
+    if (pathname.endsWith(`/tickets/${id}/messages`)) {
+      return makeWorkspaceJson(
+        {
+          items: [
+            {
+              messageId: `m-${activeSession.id}`,
+              author: "STAFF",
+              receivedAt: "2026-12-10T02:05:00Z",
+              text: `Nội dung phiếu của ${activeSession.username}`,
+              files: [],
+            },
+          ],
+          nextCursor: null,
+        },
+        activePrincipal,
+      );
+    }
+    if (pathname.endsWith(`/tickets/${id}`)) {
+      return makeWorkspaceJson(
+        {
+          ticketId: id,
+          code: `HT-${activeSession.username}`,
+          shortTitle: `Phiếu của ${activeSession.username}`,
+          category: "OTHER",
+          state: "IN_PROGRESS",
+          source: null,
+          relatedTicketId: null,
+          receivedAt: "2026-12-10T02:00:00Z",
+        },
+        activePrincipal,
+      );
+    }
+    return makeWorkspaceJson({}, activePrincipal, 404);
+  });
+
+  return {
+    id,
+    USER_A,
+    USER_B,
+    USER_C,
+    fetchSpy,
+    getMeCalls: () => meCalls,
+    setActive(sessionObj: typeof USER_A, principal: string) {
+      activeSession = sessionObj;
+      activePrincipal = principal;
+    },
+    setMeHandler(handler: ((signal?: AbortSignal) => Promise<Response>) | null) {
+      meHandler = handler;
+    },
+  };
+}
+
+async function flushAsyncUi(): Promise<void> {
+  for (let step = 0; step < 4; step += 1) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25);
+    });
+  }
+}
+
+it("R3-1: /me treo quá hạn chờ không kẹt Đang tải, hiện lỗi thân thiện có nút Thử lại và bấm Thử lại nạp sạch B", async () => {
+  vi.useFakeTimers();
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-1-hang; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+  const events: SessionReconcileEvent[] = [];
+  const reconcilerRef: { current: SessionReconciler | null } = { current: null };
+  let hungSignal: AbortSignal | undefined;
+  const hungDeferred = deferredResponse();
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <ReconcileObserver events={events} onReady={(r) => { reconcilerRef.current = r; }} />
+            <SupportWorkspace screen={{ view: "detail", id: harness.id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nội dung phiếu của student.a")).toBeVisible();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-A");
+
+    bindSpy.mockClear();
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    harness.setMeHandler((signal) => {
+      hungSignal = signal;
+      return hungDeferred.promise;
+    });
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-hang" });
+    peer.close();
+
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+    expect(reconcilerRef.current?.isReconciling()).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(reconcilerRef.current?.isReconciling()).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+    });
+
+    expect(hungSignal?.aborted).toBe(true);
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeVisible();
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+
+    await act(async () => {
+      hungDeferred.resolve(makeWorkspaceJson(harness.USER_A, "principal-r31-A"));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(bindSpy).not.toHaveBeenCalled();
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+
+    harness.setMeHandler(null);
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await flushAsyncUi();
+
+    expect(screen.getByText("Nội dung phiếu của student.b")).toBeVisible();
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-B");
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R3-1: /me treo quá hạn rồi đổi tab (hidden -> visible) tự hồi phục nạp sạch B", async () => {
+  vi.useFakeTimers();
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-1-tab; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+  const restoreHidden = setDocumentHidden(false);
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <SupportWorkspace screen={{ view: "detail", id: harness.id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nội dung phiếu của student.a")).toBeVisible();
+
+    bindSpy.mockClear();
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    harness.setMeHandler(() => new Promise<Response>(() => {}));
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-tab" });
+    peer.close();
+
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16_000);
+    });
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeVisible();
+
+    harness.setMeHandler(null);
+    await act(async () => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flushAsyncUi();
+
+    expect(screen.getByText("Nội dung phiếu của student.b")).toBeVisible();
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-B");
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    restoreHidden();
+    vi.useRealTimers();
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R3-1: /me treo rồi rời trang Hỗ trợ và quay lại sau khi mạng hồi phục tự nạp sạch B", async () => {
+  vi.useFakeTimers();
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-1-leave; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+  const events: SessionReconcileEvent[] = [];
+  const reconcilerRef: { current: SessionReconciler | null } = { current: null };
+  const onReady = (reconciler: SessionReconciler | null) => {
+    reconcilerRef.current = reconciler;
+  };
+
+  const hub = createFakeRealtimeHub();
+  const buildTree = (showSupport: boolean) => (
+    <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+      <UiStringsProvider locale="vi">
+        <QueryProvider hub={hub}>
+          <ReconcileObserver events={events} onReady={onReady} />
+          {showSupport ? (
+            <SupportWorkspace screen={{ view: "detail", id: harness.id }} />
+          ) : (
+            <div data-testid="other-page">Trang khác</div>
+          )}
+        </QueryProvider>
+      </UiStringsProvider>
+    </NextIntlClientProvider>
+  );
+
+  try {
+    const { rerender } = render(buildTree(true));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nội dung phiếu của student.a")).toBeVisible();
+
+    bindSpy.mockClear();
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    harness.setMeHandler(() => new Promise<Response>(() => {}));
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-leave" });
+    peer.close();
+
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+
+    rerender(buildTree(false));
+    expect(screen.getByTestId("other-page")).toBeVisible();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16_000);
+    });
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+
+    harness.setMeHandler(null);
+    rerender(buildTree(true));
+    await flushAsyncUi();
+
+    expect(screen.getByText("Nội dung phiếu của student.b")).toBeVisible();
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-B");
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R3-1: lượt đổi phiên mới hoặc đăng xuất đè lượt cũ đang treo sẽ huỷ lượt cũ, không ghi đè lượt mới và không phát kết thúc thừa", async () => {
+  vi.useFakeTimers();
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-1-supersede; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+  const events: SessionReconcileEvent[] = [];
+  const reconcilerRef: { current: SessionReconciler | null } = { current: null };
+  let firstSignal: AbortSignal | undefined;
+  let secondSignal: AbortSignal | undefined;
+  let thirdSignal: AbortSignal | undefined;
+  const firstDef = deferredResponse();
+  const secondDef = deferredResponse();
+  const thirdDef = deferredResponse();
+  let rebindCall = 0;
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <ReconcileObserver events={events} onReady={(r) => { reconcilerRef.current = r; }} />
+            <SupportWorkspace screen={{ view: "detail", id: harness.id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nội dung phiếu của student.a")).toBeVisible();
+
+    bindSpy.mockClear();
+    events.length = 0;
+    harness.setMeHandler((signal) => {
+      rebindCall += 1;
+      if (rebindCall === 1) {
+        firstSignal = signal;
+        return firstDef.promise;
+      }
+      if (rebindCall === 2) {
+        secondSignal = signal;
+        return secondDef.promise;
+      }
+      thirdSignal = signal;
+      return thirdDef.promise;
+    });
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-old-b" });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(rebindCall).toBe(1);
+    expect(firstSignal?.aborted).toBe(false);
+
+    harness.setActive(harness.USER_C, "principal-r31-C");
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-new-c" });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(firstSignal?.aborted).toBe(true);
+    expect(secondSignal?.aborted).toBe(false);
+    expect(reconcilerRef.current?.isReconciling()).toBe(true);
+
+    await act(async () => {
+      secondDef.resolve(makeWorkspaceJson(harness.USER_C, "principal-r31-C"));
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText("Nội dung phiếu của student.c")).toBeVisible();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-C");
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+    expect(bindSpy).toHaveBeenCalledWith("principal-r31-C", "evt-r31-new-c");
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+
+    await act(async () => {
+      firstDef.resolve(makeWorkspaceJson(harness.USER_B, "principal-r31-B"));
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+
+    expect(screen.getByText("Nội dung phiếu của student.c")).toBeVisible();
+    expect(screen.queryByText("Nội dung phiếu của student.b")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-C");
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+
+    // Logout while a hanging rebind is active -> aborts signal immediately and stays guest
+    bindSpy.mockClear();
+    events.length = 0;
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-pre-logout" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(thirdSignal?.aborted).toBe(false);
+
+    peer.postMessage({ type: "session-logged-out" });
+    peer.close();
+
+    expect(thirdSignal?.aborted).toBe(true);
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+
+    await act(async () => {
+      thirdDef.resolve(makeWorkspaceJson(harness.USER_B, "principal-r31-B"));
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(bindSpy).not.toHaveBeenCalled();
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R3-1: invalidateQueries hoặc cancelQueries ném lỗi không làm đổi kết quả phiên đã xác nhận và không phát lặp settled", async () => {
+  vi.useFakeTimers();
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-1-cache-err; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  const events: SessionReconcileEvent[] = [];
+  const reconcilerRef: { current: SessionReconciler | null } = { current: null };
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <ReconcileObserver events={events} onReady={(r) => { reconcilerRef.current = r; }} />
+            <SupportWorkspace screen={{ view: "detail", id: harness.id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nội dung phiếu của student.a")).toBeVisible();
+
+    events.length = 0;
+    const invSpy = vi
+      .spyOn(QueryClient.prototype, "invalidateQueries")
+      .mockRejectedValueOnce(new Error("invalidate boom"));
+
+    harness.setActive(harness.USER_B, "principal-r31-B");
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-inv" });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(invSpy).toHaveBeenCalledTimes(1);
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+    expect(screen.getByText("Nội dung phiếu của student.b")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-B");
+    invSpy.mockRestore();
+
+    events.length = 0;
+    const cancelSpy = vi
+      .spyOn(QueryClient.prototype, "cancelQueries")
+      .mockRejectedValueOnce(new Error("cancel boom"));
+
+    harness.setActive(harness.USER_C, "principal-r31-C");
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r31-cancel" });
+    peer.close();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(events.filter((e) => e.phase === "settled")).toHaveLength(1);
+    expect(reconcilerRef.current?.isReconciling()).toBe(false);
+    expect(screen.getByText("Nội dung phiếu của student.c")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-C");
+    cancelSpy.mockRestore();
+  } finally {
+    vi.useRealTimers();
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R3-3: SupportWorkspace đứng ngoài QueryProvider vẫn reset studentPrincipalGuard khi nhận session-logged-out", async () => {
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r3-3-outside; path=/";
+  const harness = makeReconcileWorkspaceHarness();
+  try {
+    renderWithProviders(<SupportWorkspace screen={{ view: "detail", id: harness.id }} />);
+    expect(await screen.findByText("Nội dung phiếu của student.a")).toBeVisible();
+    expect(studentPrincipalGuard.current()).toBe("principal-r31-A");
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-logged-out" });
+    peer.close();
+
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(screen.queryByText("Nội dung phiếu của student.a")).toBeNull();
   } finally {
     studentPrincipalGuard.reset();
     vi.unstubAllGlobals();
