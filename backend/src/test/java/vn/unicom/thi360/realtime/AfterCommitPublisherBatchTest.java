@@ -138,6 +138,7 @@ class AfterCommitPublisherBatchTest {
         CountDownLatch releaseGate = new CountDownLatch(1);
         CountDownLatch failedBatchAttempted = new CountDownLatch(1);
         CountDownLatch afterErrorDelivered = new CountDownLatch(1);
+        CountDownLatch resyncPublished = new CountDownLatch(1);
         AtomicInteger resyncCalls = new AtomicInteger();
 
         SignalTransport transport = new SignalTransport() {
@@ -164,6 +165,7 @@ class AfterCommitPublisherBatchTest {
             @Override
             public void publishResync() {
                 resyncCalls.incrementAndGet();
+                resyncPublished.countDown();
             }
         };
 
@@ -181,6 +183,7 @@ class AfterCommitPublisherBatchTest {
             assertThat(failedBatchAttempted.await(5, TimeUnit.SECONDS)).isTrue();
             publisher.afterCommit(new Signal(Topic.ATTEMPT, "after-error", owner));
             assertThat(afterErrorDelivered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(resyncPublished.await(5, TimeUnit.SECONDS)).isTrue();
 
             assertThat(resyncCalls.get())
                     .as("failed publish batch must trigger resync so clients reload missed updates")
@@ -280,6 +283,163 @@ class AfterCommitPublisherBatchTest {
         publisher.destroy();
 
         assertThat(deliveredKeys).containsExactlyElementsOf(expectedKeys);
+    }
+
+    @Test
+    void failingResyncBacksOffForAtLeastOneSecondAndEmitsOnceRedisRecovers() throws Exception {
+        AtomicBoolean redisDown = new AtomicBoolean(true);
+        AtomicInteger resyncAttempts = new AtomicInteger();
+        CountDownLatch firstResyncAttempted = new CountDownLatch(1);
+        CountDownLatch resyncSucceeded = new CountDownLatch(1);
+
+        SignalTransport transport = new SignalTransport() {
+            @Override
+            public void publishSignals(List<Signal> signals) {
+                if (redisDown.get()) {
+                    throw new RuntimeException("Simulated Redis outage during publish");
+                }
+            }
+
+            @Override
+            public void publishResync() {
+                resyncAttempts.incrementAndGet();
+                firstResyncAttempted.countDown();
+                if (redisDown.get()) {
+                    throw new RuntimeException("Simulated Redis outage during resync");
+                }
+                resyncSucceeded.countDown();
+            }
+        };
+
+        AfterCommitPublisher publisher = newPublisher(transport, 100);
+        try {
+            Audience owner = new Audience.Owner(UUID.randomUUID(), Realm.APP, null);
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, "outage-1", owner));
+            assertThat(firstResyncAttempted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Thread.sleep(200);
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, "outage-2", owner));
+            Thread.sleep(1_300);
+
+            int attemptsDuringOutage = resyncAttempts.get();
+            assertThat(attemptsDuringOutage)
+                    .as("resync retries while Redis is down for ~1.5s must back off (>= 1s) instead of spinning")
+                    .isLessThanOrEqualTo(3);
+
+            redisDown.set(false);
+            assertThat(resyncSucceeded.await(5, TimeUnit.SECONDS))
+                    .as("resync must succeed once Redis recovers")
+                    .isTrue();
+        } finally {
+            publisher.destroy();
+        }
+    }
+
+    @Test
+    void destroyDrainsQueuedSignalsWithoutInterruptingInFlightHealthyBatch() throws Exception {
+        int remainingCount = 50;
+        CountDownLatch enteredFirst = new CountDownLatch(1);
+        CountDownLatch inFlightWait = new CountDownLatch(1);
+        AtomicBoolean sawInterrupt = new AtomicBoolean(false);
+        List<String> deliveredKeys = new CopyOnWriteArrayList<>();
+
+        SignalTransport transport = new SignalTransport() {
+            @Override
+            public void publishSignals(List<Signal> signals) {
+                if (Thread.currentThread().isInterrupted()) {
+                    sawInterrupt.set(true);
+                }
+                for (Signal signal : signals) {
+                    if ("first".equals(signal.key())) {
+                        enteredFirst.countDown();
+                        try {
+                            inFlightWait.await(200, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ex) {
+                            sawInterrupt.set(true);
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    deliveredKeys.add(signal.key());
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    sawInterrupt.set(true);
+                }
+            }
+
+            @Override
+            public void publishResync() {}
+        };
+
+        AfterCommitPublisher publisher = newPublisher(transport, 200);
+        Audience owner = new Audience.Owner(UUID.randomUUID(), Realm.APP, null);
+        List<String> expectedKeys = new ArrayList<>(remainingCount + 1);
+        expectedKeys.add("first");
+        publisher.afterCommit(new Signal(Topic.ATTEMPT, "first", owner));
+        assertThat(enteredFirst.await(5, TimeUnit.SECONDS)).isTrue();
+
+        for (int i = 1; i <= remainingCount; i++) {
+            String key = "q-" + i;
+            expectedKeys.add(key);
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, key, owner));
+        }
+
+        publisher.destroy();
+
+        assertThat(sawInterrupt.get())
+                .as("destroy() must wait for healthy in-flight and queued signals without interrupting worker")
+                .isFalse();
+        assertThat(deliveredKeys).containsExactlyElementsOf(expectedKeys);
+    }
+
+    @Test
+    void destroyInterruptsHungTransportAfterTimeoutAndWorkerExitsImmediately() throws Exception {
+        CountDownLatch enteredHung = new CountDownLatch(1);
+        CountDownLatch blockForever = new CountDownLatch(1);
+        AtomicBoolean workerInterrupted = new AtomicBoolean(false);
+        AtomicInteger transportCalls = new AtomicInteger();
+
+        SignalTransport transport = new SignalTransport() {
+            @Override
+            public void publishSignals(List<Signal> signals) {
+                transportCalls.incrementAndGet();
+                enteredHung.countDown();
+                try {
+                    blockForever.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    workerInterrupted.set(true);
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public void publishResync() {}
+        };
+
+        AfterCommitPublisher publisher = newPublisher(transport, 100);
+        try {
+            Audience owner = new Audience.Owner(UUID.randomUUID(), Realm.APP, null);
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, "hung-1", owner));
+            assertThat(enteredHung.await(5, TimeUnit.SECONDS)).isTrue();
+
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, "hung-2", owner));
+            publisher.afterCommit(new Signal(Topic.ATTEMPT, "hung-3", owner));
+
+            long startNanos = System.nanoTime();
+            publisher.destroy();
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+            assertThat(workerInterrupted.get())
+                    .as("destroy() must interrupt a hung transport after the 2s wait")
+                    .isTrue();
+            assertThat(elapsedMs)
+                    .as("destroy() must return around the 2s join bound")
+                    .isLessThan(3_500L);
+            assertThat(transportCalls.get())
+                    .as("worker must exit immediately after interrupt instead of calling transport for remaining items")
+                    .isEqualTo(1);
+        } finally {
+            blockForever.countDown();
+        }
     }
 
     private static AfterCommitPublisher newPublisher(SignalTransport transport, int queueCapacity) {

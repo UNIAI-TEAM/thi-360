@@ -3,6 +3,7 @@ package vn.unicom.thi360.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -130,5 +131,50 @@ class RedisSignalTransportTest {
 
         verify(redisTemplate, times(1)).convertAndSend(SignalBus.SIGNAL_CHANNEL, codec.encodeSignal(signal));
         verify(redisTemplate, never()).executePipelined(any(RedisCallback.class));
+    }
+
+    @Test
+    void nullEncodedPayloadIsSkippedWithoutDroppingRemainingSignalsInBatch() {
+        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
+        when(redisTemplate.getStringSerializer()).thenReturn(RedisSerializer.string());
+
+        List<PublishedFrame> published = new ArrayList<>();
+        RedisConnection connection = mock(RedisConnection.class);
+        when(connection.publish(any(byte[].class), nullable(byte[].class))).thenAnswer(inv -> {
+            byte[] ch = inv.getArgument(0);
+            byte[] body = inv.getArgument(1);
+            published.add(new PublishedFrame(
+                    new String(ch, StandardCharsets.UTF_8),
+                    body != null ? new String(body, StandardCharsets.UTF_8) : "<null>"));
+            return 1L;
+        });
+        when(redisTemplate.executePipelined(any(RedisCallback.class))).thenAnswer(inv -> {
+            RedisCallback<?> callback = inv.getArgument(0);
+            assertThat(callback.doInRedis(connection)).isNull();
+            return List.of();
+        });
+
+        SignalCodec nullReturningCodec = new SignalCodec(new ObjectMapper()) {
+            @Override
+            public String encodeSignal(Signal signal) {
+                if ("null-payload".equals(signal.key())) {
+                    return null;
+                }
+                return super.encodeSignal(signal);
+            }
+        };
+        RedisSignalTransport transport = new RedisSignalTransport(redisTemplate, nullReturningCodec);
+
+        Audience owner = new Audience.Owner(UUID.randomUUID(), Realm.APP, null);
+        Signal good1 = new Signal(Topic.ATTEMPT, "good-1", owner);
+        Signal nullPayload = new Signal(Topic.ATTEMPT, "null-payload", owner);
+        Signal good2 = new Signal(Topic.ATTEMPT, "good-2", owner);
+
+        transport.publishSignals(List.of(good1, nullPayload, good2));
+
+        verify(redisTemplate, times(1)).executePipelined(any(RedisCallback.class));
+        assertThat(published).containsExactly(
+                new PublishedFrame(SignalBus.SIGNAL_CHANNEL, nullReturningCodec.encodeSignal(good1)),
+                new PublishedFrame(SignalBus.SIGNAL_CHANNEL, nullReturningCodec.encodeSignal(good2)));
     }
 }
