@@ -107,7 +107,8 @@ final class ExamCardViewTests: XCTestCase {
         let text3 = view3.renderedStrings.joined(separator: "\n")
         XCTAssertTrue(text3.contains("Bài theo lớp"))
         XCTAssertFalse(text3.contains("Bài theo lớp ·"))
-        XCTAssertTrue(text3.contains("CUSTOM_STATE"))
+        XCTAssertTrue(text3.contains(UnknownDataStrings.updateToView(locale: .vi)))
+        XCTAssertFalse(text3.contains("CUSTOM_STATE"))
         XCTAssertTrue(text3.contains("CUSTOM_FORMAT"))
 
         let view4 = MyExamCardView(card: namelessAndUnknownCard, locale: .en, onAction: { _ in })

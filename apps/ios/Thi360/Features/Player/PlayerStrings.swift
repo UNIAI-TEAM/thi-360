@@ -34,11 +34,14 @@ enum PlayerStrings {
     }
 
     static func partStateLabel(
-        _ state: Components.Schemas.AttemptPartStateView.statePayload,
+        _ state: WireEnum.AttemptPartStateViewState,
         locale: AppLocale,
         bundle: Bundle = .main
     ) -> String {
-        text("attempt.parts.states.\(state.rawValue)", locale: locale, bundle: bundle)
+        if state == .UNKNOWN_DEFAULT {
+            return UnknownDataStrings.updateToView(locale: locale, bundle: bundle)
+        }
+        return text("attempt.parts.states.\(state.rawValue)", locale: locale, bundle: bundle)
     }
 
     static func partChoiceErrorMessage(
@@ -105,7 +108,7 @@ enum PlayerStrings {
     }
 
     static func closedStatusLabel(
-        for state: Components.Schemas.AttemptStateResponse.statePayload?,
+        for state: WireEnum.AttemptStateResponseState?,
         locale: AppLocale,
         bundle: Bundle = .main
     ) -> String? {
@@ -113,7 +116,7 @@ enum PlayerStrings {
         switch state {
         case .SCORED, .GRADING, .PENDING_REVIEW, .GRADING_ERROR:
             return ResultStrings.text("result.states.\(state.rawValue)", locale: locale, bundle: bundle)
-        case .STARTING, .IN_PROGRESS, .ABORTED:
+        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT:
             return nil
         }
     }

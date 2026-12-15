@@ -70,11 +70,13 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
     let authenticatedClient: Client
     let refresher: TokenRefresher
     let principalStore: PrincipalStore
+    let apiErrorCodes: ApiErrorCodes
+    let buildInfo: AppBuildInfo
 
     private let configuration: Configuration
     private let transport: any ClientTransport
     private let acceptLanguage: AcceptLanguageMiddleware
-    private let platformHeader: PlatformHeaderMiddleware
+    private let appBuildHeader: AppBuildHeaderMiddleware
     private let retryAfter: RetryAfterMiddleware
     private let principalMiddleware: PrincipalMiddleware
     private let bearer: AuthBearerMiddleware
@@ -86,14 +88,22 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         transport: any ClientTransport = NativeRedirectPolicy.transport,
         logger: RedactingAppLogger = RedactingAppLogger(),
         principalStore: PrincipalStore = PrincipalStore(),
+        apiErrorCodes: ApiErrorCodes = .shared,
+        buildInfo: AppBuildInfo = .current,
         localeProvider: @escaping @Sendable () async -> AppLocale
     ) {
         self.serverURL = serverURL
         self.principalStore = principalStore
+        self.apiErrorCodes = apiErrorCodes
+        self.buildInfo = buildInfo
 
         let configuration = Configuration(dateTranscoder: FlexibleISO8601DateTranscoder())
         let acceptLanguage = AcceptLanguageMiddleware(localeProvider: localeProvider)
-        let platformHeader = PlatformHeaderMiddleware()
+        let appBuildHeader = AppBuildHeaderMiddleware(
+            allowedOrigins: [serverURL],
+            buildInfo: buildInfo,
+            apiErrorCodes: apiErrorCodes
+        )
         let retryAfter = RetryAfterMiddleware()
         let principalMiddleware = PrincipalMiddleware(store: principalStore, tokenStore: tokenStore)
         let logging = NetworkLoggingMiddleware(logger: logger)
@@ -102,7 +112,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader, retryAfter, logging]
+            middlewares: [acceptLanguage, appBuildHeader, retryAfter, logging]
         )
         self.publicClient = publicClient
 
@@ -122,7 +132,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         self.configuration = configuration
         self.transport = transport
         self.acceptLanguage = acceptLanguage
-        self.platformHeader = platformHeader
+        self.appBuildHeader = appBuildHeader
         self.retryAfter = retryAfter
         self.principalMiddleware = principalMiddleware
         self.bearer = bearer
@@ -131,7 +141,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader, retryAfter, principalMiddleware, bearer, logging]
+            middlewares: [acceptLanguage, appBuildHeader, retryAfter, principalMiddleware, bearer, logging]
         )
     }
 
@@ -140,13 +150,13 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader] + leadingMiddlewares + [retryAfter, principalMiddleware, bearer, logging]
+            middlewares: [acceptLanguage, appBuildHeader] + leadingMiddlewares + [retryAfter, principalMiddleware, bearer, logging]
         )
     }
 
     func makeSupportClient(account: String) -> Client {
         Client(serverURL: serverURL, configuration: configuration, transport: transport,
-               middlewares: [acceptLanguage, platformHeader, retryAfter, principalMiddleware, bearer.bound(to: account), logging])
+               middlewares: [acceptLanguage, appBuildHeader, retryAfter, principalMiddleware, bearer.bound(to: account), logging])
     }
 
     func makeRealtimeClient(account: String) -> Client {
@@ -154,7 +164,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader, principalMiddleware, bearer.bound(to: account), logging]
+            middlewares: [acceptLanguage, appBuildHeader, principalMiddleware, bearer.bound(to: account), logging]
         )
     }
 
@@ -694,7 +704,6 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
 }
 
 final class NativeRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    /// One app-wide session. Authenticated responses are never cached and no cookies survive a sign-out or account switch.
     static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
@@ -703,4 +712,20 @@ final class NativeRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked S
         return URLSession(configuration: config, delegate: NativeRedirectPolicy(), delegateQueue: nil)
     }()
     static let transport = URLSessionTransport(configuration: .init(session: session))
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let allowedOrigins = task.originalRequest?.url.map { [$0] } ?? []
+        let sanitized = Thi360RequestHeaders.sanitizeRedirectRequest(
+            request,
+            allowedOrigins: allowedOrigins,
+            requireApiPath: true
+        )
+        completionHandler(sanitized)
+    }
 }

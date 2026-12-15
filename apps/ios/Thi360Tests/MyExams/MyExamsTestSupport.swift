@@ -155,7 +155,7 @@ enum MyExamsTestFixtures {
             Components.Schemas.PageResponseAttemptHistoryItem.self,
             from: data
         )
-        return HistoryAPI.mapPage(generated, rawJSONData: data)
+        return HistoryAPI.mapPage(generated)
     }
 
     static func makeMePayload(fullName: String?, username: String) throws -> Data {

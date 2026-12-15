@@ -5,8 +5,9 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
     case pendingReview = "PENDING_REVIEW"
     case scored = "SCORED"
     case gradingError = "GRADING_ERROR"
+    case unknown = "UNKNOWN"
 
-    init(contractState: Components.Schemas.AttemptResultResponse.statePayload?) {
+    init(contractState: WireEnum.AttemptResultResponseState?) {
         switch contractState {
         case .GRADING:
             self = .grading
@@ -16,12 +17,14 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
+        case .UNKNOWN_DEFAULT:
+            self = .unknown
         case .STARTING, .IN_PROGRESS, .ABORTED, .none:
             self = .grading
         }
     }
 
-    init?(reviewContractState: Components.Schemas.AttemptReviewResponse.statePayload?) {
+    init?(reviewContractState: WireEnum.AttemptReviewResponseState?) {
         switch reviewContractState {
         case .GRADING:
             self = .grading
@@ -31,6 +34,8 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
+        case .UNKNOWN_DEFAULT:
+            self = .unknown
         case .STARTING, .IN_PROGRESS, .ABORTED, .none:
             return nil
         }
@@ -44,7 +49,7 @@ enum AttemptResultEndReason: Equatable, Hashable, Sendable {
     case faultClosed
     case unknown(String)
 
-    init?(contractReason: Components.Schemas.AttemptResultResponse.endReasonPayload?) {
+    init?(contractReason: WireEnum.AttemptResultResponseEndReason?) {
         guard let contractReason else { return nil }
         switch contractReason {
         case .SUBMITTED:
@@ -55,6 +60,8 @@ enum AttemptResultEndReason: Equatable, Hashable, Sendable {
             self = .choiceTimeout
         case .FAULT_CLOSED:
             self = .faultClosed
+        case .UNKNOWN_DEFAULT:
+            self = .unknown("")
         }
     }
 
@@ -250,6 +257,7 @@ struct AttemptEvaluationLevel: Equatable, Hashable, Sendable {
 }
 
 struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
     let questionType: String
     let total: Int
     let correct: Int
@@ -259,9 +267,8 @@ struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sen
     let rate: Double?
     let level: AttemptEvaluationLevel
 
-    var id: String { questionType }
-
     init(
+        id: String? = nil,
         questionType: String,
         total: Int,
         correct: Int,
@@ -271,6 +278,7 @@ struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sen
         rate: Double?,
         level: AttemptEvaluationLevel
     ) {
+        self.id = id ?? questionType
         self.questionType = questionType
         self.total = total
         self.correct = correct
@@ -281,8 +289,12 @@ struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sen
         self.level = level
     }
 
-    init(dto: Components.Schemas.AttemptEvaluationQuestionTypeStat) {
-        self.questionType = dto.questionType?.rawValue ?? ""
+    init(dto: Components.Schemas.AttemptEvaluationQuestionTypeStat, index: Int = 0) {
+        let rawType = dto.questionType?.rawValue ?? ""
+        self.questionType = rawType
+        self.id = (dto.questionType == .UNKNOWN_DEFAULT || rawType.isEmpty)
+            ? "UNKNOWN_DEFAULT-\(index)"
+            : rawType
         self.total = Int(dto.total ?? 0)
         self.correct = Int(dto.correct ?? 0)
         self.partial = Int(dto.partial ?? 0)
@@ -294,6 +306,7 @@ struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sen
 }
 
 struct AttemptEvaluationDifficultyStat: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
     let levelCode: String
     let levelItemId: String?
     let nameVi: String?
@@ -306,9 +319,8 @@ struct AttemptEvaluationDifficultyStat: Identifiable, Equatable, Hashable, Senda
     let rate: Double?
     let level: AttemptEvaluationLevel
 
-    var id: String { levelItemId ?? levelCode }
-
     init(
+        id: String? = nil,
         levelCode: String,
         levelItemId: String?,
         nameVi: String?,
@@ -321,6 +333,7 @@ struct AttemptEvaluationDifficultyStat: Identifiable, Equatable, Hashable, Senda
         rate: Double?,
         level: AttemptEvaluationLevel
     ) {
+        self.id = id ?? (levelItemId ?? levelCode)
         self.levelCode = levelCode
         self.levelItemId = levelItemId
         self.nameVi = nameVi
@@ -334,9 +347,17 @@ struct AttemptEvaluationDifficultyStat: Identifiable, Equatable, Hashable, Senda
         self.level = level
     }
 
-    init(dto: Components.Schemas.AttemptEvaluationDifficultyStat) {
-        self.levelCode = dto.levelCode?.rawValue ?? "UNASSIGNED"
+    init(dto: Components.Schemas.AttemptEvaluationDifficultyStat, index: Int = 0) {
+        let code = dto.levelCode?.rawValue ?? "UNASSIGNED"
+        self.levelCode = code
         self.levelItemId = dto.levelItemId
+        if let itemId = dto.levelItemId, !itemId.isEmpty {
+            self.id = itemId
+        } else if dto.levelCode == .UNKNOWN_DEFAULT {
+            self.id = "UNKNOWN_DEFAULT-\(index)"
+        } else {
+            self.id = code
+        }
         self.nameVi = dto.nameVi
         self.nameEn = dto.nameEn
         self.total = Int(dto.total ?? 0)
@@ -399,8 +420,12 @@ struct AttemptEvaluation: Equatable, Hashable, Sendable {
         self.wrong = Int(dto.wrong ?? 0)
         self.blank = Int(dto.blank ?? 0)
         self.pendingReview = Int(dto.pendingReview ?? 0)
-        self.questionTypeStats = (dto.questionTypeStats ?? []).map(AttemptEvaluationQuestionTypeStat.init(dto:))
-        self.difficultyStats = (dto.difficultyStats ?? []).map(AttemptEvaluationDifficultyStat.init(dto:))
+        self.questionTypeStats = (dto.questionTypeStats ?? []).enumerated().map {
+            AttemptEvaluationQuestionTypeStat(dto: $0.element, index: $0.offset)
+        }
+        self.difficultyStats = (dto.difficultyStats ?? []).enumerated().map {
+            AttemptEvaluationDifficultyStat(dto: $0.element, index: $0.offset)
+        }
     }
 }
 
@@ -794,13 +819,6 @@ struct AttemptResult: Equatable, Hashable, Sendable {
 
     var isPendingUnregraded: Bool {
         state == .pendingReview && !regrading
-    }
-
-    var statusStateKey: String {
-        if regrading {
-            return "result.states.REGRADING"
-        }
-        return "result.states.\(state.rawValue)"
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

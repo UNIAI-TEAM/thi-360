@@ -61,11 +61,17 @@ final class PushNotificationTapCoordinator {
             return nil
         }
 
+        guard let notificationId = tap.notificationId else {
+            loadFailure = nil
+            onOpenUnavailableNotificationsList()
+            return nil
+        }
+
         loadFailure = nil
         activeGeneration &+= 1
         resolveTask?.cancel()
         resolveTask = nil
-        inFlightNotificationId = tap.notificationId
+        inFlightNotificationId = notificationId
         isResolvingTap = true
 
         let expectedSessionId = currentSessionId
@@ -75,7 +81,7 @@ final class PushNotificationTapCoordinator {
         let task = Task<Void, Never> { [weak self] in
             guard let self else { return }
             await self.resolve(
-                notificationId: tap.notificationId,
+                notificationId: notificationId,
                 repository: repository,
                 expectedSessionId: expectedSessionId,
                 expectedEpoch: expectedEpoch,
@@ -295,6 +301,8 @@ final class PushNotificationTapCoordinator {
                 onOpenAttemptResult(system.attemptId)
             case let .announcement(announcement):
                 onOpenAnnouncementDetail(announcement)
+            case .unknown:
+                onOpenUnavailableNotificationsList()
             }
         } catch {
             guard isResolutionStillValid(

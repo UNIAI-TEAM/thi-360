@@ -183,7 +183,7 @@ enum Completion {
                 total: 1
             )
 
-        case .QUESTION_SET:
+        case .QUESTION_SET, .UNKNOWN_DEFAULT:
             return CompletionDetail(completion: .blank, filled: 0, total: 0)
         }
     }

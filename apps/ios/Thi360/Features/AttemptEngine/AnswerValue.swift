@@ -35,8 +35,14 @@ enum AnswerValue: Hashable, Sendable {
     case trueFalse(Components.Schemas.TrueFalseAnswer)
     case matching(Components.Schemas.MatchingAnswer)
     case essay(Components.Schemas.EssayAnswer)
+    case unsupported(rawType: String)
 
-    var type: AnswerKind {
+    var isUnsupported: Bool {
+        if case .unsupported = self { return true }
+        return false
+    }
+
+    var type: AnswerKind? {
         switch self {
         case .singleChoice: .singleChoice
         case .multipleChoice: .multipleChoice
@@ -45,15 +51,21 @@ enum AnswerValue: Hashable, Sendable {
         case .trueFalse: .trueFalse
         case .matching: .matching
         case .essay: .essay
+        case .unsupported: nil
         }
     }
 
     var saveSchedule: AnswerSaveSchedule {
-        type.saveSchedule
+        type?.saveSchedule ?? .immediate
     }
 
     var generatedDiscriminator: Components.Schemas.AnswerValue {
-        Components.Schemas.AnswerValue(_type: type.rawValue)
+        switch self {
+        case let .unsupported(rawType):
+            Components.Schemas.AnswerValue(_type: rawType)
+        default:
+            Components.Schemas.AnswerValue(_type: type?.rawValue ?? "")
+        }
     }
 
     static func singleChoice(optionId: String? = nil) -> AnswerValue {
@@ -129,11 +141,8 @@ extension AnswerValue: Codable {
         let container = try decoder.container(keyedBy: DiscriminatorKey.self)
         let rawType = try container.decode(String.self, forKey: .type)
         guard let kind = AnswerKind(rawValue: rawType) else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .type,
-                in: container,
-                debugDescription: "Unknown AnswerValue type: \(rawType)"
-            )
+            self = .unsupported(rawType: rawType)
+            return
         }
         switch kind {
         case .singleChoice:
@@ -169,6 +178,14 @@ extension AnswerValue: Codable {
             try value.encode(to: encoder)
         case let .essay(value):
             try value.encode(to: encoder)
+        case let .unsupported(rawType):
+            throw EncodingError.invalidValue(
+                self,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "Cannot encode unsupported AnswerValue type: \(rawType)"
+                )
+            )
         }
     }
 }

@@ -12,3 +12,6 @@ DerivedData/
 xcuserdata/
 Config/Local.xcconfig
 .DS_Store
+Thi360/Core/Network/OpenAPI/openapi.json
+Thi360/Core/Network/OpenAPI/openapi-generator-config.yaml
+Thi360/Core/Network/OpenAPI/WireEnums.swift

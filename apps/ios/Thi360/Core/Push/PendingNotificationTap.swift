@@ -1,7 +1,7 @@
 import Foundation
 
 struct PendingNotificationTap: Equatable, Hashable, Sendable {
-    let notificationId: String
+    let notificationId: String?
 
     init?(notificationId raw: String?) {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -12,10 +12,21 @@ struct PendingNotificationTap: Equatable, Hashable, Sendable {
         self.notificationId = trimmed
     }
 
+    init(openNotificationsListFallback: Bool) {
+        _ = openNotificationsListFallback
+        self.notificationId = nil
+    }
+
     init?(userInfo: [AnyHashable: Any]) {
-        guard let raw = userInfo["notificationId"] as? String else {
+        if let raw = userInfo["notificationId"] as? String,
+           let tap = PendingNotificationTap(notificationId: raw)
+        {
+            self = tap
+            return
+        }
+        guard !userInfo.isEmpty else {
             return nil
         }
-        self.init(notificationId: raw)
+        self.notificationId = nil
     }
 }

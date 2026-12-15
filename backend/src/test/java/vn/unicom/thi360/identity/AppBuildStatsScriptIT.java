@@ -119,13 +119,17 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
         assertThat(empty.path("selectedBuilds")).isEmpty();
 
         assertThatThrownBy(() -> runStatsScript("2031-06-15", "2031-06-10"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(RuntimeException.class)
+                .hasStackTraceContaining("ERR fromDate must be <= toDate");
         assertThatThrownBy(() -> runStatsScript("2031-02-30", "2031-03-01"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(RuntimeException.class)
+                .hasStackTraceContaining("ERR invalid date format, expected YYYY-MM-DD");
         assertThatThrownBy(() -> runStatsScript("2031-06-10", "2031-06-10", "web:123"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(RuntimeException.class)
+                .hasStackTraceContaining("ERR invalid platform in build selector: web:123");
         assertThatThrownBy(() -> runStatsScript("2031-01-01", "2031-04-02"))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(RuntimeException.class)
+                .hasStackTraceContaining("ERR date range exceeds 90 days");
     }
 
     @Test
@@ -223,7 +227,8 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
             seedBuildsForDay(extraDay, "ios", 1, 200, userB);
         }
         assertThatThrownBy(() -> runStatsScript(startShared.minusDays(3).toString(), sharedDays.getLast()))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(RuntimeException.class)
+                .hasStackTraceContaining("ERR total HLL keys exceed 13000; query a shorter date range");
         assertThat(redisTemplate.keys(AppBuildCounter.KEY_PREFIX + "_tmp_stats*")).isEmpty();
 
         LocalDate startSpam = LocalDate.of(2031, 9, 1);

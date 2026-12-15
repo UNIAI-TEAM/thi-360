@@ -637,6 +637,9 @@ struct PlayerView: View {
                 case .evicted:
                     evictedView(ui: ui)
 
+                case .unsupportedAttemptState:
+                    unsupportedAttemptStateView
+
                 case .active:
                     activeContentView(ui: ui, totalWidth: proxy.size.width)
                 }
@@ -776,6 +779,60 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
         .playerProbe("player.loading", label: title)
+    }
+
+    private var unsupportedAttemptStateView: some View {
+        let title = UnknownDataStrings.attemptStateTitle(locale: locale)
+        let message = UnknownDataStrings.attemptStateMessage(locale: locale)
+        let reloadLabel = UnknownDataStrings.attemptStateReload(locale: locale)
+        let backLabel = PlayerStrings.text("attempt.closed.backLink", locale: locale)
+
+        return VStack(spacing: 16) {
+            Image(systemName: "arrow.down.app")
+                .font(.system(size: 36, weight: .semibold))
+                .foregroundStyle(palette.textSecondaryColor)
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(palette.textColor)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(palette.textSecondaryColor)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: onRetryLoad) {
+                Text(reloadLabel)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.onPrimaryColor)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(palette.primaryFillColor)
+                    )
+            }
+            .buttonStyle(.pressScale)
+            .accessibilityIdentifier("player.unknownAttemptState.reloadButton")
+
+            Button(action: onBackToMyExams) {
+                Text(backLabel)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryTextColor)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("player.unknownAttemptState.backButton")
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.unknownAttemptState.view")
     }
 
     private func loadErrorView(ui: PlayerUI) -> some View {

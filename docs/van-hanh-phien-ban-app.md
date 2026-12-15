@@ -86,4 +86,4 @@ redis-cli -h localhost -p 63790 --raw \
 
 **Lưu ý sai số:** HyperLogLog có sai số chuẩn khoảng 1 %. Khi tỷ lệ `selectedWithUnknownDistinct / totalDistinct` nằm trong khoảng `0,9 %` đến `1,1 %`, cần chờ thêm và đo lại trước khi quyết định gỡ API cũ.
 
-**Giới hạn bảo vệ Redis:** Script giới hạn tối đa **90 ngày** (khớp thời hạn lưu khoá) và **13.000 khoá HLL** mỗi lần gọi (đủ cho 30 ngày ngay cả khi chạm trần 200 build/nền tảng/ngày). Nên chạy lệnh vào khung giờ thấp điểm; nếu gặp lỗi vượt trần khoá khi truy vấn khoảng dài hơn 30 ngày, hãy chia thành các khoảng ngày ngắn hơn.
+**Giới hạn bảo vệ Redis:** Script giới hạn tối đa **90 ngày** (khớp thời hạn lưu khoá) và **13.000 khoá HLL** mỗi lần gọi (đủ cho 30 ngày ngay cả khi chạm trần 200 build/nền tảng/ngày). Nên chạy lệnh vào khung giờ thấp điểm; nếu gặp lỗi vượt trần khoá khi truy vấn khoảng dài hơn 30 ngày, hãy chia thành các khoảng ngày ngắn hơn. **Lưu ý:** không được cộng số học `totalDistinct` (hay `unknownDistinct`, `selectedWithUnknownDistinct`) giữa các khoảng ngày tách rời vì một học viên hoạt động ở nhiều khoảng con sẽ bị đếm trùng; chỉ đọc tỷ lệ trên từng khoảng ngày liên tục.

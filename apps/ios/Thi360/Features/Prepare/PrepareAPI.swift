@@ -221,7 +221,7 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
         switch payload.state {
         case .STARTING:
             openState = .starting
-        case .IN_PROGRESS:
+        case .IN_PROGRESS, .UNKNOWN_DEFAULT:
             openState = .inProgress
         case .ABORTED:
             openState = .aborted(abortReason: rawAbortReason ?? payload.abortReason?.rawValue)
@@ -237,13 +237,13 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
     }
 
     private static func mapAttemptState(
-        _ state: Components.Schemas.AttemptStateResponse.statePayload,
+        _ state: WireEnum.AttemptStateResponseState,
         abortReason: String?
     ) -> AttemptOpenState {
         switch state {
         case .STARTING:
             return .starting
-        case .IN_PROGRESS:
+        case .IN_PROGRESS, .UNKNOWN_DEFAULT:
             return .inProgress
         case .ABORTED:
             return .aborted(abortReason: abortReason)

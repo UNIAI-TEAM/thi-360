@@ -59,7 +59,7 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
             return false
         case .noBenefit:
             return showNoBenefitCard
-        case .creatable, .generating, .failed, .ready, .outdated, .paused, .notEnoughData:
+        case .creatable, .generating, .failed, .ready, .outdated, .paused, .notEnoughData, .unknown:
             return true
         }
     }
@@ -310,6 +310,15 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
             }
             .accessibilityIdentifier("\(probePrefix).noBenefit")
 
+        case .unknown:
+            let message = UnknownDataStrings.updateToView(locale: locale)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(palette.textSecondaryColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(probePrefix).unknown")
+                .resultProbe(id: "\(probePrefix).unknown", label: message)
+
         case let .notEnoughData(reasons):
             let titleText = AiStrings.text("ai.status.notEnoughData", locale: locale)
             VStack(alignment: .leading, spacing: 6) {
@@ -466,6 +475,8 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
             AiStrings.text("ai.appStatus.noBenefit", locale: locale)
         case .notEnoughData:
             AiStrings.text("ai.status.notEnoughData", locale: locale)
+        case .unknown:
+            UnknownDataStrings.updateToView(locale: locale)
         }
     }
 
@@ -483,6 +494,7 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
         case .noBenefit: "NoBenefit"
         case .mediaUnsupported: "MediaUnsupported"
         case .notEnoughData: "NotEnoughData"
+        case .unknown: "Unknown"
         }
     }
 }
@@ -691,6 +703,12 @@ struct AiExplanationContentView: View {
                     textSection(headingKey: "ai.explanation.sections.howToSolve", body: howToSolve)
                 }
                 partsBreakdown
+
+            case .unknown:
+                Text(UnknownDataStrings.updateToView(locale: locale))
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -718,7 +736,7 @@ struct AiExplanationContentView: View {
     @ViewBuilder
     private var partsBreakdown: some View {
         if !content.parts.isEmpty {
-            ForEach(AiExplanationContent.PartStatus.allCases, id: \.self) { status in
+            ForEach(AiExplanationContent.PartStatus.knownCases, id: \.self) { status in
                 let group = content.parts.filter { $0.status == status }
                 if !group.isEmpty {
                     let headingKey: String = {
@@ -726,6 +744,7 @@ struct AiExplanationContentView: View {
                         case .correct: "ai.explanation.sections.partsCorrect"
                         case .wrong: "ai.explanation.sections.partsWrong"
                         case .missing: "ai.explanation.sections.partsMissing"
+                        case .unknown: "ai.explanation.sections.partsMissing"
                         }
                     }()
                     VStack(alignment: .leading, spacing: 6) {

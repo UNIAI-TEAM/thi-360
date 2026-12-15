@@ -207,7 +207,7 @@ final class AnswerValueFuzzTests: XCTestCase {
                 let html = sampleEssayHTMLs[rng.int(in: 0..<sampleEssayHTMLs.count)]
                 value = AnswerValues.essay(html: html)
 
-            case .questionSet:
+            case .questionSet, .unsupported:
                 fatalError("Unreachable leaf")
             }
 
@@ -300,8 +300,8 @@ final class AnswerValueFuzzTests: XCTestCase {
                 XCTAssertEqual(wordCount, 0)
             }
 
-        case .questionSet:
-            XCTFail("QuestionSet is not a leaf answer type")
+        case .questionSet, .unsupported:
+            XCTFail("QuestionSet/unsupported is not a leaf answer type")
         }
     }
 }

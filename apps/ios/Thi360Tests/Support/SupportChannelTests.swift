@@ -5,8 +5,11 @@ import XCTest
 @testable import Thi360
 
 final class SupportChannelTests: XCTestCase {
-    func testPlatformHeaderMiddlewareAttachesIOSPlatform() async throws {
-        let middleware = PlatformHeaderMiddleware()
+    func testAppBuildHeaderMiddlewareAttachesIOSPlatform() async throws {
+        let middleware = AppBuildHeaderMiddleware(
+            allowedOrigins: [URL(string: "https://example.invalid")!],
+            buildInfo: AppBuildInfo(build: 100, version: "1.0.2")
+        )
         let request = HTTPRequest(method: .get, scheme: "https", authority: "example.invalid", path: "/api/v1/me/support/intake-state")
         let (response, _) = try await middleware.intercept(
             request,
@@ -16,8 +19,8 @@ final class SupportChannelTests: XCTestCase {
         ) { forwarded, _, _ in
             return (HTTPResponse(status: .ok, headerFields: forwarded.headerFields), nil)
         }
-        XCTAssertEqual(response.status, .ok)
-        XCTAssertEqual(response.headerFields[PlatformHeaderMiddleware.field], "IOS")
+        XCTAssertEqual(response.status.code, 200)
+        XCTAssertEqual(response.headerFields[Thi360RequestHeaders.platformField], "IOS")
     }
 
     func testRedirectPolicyUsesOneSessionThatNeverCachesOrKeepsCookies() {

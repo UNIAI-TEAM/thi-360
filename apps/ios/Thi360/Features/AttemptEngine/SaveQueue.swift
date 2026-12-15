@@ -29,6 +29,7 @@ final class SaveQueue {
     private var records: [ItemID: ItemSyncRecord] = [:]
     private var orderedItemIds: [ItemID] = []
     private var dirtyQueueOrder: [ItemID] = []
+    private var unackedSeqs: [ItemID: Int64] = [:]
 
     private var debounceTasks: [ItemID: Task<Void, Never>] = [:]
     private var essayMaxWaitTasks: [ItemID: Task<Void, Never>] = [:]
@@ -74,6 +75,20 @@ final class SaveQueue {
         records.values.contains { $0.isDirty }
     }
 
+    var hasFlushableDirtyChanges: Bool {
+        records.values.contains { rec in
+            guard rec.isDirty else { return false }
+            if rec.dirtyFlag { return true }
+            return rec.hasUnresolvedAnswer && unackedSeqs[rec.itemId] != rec.localSeq
+        }
+    }
+
+    var hasUnackedChanges: Bool {
+        records.values.contains { rec in
+            rec.isDirty && rec.hasUnresolvedAnswer && unackedSeqs[rec.itemId] == rec.localSeq
+        }
+    }
+
     var localAnswersSnapshot: [ItemID: LocalAnswer] {
         var result: [ItemID: LocalAnswer] = [:]
         result.reserveCapacity(records.count)
@@ -87,7 +102,7 @@ final class SaveQueue {
         guard !disposed, !isReadOnly(), let rec = records[itemId] else {
             return false
         }
-        return !rec.partClosed
+        return !rec.partClosed && !rec.unsupported
     }
 
     func partId(for itemId: ItemID) -> PartID? {
@@ -106,6 +121,7 @@ final class SaveQueue {
         )
         records = reconciled.records
         orderedItemIds = reconciled.orderedItemIds
+        unackedSeqs.removeAll()
 
         var retainedDirty: [ItemID] = []
         var seen = Set<ItemID>()
@@ -149,7 +165,7 @@ final class SaveQueue {
     }
 
     func recordAnswer(itemId: ItemID, value: AnswerValue) {
-        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed else {
+        guard !disposed, !isReadOnly(), !value.isUnsupported, var rec = records[itemId], !rec.partClosed, !rec.unsupported else {
             return
         }
 
@@ -158,6 +174,7 @@ final class SaveQueue {
         rec.dirtyAnswer = true
         rec.rejectedReason = nil
         rec.rejectedSeq = nil
+        unackedSeqs.removeAll()
         records[itemId] = rec
         appendToDirtyQueueIfNeeded(itemId)
 
@@ -234,12 +251,13 @@ final class SaveQueue {
     }
 
     func recordFlag(itemId: ItemID, flagged: Bool) {
-        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed else {
+        guard !disposed, !isReadOnly(), var rec = records[itemId], !rec.partClosed, !rec.unsupported else {
             return
         }
 
         rec.flagged = flagged
         rec.dirtyFlag = (flagged != rec.serverFlagged)
+        unackedSeqs.removeAll()
         records[itemId] = rec
 
         if rec.isDirty {
@@ -286,12 +304,14 @@ final class SaveQueue {
         guard !disposed, !isReadOnly() else { return }
         cancelAllPendingTimers()
         cancelRetryTimer()
+        unackedSeqs.removeAll()
         guard isOnline(), sessionIdProvider() != nil else {
             onEvent(.statusChanged)
             return
         }
         if let existing = flushTask {
             await existing.value
+            unackedSeqs.removeAll()
             if hasReadyWork() && isOnline() && !isReadOnly() && sessionIdProvider() != nil {
                 let next = Task<Void, Never> { @MainActor [weak self] in
                     await self?.runFlushLoop()
@@ -322,6 +342,7 @@ final class SaveQueue {
         backoff.reset()
         retryTask?.cancel()
         retryTask = nil
+        unackedSeqs.removeAll()
         if lastErrorReason != .rejected && lastErrorReason != .sessionConflict {
             lastErrorReason = nil
         }
@@ -404,8 +425,10 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.hasUnresolvedAnswer,
-                  let answer = rec.answer
+                  let answer = rec.answer,
+                  !answer.isUnsupported
             else {
                 return
             }
@@ -467,6 +490,8 @@ final class SaveQueue {
                 }
                 records[result.itemId] = rec
                 syncDraftAfterAck(rec)
+            case .UNKNOWN_DEFAULT:
+                break
             }
         }
         onEvent(.answersChanged(localAnswersSnapshot))
@@ -486,8 +511,6 @@ final class SaveQueue {
             flushTask = nil
             onEvent(.statusChanged)
         }
-
-        var unackedSeqs: [ItemID: Int64] = [:]
 
         while !disposed && !Task.isCancelled && isOnline() && !isReadOnly() {
             guard let sessionId = sessionIdProvider() else {
@@ -560,12 +583,18 @@ final class SaveQueue {
                     var batchHadNonClosingReject = false
 
                     for result in response.results {
-                        ackedIds.insert(result.itemId)
-                        unackedSeqs.removeValue(forKey: result.itemId)
-                        guard var rec = records[result.itemId] else { continue }
+                        guard var rec = records[result.itemId] else {
+                            if result.status != .UNKNOWN_DEFAULT {
+                                ackedIds.insert(result.itemId)
+                                unackedSeqs.removeValue(forKey: result.itemId)
+                            }
+                            continue
+                        }
 
                         switch result.status {
                         case .SAVED:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             rec.serverConfirmedSeq = max(rec.serverConfirmedSeq, result.seq)
                             rec.dirtyAnswer = rec.localSeq > rec.serverConfirmedSeq
                             if !rec.dirtyAnswer {
@@ -576,6 +605,8 @@ final class SaveQueue {
                             syncDraftAfterAck(rec)
 
                         case .STALE:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             rec.serverConfirmedSeq = max(rec.serverConfirmedSeq, result.seq)
                             if rec.localSeq <= result.seq {
                                 rec.dirtyAnswer = false
@@ -586,6 +617,8 @@ final class SaveQueue {
                             staleDetected = true
 
                         case .REJECTED:
+                            ackedIds.insert(result.itemId)
+                            unackedSeqs.removeValue(forKey: result.itemId)
                             let reason = result.reason ?? "INVALID_ANSWER"
                             rec.rejectedReason = reason
                             rec.rejectedSeq = result.seq
@@ -607,6 +640,9 @@ final class SaveQueue {
                             }
                             records[result.itemId] = rec
                             syncDraftAfterAck(rec)
+
+                        case .UNKNOWN_DEFAULT:
+                            break
                         }
                     }
 
@@ -738,10 +774,12 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.hasUnresolvedAnswer,
                   debounceTasks[itemId] == nil,
                   unackedSeqs[itemId] != rec.localSeq,
-                  let answer = rec.answer
+                  let answer = rec.answer,
+                  !answer.isUnsupported
             else {
                 return
             }
@@ -762,6 +800,7 @@ final class SaveQueue {
             guard !visited.contains(itemId),
                   let rec = records[itemId],
                   !rec.partClosed,
+                  !rec.unsupported,
                   rec.dirtyFlag
             else {
                 return

@@ -189,6 +189,7 @@ enum PlayerPrimarySurface: Equatable, Hashable, Sendable {
     case waiting
     case closed
     case evicted
+    case unsupportedAttemptState
     case active
 }
 
@@ -218,7 +219,7 @@ struct PartTabUI: Identifiable, Equatable, Sendable {
     let partId: PartID
     let ord: Int
     let name: String
-    let state: Components.Schemas.AttemptPartStateView.statePayload
+    let state: WireEnum.AttemptPartStateViewState
     let isSelected: Bool
     let answeredCount: Int
     let totalCount: Int
@@ -313,7 +314,7 @@ struct ClosedSummaryUI: Equatable, Sendable {
     let partCode: String?
     let singlePartName: String?
     let attemptNo: Int?
-    let attemptState: Components.Schemas.AttemptStateResponse.statePayload?
+    let attemptState: WireEnum.AttemptStateResponseState?
     let startedAt: Date?
     let finishedAt: Date?
     let answeredCount: Int
@@ -363,7 +364,7 @@ struct PlayerUI: Equatable, Sendable {
     let attempt: Components.Schemas.AttemptStateResponse?
     let examTitle: String
     let closedReason: ClosedReason?
-    let waitingInitialState: Components.Schemas.AttemptStateResponse.statePayload?
+    let waitingInitialState: WireEnum.AttemptStateResponseState?
     let waitingAbortReason: String?
     let showTakeoverDialog: Bool
     let takeoverLastSeenAt: Date?
@@ -384,6 +385,7 @@ struct PlayerUI: Equatable, Sendable {
     let questionMode: QuestionMode
     let activePart: Components.Schemas.AttemptPartStateView?
     let activePartDisplayName: String
+    let isActivePartUnsupported: Bool
     let partTabs: [PartTabUI]
     let showPartTabs: Bool
     let unitGroups: [UnitGroup]
@@ -512,7 +514,7 @@ struct PlayerUI: Equatable, Sendable {
                 readOnlyBanner = .partClosed
             case .attemptNotInProgress:
                 readOnlyBanner = .sessionUnavailable
-            case .closed:
+            case .closed, .unsupportedAttemptState:
                 readOnlyBanner = .none
             }
         } else if isFreeMultiPart {
@@ -838,7 +840,7 @@ struct PlayerUI: Equatable, Sendable {
             ? effectiveRefusalCode
             : nil
 
-        let waitingInitialState: Components.Schemas.AttemptStateResponse.statePayload?
+        let waitingInitialState: WireEnum.AttemptStateResponseState?
         if let st = attempt?.state, st == .STARTING || st == .ABORTED {
             waitingInitialState = st
         } else {
@@ -861,6 +863,14 @@ struct PlayerUI: Equatable, Sendable {
         } else {
             resolvedClosedReason = state.closed
             closedSummary = nil
+        }
+
+        let isActivePartUnsupported: Bool
+        if isFreeMultiPart {
+            isActivePartUnsupported = !sortedParts.isEmpty
+                && sortedParts.allSatisfy { $0.state == .UNKNOWN_DEFAULT }
+        } else {
+            isActivePartUnsupported = activePartState == .UNKNOWN_DEFAULT
         }
 
         return PlayerUI(
@@ -892,6 +902,7 @@ struct PlayerUI: Equatable, Sendable {
             questionMode: canEdit ? .answering : .locked,
             activePart: activePart,
             activePartDisplayName: activePartDisplayName,
+            isActivePartUnsupported: isActivePartUnsupported,
             partTabs: partTabs,
             showPartTabs: !isFreeNavigation && partTabs.count > 1,
             unitGroups: unitGroups,
@@ -924,6 +935,12 @@ struct PlayerUI: Equatable, Sendable {
                 return .loadError
             }
             return .loading
+        }
+        if attempt.state == .UNKNOWN_DEFAULT {
+            return .unsupportedAttemptState
+        }
+        if case .readOnly(.unsupportedAttemptState) = state.session {
+            return .unsupportedAttemptState
         }
         if attempt.state == .STARTING || attempt.state == .ABORTED {
             return .waiting

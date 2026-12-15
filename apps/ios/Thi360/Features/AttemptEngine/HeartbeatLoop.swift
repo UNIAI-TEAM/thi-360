@@ -2,7 +2,8 @@ import Foundation
 
 enum HeartbeatOutcome: Equatable, Sendable {
     case active(serverNow: Date)
-    case attemptClosed(serverNow: Date?, state: Components.Schemas.HeartbeatResponse.statePayload?)
+    case attemptClosed(serverNow: Date?, state: WireEnum.HeartbeatResponseState?)
+    case unknownState(serverNow: Date?)
     case evicted
     case transientFailure
     case skipped
@@ -62,6 +63,12 @@ final class HeartbeatLoop {
         do {
             let response = try await api.heartbeat(attemptId: attemptId, sessionId: sessionId)
             guard !disposed, !Task.isCancelled else { return .skipped }
+            if response.state == .UNKNOWN_DEFAULT {
+                stop()
+                let outcome = HeartbeatOutcome.unknownState(serverNow: response.serverNow)
+                onOutcome(outcome)
+                return outcome
+            }
             if response.state != .IN_PROGRESS {
                 stop()
                 let outcome = HeartbeatOutcome.attemptClosed(serverNow: response.serverNow, state: response.state)
@@ -110,7 +117,7 @@ final class HeartbeatLoop {
             guard !disposed, !Task.isCancelled else { break }
             let outcome = await sendNow()
             switch outcome {
-            case .evicted, .attemptClosed:
+            case .evicted, .attemptClosed, .unknownState:
                 return
             case .active, .transientFailure, .skipped:
                 continue

@@ -62,7 +62,7 @@ struct ResultPollSchedule: Equatable, Sendable {
                 return .pendingReviewSlow
             }
             return nil
-        case .gradingError:
+        case .gradingError, .unknown:
             return nil
         }
     }

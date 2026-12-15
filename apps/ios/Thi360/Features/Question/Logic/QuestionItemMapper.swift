@@ -9,6 +9,12 @@ enum AttemptQuestionBodyValue: Hashable, Sendable {
     case matching(Components.Schemas.Matching)
     case essay(Components.Schemas.Essay)
     case questionSet(Components.Schemas.QuestionSet)
+    case unsupported(rawType: String)
+
+    var isUnsupported: Bool {
+        if case .unsupported = self { return true }
+        return false
+    }
 
     var type: QuestionType {
         switch self {
@@ -20,6 +26,7 @@ enum AttemptQuestionBodyValue: Hashable, Sendable {
         case .matching: .matching
         case .essay: .essay
         case .questionSet: .questionSet
+        case .unsupported: .unknown
         }
     }
 }
@@ -33,11 +40,8 @@ extension AttemptQuestionBodyValue: Codable {
         let container = try decoder.container(keyedBy: DiscriminatorKey.self)
         let rawType = try container.decode(String.self, forKey: .type)
         guard let kind = QuestionType.parse(rawType) else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .type,
-                in: container,
-                debugDescription: "Unknown AttemptQuestionBody type: \(rawType)"
-            )
+            self = .unsupported(rawType: rawType)
+            return
         }
         switch kind {
         case .singleChoice:
@@ -56,6 +60,8 @@ extension AttemptQuestionBodyValue: Codable {
             self = .essay(try Components.Schemas.Essay(from: decoder))
         case .questionSet:
             self = .questionSet(try Components.Schemas.QuestionSet(from: decoder))
+        case .unknown:
+            self = .unsupported(rawType: rawType)
         }
     }
 
@@ -69,6 +75,14 @@ extension AttemptQuestionBodyValue: Codable {
         case let .matching(value): try value.encode(to: encoder)
         case let .essay(value): try value.encode(to: encoder)
         case let .questionSet(value): try value.encode(to: encoder)
+        case let .unsupported(rawType):
+            throw EncodingError.invalidValue(
+                self,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "Cannot encode unsupported AttemptQuestionBody type: \(rawType)"
+                )
+            )
         }
     }
 }
@@ -170,6 +184,7 @@ enum QuestionItemMapper {
     static func map(
         item: Components.Schemas.AttemptItemView,
         body: AttemptQuestionBodyValue?,
+        studentAnswer: AnswerValue? = nil,
         children: [QuestionItem] = []
     ) -> QuestionItem {
         let id = item.itemId ?? ""
@@ -177,6 +192,23 @@ enum QuestionItemMapper {
         let points = item.points ?? 1.0
         let stem = nonEmpty(item.content)
         let optionOrder = (item.optionOrder?.isEmpty == false) ? item.optionOrder : nil
+
+        if item.questionType == .UNKNOWN_DEFAULT {
+            let rawType: String
+            if case let .unsupported(bodyType) = body {
+                rawType = bodyType
+            } else {
+                rawType = "UNKNOWN"
+            }
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: rawType)
+        }
+        if case let .unsupported(rawType) = body {
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: rawType)
+        }
+        if case let .unsupported(rawType) = studentAnswer {
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: rawType)
+        }
+
         let resolvedType = QuestionType.parse(item.questionType?.rawValue) ?? body?.type ?? .singleChoice
 
         switch resolvedType {
@@ -332,11 +364,15 @@ enum QuestionItemMapper {
                 passage: passage,
                 children: children
             )
+
+        case .unknown:
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: "UNKNOWN")
         }
     }
 
     static func map(
         reviewItem: Components.Schemas.AttemptReviewItem,
+        studentAnswer: AnswerValue? = nil,
         children: [QuestionItem] = []
     ) -> QuestionItem {
         let id = reviewItem.itemId ?? ""
@@ -347,6 +383,14 @@ enum QuestionItemMapper {
         let body = reviewItem.body
         let expected = reviewItem.expectedAnswer
         let detail = reviewItem.gradingDetail
+
+        if reviewItem.questionType == .UNKNOWN_DEFAULT {
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: "UNKNOWN")
+        }
+        if case let .unsupported(rawType) = studentAnswer {
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: rawType)
+        }
+
         let resolvedType = QuestionType.parse(reviewItem.questionType?.rawValue) ?? .singleChoice
 
         switch resolvedType {
@@ -489,6 +533,9 @@ enum QuestionItemMapper {
                 passage: body?.passage ?? "",
                 children: children
             )
+
+        case .unknown:
+            return .unsupported(id: id, displayNo: displayNo, points: points, stem: stem, rawType: "UNKNOWN")
         }
     }
 

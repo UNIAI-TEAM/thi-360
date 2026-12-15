@@ -69,18 +69,18 @@ enum ReviewMapper {
                 var childPreliminarySections: [ReviewEssayPreliminarySectionModel] = []
 
                 for child in visibleChildren {
-                    let childQuestion = QuestionItemMapper.map(reviewItem: child)
-                    let childId = childQuestion.id
+                    let childId = child.itemId ?? ""
                     let childAnswer = studentAnswers[childId]
+                    let childQuestion = QuestionItemMapper.map(reviewItem: child, studentAnswer: childAnswer)
                     childQuestions.append(childQuestion)
                     if let childAnswer {
-                        childAnswers[childId] = childAnswer
+                        childAnswers[childQuestion.id] = childAnswer
                     }
                     let childReview = buildLeafReview(
                         item: child,
                         studentAnswer: childAnswer
                     )
-                    childReviews[childId] = childReview
+                    childReviews[childQuestion.id] = childReview
 
                     if child.outcome == .PENDING_REVIEW, let prelimDto = child.preliminary {
                         childPreliminarySections.append(
@@ -106,11 +106,8 @@ enum ReviewMapper {
 
                 let parentQuestion = QuestionItemMapper.map(reviewItem: item, children: childQuestions)
                 let parentOutcome: QuestionOutcome
-                if let rawOutcome = item.outcome,
-                   rawOutcome != .PENDING_REVIEW,
-                   let mappedOutcome = QuestionOutcome(rawValue: rawOutcome.rawValue)
-                {
-                    parentOutcome = mappedOutcome
+                if let rawOutcome = item.outcome, rawOutcome != .PENDING_REVIEW {
+                    parentOutcome = Self.mapOutcome(rawOutcome)
                 } else {
                     parentOutcome = deriveGroupOutcome(from: visibleChildren)
                 }
@@ -154,13 +151,13 @@ enum ReviewMapper {
                 continue
             }
 
-            let question = QuestionItemMapper.map(reviewItem: item)
-            let answer = studentAnswers[question.id]
+            let answer = studentAnswers[itemId]
+            let question = QuestionItemMapper.map(reviewItem: item, studentAnswer: answer)
             let leafReview = buildLeafReview(
                 item: item,
                 studentAnswer: answer
             )
-            let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
+            let outcome = Self.mapOutcome(item.outcome)
 
             let clozeBlankCount = item.questionType == .CLOZE ? (item.body?.blanks?.count ?? 0) : 0
             let rangeFrom = clozeBlankCount > 1 ? question.displayNo : nil
@@ -218,15 +215,20 @@ enum ReviewMapper {
         )
     }
 
+    static func mapOutcome(_ raw: WireEnum.AttemptReviewItemOutcome?) -> QuestionOutcome {
+        guard let raw else { return .blank }
+        if raw == .UNKNOWN_DEFAULT { return .unknown }
+        return QuestionOutcome(rawValue: raw.rawValue) ?? .unknown
+    }
+
     static func deriveGroupOutcome(from children: [Components.Schemas.AttemptReviewItem]) -> QuestionOutcome {
         guard !children.isEmpty else { return .blank }
-        let outcomes = children.map { child in
-            child.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
-        }
+        let outcomes = children.map { Self.mapOutcome($0.outcome) }
         if outcomes.allSatisfy({ $0 == .pendingReview }) { return .pendingReview }
         if outcomes.allSatisfy({ $0 == .correct }) { return .correct }
         if outcomes.allSatisfy({ $0 == .blank }) { return .blank }
         if outcomes.allSatisfy({ $0 == .wrong }) { return .wrong }
+        if outcomes.allSatisfy({ $0 == .unknown }) { return .unknown }
         return .partial
     }
 
@@ -316,7 +318,9 @@ enum ReviewMapper {
         item: Components.Schemas.AttemptReviewItem,
         studentAnswer: AnswerValue?
     ) -> ItemReview {
-        let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) }
+        let outcome: QuestionOutcome? = item.outcome.map {
+            $0 == .UNKNOWN_DEFAULT ? .unknown : (QuestionOutcome(rawValue: $0.rawValue) ?? .unknown)
+        }
         let resolvedMax = item.pointsMax ?? 1.0
         let detailMap = buildPartResults(item: item, studentAnswer: studentAnswer, resolvedMax: resolvedMax)
 
@@ -357,7 +361,14 @@ enum ReviewMapper {
         if let blanks = detail.blankResults, !blanks.isEmpty {
             for blank in blanks {
                 guard let id = blank.id else { continue }
-                let outcome = blank.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
+                let outcome: QuestionOutcome
+                if let rawOutcome = blank.outcome {
+                    outcome = rawOutcome == .UNKNOWN_DEFAULT
+                        ? .unknown
+                        : (QuestionOutcome(rawValue: rawOutcome.rawValue) ?? .unknown)
+                } else {
+                    outcome = .blank
+                }
                 map[id] = PartResult(
                     key: id,
                     outcome: outcome,

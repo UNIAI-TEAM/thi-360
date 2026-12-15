@@ -36,12 +36,11 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
             switch output {
             case let .ok(response):
                 let data = try await Data(collecting: try response.body.any, upTo: 8_388_608)
-                let normalized = Self.normalizeUnknownEnumsForGeneratedDecoder(data)
                 let generated = try MobileAPIClient.makeJSONDecoder().decode(
                     Components.Schemas.PageResponseAttemptHistoryItem.self,
-                    from: normalized
+                    from: data
                 )
-                return Self.mapPage(generated, rawJSONData: data)
+                return Self.mapPage(generated)
             case let .badRequest(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 400, body: try response.body.any)
             case let .unauthorized(response):
@@ -80,51 +79,10 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
         _ = try? await refresher.refreshIfNeeded(failedAccessToken: nil)
     }
 
-    private static let knownStates: Set<String> = [
-        "STARTING", "IN_PROGRESS", "GRADING", "PENDING_REVIEW", "SCORED", "GRADING_ERROR", "ABORTED"
-    ]
-    private static let knownActions: Set<String> = ["CONTINUE", "VIEW_RESULT"]
-
-    private static func normalizeUnknownEnumsForGeneratedDecoder(_ data: Data) -> Data {
-        guard var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              var items = root["items"] as? [[String: Any]]
-        else {
-            return data
-        }
-        var mutated = false
-        for idx in items.indices {
-            if let rawState = items[idx]["state"] as? String, !knownStates.contains(rawState) {
-                items[idx]["state"] = "GRADING_ERROR"
-                mutated = true
-            }
-            if let rawAction = items[idx]["action"] as? String, !knownActions.contains(rawAction) {
-                items[idx].removeValue(forKey: "action")
-                mutated = true
-            }
-        }
-        guard mutated else { return data }
-        root["items"] = items
-        return (try? JSONSerialization.data(withJSONObject: root)) ?? data
-    }
-
-    private struct RawStateSnapshot: Decodable {
-        struct Item: Decodable {
-            let state: String?
-            let action: String?
-        }
-        let items: [Item]
-    }
-
     static func mapPage(
-        _ dto: Components.Schemas.PageResponseAttemptHistoryItem,
-        rawJSONData: Data? = nil
+        _ dto: Components.Schemas.PageResponseAttemptHistoryItem
     ) -> HistoryPageResponse {
-        let rawItems = rawJSONData
-            .flatMap { try? MobileAPIClient.makeJSONDecoder().decode(RawStateSnapshot.self, from: $0).items }
-            ?? []
-
-        let mapped = dto.items.enumerated().map { index, item -> HistoryAttemptItem in
-            let raw = index < rawItems.count ? rawItems[index] : nil
+        let mapped = dto.items.map { item -> HistoryAttemptItem in
             let sortedChoices: [HistoryAttemptChoice] = (item.choices?.additionalProperties ?? [:])
                 .sorted { $0.key < $1.key }
                 .map { key, value in
@@ -150,7 +108,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 startedAt: item.startedAt,
                 finishedAt: item.finishedAt,
                 gradedAt: item.gradedAt,
-                state: raw?.state ?? item.state?.rawValue,
+                state: item.state?.rawValue,
                 regrading: item.regrading ?? false,
                 regradingLabel: item.regradingLabel,
                 practiceScoring: item.practiceScoring,
@@ -158,7 +116,7 @@ final class HistoryAPI: HistoryAPIClientProtocol, Sendable {
                 displayScore: item.displayScore,
                 maxScore: item.maxScore,
                 scaleMax: item.scaleMax,
-                action: raw?.action ?? item.action?.rawValue,
+                action: item.action == .UNKNOWN_DEFAULT ? nil : item.action?.rawValue,
                 faultFlag: item.faultFlag,
                 faultReason: item.faultReason,
                 compensated: item.compensated ?? false
