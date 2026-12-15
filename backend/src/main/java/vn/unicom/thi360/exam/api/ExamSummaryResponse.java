@@ -74,6 +74,48 @@ public record ExamSummaryResponse(
                     "EXAM_DELETE_ASSIGNED_TO_CLASS",
                     "EXAM_DELETE_IN_BUNDLE"
                 })
-        String deleteBlockReason
+        String deleteBlockReason,
+        @Schema(description = "Tổng thời lượng (phút) của bài; với PER_PART bằng tổng các phần (null nếu có phần chưa đặt thời lượng), với SHARED bằng durationMinutes")
+        Integer totalDurationMinutes,
+        @Schema(description = "Các phần tự chọn và phương án lựa chọn theo cấu trúc hiện tại")
+        List<ChoicePart> choiceParts
 ) {
+    public ExamSummaryResponse {
+        choiceParts = choiceParts == null ? List.of() : List.copyOf(choiceParts);
+    }
+
+    @Schema(name = "ExamChoicePart", description = "Một phần có lựa chọn trong bài thi")
+    public record ChoicePart(
+            @Schema(description = "Mã phần trong cấu trúc")
+            String partId,
+            @Schema(description = "Thứ tự phần trong bài thi (bắt đầu từ 1)",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            int partOrder,
+            @Schema(description = "Các phương án lựa chọn của phần",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            List<ChoiceOption> options
+    ) {
+        public ChoicePart {
+            options = options == null ? List.of() : List.copyOf(options);
+        }
+    }
+
+    @Schema(name = "ExamChoiceOption", description = "Một phương án lựa chọn trong phần tự chọn")
+    public record ChoiceOption(
+            @Schema(description = "SUBJECT | SUBJECT_CHOICE | BRANCH | COMBINATION",
+                    allowableValues = {"SUBJECT", "SUBJECT_CHOICE", "BRANCH", "COMBINATION"},
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String kind,
+            @Schema(description = "Mã phương án hoặc nhánh tổ hợp")
+            String code,
+            @Schema(description = "Tên hiển thị tiếng Việt")
+            String nameVi,
+            @Schema(description = "Tên hiển thị tiếng Anh")
+            String nameEn,
+            @Schema(description = "Số môn phải chọn khi kind = SUBJECT_CHOICE")
+            Integer chooseSubjects,
+            @Schema(description = "Số tổ hợp hiệu lực khi kind = COMBINATION")
+            Integer combinationCount
+    ) {
+    }
 }

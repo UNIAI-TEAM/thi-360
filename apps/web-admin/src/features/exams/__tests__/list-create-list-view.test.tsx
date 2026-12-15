@@ -49,15 +49,15 @@ function rowOf(table: HTMLElement, name: string) {
 }
 
 describe("danh sách bài thi: bảy kỳ thi", () => {
-  it("cột Lựa chọn, thời lượng chung, huy hiệu Có tự luận", async () => {
+  it("cột Môn / phần thi, thời lượng chung, huy hiệu Có tự luận", async () => {
     renderExamsUi(<ExamListView />);
     const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
-    expect(within(table).getByRole("columnheader", { name: "Lựa chọn" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Môn / phần thi" })).toBeInTheDocument();
     await within(table).findByRole("link", { name: "BCA thu" });
 
     const bca = rowOf(table, "BCA thu");
     expect(bca.getByText("BCA")).toBeInTheDocument();
-    expect(bca.getByText("4 tổ hợp")).toBeInTheDocument();
+    expect(bca.getByText("Tự chọn: 4 tổ hợp")).toBeInTheDocument();
     // Danh sách của máy chủ mang cách tính thời gian: BCA dùng thời lượng chung.
     expect(bca.getByText("81 câu · 180 phút chung")).toBeInTheDocument();
     expect(bca.getByText("Có tự luận")).toBeInTheDocument();
@@ -65,9 +65,11 @@ describe("danh sách bài thi: bảy kỳ thi", () => {
     const informatics = rowOf(table, "THPTQG Tin hoc thu");
     // Danh sách của máy chủ mang timing và môn của bài: thời lượng chung.
     expect(informatics.getByText("28 câu · 50 phút chung")).toBeInTheDocument();
+    expect(informatics.getByText("Tin học")).toBeInTheDocument();
 
     const hsa = rowOf(table, "HSA FULL · Đề luyện số 1");
-    expect(hsa.getByText("Tiếng Anh")).toBeInTheDocument();
+    expect(hsa.getByText("Tự chọn: Tiếng Anh hoặc Khoa học")).toBeInTheDocument();
+    expect(hsa.getByText("150 câu · 195 phút")).toBeInTheDocument();
     expect(hsa.queryByText("Có tự luận")).not.toBeInTheDocument();
   });
 
