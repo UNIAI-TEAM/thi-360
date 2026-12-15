@@ -317,34 +317,45 @@ export function Detail({ id }: { id: string }) {
           ),
         ]);
         // Queue-level read and modify scopes can differ even when a user holds both permission codes.
-        const history = canWrite
-          ? await store
-              .gatedFetch(
-                historySource,
-                () => api.getSupportTicketHistory(client(), id),
-                {
-                  denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses,
-                  queryKey: detailQueryKey,
-                },
-              )
-              .catch(async (e) => {
-                const status = getErrorStatus(e);
-                if (status === 403 || status === 404) {
-                  // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
-                  await store.gatedFetch(
-                    ticketSource,
-                    () => api.getSupportDeskTicket(client(), id),
-                    {
-                      denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses,
-                      queryKey: detailQueryKey,
-                    },
-                  );
-                  return null;
+        if (canWrite) {
+          await store
+            .gatedFetch(historySource, () => api.getSupportTicketHistory(client(), id), {
+              denyStatuses: REALTIME_SOURCES.deskTicketHistory.denyStatuses,
+            })
+            .catch(async (e) => {
+              const status = getErrorStatus(e);
+              if (status === 403 || status === 404) {
+                const cached = queryClient
+                  .getQueryCache()
+                  .find({ queryKey: detailQueryKey, exact: true });
+                if (cached && cached.state.data !== undefined) {
+                  cached.setState({ data: undefined, dataUpdatedAt: 0 });
                 }
-                throw e;
-              })
-          : null;
-        return { record, messages, history: history?.items ?? [], editable: history !== null };
+                // Recheck the ticket to distinguish view-only history denial from a transfer during this request.
+                await store.gatedFetch(
+                  ticketSource,
+                  () => api.getSupportDeskTicket(client(), id),
+                  {
+                    denyStatuses: REALTIME_SOURCES.deskTicket.denyStatuses,
+                    queryKey: detailQueryKey,
+                  },
+                );
+                return;
+              }
+              throw e;
+            });
+        }
+        const acceptedHistorySnapshot = canWrite
+          ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(
+              historySource,
+            )
+          : undefined;
+        return {
+          record,
+          messages,
+          history: acceptedHistorySnapshot?.items ?? [],
+          editable: acceptedHistorySnapshot !== undefined,
+        };
       }),
   });
 
@@ -370,10 +381,7 @@ export function Detail({ id }: { id: string }) {
   const acceptedMessages = store.getAccepted<Messages>(messagesSource, detailQueryKey);
   const historyDenial = canWrite ? store.getDenial(historySource) : null;
   const acceptedHistory = canWrite
-    ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(
-        historySource,
-        detailQueryKey,
-      )
+    ? store.getAccepted<Awaited<ReturnType<typeof api.getSupportTicketHistory>>>(historySource)
     : undefined;
 
   const ticketCode =
