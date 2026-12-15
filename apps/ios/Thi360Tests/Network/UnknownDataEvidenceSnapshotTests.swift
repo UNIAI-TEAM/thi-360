@@ -23,7 +23,9 @@ final class UnknownDataEvidenceSnapshotTests: XCTestCase {
 
         // 2. PlayerView in .unsupportedAttemptState
         let (sharedAttempt, _) = try PlayerTestFixtures.decodeAttemptState(variant: "in-progress-shared")
-        let encodedAttempt = try JSONEncoder().encode(sharedAttempt)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let encodedAttempt = try encoder.encode(sharedAttempt)
         var attemptObj = try XCTUnwrap(JSONSerialization.jsonObject(with: encodedAttempt) as? [String: Any])
         attemptObj["state"] = "FUTURE_ATTEMPT_STATE"
         let unknownAttemptData = try JSONSerialization.data(withJSONObject: attemptObj)
