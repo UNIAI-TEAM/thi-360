@@ -21,7 +21,6 @@ import {
   StatusChip,
   Table,
   Tooltip,
-  notify,
   type TableCards,
 } from "@thi360/ui";
 import {
@@ -48,20 +47,24 @@ import {
   primaryGroupName,
   secondaryGroupName,
   SUPPORT_GROUPS_QUERY_KEYS,
-  SupportGroupsApiError,
   type SupportGroup,
   type SupportGroupsApiDeps,
   type SupportGroupStatus,
 } from "./api";
 import { GroupFormDialog } from "./group-form-dialog";
+import {
+  buildStateDialogConfig,
+  useSupportGroupStateAction,
+  type SupportGroupStateActionKind,
+} from "./group-state-actions";
 import { ReasonDialog } from "./reason-dialog";
 
 type StatusFilter = "ALL" | SupportGroupStatus;
 
-type StateAction =
-  | { kind: "suspend"; group: SupportGroup }
-  | { kind: "reopen"; group: SupportGroup }
-  | { kind: "makeIntake"; group: SupportGroup };
+interface PendingStateAction {
+  kind: SupportGroupStateActionKind;
+  groupId: string;
+}
 
 export function SupportGroupsListSkeleton() {
   return (
@@ -100,10 +103,8 @@ export function SupportGroupsListView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
-  const [editingGroup, setEditingGroup] = useState<SupportGroup | null>(null);
-  const [pendingAction, setPendingAction] = useState<StateAction | null>(null);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingStateAction | null>(null);
 
   const canManage =
     session.status === "ready" &&
@@ -120,8 +121,23 @@ export function SupportGroupsListView({
     void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.all });
   }, [queryClient]);
 
+  const stateActionHandler = useSupportGroupStateAction({
+    deps,
+    locale,
+    t,
+    onInvalidate: invalidateAll,
+  });
+
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const hasLoaded = groupsQuery.data !== undefined && !groupsQuery.isError;
+  const editingGroup = useMemo(
+    () => (editingGroupId ? groups.find((group) => group.id === editingGroupId) ?? null : null),
+    [editingGroupId, groups],
+  );
+  const pendingGroup = useMemo(
+    () => (pendingAction ? groups.find((group) => group.id === pendingAction.groupId) ?? null : null),
+    [groups, pendingAction],
+  );
 
   const statusCounts = useMemo(() => {
     if (!hasLoaded) return null;
@@ -148,19 +164,22 @@ export function SupportGroupsListView({
   );
 
   const openCreate = useCallback(() => {
-    setEditingGroup(null);
+    setEditingGroupId(null);
     setFormOpen(true);
   }, []);
 
   const openRename = useCallback((group: SupportGroup) => {
-    setEditingGroup(group);
+    setEditingGroupId(group.id);
     setFormOpen(true);
   }, []);
 
-  const openAction = useCallback((action: StateAction) => {
-    setActionError(null);
-    setPendingAction(action);
-  }, []);
+  const openAction = useCallback(
+    (kind: SupportGroupStateActionKind, group: SupportGroup) => {
+      stateActionHandler.clearError();
+      setPendingAction({ kind, groupId: group.id });
+    },
+    [stateActionHandler],
+  );
 
   const formatMemberCount = useCallback(
     (count: number) =>
@@ -189,7 +208,7 @@ export function SupportGroupsListView({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {group.status === "INACTIVE" ? (
-                <DropdownMenuItem onSelect={() => openAction({ kind: "reopen", group })}>
+                <DropdownMenuItem onSelect={() => openAction("reopen", group)}>
                   <Power aria-hidden />
                   <span>{t("actions.reopen")}</span>
                 </DropdownMenuItem>
@@ -211,14 +230,14 @@ export function SupportGroupsListView({
                 </>
               ) : (
                 <>
-                  <DropdownMenuItem onSelect={() => openAction({ kind: "makeIntake", group })}>
+                  <DropdownMenuItem onSelect={() => openAction("makeIntake", group)}>
                     <Inbox aria-hidden />
                     <span>{t("actions.makeIntake")}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     destructive
-                    onSelect={() => openAction({ kind: "suspend", group })}
+                    onSelect={() => openAction("suspend", group)}
                   >
                     <PowerOff aria-hidden />
                     <span>{t("actions.suspend")}</span>
@@ -326,45 +345,9 @@ export function SupportGroupsListView({
   );
 
   const handleConfirmAction = async (reason: string) => {
-    if (!pendingAction) return;
-    const { kind, group } = pendingAction;
-    const payload = reason ? { version: group.version, reason } : { version: group.version };
-
-    setActionError(null);
-    setActionBusy(true);
-    try {
-      let updated: SupportGroup;
-      if (kind === "suspend") {
-        updated = await deps.suspendSupportGroup(group.id, payload);
-        notify.success(t("confirm.suspendSuccess", { name: primaryGroupName(updated, locale) }));
-      } else if (kind === "reopen") {
-        updated = await deps.reopenSupportGroup(group.id, payload);
-        notify.success(t("confirm.reopenSuccess", { name: primaryGroupName(updated, locale) }));
-      } else {
-        updated = await deps.makeIntakeSupportGroup(group.id, payload);
-        notify.success(t("confirm.makeIntakeSuccess", { name: primaryGroupName(updated, locale) }));
-      }
-      setPendingAction(null);
-      invalidateAll();
-    } catch (error) {
-      if (error instanceof SupportGroupsApiError) {
-        if (error.code === "VERSION_CONFLICT") {
-          setActionError(t("errors.versionConflict"));
-          invalidateAll();
-        } else if (error.code === "SUPPORT_GROUP_INTAKE_CONFLICT") {
-          setActionError(t("errors.intakeConflict"));
-          invalidateAll();
-        } else if (error.httpStatus === 403) {
-          setActionError(t("errors.forbidden"));
-        } else {
-          setActionError(t("errors.generic"));
-        }
-      } else {
-        setActionError(t("errors.generic"));
-      }
-    } finally {
-      setActionBusy(false);
-    }
+    if (!pendingAction || !pendingGroup) return;
+    const ok = await stateActionHandler.execute(pendingAction.kind, pendingGroup, reason);
+    if (ok) setPendingAction(null);
   };
 
   if (session.status === "loading") {
@@ -387,38 +370,10 @@ export function SupportGroupsListView({
     setSearchQuery("");
   };
 
-  const dialogConfig = pendingAction
-    ? (() => {
-        const targetName = primaryGroupName(pendingAction.group, locale);
-        if (pendingAction.kind === "suspend") {
-          return {
-            title: t("confirm.suspendTitle"),
-            description: t("confirm.suspendDescription", { name: targetName }),
-            confirmLabel: t("confirm.suspendConfirm"),
-            tone: "danger" as const,
-          };
-        }
-        if (pendingAction.kind === "reopen") {
-          return {
-            title: t("confirm.reopenTitle"),
-            description: t("confirm.reopenDescription", { name: targetName }),
-            confirmLabel: t("confirm.reopenConfirm"),
-            tone: "primary" as const,
-          };
-        }
-        const currentName = currentIntakeGroup
-          ? primaryGroupName(currentIntakeGroup, locale)
-          : null;
-        return {
-          title: t("confirm.makeIntakeTitle"),
-          description: currentName
-            ? t("confirm.makeIntakeDescription", { name: targetName, current: currentName })
-            : t("confirm.makeIntakeDescriptionFallback", { name: targetName }),
-          confirmLabel: t("confirm.makeIntakeConfirm"),
-          tone: "primary" as const,
-        };
-      })()
-    : null;
+  const dialogConfig =
+    pendingAction && pendingGroup
+      ? buildStateDialogConfig(pendingAction.kind, pendingGroup, currentIntakeGroup, locale, t)
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -506,7 +461,10 @@ export function SupportGroupsListView({
 
       <GroupFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(next) => {
+          setFormOpen(next);
+          if (!next) setEditingGroupId(null);
+        }}
         editingGroup={editingGroup}
         deps={deps}
         onSaved={() => invalidateAll()}
@@ -519,7 +477,7 @@ export function SupportGroupsListView({
           onOpenChange={(next) => {
             if (!next) {
               setPendingAction(null);
-              setActionError(null);
+              stateActionHandler.clearError();
             }
           }}
           title={dialogConfig.title}
@@ -527,8 +485,8 @@ export function SupportGroupsListView({
           confirmLabel={dialogConfig.confirmLabel}
           requireReason={false}
           tone={dialogConfig.tone}
-          loading={actionBusy}
-          error={actionError}
+          loading={stateActionHandler.busy}
+          error={stateActionHandler.error}
           onConfirm={(reason) => void handleConfirmAction(reason)}
         />
       ) : null}

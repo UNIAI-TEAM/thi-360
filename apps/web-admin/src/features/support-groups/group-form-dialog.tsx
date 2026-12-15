@@ -14,7 +14,7 @@ import {
   notify,
 } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -60,6 +60,7 @@ function GroupFormBody({
   const locale = useLocale();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingFocusField, setPendingFocusField] = useState<keyof FormValues | null>(null);
 
   const schema = useMemo(() => {
     const requiredMsg = t("form.nameRequired");
@@ -76,14 +77,23 @@ function GroupFormBody({
     register,
     handleSubmit,
     setError,
+    setFocus,
     formState: { errors },
   } = useForm<FormValues>({
+    mode: "onTouched",
     resolver: zodResolver(schema),
     defaultValues: {
       nameVi: editingGroup?.nameVi ?? "",
       nameEn: editingGroup?.nameEn ?? "",
     },
   });
+
+  useEffect(() => {
+    if (!submitting && pendingFocusField) {
+      setFocus(pendingFocusField);
+      setPendingFocusField(null);
+    }
+  }, [pendingFocusField, setFocus, submitting]);
 
   const isEdit = editingGroup !== null;
   const nameHint = t("form.nameHint", { max: SUPPORT_GROUP_NAME_MAX_LENGTH });
@@ -113,21 +123,27 @@ function GroupFormBody({
     } catch (error) {
       if (error instanceof SupportGroupsApiError) {
         if (error.code === "SUPPORT_GROUP_NAME_TAKEN") {
-          let assignedField = false;
+          let firstField: keyof FormValues | null = null;
           for (const fieldError of error.fieldErrors) {
             if (fieldError.field === "nameVi" || fieldError.field === "nameEn") {
-              setError(fieldError.field, { type: "server", message: t("form.nameTaken") });
-              assignedField = true;
+              setError(
+                fieldError.field,
+                { type: "server", message: t("form.nameTaken") },
+                { shouldFocus: firstField === null },
+              );
+              firstField ??= fieldError.field;
             }
           }
-          if (!assignedField) {
+          if (firstField) {
+            setPendingFocusField(firstField);
+          } else {
             setSubmitError(t("form.nameTaken"));
           }
         } else if (error.code === "VERSION_CONFLICT") {
           setSubmitError(t("errors.versionConflict"));
           onVersionConflict();
         } else if (error.httpStatus === 400 && error.fieldErrors.length > 0) {
-          let assignedField = false;
+          let firstField: keyof FormValues | null = null;
           for (const fieldError of error.fieldErrors) {
             if (fieldError.field === "nameVi" || fieldError.field === "nameEn") {
               const message =
@@ -136,11 +152,19 @@ function GroupFormBody({
                   : fieldError.code === "NOT_BLANK"
                     ? t("form.nameRequired")
                     : t("errors.validation");
-              setError(fieldError.field, { type: "server", message });
-              assignedField = true;
+              setError(
+                fieldError.field,
+                { type: "server", message },
+                { shouldFocus: firstField === null },
+              );
+              firstField ??= fieldError.field;
             }
           }
-          if (!assignedField) setSubmitError(t("errors.validation"));
+          if (firstField) {
+            setPendingFocusField(firstField);
+          } else {
+            setSubmitError(t("errors.validation"));
+          }
         } else if (error.httpStatus === 403) {
           setSubmitError(t("errors.forbidden"));
         } else {
@@ -219,7 +243,7 @@ export function GroupFormDialog({
       <DialogContent closeLabel={t("close")}>
         {open ? (
           <GroupFormBody
-            key={editingGroup ? `${editingGroup.id}:${editingGroup.version}` : "create"}
+            key={editingGroup ? editingGroup.id : "create"}
             editingGroup={editingGroup}
             deps={deps}
             onClose={() => onOpenChange(false)}

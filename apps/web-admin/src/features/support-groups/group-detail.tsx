@@ -46,10 +46,13 @@ import {
   type SupportGroupsApiDeps,
 } from "./api";
 import { GroupFormDialog } from "./group-form-dialog";
+import {
+  buildStateDialogConfig,
+  useSupportGroupStateAction,
+  type SupportGroupStateActionKind,
+} from "./group-state-actions";
 import { MemberPicker } from "./member-picker";
 import { ReasonDialog } from "./reason-dialog";
-
-type GroupStateAction = "suspend" | "reopen" | "makeIntake";
 
 type MemberAction =
   | { kind: "add"; candidate: SupportGroupMemberCandidate }
@@ -88,9 +91,7 @@ export function SupportGroupDetailView({
   const { permissions } = usePermissions();
 
   const [renameOpen, setRenameOpen] = useState(false);
-  const [stateAction, setStateAction] = useState<GroupStateAction | null>(null);
-  const [stateBusy, setStateBusy] = useState(false);
-  const [stateError, setStateError] = useState<string | null>(null);
+  const [stateAction, setStateAction] = useState<SupportGroupStateActionKind | null>(null);
 
   const [memberAction, setMemberAction] = useState<MemberAction | null>(null);
   const [memberBusy, setMemberBusy] = useState(false);
@@ -132,6 +133,13 @@ export function SupportGroupDetailView({
     });
     void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.list() });
   }, [groupId, queryClient]);
+
+  const stateActionHandler = useSupportGroupStateAction({
+    deps,
+    locale,
+    t,
+    onInvalidate: invalidateGroupData,
+  });
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
 
@@ -246,43 +254,8 @@ export function SupportGroupDetailView({
 
   const handleConfirmStateAction = async (reason: string) => {
     if (!stateAction || !group) return;
-    const payload = reason ? { version: group.version, reason } : { version: group.version };
-
-    setStateError(null);
-    setStateBusy(true);
-    try {
-      let updated: SupportGroup;
-      if (stateAction === "suspend") {
-        updated = await deps.suspendSupportGroup(group.id, payload);
-        notify.success(t("confirm.suspendSuccess", { name: primaryGroupName(updated, locale) }));
-      } else if (stateAction === "reopen") {
-        updated = await deps.reopenSupportGroup(group.id, payload);
-        notify.success(t("confirm.reopenSuccess", { name: primaryGroupName(updated, locale) }));
-      } else {
-        updated = await deps.makeIntakeSupportGroup(group.id, payload);
-        notify.success(t("confirm.makeIntakeSuccess", { name: primaryGroupName(updated, locale) }));
-      }
-      setStateAction(null);
-      invalidateGroupData();
-    } catch (error) {
-      if (error instanceof SupportGroupsApiError) {
-        if (error.code === "VERSION_CONFLICT") {
-          setStateError(t("errors.versionConflict"));
-          invalidateGroupData();
-        } else if (error.code === "SUPPORT_GROUP_INTAKE_CONFLICT") {
-          setStateError(t("errors.intakeConflict"));
-          invalidateGroupData();
-        } else if (error.httpStatus === 403) {
-          setStateError(t("errors.forbidden"));
-        } else {
-          setStateError(t("errors.generic"));
-        }
-      } else {
-        setStateError(t("errors.generic"));
-      }
-    } finally {
-      setStateBusy(false);
-    }
+    const ok = await stateActionHandler.execute(stateAction, group, reason);
+    if (ok) setStateAction(null);
   };
 
   const handleConfirmMemberAction = async (reason: string) => {
@@ -400,34 +373,10 @@ export function SupportGroupDetailView({
       : t("detail.metaMembers", { total: totalMembers, active: activeMembers });
 
   const cachedGroups = queryClient.getQueryData<SupportGroup[]>(SUPPORT_GROUPS_QUERY_KEYS.list());
-  const currentIntake = cachedGroups?.find((item) => item.intake && item.id !== group.id);
+  const currentIntake = cachedGroups?.find((item) => item.intake && item.id !== group.id) ?? null;
 
   const stateDialogConfig = stateAction
-    ? stateAction === "suspend"
-      ? {
-          title: t("confirm.suspendTitle"),
-          description: t("confirm.suspendDescription", { name: displayName }),
-          confirmLabel: t("confirm.suspendConfirm"),
-          tone: "danger" as const,
-        }
-      : stateAction === "reopen"
-        ? {
-            title: t("confirm.reopenTitle"),
-            description: t("confirm.reopenDescription", { name: displayName }),
-            confirmLabel: t("confirm.reopenConfirm"),
-            tone: "primary" as const,
-          }
-        : {
-            title: t("confirm.makeIntakeTitle"),
-            description: currentIntake
-              ? t("confirm.makeIntakeDescription", {
-                  name: displayName,
-                  current: primaryGroupName(currentIntake, locale),
-                })
-              : t("confirm.makeIntakeDescriptionFallback", { name: displayName }),
-            confirmLabel: t("confirm.makeIntakeConfirm"),
-            tone: "primary" as const,
-          }
+    ? buildStateDialogConfig(stateAction, group, currentIntake, locale, t)
     : null;
 
   const memberDialogConfig = memberAction
@@ -477,7 +426,7 @@ export function SupportGroupDetailView({
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setStateError(null);
+                  stateActionHandler.clearError();
                   setStateAction("reopen");
                 }}
               >
@@ -498,7 +447,7 @@ export function SupportGroupDetailView({
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    setStateError(null);
+                    stateActionHandler.clearError();
                     setStateAction("makeIntake");
                   }}
                 >
@@ -508,7 +457,7 @@ export function SupportGroupDetailView({
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    setStateError(null);
+                    stateActionHandler.clearError();
                     setStateAction("suspend");
                   }}
                 >
@@ -619,7 +568,7 @@ export function SupportGroupDetailView({
           onOpenChange={(next) => {
             if (!next) {
               setStateAction(null);
-              setStateError(null);
+              stateActionHandler.clearError();
             }
           }}
           title={stateDialogConfig.title}
@@ -627,8 +576,8 @@ export function SupportGroupDetailView({
           confirmLabel={stateDialogConfig.confirmLabel}
           requireReason={false}
           tone={stateDialogConfig.tone}
-          loading={stateBusy}
-          error={stateError}
+          loading={stateActionHandler.busy}
+          error={stateActionHandler.error}
           onConfirm={(reason) => void handleConfirmStateAction(reason)}
         />
       ) : null}

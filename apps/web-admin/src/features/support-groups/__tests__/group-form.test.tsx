@@ -222,4 +222,53 @@ describe("GroupFormDialog (AC-1)", () => {
     expect(within(table).getByText("Tiếp nhận chung")).toBeInTheDocument();
     expect(within(table).getByText("Intake team")).toBeInTheDocument();
   });
+
+  it("R1-7: rời ô trống báo lỗi ngay tại ô (onTouched) và lỗi trường từ máy chủ 409/400 đưa focus về ô đầu tiên bị lỗi", async () => {
+    const user = userEvent.setup();
+    const deps = makeDeps({
+      createSupportGroup: vi
+        .fn<SupportGroupsApiDeps["createSupportGroup"]>()
+        .mockRejectedValueOnce(
+          new SupportGroupsApiError(409, "duplicate", "SUPPORT_GROUP_NAME_TAKEN", [
+            { field: "nameVi", code: "DUPLICATE", message: "duplicate" },
+          ]),
+        )
+        .mockRejectedValueOnce(
+          new SupportGroupsApiError(400, "invalid", "VALIDATION_FAILED", [
+            { field: "nameEn", code: "SIZE", message: "too long" },
+          ]),
+        ),
+    });
+
+    renderWithProviders(
+      <GroupFormDialog
+        open
+        onOpenChange={vi.fn()}
+        editingGroup={null}
+        deps={deps}
+        onSaved={vi.fn()}
+        onVersionConflict={vi.fn()}
+      />,
+    );
+
+    const nameVi = screen.getByRole("textbox", { name: /Tên tiếng Việt/ });
+    const nameEn = screen.getByRole("textbox", { name: /Tên tiếng Anh/ });
+
+    await user.click(nameVi);
+    await user.tab();
+    expect(await screen.findByText("Vui lòng nhập tên nhóm.")).toBeInTheDocument();
+
+    await user.type(nameVi, "Tiếp nhận chung");
+    await user.type(nameEn, "General Intake");
+    await user.click(screen.getByRole("button", { name: "Thêm nhóm" }));
+
+    expect(
+      await screen.findByText("Tên này đã được nhóm khác dùng. Vui lòng chọn tên khác."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(nameVi).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Thêm nhóm" }));
+    expect(await screen.findByText("Tên nhóm tối đa 80 ký tự.")).toBeInTheDocument();
+    await waitFor(() => expect(nameEn).toHaveFocus());
+  });
 });
