@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +55,7 @@ import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 class MeNotificationApiIT extends AbstractIntegrationTest {
 
     @Autowired private StudentNotificationWriter writer;
+    @Autowired private StudentNotificationQuery query;
     @Autowired private StudentNotificationRepository repository;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
@@ -358,7 +361,7 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void auditFailureRollsBackReadState() {
+    void auditFailureRollsBackReadState() throws InterruptedException {
         Learner student = createActiveLearner("notif-tx");
         Instant now = Instant.parse("2026-12-12T04:00:00Z");
         UUID n1 = recordNotification(student.id(), Kind.ESSAY_GRADED, "TX_1:" + Ids.newId(), Ids.newId(), Map.of(), now);
@@ -385,7 +388,55 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
                 .hasMessage("simulated audit failure");
         assertThat(readAtOf(n1)).isNull();
         assertThat(readAtOf(n2)).isNull();
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
         assertThat(signalSink.recorded()).isEmpty();
+    }
+
+    @Test
+    void rollbackAfterReadDoesNotSignalUntilCommit() throws InterruptedException {
+        Learner student = createActiveLearner("notif-rollback-sig");
+        Instant now = Instant.parse("2026-12-12T04:30:00Z");
+        UUID n1 = recordNotification(student.id(), Kind.ESSAY_GRADED, "RB_1:" + Ids.newId(), Ids.newId(), Map.of(), now);
+        UUID n2 = recordNotification(student.id(), Kind.APPEAL_APPROVED, "RB_2:" + Ids.newId(), Ids.newId(), Map.of(), now.plusSeconds(1));
+        Signal expectedSignal =
+                new Signal(Topic.LEARNER_BELL, null, new Audience.Owner(student.id(), Realm.APP, null));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        signalSink.clear();
+
+        tx.executeWithoutResult(status -> {
+            query.markRead(student.id(), n1);
+            assertThat(readAtOf(n1)).isNotNull();
+            status.setRollbackOnly();
+        });
+        assertThat(readAtOf(n1)).isNull();
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
+        assertThat(signalSink.recorded()).isEmpty();
+
+        tx.executeWithoutResult(status -> {
+            StudentNotificationQuery.ReadAllResult result =
+                    query.readAll(student.id(), Set.of(), Optional.empty());
+            assertThat(result).isEqualTo(new StudentNotificationQuery.ReadAllResult.Ok(2));
+            assertThat(readAtOf(n1)).isNotNull();
+            assertThat(readAtOf(n2)).isNotNull();
+            status.setRollbackOnly();
+        });
+        assertThat(readAtOf(n1)).isNull();
+        assertThat(readAtOf(n2)).isNull();
+        assertThat(signalSink.awaitQuiet(Duration.ofMillis(250))).isTrue();
+        assertThat(signalSink.recorded()).isEmpty();
+
+        tx.executeWithoutResult(status -> query.markRead(student.id(), n1));
+        assertThat(readAtOf(n1)).isNotNull();
+        signalSink.awaitNext(Duration.ofSeconds(2));
+        assertThat(signalSink.recorded()).containsExactly(expectedSignal);
+
+        signalSink.clear();
+        StudentNotificationQuery.ReadAllResult committed =
+                tx.execute(status -> query.readAll(student.id(), Set.of(), Optional.empty()));
+        assertThat(committed).isEqualTo(new StudentNotificationQuery.ReadAllResult.Ok(1));
+        assertThat(readAtOf(n2)).isNotNull();
+        signalSink.awaitNext(Duration.ofSeconds(2));
+        assertThat(signalSink.recorded()).containsExactly(expectedSignal);
     }
 
     @Test
@@ -491,7 +542,7 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
 
         assertThat(readAtOf(n1)).isNotNull();
         assertThat(readAtOf(annNotifId)).isNotNull();
-        awaitRecordedSignalCount(1);
+        signalSink.awaitNext(Duration.ofSeconds(2));
         assertThat(signalSink.recorded())
                 .containsExactly(new Signal(
                         Topic.LEARNER_BELL, null, new Audience.Owner(student.id(), Realm.APP, null)));
@@ -508,7 +559,7 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
         mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
                 .andExpect(status().isNoContent());
 
-        awaitRecordedSignalCount(1);
+        signalSink.awaitNext(Duration.ofSeconds(2));
         assertThat(signalSink.recorded())
                 .containsExactly(new Signal(
                         Topic.LEARNER_BELL, null, new Audience.Owner(student.id(), Realm.APP, null)));
@@ -524,7 +575,7 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
                 .andExpect(status().isNoContent());
-        awaitRecordedSignalCount(1);
+        signalSink.awaitNext(Duration.ofSeconds(2));
         signalSink.clear();
 
         mockMvc.perform(post("/api/v1/me/notifications/{id}/read", n1).with(asLearner(student)))
@@ -554,13 +605,6 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
                 annId,
                 Timestamp.from(createdAt));
         return annNotifId;
-    }
-
-    private void awaitRecordedSignalCount(int expectedCount) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-        while (signalSink.recorded().size() < expectedCount && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-        }
     }
 
     private UUID recordNotification(
