@@ -17,6 +17,7 @@ import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.VerifiedChannelProvider;
 import vn.unicom.thi360.shared.api.*;
@@ -305,10 +306,26 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 .toList();
         var conflicts = records.questionConflicts(questionIds);
         UUID intakeQueueId = supportGroups.intakeGroupId();
+        var queueIds = rows.stream()
+                .limit(size)
+                .map(Ticket::queue)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        var groupRefs = queueIds.isEmpty() ? Map.<UUID, SupportGroupRef>of() : supportGroups.byIds(queueIds);
         return p.project(
                 rows,
                 Ticket::id,
-                t -> desk(t, null, conflicts.get(t.id()), null, null, null, null, null, intakeQueueId));
+                t -> desk(
+                        t,
+                        null,
+                        conflicts.get(t.id()),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        intakeQueueId,
+                        groupRefs.get(t.queue())));
     }
 
     private static DeskTicket desk(
@@ -320,7 +337,8 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
             String summary,
             Instant responseDueAt,
             DeskIncidentSummary incident,
-            UUID defaultIntakeQueueId) {
+            UUID defaultIntakeQueueId,
+            SupportGroupRef groupRef) {
         boolean isDefaultQueue = defaultIntakeQueueId.equals(t.queue());
         return new DeskTicket(
                 new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related(), t.code()),
@@ -338,7 +356,9 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 responseDueAt,
                 incident,
                 SupportDisplay.queueShortCode(t.queue()),
-                isDefaultQueue);
+                isDefaultQueue,
+                groupRef == null ? null : groupRef.nameVi(),
+                groupRef == null ? null : groupRef.nameEn());
     }
 
     private Ticket staffTicket(OperationsAccess.Session session, UUID id, QueueAction action) {
@@ -373,6 +393,7 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 ? null
                 : records.openResponseDueAt(ticket.id()).orElse(null);
         DeskIncidentSummary incident = records.incidentSummary(ticket.incidentId()).orElse(null);
+        SupportGroupRef groupRef = supportGroups.find(ticket.queue()).orElse(null);
         return desk(
                 ticket,
                 destination,
@@ -382,7 +403,8 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 summary,
                 responseDueAt,
                 incident,
-                supportGroups.intakeGroupId());
+                supportGroups.intakeGroupId(),
+                groupRef);
     }
 
     private DeskDestination resolveDestination(OperationsAccess.Session session, Ticket ticket) {

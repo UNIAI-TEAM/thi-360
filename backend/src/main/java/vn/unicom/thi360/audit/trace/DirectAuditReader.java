@@ -2,11 +2,15 @@ package vn.unicom.thi360.audit.trace;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,6 +22,8 @@ import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditQueryCriteria;
 import vn.unicom.thi360.commerce.tracefeed.spi.MoneyTraceFeed;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.identity.spi.SupportGroupDirectory;
+import vn.unicom.thi360.identity.spi.SupportGroupRef;
 import vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.PageQuery;
@@ -52,15 +58,23 @@ public class DirectAuditReader {
     private final MoneyTraceFeed money;
     private final SupportWorkflowSource workflow;
     private final AuditDisplayResolver display;
+    private final SupportGroupDirectory supportGroups;
 
+    @Autowired
     DirectAuditReader(DirectAuditStore store, AuditEventScope scope, AuditQueryService archivePolicy, MoneyTraceFeed money,
-                      SupportWorkflowSource workflow, AuditDisplayResolver display) {
+                      SupportWorkflowSource workflow, AuditDisplayResolver display, SupportGroupDirectory supportGroups) {
         this.store = store;
         this.scope = scope;
         this.archivePolicy = archivePolicy;
         this.money = money;
         this.workflow = workflow;
         this.display = display;
+        this.supportGroups = supportGroups;
+    }
+
+    DirectAuditReader(DirectAuditStore store, AuditEventScope scope, AuditQueryService archivePolicy, MoneyTraceFeed money,
+                      SupportWorkflowSource workflow, AuditDisplayResolver display) {
+        this(store, scope, archivePolicy, money, workflow, display, null);
     }
 
     @RequirePermission(Permissions.AUDIT_VIEW)
@@ -171,10 +185,29 @@ public class DirectAuditReader {
         var ids = rows.stream().map(DirectAuditStore.TicketPointers::changeId).filter(java.util.Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
         var changes = ids.isEmpty() ? Map.<UUID,SupportWorkflowSource.Change>of() : workflow.changes(ids);
+        Set<UUID> teamIds = new LinkedHashSet<>();
+        for (var row : rows) {
+            if (row.action().equals("TICKET_RECEIVED") && viewer.seesQueue(row.teamId())) {
+                teamIds.add(row.teamId());
+            }
+        }
+        Map<UUID, SupportGroupRef> groupRefs = (teamIds.isEmpty() || supportGroups == null)
+                ? Map.of()
+                : supportGroups.byIds(teamIds);
         var evidence = new HashMap<UUID,Map<String,Object>>();
         for (var row : rows) {
             if (row.action().equals("TICKET_RECEIVED")) {
-                if (viewer.seesQueue(row.teamId())) evidence.put(row.eventId(),Map.of("ticketId",ticket,"teamId",row.teamId()));
+                if (viewer.seesQueue(row.teamId())) {
+                    var payload = new LinkedHashMap<String, Object>();
+                    payload.put("ticketId", ticket);
+                    payload.put("teamId", row.teamId());
+                    SupportGroupRef group = groupRefs.get(row.teamId());
+                    if (group != null) {
+                        if (group.nameVi() != null) payload.put("queueNameVi", group.nameVi());
+                        if (group.nameEn() != null) payload.put("queueNameEn", group.nameEn());
+                    }
+                    evidence.put(row.eventId(), Map.copyOf(payload));
+                }
             } else if (row.changeId() != null) {
                 var change = changes.get(row.changeId());
                 if (change != null && ticket.equals(change.ticketId()) && viewer.seesQueue(change.queueId())) {
