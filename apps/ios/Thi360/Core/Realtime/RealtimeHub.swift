@@ -1,14 +1,26 @@
 import Foundation
 
 private final class SubscriptionToken: @unchecked Sendable {
-    private let onDeinit: @Sendable () -> Void
+    private let channel: SubscriptionChannel
 
-    init(onDeinit: @escaping @Sendable () -> Void) {
-        self.onDeinit = onDeinit
+    init(channel: SubscriptionChannel) {
+        self.channel = channel
+    }
+
+    func next() async -> [SyncReason]? {
+        await channel.next()
     }
 
     deinit {
-        onDeinit()
+        channel.finish(clearBuffer: true, notify: true)
+    }
+}
+
+private final class WeakRealtimeHub: @unchecked Sendable {
+    weak var value: RealtimeHub?
+
+    init(_ value: RealtimeHub) {
+        self.value = value
     }
 }
 
@@ -115,10 +127,15 @@ actor RealtimeHub {
     static let silenceTimeout: Duration = .seconds(60)
     static let reconnectDelays: [Duration] = [.seconds(5), .seconds(10), .seconds(30), .seconds(60)]
 
-    private struct Subscription {
+    private struct Subscription: Sendable {
         let topic: RealtimeTopic
         let key: String?
         let channel: SubscriptionChannel
+    }
+
+    private enum StreamAcceptDecision: Sendable {
+        case stop
+        case consume(AsyncThrowingStream<SseFrame, Error>, @Sendable () -> Void)
     }
 
     private let openStream: RealtimeStreamOpener
@@ -154,6 +171,21 @@ actor RealtimeHub {
         self.clock = clock
         self.isForeground = initiallyForeground
         self.onMismatch = onMismatch
+    }
+
+    deinit {
+        for sub in subscriptions.values {
+            sub.channel.finish(clearBuffer: true)
+        }
+        for continuation in healthContinuations.values {
+            continuation.onTermination = nil
+            continuation.finish()
+        }
+        activeClose?()
+        readyTimerTask?.cancel()
+        silenceTimerTask?.cancel()
+        reconnectTask?.cancel()
+        streamTask?.cancel()
     }
 
     func health() -> Health {
@@ -236,14 +268,11 @@ actor RealtimeHub {
                 await self?.removeSubscription(id)
             }
         })
-        let token = SubscriptionToken {
-            channel.finish(clearBuffer: true, notify: true)
-        }
+        let token = SubscriptionToken(channel: channel)
         subscriptions[id] = Subscription(topic: topic, key: key, channel: channel)
         evaluateConnection()
         return AsyncStream(unfolding: {
-            _ = token
-            return await channel.next()
+            await token.next()
         }, onCancel: {
             channel.finish(clearBuffer: true, notify: true)
         })
@@ -337,89 +366,153 @@ actor RealtimeHub {
         let gen = connectionGeneration
         setHealth(.connecting)
 
-        streamTask = Task { [weak self] in
-            await self?.runConnection(generation: gen, expectedSession: activeSession)
+        streamTask = Self.makeConnectionTask(
+            weakHub: WeakRealtimeHub(self),
+            openStream: openStream,
+            generation: gen,
+            expectedSession: activeSession
+        )
+    }
+
+    private static func makeConnectionTask(
+        weakHub: WeakRealtimeHub,
+        openStream: @escaping RealtimeStreamOpener,
+        generation gen: UInt64,
+        expectedSession: RealtimeSessionContext
+    ) -> Task<Void, Never> {
+        Task {
+            await driveConnection(
+                weakHub: weakHub,
+                openStream: openStream,
+                generation: gen,
+                expectedSession: expectedSession
+            )
         }
     }
 
-    private func runConnection(generation gen: UInt64, expectedSession: RealtimeSessionContext) async {
+    private static func driveConnection(
+        weakHub: WeakRealtimeHub,
+        openStream: @escaping RealtimeStreamOpener,
+        generation gen: UInt64,
+        expectedSession: RealtimeSessionContext
+    ) async {
         // Start the 10s ready timeout before openStream so proxies buffering response headers still fall back at 10s.
-        startReadyTimer(generation: gen)
+        await weakHub.value?.startReadyTimer(generation: gen)
         do {
             let result = try await openStream(expectedSession)
-            guard !Task.isCancelled,
-                  gen == connectionGeneration,
-                  isForeground,
-                  !subscriptions.isEmpty,
-                  session == expectedSession
-            else {
+            guard let decision = await weakHub.value?.acceptOpenedStream(
+                result,
+                generation: gen,
+                expectedSession: expectedSession
+            ) else {
                 if case let .open(_, _, close) = result {
                     close()
                 }
                 return
             }
 
-            switch result {
-            case let .open(headerPrincipal, frames, close):
-                if let headerPrincipal, !headerPrincipal.isEmpty, headerPrincipal != expectedSession.principal {
-                    close()
-                    handleMismatch(generation: gen)
-                    return
-                }
-                activeClose = close
+            guard case let .consume(frames, close) = decision else {
+                return
+            }
 
-                do {
-                    for try await frame in frames {
-                        guard !Task.isCancelled,
-                              gen == connectionGeneration,
-                              isForeground,
-                              session == expectedSession
-                        else {
-                            close()
-                            return
-                        }
-                        let shouldContinue = handleFrame(frame, generation: gen)
-                        if !shouldContinue {
-                            return
-                        }
+            do {
+                for try await frame in frames {
+                    let shouldContinue = await weakHub.value?.consumeFrame(
+                        frame,
+                        generation: gen,
+                        expectedSession: expectedSession
+                    ) ?? false
+                    if !shouldContinue {
+                        close()
+                        return
                     }
-                    guard !Task.isCancelled, gen == connectionGeneration else { return }
-                    handleStreamEnded(generation: gen, reason: .eof)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard !Task.isCancelled, gen == connectionGeneration else { return }
-                    handleStreamEnded(generation: gen, reason: .error)
                 }
-
-            case let .rejected(statusCode, _):
-                if statusCode == 403 {
-                    teardownConnection(resetReconnect: true)
-                    forbiddenEpoch = expectedSession.epoch
-                    setHealth(.unhealthy(.forbidden))
-                } else if statusCode == 401 {
-                    handleStreamEnded(generation: gen, reason: .closed)
-                } else {
-                    handleStreamEnded(generation: gen, reason: .error)
-                }
-
-            case .mismatch:
-                handleMismatch(generation: gen)
+                guard !Task.isCancelled else { return }
+                await weakHub.value?.handleStreamEnded(generation: gen, reason: .eof)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                await weakHub.value?.handleStreamEnded(generation: gen, reason: .error)
             }
         } catch is CancellationError {
             return
         } catch let principalError as PrincipalError {
-            guard gen == connectionGeneration else { return }
-            switch principalError {
-            case .mismatch:
-                handleMismatch(generation: gen)
-            case .staleSessionEpoch, .missingPrincipal:
-                teardownConnection(resetReconnect: true)
-                setHealth(.idle)
-            }
+            await weakHub.value?.handlePrincipalError(principalError, generation: gen)
         } catch {
-            guard !Task.isCancelled, gen == connectionGeneration else { return }
-            handleStreamEnded(generation: gen, reason: .error)
+            guard !Task.isCancelled else { return }
+            await weakHub.value?.handleStreamEnded(generation: gen, reason: .error)
+        }
+    }
+
+    private func acceptOpenedStream(
+        _ result: RealtimeStreamOpenResult,
+        generation gen: UInt64,
+        expectedSession: RealtimeSessionContext
+    ) -> StreamAcceptDecision {
+        guard !Task.isCancelled,
+              gen == connectionGeneration,
+              isForeground,
+              !subscriptions.isEmpty,
+              session == expectedSession
+        else {
+            if case let .open(_, _, close) = result {
+                close()
+            }
+            return .stop
+        }
+
+        switch result {
+        case let .open(headerPrincipal, frames, close):
+            if let headerPrincipal, !headerPrincipal.isEmpty, headerPrincipal != expectedSession.principal {
+                close()
+                handleMismatch(generation: gen)
+                return .stop
+            }
+            activeClose = close
+            return .consume(frames, close)
+
+        case let .rejected(statusCode, _):
+            if statusCode == 403 {
+                teardownConnection(resetReconnect: true)
+                forbiddenEpoch = expectedSession.epoch
+                setHealth(.unhealthy(.forbidden))
+            } else if statusCode == 401 {
+                handleStreamEnded(generation: gen, reason: .closed)
+            } else {
+                handleStreamEnded(generation: gen, reason: .error)
+            }
+            return .stop
+
+        case .mismatch:
+            handleMismatch(generation: gen)
+            return .stop
+        }
+    }
+
+    private func consumeFrame(
+        _ frame: SseFrame,
+        generation gen: UInt64,
+        expectedSession: RealtimeSessionContext
+    ) -> Bool {
+        guard !Task.isCancelled,
+              gen == connectionGeneration,
+              isForeground,
+              session == expectedSession
+        else {
+            return false
+        }
+        return handleFrame(frame, generation: gen)
+    }
+
+    private func handlePrincipalError(_ principalError: PrincipalError, generation gen: UInt64) {
+        guard gen == connectionGeneration else { return }
+        switch principalError {
+        case .mismatch:
+            handleMismatch(generation: gen)
+        case .staleSessionEpoch, .missingPrincipal:
+            teardownConnection(resetReconnect: true)
+            setHealth(.idle)
         }
     }
 
@@ -481,14 +574,14 @@ actor RealtimeHub {
 
     private func startReadyTimer(generation gen: UInt64) {
         readyTimerTask?.cancel()
+        let clock = self.clock
         readyTimerTask = Task { [weak self] in
-            guard let self else { return }
             do {
-                try await self.clock.sleep(for: Self.readyTimeout)
+                try await clock.sleep(for: Self.readyTimeout)
             } catch {
                 return
             }
-            await self.handleReadyTimeout(generation: gen)
+            await self?.handleReadyTimeout(generation: gen)
         }
     }
 
@@ -499,14 +592,14 @@ actor RealtimeHub {
 
     private func resetSilenceTimer(generation gen: UInt64) {
         silenceTimerTask?.cancel()
+        let clock = self.clock
         silenceTimerTask = Task { [weak self] in
-            guard let self else { return }
             do {
-                try await self.clock.sleep(for: Self.silenceTimeout)
+                try await clock.sleep(for: Self.silenceTimeout)
             } catch {
                 return
             }
-            await self.handleSilenceTimeout(generation: gen)
+            await self?.handleSilenceTimeout(generation: gen)
         }
     }
 
@@ -539,14 +632,14 @@ actor RealtimeHub {
         reconnectAttempt += 1
 
         let expectedSession = session
+        let clock = self.clock
         reconnectTask = Task { [weak self] in
-            guard let self else { return }
             do {
-                try await self.clock.sleep(for: delay)
+                try await clock.sleep(for: delay)
             } catch {
                 return
             }
-            await self.fireReconnect(expectedSession: expectedSession)
+            await self?.fireReconnect(expectedSession: expectedSession)
         }
     }
 

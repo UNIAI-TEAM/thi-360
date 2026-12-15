@@ -29,6 +29,7 @@ final class SessionStore {
     @ObservationIgnored private var isRealtimeForeground = true
     @ObservationIgnored private var realtimeSessionQueueTask: Task<Void, Never>?
     @ObservationIgnored private var foregroundPrincipalFetchTask: Task<Void, Never>?
+    @ObservationIgnored private var foregroundPrincipalFetchGeneration: UInt64 = 0
     @ObservationIgnored private var principalRetryTask: Task<Void, Never>?
     @ObservationIgnored private var principalRetryAttempt = 0
     @ObservationIgnored private var serverOmittedPrincipalEpoch: UInt64?
@@ -99,9 +100,9 @@ final class SessionStore {
             }
         }
 
-        apiClient.refresher.eventSink.setHandler { [weak self] event in
+        apiClient.refresher.eventSink.setHandler { [weak self] event, expectedEpoch in
             guard let self else { return }
-            await self.applyRefreshEvent(event)
+            await self.applyRefreshEvent(event, expectedEpoch: expectedEpoch)
         }
 
         self.principalMismatchObserverId = apiClient.principalStore.addMismatchListener { [weak self] mismatchEpoch in
@@ -181,14 +182,21 @@ final class SessionStore {
 
     private func launchForegroundPrincipalFetchIfNeeded() {
         guard foregroundPrincipalFetchTask == nil else { return }
+        foregroundPrincipalFetchGeneration &+= 1
+        let gen = foregroundPrincipalFetchGeneration
         foregroundPrincipalFetchTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.foregroundPrincipalFetchTask = nil }
+            defer {
+                if self.foregroundPrincipalFetchGeneration == gen {
+                    self.foregroundPrincipalFetchTask = nil
+                }
+            }
             await self.fetchAndPersistAccountIdIfMissing()
         }
     }
 
     private func cancelForegroundPrincipalFetch() {
+        foregroundPrincipalFetchGeneration &+= 1
         foregroundPrincipalFetchTask?.cancel()
         foregroundPrincipalFetchTask = nil
     }
@@ -584,8 +592,11 @@ final class SessionStore {
         }
     }
 
-    func applyRefreshEvent(_ event: TokenRefreshEvent) {
+    func applyRefreshEvent(_ event: TokenRefreshEvent, expectedEpoch: UInt64? = nil) {
         guard state.isAuthenticated else { return }
+        if let expectedEpoch, apiClient.principalStore.epoch() != expectedEpoch {
+            return
+        }
 
         switch event {
         case let .refreshed(tokens):
@@ -599,9 +610,15 @@ final class SessionStore {
             cancelPrincipalRetry()
             cancelForegroundPrincipalFetch()
             serverOmittedPrincipalEpoch = nil
-            apiClient.principalStore.reset()
-            enqueueRealtimeWorkFireAndForget { [realtimeHub] in
-                await realtimeHub.setSession(nil, invalidateSubscribers: true)
+            if expectedEpoch == nil {
+                apiClient.principalStore.reset()
+            }
+            enqueueRealtimeWorkFireAndForget { [weak self] in
+                guard let self else { return }
+                if let expectedEpoch, self.apiClient.principalStore.epoch() != expectedEpoch {
+                    return
+                }
+                await self.realtimeHub.setSession(nil, invalidateSubscribers: true)
             }
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
@@ -612,9 +629,15 @@ final class SessionStore {
             cancelPrincipalRetry()
             cancelForegroundPrincipalFetch()
             serverOmittedPrincipalEpoch = nil
-            apiClient.principalStore.reset()
-            enqueueRealtimeWorkFireAndForget { [realtimeHub] in
-                await realtimeHub.setSession(nil, invalidateSubscribers: true)
+            if expectedEpoch == nil {
+                apiClient.principalStore.reset()
+            }
+            enqueueRealtimeWorkFireAndForget { [weak self] in
+                guard let self else { return }
+                if let expectedEpoch, self.apiClient.principalStore.epoch() != expectedEpoch {
+                    return
+                }
+                await self.realtimeHub.setSession(nil, invalidateSubscribers: true)
             }
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
@@ -662,8 +685,7 @@ final class SessionStore {
             let trimmedId = me.id.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedId.isEmpty,
                   state.isAuthenticated,
-                  apiClient.principalStore.epoch() == startEpoch,
-                  let current = try? tokenStore.read()
+                  apiClient.principalStore.epoch() == startEpoch
             else {
                 return
             }
@@ -675,7 +697,11 @@ final class SessionStore {
                 return
             }
 
-            if !hasAccountId {
+            var hadCurrentTokens = false
+            let updatedInEpoch = apiClient.principalStore.atomicUpdateTokensIfEpochMatches(startEpoch) {
+                guard let current = try? tokenStore.read() else { return }
+                hadCurrentTokens = true
+                guard !hasAccountId else { return }
                 let updated = SessionTokens(
                     accessToken: current.accessToken,
                     refreshToken: current.refreshToken,
@@ -686,11 +712,9 @@ final class SessionStore {
                     accountId: trimmedId,
                     issuedAt: current.issuedAt
                 )
-                let saved = apiClient.principalStore.atomicUpdateTokensIfEpochMatches(startEpoch) {
-                    try? tokenStore.write(updated)
-                }
-                guard saved else { return }
+                try? tokenStore.write(updated)
             }
+            guard updatedInEpoch, hadCurrentTokens else { return }
 
             cancelPrincipalRetry()
             if let capturedPrincipal, !capturedPrincipal.isEmpty {

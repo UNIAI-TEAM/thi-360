@@ -442,4 +442,120 @@ final class RealtimeHubTests: XCTestCase {
             XCTAssertTrue(healthy)
         }
     }
+
+    func testSubscriptionLifecycleEarlyCancelMidLoopCancelAndHubDeinit() async {
+        // (a) Creating a stream then dropping it or cancelling before for-await must unregister subscriber cleanly.
+        do {
+            let driver = MockSseHubDriver()
+            let stream1 = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock(), initiallyForeground: true)
+            await hub.setSession(sessionA)
+
+            do {
+                let droppedStream = await hub.subscribe(topic: .learnerBell, key: nil)
+                _ = droppedStream
+            }
+            let zeroedDrop = await waitUntilCondition { await hub.subscriberCount() == 0 }
+            XCTAssertTrue(zeroedDrop, "Dropping stream before for-await must unregister subscriber")
+
+            let holdGate = TestAsyncGate()
+            let cancelledBeforeLoop = Task {
+                let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+                await holdGate.enterAndWait()
+                for await _ in stream {}
+            }
+            await holdGate.waitUntilEntered()
+            let countWhileHeld = await hub.subscriberCount()
+            XCTAssertEqual(countWhileHeld, 1)
+            cancelledBeforeLoop.cancel()
+            await holdGate.release()
+            _ = await cancelledBeforeLoop.value
+
+            let zeroedCancel = await waitUntilCondition { await hub.subscriberCount() == 0 }
+            XCTAssertTrue(zeroedCancel, "Cancelling task before entering for-await must unregister subscriber")
+            let closed = await waitUntilCondition { driver.openCalls.isEmpty || stream1.isClosed }
+            XCTAssertTrue(closed)
+            let health = await hub.health()
+            XCTAssertEqual(health, .idle)
+        }
+
+        // (b) Cancelling mid-loop preserves previously yielded signals and unregisters subscriber cleanly.
+        do {
+            let driver = MockSseHubDriver()
+            let stream1 = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock(), initiallyForeground: true)
+            await hub.setSession(sessionA)
+
+            let received = LockedBox<[SyncReason]>([])
+            let subTask = Task {
+                let stream = await hub.subscribe(topic: .attempt, key: "att-mid")
+                for await reasons in stream {
+                    received.append(contentsOf: reasons)
+                }
+            }
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened)
+            stream1.send(SseFrame(event: "ready"))
+            stream1.send(SseFrame(event: "attempt", key: "att-mid"))
+            let gotBoth = await waitUntilCondition {
+                let snap = received.snapshot()
+                return snap.contains(.ready) && snap.contains(.signal)
+            }
+            XCTAssertTrue(gotBoth, "Signals yielded before mid-loop cancel must not be lost")
+
+            subTask.cancel()
+            _ = await subTask.value
+            let zeroed = await waitUntilCondition { await hub.subscriberCount() == 0 }
+            XCTAssertTrue(zeroed, "Cancelling mid-loop must unregister subscriber")
+            let closed = await waitUntilCondition { stream1.isClosed }
+            XCTAssertTrue(closed, "Last subscriber leaving must close active stream")
+        }
+
+        // (c) Releasing hub while subscribe and healthStream listeners are suspended in for-await must finish both and close SSE.
+        do {
+            let driver = MockSseHubDriver()
+            let stream1 = driver.enqueueOpen()
+            var hub: RealtimeHub? = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock(), initiallyForeground: true)
+            await hub?.setSession(sessionA)
+
+            let subStream = await hub!.subscribe(topic: .learnerBell, key: nil)
+            let healthStream = await hub!.healthStream()
+
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened)
+            stream1.send(SseFrame(event: "ready"))
+            let becameHealthy: Bool
+            do {
+                let currentHub = hub
+                becameHealthy = await waitUntilCondition { await currentHub?.health().isHealthy == true }
+            }
+            XCTAssertTrue(becameHealthy)
+
+            let subFinished = LockedBox<Bool>(false)
+            let healthFinished = LockedBox<Bool>(false)
+            let subTask = Task {
+                for await _ in subStream {}
+                subFinished.set(true)
+            }
+            let healthTask = Task {
+                for await _ in healthStream {}
+                healthFinished.set(true)
+            }
+            defer {
+                subTask.cancel()
+                healthTask.cancel()
+            }
+
+            for _ in 0..<15 { await Task.yield() }
+
+            hub = nil
+
+            let subExited = await waitUntilCondition(timeoutSeconds: 1.0) { subFinished.snapshot() }
+            XCTAssertTrue(subExited, "Deallocating RealtimeHub must finish active subscribe streams so listeners do not hang")
+            let healthExited = await waitUntilCondition(timeoutSeconds: 1.0) { healthFinished.snapshot() }
+            XCTAssertTrue(healthExited, "Deallocating RealtimeHub must finish active healthStream listeners so they do not hang")
+            let closed = await waitUntilCondition(timeoutSeconds: 1.0) { stream1.isClosed }
+            XCTAssertTrue(closed, "Deallocating RealtimeHub must invoke activeClose on open SSE connection")
+        }
+    }
 }
