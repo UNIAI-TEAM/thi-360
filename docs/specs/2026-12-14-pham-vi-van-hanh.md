@@ -1,6 +1,6 @@
 # Spec: Quản lý phạm vi vận hành — nhóm hỗ trợ và phạm vi báo cáo
 
-> Trạng thái: đã duyệt G1 (bản 0.4); bản 0.5 sửa câu chữ giao diện (D-8) và AC-23 theo D-7 · Phiên bản: 0.5 · Tác giả: agent (Opus 5.5, zone17-builder spec) · Reviewer: omp gptrelay/gpt-6.2-astra (high)
+> Trạng thái: đã duyệt G1 (bản 0.4); bản 0.5 sửa câu chữ giao diện (D-8) và AC-23 theo D-7; bản 0.6 thêm lý do không bắt buộc cho thao tác trên nhóm (D-9) · Phiên bản: 0.6 · Tác giả: agent (Opus 5.5, zone17-builder spec) · Reviewer: omp gptrelay/gpt-6.2-astra (high)
 > Theo dõi: UNI-3336 (nguồn: UNI-3326 mục 8 và 20, 14/12/2026)
 
 ## 1. Tóm tắt
@@ -155,7 +155,7 @@ Web-admin có màn “Nhóm hỗ trợ” trong khu Vận hành › Hỗ trợ.
   - trạng thái bằng chip có chữ;
   - nhãn tiếp nhận;
   - số thành viên đang hoạt động.
-- **Thao tác:** Thêm nhóm, Sửa tên, Tạm ngưng nhóm / Mở lại nhóm, Đặt làm nhóm tiếp nhận. Mỗi thao tác đổi trạng thái đi qua `ConfirmDialog`.
+- **Thao tác:** Thêm nhóm, Sửa tên, Tạm ngưng nhóm / Mở lại nhóm, Đặt làm nhóm tiếp nhận. Mỗi thao tác đổi trạng thái đi qua `ConfirmDialog`. Hộp tạm ngưng, mở lại và đặt tiếp nhận có ô lý do **không bắt buộc** (D-9): bỏ trống vẫn xác nhận được; quá 500 ký tự sau khi bỏ khoảng trắng hai đầu thì báo lỗi tại ô và không gửi.
 - **Xem một nhóm:** danh sách thành viên, gồm tên, tên đăng nhập và liên kết tới chi tiết người dùng. Thêm/gỡ thành viên theo R-11.
 - Màn có đủ bốn trạng thái, dùng được từ 360 px, sáng/tối, vi/en.
 
@@ -384,7 +384,8 @@ Thao tác này chính là cấp/thu hồi phạm vi hỗ trợ cho người đó
 
 Mỗi lần cấp/thu hồi phạm vi, và mỗi thao tác trên nhóm (tạo, đổi tên, tạm ngưng, mở lại, đặt tiếp nhận), ghi một sự kiện audit trong cùng transaction.
 
-- Sự kiện gồm tác nhân, đối tượng, giá trị trước/sau cần thiết và lý do; lý do bắt buộc với cấp/thu hồi.
+- Sự kiện gồm tác nhân, đối tượng, giá trị trước/sau cần thiết và lý do; lý do bắt buộc với cấp/thu hồi, không bắt buộc với tạm ngưng, mở lại và đặt tiếp nhận (D-9). Có lý do thì sự kiện ghi đúng lý do đó; bỏ trống hoặc toàn khoảng trắng thì sự kiện không có lý do.
+  - **AC-40** Tạm ngưng, mở lại, đặt tiếp nhận: có lý do “Gộp nhóm từ 16/12” thì sự kiện audit mang đúng lý do đã bỏ khoảng trắng hai đầu; chỉ gửi `version`, hoặc lý do trống, thì thao tác vẫn chạy và sự kiện không có lý do; lý do 501 ký tự thì bị từ chối, nhóm không đổi, không có sự kiện.
 - Sự kiện phạm vi ghi đích là **người dùng được gán** (loại `USER`, id người dùng), để hiện ở tab Lịch sử của họ.
 - Sự kiện lưu kèm tên nhóm vi/en tại thời điểm ghi, cùng thông tin hiển thị tác nhân.
 - Tab Lịch sử hiện nhãn vi/en (“Thêm vào nhóm hỗ trợ”, “Gỡ khỏi nhóm hỗ trợ”, “Bật nhóm báo cáo”, “Tắt nhóm báo cáo”; en: “Added to support team”, “Removed from support team”, “Report group turned on”, “Report group turned off”) kèm tên nhóm, tác nhân và lý do, không UUID.
@@ -459,6 +460,7 @@ Không đổi đường dẫn, trường, kiểu, mã trạng thái, mã lỗi h
 | D-6 | Không viết plan riêng; UNI-3336 và UNI-3337 gom một plan chung do phiên chính điều phối | Người dùng, 2026-12-14 (qua main session) | “hai spec gom vào MỘT plan chung” | — |
 | D-7 | AC-23 theo `DESIGN.md` dòng 314: nút xác nhận luôn bấm được, lỗi lý do hiện tại ô lý do, không gửi | Phiên chính, 2026-12-14 (msg_79536c35c038) | “Nút xác nhận luôn bấm được; nếu thiếu lý do hoặc lý do quá 500 ký tự thì báo lỗi ngay tại ô lý do và không gửi.” | AC-23 bản 0.4 (“nút xác nhận không bật”) |
 | D-8 | Nhãn trạng thái và thao tác nhóm: Đang hoạt động / Tạm ngưng; nút Tạm ngưng nhóm / Mở lại nhóm (en: Active / Suspended, Suspend team / Reopen team) | Người dùng, 2026-12-14 (qua main session) | “đổi ‘Dùng lại nhóm’ và ‘Ngừng dùng nhóm’ đi” | Đang dùng / Ngừng dùng, Ngừng dùng nhóm / Dùng lại nhóm |
+| D-9 | Ô lý do không bắt buộc cho tạm ngưng, mở lại, đặt nhóm tiếp nhận, làm ngay trong đợt tổng hợp | Người dùng, 2026-12-15 (qua main session) | “thêm và k bắt buộc” | plan B1.4 chỉ nhận `{version}` |
 
 Bản ghi đầy đủ: `.thi360-dev/ops-scope/decisions.md`.
 
