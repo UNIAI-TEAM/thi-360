@@ -303,7 +303,8 @@ extension StudentNotification: Decodable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: DiscriminatorKey.self)
         let rawKind = try container.decode(String.self, forKey: .kind)
-        switch StudentNotificationKind(rawValue: rawKind) {
+        let kind = StudentNotificationKind(rawValue: rawKind) ?? .unknown
+        switch kind {
         case .announcement:
             let dto = try Components.Schemas.AnnouncementNotificationView(from: decoder)
             guard let id = dto.value2.id,
@@ -327,7 +328,7 @@ extension StudentNotification: Decodable {
                     readAt: dto.value2.readAt
                 )
             )
-        case let kind? where kind == .essayGraded || kind == .essayRegraded || kind == .appealApproved || kind == .appealRejected:
+        case .essayGraded, .essayRegraded, .appealApproved, .appealRejected:
             let dto = try Components.Schemas.SystemNotificationView(from: decoder)
             guard let id = dto.value2.id,
                   let attemptId = dto.value2.attemptId,
@@ -349,7 +350,7 @@ extension StudentNotification: Decodable {
                     readAt: dto.value2.readAt
                 )
             )
-        case .unknown, nil:
+        case .unknown:
             let id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
             let createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
             let readAt = try? container.decodeIfPresent(Date.self, forKey: .readAt)
