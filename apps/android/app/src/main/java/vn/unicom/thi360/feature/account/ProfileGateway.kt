@@ -1,13 +1,19 @@
 package vn.unicom.thi360.feature.account
 
 import java.io.IOException
+import java.math.BigDecimal
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
+import okhttp3.CacheControl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -27,8 +33,10 @@ import vn.unicom.thi360.core.network.generated.model.EmailCodeChangeRequest
 import vn.unicom.thi360.core.network.generated.model.EmailCodeVerifyRequest
 import vn.unicom.thi360.core.network.generated.model.ProfileResponse
 import vn.unicom.thi360.core.network.generated.model.ProfileUpdateRequest
+import vn.unicom.thi360.core.network.generated.model.UpdateAvatarFocusRequest
 import vn.unicom.thi360.core.network.safeApiCall
 import vn.unicom.thi360.core.network.safeEmptyApiCall
+import vn.unicom.thi360.feature.account.avatar.PositionMath
 
 interface AccountProfileGateway {
     suspend fun fetchProfile(): ApiResult<UserProfile>
@@ -75,6 +83,13 @@ internal fun ProfileResponse.toUserProfile(): UserProfile = UserProfile(
     phone = phone?.trim()?.takeIf { it.isNotEmpty() },
     avatarAssetId = avatarAssetId?.toString(),
     avatarUrl = avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
+    avatarSourceUrl = avatarSourceUrl?.trim()?.takeIf { it.isNotEmpty() },
+    avatarFocus = avatarFocus?.let { focus ->
+        AvatarFocus(
+            x = focus.x.toDouble().coerceIn(0.0, 1.0),
+            y = focus.y.toDouble().coerceIn(0.0, 1.0),
+        )
+    },
     pendingEmail = pendingEmail?.trim()?.takeIf { it.isNotEmpty() },
 )
 
@@ -104,6 +119,8 @@ class OpenApiProfileGateway(
     private val patchProfileApi: ProfileApi,
     private val avatarApi: AvatarApi,
     private val meApi: MeApi,
+    private val authenticatedOkHttpClient: OkHttpClient? = null,
+    private val baseUrl: String = "",
 ) : ProfileGateway {
 
     override suspend fun fetch(): ApiResult<UserProfile> =
@@ -136,6 +153,60 @@ class OpenApiProfileGateway(
             is ApiResult.NetworkFailure -> ProfileOperationResult.Failure(ProfileError.Offline)
             is ApiResult.HttpFailure -> ProfileOperationResult.Failure(ProfileError.Other)
         }
+
+    override suspend fun updateAvatarFocus(
+        assetId: String,
+        focus: AvatarFocus,
+    ): AvatarFocusUpdateResult {
+        val parsedAssetId = runCatching { UUID.fromString(assetId) }.getOrNull()
+            ?: return AvatarFocusUpdateResult.Invalid
+        val rounded = PositionMath.round3(focus)
+        val request = UpdateAvatarFocusRequest(
+            assetId = parsedAssetId,
+            x = BigDecimal.valueOf(rounded.x),
+            y = BigDecimal.valueOf(rounded.y),
+        )
+        return when (val result = safeApiCall { avatarApi.updateMyAvatarFocus(request) }) {
+            is ApiResult.Success -> AvatarFocusUpdateResult.Success(result.data.toUserProfile())
+            is ApiResult.NetworkFailure -> AvatarFocusUpdateResult.Unknown
+            is ApiResult.HttpFailure -> mapAvatarFocusError(result)
+        }
+    }
+
+    override suspend fun fetchAvatarSource(sourceUrl: String): AvatarSourceFetchResult {
+        val client = authenticatedOkHttpClient ?: return AvatarSourceFetchResult.Failed
+        val fullUrl = resolveAvatarFullUrl(baseUrl, sourceUrl) ?: return AvatarSourceFetchResult.Failed
+        val request = Request.Builder()
+            .url(fullUrl)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .get()
+            .build()
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    when {
+                        response.isSuccessful -> {
+                            val bytes = response.body?.bytes()
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                AvatarSourceFetchResult.Success(bytes)
+                            } else {
+                                AvatarSourceFetchResult.Failed
+                            }
+                        }
+
+                        response.code == HTTP_NOT_FOUND -> AvatarSourceFetchResult.NotFound
+                        else -> AvatarSourceFetchResult.Failed
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                AvatarSourceFetchResult.Failed
+            } catch (_: Throwable) {
+                AvatarSourceFetchResult.Failed
+            }
+        }
+    }
 
     override suspend fun sendVerification(): ProfileOperationResult<Unit> =
         when (val result = safeEmptyApiCall { meApi.sendVerification() }) {
@@ -193,7 +264,21 @@ class OpenApiProfileGateway(
                 patchProfileApi = patchClient.createService(ProfileApi::class.java),
                 avatarApi = stack.authenticatedService(AvatarApi::class.java),
                 meApi = stack.authenticatedService(MeApi::class.java),
+                authenticatedOkHttpClient = stack.authenticatedOkHttpClient,
+                baseUrl = normalizedBaseUrl,
             )
+        }
+
+        private const val HTTP_NOT_FOUND = 404
+
+        internal fun mapAvatarFocusError(failure: ApiResult.HttpFailure): AvatarFocusUpdateResult {
+            val code = failure.error?.code.orEmpty()
+            return when {
+                failure.statusCode == 409 && code == "AVATAR_CHANGED" -> AvatarFocusUpdateResult.Changed
+                failure.statusCode == 409 && code == "AVATAR_SOURCE_MISSING" -> AvatarFocusUpdateResult.SourceMissing
+                failure.statusCode in 500..599 -> AvatarFocusUpdateResult.Unknown
+                else -> AvatarFocusUpdateResult.Invalid
+            }
         }
 
         internal fun mapProfileUpdateError(failure: ApiResult.HttpFailure): ProfileError {
@@ -278,6 +363,12 @@ internal class ReadOnlyProfileGatewayAdapter(
     override suspend fun uploadAvatar(avatar: PreparedAvatar): ProfileOperationResult<UserProfile> =
         fallback.uploadAvatar(avatar)
     override suspend fun removeAvatar(): ProfileOperationResult<Unit> = fallback.removeAvatar()
+    override suspend fun updateAvatarFocus(
+        assetId: String,
+        focus: AvatarFocus,
+    ): AvatarFocusUpdateResult = fallback.updateAvatarFocus(assetId, focus)
+    override suspend fun fetchAvatarSource(sourceUrl: String): AvatarSourceFetchResult =
+        fallback.fetchAvatarSource(sourceUrl)
     override suspend fun sendVerification(): ProfileOperationResult<Unit> = fallback.sendVerification()
     override suspend fun verify(code: String): ProfileOperationResult<Unit> = fallback.verify(code)
     override suspend fun requestEmailChange(newEmail: String, currentPassword: String): ProfileOperationResult<Unit> =

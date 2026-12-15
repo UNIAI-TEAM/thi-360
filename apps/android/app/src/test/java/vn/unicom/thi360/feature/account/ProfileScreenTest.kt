@@ -2,6 +2,8 @@ package vn.unicom.thi360.feature.account
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -18,6 +21,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +37,7 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LoadStateTestTags
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorTestTags
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.testing.ContractFakeServer
@@ -417,6 +423,391 @@ class ProfileScreenTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             runCatching {
                 composeRule.onNodeWithTag(ProfileTestTags.FULL_NAME_FIELD).performScrollTo().assertTextContains("Nguyễn Văn An")
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun adjustButtonOpensEditorAtSavedFocusCancelDoesNotWriteAndSaveUpdatesProfile() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        server.respondApiFixture("GET", "/api/v1/me/profile", 200, "me-profile-200-with-avatar-source.json")
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respondApiFixture("PUT", "/api/v1/me/avatar/focus", 200, "me-avatar-focus-200.json")
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens(accessToken = "profile-adjust-token")),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertHeightIsAtLeast(48.dp)
+        val hintText = composeRule.onNodeWithTag(ProfileTestTags.AVATAR_HINT)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertTrue(hintText.contains("Ảnh hiện trong khung tròn"))
+        assertFalse(hintText.contains("5 MB"))
+        assertFalse(hintText.contains("4.096"))
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val sourceReq = server.requests("GET", sourcePath).single()
+        assertEquals("Bearer profile-adjust-token", sourceReq.getHeader("Authorization"))
+        val stageNode = composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).fetchSemanticsNode()
+        assertEquals("Ngang 25%, dọc 75%", stageNode.config[SemanticsProperties.StateDescription])
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CANCEL_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(0, server.requestCount("PUT", "/api/v1/me/avatar/focus"))
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.CENTER_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CENTER_BUTTON).performClick()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(1, server.requestCount("PUT", "/api/v1/me/avatar/focus"))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun missingOrNullAvatarSourceUrlHidesAdjustButtonWithoutCrash() {
+        server.respondApiFixture("GET", "/api/v1/me/profile", 200, "me-profile-200-avatar-pending-email.json")
+        server.respond("GET", "/api/v1/avatars/00000000-0000-7000-8000-000000000001") { pngMockResponse() }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun sourceLoadErrorStaysOnProfileWithRetryAnd404HandlesAllThreeBranches() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val newSourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000099"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val profileWithNewSourceJson = """
+            {
+              "username": "student.demo",
+              "fullName": "Nguyễn Minh Anh",
+              "email": "student.demo@thi360.vn",
+              "emailVerified": true,
+              "phone": "0912345678",
+              "avatarAssetId": "00000000-0000-7000-8000-000000000098",
+              "avatarUrl": "/api/v1/avatars/00000000-0000-7000-8000-000000000098",
+              "avatarSourceUrl": "$newSourcePath",
+              "avatarFocus": { "x": 0.5, "y": 0.5 },
+              "pendingEmail": null
+            }
+        """.trimIndent()
+        val profileWithoutSourceJson = """
+            {
+              "username": "student.demo",
+              "fullName": "Nguyễn Minh Anh",
+              "email": "student.demo@thi360.vn",
+              "emailVerified": true,
+              "phone": "0912345678",
+              "avatarAssetId": "00000000-0000-7000-8000-000000000003",
+              "avatarUrl": "$avatarPath",
+              "avatarSourceUrl": null,
+              "avatarFocus": null,
+              "pendingEmail": null
+            }
+        """.trimIndent()
+
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", "/api/v1/avatars/00000000-0000-7000-8000-000000000098") { pngMockResponse() }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json").setBody(profileWithNewSourceJson) },
+            { MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json").setBody(profileWithoutSourceJson) },
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200.json") },
+        )
+        server.respondSequence(
+            "GET",
+            sourcePath,
+            { MockResponse().setResponseCode(500) },
+            { ContractFakeServer.apiFixtureResponse(404, "me-avatar-source-404.json") },
+            { ContractFakeServer.apiFixtureResponse(404, "me-avatar-source-404.json") },
+        )
+        server.respond("GET", newSourcePath) { ContractFakeServer.apiFixtureResponse(404, "me-avatar-source-404.json") }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SOURCE_ERROR_BANNER)
+                    .assertTextContains("Chưa tải được ảnh để chỉnh.", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SOURCE_RETRY_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.CHANGED_NOTICE_BANNER)
+                    .assertTextContains("Ảnh đại diện vừa được đổi ở nơi khác.", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+                composeRule.onNodeWithTag(ProfileTestTags.SNACKBAR)
+                    .assertTextContains("Không còn ảnh gốc để chỉnh. Bạn hãy tải ảnh lên lại.")
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.runOnIdle {
+            store.replace(
+                UserProfile(
+                    username = "student.demo",
+                    fullName = "Nguyễn Minh Anh",
+                    email = "student.demo@thi360.vn",
+                    emailVerified = true,
+                    avatarAssetId = "00000000-0000-7000-8000-000000000003",
+                    avatarUrl = avatarPath,
+                    avatarSourceUrl = sourcePath,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertDoesNotExist()
+                composeRule.onNodeWithTag(ProfileTestTags.AVATAR_INITIALS).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun avatarChanged409AndSourceMissing409CloseEditorAndUpdateProfile() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val profileWithoutSourceJson = """
+            {
+              "username": "student.demo",
+              "fullName": "Nguyễn Minh Anh",
+              "email": "student.demo@thi360.vn",
+              "emailVerified": true,
+              "phone": "0912345678",
+              "avatarAssetId": "00000000-0000-7000-8000-000000000003",
+              "avatarUrl": "$avatarPath",
+              "avatarSourceUrl": null,
+              "avatarFocus": null,
+              "pendingEmail": null
+            }
+        """.trimIndent()
+
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json").setBody(profileWithoutSourceJson) },
+        )
+        server.respondSequence(
+            "PUT",
+            "/api/v1/me/avatar/focus",
+            { ContractFakeServer.apiFixtureResponse(409, "me-avatar-focus-409-changed.json") },
+            { ContractFakeServer.apiFixtureResponse(409, "me-avatar-focus-409-missing.json") },
+        )
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.CHANGED_NOTICE_BANNER)
+                    .assertTextContains(
+                        "Ảnh đại diện vừa được đổi ở nơi khác nên vị trí chưa được lưu. Bạn hãy chỉnh lại trên ảnh hiện tại.",
+                        substring = true,
+                    )
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+                composeRule.onNodeWithTag(ProfileTestTags.SNACKBAR)
+                    .assertTextContains("Không còn ảnh gốc để chỉnh. Bạn hãy tải ảnh lên lại.")
                 true
             }.getOrDefault(false)
         }
