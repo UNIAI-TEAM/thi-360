@@ -233,3 +233,74 @@ it("R1-5 (red-first): oldestGrade 403 rồi grades hồi phục về waiting=0 k
   );
   expect(await screen.findByText("Không có việc đang chờ xử lý.")).toBeVisible();
 });
+
+it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần chấm độc lập với orders; PendingCases grading 200 -> 403 -> 503 -> 200", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  let mode: "ok1" | "403" | "503" | "ok2" = "ok1";
+  vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue({
+    ...clear,
+    paidUnfulfilled: 2,
+    totalAttentionOrders: 2,
+  });
+  vi.spyOn(gradingApi, "getGradingItemCounts").mockImplementation(async () => {
+    if (mode === "403") throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    if (mode === "503") throw new ApiStatusError(503);
+    const waiting = mode === "ok1" ? 4 : 6;
+    return { waiting, inProgress: 0, done: 0, total: waiting };
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockImplementation(async () => {
+    if (mode === "403") throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    if (mode === "503") throw new ApiStatusError(503);
+    const label = mode === "ok1" ? "Đề tự luận 1" : "Đề tự luận 2";
+    const total = mode === "ok1" ? 4 : 6;
+    return {
+      items: [
+        {
+          itemId: mode === "ok1" ? "g-1" : "g-2",
+          examTitle: label,
+          submittedAt: new Date(Date.now() - 10 * 60000).toISOString(),
+        },
+      ],
+      page: 0,
+      size: 5,
+      totalItems: total,
+      totalPages: 1,
+    } as Awaited<ReturnType<typeof gradingApi.listGradingItems>>;
+  });
+
+  renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <Queue grading />
+      <PendingCases orders={false} grading />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*4/ })).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Đơn chờ cấp quyền.*2/ })).toBeVisible();
+
+  // 403 trên cả dashGradingCounts và dashGradingList -> ẩn phần chấm, orders vẫn hiện.
+  mode = "403";
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: /Câu tự luận chờ chấm/ })).toBeNull());
+  expect(await screen.findByText("Phần chấm tự luận không nằm trong phạm vi quyền")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Đơn chờ cấp quyền.*2/ })).toBeVisible();
+
+  // 503 kế tiếp vẫn giữ ẩn phần chấm.
+  mode = "503";
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.queryByRole("link", { name: /Câu tự luận chờ chấm/ })).toBeNull();
+
+  // 200 mới mở lại phần chấm.
+  mode = "ok2";
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*6/ })).toBeVisible();
+});

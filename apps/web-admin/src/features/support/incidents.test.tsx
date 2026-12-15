@@ -618,3 +618,19 @@ it("R1-2 (red-first): Incidents Filter A bị 403 rồi chuyển sang trang/curs
     pendingFilterB.resolve({ total: 0, items: [] });
   });
 });
+
+it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì hiện thẻ từ chối quyền thay vì lỗi phân trang", async () => {
+  nav.search = "status=OPEN&cursor=expired-cursor";
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockImplementation(async (_client, query) => {
+    if (query?.cursor) {
+      throw new api.DeskHttpError(400);
+    }
+    throw new api.DeskHttpError(403);
+  });
+
+  renderWithProviders(<Incidents />);
+
+  await waitFor(() => expect(listSpy).toHaveBeenCalledWith(expect.anything(), { status: "OPEN", size: 30 }));
+  expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
+});

@@ -3,6 +3,7 @@ import * as api from "@thi360/api-client";
 import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { GatedStoreProvider } from "@/lib/api/gated-query";
 import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import { Branch, Trace } from "./trace";
 
@@ -235,7 +236,9 @@ it("AC-1: Trace với eventId hợp lệ nghe audit.feed (60s healthy + signal r
     render(
       <RealtimeProvider hub={hub}>
         <QueryClientProvider client={client}>
-          <Trace search={`eventId=${eventId}`} />
+          <GatedStoreProvider>
+            <Trace search={`eventId=${eventId}`} />
+          </GatedStoreProvider>
         </QueryClientProvider>
       </RealtimeProvider>,
     );
@@ -281,6 +284,37 @@ it("AC-1: Trace với eventId hợp lệ nghe audit.feed (60s healthy + signal r
     await waitFor(() => {
       expect(chainQuery?.observers[0]?.options.refetchInterval).toBe(15_000);
     });
+
+    // R1-4: 403 ẩn chuỗi sự kiện, 503 tiếp theo giữ ẩn cho đến 200 mới.
+    chainSpy.mockRejectedValueOnce(new api.AuditHttpError(403, undefined));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["journal"] });
+    });
+    await waitFor(() => expect(screen.queryByText("DH-AFTER")).toBeNull());
+
+    chainSpy.mockRejectedValueOnce(new api.AuditHttpError(503, undefined));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["journal"] });
+    });
+    expect(screen.queryByText("DH-AFTER")).toBeNull();
+
+    chainSpy.mockResolvedValue({
+      state: "PRESENT",
+      targets: [{ kind: "ORDER", id: "ord-rec" }],
+      edges: [
+        {
+          to: { kind: "ORDER", id: "ord-rec" },
+          evidenceId: "ev-3",
+          relation: "GRANT_CREATED",
+          destinationOrderCode: "DH-RECOVERED",
+          targetLabel: "DH-RECOVERED",
+        },
+      ],
+    });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["journal"] });
+    });
+    expect(await screen.findByText("DH-RECOVERED")).toBeVisible();
   } finally {
     fetchSpy.mockRestore();
     chainSpy.mockRestore();

@@ -654,3 +654,21 @@ it("R1-2 (red-first): Filter A bị 403 rồi chuyển sang Filter B đang tải
     pendingFilterB.resolve({ total: 0, items: [] });
   });
 });
+
+it("R1-12: đang hồi phục 400 cursor về trang 1 mà trang 1 trả 403 thì hiện thẻ từ chối quyền thay vì lỗi phân trang", async () => {
+  nav.search = "state=NEW&cursor=expired-cursor";
+  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor) {
+      throw new api.DeskHttpError(400);
+    }
+    throw new api.DeskHttpError(403);
+  });
+
+  renderWithProviders(<Queue />);
+
+  await waitFor(() =>
+    expect(searchSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: "NEW" })),
+  );
+  expect(await screen.findByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Tải lại trang đầu" })).toBeNull();
+});

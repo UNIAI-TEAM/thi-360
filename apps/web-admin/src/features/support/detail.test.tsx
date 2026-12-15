@@ -270,18 +270,36 @@ it("AC-3: /history 404 ẩn thao tác sửa (chỉ đọc) và lịch sử cũ q
   expect(screen.getByText(/Điều phối ban đầu/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Đóng phiếu" })).toBeVisible();
 
-  // /history trả 404: ẩn thao tác sửa (chỉ đọc), ẩn lịch sử cũ, vẫn giữ nội dung phiếu.
-  getTicket.mockResolvedValue(ticketRow);
+  // /history trả 404: ngay khi GET kiểm lại phiếu đang treo, lịch sử và thao tác sửa (editable) đã bị ẩn.
+  const pendingRecheck = Promise.withResolvers<typeof ticketRow>();
+  getTicket
+    .mockResolvedValueOnce(ticketRow)
+    .mockImplementationOnce(() => pendingRecheck.promise);
   getHistory.mockRejectedValueOnce(new api.DeskHttpError(404));
-  await act(async () => {
-    await client.refetchQueries({ queryKey: ["desk-ticket"] });
-  });
+  const pendingRefetch = client.refetchQueries({ queryKey: ["desk-ticket"] });
   await waitFor(() => expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull());
   expect(screen.queryByText(/Điều phối ban đầu/)).toBeNull();
   expect(screen.getByRole("heading", { name: /HT261214HIST/ })).toBeVisible();
   expect(screen.getByText("Nội dung phiếu đọc được")).toBeVisible();
 
-  // Lượt sau ticket 200 và /history 503: vẫn chỉ đọc và ẩn lịch sử cũ.
+  // GET kiểm lại phiếu trả 503: vẫn giữ phiếu chỉ đọc, lịch sử cũ vẫn ẩn.
+  await act(async () => {
+    pendingRecheck.reject(new api.DeskHttpError(503));
+    await pendingRefetch;
+  });
+  expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull();
+  expect(screen.queryByText(/Điều phối ban đầu/)).toBeNull();
+  expect(screen.getByRole("heading", { name: /HT261214HIST/ })).toBeVisible();
+
+  // Lượt sau ticket 200 và /history tiếp tục 404 rồi 503: vẫn chỉ đọc và ẩn lịch sử cũ.
+  getTicket.mockResolvedValue(ticketRow);
+  getHistory.mockRejectedValueOnce(new api.DeskHttpError(404));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-ticket"] });
+  });
+  expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull();
+  expect(screen.queryByText(/Điều phối ban đầu/)).toBeNull();
+
   getHistory.mockRejectedValueOnce(new api.DeskHttpError(503));
   await act(async () => {
     await client.refetchQueries({ queryKey: ["desk-ticket"] });
@@ -305,4 +323,92 @@ it("AC-3: /history 404 ẩn thao tác sửa (chỉ đọc) và lịch sử cũ q
   });
   expect(await screen.findByText(/Điều phối mới/)).toBeVisible();
   expect(await screen.findByRole("button", { name: "Đóng phiếu" })).toBeVisible();
+});
+
+it("R1-9 & R1-10: Detail đăng ký hub.subscribe trước GET đầu và gộp tín hiệu chồng qua SyncGate (maxConcurrent === 1)", async () => {
+  const order: string[] = [];
+  const baseHub = createControllableRealtimeHub("healthy");
+  const wrappedHub = {
+    ...baseHub,
+    subscribe(
+      topic: Parameters<typeof baseHub.subscribe>[0],
+      key: Parameters<typeof baseHub.subscribe>[1],
+      onSync: Parameters<typeof baseHub.subscribe>[2],
+    ) {
+      order.push("hub.subscribe");
+      return baseHub.subscribe(topic, key, onSync);
+    },
+  };
+
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  let hold = false;
+  const resolvers: Array<() => void> = [];
+  const row = {
+    version: 1,
+    queueId: "team-1",
+    ownerId: "student-1",
+    ownerName: "Minh An",
+    ticket: {
+      ticketId: TICKET_ID,
+      code: "HT261215SYNC",
+      state: "IN_PROGRESS" as const,
+      category: "OTHER" as const,
+      receivedAt: "2026-12-15T01:00:00Z",
+    },
+  };
+
+  vi.spyOn(api, "getSupportDeskTicket").mockImplementation(async () => {
+    if (order.length < 2) order.push("getTicket.start");
+    inFlight += 1;
+    maxConcurrent = Math.max(maxConcurrent, inFlight);
+    try {
+      if (hold) {
+        await new Promise<void>((resolve) => resolvers.push(resolve));
+      }
+      return row;
+    } finally {
+      inFlight -= 1;
+    }
+  });
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-sync", text: "Sync OK" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  vi.spyOn(api, "getSupportTicketHistory").mockResolvedValue({ items: [] });
+
+  renderWithProviders(
+    <RealtimeProvider hub={wrappedHub}>
+      <Detail id={TICKET_ID} />
+    </RealtimeProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: /HT261215SYNC/ })).toBeVisible();
+  expect(order.slice(0, 2)).toEqual(["hub.subscribe", "getTicket.start"]);
+
+  hold = true;
+  maxConcurrent = 0;
+  act(() => {
+    baseHub.emit("desk.tickets");
+  });
+  await waitFor(() => expect(resolvers.length).toBe(1));
+  act(() => {
+    baseHub.emit("desk.tickets");
+    baseHub.emit("desk.tickets");
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  expect(maxConcurrent).toBe(1);
+
+  hold = false;
+  await act(async () => {
+    while (resolvers.length > 0) {
+      resolvers.shift()?.();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
+  await waitFor(() => expect(inFlight).toBe(0));
+  expect(maxConcurrent).toBe(1);
 });

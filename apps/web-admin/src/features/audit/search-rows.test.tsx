@@ -390,4 +390,42 @@ it("AC-1: Search nghe audit.feed (60s healthy + signal refetch, 15s unhealthy); 
   await waitFor(() => {
     expect(query?.observers[0]?.options.refetchInterval).toBe(15_000);
   });
+
+  // R1-4: 403 ẩn bảng nhật ký, 503 tiếp theo vẫn giữ ẩn cho đến 200 mới.
+  listSpy.mockRejectedValueOnce(new api.AuditHttpError(403, undefined));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "list"] });
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Đơn hàng đã thanh toán" })).toBeNull());
+
+  listSpy.mockRejectedValueOnce(new api.AuditHttpError(503, undefined));
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "list"] });
+  });
+  expect(screen.queryByRole("link", { name: "Đơn hàng đã thanh toán" })).toBeNull();
+
+  listSpy.mockResolvedValue({
+    items: [
+      {
+        id: "evt-rt-3",
+        action: "LOGIN",
+        module: "identity",
+        actorRoles: [],
+        actorType: "USER",
+        actorUsername: "student03",
+        targetId: UUID_1,
+        targetType: "USER",
+        occurredAt: "2026-12-14T01:10:00Z",
+        outcome: "SUCCESS",
+      },
+    ],
+    totalItems: 1,
+    totalPages: 1,
+    page: 0,
+    size: 20,
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["journal", "reader", "list"] });
+  });
+  expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeVisible();
 });

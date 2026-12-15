@@ -10,6 +10,8 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { gatedSourceFetch, setGatedQueryData, useGatedQuery } from "./gated-query";
+import { keepPreviousWhileSameScope } from "./keep-previous";
+import { getPrincipalGuard } from "./principal-guard";
 import { ApiStatusError } from "./query-client";
 import { REALTIME_SOURCES, type RealtimeSourceSpec } from "./realtime-sources";
 import { createControllableRealtimeHub } from "./realtime-test-helpers";
@@ -493,5 +495,104 @@ describe("REALTIME_SOURCES gating", () => {
     } finally {
       realHub.dispose();
     }
+  });
+
+  it("R1-2: đổi bộ lọc A (403) -> B (200) -> quay lại A (đang tải) và late 200 không lộ dữ liệu qua placeholder hay cache", async () => {
+    const pendingBackToA = Promise.withResolvers<{ label: string }>();
+    const pendingSwitchToC = Promise.withResolvers<{ label: string }>();
+    const lateA = Promise.withResolvers<{ label: string }>();
+    let stateA: "ok" | "403" | "pending" = "ok";
+
+    function FilterProbe({ filter }: { filter: "A" | "B" | "C" }) {
+      const queryKey = ["r1-2-matrix", "scope", filter] as const;
+      const source = REALTIME_SOURCES.deskQueue.source(filter);
+      const q = useGatedQuery({
+        source,
+        spec: REALTIME_SOURCES.deskQueue,
+        queryKey,
+        retry: false,
+        placeholderData: keepPreviousWhileSameScope(queryKey),
+        queryFn: async () => {
+          if (filter === "B") return { label: "FILTER-B-OK" };
+          if (filter === "C") return pendingSwitchToC.promise;
+          if (stateA === "403") throw new DeskHttpError(403);
+          if (stateA === "pending") return pendingBackToA.promise;
+          return { label: "SECRET-FILTER-A" };
+        },
+      });
+      return <div data-testid="matrix">{q.data?.label ?? "HIDDEN"}</div>;
+    }
+
+    const { client, gatedStore, rerender } = renderWithProviders(<FilterProbe filter="A" />);
+    await waitFor(() => expect(screen.getByTestId("matrix")).toHaveTextContent("SECRET-FILTER-A"));
+
+    // Bắt đầu 1 late 200 trước khi A bị 403.
+    const lateFetch = gatedSourceFetch(
+      gatedStore,
+      REALTIME_SOURCES.deskQueue.source("A"),
+      () => lateA.promise,
+      { denyStatuses: REALTIME_SOURCES.deskQueue.denyStatuses, queryKey: ["r1-2-matrix", "scope", "A"] },
+    );
+
+    stateA = "403";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["r1-2-matrix", "scope", "A"] });
+    });
+    expect(screen.getByTestId("matrix")).toHaveTextContent("HIDDEN");
+
+    // Late 200 về sau 403 -> không ghi cache và đổi sang C đang tải không lộ dữ liệu A hay late 200.
+    await act(async () => {
+      lateA.resolve({ label: "LATE-200-A" });
+      await lateFetch;
+    });
+    expect(client.getQueryData(["r1-2-matrix", "scope", "A"])).toBeUndefined();
+
+    rerender(<FilterProbe filter="C" />);
+    expect(screen.getByTestId("matrix")).toHaveTextContent("HIDDEN");
+
+    // Đổi sang B (200) -> thấy B; sau đó quay lại A đang tải -> không lộ A cũ hay B trên A bị từ chối.
+    rerender(<FilterProbe filter="B" />);
+    await waitFor(() => expect(screen.getByTestId("matrix")).toHaveTextContent("FILTER-B-OK"));
+
+    stateA = "pending";
+    rerender(<FilterProbe filter="A" />);
+    expect(screen.getByTestId("matrix")).toHaveTextContent("HIDDEN");
+    expect(screen.queryByText("SECRET-FILTER-A")).toBeNull();
+    expect(screen.queryByText("FILTER-B-OK")).toBeNull();
+
+    await act(async () => {
+      pendingBackToA.resolve({ label: "RECOVERED-A" });
+      pendingSwitchToC.resolve({ label: "FILTER-C-OK" });
+    });
+    await waitFor(() => expect(screen.getByTestId("matrix")).toHaveTextContent("RECOVERED-A"));
+  });
+
+  it("R1-6: setGatedQueryData trả undefined sẽ xóa acceptedValues & cache, và đổi epoch xóa giá trị đã ghi", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:r1-6-epoch-A");
+    const source = REALTIME_SOURCES.deskIncident.source("inc-r1-6-clear");
+    const queryKey = ["desk-incident", "inc-r1-6-clear"] as const;
+
+    const { client, gatedStore } = renderWithProviders(<div />);
+    const written = setGatedQueryData(gatedStore, source, queryKey, { title: "INITIAL" });
+    expect(written).toEqual({ title: "INITIAL" });
+    expect(gatedStore.getAccepted(source)).toEqual({ title: "INITIAL" });
+
+    // Updater trả undefined phải xóa cả acceptedValues lẫn QueryCache.
+    const cleared = setGatedQueryData<{ title: string }>(gatedStore, source, queryKey, () => undefined);
+    expect(cleared).toBeUndefined();
+    expect(gatedStore.getAccepted(source)).toBeUndefined();
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+
+    // Ghi lại rồi đổi epoch -> acceptedValues và QueryCache đều bị xóa.
+    setGatedQueryData(gatedStore, source, queryKey, { title: "EPOCH-A-DATA" });
+    expect(gatedStore.getAccepted(source)).toEqual({ title: "EPOCH-A-DATA" });
+    act(() => {
+      guard.bind("APP:r1-6-epoch-B");
+    });
+    expect(gatedStore.getAccepted(source)).toBeUndefined();
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    guard.reset();
   });
 });

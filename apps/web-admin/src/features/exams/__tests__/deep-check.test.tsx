@@ -325,9 +325,11 @@ describe("Kiểm tra kỹ", () => {
     const exam = await getExam(HSA);
     const initial = (await reviewApi.getExamCheck({ examId: HSA }))!;
     vi.spyOn(reviewApi, "getExamCheck").mockResolvedValue(initial);
-    let mode: "running" | "done" | "404" = "running";
+    let mode: "running" | "done" | "404" | "403" | "503" = "running";
     const getCheckRun = vi.spyOn(reviewApi, "getCheckRun").mockImplementation(async (_e, runId) => {
       if (mode === "404") throw new ExamsApiError(404, "", "NOT_FOUND");
+      if (mode === "403") throw new ExamsApiError(403, "", "FORBIDDEN");
+      if (mode === "503") throw new ExamsApiError(503, "", "INTERNAL_ERROR");
       if (mode === "done") return { runId, state: "DONE", result: confirmed(initial), errorCode: null };
       return { runId, state: "RUNNING", result: null, errorCode: null };
     });
@@ -394,6 +396,43 @@ describe("Kiểm tra kỹ", () => {
     await user.click(await screen.findByRole("button", { name: "Kiểm tra kỹ" }));
     expect(await screen.findByText("Kiểm tra kỹ không hoàn tất")).toBeInTheDocument();
     expect(getCheckRun.mock.calls.length - callsBefore404).toBe(1);
+  });
+
+  it("R1-4: 403 trên examCheckRun ẩn trạng thái đang chạy tại chỗ và không lộ lại qua 503", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    const exam = await getExam(HSA);
+    const initial = (await reviewApi.getExamCheck({ examId: HSA }))!;
+    vi.spyOn(reviewApi, "getExamCheck").mockResolvedValue(initial);
+    let mode: "running" | "403" | "503" = "running";
+    vi.spyOn(reviewApi, "getCheckRun").mockImplementation(async (_e, runId) => {
+      if (mode === "403") throw new ExamsApiError(403, "", "FORBIDDEN");
+      if (mode === "503") throw new ExamsApiError(503, "", "INTERNAL_ERROR");
+      return { runId, state: "RUNNING", result: null, errorCode: null };
+    });
+    vi.spyOn(reviewApi, "startDeepCheck").mockResolvedValue({ runId: "run-rt-403" });
+
+    const user = userEvent.setup();
+    const { client } = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <ExamReviewCheck exam={exam} onPreview={() => {}} active />
+      </RealtimeProvider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Kiểm tra kỹ" }));
+    await waitFor(() => expect(hub.listenerCount("admin.exam-check")).toBe(1));
+
+    mode = "403";
+    act(() => {
+      hub.emit("admin.exam-check", "run-rt-403");
+    });
+    await waitFor(() => expect(screen.queryByText("Đang kiểm tra kỹ")).not.toBeInTheDocument());
+    expect(await screen.findByText("Kiểm tra kỹ không hoàn tất")).toBeInTheDocument();
+
+    mode = "503";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["exams", "review", HSA, "check-run"] });
+    });
+    expect(screen.queryByText("Đang kiểm tra kỹ")).not.toBeInTheDocument();
   });
 });
 

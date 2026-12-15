@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { QueryClient, useQuery } from "@tanstack/react-query";
 import {
   createApiClient,
   getSupportDeskTicket,
+  onPrincipalEpochChange,
   openEventStream,
   PRINCIPAL_HEADER_NAME,
 } from "@thi360/api-client";
+import { createRealtimeHub, type RealtimeHub } from "@thi360/web-kit/realtime";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
@@ -14,7 +16,7 @@ import en_messages from "@/messages/en.json";
 import vi_messages from "@/messages/vi.json";
 import { ContentApiError } from "@/features/content/api-error";
 import { createBrowserApiClient, getPrincipalGuard } from "@/lib/api/client";
-import { useGatedQuery } from "@/lib/api/gated-query";
+import { createGatedClientStore, useGatedQuery } from "@/lib/api/gated-query";
 import { ApiStatusError } from "@/lib/api/query-client";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
@@ -117,15 +119,45 @@ describe("QueryProvider: lỗi toàn cục", () => {
   });
 
   it("401 khi /auth/refresh gặp 503 hoặc mất mạng thì không đăng xuất, không redirect và hồi phục khi thử lại", async () => {
-    mocks.refreshSession.mockRejectedValueOnce(new ApiStatusError(503));
-    queryFn.mockRejectedValueOnce(new ApiStatusError(401));
-    renderProbe();
+    mocks.refreshSession
+      .mockRejectedValueOnce(new ApiStatusError(503))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(undefined);
+    queryFn.mockRejectedValue(new ApiStatusError(401));
+    const { rerender } = renderProbe(["a"]);
 
     await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("error"));
     expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
     expect(mocks.redirectToLogin).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    // Lượt 401 kế tiếp gặp lỗi mạng (TypeError): vẫn không đăng xuất hay điều hướng.
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={null}>
+          <Probe keys={["a", "b"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(2));
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+    expect(mocks.redirectToLogin).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    // Khi mạng/dịch vụ hồi phục, lượt 401 kế tiếp refresh thành công và tải lại trang.
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={vi_messages}>
+        <QueryProvider navigate={mocks.navigate} hub={null}>
+          <Probe keys={["a", "b", "c"]} />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
+    expect(mocks.clearSessionBestEffort).not.toHaveBeenCalled();
+    expect(mocks.redirectToLogin).not.toHaveBeenCalled();
   });
 
   it("401 lặp lại ngay sau khi vừa refresh ở cùng URL thì không refresh lại mà đăng xuất rồi về đăng nhập", async () => {
@@ -338,9 +370,15 @@ describe("QueryProvider: lỗi toàn cục", () => {
       return <p data-testid="secret">{data?.secret ?? "EMPTY"}</p>;
     }
 
+    let domHadSecretInsideNavigate: boolean | null = null;
+    const navigateSpy = vi.fn((url: string) => {
+      domHadSecretInsideNavigate = document.body.textContent?.includes("DATA-OF-ADMIN-A") ?? false;
+      mocks.navigate(url);
+    });
+
     render(
       <NextIntlClientProvider locale="vi" messages={vi_messages}>
-        <QueryProvider navigate={mocks.navigate} hub={hub}>
+        <QueryProvider navigate={navigateSpy} hub={hub}>
           <SecretProbe />
         </QueryProvider>
       </NextIntlClientProvider>,
@@ -363,30 +401,331 @@ describe("QueryProvider: lỗi toàn cục", () => {
     });
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(window.location.href));
+    expect(domHadSecretInsideNavigate).toBe(false);
     expect(hub.logoutCalls).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("DATA-OF-ADMIN-A")).toBeNull();
     guard.reset();
   });
 
-  it("AC-8: refresh cùng phiên không làm đổi epoch principalGuard", async () => {
-    const hub = createControllableRealtimeHub("healthy");
+  it("AC-8 (R1-4): hai nhịp /me và refresh thật đổi XSRF không tăng epoch, không xóa denial và không mở lại luồng SSE 403; đăng nhập mới cùng chủ mở lại được", async () => {
+    const actualSession = await vi.importActual<typeof SessionApi>("@/features/session/api");
     const guard = getPrincipalGuard();
     guard.reset();
-    guard.bind("APP:admin-same");
-    const epochBefore = guard.epoch();
 
-    queryFn.mockRejectedValueOnce(new ApiStatusError(401));
-    render(
-      <NextIntlClientProvider locale="vi" messages={vi_messages}>
-        <QueryProvider navigate={mocks.navigate} hub={hub}>
-          <Probe keys={["same-session"]} />
-        </QueryProvider>
-      </NextIntlClientProvider>,
-    );
+    let sseStatus = 403;
+    let sseOpenCount = 0;
+    const sseRelease: Array<() => void> = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/v1/auth/refresh")) {
+        document.cookie = "thi360_xsrf=xsrf-rotated-ac8; path=/";
+        return new Response(null, {
+          status: 204,
+          headers: { [PRINCIPAL_HEADER_NAME]: "APP:admin-same" },
+        });
+      }
+      if (url.includes("/api/v1/admin/events")) {
+        sseOpenCount += 1;
+        if (sseStatus === 403) {
+          return new Response(JSON.stringify({ code: "FORBIDDEN", message: "No access" }), {
+            status: 403,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:admin-same",
+            },
+          });
+        }
+        const req = input instanceof Request ? input : new Request(url);
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("event: ready\ndata: {}\n\n"));
+            const close = () => {
+              try {
+                controller.close();
+              } catch {
+                // already closed
+              }
+            };
+            req.signal.addEventListener("abort", close, { once: true });
+            sseRelease.push(close);
+          },
+        });
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream",
+            [PRINCIPAL_HEADER_NAME]: "APP:admin-same",
+          },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "u-ac8",
+          username: "admin.same",
+          fullName: "Admin Same",
+          realm: "APP",
+          access: "MANAGE",
+          homeUrl: "/",
+          permissions: ["SUPPORT.VIEW"],
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "APP:admin-same",
+          },
+        },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    document.cookie = "thi360_xsrf=xsrf-init-ac8; path=/";
 
-    await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledTimes(1));
-    expect(guard.epoch()).toBe(epochBefore);
+    const locks = {
+      request: async <T,>(
+        _name: string,
+        _options: { signal?: AbortSignal } | (() => Promise<T>),
+        callback?: () => Promise<T>,
+      ): Promise<T> => {
+        const fn = typeof _options === "function" ? _options : callback!;
+        return fn();
+      },
+    };
+    const createChannel = () => ({
+      postMessage: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      close: () => {},
+    });
+    const realHub: RealtimeHub = createRealtimeHub({
+      supportsStreamingFetch: true,
+      locks,
+      createChannel,
+      visibility: { isVisible: () => true, subscribe: () => () => {} },
+      open: (signal) =>
+        openEventStream(createBrowserApiClient(), "/api/v1/admin/events", {
+          signal,
+          guard,
+        }),
+      principal: () => guard.current(),
+      sessionEventId: () => guard.sessionEventId(),
+      epoch: () => guard.epoch(),
+      onEpochChange: (listener) => onPrincipalEpochChange(guard, () => listener(guard.epoch())),
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const store = createGatedClientStore(queryClient);
+    const disconnectEpoch = store.connectEpoch();
+    const ticketSource = REALTIME_SOURCES.deskTicket.source("ac8-ticket");
+    const unsubHub = realHub.subscribe("desk.tickets", null, () => {});
+
+    try {
+      await actualSession.loadSession();
+      const epochAfterFirst = guard.epoch();
+      await waitFor(() => expect(sseOpenCount).toBe(1));
+      await waitFor(() => expect(realHub.health()).toEqual({ kind: "unhealthy", reason: "forbidden" }));
+
+      await expect(
+        store.gatedFetch(ticketSource, () => Promise.reject(new ApiStatusError(403))),
+      ).rejects.toThrow();
+      expect(store.isDenied(ticketSource)).toBe(true);
+
+      // Hai nhịp /me và 1 lần refresh thật (đổi XSRF): không tăng epoch, không xóa denial, không mở lại SSE 403.
+      sseStatus = 200;
+      await actualSession.loadSession();
+      await actualSession.loadSession();
+      await actualSession.refreshSession();
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(guard.epoch()).toBe(epochAfterFirst);
+      expect(store.isDenied(ticketSource)).toBe(true);
+      expect(sseOpenCount).toBe(1);
+      expect(realHub.health()).toEqual({ kind: "unhealthy", reason: "forbidden" });
+
+      // Đăng nhập mới cùng chủ (newSession: true): tăng epoch, xóa denial và mở lại luồng SSE.
+      await actualSession.loadSession({ newSession: true, sessionEventId: "login-ac8-2" });
+      expect(guard.epoch()).toBeGreaterThan(epochAfterFirst);
+      expect(store.isDenied(ticketSource)).toBe(false);
+      await waitFor(() => expect(sseOpenCount).toBe(2));
+      await waitFor(() => expect(realHub.health().kind).toBe("healthy"));
+    } finally {
+      unsubHub();
+      disconnectEpoch();
+      for (const close of sseRelease) close();
+      realHub.dispose();
+      vi.unstubAllGlobals();
+      guard.reset();
+    }
+  });
+
+  it("D-47: lần gắn chủ đầu tiên không làm hỏng vĩnh viễn GET đang bay của chính người đó (client trực tiếp và useGatedQuery retry:false)", async () => {
+    const actualSession = await vi.importActual<typeof SessionApi>("@/features/session/api");
+    const guard = getPrincipalGuard();
     guard.reset();
+
+    const firstGet = Promise.withResolvers<Response>();
+    let adminGetCalls = 0;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/v1/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "u-d47",
+            username: "ops.d47",
+            fullName: "Ops D47",
+            realm: "APP",
+            access: "MANAGE",
+            homeUrl: "/",
+            permissions: ["SUPPORT.VIEW"],
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+            },
+          },
+        );
+      }
+      adminGetCalls += 1;
+      if (adminGetCalls === 1) {
+        return firstGet.promise;
+      }
+      return new Response(JSON.stringify({ ok: true, attempt: adminGetCalls }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const browserClient = createBrowserApiClient();
+      const inflightDirect = browserClient.GET("/api/v1/admin/orders/attention");
+      await actualSession.loadSession();
+      expect(guard.current()).toBe("APP:u-d47");
+
+      firstGet.resolve(
+        new Response(JSON.stringify({ ok: true, attempt: 1 }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+          },
+        }),
+      );
+      const directResult = await inflightDirect;
+      expect(directResult.response.status).toBe(200);
+      expect(adminGetCalls).toBe(2);
+
+      // useGatedQuery với retry:false bắt đầu trước khi gắn chủ lần đầu vẫn hồi phục sạch sau bind đầu.
+      guard.reset();
+      adminGetCalls = 0;
+      const firstGated = Promise.withResolvers<Response>();
+      fetchMock.mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/api/v1/me")) {
+          return new Response(
+            JSON.stringify({
+              id: "u-d47",
+              username: "ops.d47",
+              fullName: "Ops D47",
+              realm: "APP",
+              access: "MANAGE",
+              homeUrl: "/",
+              permissions: ["SUPPORT.VIEW"],
+            }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json",
+                [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+              },
+            },
+          );
+        }
+        adminGetCalls += 1;
+        if (adminGetCalls === 1) return firstGated.promise;
+        return new Response(JSON.stringify({ totalAttentionOrders: 4 }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+          },
+        });
+      });
+
+      const source = REALTIME_SOURCES.dashOrdersAttention.source("d47-ops");
+      function GatedFirstBindProbe() {
+        const q = useGatedQuery({
+          source,
+          spec: REALTIME_SOURCES.dashOrdersAttention,
+          queryKey: ["d47-gated"],
+          retry: false,
+          queryFn: async () => {
+            const res = await createBrowserApiClient().GET("/api/v1/admin/orders/attention");
+            return res.data as { totalAttentionOrders: number };
+          },
+        });
+        return <p data-testid="d47-count">{q.data?.totalAttentionOrders ?? "EMPTY"}</p>;
+      }
+
+      render(
+        <NextIntlClientProvider locale="vi" messages={vi_messages}>
+          <QueryProvider navigate={mocks.navigate} hub={null}>
+            <GatedFirstBindProbe />
+          </QueryProvider>
+        </NextIntlClientProvider>,
+      );
+
+      await waitFor(() => expect(adminGetCalls).toBe(1));
+      await actualSession.loadSession();
+      firstGated.resolve(
+        new Response(JSON.stringify({ totalAttentionOrders: 1 }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "APP:u-d47",
+          },
+        }),
+      );
+
+      await waitFor(() => expect(screen.getByTestId("d47-count")).toHaveTextContent("4"));
+      expect(adminGetCalls).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+      guard.reset();
+    }
+  });
+
+  it("R1-7: QueryProvider tháo component gọi dispose() hub tự quản lý và hủy listener đổi epoch", async () => {
+    const realtime = await import("@thi360/web-kit/realtime");
+    const disposeSpy = vi.fn();
+    const fakeManagedHub: RealtimeHub = {
+      ...createControllableRealtimeHub("healthy"),
+      dispose: disposeSpy,
+    };
+    const createHubSpy = vi.spyOn(realtime, "createRealtimeHub").mockReturnValue(fakeManagedHub);
+    try {
+      const view = render(
+        <NextIntlClientProvider locale="vi" messages={vi_messages}>
+          <QueryProvider navigate={mocks.navigate}>
+            <div data-testid="managed-child">OK</div>
+          </QueryProvider>
+        </NextIntlClientProvider>,
+      );
+      expect(screen.getByTestId("managed-child")).toHaveTextContent("OK");
+      expect(createHubSpy).toHaveBeenCalledTimes(1);
+      expect(disposeSpy).not.toHaveBeenCalled();
+
+      view.unmount();
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      createHubSpy.mockRestore();
+    }
   });
 
   it("R1-1 (red-first): openEventStream dùng getPrincipalGuard() tự hủy signal khi reset() và phát onMismatch khi lệch chủ", async () => {

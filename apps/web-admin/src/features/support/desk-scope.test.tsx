@@ -276,3 +276,65 @@ it("R1-8 (red-first): ProfileSupportEntry và TicketReturn giữ liên kết đ�
  expect(screen.getByRole("link", { name: /\(3\)/ })).toBeVisible();
  expect(screen.getByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeVisible();
 });
+
+it("R1-4: ProfileSupportEntry và TicketReturn 200 -> 403 -> 503 ẩn liên kết đến khi 200 mới", async () => {
+ user.permissions = ["SUPPORT.VIEW", "USER.LEARNING_VIEW", "ORDER.VIEW"];
+ mockSearch.current = `supportTicket=${id}`;
+ const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+  total: 2,
+  items: [{ ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" }],
+ });
+ const getSpy = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+  version: 1,
+  queueId: "q-1",
+  ownerId: "s-1",
+  destination: { kind: "ORDER", key: "DH-403" },
+  ticket: { ticketId: id, state: "IN_PROGRESS", category: "ORDER", receivedAt: "2026-12-14T00:00:00Z" },
+ });
+
+ const { client } = renderWithProviders(
+  <>
+   <ProfileSupportEntry accountId="acc-403" />
+   <TicketReturn kind="ORDER" sourceKey="DH-403" />
+  </>,
+ );
+
+ expect(await screen.findByRole("link", { name: /\(2\)/ })).toBeVisible();
+ expect(await screen.findByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeVisible();
+
+ searchSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+ getSpy.mockRejectedValueOnce(new api.DeskHttpError(403));
+ await act(async () => {
+  await client.refetchQueries({ queryKey: ["desk-profile"] });
+  await client.refetchQueries({ queryKey: ["desk-return"] });
+ });
+ await waitFor(() => expect(screen.queryByRole("link", { name: /\(2\)/ })).toBeNull());
+ expect(screen.queryByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeNull();
+
+ searchSpy.mockRejectedValueOnce(new api.DeskHttpError(503));
+ getSpy.mockRejectedValueOnce(new api.DeskHttpError(503));
+ await act(async () => {
+  await client.refetchQueries({ queryKey: ["desk-profile"] });
+  await client.refetchQueries({ queryKey: ["desk-return"] });
+ });
+ expect(screen.queryByRole("link", { name: /\(2\)/ })).toBeNull();
+ expect(screen.queryByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeNull();
+
+ searchSpy.mockResolvedValue({
+  total: 4,
+  items: [{ ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" }],
+ });
+ getSpy.mockResolvedValue({
+  version: 2,
+  queueId: "q-1",
+  ownerId: "s-1",
+  destination: { kind: "ORDER", key: "DH-403" },
+  ticket: { ticketId: id, state: "IN_PROGRESS", category: "ORDER", receivedAt: "2026-12-14T00:00:00Z" },
+ });
+ await act(async () => {
+  await client.refetchQueries({ queryKey: ["desk-profile"] });
+  await client.refetchQueries({ queryKey: ["desk-return"] });
+ });
+ expect(await screen.findByRole("link", { name: /\(4\)/ })).toBeVisible();
+ expect(await screen.findByRole("link", { name: "Hồ sơ hỗ trợ" })).toBeVisible();
+});
