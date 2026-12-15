@@ -54,11 +54,19 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         }
     }
 
+    private record GroupRow(UUID id, String nameVi, String nameEn, String status, boolean intake, int version) {}
+
+    private record ScopeAuditRow(
+            String action, String reason, String afterGroupId, String beforeGroupId, int actorType) {}
+
     @Test
     void listRequiresSupportManage() throws Exception {
         StaffAccount noManage = createStaff("USER.VIEW", "SUPPORT.VIEW", "SUPPORT.MODIFY");
         SupportGroupRecord existing = createGroup("Nhóm kiểm quyền", "Permission check team");
         int countBefore = groupCount();
+        GroupRow existingBefore = loadGroupRow(existing.id());
+        GroupRow intakeBefore = loadCurrentIntakeRow();
+        assertThat(existingBefore.id()).isNotEqualTo(intakeBefore.id());
 
         mockMvc.perform(get(BASE).cookie(noManage.cookie()))
                 .andExpect(status().isForbidden());
@@ -81,9 +89,9 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isForbidden());
 
         assertThat(groupCount()).isEqualTo(countBefore);
-        String nameAfter = jdbc.queryForObject(
-                "SELECT name_vi FROM identity.support_group WHERE id = ?", String.class, existing.id());
-        assertThat(nameAfter).isEqualTo(existing.nameVi());
+        assertThat(loadGroupRow(existing.id())).isEqualTo(existingBefore);
+        assertThat(loadGroupRow(intakeBefore.id())).isEqualTo(intakeBefore);
+        assertThat(intakeGroupIds()).containsExactly(intakeBefore.id());
 
         AuthSession platform = loginPlatformAdmin();
         String suffix = shortId();
@@ -100,6 +108,20 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         JsonNode created = mapper.readTree(createdBody);
         UUID createdId = UUID.fromString(created.required("id").asText());
         int v0 = created.required("version").asInt();
+
+        var platformList = mapper.readTree(mockMvc.perform(get(BASE).cookie(platform.access()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        assertThat(findById(platformList, createdId)).isNotNull();
+
+        mockMvc.perform(get(BASE + "/" + createdId).cookie(platform.access()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(createdId.toString()))
+                .andExpect(jsonPath("$.version").value(v0));
+
+        mockMvc.perform(get(BASE + "/" + createdId + "/members").cookie(platform.access()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
 
         mockMvc.perform(writePut(
                         BASE + "/" + createdId,
@@ -118,6 +140,26 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.version").value(v0 + 3));
+
+        try {
+            mockMvc.perform(writePost(BASE + "/" + createdId + "/make-intake", platform, Map.of("version", v0 + 3)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(createdId.toString()))
+                    .andExpect(jsonPath("$.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.intake").value(true))
+                    .andExpect(jsonPath("$.version").value(v0 + 4));
+
+            assertThat(intakeGroupIds()).containsExactly(createdId);
+            GroupRow oldIntakeAfter = loadGroupRow(intakeBefore.id());
+            assertThat(oldIntakeAfter.intake()).isFalse();
+            assertThat(oldIntakeAfter.version()).isEqualTo(intakeBefore.version() + 1);
+        } finally {
+            GroupRow currentOldIntake = loadGroupRow(intakeBefore.id());
+            if (!currentOldIntake.intake()) {
+                groupAdmin.makeIntake(intakeBefore.id(), currentOldIntake.version());
+            }
+        }
+        assertThat(intakeGroupIds()).containsExactly(intakeBefore.id());
     }
 
     @Test
@@ -297,12 +339,22 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(candidates.get(0).required("userId").asText()).isEqualTo(targetB.toString());
         assertThat(candidates.get(0).required("emailMasked").asText()).isEqualTo("mi***@example.com");
 
+        flushOutbox();
+        int totalAuditsBeforeK = countAllScopeAudits(targetB);
+        assertThat(loadScopeAudits(userK.id(), targetB)).isEmpty();
+
         mockMvc.perform(writePost(
                         USERS_BASE + "/" + targetB + "/ops-scope/grants",
                         userK.auth(),
                         Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "K thêm B")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
+
+        assertMembershipMatchesOpsScope(userK.cookie(), platform.access(), group1.id(), targetB, true);
+        flushOutbox();
+        ScopeAuditRow expectedGrant = new ScopeAuditRow("OPS_SCOPE_GRANT", "K thêm B", group1.id().toString(), null, 1);
+        assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant);
+        assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 1);
 
         mockMvc.perform(writePost(
                         USERS_BASE + "/" + targetB + "/ops-scope/grants",
@@ -311,12 +363,10 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(false));
 
+        assertMembershipMatchesOpsScope(userK.cookie(), platform.access(), group1.id(), targetB, true);
         flushOutbox();
-        Integer kGrantCount = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM audit.audit_event
-                WHERE action = 'OPS_SCOPE_GRANT' AND target_type = 'USER' AND target_id = ? AND actor_id = ?
-                """, Integer.class, targetB.toString(), userK.id());
-        assertThat(kGrantCount).isEqualTo(1);
+        assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant);
+        assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 1);
 
         groupAdmin.suspend(group1.id(), group1.version());
 
@@ -327,12 +377,24 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changed").value(true));
 
+        assertMembershipMatchesOpsScope(userK.cookie(), platform.access(), group1.id(), targetB, false);
+        flushOutbox();
+        ScopeAuditRow expectedRevoke = new ScopeAuditRow(
+                "OPS_SCOPE_REVOKE", "K gỡ khi tạm ngưng", group1.id().toString(), group1.id().toString(), 1);
+        assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant, expectedRevoke);
+        assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 2);
+
         mockMvc.perform(writePost(
                         USERS_BASE + "/" + targetB + "/ops-scope/grants",
                         userK.auth(),
                         Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Thêm vào nhóm tạm ngưng")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SUPPORT_GROUP_INACTIVE"));
+
+        assertMembershipMatchesOpsScope(userK.cookie(), platform.access(), group1.id(), targetB, false);
+        flushOutbox();
+        assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant, expectedRevoke);
+        assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 2);
 
         groupAdmin.reopen(group1.id(), group1.version() + 1);
         jdbc.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", targetB);
@@ -343,6 +405,85 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
                         Map.of("kind", "QUEUE", "groupId", group1.id().toString(), "reason", "Người dùng vừa ngừng")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_SCOPE_TARGET_INACTIVE"));
+
+        assertMembershipMatchesOpsScope(userK.cookie(), platform.access(), group1.id(), targetB, false);
+        flushOutbox();
+        assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant, expectedRevoke);
+        assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 2);
+    }
+
+    private void assertMembershipMatchesOpsScope(
+            Cookie groupMembersCookie, Cookie opsScopeCookie, UUID groupId, UUID targetUserId, boolean expectedMember)
+            throws Exception {
+        JsonNode members = mapper.readTree(mockMvc.perform(get(BASE + "/" + groupId + "/members").cookie(groupMembersCookie))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+        JsonNode opsScope = mapper.readTree(mockMvc.perform(get(USERS_BASE + "/" + targetUserId + "/ops-scope").cookie(opsScopeCookie))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray());
+
+        boolean inMembers = findByField(members, "userId", targetUserId.toString()) != null;
+        boolean inOpsScope = findById(opsScope.required("supportGroups"), groupId) != null;
+        assertThat(inMembers).isEqualTo(expectedMember);
+        assertThat(inOpsScope).isEqualTo(expectedMember);
+    }
+
+    private GroupRow loadGroupRow(UUID id) {
+        return jdbc.queryForObject("""
+                SELECT id, name_vi, name_en, status, intake, version
+                FROM identity.support_group
+                WHERE id = ?
+                """,
+                (rs, rowNum) -> new GroupRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name_vi"),
+                        rs.getString("name_en"),
+                        rs.getString("status"),
+                        rs.getBoolean("intake"),
+                        rs.getInt("version")),
+                id);
+    }
+
+    private GroupRow loadCurrentIntakeRow() {
+        List<UUID> ids = intakeGroupIds();
+        assertThat(ids).hasSize(1);
+        return loadGroupRow(ids.getFirst());
+    }
+
+    private List<UUID> intakeGroupIds() {
+        return jdbc.queryForList(
+                "SELECT id FROM identity.support_group WHERE intake = true ORDER BY id",
+                UUID.class);
+    }
+
+    private List<ScopeAuditRow> loadScopeAudits(UUID actorId, UUID targetUserId) {
+        return jdbc.query("""
+                SELECT action, reason, "after"->>'groupId' AS after_group_id, "before"->>'groupId' AS before_group_id, actor_type
+                FROM audit.audit_event
+                WHERE action IN ('OPS_SCOPE_GRANT', 'OPS_SCOPE_REVOKE')
+                  AND target_type = 'USER'
+                  AND target_id = ?
+                  AND actor_id = ?
+                ORDER BY occurred_at ASC, id ASC
+                """,
+                (rs, rowNum) -> new ScopeAuditRow(
+                        rs.getString("action"),
+                        rs.getString("reason"),
+                        rs.getString("after_group_id"),
+                        rs.getString("before_group_id"),
+                        rs.getInt("actor_type")),
+                targetUserId.toString(),
+                actorId);
+    }
+
+    private int countAllScopeAudits(UUID targetUserId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM audit.audit_event
+                WHERE action IN ('OPS_SCOPE_GRANT', 'OPS_SCOPE_REVOKE')
+                  AND target_type = 'USER'
+                  AND target_id = ?
+                """, Integer.class, targetUserId.toString());
+        return count == null ? 0 : count;
     }
 
     private void flushOutbox() {

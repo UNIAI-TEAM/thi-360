@@ -12,6 +12,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -107,6 +109,13 @@ class SupportReportScopeIT extends OperationsAccessFixture {
         SupportGroupRecord group1 = groupAdmin.create("Tiếp nhận báo cáo " + suffix, "Report intake " + suffix);
         SupportGroupRecord group2 = groupAdmin.create("Nhóm ngoài báo cáo " + suffix, "Report other " + suffix);
 
+        Instant inPeriod = Instant.parse("2025-11-11T04:00:00Z");
+        insertSupportTicket(group1.id(), inPeriod);
+        insertSupportTicket(group1.id(), inPeriod.plusSeconds(60));
+        insertSupportTicket(group2.id(), inPeriod.plusSeconds(120));
+        insertSupportTicket(group2.id(), inPeriod.plusSeconds(180));
+        insertSupportTicket(group2.id(), inPeriod.plusSeconds(240));
+
         Actor reader = actor("REPORT.VIEW");
         group(reader, "METRIC", "SUPPORT");
         group(reader, "QUEUE", group1.id().toString());
@@ -124,22 +133,29 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                 "filterVersion", 1,
                 "filter", Map.of(
                         "group", "SUPPORT",
-                        "fromDate", "2026-12-01",
-                        "toDate", "2026-12-15",
+                        "fromDate", "2025-11-10",
+                        "toDate", "2025-11-12",
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group1.id().toString())));
         var snapshotRes = mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", reader, applyGroup1Body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.snapshotId").isNotEmpty())
+                .andExpect(jsonPath("$.totals.received.availability").value("DATA"))
+                .andExpect(jsonPath("$.totals.received.value").value(2))
                 .andReturn().getResponse().getContentAsByteArray();
         String snapshotId = mapper.readTree(snapshotRes).required("snapshotId").asText();
+
+        mockMvc.perform(get("/api/v1/admin/reports/snapshots/" + snapshotId).cookie(reader.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totals.received.availability").value("DATA"))
+                .andExpect(jsonPath("$.totals.received.value").value(2));
 
         String applyGroup2Body = mapper.writeValueAsString(Map.of(
                 "filterVersion", 1,
                 "filter", Map.of(
                         "group", "SUPPORT",
-                        "fromDate", "2026-12-01",
-                        "toDate", "2026-12-15",
+                        "fromDate", "2025-11-10",
+                        "toDate", "2025-11-12",
                         "zone", "Asia/Ho_Chi_Minh",
                         "teamId", group2.id().toString())));
         mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", reader, applyGroup2Body))
@@ -165,6 +181,15 @@ class SupportReportScopeIT extends OperationsAccessFixture {
         group(commerceOnly, "METRIC", "COMMERCE");
         mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(commerceOnly.cookie()))
                 .andExpect(status().isForbidden());
+    }
+
+    private void insertSupportTicket(UUID queueId, Instant receivedAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO support.ticket
+                    (id, owner_id, request_key, fingerprint, queue_id, category, channel, state, received_at)
+                VALUES (?, ?, ?, decode('01020304', 'hex'), ?, 'OTHER', 'WEB', 'NEW', ?)
+                """, id, UUID.randomUUID(), "rk-" + id, queueId, Timestamp.from(receivedAt));
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postWithCsrf(
