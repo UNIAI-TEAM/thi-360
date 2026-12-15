@@ -7,11 +7,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.lang.Nullable;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,6 +110,125 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
         private record ProbeKey(UUID accountId, Topic topic, String key) {}
 
+        sealed interface KeyMatcher {
+            boolean matches(@Nullable String key);
+
+            record Exact(@Nullable String key) implements KeyMatcher {
+                @Override
+                public boolean matches(@Nullable String candidate) {
+                    return Objects.equals(key, candidate);
+                }
+            }
+
+            record Any() implements KeyMatcher {
+                @Override
+                public boolean matches(@Nullable String candidate) {
+                    return true;
+                }
+            }
+        }
+
+        private static final class HeldTask {
+            private final ChannelTimers channelTimers;
+            private final Runnable trackedTask;
+            private boolean released;
+            private boolean timerFired;
+            private boolean cancelled;
+            private boolean dispatched;
+
+            HeldTask(ChannelTimers channelTimers, Runnable trackedTask) {
+                this.channelTimers = channelTimers;
+                this.trackedTask = trackedTask;
+            }
+
+            void onTimerFired() {
+                boolean runNow;
+                synchronized (this) {
+                    timerFired = true;
+                    if (cancelled || dispatched || !released) {
+                        return;
+                    }
+                    dispatched = true;
+                    runNow = true;
+                }
+                if (runNow) {
+                    trackedTask.run();
+                }
+            }
+
+            void release() {
+                boolean scheduleNow;
+                synchronized (this) {
+                    if (released) {
+                        return;
+                    }
+                    released = true;
+                    if (cancelled || dispatched || !timerFired) {
+                        return;
+                    }
+                    dispatched = true;
+                    scheduleNow = true;
+                }
+                if (scheduleNow) {
+                    channelTimers.scheduleOnce(Duration.ZERO, trackedTask);
+                }
+            }
+
+            void cancel() {
+                synchronized (this) {
+                    cancelled = true;
+                }
+            }
+        }
+
+        static final class FlushHold implements AutoCloseable {
+            private final State state;
+            private final Set<UUID> accountIds;
+            private final Topic topic;
+            private final KeyMatcher keyMatcher;
+            private final List<HeldTask> heldTasks = new ArrayList<>();
+            private boolean closed;
+
+            FlushHold(State state, Set<UUID> accountIds, Topic topic, KeyMatcher keyMatcher) {
+                this.state = state;
+                this.accountIds = Set.copyOf(accountIds);
+                this.topic = Objects.requireNonNull(topic, "topic must not be null");
+                this.keyMatcher = Objects.requireNonNull(keyMatcher, "keyMatcher must not be null");
+            }
+
+            boolean matches(ProbeKey probeKey) {
+                return probeKey != null
+                        && accountIds.contains(probeKey.accountId())
+                        && topic == probeKey.topic()
+                        && keyMatcher.matches(probeKey.key());
+            }
+
+            synchronized boolean attachIfOpen(HeldTask task) {
+                if (closed) {
+                    return false;
+                }
+                heldTasks.add(task);
+                return true;
+            }
+
+            @Override
+            public void close() {
+                List<HeldTask> toRelease;
+                synchronized (this) {
+                    if (closed) {
+                        return;
+                    }
+                    closed = true;
+                    toRelease = List.copyOf(heldTasks);
+                    heldTasks.clear();
+                }
+                state.holds.remove(this);
+                for (HeldTask task : toRelease) {
+                    task.release();
+                }
+            }
+        }
+
         private static final class Tracker {
             private int completedOffers;
             private int scheduledWindows;
@@ -186,6 +309,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
 
         private static final class State {
             private final ConcurrentHashMap<ProbeKey, Tracker> trackers = new ConcurrentHashMap<>();
+            private final CopyOnWriteArrayList<FlushHold> holds = new CopyOnWriteArrayList<>();
             private final ThreadLocal<ProbeKey> activeOfferKey = new ThreadLocal<>();
 
             Tracker trackerFor(ProbeKey key) {
@@ -198,7 +322,7 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                 if (tracker != null) {
                     tracker.recordWindowScheduled();
                 }
-                return channelTimers.scheduleOnce(delay, () -> {
+                Runnable trackedTask = () -> {
                     if (tracker != null) {
                         tracker.recordFlushStarted();
                     }
@@ -209,7 +333,23 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                             tracker.recordFlushCompleted();
                         }
                     }
-                });
+                };
+                if (probeKey != null) {
+                    for (FlushHold hold : holds) {
+                        if (hold.matches(probeKey)) {
+                            HeldTask held = new HeldTask(channelTimers, trackedTask);
+                            if (hold.attachIfOpen(held)) {
+                                WindowScheduler.Handle timerHandle =
+                                        channelTimers.scheduleOnce(delay, held::onTimerFired);
+                                return () -> {
+                                    held.cancel();
+                                    timerHandle.cancel();
+                                };
+                            }
+                        }
+                    }
+                }
+                return channelTimers.scheduleOnce(delay, trackedTask);
             }
 
             void emit(FrameWriter frameWriter, Channel channel, Topic topic, String key, Set<Audience> audiences) {
@@ -260,7 +400,22 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
         }
 
         void reset() {
+            for (FlushHold hold : List.copyOf(state.holds)) {
+                hold.close();
+            }
             state.trackers.clear();
+        }
+
+        FlushHold holdFlush(Set<UUID> accountIds, Topic topic, @Nullable String key) {
+            FlushHold hold = new FlushHold(state, accountIds, topic, new KeyMatcher.Exact(key));
+            state.holds.add(hold);
+            return hold;
+        }
+
+        FlushHold holdFlushAnyKey(Set<UUID> accountIds, Topic topic) {
+            FlushHold hold = new FlushHold(state, accountIds, topic, new KeyMatcher.Any());
+            state.holds.add(hold);
+            return hold;
         }
 
         boolean awaitCompletedOffers(UUID accountId, Topic topic, String key, int minCount, Duration timeout)
@@ -625,43 +780,46 @@ class OrderSignalsIT extends AbstractRealtimeStreamIT {
                             .hasCode(StaffPermissionCodes.ORDER_VIEW))
                     .isTrue();
 
-            tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order3.id(), Instant.now()));
-            RealtimeStreamClient.SseFrame staffLeading = connStaffOrder.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(staffLeading).isNotNull();
-            assertThat(staffLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
-            assertThat(staffLeading.key()).isNull();
-            RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(platformLeading).isNotNull();
-            assertThat(platformLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
-            assertThat(platformLeading.key()).isNull();
-            RealtimeStreamClient.SseFrame buyerFrame3 = connBuyer.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(buyerFrame3).isNotNull();
-            assertThat(buyerFrame3.event()).isEqualTo(Topic.ORDER_STATUS.wireName());
-            assertThat(buyerFrame3.key()).isEqualTo(order3.code());
+            try (var ignoredHold = coalescerProbe.holdFlush(
+                    Set.of(staffOrder.userId(), platform.userId()), Topic.OPS_QUEUES, null)) {
+                tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order3.id(), Instant.now()));
+                RealtimeStreamClient.SseFrame staffLeading = connStaffOrder.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(staffLeading).isNotNull();
+                assertThat(staffLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+                assertThat(staffLeading.key()).isNull();
+                RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(platformLeading).isNotNull();
+                assertThat(platformLeading.event()).isEqualTo(Topic.OPS_QUEUES.wireName());
+                assertThat(platformLeading.key()).isNull();
+                RealtimeStreamClient.SseFrame buyerFrame3 = connBuyer.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(buyerFrame3).isNotNull();
+                assertThat(buyerFrame3.event()).isEqualTo(Topic.ORDER_STATUS.wireName());
+                assertThat(buyerFrame3.key()).isEqualTo(order3.code());
 
-            tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order4.id(), Instant.now()));
-            assertThat(coalescerProbe.awaitCompletedOffers(
-                            staffOrder.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
-                    .as("order4 ops.queues signal must reach staffOrder coalescer before revocation")
-                    .isTrue();
-            assertThat(coalescerProbe.awaitCompletedOffers(
-                            platform.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
-                    .as("order4 ops.queues signal must reach platform coalescer before revocation")
-                    .isTrue();
-            assertThat(coalescerProbe.scheduledWindows(staffOrder.userId(), Topic.OPS_QUEUES, null))
-                    .isEqualTo(1);
-            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.OPS_QUEUES, null))
-                    .isEqualTo(1);
-            assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
-                    .isZero();
+                tx.executeWithoutResult(status -> orderExpiryRepository.markExpired(order4.id(), Instant.now()));
+                assertThat(coalescerProbe.awaitCompletedOffers(
+                                staffOrder.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
+                        .as("order4 ops.queues signal must reach staffOrder coalescer before revocation")
+                        .isTrue();
+                assertThat(coalescerProbe.awaitCompletedOffers(
+                                platform.userId(), Topic.OPS_QUEUES, null, 2, Duration.ofSeconds(5)))
+                        .as("order4 ops.queues signal must reach platform coalescer before revocation")
+                        .isTrue();
+                assertThat(coalescerProbe.scheduledWindows(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                        .isEqualTo(1);
+                assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.OPS_QUEUES, null))
+                        .isEqualTo(1);
+                assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                        .isZero();
 
-            revokeDirectPermission(staffOrder.userId(), StaffPermissionCodes.ORDER_VIEW);
-            assertThat(authzSnapshotService.resolve(staffOrder.userId(), staffOrder.realm())
-                            .permissions()
-                            .hasCode(StaffPermissionCodes.ORDER_VIEW))
-                    .isTrue();
-            assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
-                    .isZero();
+                revokeDirectPermission(staffOrder.userId(), StaffPermissionCodes.ORDER_VIEW);
+                assertThat(authzSnapshotService.resolve(staffOrder.userId(), staffOrder.realm())
+                                .permissions()
+                                .hasCode(StaffPermissionCodes.ORDER_VIEW))
+                        .isTrue();
+                assertThat(coalescerProbe.flushStarted(staffOrder.userId(), Topic.OPS_QUEUES, null))
+                        .isZero();
+            }
 
             RealtimeStreamClient.SseFrame otherBuyerFrame4 = connOther.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(otherBuyerFrame4).isNotNull();
