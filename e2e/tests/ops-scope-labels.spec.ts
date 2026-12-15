@@ -117,7 +117,7 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
     expect(createIncident.status()).toBe(200);
 
     // 4. Find ops.admin user to verify profile OpsScope + History + Audit
-    const usersRes = await api.get("/api/v1/admin/users?search=ops.admin&size=10");
+    const usersRes = await api.get("/api/v1/admin/users?q=ops.admin&size=10");
     expect(usersRes.status()).toBe(200);
     const usersPage = (await usersRes.json()) as { items?: Array<{ id: string; username: string }> };
     const targetUser = (usersPage.items ?? []).find((u) => u.username === "ops.admin");

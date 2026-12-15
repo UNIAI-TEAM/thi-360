@@ -21,6 +21,8 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -405,31 +408,43 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
 
     // ---------------------------------------------------------------- sample data
 
-    private static String scalarSample(Class<?> type) {
-        if (type == UUID.class) {
-            return UUID.randomUUID().toString();
-        }
-        if (type == String.class) {
-            return "ab1";
+    private static final Map<Class<?>, Supplier<String>> TEXT_SCALAR_SAMPLES = Map.of(
+            UUID.class, () -> UUID.randomUUID().toString(),
+            Instant.class, () -> Instant.now().plusSeconds(3600).toString(),
+            LocalDate.class, () -> "2026-01-01");
+
+    private static boolean isIntegral(Class<?> type) {
+        return type == Integer.class || type == int.class || type == Long.class || type == long.class
+                || type == Short.class || type == short.class;
+    }
+
+    private static String textScalarSample(Class<?> type) {
+        Supplier<String> sample = TEXT_SCALAR_SAMPLES.get(type);
+        if (sample != null) {
+            return sample.get();
         }
         if (type.isEnum()) {
             return ((Enum<?>) type.getEnumConstants()[0]).name();
         }
-        if (type == Integer.class || type == int.class || type == Long.class || type == long.class
-                || type == Short.class || type == short.class) {
+        return null;
+    }
+
+    private static String scalarSample(Class<?> type) {
+        String text = textScalarSample(type);
+        if (text != null) {
+            return text;
+        }
+        if (type == String.class) {
+            return "ab1";
+        }
+        if (isIntegral(type)) {
             return "1";
         }
         if (type == Boolean.class || type == boolean.class) {
             return "true";
         }
-        if (type == java.time.Instant.class) {
-            return "2026-01-01T00:00:00Z";
-        }
-        if (type == java.time.LocalDate.class) {
-            return "2026-01-01";
-        }
         throw new IllegalStateException("AdminApiForbiddenMatrixIT cannot build a sample value for " + type.getName()
-                + "; extend scalarSample");
+                + "; extend TEXT_SCALAR_SAMPLES or scalarSample");
     }
 
     private JsonNode sampleBody(Endpoint endpoint, Class<?> bodyType) throws Exception {
@@ -471,22 +486,16 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
             int length = Math.max(3, size == null ? 0 : size.min());
             return objectMapper.getNodeFactory().textNode("AB1".repeat((length + 2) / 3).substring(0, length));
         }
-        if (raw == UUID.class) {
-            return objectMapper.getNodeFactory().textNode(UUID.randomUUID().toString());
-        }
-        if (raw == Integer.class || raw == int.class || raw == Long.class || raw == long.class
-                || raw == Short.class || raw == short.class) {
+        if (isIntegral(raw)) {
             Min min = source.getAnnotation(Min.class);
             return objectMapper.getNodeFactory().numberNode(Math.max(1L, min == null ? 1L : min.value()));
         }
         if (raw == Boolean.class || raw == boolean.class) {
             return objectMapper.getNodeFactory().booleanNode(true);
         }
-        if (raw == java.time.Instant.class) {
-            return objectMapper.getNodeFactory().textNode(java.time.Instant.now().plusSeconds(3600).toString());
-        }
-        if (raw.isEnum()) {
-            return objectMapper.getNodeFactory().textNode(((Enum<?>) raw.getEnumConstants()[0]).name());
+        String textScalar = textScalarSample(raw);
+        if (textScalar != null) {
+            return objectMapper.getNodeFactory().textNode(textScalar);
         }
         if (Collection.class.isAssignableFrom(raw)) {
             ArrayNode array = objectMapper.createArrayNode();
@@ -500,6 +509,10 @@ class AdminApiForbiddenMatrixIT extends AbstractIntegrationTest {
         }
         if (Map.class.isAssignableFrom(raw)) {
             return objectMapper.createObjectNode();
+        }
+        if (raw.getPackageName().startsWith("java.")) {
+            throw new IllegalStateException("AdminApiForbiddenMatrixIT cannot build a sample value for "
+                    + raw.getName() + "; extend TEXT_SCALAR_SAMPLES");
         }
         return sampleObject(raw, depth + 1);
     }

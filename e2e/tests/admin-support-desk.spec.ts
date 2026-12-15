@@ -111,7 +111,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
   await manager.getByRole("menuitem",{name:"Chuyển nhóm",exact:true}).click();
   const move=manager.getByRole("dialog");
   await move.getByRole("combobox",{name:"Chọn nhóm tiếp nhận",exact:true}).click();
-  await manager.getByRole("option",{name:new RegExp("NH-"+f.destination.slice(0,6),"i")}).click();
+  await manager.getByRole("option",{name:"Nhóm fixture "+f.destination.slice(0,8),exact:true}).click();
   await expect(move.getByRole("button",{name:"Xác nhận"})).toBeDisabled();
   await move.getByLabel("Lý do").fill("Second queue will investigate");await move.getByRole("button",{name:"Xác nhận"}).click();
   await expect(second.locator("#ticket-"+f.ticket)).toBeVisible();

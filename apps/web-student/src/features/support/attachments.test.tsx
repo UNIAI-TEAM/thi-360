@@ -95,3 +95,45 @@ describe("Attachments · chuyển động dồn chỗ khi xóa (UNI-3089)", () =
     expect(timeoutSpy.mock.calls.some(([, delay]) => delay === 150)).toBe(false);
   });
 });
+
+describe("Attachments · bố cục dòng gợi ý đính kèm (UNI-3379)", () => {
+  it("đặt bề rộng tối thiểu để dòng gợi ý xuống hàng gọn dưới nút trên màn hẹp mà vẫn giãn ngang trên màn rộng", () => {
+    const { container } = renderWithProviders(
+      <Attachments
+        api={makeApi()}
+        intentKey="intent-1"
+        files={[]}
+        update={() => {}}
+        authorize={async () => {}}
+        disabled={false}
+        onBusy={() => {}}
+        denied={() => {}}
+      />,
+    );
+
+    const hint = container.querySelector("#support-file-hint");
+    expect(hint).not.toBeNull();
+    expect(hint).toHaveClass("min-w-[min(100%,14rem)]", "flex-1");
+    expect(hint).not.toHaveClass("min-w-0");
+  });
+
+  it("giữ dòng gợi ý ở sr-only khi dùng dạng khung chat có children", () => {
+    const { container } = renderWithProviders(
+      <Attachments
+        api={makeApi()}
+        intentKey="intent-1"
+        files={[]}
+        update={() => {}}
+        authorize={async () => {}}
+        disabled={false}
+        onBusy={() => {}}
+        denied={() => {}}
+      >
+        <textarea aria-label="Nội dung bổ sung" />
+      </Attachments>,
+    );
+
+    const hint = container.querySelector("#support-file-hint");
+    expect(hint).toHaveClass("sr-only");
+  });
+});
