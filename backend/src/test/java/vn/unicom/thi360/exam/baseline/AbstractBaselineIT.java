@@ -65,6 +65,10 @@ abstract class AbstractBaselineIT extends AbstractIntegrationTest {
     @BeforeEach
     void loadSource() throws Exception {
         if (!sourceLoaded) {
+            // The frozen corpus brings its own profiles of the nine kinds; they replace those of the migration (UNI-3371).
+            int replaced = jdbc.update("DELETE FROM exam.exam_kind_profile p USING catalog.catalog_item i"
+                    + " WHERE i.id = p.exam_item_id AND i.code <> 'TSA'");
+            assertThat(replaced).as("the migrations alone hold the profiles of the nine kinds").isEqualTo(9);
             jdbc.execute(Files.readString(CORPUS.file("profiles.sql")));
             jdbc.execute(Files.readString(CORPUS.file("source.sql")));
             sourceLoaded = true;
