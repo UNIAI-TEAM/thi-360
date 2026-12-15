@@ -1499,7 +1499,7 @@ final class AttemptEngine {
         return parts.first
     }
 
-    private func partState(for partId: PartID) -> Components.Schemas.AttemptPartStateView.statePayload? {
+    private func partState(for partId: PartID) -> WireEnum.AttemptPartStateViewState? {
         state.attempt?.parts?.first { $0.partId == partId }?.state
     }
 

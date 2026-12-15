@@ -218,7 +218,7 @@ struct PartTabUI: Identifiable, Equatable, Sendable {
     let partId: PartID
     let ord: Int
     let name: String
-    let state: Components.Schemas.AttemptPartStateView.statePayload
+    let state: WireEnum.AttemptPartStateViewState
     let isSelected: Bool
     let answeredCount: Int
     let totalCount: Int
@@ -313,7 +313,7 @@ struct ClosedSummaryUI: Equatable, Sendable {
     let partCode: String?
     let singlePartName: String?
     let attemptNo: Int?
-    let attemptState: Components.Schemas.AttemptStateResponse.statePayload?
+    let attemptState: WireEnum.AttemptStateResponseState?
     let startedAt: Date?
     let finishedAt: Date?
     let answeredCount: Int
@@ -363,7 +363,7 @@ struct PlayerUI: Equatable, Sendable {
     let attempt: Components.Schemas.AttemptStateResponse?
     let examTitle: String
     let closedReason: ClosedReason?
-    let waitingInitialState: Components.Schemas.AttemptStateResponse.statePayload?
+    let waitingInitialState: WireEnum.AttemptStateResponseState?
     let waitingAbortReason: String?
     let showTakeoverDialog: Bool
     let takeoverLastSeenAt: Date?
@@ -838,7 +838,7 @@ struct PlayerUI: Equatable, Sendable {
             ? effectiveRefusalCode
             : nil
 
-        let waitingInitialState: Components.Schemas.AttemptStateResponse.statePayload?
+        let waitingInitialState: WireEnum.AttemptStateResponseState?
         if let st = attempt?.state, st == .STARTING || st == .ABORTED {
             waitingInitialState = st
         } else {

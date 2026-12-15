@@ -467,6 +467,8 @@ final class SaveQueue {
                 }
                 records[result.itemId] = rec
                 syncDraftAfterAck(rec)
+            case .UNKNOWN_DEFAULT:
+                break
             }
         }
         onEvent(.answersChanged(localAnswersSnapshot))
@@ -607,6 +609,9 @@ final class SaveQueue {
                             }
                             records[result.itemId] = rec
                             syncDraftAfterAck(rec)
+
+                        case .UNKNOWN_DEFAULT:
+                            break
                         }
                     }
 

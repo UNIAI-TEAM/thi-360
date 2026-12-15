@@ -6,7 +6,7 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
     case scored = "SCORED"
     case gradingError = "GRADING_ERROR"
 
-    init(contractState: Components.Schemas.AttemptResultResponse.statePayload?) {
+    init(contractState: WireEnum.AttemptResultResponseState?) {
         switch contractState {
         case .GRADING:
             self = .grading
@@ -16,12 +16,12 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
-        case .STARTING, .IN_PROGRESS, .ABORTED, .none:
+        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT, .none:
             self = .grading
         }
     }
 
-    init?(reviewContractState: Components.Schemas.AttemptReviewResponse.statePayload?) {
+    init?(reviewContractState: WireEnum.AttemptReviewResponseState?) {
         switch reviewContractState {
         case .GRADING:
             self = .grading
@@ -31,7 +31,7 @@ enum AttemptResultState: String, Codable, Hashable, Sendable, CaseIterable {
             self = .scored
         case .GRADING_ERROR:
             self = .gradingError
-        case .STARTING, .IN_PROGRESS, .ABORTED, .none:
+        case .STARTING, .IN_PROGRESS, .ABORTED, .UNKNOWN_DEFAULT, .none:
             return nil
         }
     }
@@ -44,7 +44,7 @@ enum AttemptResultEndReason: Equatable, Hashable, Sendable {
     case faultClosed
     case unknown(String)
 
-    init?(contractReason: Components.Schemas.AttemptResultResponse.endReasonPayload?) {
+    init?(contractReason: WireEnum.AttemptResultResponseEndReason?) {
         guard let contractReason else { return nil }
         switch contractReason {
         case .SUBMITTED:
@@ -55,6 +55,8 @@ enum AttemptResultEndReason: Equatable, Hashable, Sendable {
             self = .choiceTimeout
         case .FAULT_CLOSED:
             self = .faultClosed
+        case .UNKNOWN_DEFAULT:
+            self = .unknown("")
         }
     }
 

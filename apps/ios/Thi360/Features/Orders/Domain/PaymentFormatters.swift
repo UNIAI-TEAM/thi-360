@@ -76,7 +76,7 @@ enum PaymentFormatters {
     }
 
     static func formatOrderListAmount(
-        paymentMethod: Components.Schemas.OrderSummary.paymentMethodPayload,
+        paymentMethod: WireEnum.OrderSummaryPaymentMethod,
         amountDueVnd: Int64,
         voucherDiscountVnd: Int64,
         locale: AppLocale
@@ -104,7 +104,7 @@ enum PaymentFormatters {
     }
 
     static func formatPaymentMethodBadge(
-        paymentMethod: Components.Schemas.OrderDetail.paymentMethodPayload,
+        paymentMethod: WireEnum.OrderDetailPaymentMethod,
         voucherDiscountVnd: Int64,
         locale: AppLocale
     ) -> String {
@@ -116,6 +116,8 @@ enum PaymentFormatters {
             return PaymentStrings.text("orders.amount.free", locale: locale)
         case .VNPAY:
             return PaymentStrings.text("orders.amount.vnpay", locale: locale)
+        case .UNKNOWN_DEFAULT:
+            return UnknownDataStrings.updateToView(locale: locale)
         }
     }
 
@@ -141,9 +143,9 @@ enum PaymentFormatters {
         }
     }
 
-    static func paymentStateTone(_ state: Components.Schemas.OrderPaymentView.statePayload) -> PaymentStatusTone {
+    static func paymentStateTone(_ state: WireEnum.OrderPaymentViewState) -> PaymentStatusTone {
         switch state {
-        case .CREATED:
+        case .CREATED, .UNKNOWN_DEFAULT:
             return .neutral
         case .SUCCEEDED:
             return .success
@@ -154,8 +156,11 @@ enum PaymentFormatters {
         }
     }
 
-    static func paymentStateLabel(_ state: Components.Schemas.OrderPaymentView.statePayload, locale: AppLocale) -> String {
-        PaymentStrings.text("orders.detail.payments.states.\(state.rawValue)", locale: locale)
+    static func paymentStateLabel(_ state: WireEnum.OrderPaymentViewState, locale: AppLocale) -> String {
+        if state == .UNKNOWN_DEFAULT {
+            return UnknownDataStrings.updateToView(locale: locale)
+        }
+        return PaymentStrings.text("orders.detail.payments.states.\(state.rawValue)", locale: locale)
     }
 
     static func formatBankAndCard(bankCode: String?, cardType: String?) -> String {

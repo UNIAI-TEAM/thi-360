@@ -401,7 +401,7 @@ final class OrderDetailViewTests: XCTestCase {
     }
 
     func testLegacySingleLineOrderFixturesRemainBackwardCompatible() async throws {
-        let cases: [(String, Components.Schemas.OrderDetail.statePayload)] = [
+        let cases: [(String, WireEnum.OrderDetailState)] = [
             ("api/orders-detail-200-fulfilled.json", .FULFILLED),
             ("api/orders-detail-200-pending-payment.json", .PENDING_PAYMENT),
             ("api/orders-detail-200-free-voucher.json", .FULFILLED),

@@ -18,7 +18,7 @@ struct ClosedGradingState: Equatable, Sendable {
 }
 
 extension AttemptResultState {
-    var asAttemptStatePayload: Components.Schemas.AttemptStateResponse.statePayload {
+    var asAttemptStatePayload: WireEnum.AttemptStateResponseState {
         switch self {
         case .grading:
             return .GRADING
@@ -60,7 +60,7 @@ final class ClosedGradingViewModel {
     func sync(
         attemptId: String,
         isClosed: Bool,
-        attemptState: Components.Schemas.AttemptStateResponse.statePayload?,
+        attemptState: WireEnum.AttemptStateResponseState?,
         isSceneActive: Bool,
         fetchResult: (@Sendable (String) async throws -> AttemptResult)?
     ) {
@@ -79,7 +79,7 @@ final class ClosedGradingViewModel {
     func syncNow(
         attemptId: String,
         isClosed: Bool,
-        attemptState: Components.Schemas.AttemptStateResponse.statePayload?,
+        attemptState: WireEnum.AttemptStateResponseState?,
         isSceneActive: Bool,
         fetchResult: (@Sendable (String) async throws -> AttemptResult)?
     ) async {

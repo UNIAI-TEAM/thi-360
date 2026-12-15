@@ -1,14 +1,14 @@
 import Foundation
 
 enum PartSelection {
-    static let closedAttemptStates: Set<Components.Schemas.AttemptStateResponse.statePayload> = [
+    static let closedAttemptStates: Set<WireEnum.AttemptStateResponseState> = [
         .GRADING,
         .PENDING_REVIEW,
         .SCORED,
         .GRADING_ERROR
     ]
 
-    static func isUnopenedActive(_ state: Components.Schemas.AttemptPartStateView.statePayload?) -> Bool {
+    static func isUnopenedActive(_ state: WireEnum.AttemptPartStateViewState?) -> Bool {
         switch state {
         case .AWAITING_CHOICE, .GENERATING, .GENERATION_FAILED:
             return true
@@ -17,7 +17,7 @@ enum PartSelection {
         }
     }
 
-    static func isSelectable(_ state: Components.Schemas.AttemptPartStateView.statePayload?) -> Bool {
+    static func isSelectable(_ state: WireEnum.AttemptPartStateViewState?) -> Bool {
         state == .OPEN || isUnopenedActive(state)
     }
 

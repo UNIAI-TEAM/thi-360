@@ -2,7 +2,7 @@ import Foundation
 
 enum HeartbeatOutcome: Equatable, Sendable {
     case active(serverNow: Date)
-    case attemptClosed(serverNow: Date?, state: Components.Schemas.HeartbeatResponse.statePayload?)
+    case attemptClosed(serverNow: Date?, state: WireEnum.HeartbeatResponseState?)
     case evicted
     case transientFailure
     case skipped
