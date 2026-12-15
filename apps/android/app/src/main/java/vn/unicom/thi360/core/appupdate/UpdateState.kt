@@ -68,7 +68,7 @@ class OpenApiAppUpdatePolicyGateway(
     override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
         when (
             val result = safeApiCall {
-                api.getAppVersionPolicy(AppVersionApi.PlatformGetAppVersionPolicy.ANDROID)
+                api.getAppVersionPolicy(AppVersionApi.PlatformGetAppVersionPolicy.ANDROID.value)
             }
         ) {
             is ApiResult.Success -> ApiResult.Success(

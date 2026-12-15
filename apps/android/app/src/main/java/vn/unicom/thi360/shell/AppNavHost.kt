@@ -328,45 +328,7 @@ fun AppRoot(
     var initialIntentConsumed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(activeResetOverlay) {
-        if (showRequiredUpdateFlow) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Thi360Theme(
-                preferences = preferences,
-                brandPalette = brandPalette,
-            ) {
-                if (isResumeFlowOpen) {
-                    ResumeFlowHost(
-                        sessionState = sessionState,
-                        sessionGeneration = sessionGeneration,
-                        sessionManager = sessionManager,
-                        recoveryGateway = recoveryGateway,
-                        onSelectLocale = { latestSelectLocale(it) },
-                        onExitToRequired = {
-                            isResumePlayerActive = false
-                            isResumeFlowOpen = false
-                        },
-                        biometricController = biometricController,
-                        biometricAuthenticator = biometricAuthenticator,
-                        clockMillis = clockMillis,
-                        lockedContent = lockedContent,
-                        resumableAttemptsGateway = resumableAttemptsGateway,
-                        onPlayerActiveChanged = { active -> isResumePlayerActive = active },
-                    )
-                } else {
-                    UpdateRequiredScreen(
-                        onUpdateClick = { resolvedStoreLauncher.openStore() },
-                        onResumeClick = { isResumeFlowOpen = true },
-                    )
-                }
-            }
-            if (isAppBackgrounded && biometricState is BiometricState.On) {
-                RecentsPrivacyShieldOverlay(preferences = preferences, brandPalette = brandPalette)
-            }
-        }
-        return
-    }
-
-    if (activeResetOverlay != null) {
+        if (activeResetOverlay != null) {
             openForgotPasswordOverlay = false
         }
     }
