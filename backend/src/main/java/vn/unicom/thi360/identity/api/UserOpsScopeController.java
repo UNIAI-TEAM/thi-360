@@ -54,7 +54,7 @@ public class UserOpsScopeController {
     @RequirePermission(Permissions.USER_VIEW)
     @Operation(operationId = "getUserOpsScope", summary = "Xem phạm vi vận hành của người dùng")
     public OpsScopeView getUserOpsScope(@PathVariable UUID userId) {
-        return queries.getUserOpsScope(userId, true);
+        return queries.getUserOpsScope(userId);
     }
 
     @GetMapping("/grantable-groups")

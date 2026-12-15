@@ -201,11 +201,9 @@ class OpsScopeQuerySupport {
                 .list();
     }
 
-    OpsScopeView getUserOpsScope(UUID targetUserId, boolean requireUserView) {
+    OpsScopeView getUserOpsScope(UUID targetUserId) {
         var session = access.currentSession();
-        if (requireUserView) {
-            access.requirePermission(session, Permission.USER_VIEW);
-        }
+        access.requirePermission(session, Permission.USER_VIEW);
         return readUserOpsScope(session, targetUserId);
     }
 
