@@ -88,7 +88,8 @@ final class ContractFixturesTests: XCTestCase {
         Operations.unregisterMyPushDevice.id,
         Operations.streamMyEvents.id,
         Operations.getMyAvatarSource.id,
-        Operations.updateMyAvatarFocus.id
+        Operations.updateMyAvatarFocus.id,
+        Operations.getAppVersionPolicy.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
@@ -456,6 +457,20 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(pushPut.registrationVersion, 1)
     }
 
+    func testAppVersionPolicyFixturesDecodeCleanly() throws {
+        let decoder = MobileAPIClient.makeJSONDecoder()
+
+        let emptyData = try ContractFixtureLoader.loadApiFixture("app-versions-200-empty.json")
+        let empty = try decoder.decode(Components.Schemas.AppVersionPolicy.self, from: emptyData)
+        XCTAssertNil(empty.minimumBuild)
+        XCTAssertNil(empty.recommendedBuild)
+
+        let configuredData = try ContractFixtureLoader.loadApiFixture("app-versions-200-configured.json")
+        let configured = try decoder.decode(Components.Schemas.AppVersionPolicy.self, from: configuredData)
+        XCTAssertEqual(configured.minimumBuild, 202612141332)
+        XCTAssertEqual(configured.recommendedBuild, 202612151500)
+    }
+
     func testMultiLineAndLegacySingleLineOrderFixturesDecodeWithAndWithoutOptionalFields() throws {
         let decoder = MobileAPIClient.makeJSONDecoder()
 
@@ -713,6 +728,8 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.UnreadNotificationCountResponse.self, from: data, decoder: decoder)
             case (Operations.registerMyPushDevice.id, 200):
                 try verifyDecodes(Components.Schemas.RegisterPushDeviceResponse.self, from: data, decoder: decoder)
+            case (Operations.getAppVersionPolicy.id, 200):
+                try verifyDecodes(Components.Schemas.AppVersionPolicy.self, from: data, decoder: decoder)
             case (Operations.deleteMyAccount.id, 409):
                 try verifyDecodes(Components.Schemas.AccountDeletionBlockedResponse.self, from: data, decoder: decoder)
             case (Operations.cancelMyOrder.id, 410),
