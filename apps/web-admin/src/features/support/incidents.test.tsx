@@ -556,6 +556,27 @@ it("AC-1 & AC-4: Incidents dùng 60s khi hub healthy + refetch theo tín hiệu,
   await waitFor(() => expect(screen.queryByText("Sự cố cập nhật SSE")).toBeNull());
   expect(screen.getByRole("navigation", { name: "Điều hướng khu vực hỗ trợ" })).toBeVisible();
 
+  // Phục hồi 200 trước khi thử 400 cursor (403 và 400 cùng bộ lọc dùng chung cổng list-incidents)
+  listSpy.mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0030-7000-8000-000000000032",
+        code: "SC261214LIST03",
+        title: "Sự cố phục hồi 200",
+        status: "OPEN",
+        createdAt: "2026-12-14T01:10:00Z",
+        queueCode: "NH-EB5AD7",
+        defaultIntakeQueue: true,
+        linkedTicketCount: 1,
+      },
+    ],
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-incidents"] });
+  });
+  expect(await screen.findByText("Sự cố phục hồi 200")).toBeVisible();
+
   // 400 cursor bỏ cursor, giữ status=OPEN, hiện khối lỗi phân trang khi trang 1 cũng lỗi
   const callsBefore400 = listSpy.mock.calls.length;
   listSpy.mockRejectedValue(new api.DeskHttpError(400));

@@ -674,7 +674,10 @@ export function Queue() {
     () => ["desk-queue", user?.realm, user?.id, filters] as const,
     [user?.realm, user?.id, filters],
   );
-  const source = useMemo(() => REALTIME_SOURCES.deskQueue.source(filters), [filters]);
+  const source = useMemo(
+    () => REALTIME_SOURCES.deskQueue.source(filtersWithoutCursor),
+    [filtersWithoutCursor],
+  );
   const query = useGatedQuery({
     ...scopeOptions,
     source,
@@ -723,13 +726,12 @@ export function Queue() {
 
   if (!user) return <Notice desk={desk} />;
 
-  const isDenied = query.denied !== null && query.denied.status !== 400;
+  const isDenied = query.denied !== null;
   const isCursorFailed =
-    !isDenied &&
-    cursorRecoveryTarget === filters &&
-    !currentCursor &&
-    (query.isError || query.denied !== null);
-  const isCursorDropping = Boolean(currentCursor && query.denied?.status === 400);
+    !isDenied && cursorRecoveryTarget === filters && !currentCursor && query.isError;
+  const isCursorDropping = Boolean(
+    currentCursor && query.isError && getErrorStatus(query.error) === 400,
+  );
   const items = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.items;
   const stateCounts =
     isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.stateCounts;

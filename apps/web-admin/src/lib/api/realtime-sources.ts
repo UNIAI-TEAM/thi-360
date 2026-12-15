@@ -36,7 +36,6 @@ export interface RealtimeSourceSpec {
 }
 
 const DEFAULT_DENY_STATUSES: readonly number[] = [403, 404];
-const CURSOR_LIST_DENY_STATUSES: readonly number[] = [403, 404, 400];
 
 function defineSource(
   id: string,
@@ -66,7 +65,6 @@ export const REALTIME_SOURCES = {
     "/api/v1/admin/support/tickets/search",
     "desk.tickets",
     4_000,
-    CURSOR_LIST_DENY_STATUSES,
   ),
   deskProfile: defineSource(
     "deskProfile",
@@ -81,7 +79,6 @@ export const REALTIME_SOURCES = {
     "/api/v1/admin/support/incidents",
     "desk.tickets",
     4_000,
-    CURSOR_LIST_DENY_STATUSES,
   ),
   deskTicket: defineSource(
     "deskTicket",

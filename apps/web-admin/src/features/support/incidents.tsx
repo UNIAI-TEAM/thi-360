@@ -636,7 +636,7 @@ export function Incidents() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const resourceKey = `${status ?? ""}|${cursor ?? ""}`;
+  const pageKey = `${status ?? ""}|${cursor ?? ""}`;
   const firstPageKey = `${status ?? ""}|`;
   const [cursorRecoveryTarget, setCursorRecoveryTarget] = useState<string | null>(null);
   const attemptedCursorRef = useRef<string | null>(null);
@@ -645,7 +645,7 @@ export function Incidents() {
     () => ["desk-incidents", user?.realm, user?.id, status ?? "", cursor ?? ""] as const,
     [user?.realm, user?.id, status, cursor],
   );
-  const source = useMemo(() => REALTIME_SOURCES.deskIncidents.source(resourceKey), [resourceKey]);
+  const source = useMemo(() => REALTIME_SOURCES.deskIncidents.source(status ?? ""), [status]);
 
   const query = useGatedQuery({
     ...scopeOptions,
@@ -654,7 +654,7 @@ export function Incidents() {
     queryKey,
     enabled: !!user,
     placeholderData:
-      cursorRecoveryTarget === resourceKey ? undefined : keepPreviousWhileSameScope(queryKey),
+      cursorRecoveryTarget === pageKey ? undefined : keepPreviousWhileSameScope(queryKey),
     queryFn: () =>
       listSupportIncidents(client(), {
         ...(status ? { status } : {}),
@@ -667,18 +667,18 @@ export function Incidents() {
     Boolean(cursor) && query.isError && getErrorStatus(query.error) === 400;
   if (shouldRecoverCursor && cursorRecoveryTarget !== firstPageKey) {
     setCursorRecoveryTarget(firstPageKey);
-  } else if (!cursor && query.isSuccess && cursorRecoveryTarget === resourceKey) {
+  } else if (!cursor && query.isSuccess && cursorRecoveryTarget === pageKey) {
     setCursorRecoveryTarget(null);
   }
 
   useEffect(() => {
-    if (shouldRecoverCursor && attemptedCursorRef.current !== resourceKey) {
-      attemptedCursorRef.current = resourceKey;
+    if (shouldRecoverCursor && attemptedCursorRef.current !== pageKey) {
+      attemptedCursorRef.current = pageKey;
       updateUrlState({ cursor: null });
     } else if (!cursor && query.isSuccess) {
       attemptedCursorRef.current = null;
     }
-  }, [cursor, query.isSuccess, resourceKey, shouldRecoverCursor, updateUrlState]);
+  }, [cursor, pageKey, query.isSuccess, shouldRecoverCursor, updateUrlState]);
 
   const handleCreated = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });
@@ -720,13 +720,12 @@ export function Incidents() {
 
   if (!user) return <Notice desk={desk} />;
 
-  const isDenied = query.denied !== null && query.denied.status !== 400;
+  const isDenied = query.denied !== null;
   const isCursorFailed =
-    !isDenied &&
-    cursorRecoveryTarget === resourceKey &&
-    !cursor &&
-    (query.isError || query.denied !== null);
-  const isCursorDropping = Boolean(cursor && query.denied?.status === 400);
+    !isDenied && cursorRecoveryTarget === pageKey && !cursor && query.isError;
+  const isCursorDropping = Boolean(
+    cursor && query.isError && getErrorStatus(query.error) === 400,
+  );
   const items = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.items;
   const isInitialLoading = query.isPending && !items;
   const isRefreshing = query.isPlaceholderData && !isCursorFailed && !isDenied && !isCursorDropping;

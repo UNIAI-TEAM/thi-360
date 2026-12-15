@@ -36,15 +36,19 @@ export function PendingCases({ orders, grading }: { orders: boolean; grading: bo
     q: "", examId: "", fromDate: "", toDate: "", paymentStatus: "ALL", refundStatus: "ALL", paymentMethod: "ALL",
     sort: type === "PAID_UNFULFILLED" ? "paidAt,asc" : "createdAt,asc",
   };
+  const gradeFilterKey = JSON.stringify({ state: gradeParams.state, size: gradeParams.size });
+  const { page: _orderPage, ...orderFilterScope } = orderParams;
+  void _orderPage;
+  const orderFilterKey = JSON.stringify(orderFilterScope);
   const grade = useGatedQuery({
-    source: REALTIME_SOURCES.dashGradingList.source(JSON.stringify(gradeParams)),
+    source: REALTIME_SOURCES.dashGradingList.source(gradeFilterKey),
     spec: REALTIME_SOURCES.dashGradingList,
     queryKey: GRADING_QUERY_KEYS.list(gradeParams),
     queryFn: ({ signal }) => listGradingItems(gradeParams, signal),
     enabled: grading && type === "grading",
   });
   const order = useGatedQuery({
-    source: REALTIME_SOURCES.dashOrdersList.source(JSON.stringify(orderParams)),
+    source: REALTIME_SOURCES.dashOrdersList.source(orderFilterKey),
     spec: REALTIME_SOURCES.dashOrdersList,
     queryKey: orderKeys.list(orderParams),
     queryFn: ({ signal }) => listAdminOrders(orderParams, signal),

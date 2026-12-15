@@ -372,7 +372,17 @@ function Results({ scope, search }: { scope: string; search: string }) {
     const clean = listParams(q ?? {}).toString();
     rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listSource = useMemo(() => REALTIME_SOURCES.auditList.source(search), [search]);
+  const filterResource = useMemo(() => {
+    const next = new URLSearchParams(search);
+    next.delete("page");
+    next.delete("returnTo");
+    next.sort();
+    return next.toString();
+  }, [search]);
+  const listSource = useMemo(
+    () => REALTIME_SOURCES.auditList.source(filterResource),
+    [filterResource],
+  );
   const result = useGatedQuery({
     source: listSource,
     spec: REALTIME_SOURCES.auditList,

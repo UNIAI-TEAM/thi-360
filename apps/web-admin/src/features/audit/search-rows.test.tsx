@@ -438,7 +438,7 @@ it("R2-2 (red-first): Audit Search Page 1 (200) -> Page 2 (200) -> Page 2 (403) 
   let page1Mode: "200" | "403" = "200";
   const pendingPage0 = Promise.withResolvers<Awaited<ReturnType<typeof api.listAuditEvents>>>();
   const listSpy = vi.spyOn(api, "listAuditEvents").mockImplementation(async (_client, query) => {
-    if (query.page === 1) {
+    if (query?.page === 1) {
       if (page1Mode === "403") throw new api.AuditHttpError(403, undefined);
       return {
         items: [

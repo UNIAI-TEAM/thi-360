@@ -745,3 +745,76 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
   expect(screen.queryByText("HT261215PAGE1-SECRET")).toBeNull();
   expect(screen.getByText("Không có quyền xem hàng chờ hỗ trợ")).toBeVisible();
 });
+
+it("R2-2: các trang cùng bộ lọc không đè dữ liệu của nhau và 400 do cursor hết hạn không khóa cổng", async () => {
+  nav.search = "state=NEW";
+  let page1Fail503 = false;
+  vi.spyOn(api, "searchSupportQueue").mockImplementation(async (_client, query) => {
+    if (query?.cursor === "expired") {
+      throw new api.DeskHttpError(400);
+    }
+    if (query?.cursor === "c2") {
+      return {
+        total: 2,
+        items: [
+          {
+            ticketId: "05d69396-9182-43ce-bb90-815947b89932",
+            code: "HT261215P2-OWN",
+            ownerName: "Học viên P2",
+            category: "ORDER" as const,
+            state: "NEW" as const,
+            receivedAt: "2026-12-15T01:05:00Z",
+            summary: "Dữ liệu trang 2",
+            queueCode: "NH-EB5AD7",
+            defaultIntakeQueue: true,
+            version: 1,
+          },
+        ],
+      };
+    }
+    if (page1Fail503) throw new api.DeskHttpError(503);
+    return {
+      total: 2,
+      nextCursor: "c2",
+      items: [
+        {
+          ticketId: "05d69396-9182-43ce-bb90-815947b89931",
+          code: "HT261215P1-OWN",
+          ownerName: "Học viên P1",
+          category: "ORDER" as const,
+          state: "NEW" as const,
+          receivedAt: "2026-12-15T01:00:00Z",
+          summary: "Dữ liệu trang 1",
+          queueCode: "NH-EB5AD7",
+          defaultIntakeQueue: true,
+          version: 1,
+        },
+      ],
+    };
+  });
+
+  const { gatedStore, rerender } = renderWithProviders(<Queue />);
+  expect(await screen.findByText("HT261215P1-OWN")).toBeVisible();
+
+  nav.search = "state=NEW&cursor=c2";
+  rerender(<Queue />);
+  expect(await screen.findByText("HT261215P2-OWN")).toBeVisible();
+
+  // Quay lại trang 1 khi 503 vẫn giữ đúng dữ liệu trang 1 (không bị trang 2 đè).
+  page1Fail503 = true;
+  nav.search = "state=NEW";
+  rerender(<Queue />);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  expect(screen.getByText("HT261215P1-OWN")).toBeVisible();
+  expect(screen.queryByText("HT261215P2-OWN")).toBeNull();
+
+  // 400 do cursor hết hạn không khóa cổng list-tickets cho state=NEW.
+  page1Fail503 = false;
+  nav.search = "state=NEW&cursor=expired";
+  rerender(<Queue />);
+  await waitFor(() => expect(window.location.search).not.toContain("cursor="));
+  expect(gatedStore.isGateDenied({ gate: "list-tickets", resource: "state=NEW" })).toBe(false);
+  expect(await screen.findByText("HT261215P1-OWN")).toBeVisible();
+});
