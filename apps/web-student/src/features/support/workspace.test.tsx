@@ -1,15 +1,22 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { expect, it, vi } from "vitest";
 import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { UiStringsProvider } from "@thi360/ui";
+import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { ApiStatusError, createBrowserApiClient, studentPrincipalGuard } from "@/lib/api/client";
 import { writeListReturnUrl } from "@/lib/list-return";
+import { STUDENT_SESSION_CHANNEL_NAME } from "@/lib/realtime/session-sync";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import * as session from "@/features/session/api";
+import viMessages from "@/messages/vi.json";
+import { QueryProvider } from "@/providers/query-provider";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import { renderWithProviders } from "@/test/render";
 import * as boundary from "./submission";
 import { SupportWorkspace } from "./workspace";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/account/support", useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account/support", useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 it("removes the account, thread and file on an owner-check 401 without a second conversation read", async () => {
   document.cookie = "thi360_xsrf=workspace; path=/";
   const id = crypto.randomUUID();
@@ -351,6 +358,387 @@ it("R1-2: SupportWorkspace đang mở ẩn ngay phiếu A và nạp B khi lệch
     });
   } finally {
     studentPrincipalGuard.reset();
+    vi.restoreAllMocks();
+  }
+});
+
+class WorkspaceBroadcastChannel {
+  static channels = new Map<string, Set<WorkspaceBroadcastChannel>>();
+  private listeners = new Set<(event: MessageEvent) => void>();
+
+  constructor(readonly name: string) {
+    let set = WorkspaceBroadcastChannel.channels.get(name);
+    if (!set) {
+      set = new Set();
+      WorkspaceBroadcastChannel.channels.set(name, set);
+    }
+    set.add(this);
+  }
+
+  postMessage(data: unknown) {
+    const set = WorkspaceBroadcastChannel.channels.get(this.name);
+    if (!set) return;
+    for (const peer of Array.from(set)) {
+      if (peer !== this) {
+        for (const listener of Array.from(peer.listeners)) {
+          listener({ data } as MessageEvent);
+        }
+      }
+    }
+  }
+
+  addEventListener(_type: string, listener: (event: MessageEvent) => void) {
+    this.listeners.add(listener);
+  }
+
+  removeEventListener(_type: string, listener: (event: MessageEvent) => void) {
+    this.listeners.delete(listener);
+  }
+
+  close() {
+    WorkspaceBroadcastChannel.channels.get(this.name)?.delete(this);
+    this.listeners.clear();
+  }
+}
+
+function deferredResponse() {
+  let resolve!: (res: Response) => void;
+  const promise = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+function makeWorkspaceJson(body: unknown, principal: string, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json",
+      [PRINCIPAL_HEADER_NAME]: principal,
+    },
+  });
+}
+
+it("R2-1: cây thật <QueryProvider><SupportWorkspace/> đổi phiên A->B qua session-opened chỉ gắn chủ đúng 1 lần, không stale-epoch kẹt màn lỗi", async () => {
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r2-1-opened; path=/";
+  const id = crypto.randomUUID();
+  const USER_A = { ...STUDENT_SESSION, id: "u-r21-a", username: "student.a", fullName: "Học viên A" };
+  const USER_B = { ...STUDENT_SESSION, id: "u-r21-b", username: "student.b", fullName: "Học viên B" };
+  let activeSession = USER_A;
+  let activePrincipal = "principal-r21-A";
+  let switchingToB = false;
+  let bMeCallCount = 0;
+  let secondBMe: ReturnType<typeof deferredResponse> | null = null;
+  const bTicketInFlight: Array<ReturnType<typeof deferredResponse>> = [];
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const pathname = new URL(url, window.location.origin).pathname;
+    if (pathname === "/api/v1/me") {
+      if (switchingToB) {
+        bMeCallCount += 1;
+        if (bMeCallCount === 2) {
+          secondBMe = deferredResponse();
+          return secondBMe.promise;
+        }
+      }
+      return makeWorkspaceJson(activeSession, activePrincipal);
+    }
+    if (pathname.endsWith("/intake-state")) {
+      return makeWorkspaceJson({ intakeAllowed: false }, activePrincipal);
+    }
+    if (pathname.endsWith(`/tickets/${id}/messages`)) {
+      return makeWorkspaceJson(
+        {
+          items: [
+            {
+              messageId: `m-${activeSession.id}`,
+              author: "STAFF",
+              receivedAt: "2026-12-10T02:05:00Z",
+              text: activeSession.id === USER_B.id ? "Nội dung phiếu của B" : "Nội dung phiếu của A",
+              files: [],
+            },
+          ],
+          nextCursor: null,
+        },
+        activePrincipal,
+      );
+    }
+    if (pathname.endsWith(`/tickets/${id}`)) {
+      if (switchingToB && activeSession.id === USER_B.id && secondBMe) {
+        const d = deferredResponse();
+        bTicketInFlight.push(d);
+        return d.promise;
+      }
+      return makeWorkspaceJson(
+        {
+          ticketId: id,
+          code: activeSession.id === USER_B.id ? "HT-R21-B" : "HT-R21-A",
+          shortTitle: activeSession.id === USER_B.id ? "Phiếu R21 B" : "Phiếu R21 A",
+          category: "OTHER",
+          state: "IN_PROGRESS",
+          source: null,
+          relatedTicketId: null,
+          receivedAt: "2026-12-10T02:00:00Z",
+        },
+        activePrincipal,
+      );
+    }
+    return makeWorkspaceJson({}, activePrincipal, 404);
+  });
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <SupportWorkspace screen={{ view: "detail", id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText("Nội dung phiếu của A")).toBeVisible();
+    expect(studentPrincipalGuard.current()).toBe("principal-r21-A");
+
+    bindSpy.mockClear();
+    activeSession = USER_B;
+    activePrincipal = "principal-r21-B";
+    switchingToB = true;
+
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-r21-b" });
+    peer.close();
+
+    // Old data of A must hide immediately (synchronously)
+    expect(screen.queryByText("Nội dung phiếu của A")).toBeNull();
+
+    // If a second /me was fired by a parallel race, release it while B's ticket GET is in flight
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      if (secondBMe) {
+        secondBMe.resolve(makeWorkspaceJson(USER_B, "principal-r21-B"));
+        secondBMe = null;
+      }
+      for (const pending of bTicketInFlight.splice(0)) {
+        pending.resolve(
+          makeWorkspaceJson(
+            {
+              ticketId: id,
+              code: "HT-R21-B",
+              shortTitle: "Phiếu R21 B",
+              category: "OTHER",
+              state: "IN_PROGRESS",
+              source: null,
+              relatedTicketId: null,
+              receivedAt: "2026-12-10T02:00:00Z",
+            },
+            "principal-r21-B",
+          ),
+        );
+      }
+    });
+
+    expect(await screen.findByText("Nội dung phiếu của B")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+    expect(bindSpy).toHaveBeenCalledWith("principal-r21-B", "evt-r21-b");
+    expect(bMeCallCount).toBe(1);
+  } finally {
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("R2-1: cây thật <QueryProvider><SupportWorkspace/> đổi phiên A->B qua onMismatch, A->B->C liên tiếp và đăng xuất giữa chừng", async () => {
+  studentPrincipalGuard.reset();
+  WorkspaceBroadcastChannel.channels.clear();
+  vi.stubGlobal("BroadcastChannel", WorkspaceBroadcastChannel);
+  document.cookie = "thi360_xsrf=r2-1-mismatch; path=/";
+  const id = crypto.randomUUID();
+  const USER_A = { ...STUDENT_SESSION, id: "u-r21m-a", username: "student.a", fullName: "Học viên A" };
+  const USER_B = { ...STUDENT_SESSION, id: "u-r21m-b", username: "student.b", fullName: "Học viên B" };
+  const USER_C = { ...STUDENT_SESSION, id: "u-r21m-c", username: "student.c", fullName: "Học viên C" };
+  let activeSession = USER_A;
+  let activePrincipal = "principal-m-A";
+  let holdMeQueue: Array<ReturnType<typeof deferredResponse>> = [];
+  let holdNextMeCount = 0;
+  let slowSecondMe: ReturnType<typeof deferredResponse> | null = null;
+  let mismatchMeCalls = 0;
+  let mismatchPhase = false;
+  const mismatchTicketInFlight: Array<ReturnType<typeof deferredResponse>> = [];
+  const bindSpy = vi.spyOn(studentPrincipalGuard, "bind");
+
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const pathname = new URL(url, window.location.origin).pathname;
+    if (pathname === "/api/v1/me") {
+      if (holdNextMeCount > 0) {
+        holdNextMeCount -= 1;
+        const d = deferredResponse();
+        holdMeQueue.push(d);
+        return d.promise;
+      }
+      if (mismatchPhase) {
+        mismatchMeCalls += 1;
+        if (mismatchMeCalls === 2) {
+          slowSecondMe = deferredResponse();
+          return slowSecondMe.promise;
+        }
+      }
+      return makeWorkspaceJson(activeSession, activePrincipal);
+    }
+    if (pathname.endsWith("/intake-state")) {
+      return makeWorkspaceJson({ intakeAllowed: false }, activePrincipal);
+    }
+    if (pathname.endsWith(`/tickets/${id}/messages`)) {
+      return makeWorkspaceJson(
+        {
+          items: [
+            {
+              messageId: `m-${activeSession.id}`,
+              author: "STAFF",
+              receivedAt: "2026-12-10T02:05:00Z",
+              text: `Tin của ${activeSession.username}`,
+              files: [],
+            },
+          ],
+          nextCursor: null,
+        },
+        activePrincipal,
+      );
+    }
+    if (pathname.endsWith(`/tickets/${id}`)) {
+      if (mismatchPhase && slowSecondMe) {
+        const d = deferredResponse();
+        mismatchTicketInFlight.push(d);
+        return d.promise;
+      }
+      return makeWorkspaceJson(
+        {
+          ticketId: id,
+          code: `HT-${activeSession.username}`,
+          shortTitle: `Phiếu của ${activeSession.username}`,
+          category: "OTHER",
+          state: "IN_PROGRESS",
+          source: null,
+          relatedTicketId: null,
+          receivedAt: "2026-12-10T02:00:00Z",
+        },
+        activePrincipal,
+      );
+    }
+    return makeWorkspaceJson({ count: 1 }, activePrincipal);
+  });
+
+  const hub = createFakeRealtimeHub();
+  try {
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone={APP_TIME_ZONE}>
+        <UiStringsProvider locale="vi">
+          <QueryProvider hub={hub}>
+            <SupportWorkspace screen={{ view: "detail", id }} />
+          </QueryProvider>
+        </UiStringsProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText("Tin của student.a")).toBeVisible();
+
+    // 1. A -> B via onMismatch
+    bindSpy.mockClear();
+    activeSession = USER_B;
+    activePrincipal = "principal-m-B";
+    mismatchPhase = true;
+
+    await expect(createBrowserApiClient().GET("/api/v1/me/notifications/unread-count")).rejects.toThrow();
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      if (slowSecondMe) {
+        slowSecondMe.resolve(makeWorkspaceJson(USER_B, "principal-m-B"));
+        slowSecondMe = null;
+      }
+      for (const pending of mismatchTicketInFlight.splice(0)) {
+        pending.resolve(
+          makeWorkspaceJson(
+            {
+              ticketId: id,
+              code: "HT-student.b",
+              shortTitle: "Phiếu của student.b",
+              category: "OTHER",
+              state: "IN_PROGRESS",
+              source: null,
+              relatedTicketId: null,
+              receivedAt: "2026-12-10T02:00:00Z",
+            },
+            "principal-m-B",
+          ),
+        );
+      }
+    });
+
+    expect(await screen.findByText("Tin của student.b")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+    expect(mismatchMeCalls).toBe(1);
+    mismatchPhase = false;
+
+    // 2. Consecutive B -> C while B's rebind /me is still pending -> final state MUST be C
+    bindSpy.mockClear();
+    holdMeQueue = [];
+    holdNextMeCount = 2;
+    const peer = new WorkspaceBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-seq-b" });
+    await waitFor(() => expect(holdMeQueue.length).toBe(1));
+    expect(screen.queryByText("Tin của student.b")).toBeNull();
+
+    activeSession = USER_C;
+    activePrincipal = "principal-m-C";
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-seq-c" });
+    await waitFor(() => expect(holdMeQueue.length).toBe(2));
+
+    await act(async () => {
+      // Older B resolves BEFORE C — must be ignored and never bind B
+      holdMeQueue[0]!.resolve(makeWorkspaceJson(USER_B, "principal-m-B"));
+      await Promise.resolve();
+      holdMeQueue[1]!.resolve(makeWorkspaceJson(USER_C, "principal-m-C"));
+    });
+
+    expect(await screen.findByText("Tin của student.c")).toBeVisible();
+    expect(screen.queryByText("Tin của student.b")).toBeNull();
+    expect(bindSpy).toHaveBeenCalledTimes(1);
+    expect(bindSpy).toHaveBeenCalledWith("principal-m-C", "evt-seq-c");
+
+    // 3. Logout midway while a new session-opened /me is still in flight -> must stay guest
+    bindSpy.mockClear();
+    holdMeQueue = [];
+    holdNextMeCount = 1;
+    peer.postMessage({ type: "session-opened", sessionEventId: "evt-before-logout" });
+    await waitFor(() => expect(holdMeQueue.length).toBe(1));
+
+    peer.postMessage({ type: "session-logged-out" });
+    peer.close();
+
+    await act(async () => {
+      holdMeQueue[0]!.resolve(makeWorkspaceJson(USER_B, "principal-m-B"));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(screen.queryByText("Tin của student.b")).toBeNull();
+    expect(screen.queryByText("Tin của student.c")).toBeNull();
+    expect(bindSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  } finally {
+    studentPrincipalGuard.reset();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }
 });

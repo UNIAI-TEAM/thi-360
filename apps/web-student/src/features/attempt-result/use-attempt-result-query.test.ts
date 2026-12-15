@@ -7,6 +7,7 @@ import { studentPrincipalGuard } from "@/lib/api/client";
 import { DenialStoreProvider } from "@/lib/realtime/gated-query";
 import { createFakeRealtimeHub, createTestRealtimeHub } from "@/lib/realtime/test-hub";
 import {
+  ATTEMPT_RESULT_QUERY_KEY,
   ESSAY_AI_POLL_INTERVAL_MS,
   ESSAY_AI_POLL_TIMEOUT_MS,
   GRADING_POLL_INTERVAL_MS,
@@ -420,7 +421,7 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
     });
     const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
     client.setQueryData(
-      ["attempt-result", "u-1", "att-r1-10-cache"],
+      ATTEMPT_RESULT_QUERY_KEY("att-r1-10-cache", "u-1"),
       makeResult({ attemptId: "att-r1-10-cache", state: "GRADING" }),
     );
     const loadCached = vi.fn(async () =>
@@ -448,8 +449,130 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
       { wrapper: CachedWrapper },
     );
 
+    expect(cachedHook.result.current.resultQuery.data?.state).toBe("GRADING");
     await vi.waitFor(() => expect(loadCached).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(cachedHook.result.current.resultQuery.data?.state).toBe("SCORED"));
     cachedHook.unmount();
+  });
+
+  it("R2-4 (#8): unhealthy -> hidden -> visible (gia hạn 180s) -> healthy -> poll 125s -> qua hạn mới 180s vẫn đọc 1 GET nợ bù và áp SCORED", async () => {
+    vi.useFakeTimers();
+    setVisibility("visible");
+    const hub = createFakeRealtimeHub({ kind: "unhealthy", since: 0 });
+    let scored = false;
+    const loadResult = vi.fn(async () =>
+      scored
+        ? makeResult({ attemptId: "att-r2-4", state: "SCORED", displayScore: 49, rawScore: 49 })
+        : makeResult({ attemptId: "att-r2-4", state: "GRADING" }),
+    );
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-r2-4",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(result.current.resultQuery.data?.state).toBe("GRADING");
+
+    // t = 30s: hide tab while unhealthy (!wasStretched)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+      setVisibility("hidden");
+    });
+
+    // t = 60s: return visible -> deadline resets to 60s + 120s = 180s
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+      setVisibility("visible");
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // t = 70s: hub becomes healthy -> markStretched()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+      hub.setHealth({ kind: "healthy", lastFrameAt: Date.now() });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // t = 125s: a poll happens past old 120s deadline while still GRADING
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(55_000);
+    });
+    expect(result.current.gradingTimedOut).toBe(false);
+
+    // t = 179s: server becomes SCORED before the new 180s deadline
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(53_800);
+    });
+    scored = true;
+    const callsBeforeNewDeadline = loadResult.mock.calls.length;
+
+    // t = 181s: cross new 180s deadline -> must run 1 debt catch-up GET and apply SCORED
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_500);
+    });
+
+    expect(loadResult.mock.calls.length).toBeGreaterThan(callsBeforeNewDeadline);
+    expect(result.current.resultQuery.data?.state).toBe("SCORED");
+    expect(result.current.gradingTimedOut).toBe(false);
+    unmount();
+  });
+
+  it("R2-5 (#8): đổi attemptId tại chỗ khi hub giữ healthy vẫn gọi attachToHealthy(true) cho cache sẵn của attempt mới", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
+    client.setQueryData(
+      ATTEMPT_RESULT_QUERY_KEY("att-r25-1", "u-1"),
+      makeResult({ attemptId: "att-r25-1", state: "GRADING" }),
+    );
+    client.setQueryData(
+      ATTEMPT_RESULT_QUERY_KEY("att-r25-2", "u-1"),
+      makeResult({ attemptId: "att-r25-2", state: "GRADING" }),
+    );
+    const loadResult = vi.fn(async (id: string) =>
+      makeResult({ attemptId: id, state: "GRADING" }),
+    );
+    const Wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          DenialStoreProvider,
+          { store },
+          createElement(RealtimeProvider, { hub }, children),
+        ),
+      );
+
+    const { rerender, unmount } = renderHook(
+      ({ attemptId }: { attemptId: string }) =>
+        useAttemptResultQuery({
+          attemptId,
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { initialProps: { attemptId: "att-r25-1" }, wrapper: Wrapper },
+    );
+
+    await vi.waitFor(() => expect(loadResult).toHaveBeenCalledWith("att-r25-1"));
+
+    rerender({ attemptId: "att-r25-2" });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(loadResult).toHaveBeenCalledWith("att-r25-2");
+    unmount();
   });
 });

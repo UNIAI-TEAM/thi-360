@@ -25,8 +25,14 @@ import { useCommentary } from "@/features/practice-analysis/use-commentary";
 import type { SupportApi } from "@/features/support/submission";
 import { SupportThread } from "@/features/support/thread";
 import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
-import { DenialStoreProvider } from "@/lib/realtime/gated-query";
-import { REALTIME_SOURCES, type StudentRealtimeSourceSpec } from "@/lib/realtime/sources";
+import { DenialStoreProvider, useGatedQuery } from "@/lib/realtime/gated-query";
+import {
+  attemptResultSource,
+  REALTIME_SOURCES,
+  supportMessagesSource,
+  supportTicketSource,
+  type StudentRealtimeSourceSpec,
+} from "@/lib/realtime/sources";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
@@ -1183,5 +1189,132 @@ describe("REALTIME_SOURCES (AC-8, QC-2 — qua component và hook thật của t
 
     studentPrincipalGuard.bind("principal-B");
     expect(store.isDenied(source)).toBe(false);
+  });
+
+  it("S9 R2-1: useGatedQuery từ chối phản hồi bắt đầu lúc chưa gắn chủ sau khi bind(A) đẩy epoch (không nhận nhầm dữ liệu B vào UI hay QueryCache)", async () => {
+    studentPrincipalGuard.reset();
+    const hub = createFakeRealtimeHub();
+    const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ["s9-r2-1-unbound-leak"] as const;
+    const preBindResponse = deferred<{ owner: string }>();
+
+    const { result, unmount } = renderHook(
+      () =>
+        useGatedQuery(attemptResultSource("att-s9-r2-1"), {
+          queryKey,
+          queryFn: () => preBindResponse.promise,
+          retry: false,
+        }),
+      { wrapper: makeHookWrapper(hub, store, client) },
+    );
+
+    // Epoch advances via bind(A) while pre-bind response (of user B / missing header) is about to resolve
+    act(() => {
+      studentPrincipalGuard.bind("principal-A");
+    });
+
+    await act(async () => {
+      preBindResponse.resolve({ owner: "USER-B-SECRET" });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(result.current.data).toBeUndefined();
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    unmount();
+  });
+
+  it("S9 R2-3: 403 xóa sạch QueryCache của nguồn và anh em cùng cổng; 200 muộn (cả khi denial còn mở lẫn khi đã được lượt mới gỡ) không ghi bẩn QueryCache", async () => {
+    studentPrincipalGuard.bind("principal-cache-A");
+    const hub = createFakeRealtimeHub();
+    const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ["s9-r2-3-cache"] as const;
+    const staleBefore403 = deferred<{ label: string }>();
+    let call = 0;
+
+    const { result, unmount } = renderHook(
+      () =>
+        useGatedQuery(attemptResultSource("att-s9-r2-3"), {
+          queryKey,
+          queryFn: () => {
+            call += 1;
+            if (call === 1) return Promise.resolve({ label: "INITIAL-200" });
+            if (call === 2) return staleBefore403.promise;
+            if (call === 3) return Promise.reject(new ApiStatusError(403, "Forbidden"));
+            return Promise.resolve({ label: "FRESH-200" });
+          },
+          retry: false,
+        }),
+      { wrapper: makeHookWrapper(hub, store, client) },
+    );
+
+    await waitFor(() => expect(result.current.data?.label).toBe("INITIAL-200"));
+    expect(client.getQueryData(queryKey)).toEqual({ label: "INITIAL-200" });
+
+    // Start overlapping GET #2 (stays in flight), then GET #3 returns 403
+    void result.current.refetch();
+    await waitFor(() => expect(call).toBe(2));
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(result.current.isDenied).toBe(true);
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+
+    // Fresh GET #4 succeeds and clears denial
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(result.current.isDenied).toBe(false);
+    expect(client.getQueryData(queryKey)).toEqual({ label: "FRESH-200" });
+
+    // Late GET #2 (started before 403) now resolves while activeDenial === null -> MUST NOT overwrite QueryCache!
+    await act(async () => {
+      staleBefore403.resolve({ label: "LATE-PRE-403-200" });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(client.getQueryData(queryKey)).toEqual({ label: "FRESH-200" });
+    expect(result.current.data).toEqual({ label: "FRESH-200" });
+    unmount();
+
+    // Sibling gate (#20): ticket 200 -> /messages 404 MUST clear ticket's QueryCache entry too
+    const siblingClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const siblingStore = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
+    const ticketKey = ["s9-r2-3-ticket", "t-sib"] as const;
+    const messagesKey = ["s9-r2-3-messages", "t-sib"] as const;
+    let denyMessages = false;
+    const siblingHook = renderHook(
+      () => {
+        const ticket = useGatedQuery(supportTicketSource("t-sib"), {
+          queryKey: ticketKey,
+          queryFn: async () => ({ code: "HT-SIB" }),
+          retry: false,
+        });
+        const messages = useGatedQuery(supportMessagesSource("t-sib"), {
+          queryKey: messagesKey,
+          queryFn: async () => {
+            if (denyMessages) throw new ApiStatusError(404, "Not Found");
+            return { items: ["m1"] };
+          },
+          retry: false,
+        });
+        return { ticket, messages };
+      },
+      { wrapper: makeHookWrapper(hub, siblingStore, siblingClient) },
+    );
+
+    await waitFor(() => expect(siblingHook.result.current.ticket.data?.code).toBe("HT-SIB"));
+    await waitFor(() => expect(siblingHook.result.current.messages.data?.items).toEqual(["m1"]));
+    expect(siblingClient.getQueryData(ticketKey)).toEqual({ code: "HT-SIB" });
+
+    denyMessages = true;
+    await act(async () => {
+      await siblingHook.result.current.messages.refetch();
+    });
+    expect(siblingHook.result.current.ticket.isDenied).toBe(true);
+    expect(siblingClient.getQueryData(ticketKey)).toBeUndefined();
+    expect(siblingClient.getQueryData(messagesKey)).toBeUndefined();
+    siblingHook.unmount();
   });
 });

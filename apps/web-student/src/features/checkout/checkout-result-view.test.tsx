@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RealtimeProvider } from "@thi360/web-kit/realtime";
@@ -1255,6 +1256,53 @@ describe("CheckoutResultView", () => {
       await view.client.refetchQueries({ queryKey: orderKey });
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+    view.unmount();
+  });
+
+  it("R2-5 (#21): đổi ?order= tại chỗ khi hub giữ healthy vẫn gọi attachToHealthy(true) cho cache PENDING_PAYMENT của đơn mới", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    client.setQueryData(
+      MY_ORDER_DETAIL_QUERY_KEY("DHR25A", STUDENT_SESSION.id),
+      makeOrder({ code: "DHR25A", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+    client.setQueryData(
+      MY_ORDER_DETAIL_QUERY_KEY("DHR25B", STUDENT_SESSION.id),
+      makeOrder({ code: "DHR25B", state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+    const loadOrderDetail = vi.fn(async (code: string) =>
+      makeOrder({ code, state: "PENDING_PAYMENT", fulfilledAt: undefined }),
+    );
+
+    navState.search = "order=DHR25A";
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+      { client },
+    );
+
+    await waitFor(() => expect(loadOrderDetail).toHaveBeenCalledWith("DHR25A"));
+
+    navState.search = "order=DHR25B";
+    view.rerender(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(loadOrderDetail).toHaveBeenCalledWith("DHR25B");
     view.unmount();
   });
 });

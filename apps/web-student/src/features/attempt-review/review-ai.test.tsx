@@ -9,8 +9,12 @@ import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
-import type { AttemptReviewResponse } from "./api";
-import type { ApiAiBlockState, AttemptExplanationsResponse } from "./explanations";
+import { ATTEMPT_REVIEW_QUERY_KEY, type AttemptReviewResponse } from "./api";
+import {
+  ATTEMPT_EXPLANATIONS_QUERY_KEY,
+  type ApiAiBlockState,
+  type AttemptExplanationsResponse,
+} from "./explanations";
 import { AttemptReviewView } from "./review-view";
 
 const ATTEMPT_ID = "44444444-4444-4444-8444-444444444401";
@@ -964,5 +968,74 @@ describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(hub.subscriberCount("attempt")).toBe(0));
+  });
+
+  it("R2-5 (#11): đổi attemptId tại chỗ khi hub giữ healthy vẫn gọi attachToHealthy(true) cho cache Generating của attempt mới", async () => {
+    const secondAttemptId = "44444444-4444-4444-8444-444444444402";
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    client.setQueryData(
+      ATTEMPT_REVIEW_QUERY_KEY(ATTEMPT_ID, STUDENT_SESSION.id),
+      makeThreeQuestionReview(),
+    );
+    client.setQueryData(
+      ATTEMPT_REVIEW_QUERY_KEY(secondAttemptId, STUDENT_SESSION.id),
+      { ...makeThreeQuestionReview(), attemptId: secondAttemptId },
+    );
+    client.setQueryData<AttemptExplanationsResponse>(
+      ATTEMPT_EXPLANATIONS_QUERY_KEY(ATTEMPT_ID, STUDENT_SESSION.id, "vi"),
+      {
+        attemptId: ATTEMPT_ID,
+        locale: "vi",
+        items: [{ itemId: "item-1", state: { kind: "Generating" } }],
+      },
+    );
+    client.setQueryData<AttemptExplanationsResponse>(
+      ATTEMPT_EXPLANATIONS_QUERY_KEY(secondAttemptId, STUDENT_SESSION.id, "vi"),
+      {
+        attemptId: secondAttemptId,
+        locale: "vi",
+        items: [{ itemId: "item-1", state: { kind: "Generating" } }],
+      },
+    );
+    const loadExplanations = vi.fn(async (id: string): Promise<AttemptExplanationsResponse> => ({
+      attemptId: id,
+      locale: "vi",
+      items: [{ itemId: "item-1", state: { kind: "Generating" } }],
+    }));
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <AttemptReviewView
+          attemptId={ATTEMPT_ID}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadReview={async (id) => ({ ...makeThreeQuestionReview(), attemptId: id })}
+          loadExplanations={loadExplanations}
+          recordView={async () => undefined}
+        />
+      </RealtimeProvider>,
+      { client },
+    );
+
+    await waitFor(() => expect(loadExplanations).toHaveBeenCalledWith(ATTEMPT_ID));
+
+    view.rerender(
+      <RealtimeProvider hub={hub}>
+        <AttemptReviewView
+          attemptId={secondAttemptId}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadReview={async (id) => ({ ...makeThreeQuestionReview(), attemptId: id })}
+          loadExplanations={loadExplanations}
+          recordView={async () => undefined}
+        />
+      </RealtimeProvider>,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(loadExplanations).toHaveBeenCalledWith(secondAttemptId);
   });
 });
