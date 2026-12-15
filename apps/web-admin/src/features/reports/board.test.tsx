@@ -1,5 +1,5 @@
 import * as apiClient from "@thi360/api-client";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { Board } from "./board";
@@ -264,5 +264,49 @@ describe("Reports Board", () => {
     await waitFor(() => expect(resultRegion).toHaveTextContent("Hỗ trợ thanh toán"));
     expect(resultRegion.textContent).not.toContain(paymentTeamId);
     expect(resultRegion.textContent).not.toContain("NH-");
+  });
+
+  it("hộp thoại Xuất báo cáo hỗ trợ lọc theo nhóm hiển thị tên nhóm, không chứa UUID", async () => {
+    const paymentTeamId = "d15691d1-54c0-42b9-a3e8-dc44167a0d95";
+    searchParamsMock.value = new URLSearchParams("snapshot=snap-sup-export&mode=totals&group=SUPPORT");
+    vi.spyOn(apiClient, "getReportDictionary").mockResolvedValue([
+      { group: "SUPPORT", key: "received", family: "SUPPORT", unit: "ticket" },
+    ]);
+    vi.spyOn(reportModel, "reopen").mockResolvedValue({
+      kind: "totals",
+      group: "SUPPORT",
+      summary: {
+        snapshotId: "snap-sup-export",
+        asOf: "2026-12-04T02:15:09Z",
+        filter: {
+          group: "SUPPORT",
+          fromDate: "2026-11-28",
+          toDate: "2026-12-04",
+          zone: "Asia/Ho_Chi_Minh",
+          teamId: paymentTeamId,
+        },
+        dictionary: [{ group: "SUPPORT", key: "received", family: "SUPPORT", unit: "ticket" }],
+        totals: { received: { availability: "DATA", value: 12 } },
+      },
+    });
+    vi.spyOn(filterOptions, "fetchReportSupportTeams").mockResolvedValue([
+      {
+        value: paymentTeamId,
+        label: "Hỗ trợ thanh toán",
+        textValue: "Hỗ trợ thanh toán Payment support",
+      },
+    ]);
+
+    renderWithProviders(<Board />);
+
+    const teamSelect = await screen.findByRole("combobox", { name: "Nhóm hỗ trợ" });
+    await waitFor(() => expect(teamSelect).toHaveTextContent("Hỗ trợ thanh toán"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Hỗ trợ thanh toán");
+    expect(dialog.textContent).not.toContain(paymentTeamId);
+    expect(within(dialog).queryByText("Xem giá trị đã lọc")).toBeNull();
   });
 });
