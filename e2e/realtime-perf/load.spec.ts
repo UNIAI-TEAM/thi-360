@@ -56,10 +56,16 @@ async function claimAndFinalizeEssay(admin: CookieSession, itemId: string): Prom
   const claimed = await admin.request<{ version?: number }>("POST", `/admin/grading/items/${itemId}/claim`);
   if (claimed.status !== 200) return false;
   const version = claimed.json?.version ?? 0;
+  const detail = await admin.request<{ pointsMax?: number; item?: { pointsMax?: number } }>(
+    "GET",
+    `/admin/grading/items/${itemId}`,
+  );
+  const rawMax = Number(detail.json?.pointsMax ?? detail.json?.item?.pointsMax ?? 1);
+  const points = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(1, rawMax) : 1;
   const finalized = await admin.request("POST", `/admin/grading/items/${itemId}/finalize`, {
     body: {
       expectedVersion: version,
-      points: 8,
+      points,
       comment: "Chấm tự luận đo tải realtime",
     },
   });
