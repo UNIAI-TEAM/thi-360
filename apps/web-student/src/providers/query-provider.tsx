@@ -172,8 +172,6 @@ export function QueryProvider({
   );
 
   const reconcileSeqRef = useRef(0);
-  const reconcilingCountRef = useRef(0);
-  const staleRetryEpochByQueryRef = useRef(new WeakMap<object, number>());
 
   useEffect(() => {
     recoveryRef.current ??= createUnauthorizedRecovery({
@@ -200,7 +198,6 @@ export function QueryProvider({
 
     const reconcileSession = (sessionEventId?: string) => {
       const seq = ++reconcileSeqRef.current;
-      reconcilingCountRef.current += 1;
       clearSessionSynchronously();
 
       return (async () => {
@@ -241,9 +238,7 @@ export function QueryProvider({
         } catch {
           // Transient error during rebind; preserve current location without clearing cookies.
         }
-      })().finally(() => {
-        reconcilingCountRef.current = Math.max(0, reconcilingCountRef.current - 1);
-      });
+      })();
     };
 
     const unsubMismatch = studentPrincipalGuard.onMismatch(() => {
@@ -285,21 +280,7 @@ export function QueryProvider({
 
     const unsubQuery = client.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") {
-        const error = event.action.error;
-        if (
-          error instanceof PrincipalMismatchError &&
-          error.reason === "stale-epoch" &&
-          reconcilingCountRef.current === 0 &&
-          studentPrincipalGuard.current() !== null
-        ) {
-          const currentEpoch = studentPrincipalGuard.epoch();
-          if (staleRetryEpochByQueryRef.current.get(event.query) !== currentEpoch) {
-            staleRetryEpochByQueryRef.current.set(event.query, currentEpoch);
-            void event.query.fetch();
-          }
-          return;
-        }
-        handleError(error, isRealtimeManagedQuery(event.query));
+        handleError(event.action.error, isRealtimeManagedQuery(event.query));
       }
     });
     const unsubMutation = client.getMutationCache().subscribe((event) => {

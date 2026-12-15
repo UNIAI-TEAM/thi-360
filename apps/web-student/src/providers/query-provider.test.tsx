@@ -415,6 +415,8 @@ describe("web-student QueryProvider", () => {
       await waitFor(() => {
         expect(screen.getByTestId("init-data")).toHaveTextContent("7");
       });
+      expect(dataCalls).toBe(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     } finally {
       fetchSpy.mockRestore();
       studentPrincipalGuard.reset();
