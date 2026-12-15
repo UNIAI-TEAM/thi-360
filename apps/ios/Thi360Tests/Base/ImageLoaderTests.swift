@@ -293,6 +293,76 @@ final class ImageLoaderTests: XCTestCase {
             "Cache hit after same-session token refresh must not read Keychain/TokenStore"
         )
     }
+
+    func testClearMemoryCacheWipesAuthenticatedImagesButPreservesPublicImages() async throws {
+        let pngData = try Self.makeSamplePNGData()
+        let tokenStore = CountingTokenStore(
+            initialTokens: SessionTokens(
+                accessToken: "userA-access",
+                refreshToken: "userA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "userA",
+                accountId: "acc-1"
+            )
+        )
+        let privatePath = "/api/v1/assets/private-clear-r2.png"
+        let publicOptOutPath = "/api/v1/assets/public-optout-clear-r2.png"
+        let publicCoverPath = "/api/v1/public/storefront/covers/cover-clear-r2.png"
+        let transport = ContractFakeTransport()
+        for path in [privatePath, publicOptOutPath, publicCoverPath] {
+            transport.register(method: .get, path: path) { _ in
+                var fields = HTTPFields()
+                fields[.contentType] = "image/png"
+                return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(pngData))
+            }
+        }
+
+        let client = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let loader = ImageLoader(
+            apiBaseURL: client.serverURL,
+            tokenStore: tokenStore,
+            refresher: client.refresher,
+            fetcher: ClientTransportImageDataFetcher(transport: transport)
+        )
+
+        let privateURL = try XCTUnwrap(loader.resolveURL(privatePath))
+        let publicOptOutURL = try XCTUnwrap(loader.resolveURL(publicOptOutPath))
+        let publicCoverURL = try XCTUnwrap(loader.resolveURL(publicCoverPath))
+
+        _ = try await loader.loadImage(from: privateURL, authenticated: true)
+        _ = try await loader.loadImage(from: publicOptOutURL, authenticated: false)
+        _ = try await loader.loadImage(from: publicCoverURL, authenticated: true)
+        XCTAssertNotNil(loader.cachedImage(for: privateURL))
+        XCTAssertNotNil(loader.cachedImage(for: publicOptOutURL))
+        XCTAssertNotNil(loader.cachedImage(for: publicCoverURL))
+
+        loader.clearMemoryCache()
+
+        XCTAssertNil(loader.cachedImage(for: privateURL), "clearMemoryCache must wipe authenticated image cache")
+        XCTAssertNotNil(
+            loader.cachedImage(for: publicOptOutURL),
+            "clearMemoryCache must preserve public (authenticated: false) image cache by default"
+        )
+        XCTAssertNotNil(
+            loader.cachedImage(for: publicCoverURL),
+            "clearMemoryCache must preserve /api/v1/public/ image cache by default"
+        )
+
+        _ = try await loader.loadImage(from: publicOptOutURL, authenticated: false)
+        _ = try await loader.loadImage(from: publicCoverURL, authenticated: true)
+        XCTAssertEqual(transport.callCount(method: .get, path: publicOptOutPath), 1)
+        XCTAssertEqual(transport.callCount(method: .get, path: publicCoverPath), 1)
+
+        _ = try await loader.loadImage(from: privateURL, authenticated: true)
+        XCTAssertEqual(transport.callCount(method: .get, path: privatePath), 2)
+    }
 }
 
 private final class CountingTokenStore: TokenStore, @unchecked Sendable {
