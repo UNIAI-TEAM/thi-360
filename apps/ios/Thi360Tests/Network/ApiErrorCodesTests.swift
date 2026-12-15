@@ -169,6 +169,63 @@ final class ApiErrorCodesTests: XCTestCase {
         XCTAssertEqual(codes, ["APP_UPDATE_REQUIRED", "APP_UPDATE_REQUIRED"])
     }
 
+    func testImageLoaderIgnoresErrorCodesFromThirdPartyOriginWhilePublishingFromApiOrigin() async throws {
+        final class ErrorImageFetcher: ImageDataFetching {
+            func fetch(_ request: URLRequest) async throws -> (Data, Int) {
+                (Data(#"{"code":"APP_UPDATE_REQUIRED"}"#.utf8), 410)
+            }
+        }
+
+        let apiOrigin = URL(string: "https://api.thi360.test")!
+        let bus = ApiErrorCodes()
+        let stream = bus.stream()
+        let firstCodeTask = Task<String?, Never> {
+            for await code in stream { return code }
+            return nil
+        }
+        await Task.yield()
+
+        let loader = ImageLoader(
+            apiBaseURL: apiOrigin,
+            tokenStore: InMemoryTokenStore(),
+            fetcher: ErrorImageFetcher(),
+            apiErrorCodes: bus
+        )
+
+        _ = try? await loader.loadImage(
+            from: URL(string: "https://cdn.other.example/cover.png")!,
+            authenticated: false
+        )
+        _ = try? await loader.loadImage(
+            from: URL(string: "https://api.thi360.test/static/cover.png")!,
+            authenticated: false
+        )
+
+        let unexpectedCode = await Self.firstValue(from: firstCodeTask, timeoutSeconds: 0.25)
+        XCTAssertNil(
+            unexpectedCode,
+            "ImageLoader must ignore error codes from third-party origins or non-/api/v1 paths"
+        )
+
+        let apiStream = bus.stream()
+        let apiCodeTask = Task<String?, Never> {
+            for await code in apiStream { return code }
+            return nil
+        }
+        await Task.yield()
+
+        _ = try? await loader.loadImage(
+            from: URL(string: "https://api.thi360.test/api/v1/public/cover")!,
+            authenticated: false
+        )
+        let apiCode = await Self.firstValue(from: apiCodeTask, timeoutSeconds: 1.0)
+        XCTAssertEqual(
+            apiCode,
+            "APP_UPDATE_REQUIRED",
+            "ImageLoader must still publish error codes from apiBaseURL /api/v1 responses"
+        )
+    }
+
     func testRealURLSessionAutoDecompressedGzipErrorResponsePublishesErrorCode() async throws {
         let payload = Data(#"{"code":"APP_UPDATE_REQUIRED","message":"Update required","fieldErrors":[],"traceId":"tr-gzip"}"#.utf8)
         let gzipped = try Self.makeValidGzipData(payload)
