@@ -23,7 +23,6 @@ class RefundCreditEvidenceIT extends RefundCreditFixture {
         staff(QUEUE, "ORDER.VIEW", "ORDER.REFUND");
         var accountant = login(true, null);
         var src = recordedRefund(account.getId());
-        delegate(account.getId(), src);
         assertThat(
                         jdbc.queryForObject(
                                 """
@@ -40,13 +39,12 @@ SELECT count(*) FROM commerce.money_transition WHERE refund_id=? AND kind='REFUN
         assertThat(summary.required("dueAt").asText()).isEqualTo("2020-12-24T10:30:00Z");
         assertThat(summary.required("recordedAt").asText()).isEqualTo("2020-12-16T03:00:00Z");
         assertThat(summary.required("verification").isNull()).isTrue();
-        assertThat(summary.required("canConfirm").asBoolean()).isFalse();
+        assertThat(summary.required("canConfirm").asBoolean()).isTrue();
     }
 }
 
 abstract class RefundCreditFixture extends SupportHttpFixture {
     private final List<Source> createdRefunds = new ArrayList<>();
-    private final List<UUID> createdDelegations = new ArrayList<>();
 
     record Source(UUID order, UUID payment, UUID decision, UUID refund) {
         String path() {
@@ -73,10 +71,6 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
         CommerceTestFixtures.deleteStubOrders(
                 jdbc, createdRefunds.stream().map(Source::order).toList());
         createdRefunds.clear();
-        for (UUID delegationId : createdDelegations) {
-            jdbc.update("DELETE FROM identity.ops_delegation WHERE id = ?", delegationId);
-        }
-        createdDelegations.clear();
     }
 
     static Source recordedRefund(org.springframework.jdbc.core.JdbcTemplate jdbc, UUID actor) {
@@ -230,27 +224,5 @@ VALUES(?,?,?,?,50000,'API','SUCCEEDED',?,'fixture','00','06','fixture',
                 s.refund().toString().replace("-", ""),
                 s.refund().toString());
         return s;
-    }
-
-    UUID delegate(UUID actor, Source src) {
-        var items = List.of(src.order(), src.payment()).stream().sorted().toList();
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                """
-INSERT INTO identity.ops_delegation(id,owner_realm,owner_id,action,case_id,source_id,
-    source_revision,item_ids,valid_from,valid_until,grantor_realm,grantor_id,basis_id)
-VALUES(?,'APP',?,'VERIFY_REFUND_CREDIT',?,?,1,ARRAY[?,?]::uuid[],
-    now()-interval '1 minute',now()+interval '1 hour','MASTER',?,?)
-""",
-                id,
-                actor,
-                src.decision(),
-                src.refund(),
-                items.getFirst(),
-                items.getLast(),
-                UUID.randomUUID(),
-                UUID.randomUUID());
-        createdDelegations.add(id);
-        return id;
     }
 }

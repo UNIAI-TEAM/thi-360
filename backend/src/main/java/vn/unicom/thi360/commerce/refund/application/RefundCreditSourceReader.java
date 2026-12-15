@@ -37,7 +37,7 @@ class RefundCreditSourceReader implements RefundCreditSource {
                             rs.getTimestamp("approved_at").toInstant(), APPROVAL_REVISION,
                             State.valueOf(rs.getString("state")),recorded==null?null:recorded.toInstant(),
                             rs.getObject("recorded_id", UUID.class),rs.getObject("reversal_id", UUID.class),
-                            rs.getBoolean("reconciliation"),null);
+                            rs.getBoolean("reconciliation"));
                 }).optional();
     }
 }

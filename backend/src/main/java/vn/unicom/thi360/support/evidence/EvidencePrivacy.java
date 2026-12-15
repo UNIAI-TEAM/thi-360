@@ -7,7 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.unicom.thi360.audit.spi.AuditEvent.Operation;
 import vn.unicom.thi360.identity.spi.*;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.*;
+import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
+import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
 import vn.unicom.thi360.support.realtime.SupportSignals;
@@ -15,7 +16,6 @@ import vn.unicom.thi360.support.realtime.SupportSignals;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -24,7 +24,7 @@ class EvidencePrivacy {
     private final JdbcTemplate db;
     private final EvidenceService files;
     private final SupportCaseChanges cases;
-    private final OperationsDelegationReader grants;
+    private final OperationsAccess access;
     private final AccountDeletionState owners;
     private final Clock clock;
     private final SupportSignals signals;
@@ -33,14 +33,14 @@ class EvidencePrivacy {
             JdbcTemplate db,
             EvidenceService files,
             SupportCaseChanges cases,
-            OperationsDelegationReader grants,
+            OperationsAccess access,
             AccountDeletionState owners,
             Clock clock,
             SupportSignals signals) {
         this.db = db;
         this.files = files;
         this.cases = cases;
-        this.grants = grants;
+        this.access = access;
         this.owners = owners;
         this.clock = clock;
         this.signals = signals;
@@ -158,14 +158,14 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
                 || !files.alive(item)
                 || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
                 || !clock.instant().isBefore(cmd.reviewAt())) throw EvidenceService.missing();
-        var receipt = authorize(item, cmd.caseId(), Action.MANAGE_EVIDENCE_HOLD);
+        var actor = authorize(item, QueueAction.MODIFY);
         if (db.update(
                         "INSERT INTO support.evidence_hold(file_id,case_id,basis,responsible_id,review_at)"
                                 + " VALUES(?,?,?,?,?)",
                         file,
                         cmd.caseId(),
                         cmd.basis(),
-                        receipt.owner().principalId(),
+                        actor.principalId(),
                         Timestamp.from(cmd.reviewAt()))
                 > 0) {
             if (item.internal()) signals.deskTickets();
@@ -175,7 +175,7 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
     }
 
     void release(UUID file, UUID caseId) {
-        var item = held(file, caseId, Action.MANAGE_EVIDENCE_HOLD);
+        var item = held(file, caseId, QueueAction.MODIFY);
         if (db.update("DELETE FROM support.evidence_hold WHERE file_id=?", file) > 0) {
             if (item.internal()) signals.deskTickets();
             else signals.ticketThreadAndUpload(item.ticket(), item.owner());
@@ -187,13 +187,13 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
     }
 
     EvidenceService.Content readHeld(UUID file, UUID caseId, boolean head) {
-        var item = held(file, caseId, Action.READ_HELD_EVIDENCE);
+        var item = held(file, caseId, QueueAction.VIEW);
         files.event(Operation.FILE_PROCESSED, file);
         return new EvidenceService.Content(
                 item.type(), item.size(), head ? null : files.bytes(file));
     }
 
-    private EvidenceService.Item held(UUID file, UUID caseId, Action action) {
+    private EvidenceService.Item held(UUID file, UUID caseId, QueueAction action) {
         var item = files.lock(file);
         if (!item.held()
                 || !db.queryForList(
@@ -201,15 +201,15 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
                                 UUID.class,
                                 file)
                         .contains(caseId)) throw EvidenceService.missing();
-        authorize(item, caseId, action);
+        authorize(item, action);
         return item;
     }
 
-    private Receipt authorize(EvidenceService.Item item, UUID caseId, Action action) {
-        long revision =
-                db.queryForObject(
-                        "SELECT version FROM support.evidence WHERE id=?", Long.class, item.id());
-        return grants.requireCurrent(
-                new Scope(action, caseId, item.ticket(), revision, Set.of(item.id()), null));
+    private Session authorize(EvidenceService.Item item, QueueAction action) {
+        Session session = access.currentSession();
+        if (item.queue() == null || !access.queues(session, action).contains(item.queue())) {
+            throw new ForbiddenException();
+        }
+        return session;
     }
 }

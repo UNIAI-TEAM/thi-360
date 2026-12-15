@@ -192,7 +192,6 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                                 UUID.class,
                                 ticket));
         UUID caseId = UUID.randomUUID();
-        grant(account.getId(), "MANAGE_EVIDENCE_HOLD", caseId, ticket, id);
         String holds = "/api/v1/admin/support/files/" + id + "/holds";
         String command =
                 mapper.writeValueAsString(
@@ -529,19 +528,19 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                         .header("Origin", adminOrigin)
                         .contentType("application/json")
                         .content(command);
-        mockMvc.perform(hold).andExpect(status().isForbidden());
         mockMvc.perform(staff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
                 .andExpect(status().isNotFound());
-        grant(custodian, "MANAGE_EVIDENCE_HOLD", caseId, ticket, id);
         mockMvc.perform(hold).andExpect(status().isNoContent());
         newAccount();
-        var unmandated = deskLogin(team);
+        var viewOnly = deskLoginWithPermissions(team, "SUPPORT.VIEW");
         mockMvc.perform(
-                        unmandated
+                        viewOnly
                                 .authorize(delete(holds + "/" + caseId))
                                 .header("Origin", adminOrigin))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(unmandated.authorize(get(sealed))).andExpect(status().isForbidden());
+        mockMvc.perform(viewOnly.authorize(get(sealed)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM support.evidence_hold WHERE file_id=?",
@@ -549,20 +548,15 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
                                 id))
                 .isOne();
         mockMvc.perform(learner.authorize(get(file(id)))).andExpect(status().isNotFound());
-        mockMvc.perform(staff.authorize(get(sealed))).andExpect(status().isForbidden());
-        UUID readGrant = grant(custodian, "READ_HELD_EVIDENCE", caseId, ticket, id);
         mockMvc.perform(staff.authorize(get(sealed)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(PNG));
         mockMvc.perform(staff.authorize(get(holds + "/" + UUID.randomUUID() + "/content")))
                 .andExpect(status().isNotFound());
         jdbc.update(
-                "UPDATE identity.ops_delegation SET"
-                    + " version=2,revoked_at=now(),revoker_realm='MASTER',revoker_id=grantor_id,revocation_basis_id=?"
-                    + " WHERE id=?",
-                UUID.randomUUID(),
-                readGrant);
-        mockMvc.perform(staff.authorize(get(sealed))).andExpect(status().isForbidden());
+                "DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='QUEUE'",
+                account.getId());
+        mockMvc.perform(viewOnly.authorize(get(sealed))).andExpect(status().isForbidden());
         if (deleteOwner) {
             String desk = "/api/v1/admin/support/files/" + ordinary + "/content";
             mockMvc.perform(staff.authorize(get(desk)))
@@ -666,26 +660,6 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
 
     @org.springframework.beans.factory.annotation.Autowired
     vn.unicom.thi360.shared.outbox.OutboxRelay relay;
-
-    private UUID grant(UUID custodian, String action, UUID caseId, UUID ticket, UUID file) {
-        UUID grant = UUID.randomUUID();
-        jdbc.update(
-                """
-INSERT INTO identity.ops_delegation(id,owner_realm,owner_id,action,case_id,source_id,source_revision,item_ids,
-          valid_from,valid_until,grantor_realm,grantor_id,basis_id)
-SELECT ?,'APP',?,?,?,?,version,ARRAY[id],now()-interval '1 minute',now()+interval '1 hour','MASTER',?,?
-FROM support.evidence WHERE id=?
-""",
-                grant,
-                custodian,
-                action,
-                caseId,
-                ticket,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                file);
-        return grant;
-    }
 
     @Test
     void supportGroupMembersManageAndReadHeldEvidenceWithoutDelegation() throws Exception {

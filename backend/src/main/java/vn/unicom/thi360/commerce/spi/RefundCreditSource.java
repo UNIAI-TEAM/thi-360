@@ -13,7 +13,7 @@ public interface RefundCreditSource {
     record Facts(UUID orderId, UUID paymentId, UUID decisionId, UUID refundId, long amountVnd,
                  Instant approvedAt, long approvalRevision,
                  State state, Instant recordedAt, UUID recordedTransitionId, UUID reversalTransitionId,
-                 boolean requiresReconciliation, String maskedOriginalMethodRef) {}
+                 boolean requiresReconciliation) {}
 
     Optional<Facts> lockForCredit(UUID orderId, UUID paymentId, UUID decisionId, UUID refundId);
 }

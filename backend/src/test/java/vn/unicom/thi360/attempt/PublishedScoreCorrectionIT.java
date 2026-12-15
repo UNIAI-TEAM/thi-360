@@ -34,7 +34,8 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
     @Test
     void independentApprovalPublishesOnlyIssuedVersionAndReplayRetainsOriginals() throws Exception {
         Actor maker = actor("GRADING.MODIFY");
-        Actor reviewer = actor("GRADING.MODIFY");
+        Actor reviewer = actor("GRADING.MANAGE");
+        Actor modifierOnly = actor("GRADING.MODIFY");
         Actor editor = actor("QUESTION.MODIFY", "QUESTION.VIEW");
         Actor learner = actor();
         UUID question = createQuestion(editor);
@@ -69,8 +70,7 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         }
         Map<String, Object> approval = Map.of("version", 1, "attemptIds", ids, "decision", "APPROVE");
         call(maker, entry + "/approval", approval).andExpect(status().isForbidden());
-        call(reviewer, entry + "/approval", approval).andExpect(status().isForbidden());
-        UUID mandate = delegate(reviewer, maker, correction, question, ids);
+        call(modifierOnly, entry + "/approval", approval).andExpect(status().isForbidden());
         call(reviewer, entry + "/approval", Map.of("version", 1, "attemptIds", List.of(a), "decision", "APPROVE"))
                 .andExpect(status().isConflict());
         call(reviewer, entry + "/approval", approval).andExpect(status().isOk());
@@ -139,14 +139,14 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         }
         assertThat(learnerHistory(learner, untouched)).isEmpty();
         assertThat(learnerScore(learner, untouched)).isZero();
-        revoke(mandate);
+        revokeGradingManage(reviewer.id());
         call(maker, entry + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
         assertThat(publications(correction)).isEqualTo(2);
     }
 
     @Test
     void rejectedScopeCannotBePublishedAndARevokedReviewerCannotDecide() throws Exception {
-        Actor maker = actor("GRADING.MODIFY"), reviewer = actor("GRADING.MODIFY");
+        Actor maker = actor("GRADING.MODIFY"), reviewer = actor("GRADING.MANAGE");
         Actor editor = actor("QUESTION.VIEW", "QUESTION.MODIFY");
         UUID question = createQuestion(editor);
         ready(editor, question);
@@ -160,22 +160,20 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         UUID first = UUID.fromString(response(call(maker, "", create).andExpect(status().isOk())).required("id").asText());
         String path = "/" + first;
         call(maker, path + "/preview", Map.of("version", 0)).andExpect(status().isOk());
-        UUID receipt = delegate(reviewer, maker, first, question, scope);
         var stale = response(call(reviewer, path + "/approval", Map.of("version", 0, "attemptIds", scope,
                 "decision", "REJECT")).andExpect(status().isConflict()));
         assertThat(stale.required("code").asText()).isEqualTo("CORRECTION_STATE_CHANGED");
         var denied = response(call(reviewer, path + "/approval", reject).andExpect(status().isOk()));
         assertThat(denied.required("state").asText()).isEqualTo("REJECTED");
         assertThat(denied.required("version").asLong()).isEqualTo(2);
-        assertThat(db.queryForMap("SELECT reviewer_id,delegation_id FROM attempt.score_correction WHERE id=?", first))
-                .containsEntry("reviewer_id", reviewer.id()).containsEntry("delegation_id", receipt);
+        assertThat(db.queryForMap("SELECT reviewer_id, reviewer_realm FROM attempt.score_correction WHERE id=?", first))
+                .containsEntry("reviewer_id", reviewer.id()).containsEntry("reviewer_realm", "APP");
         call(maker, path + "/publication", Map.of("version", 2)).andExpect(status().isConflict());
         assertThat(publications(first)).isZero();
 
         UUID second = UUID.fromString(response(call(maker, "", create).andExpect(status().isOk())).required("id").asText());
         call(maker, "/" + second + "/preview", Map.of("version", 0)).andExpect(status().isOk());
-        UUID revoked = delegate(reviewer, maker, second, question, scope);
-        revoke(revoked);
+        revokeGradingManage(reviewer.id());
         call(reviewer, "/" + second + "/approval", Map.of("version", 1, "attemptIds", scope, "decision", "APPROVE"))
                 .andExpect(status().isForbidden());
         assertThat(db.queryForObject("SELECT state FROM attempt.score_correction WHERE id=?", String.class, second))
@@ -281,29 +279,18 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         return current.required("displayScore").decimalValue();
     }
 
-    private void revoke(UUID mandate) {
+    private void revokeGradingManage(UUID userId) {
         db.update("""
-                UPDATE identity.ops_delegation SET revoked_at=clock_timestamp(), version=2, revoker_id=?,
-                  revoker_realm='MASTER', revocation_basis_id=? WHERE id=?
-                """, UUID.randomUUID(), UUID.randomUUID(), mandate);
+                DELETE FROM identity.role_permission
+                WHERE role_id IN (SELECT role_id FROM identity.user_role WHERE user_id = ?)
+                  AND permission_id = (SELECT id FROM identity.permission WHERE code = 'GRADING.MANAGE')
+                """, userId);
     }
 
     private ResultActions call(Actor actor, String route, Object body) throws Exception {
         return mockMvc.perform(post(PATH + route).header(HttpHeaders.AUTHORIZATION, "Bearer " + actor.token())
                 .header(HttpHeaders.ORIGIN, security.adminOrigins().getFirst())
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)));
-    }
-
-    private UUID delegate(Actor reviewer, Actor maker, UUID correction, UUID question, List<UUID> attempts) {
-        UUID id = UUID.randomUUID();
-        db.update("""
-                INSERT INTO identity.ops_delegation(id,owner_realm,owner_id,action,case_id,source_id,source_revision,
-                   item_ids,maker_realm,maker_id,valid_from,valid_until,grantor_realm,grantor_id,basis_id)
-                VALUES (?,'APP',?,'APPROVE_SCORE_CORRECTION',?,?,1,?,'APP',?,clock_timestamp()-interval '1 minute',
-                   clock_timestamp()+interval '1 hour','MASTER',?,?)
-                """, id, reviewer.id(), correction, question, new org.springframework.jdbc.support.SqlArrayValue("uuid",
-                        attempts.toArray()), maker.id(), UUID.randomUUID(), UUID.randomUUID());
-        return id;
     }
 
 }
