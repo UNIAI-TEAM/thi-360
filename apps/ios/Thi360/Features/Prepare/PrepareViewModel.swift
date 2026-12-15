@@ -13,6 +13,7 @@ final class PrepareViewModel {
     @ObservationIgnored private let startCommand: StartCommand
     @ObservationIgnored private let waitingRetry: WaitingRetry
     @ObservationIgnored private let clock: any PrepareClock
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
     @ObservationIgnored private var localeProvider: () -> AppLocale
     @ObservationIgnored private var onOpenAttemptHandler: ((String) -> Void)?
     @ObservationIgnored private var pendingOpenAttemptId: String?
@@ -51,6 +52,7 @@ final class PrepareViewModel {
         startContextStore: StartContextStore = StartContextStore(storeResolver: { nil }),
         startCommand: StartCommand? = nil,
         clock: any PrepareClock = SystemPrepareClock(),
+        realtimeHub: RealtimeHub? = nil,
         localeProvider: @escaping () -> AppLocale = { .vi },
         onOpenAttempt: ((String) -> Void)? = nil,
         initialState: PrepareScreenState = PrepareScreenState()
@@ -65,6 +67,7 @@ final class PrepareViewModel {
             startContextStore: startContextStore
         )
         self.clock = clock
+        self.realtimeHub = realtimeHub
         self.localeProvider = localeProvider
         self.onOpenAttemptHandler = onOpenAttempt
         self.state = initialState
@@ -430,6 +433,7 @@ final class PrepareViewModel {
             clock: clock,
             api: api,
             initialElapsedSeconds: initialElapsedSeconds,
+            realtimeHub: realtimeHub,
             onReady: { [weak self] readyId in
                 guard let self else { return }
                 self.stopWaiting()
@@ -598,6 +602,7 @@ final class PrepareViewModelRegistry {
             entitlementId: entitlementId,
             api: api,
             startContextStore: startContextStore,
+            realtimeHub: sessionStore?.realtimeHub,
             localeProvider: localeProvider,
             onOpenAttempt: onOpenAttempt
         )

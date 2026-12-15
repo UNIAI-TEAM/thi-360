@@ -476,6 +476,314 @@ final class GradingPollerTests: XCTestCase {
         XCTAssertEqual(ResultPollSchedule.forResult(scoredWithOpenAppeal), .pendingReviewSlow)
         vm.onDisappear()
     }
+
+    func testDilatedGradingPast120sRunsPostDeadlineMakeupGetAnd119sGetDoesNotSatisfyDebt() async {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // Case 1: Cache registered into already-healthy channel -> exact 1 immediate GET, then dilated 60s,
+        // and GET started at 119s returning GRADING at 121s does NOT replace the post-deadline makeup GET!
+        do {
+            let clock = FakePollClock()
+            let poller = GradingPoller(
+                clock: clock,
+                interval: .seconds(3),
+                window: .seconds(120),
+                attemptId: "att-119",
+                realtimeHub: hub
+            )
+            let counter = PollCounter()
+            let getAt119Gate = TestAsyncGate()
+
+            await poller.startIfNeeded(
+                isSceneActive: true,
+                alreadyFreshlyFetched: false,
+                onPoll: {
+                    let call = await counter.increment()
+                    if call == 3 {
+                        // Started at t=119s, resolves at t=121s still GRADING -> must NOT satisfy post-120s debt.
+                        await getAt119Gate.enterAndWait()
+                        return true
+                    }
+                    if call == 4 {
+                        // Post-deadline makeup GET starting at t=121s returns scored (false) -> NO timeout!
+                        return false
+                    }
+                    return true
+                },
+                onTimeout: {
+                    await counter.markTimeout()
+                }
+            )
+            // Call 1 = immediate cache-before-subscribe sync on already-healthy channel.
+            let gotCacheSync = await waitUntilCondition { await counter.pollCount == 1 }
+            XCTAssertTrue(gotCacheSync, "Registering cached state on already-healthy channel must run exactly one GET")
+            await clock.waitForWaiter()
+
+            // Advance 60s -> Call 2 (safety net).
+            await clock.advance(by: .seconds(60))
+            await clock.waitForWaiter()
+            let c2 = await counter.pollCount
+            XCTAssertEqual(c2, 2)
+
+            // Advance to t=119s and trigger signal -> Call 3 starts at t=119s.
+            await clock.advance(by: .seconds(59))
+            sseStream.send(SseFrame(event: "attempt", key: "att-119"))
+            await getAt119Gate.waitUntilEntered()
+            let c3 = await counter.pollCount
+            XCTAssertEqual(c3, 3)
+
+            // Advance past 120s to t=121s, then release Call 3 returning GRADING -> must run Call 4 makeup GET!
+            await clock.advance(by: .seconds(2))
+            await getAt119Gate.release()
+            let gotMakeup = await waitUntilCondition { await counter.pollCount == 4 }
+            XCTAssertTrue(gotMakeup, "GET started at 119s returning at 121s must not replace post-deadline makeup GET")
+            let didTimeout = await counter.didTimeout
+            XCTAssertFalse(didTimeout, "Makeup GET returning scored must show score without timeout")
+            let phase = await poller.phase
+            XCTAssertEqual(phase, .idle)
+        }
+
+        // Case 2: Background at 119s, foreground at 125s while channel is slow/unhealthy -> exact 1 makeup GET!
+        do {
+            let clock = FakePollClock()
+            let poller = GradingPoller(
+                clock: clock,
+                interval: .seconds(3),
+                window: .seconds(120),
+                attemptId: "att-bg-120",
+                realtimeHub: hub
+            )
+            let counter = PollCounter()
+
+            await poller.startIfNeeded(
+                isSceneActive: true,
+                alreadyFreshlyFetched: true,
+                onPoll: {
+                    let call = await counter.increment()
+                    return call < 2 // 1st at 60s = GRADING, 2nd post-120s makeup = SCORED
+                },
+                onTimeout: {
+                    await counter.markTimeout()
+                }
+            )
+            await clock.waitForWaiter()
+
+            await clock.advance(by: .seconds(60))
+            await clock.waitForWaiter()
+            let calls60 = await counter.pollCount
+            XCTAssertEqual(calls60, 1)
+
+            // Background at 119s.
+            await clock.advance(by: .seconds(59))
+            await poller.setSceneActive(false)
+            // Drop SSE while backgrounded so `ready` is slow on foreground return.
+            sseStream.finish()
+            _ = await waitUntilCondition { await !hub.health().isHealthy }
+
+            // Return to foreground at t=125s -> runs ONE makeup GET even without ready!
+            await clock.advance(by: .seconds(6))
+            await poller.setSceneActive(true)
+            let gotMakeup = await waitUntilCondition { await counter.pollCount == 2 }
+            XCTAssertTrue(gotMakeup, "Returning to foreground after 120s when dilated must run one makeup GET")
+            let didTimeout = await counter.didTimeout
+            XCTAssertFalse(didTimeout)
+        }
+
+        // Case 3: #35 pendingReviewAi dilated past 120s -> switches to 60s slow, never times out, fallback doesn't re-grant 120s.
+        do {
+            let driver35 = MockSseHubDriver()
+            let stream35 = driver35.enqueueOpen()
+            let hub35 = RealtimeHub(openStream: driver35.makeOpener(), clock: FakeRealtimeClock())
+            await hub35.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+            let pre35 = Task {
+                let s = await hub35.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { pre35.cancel() }
+            _ = await waitUntilCondition { driver35.openCalls.count == 1 }
+            stream35.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub35.health().isHealthy }
+
+            let clock = FakePollClock()
+            let poller = GradingPoller(
+                clock: clock,
+                interval: .seconds(3),
+                window: .seconds(120),
+                attemptId: "att-35",
+                realtimeHub: hub35
+            )
+            let counter = PollCounter()
+
+            await poller.startOrUpdate(
+                schedule: .pendingReviewAi,
+                isSceneActive: true,
+                alreadyFreshlyFetched: true,
+                onPoll: {
+                    _ = await counter.increment()
+                    return .pendingReviewAi
+                },
+                onTimeout: {
+                    await counter.markTimeout()
+                }
+            )
+            await clock.waitForWaiter()
+            await clock.advance(by: .seconds(60))
+            await clock.waitForWaiter()
+            await clock.advance(by: .seconds(60))
+            await clock.waitForWaiter()
+
+            let modeAfter120 = await poller.activeMode
+            XCTAssertEqual(modeAfter120, .pendingReviewSlow, "#35 must transition to 60s slow after 120s")
+            let countAt120 = await counter.pollCount
+            XCTAssertEqual(countAt120, 2, "Dilated #35 pendingReviewAi must poll at both t=60s and t=120s without a 120s gap")
+            let didTimeout = await counter.didTimeout
+            XCTAssertFalse(didTimeout, "#35 must never report GRADING timeout")
+
+            // Dropping channel does NOT re-grant the 5s/120s fast window.
+            stream35.finish()
+            _ = await waitUntilCondition { await !hub35.health().isHealthy }
+            let countBefore10s = await counter.pollCount
+            await clock.advance(by: .seconds(10))
+            let countAfter10s = await counter.pollCount
+            XCTAssertEqual(countAfter10s, countBefore10s, "Fallback after #35 120s must stay on 60s slow, not re-grant 5s window")
+            await poller.stop()
+        }
+
+        // Case 4 (R1-8): Healthy grading -> background -> channel drops unhealthy -> foreground return runs strictly ONE GET.
+        do {
+            let driverBg = MockSseHubDriver()
+            let streamBg = driverBg.enqueueOpen()
+            let hubBg = RealtimeHub(openStream: driverBg.makeOpener(), clock: FakeRealtimeClock())
+            await hubBg.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+            let preBg = Task {
+                let s = await hubBg.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { preBg.cancel() }
+            _ = await waitUntilCondition { driverBg.openCalls.count == 1 }
+            streamBg.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hubBg.health().isHealthy }
+
+            let clock = FakePollClock()
+            let poller = GradingPoller(
+                clock: clock,
+                interval: .seconds(3),
+                window: .seconds(120),
+                attemptId: "att-bg-no-dup",
+                realtimeHub: hubBg
+            )
+            let counter = PollCounter()
+            await poller.startIfNeeded(
+                isSceneActive: true,
+                alreadyFreshlyFetched: true,
+                onPoll: {
+                    _ = await counter.increment()
+                    return true
+                },
+                onTimeout: {
+                    await counter.markTimeout()
+                }
+            )
+            await clock.waitForWaiter()
+            let initialCount = await counter.pollCount
+            XCTAssertEqual(initialCount, 0)
+
+            // Enter background while healthy, then channel drops unhealthy before returning to foreground.
+            await poller.setSceneActive(false)
+            streamBg.finish()
+            _ = await waitUntilCondition { await !hubBg.health().isHealthy }
+
+            await poller.setSceneActive(true)
+            await clock.waitForWaiter()
+            let countAfterReturn = await counter.pollCount
+            XCTAssertEqual(countAfterReturn, 1, "Returning to foreground when channel dropped unhealthy must run strictly one GET, not duplicate")
+            await poller.stop()
+        }
+    }
+
+    func testModeTransitionInsideInFlightPollDoesNotLeakSubscriberOrOverwriteNewLoop() async {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        // Keep an ambient bell subscriber alive so the hub channel stays open across poller schedule transitions.
+        let ambientSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { ambientSub.cancel() }
+        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened)
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = FakePollClock()
+        let poller = GradingPoller(
+            clock: clock,
+            interval: .seconds(3),
+            window: .seconds(120),
+            attemptId: "att-r15",
+            realtimeHub: hub
+        )
+        let counter = PollCounter()
+
+        // Simulate ResultViewModel.fetchResult() calling poller.startOrUpdate(.pendingReviewAi) re-entrantly from inside onPoll.
+        await poller.startOrUpdate(
+            schedule: .grading,
+            isSceneActive: true,
+            alreadyFreshlyFetched: false,
+            onPoll: {
+                let call = await counter.increment()
+                if call == 1 {
+                    await poller.startOrUpdate(
+                        schedule: .pendingReviewAi,
+                        isSceneActive: true,
+                        alreadyFreshlyFetched: true,
+                        onPoll: {
+                            _ = await counter.increment()
+                            return .pendingReviewAi
+                        },
+                        onTimeout: {}
+                    )
+                    return .pendingReviewAi
+                }
+                return .pendingReviewAi
+            },
+            onTimeout: {}
+        )
+
+        let transitioned = await waitUntilCondition { await poller.activeMode == .pendingReviewAi }
+        XCTAssertTrue(transitioned, "Re-entrant startOrUpdate during in-flight poll must transition cleanly")
+
+        let subsSettled = await waitUntilCondition { await hub.subscriberCount() == 2 }
+        XCTAssertTrue(subsSettled, "Cancelled old loop must not leak duplicate subscriber on hub (1 ambient + 1 poller)")
+        await clock.waitForWaiter()
+
+        let countBeforeSignal = await counter.pollCount
+        sseStream.send(SseFrame(event: "attempt", key: "att-r15"))
+        let gotSinglePoll = await waitUntilCondition { await counter.pollCount == countBeforeSignal + 1 }
+        XCTAssertTrue(gotSinglePoll)
+        try? await Task.sleep(for: .milliseconds(30))
+        let countAfterSignal = await counter.pollCount
+        XCTAssertEqual(countAfterSignal, countBeforeSignal + 1, "Single attempt signal must trigger exactly one poll, not duplicate")
+
+        await poller.stop()
+        let subsAfterStop = await waitUntilCondition { await hub.subscriberCount() == 1 }
+        XCTAssertTrue(subsAfterStop, "Stopping poller must remove all poller subscribers with zero leaks")
+    }
 }
 
 private actor PollCounter {
