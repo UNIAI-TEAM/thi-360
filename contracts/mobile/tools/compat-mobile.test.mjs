@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -1014,3 +1014,425 @@ test("R1-1: legacy-decode.sh không bao giờ exit 0 khi danh sách fixture rỗ
   const resMissingSet = runLegacyDecode(["android", "--set", missingSetPath]);
   assert.notEqual(resMissingSet.status, 0, `Tệp --set không tồn tại phải khác 0:\n${resMissingSet.stdout}\n${resMissingSet.stderr}`);
 });
+
+function toPosixPath(fsPath) {
+  const normalized = fsPath.replace(/\\/g, "/");
+  const drive = normalized.match(/^([A-Za-z]):\/(.*)$/);
+  if (drive) {
+    return `/${drive[1].toLowerCase()}/${drive[2]}`;
+  }
+  return normalized;
+}
+
+function writeExecutable(filePath, content) {
+  writeFileSync(filePath, content.replace(/\r\n/g, "\n"), { encoding: "utf8", mode: 0o755 });
+  chmodSync(filePath, 0o755);
+}
+
+function gitSync(cwd, args) {
+  return execFileSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function createRemoteDecodeFixture(t) {
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "thi360-r2-remote-"));
+  const srcRepo = path.join(tmpDir, "src-repo");
+  const otherRepo = path.join(tmpDir, "other-repo");
+  const fakeHome = path.join(tmpDir, "remote-home");
+  const bareRepo = path.join(fakeHome, "git", "thi-360.git");
+  const baselinesDir = path.join(tmpDir, "baselines");
+  const setFile = path.join(tmpDir, "set.json");
+  const clientBinDir = path.join(tmpDir, "client-bin");
+  const remoteBinDir = path.join(tmpDir, "remote-bin");
+  const markerFile = path.join(tmpDir, "remote-started.marker");
+  const stubPidFile = path.join(tmpDir, "stub.pid");
+  const outFile = path.join(tmpDir, "run.stdout");
+  const errFile = path.join(tmpDir, "run.stderr");
+
+  t.after(() => {
+    try {
+      execFileSync(
+        resolveBashBin(),
+        [
+          "-c",
+          'if [[ -f "$1" ]]; then pid="$(cat "$1" 2>/dev/null || true)"; [[ -n "$pid" ]] && kill -KILL "$pid" 2>/dev/null || true; fi',
+          "--",
+          toPosixPath(stubPidFile),
+        ],
+        { stdio: "ignore" },
+      );
+    } catch {
+      // Ignore cleanup errors on already-exited stub processes.
+    }
+    try {
+      rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      // Ignore transient Windows file lock if an unfixed orphan process just exited.
+    }
+  });
+
+  mkdirSync(path.join(srcRepo, "contracts", "mobile", "api"), { recursive: true });
+  mkdirSync(path.join(srcRepo, "apps", "android"), { recursive: true });
+  mkdirSync(path.join(srcRepo, "apps", "ios"), { recursive: true });
+  mkdirSync(otherRepo, { recursive: true });
+  mkdirSync(path.join(fakeHome, "git"), { recursive: true });
+  mkdirSync(path.join(fakeHome, "tmp"), { recursive: true });
+  mkdirSync(path.join(fakeHome, "ci-locks"), { recursive: true });
+  mkdirSync(clientBinDir, { recursive: true });
+  mkdirSync(remoteBinDir, { recursive: true });
+
+  gitSync(srcRepo, ["init", "-q"]);
+  gitSync(srcRepo, ["config", "user.email", "test@thi360.local"]);
+  gitSync(srcRepo, ["config", "user.name", "Thi360 Test"]);
+
+  const miniOpenApi = {
+    openapi: "3.1.0",
+    info: { title: "Mini Mobile Contract", version: "1.0.0" },
+    paths: {
+      "/api/v1/ping": {
+        get: {
+          operationId: "getPing",
+          responses: { "200": { description: "OK" } },
+        },
+      },
+    },
+  };
+  writeFileSync(
+    path.join(srcRepo, "contracts", "mobile", "openapi-mobile.json"),
+    JSON.stringify(miniOpenApi, null, 2),
+  );
+  writeFileSync(
+    path.join(srcRepo, "contracts", "mobile", "api", "index.json"),
+    JSON.stringify([{ file: "api/ping.json", operationId: "getPing", status: 200 }], null, 2),
+  );
+  writeFileSync(path.join(srcRepo, "contracts", "mobile", "api", "ping.json"), '{"ok":true,"v":1}\n');
+  writeExecutable(
+    path.join(srcRepo, "apps", "android", "gradlew"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+if [[ "\${FAKE_REMOTE_FAIL:-0}" == "1" ]]; then
+  exit 127
+fi
+mkdir -p app/build/test-results/testDevDebugUnitTest
+cat > app/build/test-results/testDevDebugUnitTest/TEST-vn.unicom.thi360.core.network.ContractFixturesTest.xml <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="vn.unicom.thi360.core.network.ContractFixturesTest" tests="1" failures="0" errors="0" skipped="0"/>
+XML
+`,
+  );
+  writeFileSync(path.join(srcRepo, "apps", "ios", "README.txt"), "ios placeholder\n");
+  gitSync(srcRepo, ["add", "."]);
+  gitSync(srcRepo, ["update-index", "--chmod=+x", "apps/android/gradlew"]);
+  gitSync(srcRepo, ["commit", "-q", "-m", "legacy baseline"]);
+  const legacySha = gitSync(srcRepo, ["rev-parse", "HEAD"]);
+
+  writeFileSync(path.join(srcRepo, "contracts", "mobile", "api", "ping.json"), '{"ok":true,"v":2}\n');
+  gitSync(srcRepo, ["add", "contracts/mobile/api/ping.json"]);
+  gitSync(srcRepo, ["commit", "-q", "-m", "head fixture change"]);
+
+  execFileSync("git", ["init", "-q", "--bare", bareRepo], { stdio: "ignore" });
+
+  // Seed an unrelated sentinel ref & tar to prove cleanup only touches this run's ref/file.
+  gitSync(otherRepo, ["init", "-q"]);
+  gitSync(otherRepo, ["config", "user.email", "other@thi360.local"]);
+  gitSync(otherRepo, ["config", "user.name", "Other Run"]);
+  writeFileSync(path.join(otherRepo, "sentinel.txt"), "sentinel\n");
+  gitSync(otherRepo, ["add", "sentinel.txt"]);
+  gitSync(otherRepo, ["commit", "-q", "-m", "other run sentinel"]);
+  const sentinelRef = "refs/heads/legacy-decode/other-run-sentinel";
+  gitSync(otherRepo, ["push", "-q", bareRepo, `HEAD:${sentinelRef}`]);
+
+  const sentinelTars = [
+    "legacy-android-pass2-other-run.tar",
+    "legacy-ios-pass2-other-run.tar",
+  ];
+  for (const tarName of sentinelTars) {
+    writeFileSync(path.join(fakeHome, "tmp", tarName), "sentinel-tar");
+  }
+
+  for (const [id, platform, build] of [
+    ["android-26121410", "ANDROID", 26121410],
+    ["ios-202612141332", "IOS", 202612141332],
+  ]) {
+    const dir = path.join(baselinesDir, id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, "baseline.json"),
+      JSON.stringify({ id, platform, build, version: "1.0.1", sourceSha: legacySha, toleratesUnknown: false }, null, 2),
+    );
+  }
+  writeFileSync(setFile, JSON.stringify({ include: ["api/ping.json"] }, null, 2));
+
+  writeExecutable(
+    path.join(remoteBinDir, "xcodegen"),
+    `#!/usr/bin/env bash
+if [[ "\${FAKE_REMOTE_FAIL:-0}" == "1" ]]; then
+  exit 127
+fi
+exit 0
+`,
+  );
+  writeExecutable(
+    path.join(remoteBinDir, "xcodebuild"),
+    `#!/usr/bin/env bash
+if [[ "\${1:-}" == "-version" ]]; then
+  echo "Xcode 27.1"
+  exit 0
+fi
+if [[ "\${FAKE_REMOTE_FAIL:-0}" == "1" ]]; then
+  exit 127
+fi
+result_path=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-resultBundlePath" && $# -ge 2 ]]; then
+    result_path="$2"
+    shift 2
+  else
+    shift
+  fi
+done
+if [[ -n "$result_path" ]]; then
+  mkdir -p "$result_path"
+fi
+exit 0
+`,
+  );
+  writeExecutable(
+    path.join(remoteBinDir, "xcrun"),
+    `#!/usr/bin/env bash
+if [[ "\${1:-}" == "simctl" ]]; then
+  printf '%s\n' '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"FAKE-SIM-1","isAvailable":true}]}}'
+  exit 0
+fi
+if [[ "\${1:-}" == "xcresulttool" ]]; then
+  printf '%s\n' '{"passedTests":1,"failedTests":0,"skippedTests":0}'
+  exit 0
+fi
+exit 0
+`,
+  );
+
+  writeExecutable(
+    path.join(clientBinDir, "ssh"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) shift 2 ;;
+    -n|-q|-T|-t|-x) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+HOST="\${1:-}"
+shift || true
+CMD="$*"
+export HOME="$FAKE_REMOTE_HOME"
+export PATH="$FAKE_REMOTE_BIN:$PATH"
+if [[ "$CMD" == "bash -s --"* ]]; then
+  printf '%s\n' "$$" > "$STUB_PID_FILE"
+  : > "$STUB_MARKER"
+  case "\${STUB_SSH_MODE:-normal}" in
+    fail-connect)
+      exit 255
+      ;;
+    sleep-remote)
+      exec sleep 30
+      ;;
+    run-remote-under-lock)
+      exec bash -c "$CMD"
+      ;;
+    remote-error)
+      export FAKE_REMOTE_FAIL=1
+      exec bash -c "$CMD"
+      ;;
+    *)
+      exec bash -c "$CMD"
+      ;;
+  esac
+fi
+exec bash -c "$CMD"
+`,
+  );
+
+  function listLegacyRefs() {
+    const out = execFileSync("git", ["--git-dir", bareRepo, "for-each-ref", "--format=%(refname)", "refs/heads/legacy-decode/"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    return out ? out.split(/\r?\n/).filter(Boolean) : [];
+  }
+
+  function listTmpTars() {
+    return readdirSync(path.join(fakeHome, "tmp"))
+      .filter((name) => name.endsWith(".tar"))
+      .sort();
+  }
+
+  function runScenario({ platform, mode, sendSigTerm = false, holdLock = false }) {
+    rmSync(markerFile, { force: true });
+    rmSync(stubPidFile, { force: true });
+
+    const lockDir = path.join(
+      fakeHome,
+      "ci-locks",
+      platform === "android" ? "android-legacy-decode" : "ios-simulator",
+    );
+    rmSync(lockDir, { recursive: true, force: true });
+    if (holdLock) {
+      mkdirSync(lockDir, { recursive: true });
+    }
+
+    const hostEnvName = platform === "android" ? "ANDROID_SSH_HOST" : "IOS_SSH_HOST";
+    const bareEnvName = platform === "android" ? "ANDROID_BARE_REPO" : "IOS_BARE_REPO";
+    const envScript = [
+      `export PATH="${toPosixPath(clientBinDir)}:$PATH"`,
+      `export FAKE_REMOTE_HOME="${toPosixPath(fakeHome)}"`,
+      `export FAKE_REMOTE_BIN="${toPosixPath(remoteBinDir)}"`,
+      `export STUB_SSH_MODE="${mode}"`,
+      `export STUB_MARKER="${toPosixPath(markerFile)}"`,
+      `export STUB_PID_FILE="${toPosixPath(stubPidFile)}"`,
+      `export ANDROID_SSH_HOST=""`,
+      `export IOS_SSH_HOST=""`,
+      `export ${hostEnvName}="fake-remote"`,
+      `export ${bareEnvName}="${toPosixPath(bareRepo)}"`,
+    ].join("\n");
+
+    const invokeCmd = [
+      `"${toPosixPath(LEGACY_DECODE_PATH)}"`,
+      platform,
+      `--repo "${toPosixPath(srcRepo)}"`,
+      `--baselines "${toPosixPath(baselinesDir)}"`,
+      `--set "${toPosixPath(setFile)}"`,
+    ].join(" ");
+
+    let driverScript;
+    if (sendSigTerm) {
+      driverScript = `${envScript}
+bash ${invokeCmd} >"${toPosixPath(outFile)}" 2>"${toPosixPath(errFile)}" &
+TARGET_PID=$!
+waited=0
+while [[ ! -f "$STUB_MARKER" ]]; do
+  if ! kill -0 "$TARGET_PID" 2>/dev/null; then
+    wait "$TARGET_PID"
+    exit $?
+  fi
+  sleep 0.05
+  waited=$((waited + 1))
+  if [[ "$waited" -gt 200 ]]; then
+    echo "ERROR: timed out waiting for remote stub marker" >"${toPosixPath(errFile)}"
+    kill -TERM "$TARGET_PID" 2>/dev/null || true
+    wait "$TARGET_PID" 2>/dev/null || true
+    exit 99
+  fi
+done
+sleep 0.25
+kill -TERM "$TARGET_PID" 2>/dev/null || true
+set +e
+wait "$TARGET_PID"
+rc=$?
+exit "$rc"
+`;
+    } else {
+      driverScript = `${envScript}
+bash ${invokeCmd} >"${toPosixPath(outFile)}" 2>"${toPosixPath(errFile)}"
+`;
+    }
+
+    rmSync(outFile, { force: true });
+    rmSync(errFile, { force: true });
+
+    let status = 0;
+    try {
+      execFileSync(resolveBashBin(), ["-c", driverScript], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+    } catch (err) {
+      status = err.status ?? 1;
+    }
+    const stdout = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
+    const stderr = existsSync(errFile) ? readFileSync(errFile, "utf8") : "";
+    return { status, stdout, stderr, lockDir };
+  }
+
+  return {
+    sentinelRef,
+    sentinelTars: [...sentinelTars].sort(),
+    listLegacyRefs,
+    listTmpTars,
+    runScenario,
+  };
+}
+
+for (const platform of ["android", "ios"]) {
+  test(`R2-1 (${platform} + fail-connect): ssh đứt sau ensure_remote_commit phải thoát khác 0 và dọn đúng ref + tar lượt này`, (t) => {
+    const fx = createRemoteDecodeFixture(t);
+    const res = fx.runScenario({ platform, mode: "fail-connect" });
+    assert.equal(res.status, 255, `Kỳ vọng exit 255 khi ssh đứt:\n${res.stdout}\n${res.stderr}`);
+    assert.deepEqual(
+      fx.listLegacyRefs(),
+      [fx.sentinelRef],
+      `Ref tạm bị rò hoặc xóa nhầm sentinel ref sau fail-connect (${platform})`,
+    );
+    assert.deepEqual(
+      fx.listTmpTars(),
+      fx.sentinelTars,
+      `Tệp tar tải lên bị rò hoặc xóa nhầm sentinel tar sau fail-connect (${platform})`,
+    );
+  });
+
+  test(`R2-1 (${platform} + sleep-remote + SIGTERM): ngắt giữa chừng phải thoát khác 0 và dọn đúng ref + tar lượt này`, (t) => {
+    const fx = createRemoteDecodeFixture(t);
+    const res = fx.runScenario({ platform, mode: "sleep-remote", sendSigTerm: true });
+    assert.notEqual(res.status, 0, `Mã thoát khi bị SIGTERM phải khác 0:\n${res.stdout}\n${res.stderr}`);
+    assert.equal(res.status, 143, `Kỳ vọng exit 143 khi bị SIGTERM:\n${res.stdout}\n${res.stderr}`);
+    assert.deepEqual(
+      fx.listLegacyRefs(),
+      [fx.sentinelRef],
+      `Ref tạm bị rò hoặc xóa nhầm sentinel ref sau SIGTERM (${platform})`,
+    );
+    assert.deepEqual(
+      fx.listTmpTars(),
+      fx.sentinelTars,
+      `Tệp tar tải lên bị rò hoặc xóa nhầm sentinel tar sau SIGTERM (${platform})`,
+    );
+  });
+
+  test(`R2-1 (${platform} + run-remote-under-lock + SIGTERM): ngắt khi đang chờ khóa phải thoát khác 0, dọn ref + tar và giữ nguyên khóa của lượt khác`, (t) => {
+    const fx = createRemoteDecodeFixture(t);
+    const res = fx.runScenario({ platform, mode: "run-remote-under-lock", sendSigTerm: true, holdLock: true });
+    assert.notEqual(res.status, 0, `Mã thoát khi bị SIGTERM phải khác 0:\n${res.stdout}\n${res.stderr}`);
+    assert.equal(res.status, 143, `Kỳ vọng exit 143 khi bị SIGTERM:\n${res.stdout}\n${res.stderr}`);
+    assert.deepEqual(
+      fx.listLegacyRefs(),
+      [fx.sentinelRef],
+      `Ref tạm bị rò hoặc xóa nhầm sentinel ref khi ngắt lúc chờ khóa (${platform})`,
+    );
+    assert.deepEqual(
+      fx.listTmpTars(),
+      fx.sentinelTars,
+      `Tệp tar tải lên bị rò hoặc xóa nhầm sentinel tar khi ngắt lúc chờ khóa (${platform})`,
+    );
+    assert.equal(existsSync(res.lockDir), true, `Không được xóa khóa ${res.lockDir} của lượt chạy khác`);
+  });
+
+  test(`R2-1 (đối chứng ${platform}): chạy bình thường và lỗi trong REMOTE đều dọn sạch ref + tar lượt này, giữ nguyên sentinel`, (t) => {
+    const fx = createRemoteDecodeFixture(t);
+
+    const ok = fx.runScenario({ platform, mode: "normal" });
+    assert.equal(ok.status, 0, `Đối chứng chạy bình thường (${platform}) phải xanh:\n${ok.stdout}\n${ok.stderr}`);
+    assert.deepEqual(fx.listLegacyRefs(), [fx.sentinelRef], `Đối chứng normal (${platform}) phải dọn sạch ref lượt này`);
+    assert.deepEqual(fx.listTmpTars(), fx.sentinelTars, `Đối chứng normal (${platform}) phải dọn sạch tar lượt này`);
+    assert.equal(existsSync(ok.lockDir), false, `Đối chứng normal (${platform}) phải nhả khóa sau khi xong`);
+
+    const errRun = fx.runScenario({ platform, mode: "remote-error" });
+    assert.equal(errRun.status, 127, `Đối chứng lỗi REMOTE (${platform}) phải giữ exit 127:\n${errRun.stdout}\n${errRun.stderr}`);
+    assert.deepEqual(fx.listLegacyRefs(), [fx.sentinelRef], `Đối chứng lỗi REMOTE (${platform}) phải dọn sạch ref lượt này`);
+    assert.deepEqual(fx.listTmpTars(), fx.sentinelTars, `Đối chứng lỗi REMOTE (${platform}) phải dọn sạch tar lượt này`);
+    assert.equal(existsSync(errRun.lockDir), false, `Đối chứng lỗi REMOTE (${platform}) phải nhả khóa khi lỗi`);
+  });
+}
