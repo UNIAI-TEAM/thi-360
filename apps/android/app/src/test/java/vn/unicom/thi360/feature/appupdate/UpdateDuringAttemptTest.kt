@@ -15,18 +15,26 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,8 +59,10 @@ import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.generated.api.MyExamsApi
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.MyExamCard
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.session.SignOutReason
@@ -64,10 +74,12 @@ import vn.unicom.thi360.feature.attachments.FakeAudioServerAddon
 import vn.unicom.thi360.feature.attachments.playback.AudioMediaSessionBridge
 import vn.unicom.thi360.feature.attachments.ui.AttachmentTestTags
 import vn.unicom.thi360.feature.attemptengine.AttemptOperation
+import vn.unicom.thi360.feature.attemptengine.DraftStore
 import vn.unicom.thi360.feature.attemptengine.FakeAttemptServer
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
+import vn.unicom.thi360.feature.myexams.MyExamsTestTags
 import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.feature.player.PlayerTestFixtures
 import vn.unicom.thi360.feature.player.PlayerTestTags
@@ -77,6 +89,7 @@ import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.LocalPlayerRouteOverrides
 import vn.unicom.thi360.shell.routes.PlayerRouteOverrides
 import vn.unicom.thi360.testing.ContractFakeServer
+import vn.unicom.thi360.testing.SavedStateRestorer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w390dp-h844dp")
@@ -623,5 +636,206 @@ class UpdateDuringAttemptTest {
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
         assertTrue("Session must remain active after upgrade", stackNew.sessionManager.state.value is SessionState.Active)
         assertEquals("""{"q1":"A"}""", draftStore.readString("attempt-draft", "a-1"))
+    }
+
+    @Test
+    fun mainActivityNullNavControllerKeepsAttemptAcrossRotationThemeChangeAndLockUnlock() {
+        val (attempt, audioAssetId) = buildSinglePartAudioAttempt()
+        val itemId = requireNotNull(attempt.parts.orEmpty().first().items.orEmpty().first().itemId)
+        attemptServer.setAttemptState(attempt)
+        val examCode = "HSA-MAIN-NULL"
+        server.respondJson(
+            "GET",
+            "/api/v1/me/exams",
+            200,
+            MyExamsTestFixtures.encodeResponse(
+                listOf(
+                    MyExamsTestFixtures.makeCard(
+                        code = examCode,
+                        name = "Đề nghe HSA đang làm trong shell chính",
+                        state = MyExamCard.State.IN_PROGRESS,
+                        activeAttemptId = attempt.attemptId,
+                        actions = listOf(MyExamCard.Actions.CONTINUE),
+                    ),
+                ),
+            ),
+        )
+
+        val accountId = "019320a0-0000-7000-8000-000000000001"
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-null", "refresh-null", 300, 604800, false, "student.nullnav", accountId = accountId),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val store = AccountScopedStore(storeRoot, accountId)
+        val connectivity = MutableConnectivityMonitor(true)
+        app.setTestOverrides(connectivityMonitor = connectivity)
+        val playback = FakeAudioPlaybackEngine(mediaDurationMs = 30_000L)
+        val overrides = PlayerRouteOverrides(
+            store = store,
+            accountId = accountId,
+            connectivity = connectivity,
+            audioPlaybackEngineFactory = { playback },
+        )
+        val controller = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+        )
+
+        val retainedViewModelStore = ViewModelStore()
+        val retainedOwner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = retainedViewModelStore
+        }
+        var changingConfig by mutableStateOf(false)
+        var themeMode by mutableStateOf(ThemeMode.LIGHT)
+        val restorer = SavedStateRestorer(composeRule)
+        val collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val observedVisibleStates = CopyOnWriteArrayList<UpdateState>()
+
+        try {
+            restorer.setContent {
+                val rotatingContext = remember(composeRule.activity) {
+                    TestRotatingActivity(composeRule.activity) { changingConfig }
+                }
+                CompositionLocalProvider(
+                    LocalContext provides rotatingContext,
+                    LocalViewModelStoreOwner provides retainedOwner,
+                    LocalPlayerRouteOverrides provides overrides,
+                ) {
+                    AppRoot(
+                        preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode),
+                        onSelectLocale = {},
+                        onSelectThemeMode = {},
+                        sessionManager = stack.sessionManager,
+                        validateOnLaunch = false,
+                        appUpdateController = controller,
+                    )
+                }
+            }
+
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(MyExamsTestTags.examCardContinue(examCode)))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(MyExamsTestTags.examCardContinue(examCode)).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                    attemptServer.activeSessionId != null &&
+                    runCatching {
+                        composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).assertIsEnabled()
+                        true
+                    }.getOrDefault(false)
+            }
+
+            runBlocking { controller.checkForUpdates() }
+            composeRule.waitForIdle()
+            assertEquals(UpdateState.Required, controller.state.value)
+            assertEquals(UpdateState.None, controller.visibleState.value)
+
+            collectorScope.launch {
+                controller.visibleState.collect { observedVisibleStates.add(it) }
+            }
+
+            composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).performClick()
+            waitUntilWithMainLooper {
+                audioServer.calls(AudioEndpoint.OPEN_PLAY).isNotEmpty() &&
+                    audioServer.calls(AudioEndpoint.FETCH_AUDIO).isNotEmpty() &&
+                    playback.isPlaying()
+            }
+            assertTrue(playback.isPlaying())
+
+            changingConfig = true
+            restorer.recreate(
+                beforeRestore = {
+                    changingConfig = false
+                    themeMode = ThemeMode.DARK
+                },
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+            assertTrue("Audio must keep playing across rotation and theme change", playback.isPlaying())
+            assertFalse(
+                "visibleState must never emit Required during rotation/theme change: $observedVisibleStates",
+                observedVisibleStates.contains(UpdateState.Required),
+            )
+
+            connectivity.setOnline(false)
+            composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
+            waitUntilWithMainLooper {
+                DraftStore(store).readDraft(attempt.attemptId, itemId) != null
+            }
+
+            changingConfig = true
+            restorer.recreate(
+                beforeRestore = {
+                    changingConfig = false
+                    themeMode = ThemeMode.LIGHT
+                },
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+            assertNotNull(
+                "Draft must remain intact after offline rotation",
+                DraftStore(store).readDraft(attempt.attemptId, itemId),
+            )
+            assertFalse(
+                "visibleState must never emit Required during offline rotation: $observedVisibleStates",
+                observedVisibleStates.contains(UpdateState.Required),
+            )
+
+            connectivity.setOnline(true)
+            composeRule.runOnIdle { stack.sessionManager.lockSession() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(LockTestTags.LOCK_SCREEN).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+            assertFalse(
+                "visibleState must never emit Required while locked during attempt: $observedVisibleStates",
+                observedVisibleStates.contains(UpdateState.Required),
+            )
+
+            runBlocking { stack.sessionManager.unlockAndRefresh() }
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+            assertFalse(
+                "visibleState must never emit Required after lock->unlock on null navController: $observedVisibleStates",
+                observedVisibleStates.contains(UpdateState.Required),
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_ACTION_BUTTON).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.SUBMIT_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.SUBMIT_CONFIRM).performClick()
+            waitUntilWithMainLooper {
+                attemptServer.callCount(AttemptOperation.SUBMIT) >= 1 &&
+                    composeRule.onAllNodes(hasTestTag(PlayerTestTags.CLOSED_SCREEN)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+            composeRule.onNodeWithTag(PlayerTestTags.CLOSED_MY_EXAMS).performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(UpdateState.Required, controller.visibleState.value)
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
+        } finally {
+            collectorScope.cancel()
+            retainedViewModelStore.clear()
+        }
     }
 }

@@ -1228,4 +1228,106 @@ class ResumeFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
     }
+
+    @Test
+    fun resumePlayerRotationOnClosedScreenAfterSubmitDoesNotKickBackToList() {
+        val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("audio-playing"))
+        val firstPart = base.parts.orEmpty().first()
+        val openAttempt = base.copy(
+            navigationMode = AttemptStateResponse.NavigationMode.FREE,
+            audioPlays = emptyList(),
+            parts = listOf(firstPart),
+        )
+        attemptServer.setAttemptState(openAttempt)
+
+        val cards = listOf(
+            MyExamsTestFixtures.makeCard(
+                code = "HSA-CLOSED-ROT",
+                name = "Đề nộp bài rồi xoay máy",
+                state = MyExamCard.State.IN_PROGRESS,
+                activeAttemptId = openAttempt.attemptId,
+                actions = listOf(MyExamCard.Actions.CONTINUE),
+            ),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = attemptServer.contractServer.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-cr", "refresh-cr", 300, 604800, false, "student.cr", accountId = "acc-cr"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val overrides = PlayerRouteOverrides(
+            store = AccountScopedStore(storeRoot, "acc-cr"),
+            accountId = "acc-cr",
+            connectivity = MutableConnectivityMonitor(true),
+        )
+        val controller = requiredController()
+        val retainedViewModelStore = ViewModelStore()
+        val retainedOwner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = retainedViewModelStore
+        }
+        var changingConfig by mutableStateOf(false)
+        var themeMode by mutableStateOf(ThemeMode.LIGHT)
+        val restorer = SavedStateRestorer(composeRule)
+
+        try {
+            restorer.setContent {
+                val rotatingContext = remember(composeRule.activity) {
+                    TestRotatingActivity(composeRule.activity) { changingConfig }
+                }
+                CompositionLocalProvider(
+                    LocalContext provides rotatingContext,
+                    LocalViewModelStoreOwner provides retainedOwner,
+                    LocalPlayerRouteOverrides provides overrides,
+                ) {
+                    AppRoot(
+                        preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode),
+                        onSelectLocale = {},
+                        onSelectThemeMode = {},
+                        sessionManager = stack.sessionManager,
+                        validateOnLaunch = false,
+                        appUpdateController = controller,
+                        resumableAttemptsGateway = ResumableAttemptsGateway { ApiResult.Success(cards) },
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
+            composeRule.waitUntil(10_000L) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                    attemptServer.activeSessionId != null
+            }
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_ACTION_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.SUBMIT_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.SUBMIT_CONFIRM).performClick()
+            composeRule.waitUntil(10_000L) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.CLOSED_SCREEN)).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            changingConfig = true
+            restorer.recreate(
+                beforeRestore = {
+                    changingConfig = false
+                    themeMode = ThemeMode.DARK
+                },
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SCREEN).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_LIST_CLOSED_NOTICE).assertDoesNotExist()
+            composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_LIST_SCREEN).assertDoesNotExist()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+        } finally {
+            retainedViewModelStore.clear()
+        }
+    }
 }
