@@ -294,19 +294,13 @@ fun PlayerHost(
         if (closedGradingController == null) {
             onDispose { }
         } else {
-            var wasStopped = false
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                closedGradingController.onBackground()
+            }
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> {
-                        wasStopped = true
-                        closedGradingController.onBackground()
-                    }
-                    Lifecycle.Event.ON_RESUME -> {
-                        if (wasStopped) {
-                            wasStopped = false
-                            closedGradingController.onForeground()
-                        }
-                    }
+                    Lifecycle.Event.ON_START -> closedGradingController.onForeground()
+                    Lifecycle.Event.ON_STOP -> closedGradingController.onBackground()
                     else -> Unit
                 }
             }

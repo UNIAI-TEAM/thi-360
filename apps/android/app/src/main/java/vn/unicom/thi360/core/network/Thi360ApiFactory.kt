@@ -150,6 +150,7 @@ object Thi360ApiFactory {
         catalogOptionsClockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
         appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
         apiErrorCodes: ApiErrorCodes = ApiErrorCodes(),
+        realtimeInitiallyForeground: Boolean = true,
     ): Thi360SessionStack {
         val normalizedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
         val acceptLanguageInterceptor = AcceptLanguageInterceptor(localeProvider)
@@ -291,6 +292,7 @@ object Thi360ApiFactory {
             principalStore = principalStore,
             resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
             sessionLifecycle = sessionManager.realtimeSessionSource,
+            initiallyForeground = realtimeInitiallyForeground,
         )
 
         return Thi360SessionStack(

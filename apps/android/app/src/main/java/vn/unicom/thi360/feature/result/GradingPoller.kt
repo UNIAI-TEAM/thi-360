@@ -119,11 +119,11 @@ class GradingPoller(
 
     fun onBackground() {
         isForeground = false
-        cancelPollJobAndHub()
         val current = _phase.value
         if (current is PollPhase.Polling) {
             _phase.value = PollPhase.Paused(current.deadlineMillis)
         }
+        cancelPollJobAndHub()
     }
 
     fun onForeground(
@@ -500,7 +500,7 @@ class GradingPoller(
         pollAction: suspend () -> ResultPollPolicy?,
         wake: Channel<Unit>,
     ) {
-        while (isCurrentPollJob() && _phase.value is PollPhase.Polling) {
+        while (isCurrentPollJob() && _phase.value is PollPhase.Polling && isForeground) {
             val policy = activePolicy
             val deadlineMillis = currentDeadlineMillis
             val health = realtimeHub?.health?.value ?: Health.Idle
@@ -521,8 +521,8 @@ class GradingPoller(
                 minOf(interval, remaining)
             }
 
-            val woke = awaitDelayOrWake(scope, sleepMs, wake)
-            if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) {
+            val woke = awaitDelayOrWake(scope, sleepMs, wake) ?: return
+            if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling || !isForeground) {
                 return
             }
 
@@ -590,8 +590,8 @@ class GradingPoller(
             postDeadlineFetchCompleted = true
         }
         if (_phase.value is PollPhase.Polling) {
-            teardownHubOnly()
             _phase.value = PollPhase.TimedOut
+            teardownHubOnly()
         }
         return true
     }
@@ -631,17 +631,15 @@ class GradingPoller(
         wasStretchedInWindow = false
         currentlyStretched = false
         postDeadlineFetchCompleted = false
-        teardownHubOnly()
-        pollJob?.cancel()
-        pollJob = null
         _phase.value = PollPhase.Idle
+        cancelPollJobAndHub()
     }
 
     private suspend fun awaitDelayOrWake(
         scope: CoroutineScope,
         delayMs: Long,
         wake: Channel<Unit>,
-    ): Boolean {
+    ): Boolean? {
         if (realtimeHub == null) {
             delay(delayMs)
             return false
@@ -649,7 +647,7 @@ class GradingPoller(
         val timer = scope.launch { delay(delayMs) }
         return try {
             select {
-                wake.onReceiveCatching { true }
+                wake.onReceiveCatching { result -> if (result.isClosed) null else true }
                 timer.onJoin { false }
             }
         } finally {
@@ -713,9 +711,10 @@ class GradingPoller(
     }
 
     private fun cancelPollJobAndHub() {
-        teardownHubOnly()
-        pollJob?.cancel()
+        val job = pollJob
         pollJob = null
+        job?.cancel()
+        teardownHubOnly()
     }
 
     companion object {

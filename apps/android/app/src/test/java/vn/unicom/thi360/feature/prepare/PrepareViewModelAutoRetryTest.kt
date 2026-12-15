@@ -208,7 +208,12 @@ class PrepareViewModelAutoRetryTest {
     fun otherAbortReasonsNeverRestartAutomatically() = runTest {
         val reasons = StartAttemptResponse.AbortReason.entries
             .filter { it != StartAttemptResponse.AbortReason.GENERATION_BUSY }
-        assertEquals(5, reasons.size)
+        val knownNonBusyReasons = reasons.filter { it != StartAttemptResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+        assertTrue("Expected known non-busy abort reasons", knownNonBusyReasons.isNotEmpty())
+        assertTrue(
+            "Expected UNKNOWN_DEFAULT_OPEN_API to be covered",
+            StartAttemptResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API in reasons,
+        )
         reasons.forEach { reason ->
             val api = ScriptedPrepareApi()
             api.enqueueStart(ApiResult.Success(AutoRetryFixtures.abortedStart(attemptId(1), reason)))
@@ -217,29 +222,42 @@ class PrepareViewModelAutoRetryTest {
             runCurrent()
             advance(60_000L)
             assertEquals(reason.value, 1, api.startKeys.size)
-            assertEquals(WaitingPhase.Failed(reason.value), vm.state.value.waiting)
+            val expectedReason = reason
+                .takeUnless { it == StartAttemptResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+                ?.value
+            assertEquals(WaitingPhase.Failed(expectedReason), vm.state.value.waiting)
             vm.clear()
         }
     }
 
     @Test
     fun otherAbortReasonsSeenByPollingNeverRestartAutomatically() = runTest {
-        val api = ScriptedPrepareApi()
-        api.enqueueStart(ApiResult.Success(startingStart(attemptId(1))))
-        api.stateFor = { id ->
-            ApiResult.Success(
-                AutoRetryFixtures.busyState(id).copy(
-                    abortReason = vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
-                        .AbortReason.GENERATION_TIMEOUT,
-                ),
-            )
+        val reasons = vn.unicom.thi360.core.network.generated.model.AttemptStateResponse.AbortReason.entries
+            .filter { it != vn.unicom.thi360.core.network.generated.model.AttemptStateResponse.AbortReason.GENERATION_BUSY }
+        assertTrue(
+            vn.unicom.thi360.core.network.generated.model.AttemptStateResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API in reasons,
+        )
+        reasons.forEach { abortReason ->
+            val api = ScriptedPrepareApi()
+            api.enqueueStart(ApiResult.Success(startingStart(attemptId(1))))
+            api.stateFor = { id ->
+                ApiResult.Success(
+                    AutoRetryFixtures.busyState(id).copy(abortReason = abortReason),
+                )
+            }
+            val vm = viewModel(api)
+            vm.startAttempt()
+            runCurrent()
+            advance(60_000L)
+            assertEquals(abortReason.value, 1, api.startKeys.size)
+            val expectedReason = abortReason
+                .takeUnless {
+                    it == vn.unicom.thi360.core.network.generated.model.AttemptStateResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API
+                }
+                ?.value
+            assertEquals(WaitingPhase.Failed(expectedReason), vm.state.value.waiting)
+            vm.clear()
         }
-        val vm = viewModel(api)
-        vm.startAttempt()
-        runCurrent()
-        advance(60_000L)
-        assertEquals(1, api.startKeys.size)
-        assertEquals(WaitingPhase.Failed("GENERATION_TIMEOUT"), vm.state.value.waiting)
     }
 
     @Test

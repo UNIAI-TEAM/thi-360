@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,17 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.AttemptDisplaySegmentView
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
@@ -33,18 +45,27 @@ import vn.unicom.thi360.core.network.generated.model.ClozeBlankView
 import vn.unicom.thi360.core.network.generated.model.SingleChoice
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
 import vn.unicom.thi360.feature.attemptengine.AttemptClosedReason
+import vn.unicom.thi360.feature.attemptengine.AttemptEngine
 import vn.unicom.thi360.feature.attemptengine.EditSessionState
 import vn.unicom.thi360.feature.attemptengine.EngineState
+import vn.unicom.thi360.feature.attemptengine.FakeAttemptServer
 import vn.unicom.thi360.feature.attemptengine.LocalAnswer
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnsavedReason
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
+import vn.unicom.thi360.feature.result.GradingPoller
 import vn.unicom.thi360.feature.result.PollPhase
+import vn.unicom.thi360.feature.result.ResultRepository
+import vn.unicom.thi360.feature.result.ResultTestFixtures
 import vn.unicom.thi360.shell.ShellTestTags
+import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-xhdpi")
@@ -482,5 +503,104 @@ class PlayerScreenTest {
         }
         composeRule.onNodeWithTag(PlayerTestTags.subjectHeader("LY::0")).assertIsDisplayed()
             .assertTextContains("Vật lí", substring = true)
+    }
+
+    @Test
+    fun closedGradingPollerRecoversWhenLifecycleOwnerSwapsInPlace() {
+        val attemptServer = FakeAttemptServer().start()
+        val resultServer = ContractFakeServer().start()
+        val storeRoot = Files.createTempDirectory("thi360-closed-lifecycle-").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            val baseAttempt = PlayerTestFixtures.attemptState("in-progress-per-part")
+            val gradingAttempt = baseAttempt.copy(state = AttemptStateResponse.State.GRADING)
+            attemptServer.setAttemptState(gradingAttempt)
+            val attemptId = gradingAttempt.attemptId.toString()
+            resultServer.respondJson(
+                "GET",
+                "/api/v1/me/attempts/$attemptId/result",
+                200,
+                ResultTestFixtures.encodeResult(ResultTestFixtures.loadResult("grading")),
+            )
+
+            val engine = AttemptEngine(
+                attemptId = gradingAttempt.attemptId,
+                accountId = "acc-closed-lifecycle",
+                api = attemptServer.virtualTimeApi(),
+                store = AccountScopedStore(storeRoot, "acc-closed-lifecycle"),
+                connectivity = MutableConnectivityMonitor(true),
+                scope = scope,
+            )
+            val resultRepo = ResultRepository.fromSessionStack(
+                ResultTestFixtures.createSignedInStack(server = resultServer),
+            )
+            val fakeHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+            val pollerRef = AtomicReference<GradingPoller?>(null)
+
+            val owner1 = object : LifecycleOwner {
+                val registry = LifecycleRegistry.createUnsafe(this)
+                override val lifecycle: Lifecycle get() = registry
+            }.apply { registry.currentState = Lifecycle.State.RESUMED }
+
+            val owner2 = object : LifecycleOwner {
+                val registry = LifecycleRegistry.createUnsafe(this)
+                override val lifecycle: Lifecycle get() = registry
+            }.apply { registry.currentState = Lifecycle.State.RESUMED }
+
+            var activeOwner by mutableStateOf<LifecycleOwner>(owner1)
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides activeOwner) {
+                    PlayerTestTheme {
+                        PlayerHost(
+                            attemptId = attemptId,
+                            engine = engine,
+                            onCloseAttempt = {},
+                            onBackToMyExams = {},
+                            onViewResult = {},
+                            onReplaceAttempt = {},
+                            onOpenPrepare = {},
+                            resultRepository = resultRepo,
+                            gradingPollerFactory = {
+                                GradingPoller(
+                                    realtimeHub = fakeHub,
+                                ).also(pollerRef::set)
+                            },
+                            isOnlineProvider = { true },
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(5_000L) {
+                pollerRef.get()?.phase?.value is PollPhase.Polling && fakeHub.subscriberCount >= 1
+            }
+
+            composeRule.runOnIdle {
+                owner1.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                owner1.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            }
+            composeRule.waitUntil(5_000L) {
+                pollerRef.get()?.phase?.value is PollPhase.Paused && fakeHub.subscriberCount == 0
+            }
+
+            composeRule.runOnIdle {
+                activeOwner = owner2
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "In-place LifecycleOwner swap must resume ClosedGradingController poller, was ${pollerRef.get()?.phase?.value}",
+                pollerRef.get()?.phase?.value is PollPhase.Polling,
+            )
+            composeRule.waitUntil(5_000L) {
+                fakeHub.subscriberCount >= 1
+            }
+            engine.close()
+        } finally {
+            scope.cancel()
+            attemptServer.shutdown()
+            resultServer.shutdown()
+            storeRoot.deleteRecursively()
+        }
     }
 }

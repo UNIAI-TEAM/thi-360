@@ -2,6 +2,8 @@ package vn.unicom.thi360.feature.account.avatar
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
+import android.view.Window
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -24,8 +27,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -443,5 +451,65 @@ class AvatarEditorScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, retryCalls)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun dialogWindowAppliesLightSystemBarsInLightModeAndDarkSystemBarsInDarkMode() {
+        var themeMode by mutableStateOf(ThemeMode.LIGHT)
+        var dialogWindow: Window? = null
+        var dialogView: View? = null
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode)) {
+                Dialog(
+                    onDismissRequest = {},
+                    properties = DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        decorFitsSystemWindows = false,
+                    ),
+                ) {
+                    dialogView = LocalView.current
+                    dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+                    AvatarEditorScreen(
+                        sourceBitmap = testBitmap(300, 600),
+                        focus = AvatarFocus.Center,
+                        saveState = SaveState.Idle(),
+                        onDrag = { _, _, _ -> },
+                        onMoveAction = { _, _ -> },
+                        onCenter = {},
+                        onCancel = {},
+                        onSave = {},
+                        onRetryReconcile = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val window = requireNotNull(dialogWindow)
+        val view = requireNotNull(dialogView)
+        assertNotNull(window)
+        val lightController = WindowCompat.getInsetsController(window, view)
+        assertTrue(
+            "AvatarEditorScreen dialog in Light mode must set isAppearanceLightStatusBars=true",
+            lightController.isAppearanceLightStatusBars,
+        )
+        assertTrue(
+            "AvatarEditorScreen dialog in Light mode must set isAppearanceLightNavigationBars=true",
+            lightController.isAppearanceLightNavigationBars,
+        )
+
+        themeMode = ThemeMode.DARK
+        composeRule.waitForIdle()
+        val darkController = WindowCompat.getInsetsController(window, view)
+        assertFalse(
+            "AvatarEditorScreen dialog in Dark mode must set isAppearanceLightStatusBars=false",
+            darkController.isAppearanceLightStatusBars,
+        )
+        assertFalse(
+            "AvatarEditorScreen dialog in Dark mode must set isAppearanceLightNavigationBars=false",
+            darkController.isAppearanceLightNavigationBars,
+        )
     }
 }

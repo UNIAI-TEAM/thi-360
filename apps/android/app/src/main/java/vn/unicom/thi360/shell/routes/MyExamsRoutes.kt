@@ -175,30 +175,28 @@ private fun MyExamsRoute(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(notificationsVm) {
+        onDispose {
+            notificationsVm?.stopUnreadPolling()
+        }
+    }
     DisposableEffect(lifecycleOwner, notificationsVm) {
         if (notificationsVm == null) {
             onDispose {}
         } else {
-            var wasStopped = false
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                notificationsVm.onBackground()
+            }
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> {
-                        wasStopped = true
-                        notificationsVm.onBackground()
-                    }
-                    Lifecycle.Event.ON_START -> {
-                        if (wasStopped) {
-                            wasStopped = false
-                            notificationsVm.onForeground()
-                        }
-                    }
+                    Lifecycle.Event.ON_START -> notificationsVm.onForeground()
+                    Lifecycle.Event.ON_STOP -> notificationsVm.onBackground()
                     else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                notificationsVm.stopUnreadPolling()
             }
         }
     }

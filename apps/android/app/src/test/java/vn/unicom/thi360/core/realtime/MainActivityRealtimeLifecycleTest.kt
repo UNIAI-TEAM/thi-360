@@ -396,6 +396,126 @@ class MainActivityRealtimeLifecycleTest {
     }
 
     @Test
+    fun configChangeRecreatedActivityDestroyedBeforeOnStartWithStoppedBackstackActivityBackgroundsHub() {
+        val principal = "principal-cfg-backstack"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(ssePayload())
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-cfg2", "refresh-cfg2", 300, 604800, false, "student.cfg2", accountId = "acc-cfg2"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val backOwner = Any()
+        val topOwner = Any()
+        val recreatedOwner = Any()
+        try {
+            AppSessionContainer.onActivityAttached(backOwner, stack.realtimeHub)
+            AppSessionContainer.onActivityStarted(backOwner, stack.realtimeHub)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+            AppSessionContainer.onActivityStopped(backOwner)
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            AppSessionContainer.onActivityAttached(topOwner, stack.realtimeHub)
+            AppSessionContainer.onActivityStarted(topOwner, stack.realtimeHub)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            AppSessionContainer.onActivityDetached(topOwner, notifyBackground = false)
+            assertTrue(stack.realtimeHub.health.value is Health.Healthy)
+
+            AppSessionContainer.onActivityAttached(recreatedOwner, stack.realtimeHub)
+            AppSessionContainer.onActivityDetached(recreatedOwner, notifyBackground = true)
+
+            assertEquals(
+                "Destroying recreated Activity before onStart() must background hub even with a stopped backstack Activity",
+                Health.Idle,
+                stack.realtimeHub.health.value,
+            )
+            assertSame(stack.realtimeHub, AppSessionContainer.currentRealtimeHubOrNull())
+        } finally {
+            AppSessionContainer.onActivityDetached(backOwner, notifyBackground = true)
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun backgroundInitializedSessionStackStaysIdleUntilActivityStarts() {
+        val principal = "principal-bg-init"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-bg", "refresh-bg", 300, 604800, false, "student.bg", accountId = "acc-bg"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+            realtimeInitiallyForeground = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+
+        val owner = Any()
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        try {
+            AppSessionContainer.onActivityAttached(owner, stack.realtimeHub)
+            Thread.sleep(150L)
+            assertEquals("Hub initialized in background must not open SSE before onActivityStarted", 0, sseOpenAttempts.get())
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            AppSessionContainer.onActivityStarted(owner, stack.realtimeHub)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+            assertTrue(sseOpenAttempts.get() >= 1)
+
+            AppSessionContainer.onActivityStopped(owner)
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+        } finally {
+            AppSessionContainer.onActivityDetached(owner, notifyBackground = true)
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
     fun garbageCollectedOwnerWithoutOnDestroyIsPrunedAndReturnsNullHub() {
         val principal = "principal-gc"
         server.dispatcher = object : Dispatcher() {

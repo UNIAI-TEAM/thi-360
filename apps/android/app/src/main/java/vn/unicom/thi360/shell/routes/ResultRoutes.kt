@@ -192,19 +192,13 @@ private fun ResultRoute(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, controller) {
-        var wasStopped = false
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            controller.onBackground()
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    wasStopped = true
-                    controller.onBackground()
-                }
-                Lifecycle.Event.ON_START -> {
-                    if (wasStopped) {
-                        wasStopped = false
-                        controller.onForeground()
-                    }
-                }
+                Lifecycle.Event.ON_START -> controller.onForeground()
+                Lifecycle.Event.ON_STOP -> controller.onBackground()
                 else -> Unit
             }
         }

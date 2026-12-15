@@ -164,15 +164,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun syncRealtimeHubForUpdateState(visibleState: UpdateState) {
-        val sessionStack = AppSessionContainer.get(this)
         if (visibleState == UpdateState.Required) {
-            // DefaultRealtimeHub starts with initiallyForeground=true before any Activity starts;
-            // detach-then-reattach goes through AppSessionContainer so cold-start hubs background
-            // only when no other foreground owner exists.
-            AppSessionContainer.onActivityDetached(this, notifyBackground = true)
-            AppSessionContainer.onActivityAttached(this, sessionStack.realtimeHub)
+            AppSessionContainer.onActivityStopped(this)
         } else {
-            AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
+            AppSessionContainer.onActivityStarted(this, AppSessionContainer.get(this).realtimeHub)
         }
     }
 
