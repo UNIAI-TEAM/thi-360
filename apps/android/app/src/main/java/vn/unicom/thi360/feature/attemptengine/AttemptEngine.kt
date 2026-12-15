@@ -172,6 +172,12 @@ class AttemptEngine(
                 }
             }
 
+            override fun onAttemptReloadNeededFromHeartbeat() {
+                scope.launch {
+                    reloadServerState()
+                }
+            }
+
             override fun onSessionRevokedFromHeartbeat() {
                 editSession.markEvicted(fromSave = false)
             }

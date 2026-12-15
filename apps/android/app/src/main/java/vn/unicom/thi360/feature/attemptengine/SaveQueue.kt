@@ -463,11 +463,11 @@ internal class SaveQueue(
 
                         val ackedIds = HashSet<ItemId>()
                         for (res in result.data.results) {
-                            ackedIds.add(res.itemId)
-                            unackedSeqs.remove(res.itemId)
                             val item = items[res.itemId] ?: continue
                             when (res.status) {
                                 FinalAnswerResult.Status.SAVED -> {
+                                    ackedIds.add(res.itemId)
+                                    unackedSeqs.remove(res.itemId)
                                     item.serverConfirmedSeq = maxOf(item.serverConfirmedSeq, res.seq)
                                     item.dirtyAnswer = item.localSeq > item.serverConfirmedSeq
                                     if (!item.dirtyAnswer) {
@@ -479,6 +479,8 @@ internal class SaveQueue(
                                 }
 
                                 FinalAnswerResult.Status.STALE -> {
+                                    ackedIds.add(res.itemId)
+                                    unackedSeqs.remove(res.itemId)
                                     item.serverConfirmedSeq = maxOf(item.serverConfirmedSeq, res.seq)
                                     if (item.localSeq <= res.seq) {
                                         item.dirtyAnswer = false
@@ -490,6 +492,8 @@ internal class SaveQueue(
                                 }
 
                                 FinalAnswerResult.Status.REJECTED -> {
+                                    ackedIds.add(res.itemId)
+                                    unackedSeqs.remove(res.itemId)
                                     val reason = res.reason ?: "INVALID_ANSWER"
                                     item.rejectedReason = reason
                                     item.rejectedSeq = res.seq
