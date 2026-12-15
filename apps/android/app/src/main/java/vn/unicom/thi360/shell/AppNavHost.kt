@@ -494,6 +494,7 @@ internal fun AppSessionContent(
     var activeResumeAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeResumeAttemptUsername by rememberSaveable { mutableStateOf<String?>(null) }
     var shellInAttemptRoute by rememberSaveable(sessionGeneration) { mutableStateOf(false) }
+    var tapErrorNotificationId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
     val currentSessionUsername = when (sessionState) {
         is SessionState.Active -> sessionState.username
         is SessionState.Locked -> sessionState.username
@@ -890,7 +891,7 @@ internal fun AppSessionContent(
                     )
                     extraDestinations()
                 }
-                if (visibleUpdateState is UpdateState.Recommended && tapErrorNotificationId == null) {
+                if (visibleUpdateState is UpdateState.Recommended) {
                     UpdateRecommendedDialog(
                         onUpdateClick = { resolvedStoreLauncher.openStore() },
                         onLaterClick = {
@@ -1175,7 +1176,6 @@ internal fun AppSessionContent(
         val pendingNotificationTap by (inboundLinkRouter?.pendingNotificationTap
             ?: remember { MutableStateFlow(null) })
             .collectAsStateWithLifecycle()
-        var tapErrorNotificationId by remember(sessionGeneration) { mutableStateOf<UUID?>(null) }
 
         val startTapFetch: (UUID) -> Unit = { targetId ->
             val capturedGeneration = sessionGeneration
