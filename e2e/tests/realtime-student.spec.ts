@@ -84,7 +84,7 @@ async function createSupportTicketViaApi(
   return receipt.ticketId;
 }
 
-async function replyToTicketAsAdmin(ticketId: string, replyText: string): Promise<void> {
+async function replyToTicketAsAdmin(ticketId: string, replyText: string): Promise<number> {
   const admin = await adminApi();
   try {
     const detailRes = await admin.api.get(`${ADMIN_URL}/api/v1/admin/support/tickets/${ticketId}`, {
@@ -92,6 +92,7 @@ async function replyToTicketAsAdmin(ticketId: string, replyText: string): Promis
     });
     expect(detailRes.status(), `GET admin ticket ${ticketId}: ${await detailRes.text()}`).toBe(200);
     const detail = (await detailRes.json()) as { version: number };
+    const sentAt = Date.now();
     const replyRes = await admin.api.post(
       `${ADMIN_URL}/api/v1/admin/support/tickets/${ticketId}/replies`,
       {
@@ -105,6 +106,7 @@ async function replyToTicketAsAdmin(ticketId: string, replyText: string): Promis
       },
     );
     expect(replyRes.status(), `POST admin reply ${ticketId}: ${await replyRes.text()}`).toBe(200);
+    return sentAt;
   } finally {
     await admin.api.dispose();
   }
@@ -248,10 +250,9 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await expect.poll(() => eventStreamStatuses.includes(200), { timeout: 15_000 }).toBe(true);
 
       const replyText = `Trả lời thời gian thực ${randomUUID().slice(0, 8)}`;
-      const sentAt = Date.now();
-      await replyToTicketAsAdmin(ticketId, replyText);
+      const sentAt = await replyToTicketAsAdmin(ticketId, replyText);
       await expect(page.getByText(replyText)).toBeVisible({ timeout: 3_000 });
-      expect(Date.now() - sentAt).toBeLessThanOrEqual(4_000);
+      expect(Date.now() - sentAt).toBeLessThanOrEqual(3_000);
 
       const exam =
         allExams().find((e) => e.code !== publishedExamSet().discontinuedExam) ?? allExams()[0]!;
