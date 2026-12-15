@@ -7,7 +7,7 @@ import Link from "next/link";
 import { getGradingItemCounts, GRADING_QUERY_KEYS, listGradingItems } from "@/features/grading/api";
 import { getAdminOrderAttentionSummary } from "@/features/orders/api";
 import { orderKeys } from "@/features/orders/keys";
-import { useGatedQuery } from "@/lib/api/gated-query";
+import { gatedQueryKey, useGatedQuery } from "@/lib/api/gated-query";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import s from "./operations-side.module.css";
 
@@ -21,7 +21,7 @@ export function useOperationsQueue(orders: boolean, grading: boolean) {
   const attention = useGatedQuery({
     source: ORDERS_SOURCE,
     spec: REALTIME_SOURCES.dashOrdersAttention,
-    queryKey: orderKeys.attention(),
+    queryKey: gatedQueryKey(orderKeys.attention()),
     queryFn: ({ signal }) => getAdminOrderAttentionSummary(signal),
     enabled: orders,
     retry: false,
@@ -29,7 +29,7 @@ export function useOperationsQueue(orders: boolean, grading: boolean) {
   const grades = useGatedQuery({
     source: GRADING_COUNTS_SOURCE,
     spec: REALTIME_SOURCES.dashGradingCounts,
-    queryKey: GRADING_QUERY_KEYS.counts({}),
+    queryKey: gatedQueryKey(GRADING_QUERY_KEYS.counts({})),
     queryFn: ({ signal }) => getGradingItemCounts({}, signal),
     enabled: grading,
   });
@@ -37,7 +37,7 @@ export function useOperationsQueue(orders: boolean, grading: boolean) {
   const oldestGrade = useGatedQuery({
     source: GRADING_OLDEST_SOURCE,
     spec: REALTIME_SOURCES.dashGradingOldest,
-    queryKey: GRADING_QUERY_KEYS.list(oldestWaiting),
+    queryKey: gatedQueryKey(GRADING_QUERY_KEYS.list(oldestWaiting)),
     queryFn: ({ signal }) => listGradingItems(oldestWaiting, signal),
     enabled: grading && grades.denied === null && (grades.data?.waiting ?? 0) > 0,
   });

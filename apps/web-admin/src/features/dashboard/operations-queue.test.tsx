@@ -537,8 +537,8 @@ it("R3-1 (red-first): ghé / rồi gặp 403 hoặc đổi epoch sau đó sang /
   function PlainOrdersAndGradingPages() {
     const attention = useAdminOrderAttentionQuery(true);
     const ordersList = useAdminOrdersListQuery(orderListParams);
-    const gradingCounts = useGradingCounts({});
-    const gradingList = useGradingItems(gradeListParams);
+    const gradingCounts = useGradingCounts({}, { getGradingItemCounts: gradingApi.getGradingItemCounts });
+    const gradingList = useGradingItems(gradeListParams, { listGradingItems: gradingApi.listGradingItems });
     return (
       <div>
         <span data-testid="plain-orders-attention">{attention.data?.paidUnfulfilled ?? "MISSING"}</span>
@@ -592,4 +592,30 @@ it("R3-1 (red-first): ghé / rồi gặp 403 hoặc đổi epoch sau đó sang /
   expect(screen.getByTestId("plain-orders-list")).toHaveTextContent("ORD-R3-1-OK");
   expect(screen.getByTestId("plain-grading-counts")).toHaveTextContent("4");
   expect(screen.getByTestId("plain-grading-list")).toHaveTextContent("Bài chấm R3-1");
+
+  // Kịch bản C: invalidateQueries theo tiền tố làm mới cả khóa thường lẫn khóa gated trên Dashboard.
+  rerender(
+    <>
+      <Queue grading />
+      <PendingCases orders grading />
+      <PlainOrdersAndGradingPages />
+    </>,
+  );
+  await waitFor(() => expect(screen.getByRole("link", { name: /Đơn chờ cấp quyền.*3/ })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole("link", { name: /Câu tự luận chờ chấm.*4/ })).toBeVisible());
+  const attentionCallsBefore = vi.mocked(orderApi.getAdminOrderAttentionSummary).mock.calls.length;
+  const orderListCallsBefore = vi.mocked(orderApi.listAdminOrders).mock.calls.length;
+  const gradingListCallsBefore = vi.mocked(gradingApi.listGradingItems).mock.calls.length;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: orderKeys.attention() });
+    await client.invalidateQueries({ queryKey: orderKeys.lists() });
+    await client.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+  });
+  expect(vi.mocked(orderApi.getAdminOrderAttentionSummary).mock.calls.length).toBe(
+    attentionCallsBefore + 2,
+  );
+  expect(vi.mocked(orderApi.listAdminOrders).mock.calls.length).toBe(orderListCallsBefore + 2);
+  expect(vi.mocked(gradingApi.listGradingItems).mock.calls.length).toBe(
+    gradingListCallsBefore + 2,
+  );
 });

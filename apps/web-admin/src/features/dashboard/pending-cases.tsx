@@ -10,7 +10,7 @@ import { gradingItemHref, shortAttemptCode } from "@/features/grading/status";
 import { listAdminOrders } from "@/features/orders/api";
 import { orderKeys } from "@/features/orders/keys";
 import type { OrderAttentionType, OrdersListQueryParams } from "@/features/orders/types";
-import { useGatedQuery } from "@/lib/api/gated-query";
+import { gatedQueryKey, useGatedQuery } from "@/lib/api/gated-query";
 import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import s from "./dashboard.module.css";
 
@@ -43,14 +43,14 @@ export function PendingCases({ orders, grading }: { orders: boolean; grading: bo
   const grade = useGatedQuery({
     source: REALTIME_SOURCES.dashGradingList.source(gradeFilterKey),
     spec: REALTIME_SOURCES.dashGradingList,
-    queryKey: GRADING_QUERY_KEYS.list(gradeParams),
+    queryKey: gatedQueryKey(GRADING_QUERY_KEYS.list(gradeParams)),
     queryFn: ({ signal }) => listGradingItems(gradeParams, signal),
     enabled: grading && type === "grading",
   });
   const order = useGatedQuery({
     source: REALTIME_SOURCES.dashOrdersList.source(orderFilterKey),
     spec: REALTIME_SOURCES.dashOrdersList,
-    queryKey: orderKeys.list(orderParams),
+    queryKey: gatedQueryKey(orderKeys.list(orderParams)),
     queryFn: ({ signal }) => listAdminOrders(orderParams, signal),
     enabled: orders && type !== "grading",
   });

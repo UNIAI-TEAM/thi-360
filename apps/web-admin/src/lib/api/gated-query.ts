@@ -88,6 +88,13 @@ function gatePrefix(gate: GateKey): string {
 }
 
 const NO_QUERY_KEY = "";
+const GATED_QUERY_KEY_SUFFIX = "gated" as const;
+
+export function gatedQueryKey<T extends readonly unknown[]>(
+  key: T,
+): readonly [...T, typeof GATED_QUERY_KEY_SUFFIX] {
+  return [...key, GATED_QUERY_KEY_SUFFIX] as const;
+}
 
 export function createGatedClientStore(queryClient: QueryClient): GatedClientStore {
   const guard = getPrincipalGuard();
@@ -212,7 +219,7 @@ export function createGatedClientStore(queryClient: QueryClient): GatedClientSto
   }
 
   function connectEpoch(): () => void {
-    syncEpochAndClear(guard.epoch());
+    ensureEpochSynced(true);
     const unsubEpoch = onPrincipalEpochChange(guard, () => {
       syncEpochAndClear(guard.epoch());
     });
