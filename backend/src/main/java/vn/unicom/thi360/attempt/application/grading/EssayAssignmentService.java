@@ -192,13 +192,14 @@ public class EssayAssignmentService {
         }
 
         Instant now = clock.instant();
-        EssayAssignment assignment = essayAssignmentRepository.findByItemIdForUpdate(itemId)
-                .orElseGet(() -> {
-                    Instant slaStart = attempt.getFinishedAt() != null ? attempt.getFinishedAt() : now;
-                    int workingDays = gradingSettingsService.getDefaultWorkingDays();
-                    Instant defaultDue = WorkingDayDeadline.due(slaStart, workingDays, GradingPolicySupport.VN_ZONE);
-                    return EssayAssignment.openFirstRound(itemId, slaStart, defaultDue);
-                });
+        Optional<EssayAssignment> existingOpt = essayAssignmentRepository.findByItemIdForUpdate(itemId);
+        boolean createdRow = existingOpt.isEmpty();
+        EssayAssignment assignment = existingOpt.orElseGet(() -> {
+            Instant slaStart = attempt.getFinishedAt() != null ? attempt.getFinishedAt() : now;
+            int workingDays = gradingSettingsService.getDefaultWorkingDays();
+            Instant defaultDue = WorkingDayDeadline.due(slaStart, workingDays, GradingPolicySupport.VN_ZONE);
+            return EssayAssignment.openFirstRound(itemId, slaStart, defaultDue);
+        });
 
         UUID previousAssigneeId = assignment.getAssigneeId();
         Instant previousDueAt = assignment.getDueAt();
@@ -245,6 +246,9 @@ public class EssayAssignmentService {
             assignment.changeDue(dueAt);
         }
         essayAssignmentRepository.saveAndFlush(assignment);
+        boolean queueChanged = createdRow
+                || previousAssigneeId != null
+                || !Objects.equals(previousDueAt, assignment.getDueAt());
 
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("assigneeId", previousAssigneeId != null ? previousAssigneeId.toString() : null);
@@ -260,7 +264,9 @@ public class EssayAssignmentService {
                 .before(before)
                 .after(after)
                 .build());
-        attemptSignals.gradingQueueChanged();
+        if (queueChanged) {
+            attemptSignals.gradingQueueChanged();
+        }
 
         return Outcome.UNASSIGNED;
     }
