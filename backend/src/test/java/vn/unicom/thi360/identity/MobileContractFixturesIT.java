@@ -83,6 +83,7 @@ public class MobileContractFixturesIT extends AbstractKeycloakIntegrationTest {
     }
 
     public static final Set<String> FIXTURES = Fixtures.SET;
+    private static final Set<String> AVATAR_ADDED_PATHS = Set.of("$.avatarSourceUrl", "$.avatarFocus");
 
     private static final String PASSWORD = "Valid@1234";
     private static final String IP_MAIN = "203.0.113.205";
@@ -192,12 +193,14 @@ public class MobileContractFixturesIT extends AbstractKeycloakIntegrationTest {
         MvcResult me200 = mockMvc.perform(get("/api/v1/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andReturn();
-        assertFixture("api/me-200.json", 200, me200, Set.of("id", "username", "fullName", "homeUrl"));
+        certifier.certifyLegacy("api/me-200.json", 200, me200,
+                Set.of("id", "username", "fullName", "homeUrl"), AVATAR_ADDED_PATHS);
 
         MvcResult profile200 = mockMvc.perform(get("/api/v1/me/profile")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andReturn();
-        assertFixture("api/me-profile-200.json", 200, profile200, Set.of("username", "fullName", "email"));
+        certifier.certifyLegacy("api/me-profile-200.json", 200, profile200,
+                Set.of("username", "fullName", "email"), AVATAR_ADDED_PATHS);
 
         // --- api/me-profile-200-no-email.json ---
         String noEmailUser = "fix.noem." + suffix;
@@ -210,7 +213,8 @@ public class MobileContractFixturesIT extends AbstractKeycloakIntegrationTest {
         MvcResult profileNoEmail = mockMvc.perform(get("/api/v1/me/profile")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + noEmailLogin.path("accessToken").asText()))
                 .andReturn();
-        assertFixture("api/me-profile-200-no-email.json", 200, profileNoEmail, Set.of("username", "fullName"));
+        certifier.certifyLegacy("api/me-profile-200-no-email.json", 200, profileNoEmail,
+                Set.of("username", "fullName"), AVATAR_ADDED_PATHS);
 
         // --- auth/login-200-must-change-password.json ---
         String mustChangeUser = "fix.mcp." + suffix;

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -70,14 +71,22 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
 
     public static final class Fixtures {
         public static final Set<String> SET = Set.of(
+                "api/me-200-with-avatar-source.json",
                 "api/me-profile-200-avatar-pending-email.json",
+                "api/me-profile-200-with-avatar-source.json",
                 "api/me-profile-update-200.json",
                 "api/me-profile-update-400-phone.json",
                 "api/me-avatar-put-200.json",
+                "api/me-avatar-put-200-with-avatar-source.json",
                 "api/me-avatar-put-413-avatar-too-large.json",
                 "api/me-avatar-put-413-upload-too-large.json",
                 "api/me-avatar-put-422-avatar-invalid-image.json",
                 "api/me-avatar-put-422-avatar-dimensions-exceeded.json",
+                "api/me-avatar-focus-200.json",
+                "api/me-avatar-focus-409-changed.json",
+                "api/me-avatar-focus-409-missing.json",
+                "api/me-avatar-focus-422.json",
+                "api/me-avatar-source-404.json",
                 "api/me-email-verification-429-rate-limited.json",
                 "api/me-email-verify-422-email-code-invalid.json",
                 "api/me-email-verify-422-email-code-expired.json",
@@ -92,13 +101,14 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
     }
 
     public static final Set<String> FIXTURES = Fixtures.SET;
+    private static final Set<String> AVATAR_ADDED_PATHS = Set.of("$.avatarSourceUrl", "$.avatarFocus");
 
     private static final String PRIVATE_BUCKET = "thi360-mc-private";
     private static final String AVATAR_BUCKET = "thi360-mc-avatars";
     private static final String MINIO_USER = "thi360it";
     private static final String MINIO_PASS = "thi360it-secret-key";
     private static final String PASSWORD = "Valid@1234";
-    private static final int FIVE_MB = 5 * 1024 * 1024;
+    private static final int TWENTY_MB = 20 * 1024 * 1024;
     private static final Pattern SIX_DIGITS = Pattern.compile("(?<!\\d)(\\d{6})(?!\\d)");
 
     static final GenericContainer<?> MINIO =
@@ -216,8 +226,8 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
                                 "gradeLevel", "GRADE_12",
                                 "preferredLocale", "vi"))))
                 .andReturn();
-        certifier.certify("api/me-profile-update-200.json", 200, patchOk,
-                Set.of("id", "code", "username", "email", "updatedAt", "createdAt"));
+        certifier.certifyLegacy("api/me-profile-update-200.json", 200, patchOk,
+                Set.of("id", "code", "username", "email", "updatedAt", "createdAt"), AVATAR_ADDED_PATHS);
 
         MvcResult patchBadPhone = mockMvc.perform(patch("/api/v1/me/profile")
                         .with(asUser(acc.id(), acc.username()))
@@ -226,16 +236,74 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
                 .andReturn();
         certifier.certify("api/me-profile-update-400-phone.json", 400, patchBadPhone, Set.of("traceId"));
 
-        byte[] validPng = AvatarTestImages.png(64, 64);
+        byte[] validPng = AvatarTestImages.png(128, 64);
         MvcResult avatar200 = mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/me/avatar")
                         .file(new MockMultipartFile("file", "avatar.png", "image/png", validPng))
                         .with(asUser(acc.id(), acc.username())))
                 .andReturn();
-        certifier.certify("api/me-avatar-put-200.json", 200, avatar200,
-                Set.of("username", "email", "avatarAssetId", "avatarUrl"));
+        certifier.certifyLegacy("api/me-avatar-put-200.json", 200, avatar200,
+                Set.of("username", "email", "avatarAssetId", "avatarUrl"), AVATAR_ADDED_PATHS);
+        certifier.certify("api/me-avatar-put-200-with-avatar-source.json", 200, avatar200,
+                Set.of("username", "email", "avatarAssetId", "avatarUrl", "avatarSourceUrl"));
+
+        String uploadedAssetId = objectMapper.readTree(avatar200.getResponse().getContentAsString())
+                .path("avatarAssetId").asText();
+
+        MvcResult focus422 = mockMvc.perform(put("/api/v1/me/avatar/focus")
+                        .with(asUser(acc.id(), acc.username()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "assetId", uploadedAssetId, "x", 1.5, "y", 0.5))))
+                .andReturn();
+        certifier.certify("api/me-avatar-focus-422.json", 422, focus422, Set.of("traceId"));
+
+        MvcResult focus409Changed = mockMvc.perform(put("/api/v1/me/avatar/focus")
+                        .with(asUser(acc.id(), acc.username()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "assetId", UUID.randomUUID().toString(), "x", 0.25, "y", 0.75))))
+                .andReturn();
+        certifier.certify("api/me-avatar-focus-409-changed.json", 409, focus409Changed, Set.of("traceId"));
+
+        MvcResult focus200 = mockMvc.perform(put("/api/v1/me/avatar/focus")
+                        .with(asUser(acc.id(), acc.username()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "assetId", uploadedAssetId, "x", 0.25, "y", 0.75))))
+                .andReturn();
+        certifier.certify("api/me-avatar-focus-200.json", 200, focus200,
+                Set.of("username", "email", "avatarAssetId", "avatarUrl", "avatarSourceUrl"));
+
+        MvcResult profileWithSource = mockMvc.perform(get("/api/v1/me/profile")
+                        .with(asUser(acc.id(), acc.username())))
+                .andReturn();
+        certifier.certify("api/me-profile-200-with-avatar-source.json", 200, profileWithSource,
+                Set.of("username", "email", "avatarAssetId", "avatarUrl", "avatarSourceUrl"));
+
+        MvcResult source404 = mockMvc.perform(get("/api/v1/me/avatar/source/{id}", UUID.randomUUID())
+                        .with(asUser(acc.id(), acc.username())))
+                .andReturn();
+        certifier.certify("api/me-avatar-source-404.json", 404, source404, Set.of("traceId"));
+
+        MvcResult otherUpload = mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/me/avatar")
+                        .file(new MockMultipartFile("file", "other.png", "image/png", validPng))
+                        .with(asUser(other.id(), other.username())))
+                .andReturn();
+        String otherAssetId = objectMapper.readTree(otherUpload.getResponse().getContentAsString())
+                .path("avatarAssetId").asText();
+        jdbc.update(
+                "UPDATE identity.user_avatar SET source_id = NULL, source_object_key = NULL WHERE user_id = ?",
+                other.id());
+        MvcResult focus409Missing = mockMvc.perform(put("/api/v1/me/avatar/focus")
+                        .with(asUser(other.id(), other.username()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "assetId", otherAssetId, "x", 0.25, "y", 0.75))))
+                .andReturn();
+        certifier.certify("api/me-avatar-focus-409-missing.json", 409, focus409Missing, Set.of("traceId"));
 
         MvcResult avatarTooLarge = mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/me/avatar")
-                        .file(new MockMultipartFile("file", "too-big.png", "image/png", AvatarTestImages.padded(validPng, FIVE_MB + 1)))
+                        .file(new MockMultipartFile("file", "too-big.png", "image/png", AvatarTestImages.padded(validPng, TWENTY_MB + 1)))
                         .with(asUser(acc.id(), acc.username())))
                 .andReturn();
         certifier.certify("api/me-avatar-put-413-avatar-too-large.json", 413, avatarTooLarge, Set.of("traceId"));
@@ -247,12 +315,17 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
         certifier.certify("api/me-avatar-put-422-avatar-invalid-image.json", 422, avatarInvalid, Set.of("traceId"));
 
         MvcResult avatarDims = mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/me/avatar")
-                        .file(new MockMultipartFile("file", "huge.png", "image/png", AvatarTestImages.pngHeaderOnly(4097, 4096)))
+                        .file(new MockMultipartFile("file", "huge.png", "image/png", AvatarTestImages.pngHeaderOnly(8000, 8000)))
                         .with(asUser(acc.id(), acc.username())))
                 .andReturn();
         certifier.certify("api/me-avatar-put-422-avatar-dimensions-exceeded.json", 422, avatarDims, Set.of("traceId"));
 
         String accessToken = mobileLoginAccessToken(acc.username(), PASSWORD);
+        MvcResult meWithSource = mockMvc.perform(get("/api/v1/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andReturn();
+        certifier.certify("api/me-200-with-avatar-source.json", 200, meWithSource,
+                Set.of("id", "username", "homeUrl", "avatarUrl", "avatarSourceUrl"));
         byte[] twentyThreeMiB = new byte[23 * 1024 * 1024];
         HttpHeaders uploadHeaders = new HttpHeaders();
         uploadHeaders.setContentType(MediaType.MULTIPART_FORM_DATA);
@@ -333,8 +406,9 @@ public class MobileProfileFixturesIT extends AbstractKeycloakIntegrationTest {
         MvcResult profileWithAvatarAndPending = mockMvc.perform(get("/api/v1/me/profile")
                         .with(asUser(acc.id(), acc.username())))
                 .andReturn();
-        certifier.certify("api/me-profile-200-avatar-pending-email.json", 200, profileWithAvatarAndPending,
-                Set.of("id", "code", "username", "email", "pendingEmail", "avatarAssetId", "avatarUrl", "updatedAt", "createdAt"));
+        certifier.certifyLegacy("api/me-profile-200-avatar-pending-email.json", 200, profileWithAvatarAndPending,
+                Set.of("id", "code", "username", "email", "pendingEmail", "avatarAssetId", "avatarUrl", "updatedAt", "createdAt"),
+                AVATAR_ADDED_PATHS);
 
         MvcResult changeRl = mockMvc.perform(post("/api/v1/me/email/change")
                         .with(asUser(acc.id(), acc.username()))

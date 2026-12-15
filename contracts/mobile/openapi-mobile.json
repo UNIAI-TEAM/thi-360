@@ -3403,6 +3403,19 @@
             "enum" : [ "MANAGE", "EXAM" ],
             "type" : "string"
           },
+          "avatarFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí"
+          },
+          "avatarSourceUrl" : {
+            "description" : "Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc",
+            "example" : "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+            "type" : [ "string", "null" ]
+          },
           "avatarUrl" : {
             "description" : "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
             "example" : "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
@@ -6102,6 +6115,19 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "avatarFocus" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/FocusPoint"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "Vị trí hiển thị ảnh đại diện trong khung (0–1); null khi chưa có ảnh hoặc chưa đặt vị trí"
+          },
+          "avatarSourceUrl" : {
+            "description" : "Đường dẫn ảnh gốc ảnh đại diện của chính tài khoản để chỉnh vị trí; null khi chưa có ảnh hoặc chưa có ảnh gốc",
+            "example" : "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+            "type" : [ "string", "null" ]
+          },
           "avatarUrl" : {
             "description" : "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
             "example" : "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
@@ -7129,6 +7155,30 @@
           }
         },
         "required" : [ "count" ],
+        "type" : "object"
+      },
+      "UpdateAvatarFocusRequest" : {
+        "description" : "Yêu cầu cập nhật vị trí hiển thị ảnh đại diện",
+        "properties" : {
+          "assetId" : {
+            "description" : "Mã ảnh đại diện hiện tại mà người dùng đang chỉnh",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "x" : {
+            "description" : "Vị trí ngang (0–1)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "y" : {
+            "description" : "Vị trí dọc (0–1)",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "assetId", "x", "y" ],
         "type" : "object"
       },
       "VisibleFile" : {
@@ -12828,7 +12878,285 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Đặt ảnh đại diện (jpg, png, webp, ≤5 MB, ≤4.096 px; lưu PNG 256px)",
+        "summary" : "Đặt ảnh đại diện (jpg, png, webp, ≤20 MB, ≤50 triệu điểm ảnh; lưu ảnh gốc và PNG 256px)",
+        "tags" : [ "Avatar" ]
+      }
+    },
+    "/api/v1/me/avatar/focus" : {
+      "put" : {
+        "operationId" : "updateMyAvatarFocus",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateAvatarFocusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "Đã cập nhật vị trí hiển thị"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Thiếu trường bắt buộc hoặc định dạng JSON không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Ảnh đại diện đã thay đổi (AVATAR_CHANGED) hoặc không có ảnh gốc (AVATAR_SOURCE_MISSING)"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Vị trí ngoài khoảng 0–1 (OUT_OF_RANGE)"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Cập nhật vị trí hiển thị ảnh đại diện từ ảnh gốc đã lưu",
+        "tags" : [ "Avatar" ]
+      }
+    },
+    "/api/v1/me/avatar/source/{sourceId}" : {
+      "get" : {
+        "operationId" : "getMyAvatarSource",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sourceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/png" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Chưa đăng nhập"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy ảnh gốc hiện tại của tài khoản"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc ảnh gốc ảnh đại diện hiện tại của chính tài khoản",
         "tags" : [ "Avatar" ]
       }
     },
