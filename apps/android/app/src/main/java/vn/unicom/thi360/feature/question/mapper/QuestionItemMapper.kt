@@ -11,6 +11,8 @@ import vn.unicom.thi360.core.network.generated.model.QuestionSet
 import vn.unicom.thi360.core.network.generated.model.ShortAnswer
 import vn.unicom.thi360.core.network.generated.model.SingleChoice
 import vn.unicom.thi360.core.network.generated.model.TrueFalse
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
 import vn.unicom.thi360.feature.question.model.AnswerFormat
 import vn.unicom.thi360.feature.question.model.ChoiceOptionItem
 import vn.unicom.thi360.feature.question.model.ClozeBlankItem
@@ -55,6 +57,22 @@ object QuestionItemMapper {
         val stem = item.content.orEmpty()
         val optionOrder = item.optionOrder.orEmpty()
         val points = item.points
+
+        if (item.questionType == AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API ||
+            item.answer is UnsupportedAnswerValue
+        ) {
+            val rawType = (item.questionBody as? UnsupportedQuestionBody)?.rawType
+                ?: (item.answer as? UnsupportedAnswerValue)?.rawType
+                ?: item.questionType?.value
+            return QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = rawType,
+            )
+        }
 
         return when (val body = item.questionBody) {
             is SingleChoice -> QuestionItem.SingleChoice(
@@ -144,7 +162,26 @@ object QuestionItemMapper {
                 passage = body.passage.orEmpty(),
                 children = children,
             )
-            null -> null
+            is UnsupportedQuestionBody -> QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = body.rawType,
+            )
+            null -> if (item.questionType == AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API) {
+                QuestionItem.Unsupported(
+                    id = id,
+                    displayNo = displayNo,
+                    stem = stem,
+                    optionOrder = optionOrder,
+                    points = points,
+                    rawType = item.questionType.value,
+                )
+            } else {
+                null
+            }
         }
     }
 
@@ -187,6 +224,17 @@ object QuestionItemMapper {
         val optionOrder = item.optionOrder.orEmpty()
         val points = item.pointsMax
         val body = item.body
+
+        if (item.studentAnswer is UnsupportedAnswerValue) {
+            return QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = item.studentAnswer.rawType,
+            )
+        }
 
         return when (item.questionType) {
             AttemptReviewItem.QuestionType.SINGLE_CHOICE -> QuestionItem.SingleChoice(
@@ -276,6 +324,14 @@ object QuestionItemMapper {
                 points = points,
                 passage = body?.passage.orEmpty(),
                 children = children,
+            )
+            AttemptReviewItem.QuestionType.UNKNOWN_DEFAULT_OPEN_API -> QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = item.questionType.value,
             )
             null -> null
         }

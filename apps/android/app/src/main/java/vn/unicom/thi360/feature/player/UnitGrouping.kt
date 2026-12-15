@@ -321,6 +321,7 @@ object UnitGrouping {
 
                 AttemptPartStateView.State.PENDING,
                 AttemptPartStateView.State.SKIPPED,
+                AttemptPartStateView.State.UNKNOWN_DEFAULT_OPEN_API,
                 null,
                 -> Unit
             }

@@ -449,6 +449,14 @@ fun <T> AiBlock(
                     }
                 }
 
+                AiBlockState.Unknown -> {
+                    Text(
+                        text = stringResource(R.string.unknown_update_app_to_view),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+
                 is AiBlockState.Ready,
                 is AiBlockState.Outdated,
                 AiBlockState.Hidden,

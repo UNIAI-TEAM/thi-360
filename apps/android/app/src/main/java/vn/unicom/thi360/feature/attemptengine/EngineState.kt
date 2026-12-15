@@ -11,6 +11,7 @@ import vn.unicom.thi360.core.network.generated.model.MultipleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.ShortAnswerValue
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.TrueFalseAnswer
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
 import vn.unicom.thi360.core.ui.LoadState
 
 typealias ItemId = UUID
@@ -58,6 +59,7 @@ enum class ReadOnlyReason {
     AttemptClosed,
     PartClosed,
     SessionUnavailable,
+    UnsupportedAttemptState,
 }
 
 sealed interface CountdownTarget {
@@ -155,6 +157,7 @@ fun AnswerValue.saveSchedule(): SaveSchedule = when (this) {
         debounceMs = SAVE_DEBOUNCE_ESSAY_MS,
         maxWaitMs = SAVE_ESSAY_MAX_WAIT_MS,
     )
+    is UnsupportedAnswerValue -> SaveSchedule.Immediate
 }
 
 data class EngineState(

@@ -5,16 +5,26 @@ import coil3.ImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
+import okhttp3.CacheControl
+import okhttp3.Dispatcher
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import vn.unicom.thi360.core.network.ApiErrorCodes
+import vn.unicom.thi360.core.network.AppBuildInfo
 import vn.unicom.thi360.core.network.AuthHeaderInterceptor
 import vn.unicom.thi360.core.network.PrincipalInterceptor
 import vn.unicom.thi360.core.network.SessionRequestStamp
+import vn.unicom.thi360.core.network.Thi360RequestInterceptor
 import vn.unicom.thi360.core.network.Thi360SessionStack
 import vn.unicom.thi360.core.network.TokenAuthenticator
 import vn.unicom.thi360.core.realtime.PrincipalStore
@@ -88,6 +98,18 @@ internal class HostScopedTokenAuthenticator(
     }
 }
 
+sealed interface BinaryImageFetchResult {
+    data class Success(val bytes: ByteArray) : BinaryImageFetchResult {
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is Success && bytes.contentEquals(other.bytes))
+
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+
+    data object NotFound : BinaryImageFetchResult
+    data object Failed : BinaryImageFetchResult
+}
+
 class Thi360ImageLoader(
     val imageLoader: ImageLoader,
     val okHttpClient: OkHttpClient,
@@ -104,6 +126,44 @@ class Thi360ImageLoader(
     }
 
     companion object {
+        private const val HTTP_NOT_FOUND = 404
+
+        suspend fun fetchBinaryBytes(
+            client: OkHttpClient,
+            url: HttpUrl,
+        ): BinaryImageFetchResult {
+            val request = Request.Builder()
+                .url(url)
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .get()
+                .build()
+            return withContext(Dispatchers.IO) {
+                try {
+                    client.newCall(request).execute().use { response ->
+                        when {
+                            response.isSuccessful -> {
+                                val bytes = response.body.bytes()
+                                if (bytes.isNotEmpty()) {
+                                    BinaryImageFetchResult.Success(bytes)
+                                } else {
+                                    BinaryImageFetchResult.Failed
+                                }
+                            }
+
+                            response.code == HTTP_NOT_FOUND -> BinaryImageFetchResult.NotFound
+                            else -> BinaryImageFetchResult.Failed
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: IOException) {
+                    BinaryImageFetchResult.Failed
+                } catch (_: Throwable) {
+                    BinaryImageFetchResult.Failed
+                }
+            }
+        }
+
         fun create(
             context: Context,
             apiBaseUrl: String,
@@ -130,6 +190,8 @@ class Thi360ImageLoader(
             accessTokenProvider: () -> String?,
             tokenRefresher: TokenRefresher? = null,
             sessionCleanup: SessionCleanup? = null,
+            appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
+            apiErrorCodes: ApiErrorCodes? = null,
         ): Thi360ImageLoader = createInternal(
             context = context,
             apiBaseUrl = apiBaseUrl,
@@ -146,6 +208,8 @@ class Thi360ImageLoader(
             sessionIdProvider = null,
             onPrincipalMismatch = null,
             sessionCleanup = sessionCleanup,
+            appBuildInfo = appBuildInfo,
+            apiErrorCodes = apiErrorCodes,
         )
 
         private fun createInternal(
@@ -158,12 +222,26 @@ class Thi360ImageLoader(
             sessionIdProvider: (() -> Long)?,
             onPrincipalMismatch: ((Long, Long) -> Boolean)?,
             sessionCleanup: SessionCleanup?,
+            appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
+            apiErrorCodes: ApiErrorCodes? = null,
         ): Thi360ImageLoader {
             val apiHost = apiBaseUrl.toHttpUrlOrNull()?.host
                 ?: error("Invalid apiBaseUrl for ImageLoader: $apiBaseUrl")
             val clientBuilder = baseOkHttpClient.newBuilder()
+                .dispatcher(Dispatcher())
                 .cache(null)
                 .addInterceptor(HostScopedBearerInterceptor(apiHost, sessionSnapshotProvider))
+            if (baseOkHttpClient.networkInterceptors.none { it is Thi360RequestInterceptor } &&
+                baseOkHttpClient.interceptors.none { it is Thi360RequestInterceptor }
+            ) {
+                clientBuilder.addNetworkInterceptor(
+                    Thi360RequestInterceptor(
+                        allowedBaseUrl = apiBaseUrl,
+                        appBuildInfo = appBuildInfo,
+                        apiErrorCodes = apiErrorCodes,
+                    ),
+                )
+            }
             if (principalStore != null) {
                 clientBuilder.addInterceptor(
                     HostScopedPrincipalInterceptor(
