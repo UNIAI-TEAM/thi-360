@@ -40,22 +40,30 @@ final class FakeRealtimeClock: RealtimeClock, @unchecked Sendable {
 
     func sleep(until target: Duration) async throws {
         let id = UUID()
+        enum Action {
+            case cancel
+            case resume
+            case wait
+        }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let shouldResumeImmediately: Bool = lock.withLock {
+                let action: Action = lock.withLock {
                     if Task.isCancelled {
-                        return false
+                        return .cancel
                     }
                     if target <= currentTime {
-                        return true
+                        return .resume
                     }
                     waiters.append(Waiter(id: id, target: target, continuation: continuation))
-                    return false
+                    return .wait
                 }
-                if Task.isCancelled {
+                switch action {
+                case .cancel:
                     continuation.resume(throwing: CancellationError())
-                } else if shouldResumeImmediately {
+                case .resume:
                     continuation.resume()
+                case .wait:
+                    break
                 }
             }
         } onCancel: { [weak self] in
