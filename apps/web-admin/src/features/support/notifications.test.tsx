@@ -131,7 +131,7 @@ describe("Thông báo yêu cầu hỗ trợ mới (sidebar badge + toast)", () =
     expect(within(supportLink).queryByLabelText(/yêu cầu mới/)).toBeNull();
   });
 
-  it("hiện badge số trên mục Hỗ trợ (mở rộng, thu gọn và nhóm 1 mục cho platform admin) kèm nhãn trình đọc màn hình", async () => {
+  it("hiện badge số phiếu Mới ở menu cả khi nhóm Vận hành thu gọn và mở rộng (kể cả khi chỉ có SUPPORT.VIEW) kèm nhãn trình đọc màn hình", async () => {
     const user = userEvent.setup();
     fakeApi.get(ENTRIES_PATH, ok({ desk: true, reports: false, journal: false }));
     fakeApi.get(SEARCH_PATH, ok({ items: [], total: 3 }));
@@ -144,21 +144,27 @@ describe("Thông báo yêu cầu hỗ trợ mới (sidebar badge + toast)", () =
 
     const nav = within(screen.getByRole("navigation", { name: "Menu chính" }));
     const opsGroup = await nav.findByRole("button", { name: "Vận hành" });
-    // Chế độ sidebar thu gọn (64px): nút nhóm có chấm badge + aria-description
     await waitFor(() => expect(opsGroup).toHaveAccessibleDescription("3 yêu cầu mới"));
-    const compactBadge = within(opsGroup).getByLabelText("3 yêu cầu mới");
-    expect(compactBadge).toHaveTextContent("3");
+    expect(within(opsGroup).getByLabelText("3 yêu cầu mới")).toHaveTextContent("3");
 
-    // Mở rộng sidebar + nhóm Vận hành: mục Hỗ trợ hiện badge số 3 và nhãn trình đọc màn hình
     await user.click(nav.getByRole("button", { name: "Mở rộng thanh menu" }));
-    await user.click(nav.getByRole("button", { name: "Vận hành" }));
+    const collapsedOpsGroup = nav.getByRole("button", { name: "Vận hành" });
+    expect(collapsedOpsGroup).toHaveAttribute("aria-expanded", "false");
+    expect(collapsedOpsGroup).toHaveAccessibleDescription("3 yêu cầu mới");
+    expect(within(collapsedOpsGroup).getByLabelText("3 yêu cầu mới")).toHaveTextContent("3");
+
+    await user.click(collapsedOpsGroup);
     const supportLink = nav.getByRole("link", { name: /Hỗ trợ/ });
     expect(supportLink).toHaveAttribute("href", "/support");
     expect(supportLink).toHaveAccessibleDescription("3 yêu cầu mới");
     expect(within(supportLink).getByLabelText("3 yêu cầu mới")).toHaveTextContent("3");
+
+    await user.click(nav.getByRole("button", { name: "Vận hành" }));
+    expect(nav.getByRole("button", { name: "Vận hành" })).toHaveAccessibleDescription("3 yêu cầu mới");
+    expect(within(nav.getByRole("button", { name: "Vận hành" })).getByLabelText("3 yêu cầu mới")).toHaveTextContent("3");
     view.unmount();
 
-    // Trường hợp nhóm Vận hành chỉ có duy nhất mục Hỗ trợ (vd. platform admin chỉ cấp 1 mục trong fixture)
+    // Chỉ có SUPPORT.VIEW vẫn thấy hai mục (Hỗ trợ + Ngày nghỉ lễ), nên nhóm Vận hành là nhóm thu/mở.
     fakeApi.reset();
     window.localStorage.clear();
     fakeApi.get(ENTRIES_PATH, ok({ desk: true, reports: false, journal: false }));
@@ -172,10 +178,31 @@ describe("Thông báo yêu cầu hỗ trợ mới (sidebar badge + toast)", () =
         <AppShell>Nội dung</AppShell>
       </SessionProvider>,
     );
-    const singleNav = within(screen.getByRole("navigation", { name: "Menu chính" }));
-    const directLink = await singleNav.findByRole("link", { name: "Hỗ trợ" });
-    await waitFor(() => expect(directLink).toHaveAccessibleDescription("5 yêu cầu mới"));
-    expect(within(directLink).getByLabelText("5 yêu cầu mới")).toHaveTextContent("5");
+    const supportOnlyNav = within(screen.getByRole("navigation", { name: "Menu chính" }));
+    const railOpsGroup = await supportOnlyNav.findByRole("button", { name: "Vận hành" });
+    await waitFor(() => expect(railOpsGroup).toHaveAccessibleDescription("5 yêu cầu mới"));
+    expect(within(railOpsGroup).getByLabelText("5 yêu cầu mới")).toHaveTextContent("5");
+
+    await user.click(supportOnlyNav.getByRole("button", { name: "Mở rộng thanh menu" }));
+    const expandedRailCollapsedGroup = supportOnlyNav.getByRole("button", { name: "Vận hành" });
+    expect(expandedRailCollapsedGroup).toHaveAttribute("aria-expanded", "false");
+    expect(expandedRailCollapsedGroup).toHaveAccessibleDescription("5 yêu cầu mới");
+    expect(within(expandedRailCollapsedGroup).getByLabelText("5 yêu cầu mới")).toHaveTextContent("5");
+
+    await user.click(expandedRailCollapsedGroup);
+    const masterSupportLink = supportOnlyNav.getByRole("link", { name: /Hỗ trợ/ });
+    expect(masterSupportLink).toHaveAttribute("href", "/support");
+    expect(masterSupportLink).toHaveAccessibleDescription("5 yêu cầu mới");
+    expect(within(masterSupportLink).getByLabelText("5 yêu cầu mới")).toHaveTextContent("5");
+    const holidaysLink = supportOnlyNav.getByRole("link", { name: "Ngày nghỉ lễ" });
+    expect(holidaysLink).toHaveAttribute("href", "/support/holidays");
+    expect(holidaysLink).not.toHaveAttribute("aria-description");
+
+    await user.click(supportOnlyNav.getByRole("button", { name: "Vận hành" }));
+    const recollapsedGroup = supportOnlyNav.getByRole("button", { name: "Vận hành" });
+    expect(recollapsedGroup).toHaveAttribute("aria-expanded", "false");
+    expect(recollapsedGroup).toHaveAccessibleDescription("5 yêu cầu mới");
+    expect(within(recollapsedGroup).getByLabelText("5 yêu cầu mới")).toHaveTextContent("5");
   });
 
   it("không báo toast ở lần tải đầu; chỉ báo khi số phiếu Mới tăng (kèm nút Mở hàng chờ → /support?state=NEW)", async () => {
