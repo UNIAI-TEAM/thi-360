@@ -30,7 +30,7 @@ export function OriginalRefundDisclosure({ refund }: { refund: RefundResponse })
         {read.isFetching || read.isPending ? t("readingReversed") :
           read.isError || !match || row.reversal?.amountVnd == null ? t("originalUnavailable") :
             <p>{t("reversedRecord", {
-              command: row.vnpRequestId ?? row.id,
+              command: row.vnpRequestId ?? row.paymentTxnRef,
               amount: formatVnd(row.reversal.amountVnd, locale),
               decision: row.decisionId ?? t("lookupUnavailable"),
             })}</p>}

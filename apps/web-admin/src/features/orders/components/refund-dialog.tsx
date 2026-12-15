@@ -640,8 +640,11 @@ function RefundDialogBody({
             {({id, ...a11y}) => <Input {...a11y} id={id} value={linkReason} maxLength={1000}
               onChange={(e) => setLinkReason(e.target.value)} />}
           </FormField>}
-          <ul className="text-sm">{decisions.map((d) => <li key={d.id}>{d.id} · {formatVnd(d.amountVnd ?? 0, locale)}
-            {payment.refunds.filter((r) => r.decisionId === d.id).map((r) => <span key={r.id}> · {r.id} <RefundRowStateChip state={r.state} /></span>)}
+          <ul className="text-sm">{decisions.map((d, idx) => <li key={d.id}>{t("decisionItem", { index: idx + 1 })} · {formatVnd(d.amountVnd ?? 0, locale)}
+            {payment.refunds.filter((r) => r.decisionId === d.id).map((r) => {
+              const refCode = r.vnpRequestId ?? r.externalRef;
+              return <span key={r.id}> · {refCode ? <>{refCode} </> : null}<RefundRowStateChip state={r.state} /></span>;
+            })}
             {ticketId && d.id && !summary?.requiresReconciliation && <Button type="button" variant="secondary"
               disabled={isBusy || !linkReason.trim() || linkedId === d.id}
               onClick={() => void linkRecorded(d.id!)}>{t("linkTicket")}</Button>}
@@ -680,7 +683,9 @@ function RefundDialogBody({
               </div>
               <p className="text-xs text-text">{t("unknownNoticeBody")}</p>
               <p className="text-caption wrap-anywhere text-text-secondary tabular-nums">
-                {t("unknownRefundId", { id: unknownRefund.id })}
+                {t("unknownRefundId", {
+                  id: unknownRefund.vnpRequestId ?? unknownRefund.externalRef ?? unknownRefund.paymentTxnRef,
+                })}
               </p>
             </div>
 
@@ -788,7 +793,9 @@ function RefundDialogBody({
               </div>
               <p className="text-xs text-text">{t("processingNoticeBody")}</p>
               <p className="text-caption wrap-anywhere text-text-secondary tabular-nums">
-                {t("processingRefundId", { id: processingRefund.id })}
+                {t("processingRefundId", {
+                  id: processingRefund.vnpRequestId ?? processingRefund.externalRef ?? processingRefund.paymentTxnRef,
+                })}
               </p>
             </div>
 
@@ -829,7 +836,7 @@ function RefundDialogBody({
                 {approved.kind === "MANUAL" ? t("manualStep2Summary", {
                   amount: formatVnd(approved.amountVnd, locale),
                   externalRef: approved.trimmedExternalRef,
-                }) : formatVnd(approved.amountVnd, locale)} · <span className="tabular-nums">{approved.id}</span>
+                }) : formatVnd(approved.amountVnd, locale)}
               </p>
             </div>
             {!summary && (
@@ -1018,8 +1025,8 @@ function RefundDialogBody({
             {previousShown && <FormField label={t("previousDecision")}
               error={previousInvalid ? t("previousRequired") : undefined}>
               {({ id, ...a11y }) => <div ref={previousRef} className="contents"><Select {...a11y} id={id} value={previousId || NO_CHOICE}
-                options={[{ value: NO_CHOICE, label: t("chooseSource") }, ...decisions.filter((d) => d.id).map((d) => ({
-                  value: d.id!, label: `${d.id} · ${formatVnd(d.amountVnd ?? 0, locale)}` }))]}
+                options={[{ value: NO_CHOICE, label: t("chooseSource") }, ...decisions.filter((d) => d.id).map((d, idx) => ({
+                  value: d.id!, label: `${t("decisionItem", { index: idx + 1 })} · ${formatVnd(d.amountVnd ?? 0, locale)}` }))]}
                 onValueChange={(value) => { setPreviousId(value === NO_CHOICE ? "" : value); setPreviousInvalid(false); }} /></div>}
             </FormField>}
 

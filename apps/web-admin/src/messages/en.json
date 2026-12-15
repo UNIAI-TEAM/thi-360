@@ -2501,7 +2501,7 @@
         "continueFulfill": "Continue fulfillment",
         "markRefundFailed": "Mark failed",
         "queryRefund": "Query VNPAY",
-        "queryRefundAria": "Query VNPAY refund ({id})",
+        "queryRefundAria": "Query VNPAY refund for payment #{seq} ({txnRef})",
         "refund": "Refund",
         "refundAria": "Refund payment #{seq} ({txnRef})",
         "refundPendingTooltip": "A refund is already in progress",
@@ -2532,15 +2532,16 @@
       "errorDescription": "Could not load the order details.",
       "errorTitle": "Failed to load order",
       "grants": {
-        "code": "Entitlement code",
         "createdAt": "Granted at",
         "empty": "No entitlements have been granted for this order yet.",
+        "exam": "Exam",
         "expiresAt": "Expires at",
         "remaining": "Remaining / total",
         "revokeReason": "Revoke reason",
         "revokedAt": "Revoked at",
         "status": "Status",
-        "title": "Granted entitlements"
+        "title": "Granted entitlements",
+        "unknownExam": "Unknown exam"
       },
       "history": {
         "actorLearner": "Learner",
@@ -2673,6 +2674,7 @@
         "amountLabel": "Refund amount (VND)",
         "chooseSource": "Select a source",
         "confirmApiTitle": "Confirm the gateway refund request",
+        "decisionItem": "Decision #{index}",
         "description": "Issue a refund only after verifying a system error or valid excess payment.",
         "descriptionProcessing": "This refund request is currently processing at VNPAY. You can query the gateway for an updated status.",
         "descriptionUnknown": "This refund request has not received a final status from VNPAY. Query VNPAY first, or mark it failed after verifying.",
@@ -2842,6 +2844,7 @@
       "clear": "Reset",
       "exam": "Exam",
       "examAll": "All exams",
+      "examSelected": "Selected exam",
       "from": "From date",
       "loadingExams": "Loading exams...",
       "paymentMethod": "Method",

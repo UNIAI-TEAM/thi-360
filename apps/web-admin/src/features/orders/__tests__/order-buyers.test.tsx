@@ -351,7 +351,7 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
 
     renderOrdersUi(<OrderDetailView code="DH-OLD-EXAM-01" />);
     expect(await screen.findByText("Đơn hàng DH-OLD-EXAM-01")).toBeInTheDocument();
-    expect(screen.getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(screen.getAllByText("IELTS Academic Practice Test 01").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/Ôn luyện bổ sung/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Mức xem kết quả/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Chỉ điểm|Chỉ xem điểm/i)).not.toBeInTheDocument();

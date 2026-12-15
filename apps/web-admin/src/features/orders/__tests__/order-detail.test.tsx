@@ -139,20 +139,23 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
     // Block 1 snapshot concrete values (R1-68)
     expect(screen.getByText("Nguyen Van An")).toBeInTheDocument();
     expect(screen.getByText("an.nguyen")).toBeInTheDocument();
-    expect(screen.getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
-    expect(screen.getByText("IELTS-AC-01")).toBeInTheDocument();
+    expect(screen.getAllByText("IELTS Academic Practice Test 01").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("IELTS-AC-01").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("350.000 đ")).toBeInTheDocument();
     expect(screen.getByText("-51.000 đ")).toBeInTheDocument();
     expect(screen.getAllByText("299.000 đ").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText(/Phương thức thanh toán:\s*VNPAY/)).toBeInTheDocument();
 
-    // Block 2 grants concrete values (R1-68)
+    // Block 2 grants concrete values (R1-68, UNI-3380: no entitlementId UUID)
+    const grantsTable = screen.getByRole("table", { name: "Quyền thi được cấp" });
     expect(
-      screen.getByText("019a0000-0000-7000-8000-000000000502"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
-    expect(screen.getByText("Còn hiệu lực")).toBeInTheDocument();
+      within(grantsTable).queryByText("019a0000-0000-7000-8000-000000000502"),
+    ).toBeNull();
+    expect(within(grantsTable).getByText("IELTS Academic Practice Test 01")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("IELTS-AC-01")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("2 / 3")).toBeInTheDocument();
+    expect(within(grantsTable).getByText("Còn hiệu lực")).toBeInTheDocument();
 
     // Block 3 payments concrete values
     expect(screen.getByText("#01 · Chưa có mã tra cứu")).toBeInTheDocument();
@@ -267,10 +270,10 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
 
     // Query VNPAY action must be available for BOTH API PROCESSING and API UNKNOWN refunds (R1-7)
     expect(
-      screen.getByRole("button", { name: "Tra cứu lại lần hoàn (ref-proc)" }),
+      screen.getByRole("button", { name: "Tra cứu lại lần hoàn giao dịch lần 01 (TXN-PROC)" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Tra cứu lại lần hoàn (ref-unk)" }),
+      screen.getByRole("button", { name: "Tra cứu lại lần hoàn giao dịch lần 02 (TXN-UNK)" }),
     ).toBeInTheDocument();
   });
 

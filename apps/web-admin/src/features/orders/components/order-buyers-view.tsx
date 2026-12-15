@@ -135,12 +135,12 @@ export function OrderBuyersView() {
     if (examId && !opts.some((opt) => opt.value === examId)) {
       opts.unshift({
         value: examId,
-        label: <span data-exam-content>{examId}</span>,
-        textValue: examId,
+        label: t("filters.examSelected"),
+        textValue: t("filters.examSelected"),
       });
     }
     return opts;
-  }, [canViewExams, adminExamsQuery.data, derivedExamsQuery.data, examId]);
+  }, [canViewExams, adminExamsQuery.data, derivedExamsQuery.data, examId, t]);
 
   const examSelectRef = useExamOptionContentMarker(
     examOptions.map((opt) => opt.value).join("|"),

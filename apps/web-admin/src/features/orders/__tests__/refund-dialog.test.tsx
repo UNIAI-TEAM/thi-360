@@ -946,7 +946,7 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
-    expect(await screen.findByText(/Quyết định #1/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Quyết định #1/)).length).toBeGreaterThanOrEqual(1);
     expect(dialog.textContent).not.toMatch(uuidPattern);
 
     await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));

@@ -2501,7 +2501,7 @@
         "continueFulfill": "Tiếp tục cấp quyền",
         "markRefundFailed": "Đánh dấu thất bại",
         "queryRefund": "Tra cứu lại",
-        "queryRefundAria": "Tra cứu lại lần hoàn ({id})",
+        "queryRefundAria": "Tra cứu lại lần hoàn giao dịch lần {seq} ({txnRef})",
         "refund": "Hoàn tiền",
         "refundAria": "Hoàn tiền giao dịch lần {seq} ({txnRef})",
         "refundPendingTooltip": "Có lần hoàn đang chạy",
@@ -2532,15 +2532,16 @@
       "errorDescription": "Không thể tải thông tin chi tiết của đơn hàng.",
       "errorTitle": "Không tải được đơn hàng",
       "grants": {
-        "code": "Mã quyền thi",
         "createdAt": "Cấp lúc",
         "empty": "Đơn hàng chưa có quyền thi nào được cấp.",
+        "exam": "Bài thi",
         "expiresAt": "Hết hạn",
         "remaining": "Lượt còn / tổng",
         "revokeReason": "Lý do thu hồi",
         "revokedAt": "Thu hồi lúc",
         "status": "Trạng thái",
-        "title": "Quyền thi được cấp"
+        "title": "Quyền thi được cấp",
+        "unknownExam": "Bài thi không xác định"
       },
       "history": {
         "actorLearner": "Học viên",
@@ -2673,6 +2674,7 @@
         "amountLabel": "Số tiền hoàn (VNĐ)",
         "chooseSource": "Chọn căn cứ",
         "confirmApiTitle": "Xác nhận gửi lệnh hoàn tới cổng",
+        "decisionItem": "Quyết định #{index}",
         "description": "Chỉ hoàn tiền khi đã xác minh lỗi hệ thống hoặc khoản thu thừa hợp lệ.",
         "descriptionProcessing": "Yêu cầu hoàn tiền đang được xử lý tại VNPAY. Bạn có thể tra cứu lại trạng thái từ cổng thanh toán.",
         "descriptionUnknown": "Yêu cầu hoàn tiền chưa nhận được kết quả cuối cùng từ VNPAY. Hãy tra cứu lại hoặc đánh dấu thất bại sau khi đối chiếu.",
@@ -2842,6 +2844,7 @@
       "clear": "Đặt lại",
       "exam": "Bài thi",
       "examAll": "Tất cả bài thi",
+      "examSelected": "Bài thi đang lọc",
       "from": "Từ ngày",
       "loadingExams": "Đang tải bài thi...",
       "paymentMethod": "Hình thức thu",
