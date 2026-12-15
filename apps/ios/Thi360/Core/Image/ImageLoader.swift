@@ -103,6 +103,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
 
     private let tokenStore: any TokenStore
     private let refresher: TokenRefresher?
+    private let principalStore: PrincipalStore?
     private let fetcher: any ImageDataFetching
     private let cache = NSCache<NSString, UIImage>()
 
@@ -110,12 +111,14 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         apiBaseURL: URL,
         tokenStore: any TokenStore,
         refresher: TokenRefresher? = nil,
+        principalStore: PrincipalStore? = nil,
         fetcher: any ImageDataFetching = URLSessionImageDataFetcher(),
         maxCachedImages: Int = 100
     ) {
         self.apiBaseURL = apiBaseURL
         self.tokenStore = tokenStore
         self.refresher = refresher
+        self.principalStore = principalStore
         self.fetcher = fetcher
         self.cache.countLimit = maxCachedImages
     }
@@ -171,7 +174,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         let snapshot: SessionAuthSnapshot?
         let initialTokens: SessionTokens?
         if attachBearer {
-            if let refresher, let captured = try? refresher.captureAuthSnapshot(using: tokenStore) {
+            if let principalStore, let captured = try? principalStore.atomicReadSnapshot(reading: { try tokenStore.read() }) {
                 snapshot = captured
                 initialTokens = captured.tokens
             } else {
@@ -191,7 +194,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
 
         let (data, statusCode) = try await fetchData(url: url, bearerToken: sentBearerToken)
         if statusCode == 401, attachBearer, let refresher, let failedToken = sentBearerToken {
-            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
                 throw CancellationError()
             }
 
@@ -204,12 +207,12 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
                 throw CancellationError()
             }
 
-            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
                 throw CancellationError()
             }
 
             let (retryData, retryStatus) = try await fetchData(url: url, bearerToken: refreshed.accessToken)
-            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
                 throw CancellationError()
             }
             guard retryStatus == 200 else {
@@ -227,7 +230,7 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
             return image
         }
 
-        if let snapshot, let refresher, !refresher.isAuthSnapshotCurrent(snapshot) {
+        if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
             throw CancellationError()
         }
 
