@@ -24,6 +24,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +65,9 @@ import vn.unicom.thi360.core.network.generated.model.MyExamCard
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
+import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.session.SignOutReason
@@ -836,6 +841,131 @@ class UpdateDuringAttemptTest {
         } finally {
             collectorScope.cancel()
             retainedViewModelStore.clear()
+        }
+    }
+
+    @Test
+    fun leavingAttemptToRequiredUpdateStopsActiveRealtimeHubAndKeepsOfflineDraft() {
+        val (attempt, _) = buildSinglePartAudioAttempt()
+        val itemId = requireNotNull(attempt.parts.orEmpty().first().items.orEmpty().first().itemId)
+        attemptServer.setAttemptState(attempt)
+
+        val principal = "principal-attempt-leave"
+        server.respond("GET", "/api/v1/me/events") {
+            val payload = buildString {
+                append("event: ready\ndata: {}\n\n")
+                repeat(40) { append("event: ping\ndata: {}\n\n") }
+            }
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                .setBody(payload)
+                .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+        }
+        server.respondJson(
+            "GET",
+            "/api/v1/me/deprecated-check",
+            410,
+            """{"code":"APP_UPDATE_REQUIRED","message":"Update required","fieldErrors":[],"traceId":"t-rt"}""",
+        )
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.rt", accountId = "acc-rt"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+        AppSessionContainer.onActivityAttached(composeRule.activity, stack.realtimeHub)
+        AppSessionContainer.onActivityStarted(composeRule.activity, stack.realtimeHub)
+
+        val store = AccountScopedStore(storeRoot, "acc-rt")
+        val connectivity = MutableConnectivityMonitor(true)
+        val overrides = PlayerRouteOverrides(
+            store = store,
+            accountId = "acc-rt",
+            connectivity = connectivity,
+        )
+        val controller = AppUpdateController(
+            currentBuild = 200L,
+            isDebugBuild = false,
+            policyGateway = OpenApiAppUpdatePolicyGateway.fromSessionStack(stack),
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        var navigator: AppNavigator? = null
+        try {
+            composeRule.setContent {
+                val navController = rememberNavController()
+                val appNav = AppNavigator(navController)
+                navigator = appNav
+                CompositionLocalProvider(LocalPlayerRouteOverrides provides overrides) {
+                    AppRoot(
+                        preferences = AppPreferences(locale = AppLocale.VI),
+                        onSelectLocale = {},
+                        onSelectThemeMode = {},
+                        navController = navController,
+                        navigator = appNav,
+                        sessionManager = stack.sessionManager,
+                        validateOnLaunch = false,
+                        appUpdateController = controller,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            waitUntilWithMainLooper { stack.realtimeHub.health.value is Health.Healthy }
+
+            val nav = requireNotNull(navigator)
+            composeRule.runOnIdle { nav.openAttempt(attempt.attemptId.toString()) }
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                    attemptServer.activeSessionId != null
+            }
+
+            connectivity.setOnline(false)
+            composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
+            waitUntilWithMainLooper {
+                DraftStore(store).readDraft(attempt.attemptId, itemId) != null
+            }
+            val savedDraftBefore410 = requireNotNull(DraftStore(store).readDraft(attempt.attemptId, itemId))
+
+            stack.authenticatedOkHttpClient.newCall(
+                Request.Builder().url(server.url("/api/v1/me/deprecated-check")).build(),
+            ).execute().close()
+            composeRule.waitForIdle()
+
+            assertEquals(UpdateState.Required, controller.state.value)
+            assertEquals(UpdateState.None, controller.visibleState.value)
+            assertTrue(
+                "SSE must stay active while learner is still taking the attempt",
+                stack.realtimeHub.health.value is Health.Healthy,
+            )
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+            composeRule.runOnIdle { nav.closeAttempt() }
+            waitUntilWithMainLooper {
+                controller.visibleState.value == UpdateState.Required &&
+                    stack.realtimeHub.health.value == Health.Idle
+            }
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
+            assertEquals(
+                "Offline attempt draft must stay intact after leaving attempt to Required Update screen",
+                savedDraftBefore410,
+                DraftStore(store).readDraft(attempt.attemptId, itemId),
+            )
+        } finally {
+            sub.close()
+            AppSessionContainer.onActivityDetached(composeRule.activity, notifyBackground = true)
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
         }
     }
 }

@@ -13,9 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
+import vn.unicom.thi360.core.appupdate.UpdateState
 import vn.unicom.thi360.core.biometric.AndroidBiometricAuthenticator
 import vn.unicom.thi360.core.biometric.RecentsPrivacyPolicy
 import vn.unicom.thi360.core.biometric.applyRecentsPrivacy
@@ -27,6 +30,7 @@ import vn.unicom.thi360.shell.OrientationPolicy
 class MainActivity : FragmentActivity() {
 
     private var isAppBackgrounded by mutableStateOf(false)
+    private var isActivityStarted = false
     private var hasCompletedInitialStart = false
     private var hadSavedInstanceState = false
     private var wasStoppedInBackground = false
@@ -43,6 +47,16 @@ class MainActivity : FragmentActivity() {
         val biometricController = app.biometricController
         val sessionStack = AppSessionContainer.get(this)
         AppSessionContainer.onActivityAttached(this, sessionStack.realtimeHub)
+        if (app.appUpdateController.visibleState.value == UpdateState.Required) {
+            sessionStack.realtimeHub.onBackground()
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.appUpdateController.visibleState.collect { visibleState ->
+                    syncRealtimeHubForUpdateState(visibleState)
+                }
+            }
+        }
 
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionStack.sessionManager.lockSession()
@@ -116,6 +130,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        isActivityStarted = true
         isAppBackgrounded = false
         val app = application as Thi360Application
         val sessionStack = AppSessionContainer.get(this)
@@ -124,7 +139,7 @@ class MainActivity : FragmentActivity() {
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionManager.lockSession()
         }
-        AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
+        syncRealtimeHubForUpdateState(app.appUpdateController.visibleState.value)
         app.inboundLinkRouter.onSessionStateChanged(sessionManager.state.value)
         if (wasStoppedInBackground) {
             wasStoppedInBackground = false
@@ -144,12 +159,24 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        isActivityStarted = false
         if (!isChangingConfigurations) {
             isAppBackgrounded = true
             wasStoppedInBackground = true
             AppSessionContainer.onActivityStopped(this)
             val app = application as Thi360Application
             app.biometricController.onAppBackgrounded(SystemClock.elapsedRealtime())
+        }
+    }
+
+    private fun syncRealtimeHubForUpdateState(visibleState: UpdateState) {
+        if (!isActivityStarted) return
+        val sessionStack = AppSessionContainer.get(this)
+        if (visibleState == UpdateState.Required) {
+            AppSessionContainer.onActivityStopped(this)
+            sessionStack.realtimeHub.onBackground()
+        } else {
+            AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
         }
     }
 

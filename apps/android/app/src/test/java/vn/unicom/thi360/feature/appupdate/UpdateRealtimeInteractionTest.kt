@@ -1,0 +1,460 @@
+package vn.unicom.thi360.feature.appupdate
+
+import android.os.Looper
+import android.os.SystemClock
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.nio.file.Files
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import vn.unicom.thi360.MainActivity
+import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.appearance.AppearanceCache
+import vn.unicom.thi360.core.appearance.AppearanceFetchResponse
+import vn.unicom.thi360.core.appearance.AppearanceRemoteSource
+import vn.unicom.thi360.core.appearance.AppearanceRepository
+import vn.unicom.thi360.core.appearance.CachedAppearance
+import vn.unicom.thi360.core.appearance.PaletteApplicationTest
+import vn.unicom.thi360.core.appupdate.AppUpdateController
+import vn.unicom.thi360.core.appupdate.AppUpdatePolicy
+import vn.unicom.thi360.core.appupdate.AppUpdatePolicyGateway
+import vn.unicom.thi360.core.appupdate.UpdateReminderSnooze
+import vn.unicom.thi360.core.appupdate.UpdateReminderSnoozeStore
+import vn.unicom.thi360.core.appupdate.UpdateState
+import vn.unicom.thi360.core.config.Environment
+import vn.unicom.thi360.core.network.ApiErrorCodes
+import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.network.AppLogger
+import vn.unicom.thi360.core.network.ContractFixtureLoader
+import vn.unicom.thi360.core.network.InMemoryTokenStore
+import vn.unicom.thi360.core.network.Thi360ApiFactory
+import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
+import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.session.AppSessionContainer
+import vn.unicom.thi360.core.storage.AccountScopedStore
+import vn.unicom.thi360.core.storage.Tokens
+import vn.unicom.thi360.feature.attemptengine.DraftRecord
+import vn.unicom.thi360.feature.attemptengine.DraftStore
+import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w390dp-h844dp")
+class UpdateRealtimeInteractionTest {
+
+    private lateinit var app: Thi360Application
+    private lateinit var server: MockWebServer
+    private lateinit var storeRoot: File
+
+    private val noOpLogger = object : AppLogger {
+        override fun debug(tag: String, message: String) = Unit
+        override fun warn(tag: String, message: String) = Unit
+    }
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        server = MockWebServer()
+        server.start()
+        storeRoot = Files.createTempDirectory("thi360-update-realtime-").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        NotificationSessionMemory.clearAllForTesting()
+        MyExamsSessionMemory.clearAllForTesting()
+        AppSessionContainer.setTestStack(app, null)
+        app.setTestOverrides()
+        runCatching { server.shutdown() }
+        storeRoot.deleteRecursively()
+    }
+
+    private fun createAppearanceRepo(): AppearanceRepository = AppearanceRepository(
+        remoteSource = object : AppearanceRemoteSource {
+            override suspend fun fetch(ifNoneMatch: String?): AppearanceFetchResponse =
+                AppearanceFetchResponse.Ok(PaletteApplicationTest.NAVY_TEAL_JSON, "\"1\"")
+        },
+        cache = object : AppearanceCache {
+            private var stored: CachedAppearance? = null
+            override fun read(): CachedAppearance? = stored
+            override fun write(snapshot: CachedAppearance) {
+                stored = snapshot
+            }
+        },
+        clockMillis = SystemClock::elapsedRealtime,
+    )
+
+    private fun inMemorySnoozeStore(): UpdateReminderSnoozeStore = object : UpdateReminderSnoozeStore {
+        private var stored: UpdateReminderSnooze? = null
+        override suspend fun read(): UpdateReminderSnooze? = stored
+        override suspend fun save(snooze: UpdateReminderSnooze) {
+            stored = snooze
+        }
+    }
+
+    private fun drainMainLooper() {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+    }
+
+    private fun waitUntil(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            drainMainLooper()
+            Thread.sleep(20L)
+        }
+        assertTrue("Condition not met within ${timeoutMs}ms", predicate())
+    }
+
+    private fun ssePayload(): String = buildString {
+        append("event: ready\ndata: {}\n\n")
+        repeat(40) { append("event: ping\ndata: {}\n\n") }
+    }
+
+    @Test
+    fun requiredUpdateStopsActiveSseStreamAndPreventsReopenAcrossLifecycleUntilPolicyClears() {
+        val principal = "principal-update-stop"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.sse", accountId = "acc-sse"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val currentPolicy = AtomicReference<ApiResult<AppUpdatePolicy>>(
+            ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)),
+        )
+        val updateController = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> = currentPolicy.get()
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var destroyed = false
+        try {
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+            val opensWhenHealthy = sseOpenAttempts.get()
+            assertTrue(opensWhenHealthy >= 1)
+
+            currentPolicy.set(ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L)))
+            runBlocking { updateController.checkForUpdates() }
+
+            waitUntil {
+                updateController.visibleState.value == UpdateState.Required &&
+                    stack.realtimeHub.health.value == Health.Idle
+            }
+            val opensWhenBlocked = sseOpenAttempts.get()
+
+            activityController.pause().stop()
+            drainMainLooper()
+            activityController.start().resume()
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertEquals(
+                "Returning to foreground while update is required must not reopen SSE",
+                opensWhenBlocked,
+                sseOpenAttempts.get(),
+            )
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            activityController.recreate()
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertEquals(
+                "Activity recreation while update is required must not reopen SSE",
+                opensWhenBlocked,
+                sseOpenAttempts.get(),
+            )
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            currentPolicy.set(ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)))
+            runBlocking { updateController.checkForUpdates() }
+
+            waitUntil {
+                updateController.visibleState.value == UpdateState.None &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            assertTrue(
+                "Clearing required update policy must allow SSE to resume",
+                sseOpenAttempts.get() > opensWhenBlocked,
+            )
+
+            activityController.pause().stop().destroy()
+            destroyed = true
+        } finally {
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun sse410AppUpdateRequiredViaV3ApiErrorCodesStopsReconnectAndPreservesDraft() {
+        val principal = "principal-sse-410"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(410)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("""{"code":"${ApiErrorCodes.APP_UPDATE_REQUIRED}","message":"Update required"}""")
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val attemptId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val accountStore = AccountScopedStore(storeRoot, "acc-sse-410")
+        val draftStore = DraftStore(accountStore)
+        val expectedDraft = DraftRecord(
+            seq = 3L,
+            answer = SingleChoiceAnswer("opt-2"),
+            flagged = true,
+        )
+        assertTrue(draftStore.writeDraft(attemptId, itemId, expectedDraft))
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-410", "refresh-410", 300, 604800, false, "student.410", accountId = "acc-sse-410"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val updateController = AppUpdateController(
+            currentBuild = 200L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.NetworkFailure(RuntimeException("offline"))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var destroyed = false
+        try {
+            waitUntil {
+                sseOpenAttempts.get() >= 1 &&
+                    updateController.visibleState.value == UpdateState.Required
+            }
+            val opensAfter410 = sseOpenAttempts.get()
+
+            activityController.pause().stop()
+            drainMainLooper()
+            activityController.start().resume()
+            drainMainLooper()
+            Thread.sleep(250L)
+            drainMainLooper()
+
+            assertEquals(
+                "SSE rejected with 410 APP_UPDATE_REQUIRED must not reopen after Required update takes over",
+                opensAfter410,
+                sseOpenAttempts.get(),
+            )
+            val savedDraft = DraftStore(AccountScopedStore(storeRoot, "acc-sse-410")).readDraft(attemptId, itemId)
+            assertNotNull("Attempt draft must remain intact after 410 APP_UPDATE_REQUIRED", savedDraft)
+            assertEquals(expectedDraft, savedDraft)
+
+            activityController.pause().stop().destroy()
+            destroyed = true
+        } finally {
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun coldStartWithRequiredUpdateAlreadyActiveNeverOpensSseAndPreservesDraft() {
+        val principal = "principal-cold-required"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val attemptId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val draftStore = DraftStore(AccountScopedStore(storeRoot, "acc-cold-req"))
+        val expectedDraft = DraftRecord(
+            seq = 7L,
+            answer = SingleChoiceAnswer("opt-3"),
+            flagged = false,
+        )
+        assertTrue(draftStore.writeDraft(attemptId, itemId, expectedDraft))
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-cold", "refresh-cold", 300, 604800, false, "student.cold", accountId = "acc-cold-req"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val updateController = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+        runBlocking { updateController.checkForUpdates() }
+        assertEquals(UpdateState.Required, updateController.visibleState.value)
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        var destroyed = false
+        try {
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+            assertEquals("Cold start while update is required must not open SSE", 0, sseOpenAttempts.get())
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            activityController.pause().stop()
+            drainMainLooper()
+            activityController.start().resume()
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertEquals("Foreground return while update is required must not open SSE", 0, sseOpenAttempts.get())
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+            assertEquals(
+                expectedDraft,
+                DraftStore(AccountScopedStore(storeRoot, "acc-cold-req")).readDraft(attemptId, itemId),
+            )
+
+            activityController.pause().stop().destroy()
+            destroyed = true
+        } finally {
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+}

@@ -543,6 +543,12 @@ internal fun AppSessionContent(
         appUpdateController?.setInAttemptScreen(isInAttemptScreen)
         appUpdateController?.setBlockingPromptActive(hasBlockingPromptForRecommended)
     }
+    val activeRealtimeHub = AppSessionContainer.currentRealtimeHubOrNull()
+    LaunchedEffect(activeRealtimeHub, visibleUpdateState) {
+        if (visibleUpdateState == UpdateState.Required) {
+            activeRealtimeHub?.onBackground()
+        }
+    }
     DisposableEffect(inboundLinkRouter, appUpdateController, rootActivity) {
         onDispose {
             inboundLinkRouter?.setUpdateRequiredBlocking(false)
