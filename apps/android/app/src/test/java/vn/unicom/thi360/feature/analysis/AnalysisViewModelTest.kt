@@ -568,16 +568,16 @@ class AnalysisViewModelTest {
         var nextCommentary: ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
 
         val gateway = object : AnalysisGateway {
-            override suspend fun getAnalysis(
+            override suspend fun getPracticeAnalysis(
                 kind: String?,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(analysisResp)
 
             override suspend fun getCommentary(
                 kind: String,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<CommentaryResponse> {
                 commentaryCalls += 1
                 return nextCommentary
@@ -586,10 +586,10 @@ class AnalysisViewModelTest {
             override suspend fun requestCommentary(
                 kind: String,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
 
-            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
         }
 
         val vm = AnalysisViewModel(
@@ -605,12 +605,10 @@ class AnalysisViewModelTest {
         assertEquals(1, commentaryCalls)
         assertTrue(vm.state.value.commentaryState is AiBlockState.Generating)
 
-        // Healthy stretches 2s -> 60s
         advanceTimeBy(59_999L)
         runCurrent()
         assertEquals(1, commentaryCalls)
 
-        // Signal resolves to Ready and stops polling
         nextCommentary = ApiResult.Success(readyResp)
         hub.emitSignal(RealtimeTopic.PRACTICE_COMMENTARY)
         runCurrent()
@@ -622,21 +620,20 @@ class AnalysisViewModelTest {
         assertEquals(2, commentaryCalls)
         vm.close()
 
-        // Error on signal-triggered sync stops polling immediately (#15 stops after error)
         val errHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
         var errCalls = 0
         nextCommentary = ApiResult.Success(generatingResp)
         val errGateway = object : AnalysisGateway {
-            override suspend fun getAnalysis(
+            override suspend fun getPracticeAnalysis(
                 kind: String?,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(analysisResp)
 
             override suspend fun getCommentary(
                 kind: String,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<CommentaryResponse> {
                 errCalls += 1
                 return nextCommentary
@@ -645,10 +642,10 @@ class AnalysisViewModelTest {
             override suspend fun requestCommentary(
                 kind: String,
                 subjectItemId: UUID?,
-                range: String,
+                range: String?,
             ): ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
 
-            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
         }
         val errVm = AnalysisViewModel(
             savedStateHandle = SavedStateHandle(),

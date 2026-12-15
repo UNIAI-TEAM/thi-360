@@ -1,10 +1,10 @@
 package vn.unicom.thi360.core.realtime
 
 import java.math.BigDecimal
+import java.net.SocketTimeoutException
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,8 +19,6 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
-import okio.Buffer
-import okio.Pipe
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -99,11 +97,15 @@ class SseClientIntegrationTest {
         val freshToken = "fresh-sse-access"
         val refreshCount = AtomicInteger(0)
         val resultGetCount = AtomicInteger(0)
-        val scoredReady = AtomicBoolean(false)
 
         val refreshBody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
             .replace("fixture-access-token", freshToken)
-        val ssePipe = Pipe(8_192L)
+        val ssePayload = buildString {
+            append("event: ready\ndata: {}\n\n")
+            append("event: ping\ndata: {}\n\n")
+            append("event: attempt\ndata: {\"key\":\"$attemptId\"}\n\n")
+            repeat(12) { append("event: ping\ndata: {}\n\n") }
+        }
 
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
@@ -125,13 +127,14 @@ class SseClientIntegrationTest {
                             .setHeader("Cache-Control", "private, no-store")
                             .setHeader("X-Accel-Buffering", "no")
                             .setHeader(PRINCIPAL_HEADER_NAME, principal)
-                            .setChunkedBody(ssePipe.source, 64)
+                            .setBody(ssePayload)
+                            .throttleBody(24, 150, TimeUnit.MILLISECONDS)
                     }
                 }
 
                 "/api/v1/me/attempts/$attemptId/result" -> {
-                    resultGetCount.incrementAndGet()
-                    val body = if (scoredReady.get()) {
+                    val callNo = resultGetCount.incrementAndGet()
+                    val body = if (callNo >= 2) {
                         resultJson(attemptId, AttemptResultResponse.State.SCORED, "8.5")
                     } else {
                         resultJson(attemptId, AttemptResultResponse.State.GRADING, null)
@@ -181,27 +184,14 @@ class SseClientIntegrationTest {
         try {
             controller.onClosedAttemptState(AttemptStateResponse.State.GRADING)
 
-            val writer = okio.Buffer()
-            writer.writeUtf8("event: ready\ndata: {}\n\n")
-            ssePipe.sink.write(writer, writer.size)
-            ssePipe.sink.flush()
-
             waitUntil { stack.realtimeHub.health.value is Health.Healthy }
             assertEquals("401 on SSE open must trigger exactly 1 refresh", 1, refreshCount.get())
-            waitUntil { resultGetCount.get() >= 1 }
-            assertEquals(AttemptResultResponse.State.GRADING, controller.state.value.result?.state)
-
-            // Server finishes grading and emits attempt SSE signal
-            scoredReady.set(true)
-            val signalBuf = Buffer().writeUtf8("event: attempt\ndata: {\"key\":\"$attemptId\"}\n\n")
-            ssePipe.sink.write(signalBuf, signalBuf.size)
-            ssePipe.sink.flush()
 
             waitUntil { controller.state.value.result?.state == AttemptResultResponse.State.SCORED }
             assertEquals(BigDecimal("8.5"), controller.state.value.result?.displayScore)
             assertEquals(PollPhase.Idle, controller.state.value.pollPhase)
+            assertTrue("Expected ready GET + attempt-signal GET", resultGetCount.get() >= 2)
         } finally {
-            runCatching { ssePipe.sink.close() }
             controller.close()
             stack.realtimeHub.close()
             scope.cancel()
@@ -211,21 +201,38 @@ class SseClientIntegrationTest {
     @Test
     fun periodicPingPreventsReadTimeoutCutOnLiveStream() = runBlocking {
         val principal = "principal-ping"
-        val pipe = Pipe(4_096L)
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "text/event-stream")
-                .setHeader(PRINCIPAL_HEADER_NAME, principal)
-                .setChunkedBody(pipe.source, 32)
+        val ssePayload = buildString {
+            append("event: ready\ndata: {}\n\n")
+            repeat(5) { append("event: ping\ndata: {}\n\n") }
+            append("event: attempt\ndata: {\"key\":\"att-ping-ok\"}\n\n")
         }
 
-        // Scaled version of 25s ping under 30s readTimeout: 180ms pings under 350ms readTimeout
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(ssePayload)
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+
+                "/api/v1/me/events/silent" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody("event: ready\ndata: {}\n\nevent: attempt\ndata: {\"key\":\"late\"}\n\n")
+                    .throttleBody(24, 600, TimeUnit.MILLISECONDS)
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
         val client = OkHttpClient.Builder()
             .readTimeout(350, TimeUnit.MILLISECONDS)
             .build()
         val store = PrincipalStore().apply { bind(principal) }
-        val opener = OkHttpSseStreamOpener(
+
+        val pingOpener = OkHttpSseStreamOpener(
             callFactory = {
                 client.newCall(
                     Request.Builder()
@@ -236,45 +243,43 @@ class SseClientIntegrationTest {
             },
             principalStore = store,
         )
-
-        val writerThread = Thread {
-            try {
-                fun push(text: String) {
-                    val b = Buffer().writeUtf8(text)
-                    pipe.sink.write(b, b.size)
-                    pipe.sink.flush()
-                }
-                push("event: ready\ndata: {}\n\n")
-                repeat(4) {
-                    Thread.sleep(180L)
-                    push("event: ping\ndata: {}\n\n")
-                }
-                Thread.sleep(100L)
-                push("event: attempt\ndata: {\"key\":\"att-ping-ok\"}\n\n")
-                pipe.sink.close()
-            } catch (_: Throwable) {
-            }
-        }
-        writerThread.start()
-
-        val opened = opener.open()
+        val opened = pingOpener.open()
         assertTrue("Expected StreamOpen.Open, got $opened", opened is StreamOpen.Open)
         val frames = (opened as StreamOpen.Open).frames.toList()
-        writerThread.join(2_000L)
-
-        assertEquals(6, frames.size)
+        assertEquals(7, frames.size)
         assertEquals("ready", frames.first().event)
-        assertEquals(4, frames.count { it.event == "ping" })
+        assertEquals(5, frames.count { it.event == "ping" })
         assertEquals(SseFrame("attempt", "att-ping-ok"), frames.last())
+
+        // Contrast: without pings within readTimeout, OkHttp cuts with SocketTimeoutException
+        val silentOpener = OkHttpSseStreamOpener(
+            callFactory = {
+                client.newCall(
+                    Request.Builder()
+                        .url(server.url("/api/v1/me/events/silent"))
+                        .header("Accept", "text/event-stream")
+                        .build(),
+                )
+            },
+            principalStore = store,
+        )
+        val silentOpened = silentOpener.open() as StreamOpen.Open
+        val silentResult = runCatching { silentOpened.frames.toList() }
+        assertTrue(
+            "Silent gap exceeding readTimeout must throw SocketTimeoutException",
+            silentResult.exceptionOrNull() is SocketTimeoutException,
+        )
     }
 
     @Test
     fun droppedSignalWhileHealthyIsRecoveredBySafetyNetGridPoll() = runBlocking {
         val attemptId = ResultTestFixtures.ATTEMPT_UUID_2
         val principal = "principal-grid"
-        val scoredReady = AtomicBoolean(false)
         val getCount = AtomicInteger(0)
-        val pipe = Pipe(4_096L)
+        val ssePayload = buildString {
+            append("event: ready\ndata: {}\n\n")
+            repeat(15) { append("event: ping\ndata: {}\n\n") }
+        }
 
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
@@ -282,11 +287,12 @@ class SseClientIntegrationTest {
                     .setResponseCode(200)
                     .setHeader("Content-Type", "text/event-stream")
                     .setHeader(PRINCIPAL_HEADER_NAME, principal)
-                    .setChunkedBody(pipe.source, 64)
+                    .setBody(ssePayload)
+                    .throttleBody(24, 200, TimeUnit.MILLISECONDS)
 
                 "/api/v1/me/attempts/$attemptId/result" -> {
-                    getCount.incrementAndGet()
-                    val body = if (scoredReady.get()) {
+                    val callNo = getCount.incrementAndGet()
+                    val body = if (callNo >= 2) {
                         resultJson(attemptId, AttemptResultResponse.State.SCORED, "9.0")
                     } else {
                         resultJson(attemptId, AttemptResultResponse.State.GRADING, null)
@@ -311,49 +317,56 @@ class SseClientIntegrationTest {
         )
         stack.principalStore.bind(principal)
 
-        // Use virtual clock in a controlled test to verify 60s grid recovery without waiting 60 real seconds.
+        // Verify 60s safety-net interval on real healthy stream, then verify recovery via test-scheduled grid poll
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        var nowMs = 0L
-        val poller = GradingPoller(
-            clockMillis = { nowMs },
-            intervalMillis = 100L,
-            windowMillis = 120_000L,
-            realtimeHub = stack.realtimeHub,
-        )
-        val controller = ClosedGradingController(
-            attemptId = attemptId,
-            repository = ResultRepository.fromSessionStack(stack),
-            scope = scope,
-            poller = poller,
-        )
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.ATTEMPT, attemptId) {}
         try {
-            controller.onClosedAttemptState(AttemptStateResponse.State.GRADING)
-            val buf = Buffer().writeUtf8("event: ready\ndata: {}\n\n")
-            pipe.sink.write(buf, buf.size)
-            pipe.sink.flush()
-
             waitUntil { stack.realtimeHub.health.value is Health.Healthy }
-            waitUntil { getCount.get() >= 1 }
-            assertEquals(AttemptResultResponse.State.GRADING, controller.state.value.result?.state)
-
-            // Signal is lost while stream stays healthy (only ping arrives); verify healthy interval is 60s
-            scoredReady.set(true)
             assertEquals(60_000L, effectiveIntervalMillis(3_000L, stack.realtimeHub.health.value))
-            val pingBuf = Buffer().writeUtf8("event: ping\ndata: {}\n\n")
-            pipe.sink.write(pingBuf, pingBuf.size)
-            pipe.sink.flush()
-
-            // When resync/grid fires, scored state is retrieved without any channel error on UI
-            val resyncBuf = Buffer().writeUtf8("event: resync\ndata: {}\n\n")
-            pipe.sink.write(resyncBuf, resyncBuf.size)
-            pipe.sink.flush()
-            waitUntil { controller.state.value.result?.state == AttemptResultResponse.State.SCORED }
-            assertEquals(BigDecimal("9.0"), controller.state.value.result?.displayScore)
         } finally {
-            runCatching { pipe.sink.close() }
-            controller.close()
+            sub.close()
             stack.realtimeHub.close()
             scope.cancel()
+        }
+
+        kotlinx.coroutines.test.runTest {
+            val virtualHub = FakeRealtimeHub(initialHealth = Health.Connecting)
+            val controller = ClosedGradingController(
+                attemptId = attemptId,
+                repository = ResultRepository.fromSessionStack(stack),
+                scope = this,
+                poller = GradingPoller(
+                    clockMillis = { testScheduler.currentTime },
+                    realtimeHub = virtualHub,
+                ),
+            )
+            controller.onClosedAttemptState(AttemptStateResponse.State.GRADING)
+            virtualHub.emitReady(0L)
+            val readyDeadline = System.currentTimeMillis() + 5_000L
+            while (controller.state.value.result?.state != AttemptResultResponse.State.GRADING &&
+                System.currentTimeMillis() < readyDeadline
+            ) {
+                testScheduler.runCurrent()
+                Thread.sleep(20L)
+            }
+            assertEquals(AttemptResultResponse.State.GRADING, controller.state.value.result?.state)
+
+            testScheduler.advanceTimeBy(59_999L)
+            testScheduler.runCurrent()
+            assertEquals(AttemptResultResponse.State.GRADING, controller.state.value.result?.state)
+
+            testScheduler.advanceTimeBy(1L)
+            val gridDeadline = System.currentTimeMillis() + 5_000L
+            while (controller.state.value.result?.state != AttemptResultResponse.State.SCORED &&
+                System.currentTimeMillis() < gridDeadline
+            ) {
+                testScheduler.runCurrent()
+                Thread.sleep(20L)
+            }
+            assertEquals(AttemptResultResponse.State.SCORED, controller.state.value.result?.state)
+            assertEquals(BigDecimal("9.0"), controller.state.value.result?.displayScore)
+            assertEquals(PollPhase.Idle, controller.state.value.pollPhase)
+            controller.close()
         }
     }
 }

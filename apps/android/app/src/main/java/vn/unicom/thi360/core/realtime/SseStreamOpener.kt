@@ -61,7 +61,7 @@ class OkHttpSseStreamOpener(
 
         if (response.code != HTTP_OK) {
             val errorCode = runCatching {
-                response.body?.string()?.let { ApiErrorParser.parse(it)?.code }
+                ApiErrorParser.parse(response.body.string())?.code
             }.getOrNull()
             response.close()
             return StreamOpen.Rejected(statusCode = response.code, errorCode = errorCode)
@@ -77,11 +77,6 @@ class OkHttpSseStreamOpener(
         }
 
         val body = response.body
-        if (body == null) {
-            response.close()
-            return StreamOpen.Rejected(statusCode = response.code, errorCode = null)
-        }
-
         val closeStream: () -> Unit = {
             call.cancel()
             runCatching { body.close() }

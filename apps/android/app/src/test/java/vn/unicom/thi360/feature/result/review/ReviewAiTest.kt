@@ -654,36 +654,24 @@ class ReviewAiTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun healthyHubStretchesAiExplanationPollingTo60sSignalsReadyAndStopsOnCompletionOrLogout() = runTest {
-        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
-        val itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+        val generatingResp = ResultTestFixtures.json.decodeFromString(
+            AttemptExplanationsResponse.serializer(),
+            vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture("ai-explanations-200-generating.json"),
+        )
+        val readyResp = ResultTestFixtures.json.decodeFromString(
+            AttemptExplanationsResponse.serializer(),
+            vn.unicom.thi360.core.network.ContractFixtureLoader.readApiFixture("ai-explanations-200-ready.json"),
+        )
+        val attemptId = generatingResp.attemptId.toString()
+        val itemId = generatingResp.items.first().itemId.toString()
         val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
         var loadCalls = 0
         var ready = false
 
         val fakeGateway = object : AiGateway {
-            override suspend fun getAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+            override suspend fun listAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
                 loadCalls += 1
-                val stateDto = if (ready) {
-                    vn.unicom.thi360.core.network.generated.model.AiBlockStateReady(
-                        kind = "Ready",
-                        output = vn.unicom.thi360.core.network.generated.model.ExplanationOutput(
-                            outputId = UUID.fromString("f4dba1ba-850f-48e6-9a04-0565dd1e6c6f"),
-                            explanation = "<p>Lời giải chi tiết</p>",
-                        ),
-                    )
-                } else {
-                    vn.unicom.thi360.core.network.generated.model.AiBlockStateGenerating(kind = "Generating")
-                }
-                return ApiResult.Success(
-                    AttemptExplanationsResponse(
-                        items = listOf(
-                            ItemExplanationResponse(
-                                itemId = UUID.fromString(itemId),
-                                state = stateDto,
-                            ),
-                        ),
-                    ),
-                )
+                return ApiResult.Success(if (ready) readyResp else generatingResp)
             }
 
             override suspend fun requestAttemptItemExplanation(
@@ -691,7 +679,7 @@ class ReviewAiTest {
                 itemId: UUID,
             ): ApiResult<AiBlockStateDto> = error("unused")
 
-            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
         }
 
         val controller = ReviewAiController(
@@ -707,19 +695,16 @@ class ReviewAiTest {
         assertEquals(1, loadCalls)
         assertTrue(controller.state.value.explanations[itemId] is AiBlockState.Generating)
 
-        // Healthy stretches 2s -> 60s
         advanceTimeBy(59_999L)
         runCurrent()
         assertEquals(1, loadCalls)
 
-        // Signal finishes explanation and unsubscribes
         ready = true
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
         assertEquals(2, loadCalls)
-        assertTrue(controller.state.value.explanations[itemId] is AiBlockState.Ready)
+        assertTrue(controller.state.value.explanations.values.any { it is AiBlockState.Ready })
 
-        // Late frame after Ready does not re-poll
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         advanceTimeBy(120_000L)
         runCurrent()

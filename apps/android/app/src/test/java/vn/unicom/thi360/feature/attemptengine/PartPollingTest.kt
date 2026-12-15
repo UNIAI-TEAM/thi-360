@@ -5,6 +5,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,26 +18,23 @@ import vn.unicom.thi360.core.realtime.FakeRealtimeHub
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.UnhealthyReason
+import vn.unicom.thi360.feature.prepare.PrepareTestFixtures
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PartPollingTest {
 
-    private val attemptId = UUID.fromString("00000000-0000-7000-8000-000000000101")
     private val partId = UUID.fromString("00000000-0000-7000-8000-000000000201")
 
-    private fun attempt(part: AttemptPartStateView): AttemptStateResponse = AttemptStateResponse(
-        attemptId = attemptId,
-        examId = UUID.fromString("00000000-0000-7000-8000-000000000301"),
-        examVersionNo = 1,
-        examName = "HSA Test",
-        examKindCode = "HSA",
-        scope = AttemptStateResponse.Scope.FULL,
-        attemptNo = 1,
-        state = AttemptStateResponse.State.IN_PROGRESS,
-        navigationMode = AttemptStateResponse.NavigationMode.LOCKED,
-        timingMode = AttemptStateResponse.TimingMode.SHARED,
-        parts = listOf(part),
-    )
+    private fun TestScope.testEngineClock(): EngineClock = object : EngineClock {
+        override fun elapsedRealtimeMs(): Long = testScheduler.currentTime
+        override fun wallClockMs(): Long = testScheduler.currentTime
+    }
+
+    private fun attemptWithPart(part: AttemptPartStateView): AttemptStateResponse =
+        PrepareTestFixtures.loadAttemptState("in-progress-per-part").copy(
+            state = AttemptStateResponse.State.IN_PROGRESS,
+            parts = listOf(part),
+        )
 
     @Test
     fun generatingStretchesTo60sOnHealthyHubSignalsImmediatelyCoalescesAndFallsBackOnUnhealthy() = runTest {
@@ -47,7 +45,7 @@ class PartPollingTest {
 
         val poller = PartPolling(
             scope = this,
-            serverClock = ServerClock { testScheduler.currentTime },
+            serverClock = ServerClock(testEngineClock()),
             onReloadRequested = {
                 val n = reloads.incrementAndGet()
                 if (blockFirst && n == 1) {
@@ -65,27 +63,26 @@ class PartPollingTest {
             ord = 1,
             state = AttemptPartStateView.State.GENERATING,
         )
-        poller.sync(attempt(part), part, isForeground = true, isStopped = false)
+        val attempt = attemptWithPart(part)
+        val attemptId = attempt.attemptId.toString()
+        poller.sync(attempt, part, isForeground = true, isStopped = false)
         runCurrent()
 
-        // Healthy stretches 1.5s -> 60s
         advanceTimeBy(59_999L)
         runCurrent()
         assertEquals(0, reloads.get())
 
-        // Wrong key ignored
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = "other-attempt")
         runCurrent()
         assertEquals(0, reloads.get())
 
-        // Matching signal triggers reload; multiple signals while in flight coalesce into ONE catch-up
         blockFirst = true
-        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
         assertEquals(1, reloads.get())
 
-        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
-        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
         assertEquals(1, reloads.get())
 
@@ -93,7 +90,6 @@ class PartPollingTest {
         runCurrent()
         assertEquals("Coalesced signals during in-flight reload produce exactly 1 catch-up", 2, reloads.get())
 
-        // Healthy -> Unhealthy triggers immediate fallback reload and reverts to 1.5s
         hub.setHealth(Health.Unhealthy(UnhealthyReason.EOF))
         runCurrent()
         assertEquals(3, reloads.get())
@@ -102,7 +98,6 @@ class PartPollingTest {
         runCurrent()
         assertEquals(4, reloads.get())
 
-        // Logout / session loss stops polling completely
         hub.notifySessionLost()
         runCurrent()
         advanceTimeBy(120_000L)
@@ -115,7 +110,7 @@ class PartPollingTest {
     @Test
     fun awaitingChoiceKeepsInitial500msDelayAndOnlyStretchesRepeatIntervalWhenHealthy() = runTest {
         val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
-        val clock = ServerClock { testScheduler.currentTime }
+        val clock = ServerClock(testEngineClock())
         val serverNow = OffsetDateTime.parse("2026-12-15T10:00:00Z")
         clock.reanchor(serverNow)
 
@@ -137,9 +132,10 @@ class PartPollingTest {
             state = AttemptPartStateView.State.AWAITING_CHOICE,
             choiceDeadlineAt = serverNow.plusSeconds(1),
         )
-        poller.sync(attempt(part), part, isForeground = true, isStopped = false)
+        val attempt = attemptWithPart(part)
+        val attemptId = attempt.attemptId.toString()
+        poller.sync(attempt, part, isForeground = true, isStopped = false)
 
-        // Advance to deadline (1000ms): choice expires, initial 500ms delay NOT stretched!
         advanceTimeBy(1_000L)
         runCurrent()
         assertTrue(expiredNotified)
@@ -153,7 +149,6 @@ class PartPollingTest {
         runCurrent()
         assertEquals("Initial 500ms poll after choice expiry must NOT be stretched", 1, reloads.get())
 
-        // Repeat loop IS stretched from 2s -> 60s when healthy
         advanceTimeBy(59_999L)
         runCurrent()
         assertEquals(1, reloads.get())
@@ -162,8 +157,7 @@ class PartPollingTest {
         runCurrent()
         assertEquals("Safety-net repeat poll fires at 60s", 2, reloads.get())
 
-        // Signal triggers immediate reload during repeat loop
-        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
         assertEquals(3, reloads.get())
 

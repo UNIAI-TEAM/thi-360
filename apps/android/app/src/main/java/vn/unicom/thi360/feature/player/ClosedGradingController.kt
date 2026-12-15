@@ -57,6 +57,10 @@ class ClosedGradingController(
     private val fetchMutex = Mutex()
     private var closed = false
 
+    init {
+        poller.bindAttemptId(attemptId)
+    }
+
     private val observersJob: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         launch(start = CoroutineStart.UNDISPATCHED) {
             poller.phase.collect { phase ->
@@ -77,7 +81,7 @@ class ClosedGradingController(
             return
         }
         val mapped = attemptState?.toResultStateOrNull()
-        poller.onResultState(mapped, scope, attemptId = attemptId) {
+        poller.onResultState(mapped, scope) {
             pollOnce()
         }
     }
@@ -89,14 +93,14 @@ class ClosedGradingController(
 
     fun onForeground() {
         if (closed) return
-        poller.onForeground(scope, attemptId = attemptId) {
+        poller.onForeground(scope) {
             pollOnce()
         }
     }
 
     fun reloadFromTimeout() {
         if (closed) return
-        poller.reloadFromTimeout(scope, attemptId = attemptId) {
+        poller.reloadFromTimeout(scope) {
             pollOnce()
         }
     }

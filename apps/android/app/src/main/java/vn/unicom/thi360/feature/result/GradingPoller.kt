@@ -88,15 +88,17 @@ class GradingPoller(
     private var currentlyStretched: Boolean = false
     private var postDeadlineFetchCompleted: Boolean = false
 
-    fun onResultState(
-        state: AttemptResultResponse.State?,
-        scope: CoroutineScope,
-        attemptId: String? = null,
-        pollAction: suspend () -> AttemptResultResponse.State?,
-    ) {
+    fun bindAttemptId(attemptId: String?) {
         if (!attemptId.isNullOrBlank()) {
             boundAttemptId = attemptId
         }
+    }
+
+    fun onResultState(
+        state: AttemptResultResponse.State?,
+        scope: CoroutineScope,
+        pollAction: suspend () -> AttemptResultResponse.State?,
+    ) {
         onPolicy(gradingOnlyPolicy(state), scope) {
             pollAction()?.let(::gradingOnlyPolicy)
         }
@@ -124,12 +126,8 @@ class GradingPoller(
 
     fun onForeground(
         scope: CoroutineScope,
-        attemptId: String? = null,
         pollAction: suspend () -> AttemptResultResponse.State?,
     ) {
-        if (!attemptId.isNullOrBlank()) {
-            boundAttemptId = attemptId
-        }
         onForegroundPolicy(scope) {
             pollAction()?.let(::gradingOnlyPolicy)
         }
@@ -146,15 +144,9 @@ class GradingPoller(
 
     fun reloadFromTimeout(
         scope: CoroutineScope,
-        attemptId: String? = null,
         pollAction: suspend () -> AttemptResultResponse.State?,
-    ): Boolean {
-        if (!attemptId.isNullOrBlank()) {
-            boundAttemptId = attemptId
-        }
-        return reloadPolicyFromTimeout(scope) {
-            pollAction()?.let(::gradingOnlyPolicy)
-        }
+    ): Boolean = reloadPolicyFromTimeout(scope) {
+        pollAction()?.let(::gradingOnlyPolicy)
     }
 
     fun reloadResultFromTimeout(

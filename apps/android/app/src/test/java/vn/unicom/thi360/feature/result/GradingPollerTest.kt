@@ -457,7 +457,7 @@ class GradingPollerTest {
             realtimeHub = hubA,
             defaultAttemptId = attemptId,
         )
-        pollerA.onResultState(AttemptResultResponse.State.GRADING, this, attemptId = attemptId) {
+        pollerA.onResultState(AttemptResultResponse.State.GRADING, this) {
             startsA += testScheduler.currentTime
             AttemptResultResponse.State.GRADING
         }
@@ -481,7 +481,7 @@ class GradingPollerTest {
             realtimeHub = hubB,
             defaultAttemptId = attemptId,
         )
-        pollerB.onResultState(AttemptResultResponse.State.GRADING, this, attemptId = attemptId) {
+        pollerB.onResultState(AttemptResultResponse.State.GRADING, this) {
             val rel = testScheduler.currentTime - baseTime
             startsB += rel
             if (rel >= 120_000L) AttemptResultResponse.State.SCORED else AttemptResultResponse.State.GRADING
@@ -497,7 +497,7 @@ class GradingPollerTest {
         advanceTimeBy(6_000L) // rel = 125s
         runCurrent()
 
-        pollerB.onForeground(this, attemptId = attemptId) {
+        pollerB.onForeground(this) {
             val rel = testScheduler.currentTime - baseTime
             startsB += rel
             AttemptResultResponse.State.SCORED
