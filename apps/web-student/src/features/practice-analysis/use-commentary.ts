@@ -169,13 +169,13 @@ export function useCommentary(
       gate.dispose();
       syncGateRef.current = null;
     };
-  }, [scopeKey]);
+  }, [cacheIdentity]);
 
   useEffect(() => {
     if (health.kind === "healthy" && Boolean(activeScope) && isGenerating && hadCachedDataOnMountRef.current) {
       syncGateRef.current?.attachToHealthy(true);
     }
-  }, [activeScope, health.kind, isGenerating]);
+  }, [activeScope, cacheIdentity, health.kind, isGenerating]);
 
   const syncCommentary = useCallback((reasons: SyncReason[]) => {
     syncGateRef.current?.request(reasons);

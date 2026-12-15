@@ -258,13 +258,13 @@ export function CheckoutResultView({
       gate.dispose();
       syncGateRef.current = null;
     };
-  }, [verifiedOrderCode]);
+  }, [orderCacheIdentity]);
 
   useEffect(() => {
     if (realtimeHealth.kind === "healthy" && shouldPoll && hadCachedOrderOnMountRef.current) {
       syncGateRef.current?.attachToHealthy(true);
     }
-  }, [realtimeHealth.kind, shouldPoll]);
+  }, [orderCacheIdentity, realtimeHealth.kind, shouldPoll]);
 
   const handleOrderSignal = useCallback(() => {
     if (orderLoadedRef.current && !shouldPollRef.current) return;

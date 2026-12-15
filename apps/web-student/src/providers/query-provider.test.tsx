@@ -347,7 +347,7 @@ describe("web-student QueryProvider", () => {
 
     function ParallelAuthProbe() {
       const me = useQuery({ queryKey: ["session", "me"], queryFn: loadSession, retry: false });
-      const data = useGatedQuery(attemptResultSource("att-init-race"), {
+      const data = useQuery({
         queryKey: ["parallel-auth-init"],
         queryFn: async () => {
           const { data: payload, response } = await createBrowserApiClient().GET(

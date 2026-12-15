@@ -226,7 +226,7 @@ export function useAttemptResultQuery({
     if (health.kind === "healthy" && activeWatch && hadCachedDataOnMountRef.current) {
       syncGateRef.current?.attachToHealthy(true);
     }
-  }, [activeWatch, health.kind]);
+  }, [activeWatch, cacheIdentity, health.kind]);
 
   const requestResultSync = useCallback((reasons: SyncReason | readonly SyncReason[]) => {
     const entry = gradingDebtRef.current;
@@ -247,6 +247,27 @@ export function useAttemptResultQuery({
     syncFromFallback,
   );
 
+  const createGradingDebtEntry = useCallback(
+    (token: string, deadlineAt: number) => ({
+      token,
+      deadlineAt,
+      debt: createDeadlineDebt<AttemptResultResponse>({
+        deadlineAt,
+        fetchLatest: async () => {
+          const res = await refetchRef.current();
+          if (res.error) throw res.error;
+          if (!res.data) throw new Error("Missing result after deadline catch-up");
+          return res.data;
+        },
+        isTerminal: (val) => val.state !== "GRADING",
+        onTimeout: () => {
+          setTimedOutToken(token);
+        },
+      }),
+    }),
+    [],
+  );
+
   useEffect(() => {
     if (!currentGradingToken) {
       if (gradingDebtRef.current) {
@@ -259,26 +280,13 @@ export function useAttemptResultQuery({
     if (gradingDebtRef.current?.token !== currentGradingToken) {
       gradingDebtRef.current?.debt.dispose();
       const deadlineAt = Date.now() + GRADING_POLL_TIMEOUT_MS;
-      const debt = createDeadlineDebt<AttemptResultResponse>({
-        deadlineAt,
-        fetchLatest: async () => {
-          const res = await refetchRef.current();
-          if (res.error) throw res.error;
-          if (!res.data) throw new Error("Missing result after deadline catch-up");
-          return res.data;
-        },
-        isTerminal: (val) => val.state !== "GRADING",
-        onTimeout: () => {
-          setTimedOutToken(currentGradingToken);
-        },
-      });
-      gradingDebtRef.current = { token: currentGradingToken, deadlineAt, debt };
+      gradingDebtRef.current = createGradingDebtEntry(currentGradingToken, deadlineAt);
     }
 
     if (health.kind === "healthy") {
       gradingDebtRef.current.debt.markStretched();
     }
-  }, [currentGradingToken, health.kind]);
+  }, [createGradingDebtEntry, currentGradingToken, health.kind]);
 
   useEffect(() => {
     return () => {
@@ -295,7 +303,11 @@ export function useAttemptResultQuery({
       if (!nextHidden) {
         const entry = gradingDebtRef.current;
         if (entry && !entry.debt.wasStretched()) {
-          entry.deadlineAt = Date.now() + GRADING_POLL_TIMEOUT_MS;
+          entry.debt.dispose();
+          gradingDebtRef.current = createGradingDebtEntry(
+            entry.token,
+            Date.now() + GRADING_POLL_TIMEOUT_MS,
+          );
         }
         const latest = latestRef.current;
         if (
@@ -313,7 +325,7 @@ export function useAttemptResultQuery({
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [requestResultSync]);
+  }, [createGradingDebtEntry, requestResultSync]);
 
   useEffect(() => {
     if (!currentGradingToken || gradingTimedOut || isHidden) {

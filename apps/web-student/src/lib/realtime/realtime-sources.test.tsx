@@ -1017,11 +1017,6 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       expect(screen.queryByText("Tiêu đề cùng cổng #20m")).toBeNull();
 
       await act(async () => {
-        await view.client.refetchQueries({ queryKey: ["support", STUDENT_SESSION.id, "messages", id], type: "all" });
-      });
-      expect(screen.queryByText("Tin ban đầu #20m")).toBeNull();
-
-      await act(async () => {
         staleDef.resolve({
           items: [{ messageId: "m-stale", author: "STAFF", receivedAt: "2026-12-15T01:05:30Z", text: "Tin cũ bị bỏ #20m", files: [] }],
           nextCursor: null,
@@ -1030,8 +1025,16 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       });
       expect(screen.queryByText("Tin cũ bị bỏ #20m")).toBeNull();
 
+      // New ticket 200 opens header and re-enables messages; messages gets 503 (call 4) and MUST stay hidden
       await act(async () => {
         await view.client.refetchQueries({ queryKey: ["support", STUDENT_SESSION.id, "ticket", id] });
+      });
+      await waitFor(() => expect(listMySupportMessages).toHaveBeenCalledTimes(4));
+      expect(screen.queryByText("Tin ban đầu #20m")).toBeNull();
+      expect(screen.queryByText("Tin cũ bị bỏ #20m")).toBeNull();
+
+      // Fresh messages 200 (call 5) reopens conversation
+      await act(async () => {
         await view.client.refetchQueries({ queryKey: ["support", STUDENT_SESSION.id, "messages", id], type: "all" });
       });
       expect(await screen.findByText("Tin mới #20m")).toBeVisible();

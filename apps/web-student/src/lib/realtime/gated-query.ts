@@ -3,8 +3,10 @@
 import {
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   type DefaultError,
   type InfiniteData,
+  type QueryClient,
   type QueryKey,
   type UseInfiniteQueryOptions,
   type UseInfiniteQueryResult,
@@ -65,9 +67,42 @@ export function useSessionReconciler(): SessionReconciler | null {
 export const REALTIME_SOURCE_META_KEY = "realtimeSource";
 
 export class StaleGatedResponseError extends Error {
-  constructor(readonly denial: DenialRecord) {
-    super(`Response ignored while source is denied (HTTP ${denial.status})`);
+  constructor(readonly denial: DenialRecord | null = null) {
+    super(
+      denial
+        ? `Response ignored while source is denied (HTTP ${denial.status})`
+        : "Response ignored because a newer request or session epoch superseded it",
+    );
     this.name = "StaleGatedResponseError";
+  }
+}
+
+function isDenialSource(value: unknown): value is DenialSource {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "gate" in value &&
+    "endpoint" in value &&
+    "resource" in value
+  );
+}
+
+function clearDeniedCachedQueries(
+  queryClient: QueryClient,
+  store: DenialStore,
+  source: DenialSource,
+): void {
+  for (const query of queryClient.getQueryCache().getAll()) {
+    const metaSource = query.meta?.[REALTIME_SOURCE_META_KEY];
+    if (
+      isDenialSource(metaSource) &&
+      metaSource.gate === source.gate &&
+      metaSource.resource === source.resource &&
+      store.isDenied(metaSource) &&
+      query.state.data !== undefined
+    ) {
+      query.setState({ data: undefined, dataUpdatedAt: 0 });
+    }
   }
 }
 
@@ -163,6 +198,7 @@ export function useGatedQuery<
   },
 ): GatedQueryResult<TData, TError> {
   const store = useDenialStore();
+  const queryClient = useQueryClient();
   const { queryFn, gatedOptions, meta, ...rest } = options;
   const query = useQuery<TQueryFnData, TError, TData, TQueryKey>({
     ...rest,
@@ -179,15 +215,14 @@ export function useGatedQuery<
         const result = await queryFn();
         const accepted = store.recordSuccess(source, generation);
         if (!accepted) {
-          const activeDenial = store.getDenial(source);
-          if (activeDenial) {
-            throw new StaleGatedResponseError(activeDenial);
-          }
+          throw new StaleGatedResponseError(store.getDenial(source));
         }
         return result;
       } catch (error) {
         if (!(error instanceof StaleGatedResponseError)) {
-          store.recordError(source, generation, error, gatedOptions);
+          if (store.recordError(source, generation, error, gatedOptions)) {
+            clearDeniedCachedQueries(queryClient, store, source);
+          }
         }
         throw error;
       }
@@ -195,6 +230,12 @@ export function useGatedQuery<
   });
 
   const { isDenied, denial } = useDenialState(source, store);
+
+  useEffect(() => {
+    if (isDenied && source) {
+      clearDeniedCachedQueries(queryClient, store, source);
+    }
+  }, [isDenied, queryClient, source, store]);
 
   if (isDenied && denial) {
     const resolvedError = (
@@ -245,6 +286,7 @@ export function useGatedInfiniteQuery<
   },
 ): GatedInfiniteQueryResult<TData, TError> {
   const store = useDenialStore();
+  const queryClient = useQueryClient();
   const { queryFn, gatedOptions, meta, ...rest } = options;
 
   const query = useInfiniteQuery<TQueryFnData, TError, TData, TQueryKey, TPageParam>({
@@ -263,15 +305,14 @@ export function useGatedInfiniteQuery<
         const result = await queryFn({ pageParam: typedPageParam });
         const accepted = store.recordSuccess(source, generation);
         if (!accepted) {
-          const activeDenial = store.getDenial(source);
-          if (activeDenial) {
-            throw new StaleGatedResponseError(activeDenial);
-          }
+          throw new StaleGatedResponseError(store.getDenial(source));
         }
         return result;
       } catch (error) {
         if (!(error instanceof StaleGatedResponseError)) {
-          store.recordError(source, generation, error, gatedOptions);
+          if (store.recordError(source, generation, error, gatedOptions)) {
+            clearDeniedCachedQueries(queryClient, store, source);
+          }
         }
         throw error;
       }
@@ -279,6 +320,12 @@ export function useGatedInfiniteQuery<
   });
 
   const { isDenied, denial } = useDenialState(source, store);
+
+  useEffect(() => {
+    if (isDenied && source) {
+      clearDeniedCachedQueries(queryClient, store, source);
+    }
+  }, [isDenied, queryClient, source, store]);
 
   if (isDenied && denial) {
     const resolvedError = (

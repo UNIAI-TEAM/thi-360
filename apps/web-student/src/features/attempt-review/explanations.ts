@@ -278,13 +278,13 @@ export function useExplanations(
       gate.dispose();
       syncGateRef.current = null;
     };
-  }, [attemptId, locale]);
+  }, [attemptId, locale, userId]);
 
   useEffect(() => {
     if (health.kind === "healthy" && enabled && hasGenerating && hadCachedDataOnMountRef.current) {
       syncGateRef.current?.attachToHealthy(true);
     }
-  }, [enabled, hasGenerating, health.kind]);
+  }, [cacheIdentity, enabled, hasGenerating, health.kind]);
 
   const syncExplanations = useCallback((reasons: SyncReason[]) => {
     syncGateRef.current?.request(reasons);
