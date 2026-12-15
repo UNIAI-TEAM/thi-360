@@ -357,6 +357,9 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       adminDetailP95Ms: percentile(adminDetailLatencies, 95),
       detail: announcementDetail,
     };
+    console.log(
+      `[latency] learner.bell: ok=${bellEval.ok} matched=${bellEval.matchedCount}/${bellEval.expectedCount} p50=${bellEval.p50} p95=${bellEval.p95} max=${bellEval.max} browserP95=${percentile(browserLatencies, 95)} dispatchMs=${bellCompletedAt - bellStartedAt}`,
+    );
 
     // =========================================================================
     // 2. Nhóm attempt: 200 học viên cố định; tạm dừng worker tới khi cả 200 trang hiện GRADING rồi chấm.
@@ -599,6 +602,9 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
         max: attemptBrowserLat.length ? Math.max(...attemptBrowserLat) : null,
       },
     };
+    console.log(
+      `[latency] attempt: ok=${attemptEval.ok} matched=${attemptEval.matchedCount}/${attemptEval.expectedCount} p50=${attemptEval.p50} p95=${attemptEval.p95} max=${attemptEval.max}`,
+    );
 
     // Đăng nhập 20 tài khoản nhân viên riêng (tránh đụng trần 10 suất SSE/tài khoản của AC-13).
     const staffSessions = await runWithConcurrency(
@@ -701,6 +707,9 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
       p95LimitMs: deskGroup.p95LimitMs,
     });
     groupResults["desk.tickets"] = { ...deskEval, samples: undefined };
+    console.log(
+      `[latency] desk.tickets: ok=${deskEval.ok} matched=${deskEval.matchedCount}/${deskEval.expectedCount} p50=${deskEval.p50} p95=${deskEval.p95} max=${deskEval.max}`,
+    );
 
     // =========================================================================
     // 4. Nhóm ops.queues: 5 tab dashboard × 20 lần ghi cách > 15s + 1 đợt gộp 5/5 tab <= 18s.
@@ -886,6 +895,9 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     });
     groupResults["ops.queues"] = { ...opsEval, samples: undefined };
     groupResults["ops.queues:burst"] = opsBurstEval;
+    console.log(
+      `[latency] ops.queues: ok=${opsEval.ok} matched=${opsEval.matchedCount}/${opsEval.expectedCount} p50=${opsEval.p50} p95=${opsEval.p95} burstOk=${opsBurstEval?.ok} burstMax=${opsBurstEval?.maxObservedMs}`,
+    );
 
     // =========================================================================
     // 5. Nhóm audit.feed: 5 tab nhật ký × 20 lần ghi cách > 15s + 1 đợt gộp 5/5 tab <= 18s.
@@ -1024,6 +1036,9 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
     });
     groupResults["audit.feed"] = { ...auditEval, samples: undefined };
     groupResults["audit.feed:burst"] = auditBurstEval;
+    console.log(
+      `[latency] audit.feed: ok=${auditEval.ok} matched=${auditEval.matchedCount}/${auditEval.expectedCount} p50=${auditEval.p50} p95=${auditEval.p95} burstOk=${auditBurstEval?.ok} burstMax=${auditBurstEval?.maxObservedMs}`,
+    );
 
     writePerfReport({
       sha: process.env.PERF_PRODUCT_SHA ?? "unknown",

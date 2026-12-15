@@ -59,7 +59,7 @@ export async function startAttemptToInProgress(
       headers: { "idempotency-key": randomUUID() },
       body: { entitlementId, preparationToken: prep.json.preparationToken },
     });
-    if (started.status !== 200 && started.status !== 201) {
+    if (started.status !== 200 && started.status !== 201 && started.status !== 202) {
       throw new Error(`POST /me/attempts thất bại: HTTP ${started.status} ${started.text.slice(0, 200)}`);
     }
     attemptId = started.json?.attemptId ?? "";
@@ -137,7 +137,7 @@ export async function saveAnswerAndSubmit(
     headers: { ...sessionHeaders, "idempotency-key": randomUUID() },
     body: {},
   });
-  if (submitRes.status !== 200 && submitRes.status !== 201) {
+  if (submitRes.status !== 200 && submitRes.status !== 201 && submitRes.status !== 202) {
     throw new Error(`POST /submit thất bại: HTTP ${submitRes.status} ${submitRes.text.slice(0, 200)}`);
   }
 }
