@@ -197,10 +197,14 @@ class FakeAudioServerAddon(
                     AttemptAudioPlayResponse.State.IDLE -> AttemptAudioPlayView.State.IDLE
                     AttemptAudioPlayResponse.State.PLAYING -> AttemptAudioPlayView.State.PLAYING
                     AttemptAudioPlayResponse.State.ENDED -> AttemptAudioPlayView.State.ENDED
+                    AttemptAudioPlayResponse.State.UNKNOWN_DEFAULT_OPEN_API ->
+                        AttemptAudioPlayView.State.UNKNOWN_DEFAULT_OPEN_API
                 },
                 endReason = when (rec.endReason) {
                     AttemptAudioPlayResponse.EndReason.FINISHED -> AttemptAudioPlayView.EndReason.FINISHED
                     AttemptAudioPlayResponse.EndReason.CLOSED -> AttemptAudioPlayView.EndReason.CLOSED
+                    AttemptAudioPlayResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API ->
+                        AttemptAudioPlayView.EndReason.UNKNOWN_DEFAULT_OPEN_API
                     null -> null
                 },
             )

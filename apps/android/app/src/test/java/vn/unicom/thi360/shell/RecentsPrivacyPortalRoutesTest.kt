@@ -56,7 +56,7 @@ class RecentsPrivacyPortalRoutesTest {
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("acc", "ref", 300, 604800, false, "student.privacy", accountId = "acc-priv"),
+                Tokens("acc", "ref", 300, 604800, false, "student.privacy", accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
             ),
             localeProvider = { AppLocale.VI },
             onSessionCleared = { biometricController.clearForSessionEnd() },
@@ -122,7 +122,7 @@ class RecentsPrivacyAttemptOverlayTest {
                 baseUrl = server.url("/"),
                 environment = Environment.DEV,
                 tokenStore = InMemoryTokenStore(
-                    Tokens("acc", "ref", 300, 604800, false, "student.attempt", accountId = "acc-att"),
+                    Tokens("acc", "ref", 300, 604800, false, "student.attempt", accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID),
                 ),
                 localeProvider = { AppLocale.VI },
                 onSessionCleared = { biometricController.clearForSessionEnd() },

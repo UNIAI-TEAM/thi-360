@@ -54,7 +54,7 @@ public class OperationsScopeAdministration {
                 FROM active_roles ar
                 JOIN identity.role_permission rp ON rp.role_id = ar.id
                 JOIN identity.permission p ON p.id = rp.permission_id
-                WHERE p.code IN (?, ?)
+                WHERE p.code IN (?, ?, ?)
                 ORDER BY rp.role_id, p.id FOR SHARE OF rp, p
             ),
             direct_codes AS (
@@ -64,7 +64,7 @@ public class OperationsScopeAdministration {
                 CROSS JOIN has_manage hm
                 WHERE up.user_id = ?
                   AND hm.is_manage = true
-                  AND p.code IN (?, ?)
+                  AND p.code IN (?, ?, ?)
                 ORDER BY p.id FOR SHARE OF up, p
             ),
             effective_codes AS (
@@ -109,6 +109,18 @@ public class OperationsScopeAdministration {
 
     private enum Operation { GRANT, REVOKE }
 
+    private record ScopePolicy(
+            String kind, String groupKey, Permission viewPermission, Permission managePermission) {
+        static ScopePolicy of(ScopeKey key) {
+            return switch (key) {
+                case QueueScope queue -> new ScopePolicy(
+                        "QUEUE", queue.groupId().toString(), Permission.SUPPORT_VIEW, Permission.SUPPORT_MANAGE);
+                case MetricScope metric -> new ScopePolicy(
+                        "METRIC", metric.group().name(), Permission.REPORT_VIEW, Permission.REPORT_MANAGE);
+            };
+        }
+    }
+
     private record TargetAccount(String username, boolean active) {}
 
     private record GroupNames(String nameVi, String nameEn) {}
@@ -152,23 +164,9 @@ public class OperationsScopeAdministration {
             throw new ForbiddenException();
         }
 
-        String kind;
-        String groupKey;
-        Permission requiredPermission;
-        switch (key) {
-            case QueueScope queue -> {
-                kind = "QUEUE";
-                groupKey = queue.groupId().toString();
-                requiredPermission = Permission.SUPPORT_VIEW;
-            }
-            case MetricScope metric -> {
-                kind = "METRIC";
-                groupKey = metric.group().name();
-                requiredPermission = Permission.REPORT_VIEW;
-            }
-        }
+        ScopePolicy policy = ScopePolicy.of(key);
 
-        String actorUsername = authorizeActorUnderLock(actor, kind, groupKey, requiredPermission);
+        String actorUsername = authorizeActorUnderLock(actor, policy);
         TargetAccount target = lockTargetAccount(targetUserId, op);
         GroupNames groupNames = lockAndResolveGroupNames(key, op);
 
@@ -177,17 +175,17 @@ public class OperationsScopeAdministration {
                     INSERT INTO identity.ops_group_grant (realm, principal_id, kind, group_key)
                     VALUES ('APP', ?, ?, ?)
                     ON CONFLICT DO NOTHING
-                    """, targetUserId, kind, groupKey);
+                    """, targetUserId, policy.kind(), policy.groupKey());
             case REVOKE -> jdbc.update("""
                     DELETE FROM identity.ops_group_grant
                     WHERE realm = 'APP' AND principal_id = ? AND kind = ? AND group_key = ?
-                    """, targetUserId, kind, groupKey);
+                    """, targetUserId, policy.kind(), policy.groupKey());
         };
         if (rows == 0) {
             return ScopeChange.UNCHANGED;
         }
 
-        Map<String, Object> details = buildAuditDetails(kind, key, groupNames, reason);
+        Map<String, Object> details = buildAuditDetails(policy.kind(), key, groupNames, reason);
         AuditEvent.Builder eventBuilder = AuditEvent.builder(
                         "identity", op == Operation.GRANT ? "OPS_SCOPE_GRANT" : "OPS_SCOPE_REVOKE")
                 .target("USER", targetUserId.toString(), target != null ? target.username() : null)
@@ -199,7 +197,7 @@ public class OperationsScopeAdministration {
                         null,
                         actor.realm() == Realm.MASTER ? AuditActorType.PLATFORM : AuditActorType.USER);
         if (op == Operation.REVOKE) {
-            eventBuilder.before(buildAuditState(kind, key, groupNames));
+            eventBuilder.before(buildAuditState(policy.kind(), key, groupNames));
         }
         audit.record(eventBuilder.build());
         return ScopeChange.CHANGED;
@@ -218,8 +216,7 @@ public class OperationsScopeAdministration {
         return trimmed;
     }
 
-    private String authorizeActorUnderLock(
-            ActorRef actor, String kind, String groupKey, Permission requiredPermission) {
+    private String authorizeActorUnderLock(ActorRef actor, ScopePolicy policy) {
         String resolvedUsername;
         if (actor.realm() == Realm.MASTER) {
             List<String> rows = jdbc.queryForList(
@@ -240,16 +237,21 @@ public class OperationsScopeAdministration {
                 throw new ForbiddenException();
             }
             resolvedUsername = rows.getFirst();
-            if (!hasLockedManagePermissions(actor.principalId(), Permission.USER_ASSIGN, requiredPermission)) {
+            Set<String> granted = lockActorManagePermissions(
+                    actor.principalId(), Permission.USER_ASSIGN, policy.viewPermission(), policy.managePermission());
+            if (!granted.contains(Permission.USER_ASSIGN.code())
+                    || !granted.contains(policy.viewPermission().code())) {
                 throw new ForbiddenException();
             }
-            List<Integer> ownedScope = jdbc.queryForList("""
-                    SELECT 1 FROM identity.ops_group_grant
-                    WHERE realm = 'APP' AND principal_id = ? AND kind = ? AND group_key = ?
-                    FOR SHARE
-                    """, Integer.class, actor.principalId(), kind, groupKey);
-            if (ownedScope.isEmpty()) {
-                throw new ForbiddenException();
+            if (!granted.contains(policy.managePermission().code())) {
+                List<Integer> ownedScope = jdbc.queryForList("""
+                        SELECT 1 FROM identity.ops_group_grant
+                        WHERE realm = 'APP' AND principal_id = ? AND kind = ? AND group_key = ?
+                        FOR SHARE
+                        """, Integer.class, actor.principalId(), policy.kind(), policy.groupKey());
+                if (ownedScope.isEmpty()) {
+                    throw new ForbiddenException();
+                }
             }
         }
         // Redis cannot join PostgreSQL row locks; verify live session after any lock wait.
@@ -259,9 +261,10 @@ public class OperationsScopeAdministration {
         return (resolvedUsername != null && !resolvedUsername.isBlank()) ? resolvedUsername : actor.username();
     }
 
-    private boolean hasLockedManagePermissions(UUID userId, Permission first, Permission second) {
+    private Set<String> lockActorManagePermissions(
+            UUID userId, Permission first, Permission second, Permission third) {
         boolean[] isManage = {false};
-        Set<String> granted = new HashSet<>(2);
+        Set<String> granted = new HashSet<>(3);
         jdbc.query(
                 LOCK_ACTOR_PERMISSIONS_SQL,
                 rs -> {
@@ -276,10 +279,12 @@ public class OperationsScopeAdministration {
                 userId,
                 first.code(),
                 second.code(),
+                third.code(),
                 userId,
                 first.code(),
-                second.code());
-        return isManage[0] && granted.contains(first.code()) && granted.contains(second.code());
+                second.code(),
+                third.code());
+        return isManage[0] ? granted : Set.of();
     }
 
     private TargetAccount lockTargetAccount(UUID targetUserId, Operation op) {

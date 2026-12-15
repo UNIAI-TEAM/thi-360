@@ -749,4 +749,42 @@ class ContractFixturesTest {
             assertEquals(withLines.code, withoutLines.code)
         }
     }
+
+    @Test
+    fun realtimeStreamAndReadAllExpectedPrincipalContractAndErrorFixturesDecodeCleanly() {
+        val generatedEndpoints = discoverGeneratedEndpoints()
+        assertTrue(
+            "Generated client must include GET /api/v1/me/events (streamMyEvents)",
+            generatedEndpoints.any { it.method == "GET" && it.path == "/api/v1/me/events" },
+        )
+
+        val readAllMethod = vn.unicom.thi360.core.network.generated.api.MyNotificationsApi::class.java
+            .declaredMethods
+            .firstOrNull { it.name == "markAllMyNotificationsRead" }
+        assertNotNull("MyNotificationsApi.markAllMyNotificationsRead must be generated", readAllMethod)
+        val queryParamNames = readAllMethod!!.parameterAnnotations
+            .flatMap { it.filterIsInstance<retrofit2.http.Query>() }
+            .map { it.value }
+            .toSet()
+        assertTrue("markAllMyNotificationsRead must declare supports query param", "supports" in queryParamNames)
+        assertTrue(
+            "markAllMyNotificationsRead must declare expectedPrincipal query param",
+            "expectedPrincipal" in queryParamNames,
+        )
+
+        val entries = ContractFixtureIndex.loadAll()
+        val meEvents401 = entries.first { it.operationId == "streamMyEvents" && it.statusCode == 401 }
+        val meEvents403 = entries.first { it.operationId == "streamMyEvents" && it.statusCode == 403 }
+        val readAll409 = entries.first { it.operationId == "markAllMyNotificationsRead" && it.statusCode == 409 }
+
+        val err401 = ApiErrorParser.parse(meEvents401.file.readText(Charsets.UTF_8))
+        val err403 = ApiErrorParser.parse(meEvents403.file.readText(Charsets.UTF_8))
+        val err409 = ApiErrorParser.parse(readAll409.file.readText(Charsets.UTF_8))
+
+        assertNotNull(err401)
+        assertTrue(err401!!.code.isNotBlank())
+        assertNotNull(err403)
+        assertTrue(err403!!.code.isNotBlank())
+        assertEquals("PRINCIPAL_MISMATCH", err409?.code)
+    }
 }

@@ -1285,8 +1285,9 @@ private fun HistoryAttemptCard(
     val startedAtPart = HistoryRowFormat.formatStartedAt(item.startedAt)
     val attemptStartedText = listOfNotNull(attemptNoPart, startedAtPart).joinToString(" · ")
 
-    val isContinue = item.action == AttemptHistoryItem.Action.CONTINUE
-    val isViewResult = item.action == AttemptHistoryItem.Action.VIEW_RESULT
+    val isUnknownState = item.state == AttemptHistoryItem.State.UNKNOWN_DEFAULT_OPEN_API
+    val isContinue = !isUnknownState && item.action == AttemptHistoryItem.Action.CONTINUE
+    val isViewResult = !isUnknownState && item.action == AttemptHistoryItem.Action.VIEW_RESULT
     val canOpenResult = isViewResult && attemptIdStr.isNotEmpty()
     val canContinue = isContinue && attemptIdStr.isNotEmpty()
 
@@ -1295,6 +1296,7 @@ private fun HistoryAttemptCard(
         HistoryStatusTone.WARNING -> statusColors.warningBg to statusColors.warning
         HistoryStatusTone.INFO -> statusColors.infoBg to statusColors.info
         HistoryStatusTone.DANGER -> colors.dangerBg to colors.dangerText
+        HistoryStatusTone.NEUTRAL -> colors.bgSubtle to colors.textSecondary
     }
 
     Surface(
@@ -1507,6 +1509,7 @@ private fun statusLabel(key: HistoryStatusKey): String = when (key) {
     HistoryStatusKey.IN_PROGRESS -> stringResource(R.string.history_states_IN_PROGRESS)
     HistoryStatusKey.GRADING -> stringResource(R.string.history_states_GRADING)
     HistoryStatusKey.GRADING_ERROR -> stringResource(R.string.history_states_GRADING_ERROR)
+    HistoryStatusKey.UNKNOWN -> stringResource(R.string.unknown_update_app_to_view)
 }
 
 @Composable

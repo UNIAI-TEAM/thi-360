@@ -4,21 +4,19 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
-import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.converter.scalars.ScalarsConverterFactory
+import vn.unicom.thi360.core.image.BinaryImageFetchResult
+import vn.unicom.thi360.core.image.Thi360ImageLoader
 import vn.unicom.thi360.core.network.ApiErrorParser
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.Thi360SessionStack
@@ -98,12 +96,14 @@ internal fun AccountDeletionCheckResponse.Blockers.toDomain(): DeletionBlocker =
     AccountDeletionCheckResponse.Blockers.ATTEMPT_IN_PROGRESS -> DeletionBlocker.ATTEMPT_IN_PROGRESS
     AccountDeletionCheckResponse.Blockers.ORDER_BEING_CHECKED -> DeletionBlocker.ORDER_BEING_CHECKED
     AccountDeletionCheckResponse.Blockers.ORDER_PENDING_PAYMENT -> DeletionBlocker.ORDER_PENDING_PAYMENT
+    AccountDeletionCheckResponse.Blockers.UNKNOWN_DEFAULT_OPEN_API -> DeletionBlocker.UNKNOWN
 }
 
 internal fun AccountDeletionBlockedResponse.Blockers.toDomain(): DeletionBlocker = when (this) {
     AccountDeletionBlockedResponse.Blockers.ATTEMPT_IN_PROGRESS -> DeletionBlocker.ATTEMPT_IN_PROGRESS
     AccountDeletionBlockedResponse.Blockers.ORDER_BEING_CHECKED -> DeletionBlocker.ORDER_BEING_CHECKED
     AccountDeletionBlockedResponse.Blockers.ORDER_PENDING_PAYMENT -> DeletionBlocker.ORDER_PENDING_PAYMENT
+    AccountDeletionBlockedResponse.Blockers.UNKNOWN_DEFAULT_OPEN_API -> DeletionBlocker.UNKNOWN
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -178,35 +178,10 @@ class OpenApiProfileGateway(
         val client = authenticatedOkHttpClient ?: return AvatarSourceFetchResult.Failed
         val fullUrl = resolveAvatarFullUrl(baseUrl, sourceUrl) ?: return AvatarSourceFetchResult.Failed
         val httpUrl = fullUrl.toHttpUrlOrNull() ?: return AvatarSourceFetchResult.Failed
-        val request = Request.Builder()
-            .url(httpUrl)
-            .cacheControl(CacheControl.FORCE_NETWORK)
-            .get()
-            .build()
-        return withContext(Dispatchers.IO) {
-            try {
-                client.newCall(request).execute().use { response ->
-                    when {
-                        response.isSuccessful -> {
-                            val bytes = response.body.bytes()
-                            if (bytes.isNotEmpty()) {
-                                AvatarSourceFetchResult.Success(bytes)
-                            } else {
-                                AvatarSourceFetchResult.Failed
-                            }
-                        }
-
-                        response.code == HTTP_NOT_FOUND -> AvatarSourceFetchResult.NotFound
-                        else -> AvatarSourceFetchResult.Failed
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: IOException) {
-                AvatarSourceFetchResult.Failed
-            } catch (_: Throwable) {
-                AvatarSourceFetchResult.Failed
-            }
+        return when (val fetched = Thi360ImageLoader.fetchBinaryBytes(client, httpUrl)) {
+            is BinaryImageFetchResult.Success -> AvatarSourceFetchResult.Success(fetched.bytes)
+            BinaryImageFetchResult.NotFound -> AvatarSourceFetchResult.NotFound
+            BinaryImageFetchResult.Failed -> AvatarSourceFetchResult.Failed
         }
     }
 
@@ -270,8 +245,6 @@ class OpenApiProfileGateway(
                 baseUrl = normalizedBaseUrl,
             )
         }
-
-        private const val HTTP_NOT_FOUND = 404
 
         internal fun mapAvatarFocusError(failure: ApiResult.HttpFailure): AvatarFocusUpdateResult {
             val code = failure.error?.code.orEmpty()

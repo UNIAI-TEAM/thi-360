@@ -66,10 +66,10 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
     void upgradeKeepsExistingCustomizationsAndGrantsOperationsDefaultsOnce() {
         jdbc.update("DELETE FROM shared.system_setting WHERE key = 'identity.permission_upgrade.ops_defaults'");
         jdbc.update("DELETE FROM identity.user_permission WHERE permission_id IN "
-                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35))");
+                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36))");
         jdbc.update("DELETE FROM identity.role_permission WHERE permission_id IN "
-                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35))");
-        jdbc.update("DELETE FROM identity.permission WHERE bit_index = 35");
+                + "(SELECT id FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36))");
+        jdbc.update("DELETE FROM identity.permission WHERE bit_index IN (35, 36)");
         // Emptied system role on an installed catalog must not regain non-R-8 permissions.
         jdbc.update("DELETE FROM identity.role_permission WHERE role_id IN "
                 + "(SELECT id FROM identity.role WHERE code_normalized = 'system_admin')");
@@ -87,9 +87,9 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
 
         assertThat(legacyCatalog()).containsExactlyElementsOf(oldCatalog);
         assertThat(jdbc.queryForList("""
-                SELECT code FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35) ORDER BY bit_index
+                SELECT code FROM identity.permission WHERE bit_index IN (27, 28, 29, 30, 35, 36) ORDER BY bit_index
                 """, String.class))
-                .containsExactly("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.MANAGE");
+                .containsExactly("SUPPORT.VIEW", "SUPPORT.MODIFY", "REPORT.VIEW", "REPORT.EXPORT", "SUPPORT.MANAGE", "REPORT.MANAGE");
 
         List<Map<String, Object>> afterFirstSync = grants();
         assertThat(afterFirstSync)
@@ -105,6 +105,7 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
                 Map.entry("SYSTEM_ADMIN", Permissions.SUPPORT_MANAGE),
                 Map.entry("SYSTEM_ADMIN", Permissions.REPORT_VIEW),
                 Map.entry("SYSTEM_ADMIN", Permissions.REPORT_EXPORT),
+                Map.entry("SYSTEM_ADMIN", Permissions.REPORT_MANAGE),
                 Map.entry("OPERATIONS", Permissions.SUPPORT_VIEW),
                 Map.entry("OPERATIONS", Permissions.SUPPORT_MODIFY),
                 Map.entry("OPERATIONS", Permissions.REPORT_VIEW));
@@ -114,10 +115,11 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
                 Permissions.SUPPORT_MODIFY,
                 Permissions.SUPPORT_MANAGE,
                 Permissions.REPORT_VIEW,
-                Permissions.REPORT_EXPORT);
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
         assertThat(roleCodes("operations"))
                 .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
-                .doesNotContain(Permissions.ORDER_RECOVER, Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
+                .doesNotContain(Permissions.ORDER_RECOVER, Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
 
         catalog.sync();
         entityManager.flush();
@@ -132,16 +134,18 @@ class OpsScopeUpgradeIT extends AbstractIntegrationTest {
                 Permissions.SUPPORT_MODIFY,
                 Permissions.SUPPORT_MANAGE,
                 Permissions.REPORT_VIEW,
-                Permissions.REPORT_EXPORT);
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
         assertThat(roleCodes("operations"))
                 .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
-                .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
+                .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
         assertThat(roleCodes("content_admin")).doesNotContain(
                 Permissions.SUPPORT_VIEW,
                 Permissions.SUPPORT_MODIFY,
                 Permissions.SUPPORT_MANAGE,
                 Permissions.REPORT_VIEW,
-                Permissions.REPORT_EXPORT);
+                Permissions.REPORT_EXPORT,
+                Permissions.REPORT_MANAGE);
 
         UUID roleId = UUID.randomUUID();
         jdbc.update("""

@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,9 +16,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.CommentaryOutput
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeHub
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.SyncGate
+import vn.unicom.thi360.core.realtime.SyncReason
+import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
@@ -37,6 +48,7 @@ class AnalysisViewModel(
     initialRange: AnalysisRange? = null,
     private val localeProvider: () -> String = { "vi" },
     private val pollIntervalMillis: Long = DEFAULT_COMMENTARY_POLL_INTERVAL_MILLIS,
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) : Closeable {
 
     private val hasSavedState = savedStateHandle.contains(KEY_RANGE) ||
@@ -73,11 +85,17 @@ class AnalysisViewModel(
 
     private val loadGeneration = AtomicLong(0L)
     private val commentaryGeneration = AtomicLong(0L)
+    private val commentaryFetchMutex = Mutex()
     private val postedFingerprintKeys = ConcurrentHashMap.newKeySet<String>()
     private var hasLoadedOnce = false
     private var activeLoadJob: Job? = null
     private var commentaryJob: Job? = null
     private var commentaryPollJob: Job? = null
+    private var commentaryHubObserverJob: Job? = null
+    private var commentaryHubSubscription: Closeable? = null
+    private var commentarySyncGate: SyncGate? = null
+    private var commentaryWakeChannel: Channel<Unit>? = null
+    private var commentaryWasStretched = false
     private var commentaryRetryInFlight = false
     private var lastLoadedLocale: String? = null
 
@@ -440,40 +458,171 @@ class AnalysisViewModel(
         range: AnalysisRange,
     ) {
         if (commentaryPollJob?.isActive == true) return
-        commentaryPollJob = scope.launch {
-            while (isActive && isCurrentCommentary(generation, commentaryGen)) {
-                delay(pollIntervalMillis)
-                if (!isCurrentCommentary(generation, commentaryGen)) break
-                when (val outcome = repository.loadCommentary(kindCode, subjectItemId, range)) {
-                    is ApiResult.Success -> {
-                        val shouldContinue = handleFetchedCommentary(
-                            generation = generation,
-                            commentaryGen = commentaryGen,
-                            kindCode = kindCode,
-                            subjectItemId = subjectItemId,
-                            range = range,
-                            fetched = outcome.data,
-                        )
-                        if (!shouldContinue) break
+        if (realtimeHub?.sessionStopped?.value == true) {
+            stopCommentaryPollingOnly()
+            return
+        }
+
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        commentaryWakeChannel = wake
+
+        val hub = realtimeHub
+        if (hub != null) {
+            val gate = SyncGate(
+                scope = scope,
+                isActive = { isCurrentCommentary(generation, commentaryGen) && _state.value.commentaryState is AiBlockState.Generating },
+                onLoad = { _, _ ->
+                    val shouldContinue = pollCommentaryOnce(generation, commentaryGen, kindCode, subjectItemId, range)
+                    if (!shouldContinue) {
+                        stopCommentaryPollingOnly()
                     }
-                    is ApiResult.HttpFailure,
-                    is ApiResult.NetworkFailure,
-                    -> {
-                        if (!isCurrentCommentary(generation, commentaryGen)) break
-                        val previous = _state.value.commentaryState.displayedOutput()
-                        _state.update { current ->
-                            current.copy(
-                                commentaryState = AiBlockState.Failed(
-                                    failure = AiFailureReason.PROVIDER_UNAVAILABLE,
-                                    previous = previous,
-                                ),
-                            )
+                },
+            )
+            commentarySyncGate = gate
+            val initialHealth = hub.health.value
+            if (initialHealth is Health.Healthy &&
+                effectiveIntervalMillis(pollIntervalMillis, initialHealth) > pollIntervalMillis
+            ) {
+                commentaryWasStretched = true
+            }
+            commentaryHubSubscription = hub.subscribe(
+                topic = RealtimeTopic.PRACTICE_COMMENTARY,
+                key = null,
+            ) { reasons ->
+                if (isCurrentCommentary(generation, commentaryGen) &&
+                    _state.value.commentaryState is AiBlockState.Generating
+                ) {
+                    gate.request(reasons)
+                }
+            }
+            commentaryHubObserverJob = scope.launch {
+                launch {
+                    hub.sessionStopped.collect { stopped ->
+                        if (stopped) {
+                            stopCommentaryPollingOnly()
                         }
-                        break
+                    }
+                }
+                launch {
+                    var lastHealth = hub.health.value
+                    hub.health.collect { nextHealth ->
+                        if (!isCurrentCommentary(generation, commentaryGen) ||
+                            _state.value.commentaryState !is AiBlockState.Generating
+                        ) {
+                            return@collect
+                        }
+                        if (nextHealth == lastHealth) return@collect
+                        val previous = lastHealth
+                        lastHealth = nextHealth
+                        when (nextHealth) {
+                            is Health.Healthy -> {
+                                if (effectiveIntervalMillis(pollIntervalMillis, nextHealth) > pollIntervalMillis) {
+                                    commentaryWasStretched = true
+                                }
+                                wake.trySend(Unit)
+                            }
+                            is Health.Unhealthy -> {
+                                val shouldFallback = commentaryWasStretched
+                                commentaryWasStretched = false
+                                if (shouldFallback) {
+                                    gate.request(SyncReason.FOREGROUND)
+                                }
+                                if (shouldFallback || previous is Health.Healthy) {
+                                    wake.trySend(Unit)
+                                }
+                            }
+                            Health.Idle, Health.Connecting -> Unit
+                        }
                     }
                 }
             }
         }
+
+        commentaryPollJob = scope.launch {
+            while (isActive && isCurrentCommentary(generation, commentaryGen)) {
+                val health = realtimeHub?.health?.value ?: Health.Idle
+                val interval = effectiveIntervalMillis(pollIntervalMillis, health)
+                if (health is Health.Healthy && interval > pollIntervalMillis) {
+                    commentaryWasStretched = true
+                }
+                val woke = awaitCommentaryDelayOrWake(interval, wake)
+                if (!isActive || !isCurrentCommentary(generation, commentaryGen)) break
+                if (woke) continue
+                val shouldContinue = pollCommentaryOnce(generation, commentaryGen, kindCode, subjectItemId, range)
+                if (!shouldContinue) {
+                    stopCommentaryPollingOnly()
+                    break
+                }
+            }
+        }
+    }
+
+    private suspend fun pollCommentaryOnce(
+        generation: Long,
+        commentaryGen: Long,
+        kindCode: String,
+        subjectItemId: String?,
+        range: AnalysisRange,
+    ): Boolean = commentaryFetchMutex.withLock {
+        if (!isCurrentCommentary(generation, commentaryGen)) return@withLock false
+        if (_state.value.commentaryState !is AiBlockState.Generating) return@withLock false
+        when (val outcome = repository.loadCommentary(kindCode, subjectItemId, range)) {
+            is ApiResult.Success -> {
+                handleFetchedCommentary(
+                    generation = generation,
+                    commentaryGen = commentaryGen,
+                    kindCode = kindCode,
+                    subjectItemId = subjectItemId,
+                    range = range,
+                    fetched = outcome.data,
+                )
+            }
+            is ApiResult.HttpFailure,
+            is ApiResult.NetworkFailure,
+            -> {
+                if (!isCurrentCommentary(generation, commentaryGen)) return@withLock false
+                val previous = _state.value.commentaryState.displayedOutput()
+                _state.update { current ->
+                    current.copy(
+                        commentaryState = AiBlockState.Failed(
+                            failure = AiFailureReason.PROVIDER_UNAVAILABLE,
+                            previous = previous,
+                        ),
+                    )
+                }
+                false
+            }
+        }
+    }
+
+    private suspend fun awaitCommentaryDelayOrWake(delayMs: Long, wake: Channel<Unit>): Boolean {
+        if (realtimeHub == null) {
+            delay(delayMs)
+            return false
+        }
+        val timer = scope.launch { delay(delayMs) }
+        return try {
+            select {
+                wake.onReceiveCatching { true }
+                timer.onJoin { false }
+            }
+        } finally {
+            timer.cancel()
+        }
+    }
+
+    private fun stopCommentaryPollingOnly() {
+        commentaryWasStretched = false
+        commentarySyncGate?.close()
+        commentarySyncGate = null
+        commentaryHubSubscription?.close()
+        commentaryHubSubscription = null
+        commentaryHubObserverJob?.cancel()
+        commentaryHubObserverJob = null
+        commentaryPollJob?.cancel()
+        commentaryPollJob = null
+        commentaryWakeChannel?.close()
+        commentaryWakeChannel = null
     }
 
     private fun isCurrentCommentary(generation: Long, commentaryGen: Long): Boolean =
@@ -501,8 +650,7 @@ class AnalysisViewModel(
     private fun stopCommentaryWork() {
         commentaryJob?.cancel()
         commentaryJob = null
-        commentaryPollJob?.cancel()
-        commentaryPollJob = null
+        stopCommentaryPollingOnly()
     }
 
     private fun buildPostKey(

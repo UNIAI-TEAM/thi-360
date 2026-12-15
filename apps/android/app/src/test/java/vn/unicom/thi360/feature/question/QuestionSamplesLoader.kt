@@ -282,7 +282,9 @@ object QuestionSamplesLoader {
             html = obj["html"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             wordCount = obj["wordCount"]?.jsonPrimitive?.intOrNull ?: 0,
         )
-        is QuestionItem.QuestionSet -> null
+        is QuestionItem.QuestionSet,
+        is QuestionItem.Unsupported,
+        -> null
     }
 
     private fun parseReview(

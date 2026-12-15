@@ -29,6 +29,7 @@ import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionManager
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.testing.AppRootTestHarness
+import vn.unicom.thi360.testing.ContractFakeServer
 import vn.unicom.thi360.testing.SavedStateRestorer
 
 /** AppRoot owns its nav controller here, as in the released app. */
@@ -42,7 +43,7 @@ class AppRootSavedStateTest {
     private lateinit var harness: AppRootTestHarness
     private lateinit var restorer: SavedStateRestorer
     private var session by mutableStateOf<SessionManager?>(null)
-    private val tokens = Tokens("access", "refresh", 300, 604800, false, "hv01", "acc-1")
+    private val tokens = Tokens("access", "refresh", 300, 604800, false, "hv01", ContractFakeServer.DEFAULT_ME_ACCOUNT_ID)
     private var hasRemovedRoute by mutableStateOf(false)
 
     @Before

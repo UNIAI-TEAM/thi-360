@@ -318,6 +318,8 @@ fun AnnouncementDetailScreen(
                                             stringResource(R.string.notifications_detail_linkedExam, link.code)
                                         AnnouncementNotificationLink.Type.BUNDLE ->
                                             stringResource(R.string.notifications_detail_linkedBundle, link.code)
+                                        AnnouncementNotificationLink.Type.UNKNOWN_DEFAULT_OPEN_API ->
+                                            stringResource(R.string.unknown_update_app_to_view)
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -367,7 +369,7 @@ fun AnnouncementDetailScreen(
                     }
                 }
 
-                item.link?.let { link ->
+                item.link?.takeIf { it.type != AnnouncementNotificationLink.Type.UNKNOWN_DEFAULT_OPEN_API }?.let { link ->
                     val viewExamLabel = stringResource(R.string.notifications_detail_viewExam)
                     Surface(
                         color = colors.bgSurface,

@@ -89,7 +89,9 @@ class ServerClock(
                     Countdown(CountdownTarget.None, 0L)
                 }
             }
-            null -> Countdown(CountdownTarget.None, 0L)
+            AttemptStateResponse.Timing.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> Countdown(CountdownTarget.None, 0L)
         }
         if (examCountdown.target != CountdownTarget.None) {
             return examCountdown
@@ -130,7 +132,9 @@ class ServerClock(
                     null
                 }
             }
-            null -> null
+            AttemptStateResponse.Timing.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> null
         }
     }
 }

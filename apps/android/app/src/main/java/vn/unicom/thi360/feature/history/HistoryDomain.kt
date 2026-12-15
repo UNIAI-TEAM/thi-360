@@ -83,6 +83,7 @@ enum class HistoryStatusKey {
     IN_PROGRESS,
     GRADING,
     GRADING_ERROR,
+    UNKNOWN,
 }
 
 enum class HistoryStatusTone {
@@ -90,6 +91,7 @@ enum class HistoryStatusTone {
     WARNING,
     INFO,
     DANGER,
+    NEUTRAL,
 }
 
 data class HistoryStatusBadge(
@@ -154,6 +156,8 @@ object HistoryRowFormat {
             AttemptHistoryItem.State.ABORTED,
             null,
             -> HistoryStatusBadge(HistoryStatusKey.GRADING_ERROR, HistoryStatusTone.DANGER)
+            AttemptHistoryItem.State.UNKNOWN_DEFAULT_OPEN_API ->
+                HistoryStatusBadge(HistoryStatusKey.UNKNOWN, HistoryStatusTone.NEUTRAL)
         }
     }
 
