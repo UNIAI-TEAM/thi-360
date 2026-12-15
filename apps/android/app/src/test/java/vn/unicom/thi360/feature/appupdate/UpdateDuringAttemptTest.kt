@@ -1,11 +1,27 @@
 package vn.unicom.thi360.feature.appupdate
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.nio.file.Files
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.appupdate.AppUpdateController
 import vn.unicom.thi360.core.appupdate.AppUpdatePolicy
@@ -32,18 +49,35 @@ import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.image.Thi360ImageLoader
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.InMemoryTokenStore
+import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.generated.api.MyExamsApi
+import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
+import vn.unicom.thi360.core.session.SignOutReason
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.storage.Tokens
+import vn.unicom.thi360.feature.attachments.AudioEndpoint
+import vn.unicom.thi360.feature.attachments.FakeAudioPlaybackEngine
+import vn.unicom.thi360.feature.attachments.FakeAudioServerAddon
+import vn.unicom.thi360.feature.attachments.playback.AudioMediaSessionBridge
+import vn.unicom.thi360.feature.attachments.ui.AttachmentTestTags
+import vn.unicom.thi360.feature.attemptengine.AttemptOperation
+import vn.unicom.thi360.feature.attemptengine.FakeAttemptServer
+import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
 import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
+import vn.unicom.thi360.feature.player.PlayerTestFixtures
+import vn.unicom.thi360.feature.player.PlayerTestTags
+import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.shell.AppRoot
+import vn.unicom.thi360.shell.routes.AppNavigator
+import vn.unicom.thi360.shell.routes.LocalPlayerRouteOverrides
+import vn.unicom.thi360.shell.routes.PlayerRouteOverrides
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -51,16 +85,20 @@ import vn.unicom.thi360.testing.ContractFakeServer
 class UpdateDuringAttemptTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var app: Thi360Application
+    private lateinit var attemptServer: FakeAttemptServer
+    private lateinit var audioServer: FakeAudioServerAddon
     private lateinit var server: ContractFakeServer
     private lateinit var storeRoot: File
 
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        server = ContractFakeServer().start()
+        attemptServer = FakeAttemptServer().start()
+        audioServer = FakeAudioServerAddon(attemptServer, defaultDurationMs = 30_000L, defaultMaxPlays = 2)
+        server = attemptServer.contractServer
         storeRoot = Files.createTempDirectory("thi360-update-attempt-").toFile()
         server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(emptyList()))
         server.respondAuthFixture("POST", "/api/v1/auth/mobile/refresh", 200, "refresh-200.json")
@@ -68,11 +106,12 @@ class UpdateDuringAttemptTest {
 
     @After
     fun tearDown() {
+        AudioMediaSessionBridge.getInstance(app).releaseForTests()
         NotificationSessionMemory.clearAllForTesting()
         MyExamsSessionMemory.clearAllForTesting()
         AppSessionContainer.setTestStack(app, null)
         app.setTestOverrides()
-        server.shutdown()
+        runCatching { attemptServer.shutdown() }
         storeRoot.deleteRecursively()
     }
 
@@ -87,18 +126,51 @@ class UpdateDuringAttemptTest {
         }
     }
 
+    private fun waitUntilWithMainLooper(timeoutMillis: Long = 10_000L, condition: () -> Boolean) {
+        composeRule.waitUntil(timeoutMillis) {
+            ShadowLooper.idleMainLooper()
+            condition()
+        }
+    }
+
+    private fun buildSinglePartAudioAttempt(): Pair<AttemptStateResponse, UUID> {
+        val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("audio-playing"))
+        val firstPart = base.parts.orEmpty().first()
+        val attempt = base.copy(
+            navigationMode = AttemptStateResponse.NavigationMode.FREE,
+            audioPlays = emptyList(),
+            parts = listOf(firstPart),
+        )
+        val audioAssetId = requireNotNull(
+            firstPart.items.orEmpty().first().attachments.orEmpty().first().assetId,
+        )
+        return attempt to audioAssetId
+    }
+
     @Test
     fun requiredUpdateDoesNotInterruptActiveAttempt() {
+        val (attempt, audioAssetId) = buildSinglePartAudioAttempt()
+        attemptServer.setAttemptState(attempt)
+
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("access-1", "refresh-1", 300, 604800, false, "student.active"),
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.active", accountId = "acc-active"),
             ),
             localeProvider = { AppLocale.VI },
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
+
+        val playback = FakeAudioPlaybackEngine(mediaDurationMs = 30_000L)
+        val store = AccountScopedStore(storeRoot, "acc-active")
+        val overrides = PlayerRouteOverrides(
+            store = store,
+            accountId = "acc-active",
+            connectivity = MutableConnectivityMonitor(true),
+            audioPlaybackEngineFactory = { playback },
+        )
 
         val controller = AppUpdateController(
             currentBuild = 100L,
@@ -109,33 +181,82 @@ class UpdateDuringAttemptTest {
             },
             snoozeStore = inMemorySnoozeStore(),
         )
-        controller.setInAttemptScreen(true)
 
+        var navigator: AppNavigator? = null
         composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                appUpdateController = controller,
-            )
+            val navController = rememberNavController()
+            val appNav = AppNavigator(navController)
+            navigator = appNav
+            CompositionLocalProvider(LocalPlayerRouteOverrides provides overrides) {
+                AppRoot(
+                    preferences = AppPreferences(locale = AppLocale.VI),
+                    onSelectLocale = {},
+                    onSelectThemeMode = {},
+                    navController = navController,
+                    navigator = appNav,
+                    sessionManager = stack.sessionManager,
+                    validateOnLaunch = false,
+                    appUpdateController = controller,
+                )
+            }
         }
         composeRule.waitForIdle()
+
+        val nav = requireNotNull(navigator)
+        composeRule.runOnIdle { nav.openAttempt(attempt.attemptId.toString()) }
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                attemptServer.activeSessionId != null &&
+                runCatching {
+                    composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+        }
 
         runBlocking {
             controller.checkForUpdates()
         }
         composeRule.waitForIdle()
 
+        assertEquals(UpdateState.Required, controller.state.value)
         assertEquals(
             "Required update must stay hidden while learner is on attempt screen",
             UpdateState.None,
             controller.visibleState.value,
         )
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+        composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
 
-        controller.setInAttemptScreen(false)
+        // Audio playback continues to work during required update policy.
+        composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).performClick()
+        waitUntilWithMainLooper {
+            audioServer.calls(AudioEndpoint.OPEN_PLAY).isNotEmpty() &&
+                audioServer.calls(AudioEndpoint.FETCH_AUDIO).isNotEmpty() &&
+                playback.isPlaying()
+        }
+        assertTrue(playback.isPlaying())
+
+        // Selecting and saving an answer still succeeds on server.
+        composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
+        waitUntilWithMainLooper {
+            attemptServer.callCount(AttemptOperation.SAVE_ANSWERS) >= 1
+        }
+        assertTrue(attemptServer.callCount(AttemptOperation.SAVE_ANSWERS) >= 1)
+
+        // Submitting the attempt still succeeds while update overlay waits.
+        composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_ACTION_BUTTON).performClick()
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.SUBMIT_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.SUBMIT_CONFIRM).performClick()
+        waitUntilWithMainLooper {
+            attemptServer.callCount(AttemptOperation.SUBMIT) >= 1 &&
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.CLOSED_SCREEN)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+        // Leaving PlayerRoute immediately shows UpdateRequiredScreen.
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_MY_EXAMS).performClick()
         composeRule.waitForIdle()
 
         assertEquals(UpdateState.Required, controller.visibleState.value)
@@ -144,16 +265,25 @@ class UpdateDuringAttemptTest {
 
     @Test
     fun appUpdateRequiredFromPublicAuthenticatedAndImageClientsWaitsUntilLeavingAttemptAndOther410Ignored() {
+        val (attempt, _) = buildSinglePartAudioAttempt()
+        attemptServer.setAttemptState(attempt)
+
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("access-1", "refresh-1", 300, 604800, false, "student.active"),
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.active", accountId = "acc-410"),
             ),
             localeProvider = { AppLocale.VI },
             resolveAccountIdOnAuth = false,
         )
         AppSessionContainer.setTestStack(app, stack)
+        val store = AccountScopedStore(storeRoot, "acc-410")
+        val overrides = PlayerRouteOverrides(
+            store = store,
+            accountId = "acc-410",
+            connectivity = MutableConnectivityMonitor(true),
+        )
         val imageLoader = Thi360ImageLoader.create(
             context = app,
             apiBaseUrl = stack.baseUrl,
@@ -168,15 +298,23 @@ class UpdateDuringAttemptTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         )
 
+        var navigator: AppNavigator? = null
         composeRule.setContent {
-            AppRoot(
-                preferences = AppPreferences(locale = AppLocale.VI),
-                onSelectLocale = {},
-                onSelectThemeMode = {},
-                sessionManager = stack.sessionManager,
-                validateOnLaunch = false,
-                appUpdateController = controller,
-            )
+            val navController = rememberNavController()
+            val appNav = AppNavigator(navController)
+            navigator = appNav
+            CompositionLocalProvider(LocalPlayerRouteOverrides provides overrides) {
+                AppRoot(
+                    preferences = AppPreferences(locale = AppLocale.VI),
+                    onSelectLocale = {},
+                    onSelectThemeMode = {},
+                    navController = navController,
+                    navigator = appNav,
+                    sessionManager = stack.sessionManager,
+                    validateOnLaunch = false,
+                    appUpdateController = controller,
+                )
+            }
         }
         composeRule.waitForIdle()
 
@@ -193,7 +331,12 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.None, controller.state.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        controller.setInAttemptScreen(true)
+        val nav = requireNotNull(navigator)
+        composeRule.runOnIdle { nav.openAttempt(attempt.attemptId.toString()) }
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
+        }
+
         server.respondJson(
             "GET",
             "/api/v1/public/retired",
@@ -209,7 +352,7 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.None, controller.visibleState.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        controller.setInAttemptScreen(false)
+        composeRule.runOnIdle { nav.closeAttempt() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
@@ -250,6 +393,186 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.Required, controller.visibleState.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
         imageLoader.close()
+    }
+
+    @Test
+    fun lockDuringActiveAttemptKeepsLockScreenAboveRequiredUpdate() {
+        val (attempt, _) = buildSinglePartAudioAttempt()
+        attemptServer.setAttemptState(attempt)
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.lock", accountId = "acc-lock"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        val overrides = PlayerRouteOverrides(
+            store = AccountScopedStore(storeRoot, "acc-lock"),
+            accountId = "acc-lock",
+            connectivity = MutableConnectivityMonitor(true),
+        )
+        val controller = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+        )
+
+        var navigator: AppNavigator? = null
+        composeRule.setContent {
+            val navController = rememberNavController()
+            val appNav = AppNavigator(navController)
+            navigator = appNav
+            CompositionLocalProvider(LocalPlayerRouteOverrides provides overrides) {
+                AppRoot(
+                    preferences = AppPreferences(locale = AppLocale.VI),
+                    onSelectLocale = {},
+                    onSelectThemeMode = {},
+                    navController = navController,
+                    navigator = appNav,
+                    sessionManager = stack.sessionManager,
+                    validateOnLaunch = false,
+                    appUpdateController = controller,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { requireNotNull(navigator).openAttempt(attempt.attemptId.toString()) }
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        runBlocking { controller.checkForUpdates() }
+        composeRule.waitForIdle()
+        assertEquals(UpdateState.Required, controller.state.value)
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+        composeRule.runOnIdle { stack.sessionManager.lockSession() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LockTestTags.LOCK_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+        runBlocking { stack.sessionManager.unlockAndRefresh() }
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+
+        runBlocking { stack.sessionManager.clearSession(SignOutReason.Expired) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
+    }
+
+    private class TestRotatingActivity(
+        private val host: ComponentActivity,
+        private val isChangingProvider: () -> Boolean,
+    ) : ComponentActivity() {
+        init {
+            attachBaseContext(host)
+        }
+
+        override fun getWindow(): android.view.Window = host.window
+
+        override fun isChangingConfigurations(): Boolean = isChangingProvider()
+    }
+
+    @Test
+    fun configChangeCoincidingWithSignOutDoesNotKeepAttemptFlagStuck() {
+        val (attempt, _) = buildSinglePartAudioAttempt()
+        attemptServer.setAttemptState(attempt)
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.rot", accountId = "acc-rot"),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+        val overrides = PlayerRouteOverrides(
+            store = AccountScopedStore(storeRoot, "acc-rot"),
+            accountId = "acc-rot",
+            connectivity = MutableConnectivityMonitor(true),
+        )
+        val controller = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+        )
+
+        var changingConfig by mutableStateOf(false)
+        var mounted by mutableStateOf(true)
+        var navigator: AppNavigator? = null
+
+        composeRule.setContent {
+            val rotatingContext = androidx.compose.runtime.remember(composeRule.activity) {
+                TestRotatingActivity(composeRule.activity) { changingConfig }
+            }
+            CompositionLocalProvider(
+                LocalContext provides rotatingContext,
+                LocalPlayerRouteOverrides provides overrides,
+            ) {
+                if (mounted) {
+                    val navController = rememberNavController()
+                    val appNav = AppNavigator(navController)
+                    navigator = appNav
+                    AppRoot(
+                        preferences = AppPreferences(locale = AppLocale.VI),
+                        onSelectLocale = {},
+                        onSelectThemeMode = {},
+                        navController = navController,
+                        navigator = appNav,
+                        sessionManager = stack.sessionManager,
+                        validateOnLaunch = false,
+                        appUpdateController = controller,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { requireNotNull(navigator).openAttempt(attempt.attemptId.toString()) }
+        waitUntilWithMainLooper {
+            composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking { controller.checkForUpdates() }
+        composeRule.waitForIdle()
+        assertEquals(UpdateState.None, controller.visibleState.value)
+
+        // Simulate Activity config-change dispose coinciding with session becoming SignedOut.
+        composeRule.runOnIdle {
+            changingConfig = true
+            mounted = false
+        }
+        composeRule.waitForIdle()
+        runBlocking { stack.sessionManager.clearSession(SignOutReason.Expired) }
+        composeRule.runOnIdle {
+            changingConfig = false
+            mounted = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Attempt flag must not remain stuck after config-change coinciding with sign-out",
+            UpdateState.Required,
+            controller.visibleState.value,
+        )
+        composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
     }
 
     @Test
