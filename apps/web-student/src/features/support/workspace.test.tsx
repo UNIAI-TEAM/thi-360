@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { ApiStatusError } from "@/lib/api/client";
+import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { ApiStatusError, createBrowserApiClient, studentPrincipalGuard } from "@/lib/api/client";
 import { writeListReturnUrl } from "@/lib/list-return";
 import * as session from "@/features/session/api";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
@@ -271,6 +272,85 @@ it("AC-9 (không có cookieStore): xoay XSRF giữa GET cùng người A không 
     expect(screen.queryByText("Tin của học viên A")).toBeNull();
   } finally {
     Object.defineProperty(window, "cookieStore", { configurable: true, value: prevCookieStore });
+    vi.restoreAllMocks();
+  }
+});
+
+it("R1-2: SupportWorkspace đang mở ẩn ngay phiếu A và nạp B khi lệch chủ hai origin không đổi XSRF", async () => {
+  studentPrincipalGuard.reset();
+  document.cookie = "thi360_xsrf=same-xsrf-token; path=/";
+  const id = crypto.randomUUID();
+  const USER_B = { ...STUDENT_SESSION, id: "user-b-origin", username: "student.b", fullName: "Học viên B" };
+  let activeSession = STUDENT_SESSION;
+  let activePrincipal = "principal-A";
+
+  vi.spyOn(session, "loadOptionalSession").mockImplementation(async () => {
+    if (studentPrincipalGuard.current() === null) {
+      studentPrincipalGuard.bind(activePrincipal);
+    }
+    return activeSession;
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const pathname = new URL(url, window.location.origin).pathname;
+    const headers = {
+      "content-type": "application/json",
+      [PRINCIPAL_HEADER_NAME]: activePrincipal,
+    };
+    if (pathname.endsWith("/intake-state")) {
+      return new Response(JSON.stringify({ intakeAllowed: false }), { status: 200, headers });
+    }
+    if (pathname.endsWith(`/tickets/${id}/messages`)) {
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              messageId: activeSession.id === USER_B.id ? "m-b-origin" : "m-a-origin",
+              author: "STAFF",
+              receivedAt: "2026-12-10T02:05:00Z",
+              text: activeSession.id === USER_B.id ? "Phiếu của B sau đổi origin" : "Phiếu bí mật của A",
+              files: [],
+            },
+          ],
+          nextCursor: null,
+        }),
+        { status: 200, headers },
+      );
+    }
+    if (pathname.endsWith(`/tickets/${id}`)) {
+      return new Response(
+        JSON.stringify({
+          ticketId: id,
+          code: activeSession.id === USER_B.id ? "HT-ORIGIN-B" : "HT-ORIGIN-A",
+          shortTitle: activeSession.id === USER_B.id ? "Tiêu đề B" : "Tiêu đề bí mật A",
+          category: "OTHER",
+          state: "IN_PROGRESS",
+          source: null,
+          relatedTicketId: null,
+          receivedAt: "2026-12-10T02:00:00Z",
+        }),
+        { status: 200, headers },
+      );
+    }
+    return new Response(JSON.stringify({ count: 1 }), { status: 200, headers });
+  });
+
+  try {
+    renderWithProviders(<SupportWorkspace screen={{ view: "detail", id }} />);
+    expect(await screen.findByText("Phiếu bí mật của A")).toBeVisible();
+    expect(studentPrincipalGuard.current()).toBe("principal-A");
+
+    // Cookie switched to B on another origin (XSRF cookie unchanged); a guarded GET triggers onMismatch
+    activeSession = USER_B;
+    activePrincipal = "principal-B";
+    await expect(createBrowserApiClient().GET("/api/v1/me/notifications/unread-count")).rejects.toThrow();
+
+    await waitFor(() => {
+      expect(screen.queryByText("Phiếu bí mật của A")).toBeNull();
+      expect(screen.getByText("Phiếu của B sau đổi origin")).toBeVisible();
+    });
+  } finally {
+    studentPrincipalGuard.reset();
     vi.restoreAllMocks();
   }
 });

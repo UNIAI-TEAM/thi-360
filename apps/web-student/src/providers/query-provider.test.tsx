@@ -3,8 +3,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { loadSession } from "@/features/session/api";
 import type * as SessionApi from "@/features/session/api";
-import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { ApiStatusError, createBrowserApiClient, studentPrincipalGuard } from "@/lib/api/client";
 import { useGatedQuery } from "@/lib/realtime/gated-query";
 import { attemptResultSource } from "@/lib/realtime/sources";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
@@ -308,5 +310,114 @@ describe("web-student QueryProvider", () => {
     expect(input).toHaveValue("student01");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(FORBIDDEN_PATH));
     expect(mocks.toastError).toHaveBeenCalledWith(en_messages.errors.forbiddenToast);
+  });
+
+  it("T-1: gắn chủ lần đầu (chưa có chủ -> A) khi GET cần đăng nhập của chính A đang bay song song vẫn tự nạp lại và hiện dữ liệu", async () => {
+    studentPrincipalGuard.reset();
+    let resolveMe!: (res: Response) => void;
+    const meDeferred = new Promise<Response>((resolve) => {
+      resolveMe = resolve;
+    });
+    let resolveFirstData!: (res: Response) => void;
+    const firstDataDeferred = new Promise<Response>((resolve) => {
+      resolveFirstData = resolve;
+    });
+    let dataCalls = 0;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/me/notifications/unread-count")) {
+        dataCalls += 1;
+        if (dataCalls === 1) {
+          return firstDataDeferred;
+        }
+        return new Response(JSON.stringify({ count: 7 }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "principal-init-A",
+          },
+        });
+      }
+      if (url.includes("/api/v1/me")) {
+        return meDeferred;
+      }
+      return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+    });
+
+    function ParallelAuthProbe() {
+      const me = useQuery({ queryKey: ["session", "me"], queryFn: loadSession, retry: false });
+      const data = useGatedQuery(attemptResultSource("att-init-race"), {
+        queryKey: ["parallel-auth-init"],
+        queryFn: async () => {
+          const { data: payload, response } = await createBrowserApiClient().GET(
+            "/api/v1/me/notifications/unread-count",
+          );
+          if (!response.ok || !payload) throw new ApiStatusError(response.status);
+          return payload.count;
+        },
+        retry: false,
+      });
+      return (
+        <div>
+          <span data-testid="init-user">{me.data?.username ?? "loading"}</span>
+          <span data-testid="init-data">{data.data !== undefined ? String(data.data) : data.status}</span>
+        </div>
+      );
+    }
+
+    const hub = createFakeRealtimeHub();
+    try {
+      render(
+        <NextIntlClientProvider locale="vi" messages={vi_messages} timeZone="Asia/Ho_Chi_Minh">
+          <QueryProvider navigate={mocks.navigate} hub={hub}>
+            <ParallelAuthProbe />
+          </QueryProvider>
+        </NextIntlClientProvider>,
+      );
+
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+
+      // /me resolves FIRST and binds principal-init-A (null -> A)
+      resolveMe(
+        new Response(
+          JSON.stringify({
+            id: "u-init-a",
+            username: "student.init.a",
+            fullName: "Học viên A",
+            realm: "APP",
+            access: "EXAM",
+            permissions: [],
+            homeUrl: "http://localhost:3000/home",
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "principal-init-A",
+            },
+          },
+        ),
+      );
+      await waitFor(() => expect(studentPrincipalGuard.current()).toBe("principal-init-A"));
+
+      // In-flight authenticated GET of A resolves SECOND with principal-init-A
+      resolveFirstData(
+        new Response(JSON.stringify({ count: 7 }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            [PRINCIPAL_HEADER_NAME]: "principal-init-A",
+          },
+        }),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("init-data")).toHaveTextContent("7");
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      studentPrincipalGuard.reset();
+    }
   });
 });

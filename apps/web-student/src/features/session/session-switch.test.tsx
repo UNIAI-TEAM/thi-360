@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { openEventStream, PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyRegistration } from "@/features/account/api";
@@ -14,7 +14,12 @@ import {
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { useStudentSession } from "@/features/session/use-session";
 import { createBrowserApiClient, studentPrincipalGuard } from "@/lib/api/client";
-import { notifyStudentSessionOpened, STUDENT_SESSION_CHANNEL_NAME } from "@/lib/realtime/session-sync";
+import {
+  notifyStudentSessionLoggedOut,
+  notifyStudentSessionOpened,
+  STUDENT_SESSION_CHANNEL_NAME,
+  subscribeStudentSessionEvents,
+} from "@/lib/realtime/session-sync";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import viMessages from "@/messages/vi.json";
 import { QueryProvider } from "@/providers/query-provider";
@@ -49,6 +54,26 @@ const USER_B: StudentSession = {
   permissions: [],
   homeUrl: "http://localhost:3000/home",
 };
+
+const USER_C: StudentSession = {
+  id: "u-c",
+  username: "student.c",
+  fullName: "Học viên C",
+  realm: "APP",
+  access: "EXAM",
+  permissions: [],
+  homeUrl: "http://localhost:3000/home",
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 function jsonResponse(body: unknown, status = 200, principal?: string): Response {
   const headers = new Headers({ "content-type": "application/json" });
@@ -317,5 +342,143 @@ describe("Student session switching & principal binding (AC-5, AC-8)", () => {
     // Ensure exported query keys remain stable
     expect(SESSION_QUERY_KEY).toEqual(["session", "me"]);
     expect(OPTIONAL_SESSION_QUERY_KEY).toEqual(["session", "optional"]);
+  });
+
+  it("R1-2: đổi phiên xóa chủ và dữ liệu cũ đồng bộ trước mọi await; đăng xuất lúc đang nạp lại không hồi sinh B; B rồi C liên tiếp nạp C", async () => {
+    let activeUser: StudentSession = USER_A;
+    let activePrincipal = "principal-A";
+    let pendingRebindB: ReturnType<typeof deferred<Response>> | null = null;
+    let pendingRebindC: ReturnType<typeof deferred<Response>> | null = null;
+    let mode: "normal" | "hold-b" | "hold-b-then-c" = "normal";
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/me")) {
+        if (mode === "hold-b" && pendingRebindB) {
+          return pendingRebindB.promise;
+        }
+        if (mode === "hold-b-then-c") {
+          if (pendingRebindB) {
+            const p = pendingRebindB.promise;
+            pendingRebindB = null;
+            return p;
+          }
+          if (pendingRebindC) {
+            const p = pendingRebindC.promise;
+            pendingRebindC = null;
+            return p;
+          }
+        }
+        return jsonResponse(activeUser, 200, activePrincipal);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    function SessionProbe() {
+      const session = useStudentSession(loadSession);
+      return <span data-testid="probe-user">{session.data?.username ?? "cleared"}</span>;
+    }
+
+    const hub = createFakeRealtimeHub();
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={navMocks.navigate} hub={hub}>
+          <SessionProbe />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-user")).toHaveTextContent("student.a");
+    });
+    expect(studentPrincipalGuard.current()).toBe("principal-A");
+
+    // 1. Trigger session switch to B while /me is held: principal & DOM MUST clear synchronously BEFORE any await
+    mode = "hold-b";
+    pendingRebindB = deferred<Response>();
+    const peer1 = new MockBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peer1.postMessage({ type: "session-opened", sessionEventId: "evt-b-sync" });
+    peer1.close();
+
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(screen.getByTestId("probe-user")).toHaveTextContent("cleared");
+
+    // 2. Logout arrives while B's /me is still in flight; late /me(B) MUST NOT resurrect B
+    const peerLogout = new MockBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peerLogout.postMessage({ type: "session-logged-out" });
+    peerLogout.close();
+
+    await act(async () => {
+      pendingRebindB!.resolve(jsonResponse(USER_B, 200, "principal-B"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(screen.getByTestId("probe-user")).toHaveTextContent("cleared");
+
+    // 3. Consecutive B then C while B's /me is still in flight -> final state MUST be C
+    mode = "hold-b-then-c";
+    const defB = deferred<Response>();
+    const defC = deferred<Response>();
+    pendingRebindB = defB;
+    pendingRebindC = defC;
+
+    const peerBC = new MockBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    peerBC.postMessage({ type: "session-opened", sessionEventId: "evt-b-2" });
+    peerBC.postMessage({ type: "session-opened", sessionEventId: "evt-c-3" });
+    peerBC.close();
+
+    await act(async () => {
+      defC.resolve(jsonResponse(USER_C, 200, "principal-C"));
+      defB.resolve(jsonResponse(USER_B, 200, "principal-B"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-user")).toHaveTextContent("student.c");
+    });
+    expect(studentPrincipalGuard.current()).toBe("principal-C");
+  });
+
+  it("R1-2: BroadcastChannel cùng tab không phát kép sự kiện đăng xuất/đăng nhập", () => {
+    const received: string[] = [];
+    const unsub = subscribeStudentSessionEvents((event) => {
+      received.push(event.type);
+    });
+    try {
+      notifyStudentSessionLoggedOut();
+      notifyStudentSessionOpened("evt-single");
+      expect(received).toEqual(["session-logged-out", "session-opened"]);
+    } finally {
+      unsub();
+    }
+  });
+
+  it("R1-5: openEventStream với studentPrincipalGuard hủy fetch/stream ngay khi reset() hoặc bind()", async () => {
+    studentPrincipalGuard.bind("principal-A");
+    let capturedSignal: AbortSignal | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("event: ready\ndata: {}\n\n"));
+      },
+    });
+    fetchMock.mockImplementationOnce(async (input, init) => {
+      capturedSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream",
+          [PRINCIPAL_HEADER_NAME]: "principal-A",
+        },
+      });
+    });
+
+    const opened = await openEventStream(createBrowserApiClient(), "/api/v1/me/events", {
+      guard: studentPrincipalGuard,
+    });
+    expect(opened.kind).toBe("open");
+    expect(capturedSignal?.aborted).toBe(false);
+
+    studentPrincipalGuard.reset();
+    expect(capturedSignal?.aborted).toBe(true);
   });
 });

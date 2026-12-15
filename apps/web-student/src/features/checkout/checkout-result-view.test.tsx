@@ -5,7 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { readCart } from "@/features/cart/cart-store";
 import type { OrderDetail } from "@/features/orders/api";
-import { ApiStatusError } from "@/lib/api/client";
+import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
+import { loadSession } from "@/features/session/api";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { verifyVnpayReturn } from "./api";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
@@ -1118,6 +1121,75 @@ describe("CheckoutResultView", () => {
       view.unmount();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("T-1: hai GET song song (/me và verifyVnpayReturn), /me về trước gắn chủ lần đầu, kết quả VNPAY vẫn hiện", async () => {
+    studentPrincipalGuard.reset();
+    let resolveVnpay!: (res: Response) => void;
+    const vnpayDeferred = new Promise<Response>((resolve) => {
+      resolveVnpay = resolve;
+    });
+    let resolveMe!: (res: Response) => void;
+    const meDeferred = new Promise<Response>((resolve) => {
+      resolveMe = resolve;
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/me")) {
+        return meDeferred;
+      }
+      if (url.includes("/api/v1/public/payments/vnpay/return")) {
+        return vnpayDeferred;
+      }
+      return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+    });
+
+    try {
+      navState.search = "vnp_TxnRef=DHVNPAY01&vnp_ResponseCode=00&vnp_SecureHash=valid";
+      const view = renderWithProviders(
+        <CheckoutResultView
+          loadCurrentSession={loadSession}
+          verifyReturn={verifyVnpayReturn}
+          loadOrderDetail={async () => makeOrder({ code: "DHVNPAY01", state: "FULFILLED" })}
+        />,
+      );
+
+      // Wait until both /me and /api/v1/public/payments/vnpay/return are in flight
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+
+      // /me resolves FIRST and binds principal (epoch increments)
+      await act(async () => {
+        resolveMe(
+          new Response(JSON.stringify(STUDENT_SESSION), {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "principal-vnpay-A",
+            },
+          }),
+        );
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(studentPrincipalGuard.current()).toBe("principal-vnpay-A"));
+
+      // /api/v1/public/payments/vnpay/return resolves SECOND -> MUST succeed and render fulfilled heading
+      await act(async () => {
+        resolveVnpay(
+          new Response(JSON.stringify({ orderCode: "DHVNPAY01", paymentState: "SUCCEEDED" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+      view.unmount();
+    } finally {
+      fetchSpy.mockRestore();
+      studentPrincipalGuard.reset();
     }
   });
 });

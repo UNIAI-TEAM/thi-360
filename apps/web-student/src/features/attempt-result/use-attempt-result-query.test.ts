@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
+import { createFakeRealtimeHub, createTestRealtimeHub } from "@/lib/realtime/test-hub";
 import {
   ESSAY_AI_POLL_INTERVAL_MS,
   ESSAY_AI_POLL_TIMEOUT_MS,
@@ -293,5 +293,85 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
     });
     expect(loadResult).toHaveBeenCalledTimes(1);
     unmount();
+  });
+
+  it("R1-1 (#8): kênh đảo connecting <-> unhealthy mỗi 30s vẫn báo hết hạn đúng 120s", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "connecting" });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ attemptId: "att-r1-1", state: "GRADING" }));
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-r1-1",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(result.current.gradingTimedOut).toBe(false);
+
+    for (let step = 0; step < 4; step += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+        hub.setHealth(step % 2 === 0 ? { kind: "unhealthy", reason: "error" } : { kind: "connecting" });
+        await vi.advanceTimersByTimeAsync(20);
+      });
+    }
+
+    expect(result.current.gradingTimedOut).toBe(true);
+    unmount();
+  });
+
+  it("R1-8 (#8): chuyển tab hidden -> visible dưới createRealtimeHub thật chỉ bắn đúng 1 GET", async () => {
+    const hub = createTestRealtimeHub({
+      principal: () => "principal-r1-8",
+    });
+    const loadResult = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValue(makeResult({ attemptId: "att-r1-8", state: "GRADING" }));
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(RealtimeProvider, { hub }, children),
+      );
+
+    const { result, unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-r1-8",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: Wrapper },
+    );
+
+    await vi.waitFor(() => expect(result.current.resultQuery.data?.state).toBe("GRADING"));
+
+    await act(async () => {
+      setVisibility("hidden");
+      await Promise.resolve();
+    });
+    const beforeVisible = loadResult.mock.calls.length;
+
+    await act(async () => {
+      setVisibility("visible");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(loadResult.mock.calls.length - beforeVisible).toBe(1);
+    unmount();
+    hub.dispose();
   });
 });

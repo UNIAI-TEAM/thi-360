@@ -3749,4 +3749,68 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
     await waitFor(() => expect(navForb).toHaveBeenCalledWith("/forbidden"));
     vForb.unmount();
   });
+
+  it("R1-4 (#5): rớt kênh healthy -> unhealthy hủy hẹn giờ 60s và quay về nhịp 2s ngay", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-21T10:00:00Z"));
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      const deadlineState: AttemptStateResponse = {
+        attemptId: "att-r1-4-choice",
+        state: "IN_PROGRESS",
+        navigationMode: "SEQUENTIAL",
+        timing: "PER_PART",
+        examName: "Đề R1-4 choice",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          { ord: 1, partId: "p1", state: "CLOSED", items: [] },
+          {
+            ord: 3,
+            partId: "p3",
+            state: "AWAITING_CHOICE",
+            choiceDeadlineAt: "2026-11-21T10:00:05Z",
+            items: [],
+          },
+        ],
+      };
+      const loadChoice = vi.fn(async () => deadlineState);
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <AttemptPlayer
+            attemptId="att-r1-4-choice"
+            userId="user-1"
+            deps={makeBaseDeps({ loadAttemptStateFn: loadChoice })}
+          />
+        </RealtimeProvider>,
+      );
+
+      // Wait for initial load to mount serverClock, then cross deadline (5s) + 0.5s + 1s so 60s timer is armed
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7_000);
+      });
+      const beforeDrop = loadChoice.mock.calls.length;
+      expect(beforeDrop).toBe(2);
+
+      // Drop SSE to unhealthy -> immediate fallback + 2s cadence resumes immediately (NOT stuck for 60s)
+      await act(async () => {
+        hub.setHealth({ kind: "unhealthy", reason: "eof" });
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      const afterDrop = loadChoice.mock.calls.length;
+      expect(afterDrop).toBeGreaterThanOrEqual(beforeDrop + 1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadChoice.mock.calls.length).toBeGreaterThanOrEqual(afterDrop + 3);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

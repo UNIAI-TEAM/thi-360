@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createDenialStore, RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
 import { DenialStoreProvider } from "@/lib/realtime/gated-query";
 import { attemptStateSource } from "@/lib/realtime/sources";
 import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
@@ -853,5 +853,126 @@ describe("PreparingScreen", () => {
     });
     expect(poll401).toHaveBeenCalledTimes(1);
     v401.unmount();
+  });
+
+  it("R1-3: PreparingScreen có onUnauthorized dừng hẳn poll sau 401 thật; bản độc lập xử lý được lần 401 thứ hai sau lần đầu refresh 200", async () => {
+    vi.useFakeTimers();
+    try {
+      // (a) With onUnauthorized prop (as wired from AttemptPlayer): real 401 stops polling
+      studentPrincipalGuard.bind("principal-prep-a");
+      const pollWithProp = vi.fn(async () => {
+        throw new ApiStatusError(401, "Unauthorized");
+      });
+      const onUnauthorized = vi.fn(async () => {
+        studentPrincipalGuard.reset();
+      });
+      const vProp = renderWithProviders(
+        <PreparingScreen
+          attemptId="att-r1-3a"
+          examName="Đề R1-3a"
+          pollState={pollWithProp}
+          onUnauthorized={onUnauthorized}
+          onReady={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(pollWithProp).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(pollWithProp).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+      vProp.unmount();
+
+      // (b) Standalone PreparingScreen: 1st 401 refreshes 200 and resumes; 2nd 401 refreshes 401 -> redirects & stops
+      const refreshFn = vi
+        .fn<() => Promise<void>>()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new ApiStatusError(401, "Expired"));
+      const navFn = vi.fn();
+      const pollStandalone = vi
+        .fn<(id: string) => Promise<AttemptStateResponse>>()
+        .mockRejectedValueOnce(new ApiStatusError(401, "Unauthorized 1"))
+        .mockResolvedValueOnce({ attemptId: "att-r1-3b", state: "STARTING", serverNow: "2026-12-15T10:00:01Z" })
+        .mockRejectedValue(new ApiStatusError(401, "Unauthorized 2"));
+
+      const vStandalone = renderWithProviders(
+        <PreparingScreen
+          attemptId="att-r1-3b"
+          examName="Đề R1-3b"
+          pollState={pollStandalone}
+          refreshSessionFn={refreshFn}
+          navigateFn={navFn}
+          onReady={vi.fn()}
+        />,
+      );
+
+      // 1st poll -> 401 -> refresh 200 -> recovers
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(refreshFn).toHaveBeenCalledTimes(1);
+      expect(navFn).not.toHaveBeenCalled();
+
+      // Subsequent poll hits 2nd 401 -> refresh 401 -> redirects to /login and stops
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
+      expect(refreshFn).toHaveBeenCalledTimes(2);
+      expect(navFn).toHaveBeenCalledTimes(1);
+      const pollsAfterLoss = pollStandalone.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(pollStandalone).toHaveBeenCalledTimes(pollsAfterLoss);
+      vStandalone.unmount();
+    } finally {
+      studentPrincipalGuard.reset();
+      vi.useRealTimers();
+    }
+  });
+
+  it("R1-4 (#1): tab ẩn rớt kênh healthy -> unhealthy hủy hẹn giờ 60s và quay về nhịp 1s ngay", async () => {
+    vi.useFakeTimers();
+    const prevVisibility = document.visibilityState;
+    try {
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      const pollState = vi.fn(async (attemptId: string): Promise<AttemptStateResponse> => ({
+        attemptId,
+        state: "STARTING",
+        serverNow: "2026-12-15T10:00:00Z",
+      }));
+
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <PreparingScreen
+            attemptId="att-r1-4-hidden"
+            examName="Đề R1-4 ẩn"
+            pollState={pollState}
+            onReady={vi.fn()}
+          />
+        </RealtimeProvider>,
+      );
+
+      // Healthy arms 60s timer; hide tab and drop channel to unhealthy
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await act(async () => {
+        hub.setHealth({ kind: "unhealthy", reason: "eof" });
+        await vi.advanceTimersByTimeAsync(5_500);
+      });
+
+      expect(pollState.mock.calls.length).toBeGreaterThanOrEqual(4);
+      view.unmount();
+    } finally {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: prevVisibility });
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,4 +1,14 @@
-import type { Health, RealtimeHub, SyncReason, Topic } from "@thi360/web-kit/realtime";
+import {
+  createRealtimeHub,
+  type BroadcastChannelLike,
+  type Health,
+  type OpenStream,
+  type RealtimeHub,
+  type StorageLike,
+  type SyncReason,
+  type Topic,
+  type WebLocksLike,
+} from "@thi360/web-kit/realtime";
 
 interface Subscription {
   readonly topic: Topic;
@@ -81,4 +91,73 @@ export function createFakeRealtimeHub(
       return logouts;
     },
   };
+}
+
+export function createTestRealtimeHub(options: {
+  principal: () => string | null;
+  open?: OpenStream;
+}): RealtimeHub {
+  const heldLocks = new Set<string>();
+  const locks: WebLocksLike = {
+    async request(name, _opts, callback) {
+      if (heldLocks.has(name)) return undefined;
+      heldLocks.add(name);
+      try {
+        return await callback({ name });
+      } finally {
+        heldLocks.delete(name);
+      }
+    },
+  };
+  const map = new Map<string, string>();
+  const storage: StorageLike = {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+  const peers = new Set<(event: { data: unknown }) => void>();
+  const createChannel = (): BroadcastChannelLike => {
+    const handlers = new Set<(event: { data: unknown }) => void>();
+    const dispatch = (event: { data: unknown }) => {
+      for (const h of Array.from(handlers)) h(event);
+    };
+    peers.add(dispatch);
+    return {
+      postMessage(data) {
+        for (const p of Array.from(peers)) {
+          if (p !== dispatch) p({ data });
+        }
+      },
+      addEventListener(_type, listener) {
+        handlers.add(listener);
+      },
+      removeEventListener(_type, listener) {
+        handlers.delete(listener);
+      },
+      close() {
+        peers.delete(dispatch);
+        handlers.clear();
+      },
+    };
+  };
+  const open: OpenStream =
+    options.open ??
+    (async () => ({
+      kind: "rejected",
+      status: 503,
+      code: null,
+    }));
+
+  return createRealtimeHub({
+    open,
+    principal: options.principal,
+    locks,
+    storage,
+    createChannel,
+    supportsStreamingFetch: true,
+  });
 }

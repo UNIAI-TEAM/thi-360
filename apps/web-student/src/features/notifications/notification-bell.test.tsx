@@ -5,7 +5,7 @@ import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { studentPrincipalGuard } from "@/lib/api/client";
-import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
+import { createFakeRealtimeHub, createTestRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import {
@@ -2220,6 +2220,49 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     } finally {
       fetchSpy.mockRestore();
       studentPrincipalGuard.reset();
+    }
+  });
+
+  it("R1-8 (#17): chuyển tab hidden -> visible dưới createRealtimeHub thật chỉ bắn đúng 1 GET unread-count", async () => {
+    const prevVisibility = document.visibilityState;
+    const hub = createTestRealtimeHub({
+      principal: () => "principal-bell-r1-8",
+    });
+    const loadUnreadCount = vi.fn(async () => ({ count: 1 }));
+    const loadNotifications = vi.fn(async () => makePage([]));
+
+    try {
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <NotificationBell
+            userId="u-r1-8-bell"
+            loadUnreadCount={loadUnreadCount}
+            loadNotifications={loadNotifications}
+          />
+        </RealtimeProvider>,
+      );
+
+      expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+
+      await act(async () => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+      });
+      const beforeVisible = loadUnreadCount.mock.calls.length;
+
+      await act(async () => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+
+      expect(loadUnreadCount.mock.calls.length - beforeVisible).toBe(1);
+      view.unmount();
+    } finally {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: prevVisibility });
+      document.dispatchEvent(new Event("visibilitychange"));
+      hub.dispose();
     }
   });
 });
