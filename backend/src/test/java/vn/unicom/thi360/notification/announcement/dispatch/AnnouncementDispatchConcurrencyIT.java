@@ -125,7 +125,7 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
         Instant now = mutableClock.instant();
         List<UUID> users = AnnouncementDispatchTestSupport.bulkInsertStudents(jdbc, total, "cc1200", now);
         createdUsers.addAll(users);
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, users, exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, users, exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Song song 1200", "Noi dung",
@@ -166,7 +166,7 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
         Instant now = mutableClock.instant();
         List<UUID> users = AnnouncementDispatchTestSupport.bulkInsertStudents(jdbc, total, "ccskip", now);
         createdUsers.addAll(users);
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, users, exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, users, exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Skip locked 700", "Noi dung",
@@ -306,7 +306,7 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
         TestStudent lateBuyer = PushDeviceTestSupport.createStudentInDb(jdbc, "ccbuy-new", "vi");
         createdUsers.add(existingBuyer.id());
         createdUsers.add(lateBuyer.id());
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, List.of(existingBuyer.id()), exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, List.of(existingBuyer.id()), exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Snapshot buyers", "Noi dung",
@@ -327,7 +327,7 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
                                                 "UPDATE identity.user_account SET status = 3 WHERE id = ?",
                                                 existingBuyer.id());
                                         AnnouncementDispatchTestSupport.bulkInsertPaidOrders(
-                                                jdbc, List.of(lateBuyer.id()), exam.examId(), now);
+                                                jdbc, transactionManager, List.of(lateBuyer.id()), exam.examId(), now);
                                     })
                                     .get(15, TimeUnit.SECONDS);
                         }

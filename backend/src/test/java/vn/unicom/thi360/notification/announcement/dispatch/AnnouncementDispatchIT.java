@@ -242,8 +242,8 @@ class AnnouncementDispatchIT extends AbstractIntegrationTest {
         TestStudent buyer2 = createStudent("disp-disc-2");
         TestStudent nonBuyer = createStudent("disp-disc-no");
 
-        insertPaidOrderForExam(buyer1.id(), audienceExam.examId());
-        insertPaidOrderForExam(buyer2.id(), audienceExam.examId());
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(
+                jdbc, transactionManager, List.of(buyer1.id(), buyer2.id()), audienceExam.examId(), mutableClock.instant());
 
         String createRaw = mockMvc.perform(post("/api/v1/admin/announcements")
                         .with(asUser(Permissions.ANNOUNCEMENT_MODIFY, Permissions.ANNOUNCEMENT_VIEW))
@@ -397,46 +397,6 @@ class AnnouncementDispatchIT extends AbstractIntegrationTest {
                 UUID.class,
                 announcementId))
                 .containsExactly(student.id());
-    }
-
-    private void insertPaidOrderForExam(UUID userId, UUID examId) {
-        UUID orderId = UUID.randomUUID();
-        UUID lineId = UUID.randomUUID();
-        Instant now = mutableClock.instant();
-        Timestamp ts = Timestamp.from(now);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order
-                    (id, code, user_id, state, subtotal_vnd, discount_vnd, total_vnd, currency,
-                     idempotency_key, paid_at, fulfilled_at, expires_at, created_at, updated_at, version)
-                VALUES (?, ?, ?, 'FULFILLED', 100000, 0, 100000, 'VND', ?, ?, ?, ?, ?, ?, 0)
-                """,
-                orderId,
-                "ORD-" + orderId.toString().substring(0, 8),
-                userId,
-                "ord-key-" + orderId,
-                ts,
-                ts,
-                Timestamp.from(now.plusSeconds(900)),
-                ts,
-                ts);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order_line
-                    (id, order_id, product_type, exam_id, bundle_id, product_code, product_name,
-                     unit_price_vnd, quantity, line_total_vnd, attempts_granted)
-                VALUES (?, ?, 'EXAM', ?, NULL, 'EX-TEST', 'De test', 100000, 1, 100000, 1)
-                """,
-                lineId,
-                orderId,
-                examId);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order_item
-                    (id, order_id, order_line_id, exam_id, attempts_granted)
-                VALUES (?, ?, ?, ?, 1)
-                """,
-                UUID.randomUUID(),
-                orderId,
-                lineId,
-                examId);
     }
 
     private TestStudent createStudent(String prefix) {

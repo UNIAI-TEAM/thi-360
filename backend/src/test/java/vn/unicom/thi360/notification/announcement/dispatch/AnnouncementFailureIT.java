@@ -239,7 +239,7 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
         Instant now = mutableClock.instant();
         List<UUID> users = AnnouncementDispatchTestSupport.bulkInsertStudents(jdbc, total, "failb", now);
         createdUsers.addAll(users);
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, users, exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, users, exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Loi lo 2", "Noi dung",
@@ -277,7 +277,7 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
         Instant now = mutableClock.instant();
         List<UUID> users = AnnouncementDispatchTestSupport.bulkInsertStudents(jdbc, total, "failst", now);
         createdUsers.addAll(users);
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, users, exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, users, exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Loi tre worker A", "Noi dung",

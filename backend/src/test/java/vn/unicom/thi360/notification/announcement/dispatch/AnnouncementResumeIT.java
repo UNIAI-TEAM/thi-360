@@ -100,7 +100,7 @@ class AnnouncementResumeIT extends AbstractIntegrationTest {
 
         List<UUID> buyerIds = AnnouncementDispatchTestSupport.bulkInsertStudents(jdbc, initialBuyers, "res", now);
         createdUsers.addAll(buyerIds);
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, buyerIds, exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, buyerIds, exam.examId(), now);
 
         UUID announcementId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Thong bao 1200", "Noi dung 1200",
@@ -117,7 +117,7 @@ class AnnouncementResumeIT extends AbstractIntegrationTest {
 
         TestStudent lateBuyer = PushDeviceTestSupport.createStudentInDb(jdbc, "resume-late", "vi");
         createdUsers.add(lateBuyer.id());
-        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, List.of(lateBuyer.id()), exam.examId(), now);
+        AnnouncementDispatchTestSupport.bulkInsertPaidOrders(jdbc, transactionManager, List.of(lateBuyer.id()), exam.examId(), now);
 
         AtomicInteger sinkCalls = new AtomicInteger();
         doAnswer(inv -> {
