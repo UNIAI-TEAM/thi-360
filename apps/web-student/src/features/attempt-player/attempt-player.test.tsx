@@ -3813,4 +3813,73 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("R1-7 (#4/#5): 200 đã hiện -> 403 ẩn đề -> 503 giữ ẩn -> 200 muộn đang bay bị bỏ -> 200 mới mở lại", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let resolveStale!: (value: AttemptStateResponse) => void;
+    const makeState = (stem: string): AttemptStateResponse => ({
+      attemptId: "att-r1-7-player",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      deadlineAt: "2026-11-21T11:00:00Z",
+      examName: "Đề R1-7 Player",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "p1",
+          state: "OPEN",
+          items: [makeOpenMcqItem("q-r1-7", 1, stem)],
+        },
+        {
+          ord: 2,
+          partId: "p2",
+          state: "GENERATING",
+          items: [],
+        },
+      ],
+    });
+    let call = 0;
+    const loadAttemptStateFn = vi.fn((): Promise<AttemptStateResponse> => {
+      call += 1;
+      if (call === 1) return Promise.resolve(makeState("Câu ban đầu R1-7"));
+      if (call === 2) return new Promise((r) => { resolveStale = r; });
+      if (call === 3) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_NOT_OWNER" }));
+      if (call === 4) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve(makeState("Câu mở lại R1-7"));
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <AttemptPlayer
+          attemptId="att-r1-7-player"
+          userId="user-1"
+          deps={makeBaseDeps({ loadAttemptStateFn })}
+        />
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByText("Câu ban đầu R1-7")).toBeVisible();
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(call).toBe(2));
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(screen.queryByText("Câu ban đầu R1-7")).toBeNull());
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(call).toBe(4));
+    expect(screen.queryByText("Câu ban đầu R1-7")).toBeNull();
+
+    await act(async () => {
+      resolveStale(makeState("Câu cũ R1-7 bị bỏ"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Câu cũ R1-7 bị bỏ")).toBeNull();
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    expect(await screen.findByText("Câu mở lại R1-7")).toBeVisible();
+    view.unmount();
+  });
 });

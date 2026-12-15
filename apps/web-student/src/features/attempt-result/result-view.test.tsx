@@ -1285,4 +1285,63 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(screen.getAllByRole("link", { name: "Lịch sử luyện thi" }).length).toBeGreaterThanOrEqual(1);
     view.unmount();
   });
+
+  it("R1-7 (#8): AttemptResultView 200 -> 403 -> 503 -> 200 muộn đang bay không mở lại -> 200 mới hiện lại", async () => {
+    let resolveStale!: (value: AttemptResultResponse) => void;
+    let call = 0;
+    const loadResult = vi.fn((): Promise<AttemptResultResponse> => {
+      call += 1;
+      if (call === 1) {
+        return Promise.resolve(makeResult({ state: "PENDING_REVIEW", examName: "Đề R1-7 ban đầu" }));
+      }
+      if (call === 2) {
+        return new Promise((resolve) => { resolveStale = resolve; });
+      }
+      if (call === 3) {
+        return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_FORBIDDEN" }));
+      }
+      if (call === 4) {
+        return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      }
+      return Promise.resolve(makeResult({ state: "SCORED", examName: "Đề R1-7 hồi phục", displayScore: 140, rawMaxScore: 150 }));
+    });
+
+    const view = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111708"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={loadResult}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đề R1-7 ban đầu" })).toBeInTheDocument();
+
+    void view.client.refetchQueries();
+    await vi.waitFor(() => expect(call).toBe(2));
+
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(screen.queryByRole("heading", { level: 1, name: "Đề R1-7 ban đầu" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem kết quả này" })).toBeInTheDocument();
+
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(screen.queryByRole("heading", { level: 1, name: "Đề R1-7 ban đầu" })).toBeNull();
+
+    await act(async () => {
+      resolveStale(makeResult({ state: "SCORED", examName: "Đề R1-7 cũ bị bỏ", displayScore: 99, rawMaxScore: 150 }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("heading", { level: 1, name: "Đề R1-7 cũ bị bỏ" })).toBeNull();
+
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Đề R1-7 hồi phục" })).toBeInTheDocument();
+    view.unmount();
+  });
 });

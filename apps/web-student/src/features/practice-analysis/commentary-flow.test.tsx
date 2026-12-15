@@ -826,4 +826,38 @@ describe("Commentary flow · AC-9 & P-12", () => {
     });
     expect(await screen.findByText("Nhận xét mới sau hồi phục.")).toBeInTheDocument();
   });
+
+  it("R1-10 (#14): đăng ký nghe practice.commentary trước khi GET đầu kết thúc và hủy đăng ký khi không còn Generating", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let resolveFirst!: (val: CommentaryResponse) => void;
+    const loadCommentary = vi.fn(
+      () => new Promise<CommentaryResponse>((r) => { resolveFirst = r; }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <PracticeAnalysisView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadAnalysis={async () => makeAnalysis()}
+          loadCommentary={loadCommentary}
+          recordView={async () => undefined}
+        />
+      </RealtimeProvider>,
+      { client },
+    );
+
+    await waitFor(() => expect(loadCommentary).toHaveBeenCalledTimes(1));
+    expect(hub.subscriberCount("practice.commentary")).toBe(1);
+
+    await act(async () => {
+      resolveFirst({
+        fingerprint: "fp-done",
+        locale: "vi",
+        state: { kind: "Creatable" },
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(hub.subscriberCount("practice.commentary")).toBe(0));
+  });
 });

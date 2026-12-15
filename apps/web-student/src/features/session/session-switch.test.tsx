@@ -483,4 +483,33 @@ describe("Student session switching & principal binding (AC-5, AC-8)", () => {
     studentPrincipalGuard.reset();
     expect(capturedSignal?.aborted).toBe(true);
   });
+
+  it("R1-2: đăng xuất ở tab khác xóa đồng bộ chủ và dữ liệu trên tab đang mở", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(USER_A, 200, "principal-A"));
+
+    function Probe() {
+      const session = useStudentSession(loadSession);
+      return <span data-testid="logout-tab-user">{session.data?.username ?? "cleared"}</span>;
+    }
+
+    const hub = createFakeRealtimeHub();
+    render(
+      <NextIntlClientProvider locale="vi" messages={viMessages} timeZone="Asia/Ho_Chi_Minh">
+        <QueryProvider navigate={navMocks.navigate} hub={hub}>
+          <Probe />
+        </QueryProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("logout-tab-user")).toHaveTextContent("student.a"));
+    expect(studentPrincipalGuard.current()).toBe("principal-A");
+
+    const otherTab = new MockBroadcastChannel(STUDENT_SESSION_CHANNEL_NAME);
+    otherTab.postMessage({ type: "session-logged-out" });
+    otherTab.close();
+
+    expect(studentPrincipalGuard.current()).toBeNull();
+    expect(screen.getByTestId("logout-tab-user")).toHaveTextContent("cleared");
+    expect(hub.logouts).toBeGreaterThanOrEqual(1);
+  });
 });

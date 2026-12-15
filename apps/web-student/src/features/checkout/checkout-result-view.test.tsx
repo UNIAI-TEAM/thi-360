@@ -4,7 +4,7 @@ import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { readCart } from "@/features/cart/cart-store";
-import type { OrderDetail } from "@/features/orders/api";
+import { MY_ORDER_DETAIL_QUERY_KEY, type OrderDetail } from "@/features/orders/api";
 import { PRINCIPAL_HEADER_NAME } from "@thi360/api-client";
 import { loadSession } from "@/features/session/api";
 import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
@@ -1191,5 +1191,70 @@ describe("CheckoutResultView", () => {
       fetchSpy.mockRestore();
       studentPrincipalGuard.reset();
     }
+  });
+
+  it("R1-7 & R1-10 (#21): 200 -> 403 -> 503 -> 200 muộn -> 200 mới và đăng ký nghe trước khi GET đầu kết thúc", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    navState.search = "order=DHR1710&state=checking";
+    let resolveFirst!: (val: OrderDetail) => void;
+    let resolveStale!: (val: OrderDetail) => void;
+    let call = 0;
+    const loadOrderDetail = vi.fn((): Promise<OrderDetail> => {
+      call += 1;
+      if (call === 1) return new Promise((r) => { resolveFirst = r; });
+      if (call === 2) return Promise.resolve(makeOrder({ code: "DHR1710", productName: "Đề R1-10 sau tín hiệu sớm", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      if (call === 3) return new Promise((r) => { resolveStale = r; });
+      if (call === 4) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "ORDER_FORBIDDEN" }));
+      if (call === 5) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve(makeOrder({ code: "DHR1710", productName: "Đề R1-7 hồi phục", state: "FULFILLED" }));
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadOrderDetail={loadOrderDetail}
+        />
+      </RealtimeProvider>,
+    );
+
+    // R1-10: Already subscribed to order.status while initial GET #1 is still in flight
+    await waitFor(() => expect(call).toBe(1));
+    expect(hub.subscriberCount("order.status")).toBe(1);
+    act(() => hub.emit("order.status", "DHR1710"));
+
+    await act(async () => {
+      resolveFirst(makeOrder({ code: "DHR1710", productName: "Đề ban đầu #21", state: "PENDING_PAYMENT", fulfilledAt: undefined }));
+      await Promise.resolve();
+    });
+    // Signal received during GET #1 triggers immediate catch-up GET #2
+    expect(await screen.findByText("Đề R1-10 sau tín hiệu sớm")).toBeVisible();
+
+    // R1-7: overlapping stale GET #3 -> 403 (#4) -> 503 (#5) -> resolve stale #3 -> fresh 200 (#6)
+    const orderKey = MY_ORDER_DETAIL_QUERY_KEY("DHR1710", STUDENT_SESSION.id);
+    void view.client.refetchQueries({ queryKey: orderKey });
+    await waitFor(() => expect(call).toBe(3));
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(screen.queryByText("Đề R1-10 sau tín hiệu sớm")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Bạn không có quyền xem đơn hàng này" })).toBeVisible();
+
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(screen.queryByText("Đề R1-10 sau tín hiệu sớm")).toBeNull();
+
+    await act(async () => {
+      resolveStale(makeOrder({ code: "DHR1710", productName: "Đề cũ bị bỏ #21", state: "FULFILLED" }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Đề cũ bị bỏ #21")).toBeNull();
+
+    await act(async () => {
+      await view.client.refetchQueries({ queryKey: orderKey });
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+    view.unmount();
   });
 });

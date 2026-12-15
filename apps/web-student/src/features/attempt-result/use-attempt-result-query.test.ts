@@ -386,4 +386,70 @@ describe("useAttemptResultQuery realtime, deadline debt & #35 (AC-1, AC-2)", () 
     unmount();
     hub.dispose();
   });
+
+  it("R1-10 (#8): đăng ký nghe attempt trước khi GET đầu trả về và attachToHealthy đọc bù khi cache có sẵn dữ liệu GRADING", async () => {
+    // 1. Subscribed BEFORE initial GET resolves
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let resolveFirst!: (val: AttemptResultResponse) => void;
+    const loadResult = vi.fn<(id: string) => Promise<AttemptResultResponse>>(
+      () => new Promise((resolve) => { resolveFirst = resolve; }),
+    );
+    const { unmount } = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-r1-10-pre",
+          userId: "u-1",
+          enabled: true,
+          loadResult,
+        }),
+      { wrapper: makeWrapper(hub) },
+    );
+
+    expect(hub.subscriberCount("attempt")).toBe(1);
+    await act(async () => {
+      resolveFirst(makeResult({ attemptId: "att-r1-10-pre", state: "SCORED", displayScore: 45, rawScore: 45 }));
+      await Promise.resolve();
+    });
+    // Terminal state unsubscribes cleanly
+    await vi.waitFor(() => expect(hub.subscriberCount("attempt")).toBe(0));
+    unmount();
+
+    // 2. Cached GRADING data on mount onto already-healthy hub triggers attachToHealthy catch-up
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    const store = createDenialStore({ epoch: () => studentPrincipalGuard.epoch() });
+    client.setQueryData(
+      ["attempt-result", "u-1", "att-r1-10-cache"],
+      makeResult({ attemptId: "att-r1-10-cache", state: "GRADING" }),
+    );
+    const loadCached = vi.fn(async () =>
+      makeResult({ attemptId: "att-r1-10-cache", state: "SCORED", displayScore: 48, rawScore: 48 }),
+    );
+    const CachedWrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          DenialStoreProvider,
+          { store },
+          createElement(RealtimeProvider, { hub }, children),
+        ),
+      );
+
+    const cachedHook = renderHook(
+      () =>
+        useAttemptResultQuery({
+          attemptId: "att-r1-10-cache",
+          userId: "u-1",
+          enabled: true,
+          loadResult: loadCached,
+        }),
+      { wrapper: CachedWrapper },
+    );
+
+    await vi.waitFor(() => expect(loadCached).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(cachedHook.result.current.resultQuery.data?.state).toBe("SCORED"));
+    cachedHook.unmount();
+  });
 });

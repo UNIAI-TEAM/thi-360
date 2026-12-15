@@ -934,4 +934,35 @@ describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
     });
     expect(await within(q3Article).findByText("Căn cứ để nhận ra đáp án")).toBeInTheDocument();
   });
+
+  it("R1-10 (#11): đăng ký nghe attempt trước khi GET đầu lời giải kết thúc và hủy đăng ký khi không còn Generating", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let resolveFirst!: (val: AttemptExplanationsResponse) => void;
+    const loadExplanations = vi.fn(
+      () => new Promise<AttemptExplanationsResponse>((r) => { resolveFirst = r; }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <AttemptReviewView
+          attemptId={ATTEMPT_ID}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadReview={async () => makeThreeQuestionReview()}
+          loadExplanations={loadExplanations}
+          recordView={async () => undefined}
+        />
+      </RealtimeProvider>,
+      { client },
+    );
+
+    await waitFor(() => expect(loadExplanations).toHaveBeenCalledTimes(1));
+    expect(hub.subscriberCount("attempt")).toBe(1);
+
+    await act(async () => {
+      resolveFirst({ attemptId: "att-r1-10-review", items: [] });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(hub.subscriberCount("attempt")).toBe(0));
+  });
 });
