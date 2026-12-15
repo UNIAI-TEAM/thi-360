@@ -784,10 +784,12 @@ describe("PrincipalGuard", () => {
   it("D-55: still rejects unbound-sent responses with mismatched or missing header (both before headers and mid-body)", async () => {
     const encoder = new TextEncoder();
 
-    for (const headers of [
+    const rejectedHeaderCases: HeadersInit[] = [
       { "content-type": "application/json", [PRINCIPAL_HEADER_NAME]: "p-b" },
       { "content-type": "application/json" },
-    ]) {
+    ];
+
+    for (const headers of rejectedHeaderCases) {
       const pendingRes = deferred<Response>();
       const guard = createPrincipalGuard();
       const mismatch = vi.fn();
@@ -809,10 +811,7 @@ describe("PrincipalGuard", () => {
       expect(mismatch).not.toHaveBeenCalled();
     }
 
-    for (const headers of [
-      { "content-type": "application/json", [PRINCIPAL_HEADER_NAME]: "p-b" },
-      { "content-type": "application/json" },
-    ]) {
+    for (const headers of rejectedHeaderCases) {
       let ctl!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({
         start(c) {
