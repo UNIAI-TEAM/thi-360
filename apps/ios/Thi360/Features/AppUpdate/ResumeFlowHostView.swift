@@ -981,7 +981,7 @@ private struct ResumePlayerHostView: View {
         .accessibilityIdentifier("appUpdate.resume.playerScreen")
     }
 
-    private func evaluateEngineAttemptState(_ attemptState: Components.Schemas.AttemptStateResponse.statePayload?) {
+    private func evaluateEngineAttemptState(_ attemptState: WireEnum.AttemptStateResponseState?) {
         guard let attemptState else { return }
         if attemptState == .IN_PROGRESS {
             flowController.markActiveAttemptSawInProgress(attemptId)

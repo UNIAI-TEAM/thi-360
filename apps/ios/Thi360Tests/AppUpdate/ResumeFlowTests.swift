@@ -13,7 +13,7 @@ final class ResumeFlowTests: XCTestCase {
 
         var dispatchedNotifications: [String] = []
         router.inboundLinkRouter.registerNotificationTapHandler { tap in
-            dispatchedNotifications.append(tap.notificationId)
+            dispatchedNotifications.append(tap.notificationId ?? "")
             return true
         }
 
