@@ -247,25 +247,31 @@ function BoardContent({
   const tRaw = useTranslations("reports");
   const canViewExams = permissions.includes("EXAM.VIEW");
   const canViewPromotions = permissions.includes("PROMOTION.VIEW");
-  const needsSubjects = advancedOpen || Boolean(extra.subjectId);
+  const needsSubjects = advancedOpen || Boolean(extra.subjectId) || Boolean(filter?.dimensions?.subjectId);
   const needsExams =
     canViewExams &&
     (advancedOpen ||
       Boolean(extra.examId) ||
-      (group === "COMMERCE" && extra.productType !== "BUNDLE" && Boolean(extra.productId)));
+      Boolean(filter?.dimensions?.examId) ||
+      (group === "COMMERCE" && extra.productType !== "BUNDLE" && Boolean(extra.productId)) ||
+      (filter?.product?.type !== "BUNDLE" && Boolean(filter?.product?.id)));
   const needsBundles =
     canViewExams &&
-    group === "COMMERCE" &&
-    ((advancedOpen && extra.productType === "BUNDLE") ||
-      (extra.productType === "BUNDLE" && Boolean(extra.productId)));
+    ((group === "COMMERCE" &&
+      ((advancedOpen && extra.productType === "BUNDLE") ||
+        (extra.productType === "BUNDLE" && Boolean(extra.productId)))) ||
+      (filter?.product?.type === "BUNDLE" && Boolean(filter?.product?.id)));
   const needsSupportTeams = group === "SUPPORT" || Boolean(filter?.teamId);
   const needsVouchers =
-    canViewPromotions && group === "COMMERCE" && (advancedOpen || Boolean(extra.voucherId));
+    canViewPromotions &&
+    ((group === "COMMERCE" && (advancedOpen || Boolean(extra.voucherId))) || Boolean(filter?.voucherId));
   const versionExamId =
     extra.examId ||
     (group === "COMMERCE" && extra.productType !== "BUNDLE" ? (extra.productId ?? "") : "");
   const needsVersions =
-    canViewExams && Boolean(versionExamId) && (advancedOpen || Boolean(extra.productVersionId));
+    canViewExams &&
+    Boolean(versionExamId) &&
+    (advancedOpen || Boolean(extra.productVersionId) || Boolean(filter?.dimensions?.productVersionId));
 
   const subjectsQuery = useQuery({
     queryKey: ["report-filter-subjects", owner, locale],
@@ -365,30 +371,85 @@ function BoardContent({
   );
   const resolvedFilterLabels = useMemo(() => {
     const map: Record<string, string> = {};
-    const add = (key: string, id: string | undefined, opts: readonly { value: string; label: string }[]) => {
+    const isQueryLoading = (enabled: boolean, isPending: boolean, isFetching: boolean) =>
+      (enabled && isPending) || isFetching;
+    const add = (
+      key: string,
+      id: string | undefined,
+      opts: readonly { value: string; label: string }[],
+      loading: boolean,
+    ) => {
       if (!id) return;
       const found = opts.find((o) => o.value === id);
-      if (found) map[key] = found.label;
+      map[key] = found ? found.label : loading ? t("loading") : t("unspecified");
     };
-    add("subjectId", filter?.dimensions?.subjectId, subjectsQuery.data ?? []);
-    add("examId", filter?.dimensions?.examId, examsQuery.data ?? []);
+    add(
+      "subjectId",
+      filter?.dimensions?.subjectId,
+      subjectsQuery.data ?? [],
+      isQueryLoading(needsSubjects, subjectsQuery.isPending, subjectsQuery.isFetching),
+    );
+    add(
+      "examId",
+      filter?.dimensions?.examId,
+      examsQuery.data ?? [],
+      isQueryLoading(needsExams, examsQuery.isPending, examsQuery.isFetching),
+    );
+    const isBundleProduct = filter?.product?.type === "BUNDLE";
     add(
       "productId",
       filter?.product?.id,
-      filter?.product?.type === "BUNDLE" ? (bundlesQuery.data ?? []) : (examsQuery.data ?? []),
+      isBundleProduct ? (bundlesQuery.data ?? []) : (examsQuery.data ?? []),
+      isBundleProduct
+        ? isQueryLoading(needsBundles, bundlesQuery.isPending, bundlesQuery.isFetching)
+        : isQueryLoading(needsExams, examsQuery.isPending, examsQuery.isFetching),
     );
-    add("teamId", filter?.teamId, supportTeamsQuery.data ?? []);
-    add("voucherId", filter?.voucherId, vouchersQuery.data ?? []);
-    add("productVersionId", filter?.dimensions?.productVersionId, versionsQuery.data ?? []);
+    add(
+      "teamId",
+      filter?.teamId,
+      supportTeamsQuery.data ?? [],
+      isQueryLoading(needsSupportTeams, supportTeamsQuery.isPending, supportTeamsQuery.isFetching),
+    );
+    add(
+      "voucherId",
+      filter?.voucherId,
+      vouchersQuery.data ?? [],
+      isQueryLoading(needsVouchers, vouchersQuery.isPending, vouchersQuery.isFetching),
+    );
+    add(
+      "productVersionId",
+      filter?.dimensions?.productVersionId,
+      versionsQuery.data ?? [],
+      isQueryLoading(needsVersions, versionsQuery.isPending, versionsQuery.isFetching),
+    );
     return map;
   }, [
     filter,
+    t,
+    needsSubjects,
     subjectsQuery.data,
+    subjectsQuery.isPending,
+    subjectsQuery.isFetching,
+    needsExams,
     examsQuery.data,
+    examsQuery.isPending,
+    examsQuery.isFetching,
+    needsBundles,
     bundlesQuery.data,
+    bundlesQuery.isPending,
+    bundlesQuery.isFetching,
+    needsSupportTeams,
     supportTeamsQuery.data,
+    supportTeamsQuery.isPending,
+    supportTeamsQuery.isFetching,
+    needsVouchers,
     vouchersQuery.data,
+    vouchersQuery.isPending,
+    vouchersQuery.isFetching,
+    needsVersions,
     versionsQuery.data,
+    versionsQuery.isPending,
+    versionsQuery.isFetching,
   ]);
 
   const setMode=(mode:Mode)=>edit({mode});
@@ -472,7 +533,8 @@ function BoardContent({
                 value={dimension} onChange={setDimension} options={[{value:"",label:t("all")},
                   ...(group==="AI"?["EXPLANATION","STRENGTH_WEAKNESS"]:["WEB","APP","UNKNOWN"]).map(value=>({value,label:t(value)}))]}/>}
               {group==="SUPPORT"&&<FilterSelect label={t("teamId")} value={extra.teamId??""}
-                onChange={v=>setExtra({...extra,teamId:v})} options={supportTeamOptions} searchable/>}
+                onChange={v=>setExtra({...extra,teamId:v})} options={supportTeamOptions} searchable
+                placeholder={extra.teamId ? ((needsSupportTeams && supportTeamsQuery.isPending) || supportTeamsQuery.isFetching ? t("loading") : t("unspecified")) : undefined}/>}
               <FilterSelect label={t("level")} value={mode} onChange={v=>setMode(v as Mode)}
                 options={["totals",...(group==="COMMERCE"&&permissions.includes("ORDER.VIEW")?["cash"]:[]),
                   ...(group==="SUPPORT"&&permissions.includes("SUPPORT.VIEW")?["received","resolved"]:[])].map(value=>({value,label:t(value)}))}/>

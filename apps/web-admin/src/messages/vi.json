@@ -12202,7 +12202,6 @@
     "help_pendingOrders": "Đơn đang chờ thanh toán, theo ngày tạo.",
     "help_primary": "Tiền thu cho giá trị đơn hàng.",
     "help_excess": "Phần khách đã trả vượt giá trị đơn.",
-    "showFilterValue": "Xem giá trị đã lọc",
     "help_gross": "Tiền thu chính cộng phần thu dư.",
     "help_voucherDiscount": "Tổng tiền giảm nhờ mã giảm giá trên các đơn trong kỳ.",
     "help_refund": "Tổng tiền đã hoàn cho khách.",

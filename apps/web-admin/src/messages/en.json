@@ -12202,7 +12202,6 @@
     "help_pendingOrders": "Pending orders grouped by creation date.",
     "help_primary": "Payments toward the order amount.",
     "help_excess": "Payments above the order amount.",
-    "showFilterValue": "Show filter value",
     "help_gross": "Order payments plus overpayments.",
     "help_voucherDiscount": "Total discount from voucher codes on orders counted in the period.",
     "help_refund": "Total refunds issued to customers.",
