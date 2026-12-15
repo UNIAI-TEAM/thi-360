@@ -334,7 +334,7 @@ struct AppBuildHeaderMiddleware: ClientMiddleware {
             return (response, responseBody)
         }
 
-        return try await ApiErrorCodeMiddleware.inspectAndReplayErrorBody(
+        return try await ApiErrorBodyInspector.inspectAndReplayErrorBody(
             response: response,
             responseBody: responseBody,
             apiErrorCodes: apiErrorCodes,

@@ -2,23 +2,6 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 
-struct PlatformHeaderMiddleware: ClientMiddleware {
-    static let field = HTTPField.Name("Thi360-Platform")!
-    static let iosValue = "IOS"
-
-    func intercept(
-        _ request: HTTPRequest,
-        body: HTTPBody?,
-        baseURL: URL,
-        operationID: String,
-        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        var mutableRequest = request
-        mutableRequest.headerFields[Self.field] = Self.iosValue
-        return try await next(mutableRequest, body, baseURL)
-    }
-}
-
 struct AcceptLanguageMiddleware: ClientMiddleware {
     private let localeProvider: @Sendable () async -> AppLocale
 
@@ -233,7 +216,9 @@ struct RetryAfterMiddleware: ClientMiddleware {
         {
             jsonObject["retryAfter"] = headerSeconds
             if let merged = try? JSONSerialization.data(withJSONObject: jsonObject) {
-                return (response, HTTPBody(merged))
+                var plainResponse = response
+                plainResponse.headerFields[HTTPField.Name("Content-Encoding")!] = nil
+                return (plainResponse, HTTPBody(merged))
             }
             return (response, HTTPBody(collectedData))
         }
@@ -247,7 +232,9 @@ struct RetryAfterMiddleware: ClientMiddleware {
                 "retryAfter": headerSeconds
             ]
             if let data = try? JSONSerialization.data(withJSONObject: synthetic) {
-                return (response, HTTPBody(data))
+                var plainResponse = response
+                plainResponse.headerFields[HTTPField.Name("Content-Encoding")!] = nil
+                return (plainResponse, HTTPBody(data))
             }
         }
 
@@ -255,42 +242,8 @@ struct RetryAfterMiddleware: ClientMiddleware {
     }
 }
 
-struct ApiErrorCodeMiddleware: ClientMiddleware {
+enum ApiErrorBodyInspector {
     private static let contentEncodingField = HTTPField.Name("Content-Encoding")!
-
-    let apiErrorCodes: ApiErrorCodes
-    let maxInspectBytes: Int
-    let maxReplayBytes: Int
-
-    init(
-        apiErrorCodes: ApiErrorCodes = .shared,
-        maxInspectBytes: Int = 65_536,
-        maxReplayBytes: Int = 1_048_576
-    ) {
-        self.apiErrorCodes = apiErrorCodes
-        self.maxInspectBytes = maxInspectBytes
-        self.maxReplayBytes = maxReplayBytes
-    }
-
-    func intercept(
-        _ request: HTTPRequest,
-        body: HTTPBody?,
-        baseURL: URL,
-        operationID: String,
-        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        let (response, responseBody) = try await next(request, body, baseURL)
-        guard response.status.code >= 400, let responseBody else {
-            return (response, responseBody)
-        }
-        return try await Self.inspectAndReplayErrorBody(
-            response: response,
-            responseBody: responseBody,
-            apiErrorCodes: apiErrorCodes,
-            maxInspectBytes: maxInspectBytes,
-            maxReplayBytes: maxReplayBytes
-        )
-    }
 
     static func inspectAndReplayErrorBody(
         response: HTTPResponse,
