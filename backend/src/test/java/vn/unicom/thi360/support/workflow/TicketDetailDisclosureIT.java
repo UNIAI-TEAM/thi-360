@@ -3,11 +3,15 @@ package vn.unicom.thi360.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
@@ -24,6 +28,16 @@ class TicketDetailDisclosureIT extends SupportHttpFixture {
     @Autowired SupportWorkflowSource facts;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
+    private final List<UUID> createdGroups = new ArrayList<>();
+
+    @AfterEach
+    void cleanupCreatedGroups() {
+        for (UUID groupId : createdGroups) {
+            jdbc.update("DELETE FROM identity.support_group WHERE id = ? AND NOT intake", groupId);
+        }
+        createdGroups.clear();
+    }
+
     // Example of the row gate AFTER the consumer's owner, report and export gates.
     private <T> T guardedRead(Receipt saved, Set<UUID> originalIds, Supplier<T> load) {
         detail.requireCurrent(saved, originalIds);
@@ -36,6 +50,23 @@ class TicketDetailDisclosureIT extends SupportHttpFixture {
         var ids = Set.of(ticket);
         newAccount();
         staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        String shortId = b.toString().substring(0, 8);
+        String nameVi = "Nhóm fixture " + shortId;
+        String nameEn = "Fixture team " + shortId;
+        int inserted =
+                jdbc.update(
+                        """
+INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+VALUES (?,?,?,?,?,'ACTIVE',false) ON CONFLICT (id) DO NOTHING
+""",
+                        b,
+                        nameVi,
+                        nameEn,
+                        nameVi.toLowerCase(Locale.ROOT),
+                        nameEn.toLowerCase(Locale.ROOT));
+        if (inserted > 0) {
+            createdGroups.add(b);
+        }
         jdbc.update("INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES('APP',?,'QUEUE',?)",
                 account.getId(), b.toString());
         var http = login(true, null);

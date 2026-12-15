@@ -2338,6 +2338,10 @@
         "label": "Nhóm hỗ trợ",
         "description": "Quản lý nhóm hỗ trợ, nhóm tiếp nhận và thành viên."
       },
+      "supportHolidays": {
+        "label": "Ngày nghỉ lễ",
+        "description": "Khai báo ngày nghỉ lễ theo năm để tính hạn xử lý hỗ trợ và hoàn tiền."
+      },
       "reports": {
         "label": "Báo cáo",
         "description": "Xem báo cáo theo nhóm được cấp."
@@ -12421,6 +12425,7 @@
       "ATTEMPT_STARTED": "Bắt đầu lượt thi",
       "ATTEMPT_SUBMITTED": "Nộp bài thi",
       "ATTEMPT_TIME_UP": "Hết giờ làm bài",
+      "BUSINESS_CALENDAR_UPDATED": "Cập nhật lịch ngày nghỉ lễ",
       "CLASS_EXAM_ASSIGNED": "Giao bài thi cho lớp",
       "CLASS_GRANT_CREATED": "Cấp quyền làm bài theo lớp",
       "CLASS_GRANT_REVOKED": "Thu hồi quyền làm bài theo lớp",
@@ -12496,6 +12501,7 @@
       "AUDIT_EVENT": "Sự kiện nhật ký",
       "AUDIT_PARTITION": "Phân vùng nhật ký",
       "AUTHZ_BULK": "Phân quyền hàng loạt",
+      "BUSINESS_CALENDAR": "Lịch ngày nghỉ lễ",
       "COMPENSATION": "Lượt bù bài thi",
       "DECISION": "Quyết định hoàn tiền",
       "EXAM_SNAPSHOT": "Phiên bản đề thi",
@@ -12761,6 +12767,93 @@
       "tooLong": "Lý do tối đa {max} ký tự.",
       "cancel": "Hủy",
       "close": "Đóng"
+    }
+  },
+  "supportHolidays": {
+    "title": "Ngày nghỉ lễ",
+    "description": "Khai báo danh sách ngày nghỉ lễ theo năm để tính hạn xử lý phiếu hỗ trợ và hoàn tiền.",
+    "yearLabel": "Năm áp dụng",
+    "yearQuickLabel": "Các năm nhanh",
+    "status": {
+      "configured": "Đã khai",
+      "unconfigured": "Chưa khai",
+      "dirty": "Có thay đổi chưa lưu"
+    },
+    "warning": {
+      "title": "Cần bổ sung lịch nghỉ lễ",
+      "bothMissing": "Năm {currentYear} và {nextYear} chưa khai lịch nghỉ lễ. Các hạn xử lý rơi vào năm chưa khai sẽ chưa tính được hạn.",
+      "currentMissing": "Năm hiện tại ({year}) chưa khai lịch nghỉ lễ. Các hạn xử lý rơi vào năm này sẽ chưa tính được hạn.",
+      "nextMissing": "Năm sau ({year}) chưa khai lịch nghỉ lễ. Hãy khai khi có văn bản chính thức để tránh gián đoạn tính hạn.",
+      "openYear": "Mở năm {year}"
+    },
+    "readOnlyNotice": "Bạn đang ở chế độ chỉ xem. Để cập nhật ngày nghỉ lễ, bạn cần quyền Quản lý nhóm hỗ trợ.",
+    "unconfiguredBanner": "Năm {year} chưa được khai báo lịch nghỉ lễ. Bạn có thể nhập số văn bản và các ngày nghỉ chính thức rồi lưu để áp dụng ngay.",
+    "unconfiguredReadOnly": "Năm {year} chưa được khai báo lịch nghỉ lễ.",
+    "source": {
+      "label": "Số văn bản",
+      "placeholder": "Ví dụ: Thông báo số .../TB-...",
+      "hint": "Ghi số hiệu văn bản hoặc thông báo chính thức làm căn cứ (tối đa {max} ký tự).",
+      "required": "Vui lòng nhập số văn bản làm căn cứ.",
+      "tooLong": "Số văn bản tối đa {max} ký tự.",
+      "emptyReadOnly": "Chưa khai báo"
+    },
+    "picker": {
+      "label": "Thêm ngày nghỉ lễ",
+      "placeholder": "dd/mm/yyyy",
+      "addButton": "Thêm ngày",
+      "required": "Vui lòng chọn hoặc nhập ngày hợp lệ.",
+      "outOfYear": "Ngày nghỉ phải thuộc năm {year}.",
+      "duplicate": "Ngày {date} đã có trong danh sách."
+    },
+    "list": {
+      "heading": "Danh sách ngày nghỉ năm {year}",
+      "count": "{count, number} ngày nghỉ",
+      "emptyTitle": "Chưa có ngày nghỉ nào",
+      "emptyDescription": "Thêm các ngày nghỉ chính thức của năm {year} ở ô phía trên, hoặc lưu với danh sách trống nếu năm này không có ngày nghỉ bổ sung.",
+      "emptyReadOnlyDescription": "Năm {year} chưa có ngày nghỉ lễ nào được ghi nhận.",
+      "removeButton": "Bỏ ngày {date}",
+      "tableDate": "Ngày",
+      "tableWeekday": "Thứ",
+      "tableAction": "Thao tác"
+    },
+    "meta": {
+      "version": "Phiên bản v{version}",
+      "updatedAt": "Cập nhật lúc {time}",
+      "updatedBy": "bởi {actor}",
+      "footnote": "Lịch mới có hiệu lực ngay cho các lần tính hạn tiếp theo. Các hạn đã tính và lưu trước đó không thay đổi."
+    },
+    "actions": {
+      "save": "Lưu lịch năm {year}",
+      "discard": "Hủy thay đổi",
+      "reload": "Tải lại bản mới nhất",
+      "retry": "Thử lại"
+    },
+    "configuredYears": {
+      "heading": "Các năm đã khai",
+      "daysCount": "{count, number} ngày"
+    },
+    "errors": {
+      "loadTitle": "Chưa tải được lịch ngày nghỉ lễ",
+      "loadDescription": "Đã xảy ra lỗi khi kết nối máy chủ. Vui lòng thử lại.",
+      "versionConflict": "Lịch năm {year} đã được người khác cập nhật trước khi bạn lưu. Các thay đổi bạn đang nhập vẫn được giữ nguyên — hãy tải lại bản mới nhất rồi kiểm tra trước khi lưu.",
+      "forbidden": "Bạn không có quyền cập nhật lịch ngày nghỉ lễ.",
+      "validation": "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại số văn bản và danh sách ngày nghỉ.",
+      "generic": "Chưa thể lưu lịch ngày nghỉ lễ. Vui lòng thử lại."
+    },
+    "toast": {
+      "saved": "Đã lưu lịch ngày nghỉ lễ năm {year}."
+    },
+    "unsavedDialog": {
+      "switchTitle": "Bỏ thay đổi chưa lưu?",
+      "switchDescription": "Bạn có thay đổi chưa lưu cho lịch năm {currentYear}. Nếu chuyển sang năm {targetYear}, các thay đổi này sẽ bị mất.",
+      "switchConfirm": "Chuyển sang năm {targetYear}",
+      "leaveTitle": "Rời khỏi trang?",
+      "leaveDescription": "Bạn có thay đổi chưa lưu cho lịch năm {currentYear}. Nếu rời khỏi trang này, các thay đổi sẽ bị mất.",
+      "leaveConfirm": "Rời khỏi trang",
+      "reloadTitle": "Tải lại bản mới nhất?",
+      "reloadDescription": "Tải lại sẽ thay thế các thay đổi bạn đang nhập cho năm {currentYear} bằng bản mới nhất trên máy chủ.",
+      "reloadConfirm": "Tải lại bản mới nhất",
+      "stay": "Ở lại"
     }
   }
 }
