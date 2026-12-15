@@ -3300,6 +3300,16 @@
         "name": "Gửi thông báo",
         "shortName": "Gửi thông báo"
       },
+      "SUPPORT_VIEW": {
+        "description": "Xem phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xem phiếu hỗ trợ",
+        "shortName": "Xem phiếu hỗ trợ"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Cập nhật phiếu hỗ trợ trong nhóm được cấp",
+        "name": "Xử lý phiếu hỗ trợ",
+        "shortName": "Xử lý phiếu hỗ trợ"
+      },
       "SUPPORT_MANAGE": {
         "description": "Tạo, đổi tên, tạm ngưng, mở lại, đặt nhóm tiếp nhận và xem thành viên nhóm hỗ trợ",
         "name": "Quản lý nhóm hỗ trợ",

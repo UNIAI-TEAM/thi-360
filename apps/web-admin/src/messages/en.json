@@ -3300,6 +3300,16 @@
         "name": "Send announcements",
         "shortName": "Send announcements"
       },
+      "SUPPORT_VIEW": {
+        "description": "View support tickets in assigned teams",
+        "name": "View support tickets",
+        "shortName": "View support tickets"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Update support tickets in assigned teams",
+        "name": "Handle support tickets",
+        "shortName": "Handle support tickets"
+      },
       "SUPPORT_MANAGE": {
         "description": "Create, rename, suspend, reopen, set intake team, and view support team members",
         "name": "Manage support teams",

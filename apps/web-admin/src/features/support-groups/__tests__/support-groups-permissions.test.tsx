@@ -359,7 +359,7 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     expect(manageCheckbox1).toBeChecked();
 
     await user.click(within(dialog1).getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
-    await user.click(within(dialog1).getByRole("button", { name: "Lưu thay đổi" }));
+    await user.click(within(dialog1).getByRole("button", { name: "Lưu vai trò" }));
 
     await waitFor(() => expect(fallbackUpdatePerms).toHaveBeenCalledTimes(1));
     expect(fallbackUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
@@ -405,7 +405,7 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     expect(within(dialog2).getByRole("checkbox", { name: "Quản lý nhóm hỗ trợ" })).toBeChecked();
 
     await user.click(within(dialog2).getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
-    await user.click(within(dialog2).getByRole("button", { name: "Lưu thay đổi" }));
+    await user.click(within(dialog2).getByRole("button", { name: "Lưu vai trò" }));
 
     await waitFor(() => expect(apiUpdatePerms).toHaveBeenCalledTimes(1));
     expect(apiUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
