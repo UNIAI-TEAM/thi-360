@@ -164,7 +164,7 @@ internal class SaveQueue(
     fun recordFlag(itemId: ItemId, flagged: Boolean): Boolean {
         if (destroyed || !callbacks.isEditable()) return false
         val existing = items[itemId] ?: return false
-        if (existing.partClosed) return false
+        if (existing.partClosed || existing.unsupported) return false
 
         existing.flagged = flagged
         existing.dirtyFlag = flagged != existing.serverFlagged
