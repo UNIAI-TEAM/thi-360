@@ -524,7 +524,11 @@ final class RealtimeHubTests: XCTestCase {
             let opened = await waitUntilCondition { driver.openCalls.count == 1 }
             XCTAssertTrue(opened)
             stream1.send(SseFrame(event: "ready"))
-            let becameHealthy = await waitUntilCondition { await hub?.health().isHealthy == true }
+            let becameHealthy: Bool
+            do {
+                let currentHub = hub
+                becameHealthy = await waitUntilCondition { await currentHub?.health().isHealthy == true }
+            }
             XCTAssertTrue(becameHealthy)
 
             let subFinished = LockedBox<Bool>(false)
