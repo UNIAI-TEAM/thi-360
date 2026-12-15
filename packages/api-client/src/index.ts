@@ -287,6 +287,8 @@ export {
   PRINCIPAL_HEADER_NAME,
   PrincipalMismatchError,
   createPrincipalGuard,
+  onPrincipalEpochChange,
+  readPrincipalHeader,
   type PrincipalGuard,
   type PrincipalMismatchReason,
 } from "./principal";
