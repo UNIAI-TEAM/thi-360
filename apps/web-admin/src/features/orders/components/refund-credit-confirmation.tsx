@@ -2,12 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   DateField,
   FormField,
   Input,
+  StatusChip,
   formatDateTime,
   formatDisplayDateFromIso,
   getVietnamTodayIso,
@@ -37,7 +37,7 @@ function toVietnamIsoDate(isoTimestamp: string | null | undefined): string | und
   }).format(date);
 }
 
-function statusBadgeVariant(status: string | undefined): "success" | "warning" | "danger" | "neutral" {
+function statusChipTone(status: string | undefined): "success" | "warning" | "danger" | "neutral" {
   switch (status) {
     case "VERIFIED":
       return "success";
@@ -207,9 +207,9 @@ function CreditDetail({ path }: { path: CreditPath }) {
   return (
     <div className="mt-4 grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={statusBadgeVariant(summary.status)} role="status">
+        <StatusChip tone={statusChipTone(summary.status)} role="status">
           {statusLabel}
-        </Badge>
+        </StatusChip>
       </div>
 
       <dl className="grid grid-cols-1 gap-3 text-body sm:grid-cols-2">
