@@ -19,7 +19,7 @@ ensure_remote_commit() {
   local ssh_host="$1"
   local remote_bare="$2"
   local legacy_sha="$3"
-  local run_id="$4"
+  local remote_ref="$4"
 
   if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "git --git-dir=$(sh_quote "$remote_bare") cat-file -e $(sh_quote "${legacy_sha}^{commit}")" 2>/dev/null; then
     local push_url="ssh://${ssh_host}/${remote_bare#/}"
@@ -28,8 +28,116 @@ ensure_remote_commit() {
     for opt in "${SSH_OPTS[@]}"; do
       git_ssh_cmd="${git_ssh_cmd} $(sh_quote "$opt")"
     done
-    GIT_SSH_COMMAND="$git_ssh_cmd" git -C "$REPO_ROOT" push -q "$push_url" "${legacy_sha}:refs/heads/legacy-decode/${run_id}"
+    ACTIVE_REMOTE_HOST="$ssh_host"
+    ACTIVE_REMOTE_BARE="$remote_bare"
+    ACTIVE_REMOTE_REF="$remote_ref"
+    GIT_SSH_COMMAND="$git_ssh_cmd" git -C "$REPO_ROOT" push -q "$push_url" "${legacy_sha}:${remote_ref}" &
+    ACTIVE_CHILD_PID=$!
+    wait "$ACTIVE_CHILD_PID"
+    ACTIVE_CHILD_PID=""
   fi
+}
+
+cleanup_remote_artifacts() {
+  local host="$ACTIVE_REMOTE_HOST"
+  local bare="$ACTIVE_REMOTE_BARE"
+  local ref="$ACTIVE_REMOTE_REF"
+  local tar_path="$ACTIVE_REMOTE_TAR"
+  ACTIVE_REMOTE_HOST=""
+  ACTIVE_REMOTE_BARE=""
+  ACTIVE_REMOTE_REF=""
+  ACTIVE_REMOTE_TAR=""
+
+  if [[ -z "$host" ]] || [[ -z "$ref" && -z "$tar_path" ]]; then
+    return 0
+  fi
+
+  local cmd=""
+  if [[ -n "$bare" && -n "$ref" ]]; then
+    cmd="git --git-dir=$(sh_quote "$bare") update-ref -d $(sh_quote "$ref") >/dev/null 2>&1 || true"
+  fi
+  if [[ -n "$tar_path" ]]; then
+    local rm_cmd="rm -f $(sh_quote "$tar_path") >/dev/null 2>&1 || true"
+    if [[ -n "$cmd" ]]; then
+      cmd="${cmd}; ${rm_cmd}"
+    else
+      cmd="$rm_cmd"
+    fi
+  fi
+  if [[ -n "$cmd" ]]; then
+    ssh -n "${SSH_OPTS[@]}" "$host" "$cmd" >/dev/null 2>&1 || true
+  fi
+}
+
+run_remote_session() {
+  local platform_tag="$1"
+  local platform_label="$2"
+  local ssh_host="$3"
+  local bare_repo_arg="$4"
+  local baseline_id="$5"
+  local legacy_sha="$6"
+  local stage_dir="$7"
+  local has_pass2="$8"
+  local run_id="$9"
+  local remote_script="${10}"
+  shift 10
+
+  echo "Connecting to ${platform_label} host ${ssh_host} ..."
+  if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "true" >/dev/null 2>&1; then
+    echo "ERROR: Cannot reach ${platform_label} host ${ssh_host} over SSH" >&2
+    return 2
+  fi
+
+  local remote_home
+  remote_home="$(ssh -n "${SSH_OPTS[@]}" "$ssh_host" 'printf "%s" "$HOME"' | tr -d '\r')"
+  if [[ -z "$remote_home" ]]; then
+    echo "ERROR: Failed to resolve remote HOME on ${ssh_host}" >&2
+    return 2
+  fi
+
+  local safe_baseline="${baseline_id//[!A-Za-z0-9._-]/_}"
+  local remote_bare="${bare_repo_arg:-$remote_home/git/thi-360.git}"
+  local remote_wt="$remote_home/tmp/legacy-${platform_tag}-${baseline_id}-${run_id}"
+  local remote_tar="$remote_home/tmp/legacy-${platform_tag}-pass2-${baseline_id}-${run_id}.tar"
+  local remote_ref="refs/heads/legacy-decode/${run_id}-${safe_baseline}"
+
+  ACTIVE_REMOTE_HOST="$ssh_host"
+  ACTIVE_REMOTE_BARE="$remote_bare"
+  ACTIVE_REMOTE_REF=""
+  ACTIVE_REMOTE_TAR=""
+
+  if [[ "$has_pass2" == "1" ]]; then
+    ACTIVE_REMOTE_TAR="$remote_tar"
+    (
+      tar -C "$stage_dir/pass2" -cf - contracts/mobile \
+        | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
+    ) &
+    ACTIVE_CHILD_PID=$!
+    wait "$ACTIVE_CHILD_PID"
+    ACTIVE_CHILD_PID=""
+  fi
+
+  ensure_remote_commit "$ssh_host" "$remote_bare" "$legacy_sha" "$remote_ref"
+
+  local remote_cmd
+  remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$has_pass2") $(sh_quote "$ACTIVE_REMOTE_REF")"
+  if [[ $# -gt 0 ]]; then
+    local extra
+    for extra in "$@"; do
+      remote_cmd="${remote_cmd} $(sh_quote "$extra")"
+    done
+  fi
+
+  ssh "${SSH_OPTS[@]}" "$ssh_host" "$remote_cmd" < "$remote_script" &
+  ACTIVE_CHILD_PID=$!
+  set +e
+  wait "$ACTIVE_CHILD_PID"
+  local rc=$?
+  set -e
+  ACTIVE_CHILD_PID=""
+
+  cleanup_remote_artifacts
+  return "$rc"
 }
 
 SCRIPT_DIR="$(to_native_path "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)")"
@@ -141,9 +249,23 @@ BASELINES_DIR="${BASELINES_OVERRIDE:-$REPO_ROOT/contracts/mobile/baselines}"
 SOURCE_SHA="$(git -C "$REPO_ROOT" rev-parse --verify "${SOURCE_REF}^{commit}")"
 TMP_ROOT="$(to_native_path "$(mktemp -d "${TMPDIR:-/tmp}/thi360-legacy-decode.XXXXXX")")"
 ACTIVE_WORKTREES=()
+ACTIVE_CHILD_PID=""
+SIGNAL_RC=""
+ACTIVE_REMOTE_HOST=""
+ACTIVE_REMOTE_BARE=""
+ACTIVE_REMOTE_REF=""
+ACTIVE_REMOTE_TAR=""
 
 cleanup() {
-  local rc=$?
+  local rc="${SIGNAL_RC:-$?}"
+  trap - EXIT INT TERM HUP
+  set +e
+  if [[ -n "$ACTIVE_CHILD_PID" ]]; then
+    kill "$ACTIVE_CHILD_PID" >/dev/null 2>&1 || true
+    wait "$ACTIVE_CHILD_PID" >/dev/null 2>&1 || true
+    ACTIVE_CHILD_PID=""
+  fi
+  cleanup_remote_artifacts
   for wt in "${ACTIVE_WORKTREES[@]+"${ACTIVE_WORKTREES[@]}"}"; do
     if [[ -n "$wt" && -e "$wt" ]]; then
       git -C "$REPO_ROOT" worktree remove --force "$wt" >/dev/null 2>&1 || true
@@ -154,6 +276,9 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+trap 'SIGNAL_RC=130; exit 130' INT
+trap 'SIGNAL_RC=143; exit 143' TERM
+trap 'SIGNAL_RC=129; exit 129' HUP
 
 EXPECTED_PLATFORM="ANDROID"
 if [[ "$PLATFORM" == "ios" ]]; then
@@ -580,36 +705,8 @@ run_android_remote() {
   local has_pass2="$4"
   local run_id="$5"
 
-  local ssh_host="$ANDROID_SSH_HOST"
-  local bare_repo_arg="${ANDROID_BARE_REPO:-}"
-
-  echo "Connecting to Android remote host $ssh_host ..."
-  if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "true" >/dev/null 2>&1; then
-    echo "ERROR: Cannot reach Android host $ssh_host over SSH" >&2
-    return 2
-  fi
-
-  local remote_home
-  remote_home="$(ssh -n "${SSH_OPTS[@]}" "$ssh_host" 'printf "%s" "$HOME"' | tr -d '\r')"
-  if [[ -z "$remote_home" ]]; then
-    echo "ERROR: Failed to resolve remote HOME on $ssh_host" >&2
-    return 2
-  fi
-  local remote_bare="${bare_repo_arg:-$remote_home/git/thi-360.git}"
-  local remote_wt="$remote_home/tmp/legacy-android-${baseline_id}-${run_id}"
-  local remote_tar="$remote_home/tmp/legacy-android-pass2-${baseline_id}-${run_id}.tar"
-
-  if [[ "$has_pass2" == "1" ]]; then
-    tar -C "$stage_dir/pass2" -cf - contracts/mobile | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
-  fi
-
-  ensure_remote_commit "$ssh_host" "$remote_bare" "$legacy_sha" "$run_id"
-
-  local remote_cmd
-  remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$has_pass2") $(sh_quote "$run_id")"
-
-  set +e
-  ssh "${SSH_OPTS[@]}" "$ssh_host" "$remote_cmd" <<'REMOTE'
+  local remote_script="$stage_dir/remote-android.sh"
+  cat > "$remote_script" <<'REMOTE'
 set -euo pipefail
 BARE_REPO="$1"
 BASELINE_ID="$2"
@@ -617,26 +714,44 @@ LEGACY_SHA="$3"
 REMOTE_WT="$4"
 REMOTE_TAR="$5"
 HAS_PASS2="$6"
-RUN_ID="$7"
+REMOTE_REF="$7"
 
 LOCK_DIR="$HOME/ci-locks/android-legacy-decode"
 LOCK_ACQUIRED=0
+SIGNAL_RC=""
+ACTIVE_REMOTE_PID=""
 mkdir -p "$HOME/ci-locks" "$HOME/tmp"
 
 cleanup_remote() {
-  local rc=$?
+  local rc="${SIGNAL_RC:-$?}"
+  trap - EXIT INT TERM HUP
+  set +e
+  if [[ -n "$ACTIVE_REMOTE_PID" ]]; then
+    kill "$ACTIVE_REMOTE_PID" >/dev/null 2>&1 || true
+    wait "$ACTIVE_REMOTE_PID" >/dev/null 2>&1 || true
+    ACTIVE_REMOTE_PID=""
+  fi
+  cd "$HOME" >/dev/null 2>&1 || cd / >/dev/null 2>&1 || true
   git --git-dir="$BARE_REPO" worktree remove --force "$REMOTE_WT" >/dev/null 2>&1 || true
   rm -rf "$REMOTE_WT" "$REMOTE_TAR" >/dev/null 2>&1 || true
-  git --git-dir="$BARE_REPO" update-ref -d "refs/heads/legacy-decode/${RUN_ID}" >/dev/null 2>&1 || true
+  if [[ -n "$REMOTE_REF" ]]; then
+    git --git-dir="$BARE_REPO" update-ref -d "$REMOTE_REF" >/dev/null 2>&1 || true
+  fi
   if [[ "$LOCK_ACQUIRED" == "1" ]]; then
     rmdir "$LOCK_DIR" >/dev/null 2>&1 || true
   fi
   exit "$rc"
 }
 trap cleanup_remote EXIT
+trap 'SIGNAL_RC=130; exit 130' INT
+trap 'SIGNAL_RC=143; exit 143' TERM
+trap 'SIGNAL_RC=129; exit 129' HUP
 
 until mkdir "$LOCK_DIR" 2>/dev/null; do
-  sleep 10
+  sleep 10 &
+  ACTIVE_REMOTE_PID=$!
+  wait "$ACTIVE_REMOTE_PID" || true
+  ACTIVE_REMOTE_PID=""
 done
 LOCK_ACQUIRED=1
 
@@ -683,17 +798,20 @@ PY
 }
 
 echo "=== PASS 1 [immutable-legacy] Android ContractFixturesTest (baseline=$BASELINE_ID @ $LEGACY_SHA) ==="
-set +e
 (
   cd "$REMOTE_WT/apps/android"
-  env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
+  exec env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
     :app:generateMobileOpenApiClient \
     :app:testDevDebugUnitTest \
     --tests 'vn.unicom.thi360.core.network.ContractFixturesTest' \
     --rerun-tasks
-)
+) &
+ACTIVE_REMOTE_PID=$!
+set +e
+wait "$ACTIVE_REMOTE_PID"
 PASS1_RC=$?
 set -e
+ACTIVE_REMOTE_PID=""
 if [[ "$PASS1_RC" -ne 0 ]]; then
   verify_junit "PASS 1 [immutable-legacy]" "0" || true
   exit "$PASS1_RC"
@@ -703,16 +821,19 @@ verify_junit "PASS 1 [immutable-legacy]" "1"
 if [[ "$HAS_PASS2" == "1" ]]; then
   echo "=== PASS 2 [head-delta] Android ContractFixturesTest (baseline=$BASELINE_ID) ==="
   tar -xf "$REMOTE_TAR" -C "$REMOTE_WT"
-  set +e
   (
     cd "$REMOTE_WT/apps/android"
-    env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
+    exec env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
       :app:testDevDebugUnitTest \
       --tests 'vn.unicom.thi360.core.network.ContractFixturesTest' \
       --rerun-tasks
-  )
+  ) &
+  ACTIVE_REMOTE_PID=$!
+  set +e
+  wait "$ACTIVE_REMOTE_PID"
   PASS2_RC=$?
   set -e
+  ACTIVE_REMOTE_PID=""
   if [[ "$PASS2_RC" -ne 0 ]]; then
     verify_junit "PASS 2 [head-delta]" "0" || true
     exit "$PASS2_RC"
@@ -723,9 +844,18 @@ fi
 
 exit 0
 REMOTE
-  local rc=$?
-  set -e
-  return "$rc"
+
+  run_remote_session \
+    "android" \
+    "Android remote" \
+    "$ANDROID_SSH_HOST" \
+    "${ANDROID_BARE_REPO:-}" \
+    "$baseline_id" \
+    "$legacy_sha" \
+    "$stage_dir" \
+    "$has_pass2" \
+    "$run_id" \
+    "$remote_script"
 }
 
 run_ios_local() {
@@ -870,68 +1000,57 @@ run_ios_remote() {
   local has_pass2="$4"
   local run_id="$5"
 
-  local ssh_host="$IOS_SSH_HOST"
-  local bare_repo_arg="${IOS_BARE_REPO:-}"
-  local sim_override="${IOS_SIMULATOR:-}"
-
-  echo "Connecting to iOS host $ssh_host ..."
-  if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "true" >/dev/null 2>&1; then
-    echo "ERROR: Cannot reach iOS host $ssh_host over SSH" >&2
-    return 2
-  fi
-
-  local remote_home
-  remote_home="$(ssh -n "${SSH_OPTS[@]}" "$ssh_host" 'printf "%s" "$HOME"' | tr -d '\r')"
-  if [[ -z "$remote_home" ]]; then
-    echo "ERROR: Failed to resolve remote HOME on $ssh_host" >&2
-    return 2
-  fi
-  local remote_bare="${bare_repo_arg:-$remote_home/git/thi-360.git}"
-  local remote_wt="$remote_home/tmp/legacy-ios-${baseline_id}-${run_id}"
-  local remote_tar="$remote_home/tmp/legacy-ios-pass2-${baseline_id}-${run_id}.tar"
-
-  if [[ "$has_pass2" == "1" ]]; then
-    tar -C "$stage_dir/pass2" -cf - contracts/mobile | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
-  fi
-
-  ensure_remote_commit "$ssh_host" "$remote_bare" "$legacy_sha" "$run_id"
-
-  local remote_cmd
-  remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$sim_override") $(sh_quote "$has_pass2") $(sh_quote "$run_id")"
-
-  set +e
-  ssh "${SSH_OPTS[@]}" "$ssh_host" "$remote_cmd" <<'REMOTE'
+  local remote_script="$stage_dir/remote-ios.sh"
+  cat > "$remote_script" <<'REMOTE'
 set -euo pipefail
 BARE_REPO="$1"
 BASELINE_ID="$2"
 LEGACY_SHA="$3"
 REMOTE_WT="$4"
 REMOTE_TAR="$5"
-SIM_OVERRIDE="$6"
-HAS_PASS2="$7"
-RUN_ID="$8"
+HAS_PASS2="$6"
+REMOTE_REF="$7"
+SIM_OVERRIDE="$8"
 
 LOCK_DIR="$HOME/ci-locks/ios-simulator"
 LOCK_ACQUIRED=0
+SIGNAL_RC=""
+ACTIVE_REMOTE_PID=""
 DERIVED_DATA="${REMOTE_WT}-dd"
 XCRESULT_P1="${REMOTE_WT}-pass1.xcresult"
 XCRESULT_P2="${REMOTE_WT}-pass2.xcresult"
 mkdir -p "$HOME/ci-locks" "$HOME/tmp"
 
 cleanup_remote() {
-  local rc=$?
+  local rc="${SIGNAL_RC:-$?}"
+  trap - EXIT INT TERM HUP
+  set +e
+  if [[ -n "$ACTIVE_REMOTE_PID" ]]; then
+    kill "$ACTIVE_REMOTE_PID" >/dev/null 2>&1 || true
+    wait "$ACTIVE_REMOTE_PID" >/dev/null 2>&1 || true
+    ACTIVE_REMOTE_PID=""
+  fi
+  cd "$HOME" >/dev/null 2>&1 || cd / >/dev/null 2>&1 || true
   git --git-dir="$BARE_REPO" worktree remove --force "$REMOTE_WT" >/dev/null 2>&1 || true
   rm -rf "$REMOTE_WT" "$REMOTE_TAR" "$DERIVED_DATA" "$XCRESULT_P1" "$XCRESULT_P2" >/dev/null 2>&1 || true
-  git --git-dir="$BARE_REPO" update-ref -d "refs/heads/legacy-decode/${RUN_ID}" >/dev/null 2>&1 || true
+  if [[ -n "$REMOTE_REF" ]]; then
+    git --git-dir="$BARE_REPO" update-ref -d "$REMOTE_REF" >/dev/null 2>&1 || true
+  fi
   if [[ "$LOCK_ACQUIRED" == "1" ]]; then
     rmdir "$LOCK_DIR" >/dev/null 2>&1 || true
   fi
   exit "$rc"
 }
 trap cleanup_remote EXIT
+trap 'SIGNAL_RC=130; exit 130' INT
+trap 'SIGNAL_RC=143; exit 143' TERM
+trap 'SIGNAL_RC=129; exit 129' HUP
 
 until mkdir "$LOCK_DIR" 2>/dev/null; do
-  sleep 10
+  sleep 10 &
+  ACTIVE_REMOTE_PID=$!
+  wait "$ACTIVE_REMOTE_PID" || true
+  ACTIVE_REMOTE_PID=""
 done
 LOCK_ACQUIRED=1
 
@@ -977,8 +1096,7 @@ if [[ -n "$DIRTY_LEGACY" ]]; then
   exit 2
 fi
 
-cd "$REMOTE_WT/apps/ios"
-xcodegen generate
+(cd "$REMOTE_WT/apps/ios" && xcodegen generate)
 
 verify_xcresult_remote() {
   local pass_label="$1"
@@ -1017,19 +1135,25 @@ if passed <= 0 or failed > 0 or skipped > 0:
 }
 
 echo "=== PASS 1 [immutable-legacy] iOS ContractFixturesTests (baseline=$BASELINE_ID @ $LEGACY_SHA) ==="
+(
+  cd "$REMOTE_WT/apps/ios"
+  exec xcodebuild test \
+    -project Thi360.xcodeproj \
+    -scheme Thi360Dev \
+    -configuration DevDebug \
+    -destination "$DEST" \
+    -derivedDataPath "$DERIVED_DATA" \
+    -onlyUsePackageVersionsFromResolvedFile \
+    -skipPackagePluginValidation \
+    -resultBundlePath "$XCRESULT_P1" \
+    -only-testing:Thi360Tests/ContractFixturesTests
+) &
+ACTIVE_REMOTE_PID=$!
 set +e
-xcodebuild test \
-  -project Thi360.xcodeproj \
-  -scheme Thi360Dev \
-  -configuration DevDebug \
-  -destination "$DEST" \
-  -derivedDataPath "$DERIVED_DATA" \
-  -onlyUsePackageVersionsFromResolvedFile \
-  -skipPackagePluginValidation \
-  -resultBundlePath "$XCRESULT_P1" \
-  -only-testing:Thi360Tests/ContractFixturesTests
+wait "$ACTIVE_REMOTE_PID"
 PASS1_RC=$?
 set -e
+ACTIVE_REMOTE_PID=""
 
 if [[ "$PASS1_RC" -ne 0 ]]; then
   verify_xcresult_remote "PASS 1 [immutable-legacy]" "$XCRESULT_P1" "0" || true
@@ -1040,19 +1164,25 @@ verify_xcresult_remote "PASS 1 [immutable-legacy]" "$XCRESULT_P1" "1"
 if [[ "$HAS_PASS2" == "1" ]]; then
   echo "=== PASS 2 [head-delta] iOS ContractFixturesTests (baseline=$BASELINE_ID) ==="
   tar -xf "$REMOTE_TAR" -C "$REMOTE_WT"
+  (
+    cd "$REMOTE_WT/apps/ios"
+    exec xcodebuild test \
+      -project Thi360.xcodeproj \
+      -scheme Thi360Dev \
+      -configuration DevDebug \
+      -destination "$DEST" \
+      -derivedDataPath "$DERIVED_DATA" \
+      -onlyUsePackageVersionsFromResolvedFile \
+      -skipPackagePluginValidation \
+      -resultBundlePath "$XCRESULT_P2" \
+      -only-testing:Thi360Tests/ContractFixturesTests
+  ) &
+  ACTIVE_REMOTE_PID=$!
   set +e
-  xcodebuild test \
-    -project Thi360.xcodeproj \
-    -scheme Thi360Dev \
-    -configuration DevDebug \
-    -destination "$DEST" \
-    -derivedDataPath "$DERIVED_DATA" \
-    -onlyUsePackageVersionsFromResolvedFile \
-    -skipPackagePluginValidation \
-    -resultBundlePath "$XCRESULT_P2" \
-    -only-testing:Thi360Tests/ContractFixturesTests
+  wait "$ACTIVE_REMOTE_PID"
   PASS2_RC=$?
   set -e
+  ACTIVE_REMOTE_PID=""
 
   if [[ "$PASS2_RC" -ne 0 ]]; then
     verify_xcresult_remote "PASS 2 [head-delta]" "$XCRESULT_P2" "0" || true
@@ -1064,9 +1194,19 @@ fi
 
 exit 0
 REMOTE
-  local rc=$?
-  set -e
-  return "$rc"
+
+  run_remote_session \
+    "ios" \
+    "iOS" \
+    "$IOS_SSH_HOST" \
+    "${IOS_BARE_REPO:-}" \
+    "$baseline_id" \
+    "$legacy_sha" \
+    "$stage_dir" \
+    "$has_pass2" \
+    "$run_id" \
+    "$remote_script" \
+    "${IOS_SIMULATOR:-}"
 }
 
 RUN_ID="$(date +%Y%m%d%H%M%S)-$$"
