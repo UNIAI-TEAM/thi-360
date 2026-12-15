@@ -72,27 +72,31 @@ test("two staff link two real tickets to one decision and recover a lost gateway
       expect(response.request().postDataJSON().ticketId, "refund review must carry the source ticket").toBe(ticket);
       const {id,amountVnd} = await response.json();
       expect(amountVnd).toBe(30000);
-      await expect(d.getByText(id,{exact:false}).last()).toBeVisible();
+      await expect(d.getByText(/Decision #1\s*·\s*30,000 VND/).last()).toBeVisible();
+      await expect(d).not.toContainText(id);
       return {d,id};
     };
     const [a,b] = await Promise.all([
       prepare(first.page,f.shared.ticketA,f.shared.documentA),prepare(second.page,f.shared.ticketB,f.shared.documentB),
     ]);
     expect(a.id).toBe(b.id);
-    let committed: {status:number; body:string} | undefined;
+    let committed: {status:number; body:string; decisionId?:string} | undefined;
     await first.page.route("**/refunds",async route => {
+      const requestBody = route.request().postDataJSON() as {decisionId?:string} | null;
       const reply = await route.fetch();
-      committed = {status:reply.status(), body:await reply.text()};
+      committed = {status:reply.status(), body:await reply.text(), decisionId:requestBody?.decisionId};
       await route.abort("failed");
     },{times:1});
     await a.d.getByRole("button",{name:/submit refund request/i}).click();
     await expect.poll(() => committed).toBeTruthy();
+    expect(committed!.decisionId).toBe(a.id);
     expect(committed!.status, committed!.body).toBe(201);
     const committedId = (JSON.parse(committed!.body) as {id:string}).id;
     expect(committedId).toBeTruthy();
     const replay = second.page.waitForResponse(r => r.request().method()==="POST" && r.url().endsWith("/refunds"));
     await b.d.getByRole("button",{name:/submit refund request/i}).click();
     const reply = await replay;
+    expect((reply.request().postDataJSON() as {decisionId?:string} | null)?.decisionId).toBe(a.id);
     expect(reply.status()).toBe(201);
     expect(await reply.json()).toMatchObject({id:committedId,decisionId:a.id,amountVnd:30000});
     const summary = await second.context.request.get(`${f.admin}/api/v1/admin/orders/${f.shared.order}/payments/${f.shared.payment}/refund-decisions`);
@@ -118,9 +122,15 @@ test("manual settlement requires a verified decline on this decision; a missing 
     });
     const summary=await staff.context.request.get(`${f.admin}/api/v1/admin/orders/${f.manual.order}/payments/${f.manual.payment}/refund-decisions`);
     expect(summary.status()).toBe(200);
-    const claim=(await summary.json() as {claims:{id:string;sourceCaseId:string}[]}).claims.find(c=>c.id===f.manual.claim);
-    expect(claim, "the fixture claim must be listed for this payment").toBeTruthy();
-    const claimOption=new RegExp("^"+claim!.sourceCaseId);
+    const summaryBody = await summary.json() as {
+      claims:{id:string;sourceType:string;sourceCaseId:string}[];
+      decisions:{id:string}[];
+    };
+    const claimIndex = summaryBody.claims.findIndex(c => c.id === f.manual.claim) + 1;
+    expect(claimIndex, "the fixture claim must be listed for this payment").toBeGreaterThan(0);
+    const decisionIndex = summaryBody.decisions.findIndex(dec => dec.id === f.manual.decision) + 1;
+    expect(decisionIndex, "the fixture decision must be listed for this payment").toBeGreaterThan(0);
+    const claimOption = new RegExp(`^#${claimIndex}\\s*·\\s*Verified system fault\\s*·\\s*20,000 VND\\s*·\\s*Decision #${decisionIndex}$`);
     let d=await openRefund(staff.page,f.admin,f.manual);
     await choose(d,"Verified claim",claimOption);
     await expect(d.getByRole("radio",{name:/manual/i})).toBeDisabled();
@@ -131,11 +141,21 @@ test("manual settlement requires a verified decline on this decision; a missing 
     await d.getByRole("radio",{name:/manual/i}).click();
     await d.getByLabel(/reference/i).fill(f.manual.externalRef);
     await d.getByLabel(/reason/i).fill("Matched external settlement receipt");
+    const reviewed = staff.page.waitForResponse(r => r.request().method()==="POST" && r.url().endsWith("/refund-decisions"));
     await d.getByRole("button",{name:"Review decision"}).click();
-    await expect(d.getByText(f.manual.decision,{exact:false}).last()).toBeVisible();
+    const reviewRes = await reviewed;
+    expect(reviewRes.status()).toBe(200);
+    expect((reviewRes.request().postDataJSON() as {verifiedClaimId?:string} | null)?.verifiedClaimId).toBe(f.manual.claim);
+    expect((await reviewRes.json() as {id:string}).id).toBe(f.manual.decision);
+    const escapedRef = f.manual.externalRef.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await expect(
+      d.getByText(new RegExp(`Decision #${decisionIndex}\\s*·\\s*Amount 20,000 VND\\s*·\\s*External ref ${escapedRef}`)).last(),
+    ).toBeVisible();
+    await expect(d).not.toContainText(f.manual.decision);
     const result=staff.page.waitForResponse(r => r.request().method()==="POST" && r.url().endsWith("/refunds"));
     await d.getByRole("button",{name:/confirm.*manual/i}).click();
     const response=await result;
+    expect((response.request().postDataJSON() as {decisionId?:string} | null)?.decisionId).toBe(f.manual.decision);
     expect(response.status()).toBe(201);
     expect(await response.json()).toMatchObject({kind:"MANUAL",state:"SUCCEEDED",decisionId:f.manual.decision});
   } finally { await staff.context.close(); }
@@ -154,14 +174,19 @@ test("support-only staff cannot enter the payment reader",async ({browser}) => {
 test("an independent finding uses the previous settled decision and only the remaining amount", async ({browser}) => {
   const f=fixture(), actor=await signedIn(browser,f,f.staffB), item=f.supplement;
   try {
+    const beforeSummary=await actor.context.request.get(`${f.admin}/api/v1/admin/orders/${item.order}/payments/${item.payment}/refund-decisions`);
+    expect(beforeSummary.status()).toBe(200);
+    const previousIndex = ((await beforeSummary.json()) as {decisions:{id:string}[]}).decisions.findIndex(dec => dec.id === item.decision) + 1;
+    expect(previousIndex, "previous settled decision must be listed").toBeGreaterThan(0);
     const d=await openRefund(actor.page,f.admin,item,item.ticket);
     await d.getByLabel(/source document id/i).fill(item.document);
-    await choose(d,/previous decision/i,new RegExp("^"+item.decision));
+    await choose(d,/previous decision/i,new RegExp(`^Decision #${previousIndex}\\s*·\\s*30,000 VND`));
     await d.getByLabel(/refund amount/i).fill("90000");
     await d.getByRole("textbox", { name: "Refund reason", exact: true }).fill("Separate verified finding after original settlement");
     const reviewed=actor.page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/refund-decisions"));
     await d.getByRole("button",{name:"Review decision"}).click();
     const result=await reviewed; expect(result.status()).toBe(200);
+    expect((result.request().postDataJSON() as {previousDecisionId?:string} | null)?.previousDecisionId).toBe(item.decision);
     const decision=await result.json();
     expect(decision).toMatchObject({amountVnd:90000,previousId:item.decision});
     expect(decision.id).not.toBe(item.decision);
@@ -169,6 +194,7 @@ test("an independent finding uses the previous settled decision and only the rem
     const paid=actor.page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/refunds"));
     await d.getByRole("button",{name:/submit refund request/i}).click();
     const receipt=await paid; expect(receipt.status()).toBe(201);
+    expect((receipt.request().postDataJSON() as {decisionId?:string} | null)?.decisionId).toBe(decision.id);
     expect(await receipt.json()).toMatchObject({decisionId:decision.id,amountVnd:90000,state:"SUCCEEDED"});
     const summary=await actor.context.request.get(`${f.admin}/api/v1/admin/orders/${item.order}/payments/${item.payment}/refund-decisions`);
     expect(await summary.json()).toMatchObject({availableAmountVnd:0,heldAmountVnd:0});
@@ -183,22 +209,36 @@ test("a second ticket cannot pay a reversed command again and the earlier refund
     await expect(actor.page.getByText(item.tt,{exact:false}).first()).toBeVisible();
     await expect(actor.page.getByRole("button",{name:"Continue fulfillment"})).toHaveCount(0);
     await expect(actor.page.getByRole("button",{name:/^Refund payment #/i})).toHaveCount(0);
-    const originalRead=actor.page.waitForResponse(r=>new URL(r.url()).pathname===`/api/v1/admin/refunds/${item.original}` && r.request().method()==="GET");
-    await actor.page.getByText("Read original refund",{exact:true}).filter({visible:true}).click();
-    expect((await originalRead).status()).toBe(200);
-    await expect(actor.page.getByText(/This correction does not confirm bank credit/)).toContainText(item.decision);
-    const original=await actor.context.request.get(`${f.admin}/api/v1/admin/refunds/${item.original}`);
-    expect(original.status()).toBe(200);
-    expect(await original.json()).toMatchObject({id:item.original,decisionId:item.decision,requiresReconciliation:true,
-      reversal:{originalRefundId:item.original,amountVnd:50000}});
-    const xsrf=(await actor.context.cookies(f.admin)).find(c=>c.name==="thi360_xsrf" || c.name==="XSRF-TOKEN");
-    expect(xsrf?.value).toBeTruthy();
     const base=`${f.admin}/api/v1/admin/orders/${item.order}/payments/${item.payment}`;
     const summary=await actor.context.request.get(base+"/refund-decisions");
-    expect(summary.status()).toBe(200);const facts=await summary.json();
+    expect(summary.status()).toBe(200);
+    const facts=await summary.json() as {
+      requiresReconciliation:boolean;
+      availableAmountVnd:number;
+      decisions:{id:string;verifiedClaimId:string}[];
+    };
+    const decisionIndex = facts.decisions.findIndex(d => d.id === item.decision) + 1;
+    expect(decisionIndex).toBeGreaterThan(0);
+    const originalRead=actor.page.waitForResponse(r=>new URL(r.url()).pathname===`/api/v1/admin/refunds/${item.original}` && r.request().method()==="GET");
+    await actor.page.getByText("Read original refund",{exact:true}).filter({visible:true}).click();
+    const originalResponse = await originalRead;
+    expect(originalResponse.status()).toBe(200);
+    const originalData = await originalResponse.json() as {
+      id:string; decisionId:string; vnpRequestId?:string|null; paymentTxnRef:string;
+      requiresReconciliation:boolean; reversal:{originalRefundId:string;amountVnd:number};
+    };
+    expect(originalData).toMatchObject({id:item.original,decisionId:item.decision,requiresReconciliation:true,
+      reversal:{originalRefundId:item.original,amountVnd:50000}});
+    const expectedCommand = originalData.vnpRequestId?.trim() || originalData.paymentTxnRef;
+    const disclosure = actor.page.getByText(/This correction does not confirm bank credit/);
+    await expect(disclosure).toContainText(expectedCommand);
+    await expect(disclosure).toContainText(`Decision #${decisionIndex}`);
+    await expect(disclosure).not.toContainText(item.decision);
+    const xsrf=(await actor.context.cookies(f.admin)).find(c=>c.name==="thi360_xsrf" || c.name==="XSRF-TOKEN");
+    expect(xsrf?.value).toBeTruthy();
     expect(facts).toMatchObject({requiresReconciliation:true,availableAmountVnd:0});
     const link=await actor.context.request.post(base+"/refund-decisions",{headers:{origin:f.admin,"x-xsrf-token":xsrf!.value},
-      data:{verifiedClaimId:facts.decisions.find((d:{id:string})=>d.id===item.decision).verifiedClaimId,
+      data:{verifiedClaimId:facts.decisions.find((d)=>d.id===item.decision)!.verifiedClaimId,
         ticketId:item.ticket,amountVnd:50000,reason:"Second ticket refers to the original decision"}});
     expect(link.status()).toBe(200);expect((await link.json()).id).toBe(item.decision);
     const reply=await actor.context.request.post(base+"/refunds",{headers:{origin:f.admin,"x-xsrf-token":xsrf!.value,"Idempotency-Key":crypto.randomUUID()},
