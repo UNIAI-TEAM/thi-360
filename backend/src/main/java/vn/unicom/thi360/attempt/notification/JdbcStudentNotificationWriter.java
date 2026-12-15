@@ -11,10 +11,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.spi.InsertedNotification;
 import vn.unicom.thi360.attempt.spi.StudentNotificationListener;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -34,16 +37,44 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final List<StudentNotificationListener> listeners;
+    private final AttemptSignals attemptSignals;
+
+    @Autowired
+    public JdbcStudentNotificationWriter(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            Clock clock,
+            List<StudentNotificationListener> listeners,
+            ObjectProvider<AttemptSignals> attemptSignalsProvider) {
+        this(
+                jdbcTemplate,
+                objectMapper,
+                clock,
+                listeners,
+                attemptSignalsProvider == null
+                        ? AttemptSignals.noop()
+                        : attemptSignalsProvider.getIfAvailable(AttemptSignals::noop));
+    }
 
     public JdbcStudentNotificationWriter(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             Clock clock,
             List<StudentNotificationListener> listeners) {
+        this(jdbcTemplate, objectMapper, clock, listeners, AttemptSignals.noop());
+    }
+
+    public JdbcStudentNotificationWriter(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            Clock clock,
+            List<StudentNotificationListener> listeners,
+            AttemptSignals attemptSignals) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.listeners = listeners == null ? List.of() : List.copyOf(listeners);
+        this.attemptSignals = attemptSignals == null ? AttemptSignals.noop() : attemptSignals;
     }
 
     @Override
@@ -82,6 +113,7 @@ public class JdbcStudentNotificationWriter implements StudentNotificationWriter 
                 listener.onInserted(batch);
             }
         }
+        attemptSignals.learnerBell(userId);
         return Optional.of(notificationId);
     }
 

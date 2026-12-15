@@ -28,6 +28,8 @@ import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
 import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.realtime.support.AbstractRealtimeStreamIT;
 import vn.unicom.thi360.realtime.support.RealtimeStreamClient;
+import vn.unicom.thi360.shared.security.PrincipalKeyProperties;
+import vn.unicom.thi360.shared.security.PrincipalTag;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.TraceIdFilter;
 
@@ -45,6 +47,9 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private PrincipalKeyProperties principalKeyProperties;
 
     @Test
     void headersFramesAndAccessLogsFollowContractWithoutTokenOrSid(CapturedOutput output) throws Exception {
@@ -194,6 +199,43 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
                     .isEqualTo(1);
         } finally {
             tinyPublisher.destroy();
+        }
+    }
+
+    @Test
+    void streamsIncludePrincipalHeaderAcrossSessionsAndRealms() throws Exception {
+        LiveSession learnerSession1 = provisionLearnerAndLogin("rt.principal.learner");
+        LiveSession learnerSession2 = loginWeb(learnerSession1.username(), TEST_PASSWORD);
+        LiveSession staff = provisionStaffAndLogin("rt.principal.staff", StaffPermissionCodes.ORDER_VIEW);
+        LiveSession platformAdmin = loginPlatformAdmin();
+
+        byte[] key = principalKeyProperties.keyBytes();
+        String expectedLearnerTag = PrincipalTag.of(Realm.APP, learnerSession1.userId(), key).value();
+        String expectedStaffTag = PrincipalTag.of(Realm.APP, staff.userId(), key).value();
+        String expectedPlatformTag = PrincipalTag.of(Realm.MASTER, platformAdmin.userId(), key).value();
+
+        try (var learnerConn1 = openAndAwaitReady("/api/v1/me/events", learnerSession1.cookieHeader());
+                var learnerConn2 = openAndAwaitReady("/api/v1/me/events", learnerSession2.cookieHeader());
+                var staffConn = openAndAwaitReady("/api/v1/admin/events", staff.cookieHeader());
+                var platformConn = openAndAwaitReady("/api/v1/admin/events", platformAdmin.cookieHeader())) {
+
+            String headerLearner1 = learnerConn1.headers().firstValue(PrincipalTag.HEADER_NAME).orElse(null);
+            String headerLearner2 = learnerConn2.headers().firstValue(PrincipalTag.HEADER_NAME).orElse(null);
+            String headerStaff = staffConn.headers().firstValue(PrincipalTag.HEADER_NAME).orElse(null);
+            String headerPlatform = platformConn.headers().firstValue(PrincipalTag.HEADER_NAME).orElse(null);
+
+            assertThat(headerLearner1)
+                    .isEqualTo(expectedLearnerTag)
+                    .isEqualTo(headerLearner2)
+                    .doesNotContainIgnoringCase(learnerSession1.userId().toString());
+            assertThat(headerStaff)
+                    .isEqualTo(expectedStaffTag)
+                    .isNotEqualTo(headerLearner1)
+                    .doesNotContainIgnoringCase(staff.userId().toString());
+            assertThat(headerPlatform)
+                    .isEqualTo(expectedPlatformTag)
+                    .isNotEqualTo(PrincipalTag.of(Realm.APP, platformAdmin.userId(), key).value())
+                    .doesNotContainIgnoringCase(platformAdmin.userId().toString());
         }
     }
 

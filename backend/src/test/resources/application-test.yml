@@ -14,3 +14,5 @@ thi360:
   push:
     worker:
       scheduling-enabled: false
+  announcement:
+    scheduling-enabled: false

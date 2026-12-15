@@ -316,4 +316,82 @@ describe("ObjectPermissionPicker (AC-1)", () => {
     expect(resolvePermissionName(enRbacT, "GRADING.MANAGE")).toBe("Manage essay grading");
     expect(resolveRoleName(enRbacT, "GRADER", "grader-raw", true)).toBe("Grader");
   });
+
+  it("AC-6 (ĐT 48): hiện đối tượng Thông báo / Announcements với mức Xem/Sửa và chọn Sửa tự kéo theo Xem", async () => {
+    const user = userEvent.setup();
+    const enRbacT: RbacTranslator = (key) => {
+      const parts = key.split(".");
+      let cursor: unknown = enMessages.rbac;
+      for (const part of parts) {
+        if (cursor && typeof cursor === "object" && part in cursor) {
+          cursor = (cursor as Record<string, unknown>)[part];
+        } else {
+          return key;
+        }
+      }
+      return typeof cursor === "string" ? cursor : key;
+    };
+
+    expect(KNOWN_OBJECT_CODES).toContain("ANNOUNCEMENT");
+    expect(KNOWN_PERMISSION_CODES).toContain("ANNOUNCEMENT.VIEW");
+    expect(KNOWN_PERMISSION_CODES).toContain("ANNOUNCEMENT.MODIFY");
+
+    const announcementPermissions: PermissionResponse[] = [
+      {
+        id: "ann-view",
+        code: "ANNOUNCEMENT.VIEW",
+        bitIndex: 33,
+        groupCode: "ANNOUNCEMENT",
+        groupName: "raw-announcement-group",
+        name: "raw-announcement-view",
+        scope: "MANAGE",
+        roleCount: 2,
+        userCount: 5,
+      },
+      {
+        id: "ann-modify",
+        code: "ANNOUNCEMENT.MODIFY",
+        bitIndex: 34,
+        groupCode: "ANNOUNCEMENT",
+        groupName: "raw-announcement-group",
+        name: "raw-announcement-modify",
+        scope: "MANAGE",
+        roleCount: 2,
+        userCount: 5,
+      },
+    ];
+
+    const onChange = vi.fn();
+    const viGroups = groupPermissionsByObject(announcementPermissions, VI_RBAC_T);
+    const { unmount } = renderWithProviders(
+      <ObjectPermissionPicker
+        groups={viGroups}
+        selectedCodes={["ANNOUNCEMENT.VIEW"]}
+        onChange={onChange}
+      />,
+      { locale: "vi", messages: viMessages },
+    );
+
+    expect(screen.getByText("Thông báo")).toBeInTheDocument();
+    const levelGroup = screen.getByRole("group", { name: "Mức truy cập của Thông báo" });
+    const modifyBtn = levelGroup.querySelectorAll("button")[1]!;
+    await user.click(modifyBtn);
+    expect(onChange).toHaveBeenCalledWith(["ANNOUNCEMENT.VIEW", "ANNOUNCEMENT.MODIFY"]);
+    expect(resolvePermissionName(VI_RBAC_T, "ANNOUNCEMENT.VIEW")).toBe("Xem thông báo đã gửi");
+    expect(resolvePermissionName(VI_RBAC_T, "ANNOUNCEMENT.MODIFY")).toBe("Gửi thông báo");
+    unmount();
+
+    const enGroups = groupPermissionsByObject(announcementPermissions, enRbacT);
+    renderWithProviders(
+      <ObjectPermissionPicker
+        groups={enGroups}
+        selectedCodes={["ANNOUNCEMENT.VIEW"]}
+        onChange={vi.fn()}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    expect(screen.getByText("Announcements")).toBeInTheDocument();
+    expect(resolvePermissionName(enRbacT, "ANNOUNCEMENT.VIEW")).toBe("View sent announcements");
+    expect(resolvePermissionName(enRbacT, "ANNOUNCEMENT.MODIFY")).toBe("Send announcements");
+  });
 });

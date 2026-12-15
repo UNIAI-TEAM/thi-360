@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "./confirm-dialog";
 import { UiStringsProvider } from "./ui-strings";
 
-type SetupProps = { loading?: boolean; error?: string } & (
+type SetupProps = { loading?: boolean; error?: string; details?: ReactNode } & (
   | { reasonLabel: string; requireReason?: boolean }
   | { reasonLabel?: undefined; requireReason?: undefined }
 );
@@ -208,5 +209,46 @@ describe("ConfirmDialog", () => {
   it("không có lỗi: không có vùng alert", () => {
     setup();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("có details: hiển thị khối chi tiết bên ngoài header và đúng thứ tự giữa tiêu đề với ô lý do, lỗi và nút", () => {
+    setup({
+      details: (
+        <dl data-testid="confirm-details">
+          <div>
+            <dt>Tiêu đề</dt>
+            <dd>Thông báo kiểm thử</dd>
+          </div>
+        </dl>
+      ),
+      reasonLabel: "Lý do",
+      error: "Không thể xác nhận.",
+    });
+
+    const heading = screen.getByRole("heading", { name: "Khóa tài khoản" });
+    const header = heading.parentElement;
+    expect(header).not.toBeNull();
+    const details = screen.getByTestId("confirm-details");
+    const reason = screen.getByRole("textbox", { name: "Lý do" });
+    const alert = screen.getByRole("alert");
+    const confirm = screen.getByRole("button", { name: "Khóa" });
+
+    expect(header).not.toContainElement(details);
+    expect(details.closest("p")).toBeNull();
+    expect(header!.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(details.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(details.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(details.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("không truyền details: giữ nguyên cấu trúc DOM chỉ gồm header và footer", () => {
+    setup();
+    const heading = screen.getByRole("heading", { name: "Khóa tài khoản" });
+    const header = heading.parentElement;
+    const footer = screen.getByRole("button", { name: "Khóa" }).parentElement;
+    const bodyContainer = header?.parentElement;
+
+    expect(bodyContainer).not.toBeNull();
+    expect(Array.from(bodyContainer!.children)).toEqual([header, footer]);
   });
 });

@@ -267,4 +267,58 @@ public class Announcement {
     public Instant getCancelledAt() {
         return cancelledAt;
     }
+
+    public void markSending(int recipientCount, Instant startedAt) {
+        if (this.status != AnnouncementStatus.SCHEDULED) {
+            throw new IllegalStateException("Cannot transition announcement to SENDING from " + this.status);
+        }
+        if (recipientCount <= 0) {
+            throw new IllegalArgumentException("recipientCount must be positive for SENDING");
+        }
+        this.status = AnnouncementStatus.SENDING;
+        this.version += 1;
+        this.recipientCount = recipientCount;
+        this.startedAt = Objects.requireNonNull(startedAt, "startedAt must not be null");
+    }
+
+    public void markSentEmpty(Instant now) {
+        if (this.status != AnnouncementStatus.SCHEDULED) {
+            throw new IllegalStateException("Cannot mark empty announcement SENT from " + this.status);
+        }
+        Instant ts = Objects.requireNonNull(now, "now must not be null");
+        this.status = AnnouncementStatus.SENT;
+        this.version += 1;
+        this.recipientCount = 0;
+        this.startedAt = ts;
+        this.finishedAt = ts;
+    }
+
+    public void recordBatchDelivered() {
+        if (this.status != AnnouncementStatus.SENDING) {
+            throw new IllegalStateException("Cannot advance batch progress from " + this.status);
+        }
+        this.version += 1;
+    }
+
+    public void markSent(Instant finishedAt) {
+        if (this.status != AnnouncementStatus.SENDING) {
+            throw new IllegalStateException("Cannot transition announcement to SENT from " + this.status);
+        }
+        this.status = AnnouncementStatus.SENT;
+        this.version += 1;
+        this.finishedAt = Objects.requireNonNull(finishedAt, "finishedAt must not be null");
+    }
+
+    public void markFailed(String failureCode, Instant finishedAt) {
+        if (this.status != AnnouncementStatus.SCHEDULED && this.status != AnnouncementStatus.SENDING) {
+            throw new IllegalStateException("Cannot transition announcement to FAILED from " + this.status);
+        }
+        if (failureCode == null || failureCode.isBlank()) {
+            throw new IllegalArgumentException("failureCode must not be blank");
+        }
+        this.status = AnnouncementStatus.FAILED;
+        this.version += 1;
+        this.failureCode = failureCode;
+        this.finishedAt = Objects.requireNonNull(finishedAt, "finishedAt must not be null");
+    }
 }

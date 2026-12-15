@@ -151,6 +151,7 @@ public class EssayGradingService {
     private final AuditRecorder auditRecorder;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     private record QueueRow(
             UUID itemId,
@@ -198,7 +199,8 @@ public class EssayGradingService {
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder,
             NamedParameterJdbcTemplate jdbc,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
@@ -220,6 +222,7 @@ public class EssayGradingService {
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
         this.jdbc = Objects.requireNonNull(jdbc);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     @Transactional(readOnly = true)
@@ -546,6 +549,7 @@ public class EssayGradingService {
             if (active.getGraderId().equals(actor.id())) {
                 active.touch(now);
                 EssayGrade saved = essayGradeRepository.saveAndFlush(active);
+                attemptSignals.gradingQueueChanged();
                 return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
             }
             Instant staleDeadline = active.getLastActivityAt().plus(IDLE_TIMEOUT);
@@ -559,12 +563,14 @@ public class EssayGradingService {
             EssayGrade takeover = EssayGrade.takeover(
                     newId, itemId, actor.id(), item.getQuestionVersionNo(), active, now);
             EssayGrade saved = essayGradeRepository.saveAndFlush(takeover);
+            attemptSignals.gradingQueueChanged();
             return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
         }
 
         EssayGrade claimed = EssayGrade.claim(
                 Ids.newId(), itemId, actor.id(), item.getQuestionVersionNo(), now);
         EssayGrade saved = essayGradeRepository.saveAndFlush(claimed);
+        attemptSignals.gradingQueueChanged();
         return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
     }
 
@@ -603,6 +609,7 @@ public class EssayGradingService {
 
         active.saveDraft(criteriaScores, request.points(), request.comment(), now);
         EssayGrade saved = essayGradeRepository.saveAndFlush(active);
+        attemptSignals.gradingQueueChanged();
         return toGradeView(saved, resolveActorName(actor), idleCutoff, Map.of());
     }
 
@@ -652,6 +659,7 @@ public class EssayGradingService {
                 item, savedGrade.getId(), effectivePoints, effectiveComment, effectiveCriteria);
         item.recordGrading(effectivePoints, itemOutcome, gradingDetail);
         attemptItemRepository.saveAndFlush(item);
+        attemptSignals.gradingQueueChanged();
 
         boolean wasRegrading = attempt.isRegrading();
         boolean wasPendingFirstRound = attempt.getState() == AttemptState.PENDING_REVIEW && !wasRegrading;
@@ -728,6 +736,8 @@ public class EssayGradingService {
 
         openCase.resolve(now);
         regradeCaseRepository.saveAndFlush(openCase);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
+        attemptSignals.gradingQueueChanged();
 
         BigDecimal afterDisplayScore = attempt.getDisplayScore() != null
                 ? attempt.getDisplayScore()
