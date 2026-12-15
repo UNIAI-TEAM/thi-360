@@ -1062,9 +1062,11 @@ internal fun AppSessionContent(
         }
         DisposableEffect(shellNavController, appUpdateController) {
             var previousRoute = shellNavController.currentDestination?.route
-            val initialInAttempt = previousRoute == AppRoute.ATTEMPT_PATTERN
-            shellInAttemptRoute = initialInAttempt
-            appUpdateController?.setInAttemptScreen(initialInAttempt || inResumeAttempt)
+            if (previousRoute != null) {
+                val initialInAttempt = previousRoute == AppRoute.ATTEMPT_PATTERN
+                shellInAttemptRoute = initialInAttempt
+                appUpdateController?.setInAttemptScreen(initialInAttempt || inResumeAttempt)
+            }
             val profileRoute = AppRoute.tabRoute(Destination.Account, AppRoute.PROFILE_PATH)
             val verifyEmailRoute = AppRoute.tabRoute(Destination.Account, AppRoute.PROFILE_VERIFY_EMAIL_PATH)
             val accountRootRoute = AppRoute.rootRouteFor(Destination.Account)
