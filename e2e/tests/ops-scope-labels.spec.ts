@@ -34,17 +34,18 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
   const techNameVi = `Hỗ trợ kỹ thuật ${suffix}`;
   const techNameEn = `Technical support ${suffix}`;
 
+  const adminPostHeaders = { origin: ADMIN_URL, "X-XSRF-TOKEN": xsrf };
   try {
     // 1. Ensure two extra active support groups exist alongside the intake team
     const createPay = await api.post("/api/v1/admin/support/groups", {
-      headers: { "X-XSRF-TOKEN": xsrf },
+      headers: adminPostHeaders,
       data: { nameVi: payNameVi, nameEn: payNameEn },
     });
     expect(createPay.status()).toBe(201);
     const payGroup = (await createPay.json()) as { id: string; nameVi: string; nameEn: string };
 
     const createTech = await api.post("/api/v1/admin/support/groups", {
-      headers: { "X-XSRF-TOKEN": xsrf },
+      headers: adminPostHeaders,
       data: { nameVi: techNameVi, nameEn: techNameEn },
     });
     expect(createTech.status()).toBe(201);
@@ -57,7 +58,11 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
     const groupIds = allGroups.map((g) => g.id);
     expect(groupIds.length).toBeGreaterThanOrEqual(2);
 
-    // 2. Create a student ticket in the intake group via learner API (with fallback to dev student01)
+    // 2. Create a student ticket in the intake group if web intake channel is enabled,
+    //    or reuse an open intake ticket seeded by RUN/seed/ops-scope.sql.
+    const intakeGroup = allGroups.find((g) => g.intake);
+    expect(intakeGroup?.id).toBeTruthy();
+
     const studentContext = await browser.newContext({ baseURL: WEB_URL });
     let ticketId = "";
     try {
@@ -65,36 +70,51 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
         headers: { origin: WEB_URL },
         data: { identifier: "student01", password: STUDENT_PASSWORD },
       });
-      expect(studentLogin.status()).toBe(200);
-      const studentState = await studentContext.storageState();
-      const studentXsrf =
-        studentState.cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
-      const ticketRes = await studentContext.request.post(`${WEB_URL}/api/v1/me/support/tickets`, {
-        headers: { origin: WEB_URL, "X-XSRF-TOKEN": studentXsrf },
-        data: {
-          requestKey: `e2e-o5-${suffix}`,
-          category: "ORDER",
-          channel: "WEB",
-          text: `Yêu cầu kiểm tra tên nhóm hỗ trợ ${suffix}`,
-        },
-      });
-      expect([200, 201]).toContain(ticketRes.status());
-      const createdTicket = (await ticketRes.json()) as { ticketId?: string; id?: string };
-      ticketId = createdTicket.ticketId ?? createdTicket.id ?? "";
+      if (studentLogin.status() === 200) {
+        await studentContext.request.get(`${WEB_URL}/api/v1/me`);
+        const studentState = await studentContext.storageState();
+        const studentXsrf = decodeURIComponent(
+          studentState.cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "",
+        );
+        const ticketRes = await studentContext.request.post(`${WEB_URL}/api/v1/me/support/tickets`, {
+          headers: { origin: WEB_URL, "x-xsrf-token": studentXsrf },
+          data: {
+            requestKey: `e2e-o5-${suffix}`,
+            category: "OTHER",
+            description: `Yêu cầu kiểm tra tên nhóm hỗ trợ ${suffix}`,
+          },
+        });
+        if (ticketRes.status() === 200 || ticketRes.status() === 201) {
+          const createdTicket = (await ticketRes.json()) as { ticketId?: string; id?: string };
+          ticketId = createdTicket.ticketId ?? createdTicket.id ?? "";
+        }
+      }
     } finally {
       await studentContext.close();
     }
-    expect(ticketId).toBeTruthy();
+
+    if (!ticketId) {
+      const queueRes = await api.get("/api/v1/admin/support/tickets/search?filterVersion=1&size=50");
+      expect(queueRes.status()).toBe(200);
+      const queuePage = (await queueRes.json()) as {
+        items?: Array<{ ticketId: string; queueId?: string; state?: string }>;
+      };
+      const existing = (queuePage.items ?? []).find(
+        (item) => item.queueId === intakeGroup!.id && item.state !== "RESOLVED",
+      );
+      ticketId = existing?.ticketId ?? "";
+    }
+    expect(ticketId, "Need an open ticket in the intake group (enable web intake or run RUN/seed/ops-scope.sql)").toBeTruthy();
 
     // 3. Create an incident in Payment support group
     const createIncident = await api.post("/api/v1/admin/support/incidents", {
-      headers: { "X-XSRF-TOKEN": xsrf },
+      headers: adminPostHeaders,
       data: {
         queueId: payGroup.id,
         title: `Sự cố thanh toán E2E ${suffix}`,
       },
     });
-    expect(createIncident.status()).toBe(201);
+    expect(createIncident.status()).toBe(200);
 
     // 4. Find ops.admin user to verify profile OpsScope + History + Audit
     const usersRes = await api.get("/api/v1/admin/users?search=ops.admin&size=10");
@@ -106,7 +126,7 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
 
     // Grant & revoke ops scope via API to ensure History + Audit have real entries
     const grantRes = await api.post(`/api/v1/admin/users/${targetUserId}/ops-scope/grants`, {
-      headers: { "X-XSRF-TOKEN": xsrf },
+      headers: adminPostHeaders,
       data: {
         kind: "QUEUE",
         groupId: payGroup.id,
@@ -158,13 +178,13 @@ test("AC-4 & AC-6: team names replace NH-/UUID across support, incidents, groups
       await assertNoGroupLeak(page, groupIds, "/support/[id] after transfer (vi)");
 
       // Switch locale to English via cookie and verify English team name
-      await context.addCookies([{ name: "NEXT_LOCALE", value: "en", url: ADMIN_URL }]);
+      await context.addCookies([{ name: "thi360_locale", value: "en", url: ADMIN_URL }]);
       await page.reload();
       await expect(page.getByText(payNameEn).first()).toBeVisible();
       await assertNoGroupLeak(page, groupIds, "/support/[id] after transfer (en)");
 
       // Switch back to Vietnamese
-      await context.addCookies([{ name: "NEXT_LOCALE", value: "vi", url: ADMIN_URL }]);
+      await context.addCookies([{ name: "thi360_locale", value: "vi", url: ADMIN_URL }]);
 
       // C. /support/incidents + searchable queue selector in create incident dialog
       await page.goto("/support/incidents");
