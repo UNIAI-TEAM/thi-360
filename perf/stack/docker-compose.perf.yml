@@ -39,6 +39,9 @@ x-backend-env: &backend-env
   THI360_REALTIME_PERFMARKS_ENABLED: "true"
   # Giữ tương thích khi run.sh đo bản nền trước O1 (bản sau O1 bỏ qua biến này).
   THI360_OPERATIONS_INTAKE_QUEUEID: d15691d1-54c0-42b9-a3e8-dc44167a0d95
+  # Bật cổng tiếp nhận phiếu hỗ trợ trên web cho các ca đo AC-1/AC-2/AC-3 (khớp ops-publications.json).
+  THI360_OPERATIONS_INTAKE_WEB_ENABLED: "true"
+  THI360_OPERATIONS_INTAKE_WEB_VERSION: privacy-2026-12-12
   THI360_METRICS_PORT: "9464"
 
 x-backend: &backend
