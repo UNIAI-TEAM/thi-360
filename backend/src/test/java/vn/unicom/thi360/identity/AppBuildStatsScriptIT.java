@@ -45,6 +45,10 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
                 redisTemplate.delete(keys);
             }
         }
+        Set<String> tmpKeys = redisTemplate.keys(AppBuildCounter.KEY_PREFIX + "_tmp_stats*");
+        if (tmpKeys != null && !tmpKeys.isEmpty()) {
+            redisTemplate.delete(tmpKeys);
+        }
         touchedDays.clear();
     }
 
@@ -116,6 +120,60 @@ class AppBuildStatsScriptIT extends AbstractIntegrationTest {
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> runStatsScript("2031-06-10", "2031-06-10", "web:123"))
                 .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void cleansUpTempKeyWhenPfmergeFailsMidUnion() {
+        List<String> days = List.of(
+                "2031-07-01", "2031-07-02", "2031-07-03", "2031-07-04", "2031-07-05", "2031-07-06");
+        touchedDays.addAll(days);
+
+        UUID userId = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            seedBuildsForDay(days.get(i), "android", 1, 200, userId.toString());
+        }
+        String corruptDayKey = AppBuildCounter.KEY_PREFIX + "2031-07-06";
+        String corruptHllKey = corruptDayKey + ":android:9999";
+        redisTemplate.opsForSet().add(corruptDayKey, "android:9999");
+        redisTemplate.opsForValue().set(corruptHllKey, "not-a-valid-hll");
+
+        assertThatThrownBy(() -> runStatsScript("2031-07-01", "2031-07-06"))
+                .isInstanceOf(RuntimeException.class);
+
+        Set<String> leftoverTmpKeys = redisTemplate.keys(AppBuildCounter.KEY_PREFIX + "_tmp_stats*");
+        assertThat(leftoverTmpKeys)
+                .as("temporary union key must be deleted even when PFMERGE fails mid-union")
+                .isEmpty();
+    }
+
+    private void seedBuildsForDay(String day, String platform, int startBuild, int count, String userId) {
+        DefaultRedisScript<Long> seedScript = new DefaultRedisScript<>();
+        seedScript.setScriptText("""
+                local dayKey = KEYS[1]
+                local platform = ARGV[1]
+                local startBuild = tonumber(ARGV[2])
+                local count = tonumber(ARGV[3])
+                local userId = ARGV[4]
+                local ttl = tonumber(ARGV[5])
+                for i = 0, count - 1 do
+                  local member = platform .. ':' .. tostring(startBuild + i)
+                  local hllKey = dayKey .. ':' .. member
+                  redis.call('SADD', dayKey, member)
+                  redis.call('PFADD', hllKey, userId)
+                  redis.call('EXPIRE', hllKey, ttl)
+                end
+                redis.call('EXPIRE', dayKey, ttl)
+                return count
+                """);
+        seedScript.setResultType(Long.class);
+        redisTemplate.execute(
+                seedScript,
+                List.of(AppBuildCounter.KEY_PREFIX + day),
+                platform,
+                Integer.toString(startBuild),
+                Integer.toString(count),
+                userId,
+                Long.toString(AppBuildCounter.RETENTION_SECONDS));
     }
 
     private void record(LocalDate day, AppBuild.Platform platform, OptionalLong build, UUID userId) {

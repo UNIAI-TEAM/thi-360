@@ -1,7 +1,9 @@
 package vn.unicom.thi360.shared.appversion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.util.Enumeration;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -87,5 +89,45 @@ class AppBuildHeaderParserTest {
         dupVersion.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.3");
         assertThat(AppBuildHeaderParser.parse(dupVersion))
                 .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.IOS));
+    }
+
+    @Test
+    void returnsUnknownWhenServletRequestThrowsRuntimeException() {
+        MockHttpServletRequest throwingGetHeaders = new MockHttpServletRequest() {
+            @Override
+            public Enumeration<String> getHeaders(String name) {
+                throw new IllegalStateException("simulated getHeaders failure");
+            }
+        };
+        assertThatCode(() -> assertThat(AppBuildHeaderParser.parse(throwingGetHeaders))
+                        .isEqualTo(AppBuild.unknown()))
+                .as("AppBuildHeaderParser.parse must return unknown when getHeaders throws")
+                .doesNotThrowAnyException();
+
+        MockHttpServletRequest throwingNextElement = new MockHttpServletRequest() {
+            @Override
+            public Enumeration<String> getHeaders(String name) {
+                if (AppBuildHeaderParser.BUILD_HEADER.equals(name)) {
+                    return new Enumeration<>() {
+                        @Override
+                        public boolean hasMoreElements() {
+                            return true;
+                        }
+
+                        @Override
+                        public String nextElement() {
+                            throw new IllegalStateException("simulated nextElement failure");
+                        }
+                    };
+                }
+                return super.getHeaders(name);
+            }
+        };
+        throwingNextElement.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        throwingNextElement.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThatCode(() -> assertThat(AppBuildHeaderParser.parse(throwingNextElement))
+                        .isEqualTo(AppBuild.unknown()))
+                .as("AppBuildHeaderParser.parse must return unknown when header enumeration throws")
+                .doesNotThrowAnyException();
     }
 }

@@ -1,9 +1,13 @@
 package vn.unicom.thi360.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,10 +17,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,11 +48,20 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
+import vn.unicom.thi360.identity.api.MobileAuthController;
+import vn.unicom.thi360.identity.api.MobileLoginRequest;
+import vn.unicom.thi360.identity.api.MobileRefreshRequest;
+import vn.unicom.thi360.identity.api.MobileTokenResponse;
+import vn.unicom.thi360.identity.api.RegisterVerifyRequest;
 import vn.unicom.thi360.identity.application.AppBuildCounter;
+import vn.unicom.thi360.identity.application.AuthService;
+import vn.unicom.thi360.identity.application.SelfRegistrationService;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.domain.UserSource;
 import vn.unicom.thi360.identity.domain.UserStatus;
@@ -474,6 +490,130 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
                 .doesNotContain(droppedUserId.toString());
     }
 
+    @Test
+    void headerReadAndCounterFailuresNeverBreakMobileSessionEndpoints(CapturedOutput output) throws Exception {
+        setVietnamTime("2031-05-09", "10:00:00");
+        String suffix = SelfRegistrationSupport.suffix();
+        UserAccount existing = createStudent("cnt.hdrerr." + suffix);
+        PendingRegistrationData pending = startPendingRegistration("cnt.reghdrerr." + suffix);
+
+        String[] refreshTokenHolder = new String[1];
+        assertThatCode(() -> {
+                    MvcResult loginRes = mockMvc.perform(withThrowingAppBuildHeader(
+                                    post("/api/v1/auth/mobile/login")
+                                            .header(ClientIpResolver.X_FORWARDED_FOR, nextLoginIp())
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(json(Map.of(
+                                                    "identifier", existing.getUsername(),
+                                                    "password", PASSWORD))),
+                                    AppBuildHeaderParser.PLATFORM_HEADER))
+                            .andExpect(status().isOk())
+                            .andReturn();
+                    refreshTokenHolder[0] = objectMapper.readTree(
+                                    loginRes.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                            .path("refreshToken")
+                            .asText();
+                })
+                .as("mobileLogin must succeed even when reading app build headers throws")
+                .doesNotThrowAnyException();
+
+        assertThat(refreshTokenHolder[0]).isNotBlank();
+
+        assertThatCode(() -> mockMvc.perform(withThrowingAppBuildHeader(
+                                post("/api/v1/auth/mobile/refresh")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json(Map.of("refreshToken", refreshTokenHolder[0]))),
+                                AppBuildHeaderParser.PLATFORM_HEADER))
+                        .andExpect(status().isOk()))
+                .as("mobileRefresh must succeed even when reading app build headers throws")
+                .doesNotThrowAnyException();
+
+        assertThatCode(() -> mockMvc.perform(withThrowingAppBuildHeader(
+                                post("/api/v1/auth/mobile/register/verify")
+                                        .header(ClientIpResolver.X_FORWARDED_FOR, SelfRegistrationSupport.freshIp())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json(Map.of(
+                                                "registrationId", pending.registrationId(),
+                                                "code", pending.otp()))),
+                                AppBuildHeaderParser.PLATFORM_HEADER))
+                        .andExpect(status().isCreated()))
+                .as("mobileVerifyRegistration must succeed even when reading app build headers throws")
+                .doesNotThrowAnyException();
+
+        UUID sensitiveUserId = UUID.randomUUID();
+        ExecutorService throwingExecutor = new AbstractExecutorService() {
+            @Override
+            public void shutdown() {}
+
+            @Override
+            public List<Runnable> shutdownNow() {
+                return List.of();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return false;
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return false;
+            }
+
+            @Override
+            public boolean awaitTermination(long timeout, TimeUnit unit) {
+                return true;
+            }
+
+            @Override
+            public void execute(Runnable command) {
+                throw new IllegalStateException("unexpected executor error for " + sensitiveUserId);
+            }
+        };
+        AppBuildCounter brokenCounter = new AppBuildCounter(
+                (day, platform, build, userId, ttl) -> {},
+                appBuildTestClockHolder.clock(),
+                throwingExecutor);
+        assertThatCode(() -> brokenCounter.record(sensitiveUserId, AppBuild.of(AppBuild.Platform.ANDROID, 100L)))
+                .as("AppBuildCounter.record must swallow unexpected RuntimeException from executor")
+                .doesNotThrowAnyException();
+
+        AuthService mockAuthService = mock(AuthService.class);
+        SelfRegistrationService mockSelfRegService = mock(SelfRegistrationService.class);
+        AppBuildCounter throwingCounter = mock(AppBuildCounter.class);
+        AuthService.MobileLoginResult fakeResult =
+                new AuthService.MobileLoginResult(sensitiveUserId, "acc", "ref", 900, 3600, false);
+        when(mockAuthService.loginMobile(any(), any(), any())).thenReturn(fakeResult);
+        when(mockAuthService.refreshMobile(any())).thenReturn(fakeResult);
+        when(mockSelfRegService.verifyAndRegisterMobile(any(), any())).thenReturn(fakeResult);
+        doThrow(new IllegalStateException("counter boom for " + sensitiveUserId))
+                .when(throwingCounter)
+                .record(any(), any());
+        MobileAuthController controller =
+                new MobileAuthController(mockAuthService, mockSelfRegService, throwingCounter);
+
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        assertThatCode(() -> {
+                    MobileTokenResponse loginResp =
+                            controller.login(new MobileLoginRequest("u", "p"), req);
+                    MobileTokenResponse refreshResp =
+                            controller.refresh(new MobileRefreshRequest("ref"), req);
+                    MobileTokenResponse verifyResp = controller.verifyRegistration(
+                            new RegisterVerifyRequest(UUID.randomUUID(), "123456"), req);
+                    assertThat(loginResp.accessToken()).isEqualTo("acc");
+                    assertThat(refreshResp.accessToken()).isEqualTo("acc");
+                    assertThat(verifyResp.accessToken()).isEqualTo("acc");
+                })
+                .as("MobileAuthController must still return tokens when AppBuildCounter throws")
+                .doesNotThrowAnyException();
+
+        String logs = output.getOut() + output.getErr();
+        assertThat(logs)
+                .as("counter failure logs must never include userId")
+                .doesNotContain(existing.getId().toString())
+                .doesNotContain(sensitiveUserId.toString());
+    }
+
     private JsonNode assertDoesNotWaitForStalledStore(
             ExecutorService caller, String label, ThrowingMvcCall call) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
@@ -532,6 +672,30 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
                 .header(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID")
                 .header(AppBuildHeaderParser.BUILD_HEADER, "26121501")
                 .header(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+    }
+
+    private static RequestBuilder withThrowingAppBuildHeader(
+            MockHttpServletRequestBuilder delegate, String headerName) {
+        return servletContext -> {
+            MockHttpServletRequest built = delegate.buildRequest(servletContext);
+            MockHttpServletRequest throwing =
+                    new MockHttpServletRequest(servletContext, built.getMethod(), built.getRequestURI()) {
+                        @Override
+                        public Enumeration<String> getHeaders(String name) {
+                            if (headerName.equalsIgnoreCase(name)) {
+                                throw new IllegalStateException("simulated header read failure");
+                            }
+                            return super.getHeaders(name);
+                        }
+                    };
+            throwing.setRemoteAddr(built.getRemoteAddr());
+            throwing.setContentType(built.getContentType());
+            throwing.setContent(built.getContentAsByteArray());
+            throwing.setCharacterEncoding(built.getCharacterEncoding());
+            Collections.list(built.getHeaderNames()).forEach(h ->
+                    Collections.list(built.getHeaders(h)).forEach(v -> throwing.addHeader(h, v)));
+            return throwing;
+        };
     }
 
     private static void applyHeaders(MockHttpServletRequestBuilder req, HeaderVariant v) {
