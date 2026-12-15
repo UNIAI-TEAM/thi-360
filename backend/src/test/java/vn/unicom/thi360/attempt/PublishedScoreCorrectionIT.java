@@ -184,6 +184,89 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         assertThat(score(attemptId)).isZero();
     }
 
+    @Test
+    void gradingManagerApprovesWithoutDelegationAndBlocksSelfOrRevokedPublish() throws Exception {
+        Actor maker = actor("GRADING.MODIFY");
+        Actor reviewer = actor("GRADING.MANAGE");
+        Actor anotherModifier = actor("GRADING.MODIFY");
+        Actor editor = actor("QUESTION.VIEW", "QUESTION.MODIFY");
+        Actor learner = actor();
+        UUID question = createQuestion(editor);
+        ready(editor, question);
+        UUID a = scoredAttemptOf(question, 1, learner);
+        editQuestion(editor, question, false);
+        ready(editor, question);
+
+        UUID caseId = UUID.fromString(response(call(maker, "", Map.of(
+                "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))
+                .andExpect(status().isOk())).required("id").asText());
+        String entry = "/" + caseId;
+        call(maker, entry + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+
+        mockMvc.perform(get(PATH + entry).header(HttpHeaders.AUTHORIZATION, "Bearer " + reviewer.token()))
+                .andExpect(status().isOk());
+
+        Map<String, Object> approval = Map.of("version", 1, "attemptIds", List.of(a), "decision", "APPROVE");
+        call(maker, entry + "/approval", approval).andExpect(status().isForbidden());
+        call(anotherModifier, entry + "/approval", approval).andExpect(status().isForbidden());
+        call(reviewer, entry + "/approval", Map.of("version", 0, "attemptIds", List.of(a), "decision", "APPROVE"))
+                .andExpect(status().isConflict());
+        call(reviewer, entry + "/approval", Map.of("version", 1, "attemptIds", List.of(UUID.randomUUID()), "decision", "APPROVE"))
+                .andExpect(status().isConflict());
+        call(reviewer, entry + "/approval", approval).andExpect(status().isOk());
+        call(reviewer, entry + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
+
+        // Revoke GRADING.MANAGE between approval and publication -> AC-3 must block publish.
+        db.update("""
+                DELETE FROM identity.role_permission
+                WHERE role_id IN (SELECT role_id FROM identity.user_role WHERE user_id = ?)
+                  AND permission_id = (SELECT id FROM identity.permission WHERE code = 'GRADING.MANAGE')
+                """, reviewer.id());
+        call(maker, entry + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
+        assertThat(publications(caseId)).isZero();
+
+        // Re-grant GRADING.MANAGE on a new case, then kill reviewer session -> AC-3 must block publish.
+        Actor secondReviewer = actor("GRADING.MANAGE");
+        UUID case2 = UUID.fromString(response(call(maker, "", Map.of(
+                "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))
+                .andExpect(status().isOk())).required("id").asText());
+        call(maker, "/" + case2 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        call(secondReviewer, "/" + case2 + "/approval", approval).andExpect(status().isOk());
+        String reviewerSession = db.queryForObject(
+                "SELECT reviewer_session FROM attempt.score_correction WHERE id = ?", String.class, case2);
+        sessionStore.deleteSession(reviewerSession);
+        call(maker, "/" + case2 + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
+        assertThat(publications(case2)).isZero();
+
+        // Platform admin cannot self-approve, but can approve another maker's case without delegation.
+        Actor platform = platformActor();
+        UUID platformCase = UUID.fromString(response(call(platform, "", Map.of(
+                "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))
+                .andExpect(status().isOk())).required("id").asText());
+        call(platform, "/" + platformCase + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        call(platform, "/" + platformCase + "/approval", approval).andExpect(status().isForbidden());
+
+        UUID case3 = UUID.fromString(response(call(maker, "", Map.of(
+                "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))
+                .andExpect(status().isOk())).required("id").asText());
+        call(maker, "/" + case3 + "/preview", Map.of("version", 0)).andExpect(status().isOk());
+        call(platform, "/" + case3 + "/approval", approval).andExpect(status().isOk());
+        call(maker, "/" + case3 + "/publication", Map.of("version", 2)).andExpect(status().isOk());
+        assertThat(publications(case3)).isOne();
+    }
+
+    private Actor platformActor() throws Exception {
+        var login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String token = login.getCookie(vn.unicom.thi360.shared.security.AuthCookieService.ACCESS_TOKEN_COOKIE).getValue();
+        UUID id = UUID.fromString(com.nimbusds.jwt.JWTParser.parse(token).getJWTClaimsSet().getSubject());
+        return new Actor(id, token, "platform");
+    }
+
+    @Autowired vn.unicom.thi360.shared.security.SessionStore sessionStore;
+
     private JsonNode learnerHistory(Actor learner, UUID attempt) throws Exception {
         var rows = response(mockMvc.perform(get("/api/v1/me/attempts/{id}/result/revisions", attempt)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + learner.token())).andExpect(status().isOk()));

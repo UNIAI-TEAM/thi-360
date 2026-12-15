@@ -687,6 +687,101 @@ FROM support.evidence WHERE id=?
         return grant;
     }
 
+    @Test
+    void supportGroupMembersManageAndReadHeldEvidenceWithoutDelegation() throws Exception {
+        var learner = login(false, ANDROID);
+        String intent = key();
+        UUID id = accepted(upload(learner, ANDROID, intent, key(), "image/png", PNG));
+        UUID ticket = bind(learner, ANDROID, intent, "group-scope-hold", id);
+        UUID team = jdbc.queryForObject("SELECT queue_id FROM support.ticket WHERE id=?", UUID.class, ticket);
+
+        UUID otherTeam = UUID.randomUUID();
+        String otherShort = otherTeam.toString().substring(0, 8);
+        jdbc.update(
+                """
+                INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+                VALUES (?,?,?,?,?,'ACTIVE',false)
+                """,
+                otherTeam,
+                "Nhóm khác " + otherShort,
+                "Other team " + otherShort,
+                ("nhóm khác " + otherShort).toLowerCase(java.util.Locale.ROOT),
+                ("other team " + otherShort).toLowerCase(java.util.Locale.ROOT));
+
+        newAccount();
+        var inGroupEditor = deskLoginWithPermissions(team, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        newAccount();
+        var inGroupViewer = deskLoginWithPermissions(team, "SUPPORT.VIEW");
+        newAccount();
+        var outOfGroupStaff = deskLoginWithPermissions(otherTeam, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+
+        UUID caseId = UUID.randomUUID();
+        String holds = "/api/v1/admin/support/files/" + id + "/holds";
+        String sealed = holds + "/" + caseId + "/content";
+        String command = mapper.writeValueAsString(java.util.Map.of(
+                "caseId", caseId,
+                "basis", "DISPUTE",
+                "reviewAt", java.time.Instant.now().plusSeconds(86400).toString()));
+
+        mockMvc.perform(inGroupViewer.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(inGroupEditor.authorize(post(holds)).header("Origin", adminOrigin)
+                        .contentType("application/json").content(command))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(inGroupViewer.authorize(get(sealed)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
+        mockMvc.perform(inGroupViewer.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(get(sealed))).andExpect(status().isForbidden());
+        mockMvc.perform(outOfGroupStaff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
+                .andExpect(status().isForbidden());
+
+        // Platform admin bypasses group scope for held evidence read and release.
+        var platformLogin = mockMvc.perform(post("/api/v1/auth/login")
+                        .header(vn.unicom.thi360.shared.security.ClientIpResolver.X_FORWARDED_FOR,
+                                SelfRegistrationSupport.freshIp())
+                        .contentType("application/json")
+                        .content("{\"identifier\":\"platform\",\"password\":\"" + TEST_PLATFORM_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var platformCookie = platformLogin.getCookie(vn.unicom.thi360.shared.security.AuthCookieService.ACCESS_TOKEN_COOKIE);
+        var platformXsrf = platformLogin.getCookie(vn.unicom.thi360.shared.security.AuthCookieService.XSRF_COOKIE);
+        mockMvc.perform(get(sealed).cookie(platformCookie))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(PNG));
+        mockMvc.perform(delete(holds + "/" + caseId)
+                        .cookie(platformCookie, platformXsrf)
+                        .header(vn.unicom.thi360.shared.security.AuthCookieService.XSRF_HEADER, platformXsrf.getValue())
+                        .header("Origin", adminOrigin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(inGroupViewer.authorize(get(sealed))).andExpect(status().isNotFound());
+    }
+
+    private Session deskLoginWithPermissions(UUID team, String... permissions) throws Exception {
+        UUID role = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO identity.role(id,code,code_normalized,name,access) VALUES(?,?,?,?,1)",
+                role, role.toString(), role.toString(), "File fixture");
+        jdbc.update(
+                "INSERT INTO identity.user_role(user_id,role_id) VALUES(?,?)",
+                account.getId(), role);
+        for (String code : permissions) {
+            jdbc.update(
+                    "INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM identity.permission WHERE code=?",
+                    role, code);
+        }
+        jdbc.update(
+                "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES('APP',?,'QUEUE',?)",
+                account.getId(), team.toString());
+        return login(true, WEB);
+    }
+
     private Session deskLogin(UUID team) throws Exception {
         UUID role = UUID.randomUUID();
         jdbc.update(
