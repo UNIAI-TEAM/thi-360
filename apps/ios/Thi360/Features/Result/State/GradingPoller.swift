@@ -568,8 +568,8 @@ actor GradingPoller {
     }
 
     private func interruptibleSleep(untilElapsed target: Duration, generation activeGen: UInt64) async {
-        let task = Task { [driver] in
-            try? await driver.sleep(untilElapsed: target)
+        let task = Task<Void, Never> { [driver] in
+            _ = try? await driver.sleep(untilElapsed: target)
         }
         sleepTask = task
         await task.value

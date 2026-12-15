@@ -276,8 +276,8 @@ final class WaitingPoller {
     }
 
     private func interruptibleSleep(seconds: TimeInterval, generation activeGen: UInt64) async -> Bool {
-        let task = Task { [clock] in
-            try? await clock.sleep(seconds: seconds)
+        let task = Task<Void, Never> { [clock] in
+            _ = try? await clock.sleep(seconds: seconds)
         }
         sleepTask = task
         await task.value

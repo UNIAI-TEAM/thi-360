@@ -606,11 +606,11 @@ final class ReviewViewModel {
         clock: (any RealtimeClock)?,
         generation activeGen: UInt64
     ) async {
-        let task = Task { [aiPollSleep] in
+        let task = Task<Void, Never> { [aiPollSleep] in
             if let clock {
-                try? await clock.sleep(for: duration)
+                _ = try? await clock.sleep(for: duration)
             } else {
-                try? await aiPollSleep(duration)
+                _ = try? await aiPollSleep(duration)
             }
         }
         aiSleepTask = task

@@ -1,9 +1,9 @@
 import Foundation
 
-@MainActor
-final class RealtimeHubRegistry {
+final class RealtimeHubRegistry: @unchecked Sendable {
     static let shared = RealtimeHubRegistry()
 
+    private let lock = NSLock()
     private weak var liveHub: RealtimeHub?
 
     private static var isRunningTests: Bool {
@@ -12,11 +12,11 @@ final class RealtimeHubRegistry {
 
     var defaultHub: RealtimeHub? {
         guard !Self.isRunningTests else { return nil }
-        return liveHub
+        return lock.withLock { liveHub }
     }
 
     func registerLiveHub(_ hub: RealtimeHub?) {
         guard !Self.isRunningTests else { return }
-        liveHub = hub
+        lock.withLock { liveHub = hub }
     }
 }

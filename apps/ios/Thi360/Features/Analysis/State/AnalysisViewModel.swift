@@ -800,11 +800,11 @@ final class AnalysisViewModel {
         clock: (any RealtimeClock)?,
         generation myPollGeneration: Int
     ) async {
-        let task = Task { [pollSleep] in
+        let task = Task<Void, Never> { [pollSleep] in
             if let clock {
-                try? await clock.sleep(for: duration)
+                _ = try? await clock.sleep(for: duration)
             } else {
-                try? await pollSleep(duration)
+                _ = try? await pollSleep(duration)
             }
         }
         pollSleepTask = task

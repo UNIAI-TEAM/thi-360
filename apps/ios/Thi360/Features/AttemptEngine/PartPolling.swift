@@ -187,8 +187,8 @@ final class PartPolling {
     }
 
     private func interruptibleSleep(for duration: Duration, generation activeGen: UInt64) async {
-        let task = Task { [clock] in
-            try? await clock.sleep(for: duration)
+        let task = Task<Void, Never> { [clock] in
+            _ = try? await clock.sleep(for: duration)
         }
         sleepTask = task
         await task.value

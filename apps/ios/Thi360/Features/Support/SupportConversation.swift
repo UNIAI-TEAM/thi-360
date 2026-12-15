@@ -306,8 +306,8 @@ enum SupportFilePreviewMonitor {
 
         while !Task.isCancelled && !stopped {
             if !pendingSignalCheck {
-                let task = Task {
-                    try? await clock.sleep(for: interval)
+                let task = Task<Void, Never> {
+                    _ = try? await clock.sleep(for: interval)
                 }
                 sleepTask = task
                 await task.value
