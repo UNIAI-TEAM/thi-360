@@ -5,14 +5,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.navigation.compose.rememberNavController
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +27,9 @@ import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.feature.player.PlayerTestTags
 import vn.unicom.thi360.feature.result.review.ReviewTestTags
 import vn.unicom.thi360.feature.richcontent.formula.SourceBoxFormulaEngine
@@ -301,5 +309,213 @@ class ResultNavigationTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("4,5/5")
+    }
+
+    private fun waitUntilWithManualClock(
+        timeoutMillis: Long = 5_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + timeoutMillis * 1_000_000L
+        while (!condition()) {
+            if (System.nanoTime() >= deadline) {
+                throw AssertionError("Condition not met within ${timeoutMillis}ms")
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            Thread.sleep(20L)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun returningFromReviewKeepsGradingPollerAndAttemptSseActive() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        val pendingReview = ResultTestFixtures.loadResult("pending-review").copy(
+            reviewAvailable = true,
+            regrading = false,
+            essayAiPending = false,
+        )
+        val scored = ResultTestFixtures.loadResult("scored").copy(
+            displayScore = java.math.BigDecimal("4.5"),
+        )
+        val returnScored = AtomicBoolean(false)
+        val resultCalls = AtomicInteger(0)
+
+        server.respondDynamic("GET", "/api/v1/me/attempts/$attemptId/result") {
+            resultCalls.incrementAndGet()
+            val body = if (returnScored.get()) scored else pendingReview
+            ContractFakeServer.jsonResponse(200, ResultTestFixtures.encodeResult(body))
+        }
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/$attemptId/review",
+            200,
+            ResultTestFixtures.readIndexedRaw("getReview", 200, "full-solution"),
+        )
+
+        val fakeHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        val pollerRef = AtomicReference<GradingPoller?>(null)
+        val deps = createDeps().copy(
+            pollerFactory = {
+                GradingPoller(
+                    clockMillis = { composeRule.mainClock.currentTime },
+                    realtimeHub = fakeHub,
+                ).also(pollerRef::set)
+            },
+        )
+        var navigator: AppNavigator? = null
+
+        try {
+            composeRule.setContent {
+                val navController = rememberNavController()
+                val appNav = AppNavigator(navController)
+                navigator = appNav
+                CompositionLocalProvider(LocalResultDependenciesOverride provides deps) {
+                    Thi360App(
+                        preferences = AppPreferences(locale = AppLocale.VI),
+                        navController = navController,
+                        navigator = appNav,
+                    )
+                }
+            }
+            val nav = checkNotNull(navigator)
+            composeRule.runOnIdle { nav.openResult(attemptId) }
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(ResultTestTags.CONTENT_LIST))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    pollerRef.get()?.phase?.value is PollPhase.Polling &&
+                    fakeHub.subscriberCount >= 1
+            }
+
+            composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+                .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
+            composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(ReviewTestTags.HEADER_SUBTITLE))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    fakeHub.subscriberCount == 0
+            }
+
+            val callsBeforeBack = resultCalls.get()
+            composeRule.onNodeWithTag(ReviewTestTags.BACK_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodes(hasTestTag(ResultTestTags.screenFor(attemptId)))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    resultCalls.get() > callsBeforeBack &&
+                    pollerRef.get()?.phase?.value != PollPhase.Idle
+            }
+
+            assertTrue(
+                "Returning from Review must keep GradingPoller in Polling, was ${pollerRef.get()?.phase?.value}",
+                pollerRef.get()?.phase?.value is PollPhase.Polling,
+            )
+            assertTrue(
+                "Returning from Review must keep ATTEMPT SSE subscribed",
+                fakeHub.subscriberCount >= 1,
+            )
+
+            val callsBeforeSignal = resultCalls.get()
+            returnScored.set(true)
+            fakeHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+
+            composeRule.waitUntil(5_000L) {
+                resultCalls.get() > callsBeforeSignal &&
+                    composeRule.onAllNodes(
+                        hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and
+                            hasText("4,5/5", substring = true),
+                    ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("4,5/5")
+        } finally {
+            pollerRef.get()?.stop()
+            fakeHub.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun rapidTabSwitchBackDuringExitAnimationKeepsGradingPollerAndAttemptSseActive() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        val grading = ResultTestFixtures.loadResult("grading")
+        val scored = ResultTestFixtures.loadResult("scored").copy(
+            displayScore = java.math.BigDecimal("4.5"),
+        )
+        val returnScored = AtomicBoolean(false)
+        val resultCalls = AtomicInteger(0)
+
+        server.respondDynamic("GET", "/api/v1/me/attempts/$attemptId/result") {
+            resultCalls.incrementAndGet()
+            val body = if (returnScored.get()) scored else grading
+            ContractFakeServer.jsonResponse(200, ResultTestFixtures.encodeResult(body))
+        }
+
+        val fakeHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        val pollerRef = AtomicReference<GradingPoller?>(null)
+        val deps = createDeps().copy(
+            pollerFactory = {
+                GradingPoller(
+                    clockMillis = { composeRule.mainClock.currentTime },
+                    realtimeHub = fakeHub,
+                ).also(pollerRef::set)
+            },
+        )
+        var navigator: AppNavigator? = null
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val navController = rememberNavController()
+                val appNav = AppNavigator(navController)
+                navigator = appNav
+                CompositionLocalProvider(LocalResultDependenciesOverride provides deps) {
+                    Thi360App(
+                        preferences = AppPreferences(locale = AppLocale.VI),
+                        navController = navController,
+                        navigator = appNav,
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(100L)
+            val nav = checkNotNull(navigator)
+            composeRule.runOnIdle { nav.openResult(attemptId) }
+            waitUntilWithManualClock {
+                composeRule.onAllNodes(hasTestTag(ResultTestTags.screenFor(attemptId)))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    pollerRef.get()?.phase?.value is PollPhase.Polling &&
+                    fakeHub.subscriberCount >= 1
+            }
+
+            val callsBeforeSwitch = resultCalls.get()
+            composeRule.runOnUiThread { nav.switchTab(Destination.Account, reload = false) }
+            composeRule.mainClock.advanceTimeBy(50L)
+            composeRule.runOnUiThread { nav.switchTab(Destination.MyExams, reload = false) }
+            composeRule.mainClock.advanceTimeBy(300L)
+
+            assertTrue(
+                "Rapid tab switch back must resume GradingPoller from Paused, was ${pollerRef.get()?.phase?.value}",
+                pollerRef.get()?.phase?.value is PollPhase.Polling,
+            )
+            waitUntilWithManualClock {
+                resultCalls.get() > callsBeforeSwitch &&
+                    fakeHub.subscriberCount >= 1
+            }
+
+            val callsBeforeSignal = resultCalls.get()
+            returnScored.set(true)
+            fakeHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+
+            waitUntilWithManualClock {
+                resultCalls.get() > callsBeforeSignal &&
+                    composeRule.onAllNodes(
+                        hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and
+                            hasText("4,5/5", substring = true),
+                    ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("4,5/5")
+            assertTrue(pollerRef.get()?.phase?.value is PollPhase.Idle)
+        } finally {
+            pollerRef.get()?.stop()
+            fakeHub.close()
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }
