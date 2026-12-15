@@ -458,6 +458,7 @@ struct AppRootView: View {
             let currentState = sessionStore?.state ?? .active
             let isBiometricPromptActive = resolvedBiometricManager?.isPromptingEnable == true
             Task {
+                await sessionStore?.setRealtimeForeground(newPhase == .active)
                 await router.inboundLinkRouter.notifyScenePhaseChanged(newPhase, sessionState: currentState)
             }
             if newPhase == .active {

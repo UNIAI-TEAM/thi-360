@@ -1,10 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, type ProfilerOnRenderCallback } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
 import en from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
@@ -1594,5 +1596,81 @@ describe("Bước 2 cấp hàng loạt: hiển thị/ẩn mật khẩu trong b�
         el.textContent === "  Weak  123 ",
     );
     expect(revealed).toHaveClass("whitespace-pre-wrap");
+  });
+
+  it("AC-1 & AC-7: đợt đang xử lý nghe admin.import-batch (60s healthy + signal refetch, 2s unhealthy); dừng nghe khi tới trạng thái cuối; 403 ẩn dữ liệu lô cũ", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    let state: "processing1" | "processing2" | "completed" | "403" = "processing1";
+    const getBatchMock = vi.fn<BulkImportApiDeps["getImportBatch"]>(async () => {
+      if (state === "403") throw new BulkImportApiError(403, "no permission", "FORBIDDEN");
+      if (state === "completed") {
+        return makeBatch({ status: "COMPLETED", totalRows: 4, validRows: 4, createdRows: 4, failedRows: 0 });
+      }
+      if (state === "processing2") {
+        return makeBatch({ status: "PROCESSING", totalRows: 4, validRows: 4, createdRows: 3, failedRows: 0 });
+      }
+      return makeBatch({ status: "PROCESSING", totalRows: 4, validRows: 4, createdRows: 1, failedRows: 0 });
+    });
+
+    const { client } = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
+          <BulkImportBatchView batchId={BATCH_ID} deps={makeDeps({ getImportBatch: getBatchMock })} />
+        </SessionProvider>
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByText("1 / 4 dòng")).toBeInTheDocument();
+    expect(hub.listenerCount("admin.import-batch")).toBe(1);
+
+    const query = client
+      .getQueryCache()
+      .findAll({ queryKey: ["bulk-import", "detail", BATCH_ID] })
+      .find((q) => q.observers.length > 0);
+    const readInterval = () => {
+      const fn = query?.observers[0]?.options.refetchInterval as
+        | ((q: unknown) => number | false)
+        | undefined;
+      return fn?.(query);
+    };
+    expect(readInterval()).toBe(60_000);
+
+    // Mất kênh -> chuyển về 2s
+    act(() => {
+      hub.setHealth("unhealthy");
+    });
+    expect(readInterval()).toBe(2_000);
+    act(() => {
+      hub.setHealth("healthy");
+    });
+
+    // Nhận tín hiệu admin.import-batch cho đúng batchId -> refetch ngay
+    state = "processing2";
+    act(() => {
+      hub.emit("admin.import-batch", BATCH_ID);
+    });
+    expect(await screen.findByText("3 / 4 dòng")).toBeInTheDocument();
+
+    // 403 trên đợt đang theo dõi -> ẩn ngay dữ liệu lô cũ
+    state = "403";
+    act(() => {
+      hub.emit("admin.import-batch", BATCH_ID);
+    });
+    await waitFor(() => expect(screen.queryByText("3 / 4 dòng")).toBeNull());
+    expect(screen.queryByText("students.xlsx")).toBeNull();
+
+    // Hồi phục sang COMPLETED -> dừng đăng ký hub và bỏ qua tín hiệu đến muộn
+    state = "completed";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["bulk-import", "detail", BATCH_ID] });
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "students.xlsx" })).toBeInTheDocument();
+    await waitFor(() => expect(hub.listenerCount("admin.import-batch")).toBe(0));
+
+    const callsAtTerminal = getBatchMock.mock.calls.length;
+    act(() => {
+      hub.emit("admin.import-batch", BATCH_ID);
+    });
+    expect(getBatchMock).toHaveBeenCalledTimes(callsAtTerminal);
   });
 });

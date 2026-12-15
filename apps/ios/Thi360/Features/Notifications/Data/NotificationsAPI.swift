@@ -57,13 +57,19 @@ final class OpenAPINotificationsAPI: NotificationsAPIClient, Sendable {
     static let supportedKinds = ["ANNOUNCEMENT"]
 
     private let client: Client
+    private let principalProvider: @Sendable () -> String?
 
     init(apiClient: MobileAPIClient) {
         self.client = apiClient.makeAuthenticatedClient(leadingMiddlewares: [NotificationsWireMiddleware()])
+        self.principalProvider = { apiClient.principalStore.current() }
     }
 
-    init(client: Client) {
+    init(
+        client: Client,
+        principalProvider: @escaping @Sendable () -> String? = { nil }
+    ) {
         self.client = client
+        self.principalProvider = principalProvider
     }
 
     func listNotifications(page: Int, size: Int) async throws -> NotificationPage {
@@ -247,9 +253,14 @@ final class OpenAPINotificationsAPI: NotificationsAPIClient, Sendable {
     }
 
     func markAllRead() async throws {
+        guard let expectedPrincipal = principalProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !expectedPrincipal.isEmpty
+        else {
+            throw PrincipalError.missingPrincipal
+        }
         do {
             let output = try await client.markAllMyNotificationsRead(
-                query: .init(supports: Self.supportedKinds)
+                query: .init(supports: Self.supportedKinds, expectedPrincipal: expectedPrincipal)
             )
             switch output {
             case .noContent:
@@ -263,7 +274,7 @@ final class OpenAPINotificationsAPI: NotificationsAPIClient, Sendable {
             case let .notFound(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 404, body: try response.body.any)
             case let .conflict(response):
-                throw await MobileApiError.decodeErrorBody(statusCode: 409, body: try response.body.any)
+                throw MobileApiError.api(statusCode: 409, error: Self.toApiError(try response.body.json))
             case let .preconditionFailed(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 412, body: try response.body.any)
             case let .contentTooLarge(response):
@@ -282,6 +293,13 @@ final class OpenAPINotificationsAPI: NotificationsAPIClient, Sendable {
                 }
                 throw MobileApiError.unexpectedResponse(statusCode: statusCode)
             }
+        } catch let error as PrincipalError {
+            throw error
+        } catch let clientError as ClientError {
+            if let principalError = clientError.underlyingError as? PrincipalError {
+                throw principalError
+            }
+            throw MobileApiError.classify(clientError)
         } catch {
             throw MobileApiError.classify(error)
         }

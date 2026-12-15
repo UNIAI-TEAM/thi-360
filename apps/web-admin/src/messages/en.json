@@ -3171,7 +3171,8 @@
       "USER": "Accounts",
       "GRADING": "Essay grading",
       "ANNOUNCEMENT": "Announcements",
-      "SUPPORT": "Support"
+      "SUPPORT": "Support",
+      "REPORT": "Reports"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3316,9 +3317,24 @@
         "shortName": "Handle support tickets"
       },
       "SUPPORT_MANAGE": {
-        "description": "Create, rename, suspend, reopen, set intake team, and view support team members",
+        "description": "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams",
         "name": "Manage support teams",
         "shortName": "Manage support teams"
+      },
+      "REPORT_VIEW": {
+        "description": "View reports for assigned metric groups",
+        "name": "View reports",
+        "shortName": "View reports"
+      },
+      "REPORT_EXPORT": {
+        "description": "Export reports for assigned metric groups",
+        "name": "Export reports",
+        "shortName": "Export reports"
+      },
+      "REPORT_MANAGE": {
+        "description": "Grant and revoke all report groups for other users without granting access to report metrics",
+        "name": "Manage report groups",
+        "shortName": "Manage report groups"
       }
     },
     "permissionsTab": {
@@ -11593,7 +11609,14 @@
     "prevPage": "‹ Previous",
     "nextPage": "Next ›",
     "gradeOverdue": "{count} overdue",
-    "gradeOverdueHint": "Overdue essay items need grading"
+    "gradeOverdueHint": "Overdue essay items need grading",
+    "ordersDeniedTitle": "Order queue is outside your access scope",
+    "ordersDeniedDesc": "Order counts and links have been hidden. Other work queues continue updating normally.",
+    "gradingDeniedTitle": "Essay grading queue is outside your access scope",
+    "gradingDeniedDesc": "Grading counts and links have been hidden. Other work queues continue updating normally.",
+    "casesDeniedTitle": "This work list is outside your access scope",
+    "casesDeniedDesc": "Previously shown items have been hidden because your access is no longer active.",
+    "reloadAction": "Reload"
   },
   "desk": {
     "supportTabsLabel": "Support navigation",
@@ -11985,7 +12008,27 @@
     "AI": "AI",
     "OTHER": "Other",
     "APP": "App",
-    "MASTER": "Platform"
+    "MASTER": "Platform",
+    "inlineDeniedTicketDesc": "You no longer have access to read this ticket or it is outside your assigned support queues. Previously shown details and actions have been hidden.",
+    "inlineDeniedReload": "Reload",
+    "inlineDeniedBackDashboard": "Back to dashboard",
+    "inlineReadonlyChip": "Read-only",
+    "inlineReadonlyBannerTitle": "Ticket is in read-only mode",
+    "inlineReadonlyBannerDesc": "Your account currently cannot update this ticket. Action buttons and reply composers have been hidden.",
+    "inlineReadonlyFoot": "Reply and internal note composers are unavailable in read-only mode.",
+    "inlineHistoryDeniedTitle": "Workflow history unavailable",
+    "inlineHistoryDeniedDesc": "Workflow updates for this ticket are outside your current edit access scope. Previously shown history has been hidden.",
+    "inlineMessagesDeniedTitle": "Conversation unavailable",
+    "inlineMessagesDeniedDesc": "Messages for this ticket are currently outside your read access scope. Previously shown messages have been hidden.",
+    "inlineQueueDeniedTitle": "Support queue unavailable",
+    "inlineQueueDeniedDesc": "Read access to the support queue is no longer active. Previously shown tickets and counts have been hidden.",
+    "inlineIncidentsDeniedTitle": "Incident list unavailable",
+    "inlineIncidentsDeniedDesc": "Read access to the incident list is no longer active. Previously shown incidents and counts have been hidden.",
+    "cursorErrorEyebrow": "Pagination error",
+    "cursorErrorTitle": "Could not load the first page",
+    "cursorErrorDesc": "The previous page cursor is no longer valid. Your filters were kept and reloading from the first page also failed; stale rows have been hidden.",
+    "cursorErrorReloadFirst": "Reload first page",
+    "cursorErrorClearFilters": "Clear filters"
   },
   "reports": {
     "WEB": "Website",
@@ -12489,7 +12532,9 @@
       "STUDENT_NOTIFICATION": "Student notification",
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
-    }
+    },
+    "inlineDeniedTitle": "This audit record is unavailable",
+    "inlineDeniedDesc": "This record no longer exists or is outside your current access scope. The action label and previously shown details have been hidden."
   },
   "support": {
     "question": {
@@ -12683,7 +12728,7 @@
       "membersErrorTitle": "Could not load team members",
       "membersErrorDescription": "Please check your network connection and try again.",
       "footerManage": "Adding or removing members here also updates the support teams on their profile (Roles & permissions tab).",
-      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles, View support tickets, and access to this team.",
+      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles and View support tickets permissions.",
       "addConfirmTitle": "Add member?",
       "addConfirmDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have View support tickets permission.",
       "addConfirmButton": "Add to team",

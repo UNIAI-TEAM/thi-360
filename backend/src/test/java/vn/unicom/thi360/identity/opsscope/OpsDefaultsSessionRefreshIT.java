@@ -52,20 +52,24 @@ class OpsDefaultsSessionRefreshIT extends OpsScopeTestSupport {
                     Permissions.SUPPORT_MODIFY,
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
-                    Permissions.REPORT_EXPORT);
+                    Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE);
             removeGrants(operationsRoleId,
                     Permissions.SUPPORT_VIEW,
                     Permissions.SUPPORT_MODIFY,
                     Permissions.REPORT_VIEW);
             jdbc.update("""
                     DELETE FROM identity.user_permission
-                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
-                    """, Permissions.SUPPORT_MANAGE);
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code IN (?, ?))
+                    """, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
             jdbc.update("""
                     DELETE FROM identity.role_permission
-                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
-                    """, Permissions.SUPPORT_MANAGE);
-            jdbc.update("DELETE FROM identity.permission WHERE code = ?", Permissions.SUPPORT_MANAGE);
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code IN (?, ?))
+                    """, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
+            jdbc.update(
+                    "DELETE FROM identity.permission WHERE code IN (?, ?)",
+                    Permissions.SUPPORT_MANAGE,
+                    Permissions.REPORT_MANAGE);
             authzSnapshotService.evict(sysAdmin.userId());
             authzSnapshotService.evict(opsUser.userId());
 
@@ -76,7 +80,8 @@ class OpsDefaultsSessionRefreshIT extends OpsScopeTestSupport {
                     Permissions.SUPPORT_MODIFY,
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
-                    Permissions.REPORT_EXPORT);
+                    Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE);
             assertThat(opsPermsBefore).doesNotContain(
                     Permissions.SUPPORT_VIEW,
                     Permissions.SUPPORT_MODIFY,
@@ -93,10 +98,11 @@ class OpsDefaultsSessionRefreshIT extends OpsScopeTestSupport {
                     Permissions.SUPPORT_MODIFY,
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
-                    Permissions.REPORT_EXPORT);
+                    Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE);
             assertThat(opsPermsAfter)
                     .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
-                    .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
+                    .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
 
             mockMvc.perform(get("/api/v1/admin/operations/entries").cookie(opsUser.cookie()))
                     .andExpect(status().isOk())
@@ -116,7 +122,8 @@ class OpsDefaultsSessionRefreshIT extends OpsScopeTestSupport {
                     Permissions.SUPPORT_MODIFY,
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
-                    Permissions.REPORT_EXPORT);
+                    Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE);
             restoreGrants(operationsRoleId,
                     Permissions.SUPPORT_VIEW,
                     Permissions.SUPPORT_MODIFY,

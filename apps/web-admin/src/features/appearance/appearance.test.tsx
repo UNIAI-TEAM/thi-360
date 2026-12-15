@@ -18,6 +18,8 @@ import en from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
+import { PRINCIPAL_HEADER_NAME, PrincipalMismatchError } from "@thi360/api-client";
+import { getPrincipalGuard } from "@/lib/api/client";
 import {
   AppearanceApiError,
   applyAppearanceToDocument,
@@ -755,6 +757,60 @@ describe("appearance api client", () => {
     expect(request.url).toMatch(/\/api\/v1\/admin\/appearance\/reset$/);
     expect(request.headers.get("x-xsrf-token")).toBe("xsrf-reset");
     expect(await request.json()).toEqual({ version: 2 });
+  });
+
+  it("AC-5: PUT /admin/appearance và POST /admin/appearance/reset đi qua PrincipalGuard; GET công khai /api/v1/appearance không so principal", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:admin-A");
+    document.cookie = "thi360_xsrf=xsrf-guard; path=/";
+
+    try {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(DEFAULT_SERVER), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:other-principal",
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(DEFAULT_SERVER), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:admin-B",
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(DEFAULT_SERVER), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              [PRINCIPAL_HEADER_NAME]: "APP:admin-B",
+            },
+          }),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+
+      // GET công khai không so principal -> vẫn thành công dù header khác.
+      const loaded = await apiLoadAppearance();
+      expect(loaded).toEqual(DEFAULT_SERVER);
+
+      // PUT admin đi qua PrincipalGuard -> lệch principal thì từ chối ngay.
+      await expect(
+        apiSaveAppearance({ palette: { presetId: "ocean-balanced" }, mode: "light", version: 1 }),
+      ).rejects.toBeInstanceOf(PrincipalMismatchError);
+
+      // POST reset admin đi qua PrincipalGuard -> lệch principal thì từ chối ngay.
+      await expect(apiResetAppearance({ version: 1 })).rejects.toBeInstanceOf(PrincipalMismatchError);
+    } finally {
+      guard.reset();
+    }
   });
 });
 

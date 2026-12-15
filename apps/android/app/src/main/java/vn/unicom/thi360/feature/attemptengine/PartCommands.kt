@@ -331,12 +331,17 @@ internal class PartCommands(
                     callbacks.setCommandState(CommandState.Unconfirmed(pendingKind))
                     return@launch
                 }
+                if (fresh.state == AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API) {
+                    unconfirmedKind = null
+                    unconfirmedFinishPartId = null
+                    callbacks.setCommandState(CommandState.Idle)
+                    return@launch
+                }
                 when (pendingKind) {
                     UnconfirmedCommandKind.FinishPart -> {
                         val targetPart = fresh.parts.orEmpty().firstOrNull { it.partId == finishPartId }
-                        val partClosed = fresh.state != AttemptStateResponse.State.IN_PROGRESS ||
-                            targetPart == null ||
-                            targetPart.state != AttemptPartStateView.State.OPEN
+                        val partClosed = PartSelection.isTerminalAttemptState(fresh.state) ||
+                            (targetPart != null && PartSelection.isClosedPartState(targetPart.state))
                         unconfirmedKind = null
                         unconfirmedFinishPartId = null
                         callbacks.setCommandState(CommandState.Idle)
@@ -349,15 +354,17 @@ internal class PartCommands(
 
                     UnconfirmedCommandKind.Submit -> {
                         unconfirmedKind = null
-                        if (fresh.state != AttemptStateResponse.State.IN_PROGRESS) {
+                        if (PartSelection.isTerminalAttemptState(fresh.state)) {
                             submitIdempotentCall.reset()
                             callbacks.clearAllLocalDataForSubmittedAttempt()
                             val reason = PartSelection.inferClosedReason(fresh) ?: AttemptClosedReason.Submitted
                             callbacks.setCommandState(CommandState.Idle)
                             callbacks.onAttemptSubmittedSuccess(reason)
-                        } else {
+                        } else if (fresh.state == AttemptStateResponse.State.IN_PROGRESS) {
                             callbacks.setCommandState(CommandState.Idle)
                             callbacks.onFlushRemainingAfterReconcile()
+                        } else {
+                            callbacks.setCommandState(CommandState.Idle)
                         }
                     }
                 }
@@ -445,7 +452,9 @@ internal class PartCommands(
             FinishPartResponse.EndReason.TIME_UP -> AttemptClosedReason.TimeUp
             FinishPartResponse.EndReason.CHOICE_TIMEOUT -> AttemptClosedReason.ChoiceTimeout
             FinishPartResponse.EndReason.FAULT_CLOSED -> AttemptClosedReason.NotOpen
-            null -> null
+            FinishPartResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> null
         }
 
     private fun mapSubmitEndReason(reason: SubmitAttemptResponse.EndReason?): AttemptClosedReason? =
@@ -454,7 +463,9 @@ internal class PartCommands(
             SubmitAttemptResponse.EndReason.TIME_UP -> AttemptClosedReason.TimeUp
             SubmitAttemptResponse.EndReason.CHOICE_TIMEOUT -> AttemptClosedReason.ChoiceTimeout
             SubmitAttemptResponse.EndReason.FAULT_CLOSED -> AttemptClosedReason.NotOpen
-            null -> null
+            SubmitAttemptResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> null
         }
 
     companion object {

@@ -80,7 +80,9 @@ internal fun SupportEditor(
     val queue = remember(repo, slot) { Channel<suspend () -> Unit>(Channel.UNLIMITED) }
 
     fun freshInitial(): SupportDraft {
-        val category = CreateTicket.Category.entries.find { it.name == route.category } ?: CreateTicket.Category.OTHER
+        val category = CreateTicket.Category.entries.find {
+            it != CreateTicket.Category.UNKNOWN_DEFAULT_OPEN_API && it.name == route.category
+        } ?: CreateTicket.Category.OTHER
         return SupportDraft(
             ticket = ticket?.toString(),
             related = route.related?.toString(),
@@ -286,7 +288,9 @@ internal fun SupportEditor(
                         )
                     }
                     DropdownMenu(expanded, { expanded = false }) {
-                        CreateTicket.Category.entries.forEach { category ->
+                        CreateTicket.Category.entries
+                            .filter { it != CreateTicket.Category.UNKNOWN_DEFAULT_OPEN_API }
+                            .forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(categoryLabel(category.name))) },
                                 onClick = {

@@ -24,6 +24,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -346,5 +347,61 @@ class ImageLoaderTest {
             stack.realtimeHub.close()
             server.shutdown()
         }
+    }
+
+    @Test
+    fun imageClientUsesDedicatedDispatcher() {
+        val context = ApplicationProvider.getApplicationContext<Thi360Application>()
+        val noOpLogger = object : AppLogger {
+            override fun debug(tag: String, message: String) = Unit
+            override fun warn(tag: String, message: String) = Unit
+        }
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = apiServer.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(null),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        val stackLoader = Thi360ImageLoader.create(
+            context = context,
+            apiBaseUrl = apiServer.url("/"),
+            sessionStack = stack,
+        )
+        val baseClient = OkHttpClient()
+        val standaloneLoader = Thi360ImageLoader.create(
+            context = context,
+            apiBaseUrl = apiServer.url("/"),
+            baseOkHttpClient = baseClient,
+            accessTokenProvider = { null },
+        )
+        try {
+            assertNotSame(
+                "ImageLoader created from sessionStack must not share publicOkHttpClient dispatcher",
+                stack.publicOkHttpClient.dispatcher,
+                stackLoader.okHttpClient.dispatcher,
+            )
+            assertNotSame(
+                "ImageLoader created from baseOkHttpClient must not share caller dispatcher",
+                baseClient.dispatcher,
+                standaloneLoader.okHttpClient.dispatcher,
+            )
+        } finally {
+            stackLoader.close()
+            standaloneLoader.close()
+            stack.realtimeHub.close()
+        }
+    }
+
+    @Test
+    fun binaryImageFetchResultSuccessUsesByteArrayContentEquality() {
+        val first = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 4))
+        val second = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 4))
+        val different = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 5))
+
+        assertEquals(first, second)
+        assertEquals(first.hashCode(), second.hashCode())
+        assertTrue(first != different)
     }
 }

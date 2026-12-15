@@ -109,40 +109,16 @@
     "status" : "PASS"
   }, {
     "group" : "POINTS",
-    "issues" : [ {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:5",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "POINTS_TOTAL_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "POINTS_TOTAL_MISMATCH|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : "n:3",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
-      "subjectCount" : null
-    } ],
-    "status" : "FAIL"
+    "issues" : [ ],
+    "status" : "PASS"
   }, {
     "group" : "DISPLAY",
     "issues" : [ ],
     "status" : "PASS"
   } ],
   "invalidReason" : null,
-  "issueCount" : "n:4",
-  "maxScore" : "n:3",
+  "issueCount" : "n:3",
+  "maxScore" : "n:5",
   "partCount" : "n:2",
   "paths" : [ {
     "blocks" : [ {
@@ -340,30 +316,6 @@
       "sectionId" : "uuid-3",
       "severity" : "WARNING",
       "subjectCode" : "VAN",
-      "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:5",
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "POINTS_TOTAL_MISMATCH",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "POINTS",
-      "key" : "POINTS_TOTAL_MISMATCH|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : "n:3",
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : null,
       "subjectCount" : null
     }, {
       "affectedCodes" : [ ],

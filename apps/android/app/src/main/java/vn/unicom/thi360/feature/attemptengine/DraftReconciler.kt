@@ -4,6 +4,8 @@ import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
 
 internal data class MutableItemEntry(
     val itemId: ItemId,
@@ -18,9 +20,12 @@ internal data class MutableItemEntry(
     var dirtyFlag: Boolean,
     var rejectedReason: String? = null,
     var rejectedSeq: Long? = null,
+    val unsupported: Boolean = false,
 ) {
     fun hasUnresolvedAnswer(): Boolean {
-        if (partClosed || localSeq <= 0L || answer == null) return false
+        if (partClosed || unsupported || localSeq <= 0L || answer == null || answer is UnsupportedAnswerValue) {
+            return false
+        }
         if (rejectedReason != null &&
             !dirtyAnswer &&
             (rejectedSeq == null || localSeq <= rejectedSeq!!)
@@ -70,21 +75,27 @@ internal object DraftReconciler {
         val entries = LinkedHashMap<ItemId, MutableItemEntry>()
         val draftsToDelete = mutableListOf<ItemId>()
         val lockedItemIds = mutableListOf<ItemId>()
-        val attemptClosed = attempt.state != AttemptStateResponse.State.IN_PROGRESS
+        val attemptTerminal = PartSelection.isTerminalAttemptState(attempt.state)
+        val attemptOpen = attempt.state == AttemptStateResponse.State.IN_PROGRESS
 
         for (part in PartSelection.sortedParts(attempt)) {
             val partId = part.partId ?: continue
-            val partClosed = attemptClosed || part.state != AttemptPartStateView.State.OPEN
+            val partExplicitlyClosed = attemptTerminal ||
+                (attemptOpen && PartSelection.isClosedPartState(part.state))
+            val partEditable = attemptOpen && part.state == AttemptPartStateView.State.OPEN
             for (item in part.items.orEmpty()) {
                 val itemId = item.itemId ?: continue
                 if (item.questionType == AttemptItemView.QuestionType.QUESTION_SET) continue
 
                 val serverSeq = item.answerSeq ?: 0L
                 val serverFlagged = item.flagged ?: false
+                val isUnsupported = item.questionType == AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API ||
+                    item.questionBody is UnsupportedQuestionBody ||
+                    item.answer is UnsupportedAnswerValue
                 val existing = existingItems[itemId]
                 val draft = storedDrafts[itemId]
 
-                if (partClosed) {
+                if (partExplicitlyClosed) {
                     lockedItemIds.add(itemId)
                     if (draft != null || existing != null) {
                         draftsToDelete.add(itemId)
@@ -100,6 +111,42 @@ internal object DraftReconciler {
                         serverFlagged = serverFlagged,
                         dirtyAnswer = false,
                         dirtyFlag = false,
+                        unsupported = isUnsupported,
+                    )
+                    continue
+                }
+
+                if (!partEditable) {
+                    lockedItemIds.add(itemId)
+                    entries[itemId] = MutableItemEntry(
+                        itemId = itemId,
+                        partId = partId,
+                        partClosed = true,
+                        localSeq = draft?.seq ?: existing?.localSeq ?: serverSeq,
+                        serverConfirmedSeq = maxOf(existing?.serverConfirmedSeq ?: 0L, serverSeq),
+                        answer = draft?.answer ?: existing?.answer ?: item.answer,
+                        flagged = draft?.flagged ?: existing?.flagged ?: serverFlagged,
+                        serverFlagged = serverFlagged,
+                        dirtyAnswer = false,
+                        dirtyFlag = false,
+                        unsupported = isUnsupported,
+                    )
+                    continue
+                }
+
+                if (isUnsupported) {
+                    entries[itemId] = MutableItemEntry(
+                        itemId = itemId,
+                        partId = partId,
+                        partClosed = false,
+                        localSeq = serverSeq,
+                        serverConfirmedSeq = maxOf(existing?.serverConfirmedSeq ?: 0L, serverSeq),
+                        answer = item.answer,
+                        flagged = serverFlagged,
+                        serverFlagged = serverFlagged,
+                        dirtyAnswer = false,
+                        dirtyFlag = false,
+                        unsupported = true,
                     )
                     continue
                 }

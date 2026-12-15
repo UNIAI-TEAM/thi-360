@@ -101,6 +101,7 @@ struct PlayerHostView: View {
         managesScenePhase: Bool = true,
         resultRepository: ResultRepository? = nil,
         gradingPollerFactory: (@Sendable () -> GradingPoller)? = nil,
+        realtimeHub: RealtimeHub? = nil,
         onCloseAttempt: @escaping () -> Void,
         onBackToMyExams: @escaping () -> Void,
         onViewResult: @escaping () -> Void,
@@ -123,7 +124,8 @@ struct PlayerHostView: View {
         self.resultRepository = resultRepository
         self._closedGradingVM = State(
             initialValue: ClosedGradingViewModel(
-                pollerFactory: gradingPollerFactory ?? { GradingPoller() }
+                pollerFactory: gradingPollerFactory ?? { GradingPoller() },
+                realtimeHub: realtimeHub
             )
         )
         self.onCloseAttempt = onCloseAttempt

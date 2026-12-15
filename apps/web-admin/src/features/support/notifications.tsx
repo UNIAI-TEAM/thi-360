@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { searchSupportQueue } from "@thi360/api-client";
 import { Button, toast } from "@thi360/ui";
 import { useTranslations } from "next-intl";
@@ -9,8 +9,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 
-/** Chu kỳ hỏi lại số phiếu hỗ trợ Mới khi tab đang mở (60 giây). */
 export const SUPPORT_NEW_COUNT_POLL_MS = 60_000;
 export const SUPPORT_NEW_QUEUE_HREF = "/support?state=NEW";
 export const SUPPORT_NEW_TOAST_ID = "support-new-ticket";
@@ -25,19 +26,18 @@ export function isSupportQueuePath(pathname: string): boolean {
   return normalized === "/support";
 }
 
-/**
- * Đọc số phiếu hỗ trợ trạng thái `NEW` trong phạm vi được xem của người đăng nhập.
- * Dùng lại `searchSupportQueue` (`size=1`, đọc `total`) để đảm bảo cùng kiểm quyền (`SUPPORT.VIEW`)
- * và phạm vi hàng chờ (platform admin qua mọi phạm vi). Không gọi API khi thiếu quyền hoặc phạm vi.
- */
 export function useSupportNewCount() {
   const session = useSession();
   const { permissions, entries } = usePermissions();
   const user = session.status === "ready" ? session.session : null;
   const canView =
     user !== null && permissions.has("SUPPORT.VIEW") && entries?.has("desk") === true;
+  const userKey = user ? `${user.realm}:${user.id}` : null;
 
-  const query = useQuery({
+  const query = useGatedQuery({
+    source: REALTIME_SOURCES.deskNotifications.source(userKey ?? "anonymous"),
+    spec: REALTIME_SOURCES.deskNotifications,
+    baseIntervalMs: SUPPORT_NEW_COUNT_POLL_MS,
     queryKey: supportNewCountQueryKey(user?.realm, user?.id),
     enabled: canView,
     queryFn: async () => {
@@ -48,28 +48,21 @@ export function useSupportNewCount() {
       });
       return page.total ?? 0;
     },
-    refetchInterval: SUPPORT_NEW_COUNT_POLL_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
     retry: false,
   });
 
-  const hasLoaded = canView && typeof query.data === "number";
+  const hasLoaded = canView && !query.denied && typeof query.data === "number";
   return {
     canView,
     count: hasLoaded ? query.data : 0,
     hasLoaded,
-    userKey: user ? `${user.realm}:${user.id}` : null,
+    denied: query.denied,
+    userKey,
   };
 }
 
-/**
- * Theo dõi thay đổi số phiếu hỗ trợ Mới ở mức khung quản trị (`AppShell`, gắn một lần duy nhất):
- * - Không báo ở lần tải đầu.
- * - Khi số phiếu Mới tăng:
- *   - Đang đứng ở màn hàng chờ (`/support`): không hiện toast, tự làm mới danh sách `["desk-queue"]`.
- *   - Ở màn khác: hiện toast thông tin kèm nút "Mở hàng chờ" → `/support?state=NEW`.
- */
 export function useSupportNewTicketNotifier() {
   const t = useTranslations("shell");
   const pathname = usePathname();
