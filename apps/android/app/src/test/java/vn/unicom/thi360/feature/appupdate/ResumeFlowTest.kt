@@ -893,7 +893,7 @@ class ResumeFlowTest {
                     }.getOrDefault(false)
             }
 
-            // Start audio playback and pick an answer while offline so draft lives locally.
+            // Start audio playback while online, then simulate rotation + light->dark theme change.
             composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)).performClick()
             composeRule.waitUntil(10_000L) {
                 ShadowLooper.idleMainLooper()
@@ -901,15 +901,8 @@ class ResumeFlowTest {
                     audioServer.calls(AudioEndpoint.FETCH_AUDIO).isNotEmpty() &&
                     playback.isPlaying()
             }
-            connectivity.setOnline(false)
             offlineList.set(true)
-            composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
-            composeRule.waitUntil(5_000L) {
-                ShadowLooper.idleMainLooper()
-                DraftStore(store).readDraft(audioAttempt.attemptId, itemId) != null
-            }
 
-            // Simulate rotation + light->dark theme change while offline.
             changingConfig = true
             restorer.recreate(
                 beforeRestore = {
@@ -923,7 +916,27 @@ class ResumeFlowTest {
             composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_LIST_SCREEN).assertDoesNotExist()
             assertTrue("Audio must keep playing across rotation/theme change", playback.isPlaying())
             assertEquals("Config change must not re-fetch /me/exams", 1, listCalls.get())
-            assertNotNull("Draft must remain intact after rotation", DraftStore(store).readDraft(audioAttempt.attemptId, itemId))
+
+            // Go offline, record an unsynced draft, then rotate again -> still in Player with draft preserved.
+            connectivity.setOnline(false)
+            composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
+            composeRule.waitUntil(5_000L) {
+                ShadowLooper.idleMainLooper()
+                DraftStore(store).readDraft(audioAttempt.attemptId, itemId) != null
+            }
+
+            changingConfig = true
+            restorer.recreate(
+                beforeRestore = {
+                    changingConfig = false
+                    themeMode = ThemeMode.LIGHT
+                },
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_LIST_ERROR).assertDoesNotExist()
+            assertEquals("Offline config change must not re-fetch /me/exams", 1, listCalls.get())
+            assertNotNull("Draft must remain intact after offline rotation", DraftStore(store).readDraft(audioAttempt.attemptId, itemId))
         } finally {
             retainedViewModelStore.clear()
         }
