@@ -88,7 +88,7 @@ class AnnouncementResumeIT extends AbstractIntegrationTest {
         }
         AnnouncementTestSupport.cleanupAnnouncements(jdbc, createdAnnouncements);
         createdAnnouncements.clear();
-        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, createdUsers);
+        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, transactionManager, createdUsers);
         fixtures.cleanup();
     }
 

@@ -207,64 +207,67 @@ final class AnnouncementDispatchTestSupport {
         return id;
     }
 
-    static void cleanupOrdersAndUsersBulk(JdbcTemplate jdbc, List<UUID> users) {
+    static void cleanupOrdersAndUsersBulk(
+            JdbcTemplate jdbc, PlatformTransactionManager transactionManager, List<UUID> users) {
         if (users == null || users.isEmpty()) {
             return;
         }
         UUID[] arr = users.toArray(UUID[]::new);
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM attempt.student_notification WHERE user_id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM notification.push_job WHERE user_id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM identity.push_device WHERE user_id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("""
-                    DELETE FROM commerce.purchase_order_item
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
-                    """);
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("""
-                    DELETE FROM commerce.purchase_order_unit
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
-                    """);
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("""
-                    DELETE FROM commerce.purchase_order_line
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
-                    """);
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM commerce.purchase_order WHERE user_id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM identity.user_role WHERE user_id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
-        });
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM identity.user_account WHERE id = ANY(?)");
-            ps.setArray(1, con.createArrayOf("uuid", arr));
-            return ps;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM attempt.student_notification WHERE user_id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM notification.push_job WHERE user_id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM identity.push_device WHERE user_id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("""
+                        DELETE FROM commerce.purchase_order_item
+                        WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
+                        """);
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("""
+                        DELETE FROM commerce.purchase_order_unit
+                        WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
+                        """);
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("""
+                        DELETE FROM commerce.purchase_order_line
+                        WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ANY(?))
+                        """);
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM commerce.purchase_order WHERE user_id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM identity.user_role WHERE user_id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("DELETE FROM identity.user_account WHERE id = ANY(?)");
+                ps.setArray(1, con.createArrayOf("uuid", arr));
+                return ps;
+            });
         });
         users.clear();
     }

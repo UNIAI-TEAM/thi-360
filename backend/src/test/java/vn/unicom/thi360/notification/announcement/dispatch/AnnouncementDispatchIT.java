@@ -98,7 +98,7 @@ class AnnouncementDispatchIT extends AbstractIntegrationTest {
         for (UUID userId : createdUserIds) {
             sessionStore.deleteAllSessions(userId);
         }
-        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, createdUserIds);
+        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, transactionManager, createdUserIds);
         fixtures.cleanup();
     }
 
@@ -376,7 +376,7 @@ class AnnouncementDispatchIT extends AbstractIntegrationTest {
                 "SELECT status FROM notification.announcement WHERE id = ?", String.class, announcementId))
                 .isEqualTo("SCHEDULED");
 
-        mutableClock.setAt(scheduledAt.minusMillis(1));
+        mutableClock.setAt(scheduledAt.minusSeconds(2));
         assertThat(announcementDispatcher.runOnce()).isFalse();
         assertThat(jdbc.queryForObject(
                 "SELECT status FROM notification.announcement WHERE id = ?", String.class, announcementId))

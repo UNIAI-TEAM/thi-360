@@ -138,7 +138,7 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
         for (UUID userId : createdUsers) {
             sessionStore.deleteAllSessions(userId);
         }
-        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, createdUsers);
+        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, transactionManager, createdUsers);
         fixtures.cleanup();
     }
 

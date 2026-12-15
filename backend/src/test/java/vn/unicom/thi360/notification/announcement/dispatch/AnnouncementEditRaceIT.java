@@ -32,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.push.PushDeviceTestSupport;
 import vn.unicom.thi360.identity.push.PushDeviceTestSupport.TestStudent;
@@ -58,6 +59,9 @@ class AnnouncementEditRaceIT extends AbstractIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private SessionStore sessionStore;
@@ -95,7 +99,7 @@ class AnnouncementEditRaceIT extends AbstractIntegrationTest {
         for (UUID userId : createdUsers) {
             sessionStore.deleteAllSessions(userId);
         }
-        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, createdUsers);
+        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, transactionManager, createdUsers);
     }
 
     @Test

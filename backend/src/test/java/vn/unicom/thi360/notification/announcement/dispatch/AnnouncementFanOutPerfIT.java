@@ -39,6 +39,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.unicom.thi360.AbstractIntegrationTest;
@@ -141,6 +142,9 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
     private StringRedisTemplate redisTemplate;
 
     @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private FakePushChannel perfAnnouncementIosChannel;
 
     @Autowired
@@ -186,7 +190,7 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
             }
             createdSids.clear();
         }
-        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, createdUsers);
+        AnnouncementDispatchTestSupport.cleanupOrdersAndUsersBulk(jdbc, transactionManager, createdUsers);
     }
 
     @Test
