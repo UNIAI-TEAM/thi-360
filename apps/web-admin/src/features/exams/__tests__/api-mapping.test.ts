@@ -1,6 +1,7 @@
 import type { components } from "@thi360/api-client";
 import { describe, expect, it } from "vitest";
 import {
+  countCombinationsByPart,
   deriveChoicePartsFromParts,
   formatExamChoiceLines,
   mapExamDetail,
@@ -493,5 +494,54 @@ describe("mapExamSummary & formatExamChoiceLines (UNI-3368)", () => {
       "Part 2: Khoa học máy tính nâng cao or Tin học ứng dụng chuyên sâu",
       "Part 3: Khoa học tự nhiên nâng cao or English",
     ]);
+  });
+
+  it("countCombinationsByPart & deriveChoicePartsFromParts tính số tổ hợp theo từng nhánh và bỏ qua nhánh 0 tổ hợp (R1-2)", () => {
+    const p2 = mapPart(
+      { id: "p2", order: 2, name: "P2", participation: { mode: "ALL" }, codeSource: { source: "GLOBAL_LIST", branch: "SCIENCE" }, sections: [] },
+      1,
+    );
+    const p3 = mapPart(
+      { id: "p3", order: 3, name: "P3", participation: { mode: "ALL" }, codeSource: { source: "GLOBAL_LIST", branch: "ENGLISH" }, sections: [] },
+      2,
+    );
+    const combo = (partId: string, code: string) => ({
+      partId,
+      code,
+      examCode: code,
+      subjectCodes: ["PHYSICS", "CHEMISTRY"],
+      missingSubjects: [],
+      nameVi: null,
+      nameEn: null,
+    });
+    const perBranchCounts = countCombinationsByPart([
+      combo("p2", "QD01"),
+      combo("p2", "QD02"),
+      combo("p2", "QD02"),
+      combo("p2", "QD03"),
+      combo("p2", "QD04"),
+      combo("p3", "QD05"),
+    ]);
+    const both = deriveChoicePartsFromParts([p2, p3], 5, perBranchCounts);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: both }, fmt("vi"))).toEqual([
+      "Phần 2: Khoa học (4 tổ hợp)",
+      "Phần 3: Tiếng Anh (1 tổ hợp)",
+    ]);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: both }, fmt("en"))).toEqual([
+      "Part 2: Science (4 combinations)",
+      "Part 3: English (1 combination)",
+    ]);
+
+    const oneZeroCounts = countCombinationsByPart([combo("p2", "QD01"), combo("p2", "QD02"), combo("p2", "QD03"), combo("p2", "QD04")]);
+    const oneBranch = deriveChoicePartsFromParts([p2, p3], 4, oneZeroCounts);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: oneBranch }, fmt("vi"))).toEqual([
+      "Tự chọn: Khoa học (4 tổ hợp)",
+    ]);
+    expect(formatExamChoiceLines({ scope: "FULL", partCodes: [], subjectCode: null, choiceParts: oneBranch }, fmt("en"))).toEqual([
+      "Elective: Science (4 combinations)",
+    ]);
+
+    const none = deriveChoicePartsFromParts([p2, p3], 4, countCombinationsByPart([]));
+    expect(none).toEqual([]);
   });
 });

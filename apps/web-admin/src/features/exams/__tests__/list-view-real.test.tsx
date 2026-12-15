@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
+import { installContainerWidth } from "@/test/container-width";
 import { getContentReferenceFixture as getContentReference } from "@/test/fixtures/content-reference";
 import { ExamListView } from "../components/exam-list-view";
 import { examDetailWire, FakeServer, type Recorded } from "./fake-exams-server";
@@ -66,6 +67,11 @@ function listServer() {
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/exams");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("danh sách bài thi, nhánh thật", () => {
@@ -381,5 +387,47 @@ describe("UNI-3368 nghiệm thu danh sách bài thi (vi/en, nhánh, tổ hợp, 
     expect(within(tr).getByText("Elective: Science or English")).toBeInTheDocument();
     expect(within(tr).getByText("150 questions · 195 min")).toBeInTheDocument();
     expect(within(tr).queryByText(/Khoa học|Tiếng Anh|\bSCIENCE\b|\bANH\b/)).not.toBeInTheDocument();
+  });
+
+  it("khung hẹp 360px dựng thẻ ListCard hiện nhãn Môn / phần thi, nội dung lựa chọn, tổng thời lượng và — khi không có phần tự chọn (R1-3)", async () => {
+    installContainerWidth(360);
+    const hsa = {
+      ...row(HSA_ID, "HSA-F-CARD", "HSA thẻ 360", 150),
+      hasEnglishOption: true,
+      totalDurationMinutes: 195,
+      choiceParts: [
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: 3 },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+      ],
+    };
+    const vact = {
+      ...row(QDA_ID, "VACT-F-CARD", "V-ACT thẻ 360", 120, 150),
+      kind: "VACT",
+      timing: "SHARED",
+      hasEnglishOption: true,
+      choiceParts: [],
+    };
+    new FakeServer().on("GET", LIST_PATH, page([hsa, vact])).install();
+    renderExamsUi(<ExamListView />);
+
+    const hsaLink = await screen.findByRole("link", { name: "HSA thẻ 360" });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    const hsaCard = hsaLink.closest("li")!;
+    expect(within(hsaCard).getByText(/Môn \/ phần thi:/)).toBeInTheDocument();
+    expect(within(hsaCard).getByText("Tự chọn: Khoa học hoặc Tiếng Anh")).toBeInTheDocument();
+    expect(within(hsaCard).getByText("150 câu · 195 phút")).toBeInTheDocument();
+
+    const vactCard = screen.getByRole("link", { name: "V-ACT thẻ 360" }).closest("li")!;
+    expect(within(vactCard).getByText(/Môn \/ phần thi:/)).toBeInTheDocument();
+    expect(within(vactCard).getByText("—")).toBeInTheDocument();
+    expect(within(vactCard).getByText("Không có phần tự chọn")).toBeInTheDocument();
+    expect(within(vactCard).getByText("120 câu · 150 phút chung")).toBeInTheDocument();
   });
 });

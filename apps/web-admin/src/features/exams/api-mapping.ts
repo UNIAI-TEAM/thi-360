@@ -33,6 +33,7 @@ import type {
   MapidRule,
   MatrixDimensionValue,
   QuestionBlock,
+  StructureCombination,
   TopicMatrixRow,
   TopicQuota,
   TypeCount,
@@ -412,47 +413,100 @@ function sumDurations(parts: readonly ExamPart[]): number {
   return parts.reduce((total, part) => total + (part.durationMinutes ?? 0), 0);
 }
 
-const KNOWN_CHOICE_CODES = new Set(["ANH", "CS", "ENGLISH", "ICT", "KH", "SCIENCE", "TA"]);
+const DEFAULT_OPTION_NAMES: Readonly<Record<string, readonly string[]>> = {
+  "SUBJECT:ANH": ["tieng anh", "english"],
+  "SUBJECT:ENGLISH": ["tieng anh", "english"],
+  "SUBJECT:TA": ["tieng anh", "english"],
+  "SUBJECT_CHOICE:SCIENCE": ["khoa hoc", "science"],
+  "SUBJECT_CHOICE:KH": ["khoa hoc", "science"],
+  "BRANCH:CS": ["khoa hoc may tinh", "computer science"],
+  "BRANCH:ICT": ["tin hoc ung dung", "applied informatics"],
+};
 
 function nonBlank(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
 }
 
+function foldChoiceName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\u0111/gi, "d")
+    .toLowerCase();
+}
+
+function isDefaultChoiceOptionName(kind: ExamPartOption["kind"], upperCode: string, rawName: string): boolean {
+  const defaults = DEFAULT_OPTION_NAMES[`${kind}:${upperCode}`];
+  if (!defaults) return false;
+  return defaults.includes(foldChoiceName(rawName));
+}
+
 function choiceOptionFromPartOption(option: ExamPartOption): ExamChoiceOption | null {
   const code = nonBlank(option.code);
   const upper = code?.toUpperCase() ?? "";
-  const isKnown = KNOWN_CHOICE_CODES.has(upper);
-  const rawName = isKnown ? null : nonBlank(option.name);
+  const raw = nonBlank(option.name);
+  const nameVi = raw && upper && isDefaultChoiceOptionName(option.kind, upper, raw) ? null : raw;
   if (option.kind === "SUBJECT") {
-    return { kind: "SUBJECT", code, nameVi: rawName, nameEn: null, chooseSubjects: null, combinationCount: null };
+    return { kind: "SUBJECT", code, nameVi, nameEn: null, chooseSubjects: null, combinationCount: null };
   }
   if (option.kind === "SUBJECT_CHOICE") {
     return {
       kind: "SUBJECT_CHOICE",
       code,
-      nameVi: rawName,
+      nameVi,
       nameEn: null,
       chooseSubjects: option.chooseSubjects ?? null,
       combinationCount: null,
     };
   }
   if (option.kind === "BRANCH") {
-    return { kind: "BRANCH", code, nameVi: rawName, nameEn: null, chooseSubjects: null, combinationCount: null };
+    return { kind: "BRANCH", code, nameVi, nameEn: null, chooseSubjects: null, combinationCount: null };
   }
   return null;
 }
 
-export function deriveChoicePartsFromParts(parts: readonly ExamPart[], combinationCount: number): ExamChoicePart[] {
+export function countCombinationsByPart(combinations: readonly StructureCombination[]): ReadonlyMap<string, number> {
+  const codesByPart = new Map<string, Set<string>>();
+  for (const item of combinations) {
+    const partId = nonBlank(item.partId);
+    const code = nonBlank(item.code);
+    if (!partId || !code) continue;
+    let codes = codesByPart.get(partId);
+    if (!codes) {
+      codes = new Set();
+      codesByPart.set(partId, codes);
+    }
+    codes.add(code);
+  }
+  const counts = new Map<string, number>();
+  for (const [partId, codes] of codesByPart) {
+    counts.set(partId, codes.size);
+  }
+  return counts;
+}
+
+export function deriveChoicePartsFromParts(
+  parts: readonly ExamPart[],
+  combinationCount: number,
+  partCombinationCounts?: ReadonlyMap<string, number>,
+): ExamChoicePart[] {
   const ordered = parts
     .map((part, index) => ({ part, order: part.order > 0 ? part.order : index + 1, index }))
     .sort((a, b) => a.order - b.order || a.index - b.index);
   const result: ExamChoicePart[] = [];
   for (const { part, order } of ordered) {
     const options: ExamChoiceOption[] = [];
-    if (part.codeSource && combinationCount > 0) {
-      const branch = nonBlank(part.codeSource.branch);
-      options.push({ kind: "COMBINATION", code: branch, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount });
+    if (part.codeSource) {
+      const partId = nonBlank(part.id);
+      const count =
+        partCombinationCounts !== undefined
+          ? (partId ? (partCombinationCounts.get(partId) ?? 0) : 0)
+          : combinationCount;
+      if (count > 0) {
+        const branch = nonBlank(part.codeSource.branch);
+        options.push({ kind: "COMBINATION", code: branch, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: count });
+      }
     }
     if (part.mode === "CHOICE") {
       let comboOptionCount = 0;
@@ -488,6 +542,17 @@ export interface ExamChoiceFormatters {
   subjectChoiceFallback: (count: number) => string;
 }
 
+function lookupSubjectName(code: string, subjectName: (code: string) => string): string | null {
+  const exact = subjectName(code);
+  if (exact && exact !== code) return exact;
+  const upper = code.toUpperCase();
+  if (upper !== code) {
+    const normalized = subjectName(upper);
+    if (normalized && normalized !== upper) return normalized;
+  }
+  return null;
+}
+
 function resolveOptionLabel(
   option: ExamChoiceOption,
   locale: string,
@@ -521,12 +586,18 @@ export function formatExamChoiceLines(
         const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
         labels.push(name ? fmt.namedCombinations(name, combo) : combo);
       } else if (option.kind === "SUBJECT") {
-        const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
-        if (name) {
-          labels.push(name);
-        } else if (option.code) {
-          const fromRef = fmt.subjectName(option.code);
-          if (fromRef && fromRef !== option.code) labels.push(fromRef);
+        const hasBilingual = Boolean(option.nameVi && option.nameEn);
+        if (hasBilingual) {
+          const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+          if (name) labels.push(name);
+        } else {
+          const fromRef = option.code ? lookupSubjectName(option.code, fmt.subjectName) : null;
+          if (fromRef) {
+            labels.push(fromRef);
+          } else {
+            const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);
+            if (name) labels.push(name);
+          }
         }
       } else if (option.kind === "SUBJECT_CHOICE") {
         const name = resolveOptionLabel(option, fmt.locale, fmt.knownOptionName);

@@ -31,7 +31,7 @@ import { usePermissions } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { useListBackHref } from "@/lib/list-return";
 import { getExam, updateExamAiEssayDraft, updateExamInfo } from "../api";
-import { formatExamChoiceLines } from "../api-mapping";
+import { countCombinationsByPart, deriveChoicePartsFromParts, formatExamChoiceLines } from "../api-mapping";
 import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows, removedPartLabels } from "../create-exam-edit";
 import {
   overviewDiff,
@@ -1558,19 +1558,28 @@ function ExamFactsCard({
 }) {
   const locale = useLocale();
   const lookup = useReferenceLookup(useContentReference().data);
+  const structureQuery = useExamStructure(exam.id, false);
+  const choiceParts = useMemo(() => {
+    const combinations = structureQuery.data?.combinations;
+    if (!combinations) return exam.choiceParts;
+    return deriveChoicePartsFromParts(exam.parts, exam.combinationCount, countCombinationsByPart(combinations));
+  }, [exam.choiceParts, exam.combinationCount, exam.parts, structureQuery.data?.combinations]);
   const shared = exam.timing === "SHARED";
-  const pathLines = formatExamChoiceLines(exam, {
-    locale,
-    subjectName: lookup.subject,
-    partName,
-    knownOptionName: (code) => (tExams.has(`list.choice.known.${code}`) ? tExams(`list.choice.known.${code}`) : null),
-    elective: (options) => tExams("list.choice.elective", { options }),
-    partElective: (order, options) => tExams("list.choice.partElective", { order, options }),
-    combinations: (count) => tExams("list.choice.combinations", { count }),
-    namedCombinations: (name, combinations) => tExams("list.choice.namedCombinations", { name, combinations }),
-    branches: (count) => tExams("list.choice.branches", { count }),
-    subjectChoiceFallback: (count) => tExams("list.choice.subjectChoiceFallback", { count }),
-  });
+  const pathLines = formatExamChoiceLines(
+    { scope: exam.scope, partCodes: exam.partCodes, subjectCode: exam.subjectCode, choiceParts },
+    {
+      locale,
+      subjectName: lookup.subject,
+      partName,
+      knownOptionName: (code) => (tExams.has(`list.choice.known.${code}`) ? tExams(`list.choice.known.${code}`) : null),
+      elective: (options) => tExams("list.choice.elective", { options }),
+      partElective: (order, options) => tExams("list.choice.partElective", { order, options }),
+      combinations: (count) => tExams("list.choice.combinations", { count }),
+      namedCombinations: (name, combinations) => tExams("list.choice.namedCombinations", { name, combinations }),
+      branches: (count) => tExams("list.choice.branches", { count }),
+      subjectChoiceFallback: (count) => tExams("list.choice.subjectChoiceFallback", { count }),
+    },
+  );
 
   return (
     <Card padding="md" className="flex flex-col gap-3">
