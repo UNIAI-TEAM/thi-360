@@ -263,7 +263,7 @@ final class OpenAPINotificationsAPI: NotificationsAPIClient, Sendable {
             case let .notFound(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 404, body: try response.body.any)
             case let .conflict(response):
-                throw await MobileApiError.decodeErrorBody(statusCode: 409, body: try response.body.any)
+                throw MobileApiError.api(statusCode: 409, error: Self.toApiError(try response.body.json))
             case let .preconditionFailed(response):
                 throw await MobileApiError.decodeErrorBody(statusCode: 412, body: try response.body.any)
             case let .contentTooLarge(response):

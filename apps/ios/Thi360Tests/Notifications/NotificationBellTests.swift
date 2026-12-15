@@ -409,4 +409,125 @@ final class NotificationBellTests: XCTestCase {
             XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 2)
         }
     }
+
+    func testStaleReadAllDoesNotZeroBadge() async throws {
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let refreshData = try ContractFixtureLoader.loadAuthFixture("refresh-200.json")
+        let principalHeaders = ["Thi360-Principal": "principal-student-1"]
+
+        let initialListData = Data("""
+        {
+          "items": [
+            {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "kind": "ESSAY_GRADED",
+              "attemptId": "00000000-0000-7000-8000-000000000011",
+              "payload": {
+                "examName": "BCA",
+                "score": 7,
+                "scaleMax": 10
+              },
+              "createdAt": "2026-01-01T00:00:00Z",
+              "readAt": null
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalItems": 1,
+          "totalPages": 1
+        }
+        """.utf8)
+
+        let newerListData = Data("""
+        {
+          "items": [
+            {
+              "id": "00000000-0000-4000-8000-000000000099",
+              "kind": "ANNOUNCEMENT",
+              "title": "Thông báo mới",
+              "body": "Nội dung mới đến khi read-all đang chạy.",
+              "createdAt": "2026-01-01T00:01:00Z",
+              "readAt": null
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "kind": "ESSAY_GRADED",
+              "attemptId": "00000000-0000-7000-8000-000000000011",
+              "payload": {
+                "examName": "BCA",
+                "score": 7,
+                "scaleMax": 10
+              },
+              "createdAt": "2026-01-01T00:00:00Z",
+              "readAt": "2026-01-01T00:00:30Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalItems": 2,
+          "totalPages": 1
+        }
+        """.utf8)
+
+        let readAllGate = TestAsyncGate()
+        let initialTokens = SessionTokens(
+            accessToken: "access-token-1",
+            refreshToken: "refresh-token-1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        )
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: initialTokens
+        ) { transport in
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: refreshData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meData, headers: principalHeaders)
+            transport.enqueue(method: .get, path: "/api/v1/me/notifications/unread-count", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":2}"#.utf8), headers: principalHeaders) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: Data(#"{"count":1}"#.utf8), headers: principalHeaders) }
+            ])
+            transport.enqueue(method: .get, path: "/api/v1/me/notifications", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: initialListData, headers: principalHeaders) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: newerListData, headers: principalHeaders) }
+            ])
+            transport.register(method: .post, path: "/api/v1/me/notifications/read-all") { _ in
+                await readAllGate.enterAndWait()
+                return ContractFakeTransport.emptyResponse(statusCode: 204, headers: principalHeaders)
+            }
+        }
+
+        await sessionStore.validateSessionOnLaunch()
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        await bell.refreshUnreadCountNow()
+        XCTAssertEqual(bell.unreadCount, 2)
+
+        let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+        await listVM.loadInitial()
+
+        let readAllTask = Task {
+            await listVM.markAllRead()
+        }
+        await readAllGate.waitUntilEntered()
+
+        await bell.refreshUnreadCountNow()
+        await listVM.loadInitial()
+        XCTAssertEqual(bell.unreadCount, 1)
+
+        await readAllGate.release()
+        await readAllTask.value
+
+        XCTAssertEqual(bell.unreadCount, 1, "Stale 204 from read-all must not zero badge after newer sync")
+        guard case let .loaded(items, _) = listVM.loadState,
+              let arrivedItem = items.first(where: { $0.id == "00000000-0000-4000-8000-000000000099" })
+        else {
+            return XCTFail("Expected newly arrived unread notification in list")
+        }
+        XCTAssertTrue(arrivedItem.isUnread, "Stale 204 from read-all must leave newly arrived notification unread")
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/read-all"), 1)
+    }
 }
