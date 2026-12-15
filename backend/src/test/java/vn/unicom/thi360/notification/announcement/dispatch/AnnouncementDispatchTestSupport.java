@@ -8,12 +8,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.shared.ids.Ids;
 
 final class AnnouncementDispatchTestSupport {
+
+    private static final AtomicLong ORDER_CODE_SEQ = new AtomicLong(1);
 
     private AnnouncementDispatchTestSupport() {}
 
@@ -87,12 +90,13 @@ final class AnnouncementDispatchTestSupport {
                     rows,
                     500,
                     (ps, r) -> {
-                        String shortId = r.orderId().toString().replace("-", "").substring(0, 10);
+                        String suffix = String.format("%06d", ORDER_CODE_SEQ.getAndIncrement())
+                                + r.orderId().toString().replace("-", "").substring(24);
                         ps.setObject(1, r.orderId());
-                        ps.setString(2, "DH2612" + shortId);
+                        ps.setString(2, "DH" + suffix);
                         ps.setObject(3, r.userId());
-                        ps.setString(4, "u." + shortId);
-                        ps.setString(5, "Buyer " + shortId);
+                        ps.setString(4, "u." + suffix);
+                        ps.setString(5, "Buyer " + suffix);
                         ps.setTimestamp(6, ts);
                         ps.setTimestamp(7, ts);
                         ps.setTimestamp(8, ts);
