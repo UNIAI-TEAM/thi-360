@@ -161,7 +161,7 @@ final class UpdateRequiredViewTests: XCTestCase {
             var didLater = false
             var didUpdate = false
             let recView = ZStack {
-                Color.white.ignoresSafeArea()
+                (mode == .dark ? BrandPalette.defaultDark : BrandPalette.defaultLight).bgPageColor.ignoresSafeArea()
                 UpdateRecommendedOverlay(
                     locale: locale,
                     onUpdate: { didUpdate = true },

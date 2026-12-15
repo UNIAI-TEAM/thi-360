@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import SwiftUI
 @testable import Thi360
 
 final class StubAppVersionPolicyGateway: AppVersionPolicyGateway, @unchecked Sendable {
@@ -96,5 +98,25 @@ actor AppUpdateAsyncGate {
         for waiter in waiters {
             waiter.resume()
         }
+    }
+}
+
+@Observable
+@MainActor
+final class TestScenePhaseDriver {
+    var phase: ScenePhase
+
+    init(phase: ScenePhase = .active) {
+        self.phase = phase
+    }
+}
+
+struct TestScenePhaseHost<Content: View>: View {
+    @Bindable var driver: TestScenePhaseDriver
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .environment(\.scenePhase, driver.phase)
     }
 }

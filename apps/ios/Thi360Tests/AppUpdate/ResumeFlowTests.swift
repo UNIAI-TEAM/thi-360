@@ -688,6 +688,435 @@ final class ResumeFlowTests: XCTestCase {
         )
     }
 
+    func testNormalLoginOutsideUpdateFlowResolvesAccountIdBeforeActiveAndNeverUsesAnonymousStore() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r12-normal-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let accountId = "019320a0-0000-7000-8000-000000000099"
+        let attemptId = "att-r12-normal-\(UUID().uuidString.lowercased())"
+        defer { PlayerRuntime.shared.release(attemptId: attemptId) }
+
+        let loginData = Data("""
+        {
+          "accessToken": "normal-access",
+          "refreshToken": "normal-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let meData = Data("""
+        {
+          "id": "\(accountId)",
+          "username": "student.normal",
+          "fullName": "Học viên Thường",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+
+        let meGate = AppUpdateAsyncGate()
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginData)
+        transport.register(method: .get, path: "/api/v1/me") { _ in
+            await meGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(
+                statusCode: 200,
+                data: meData,
+                headers: ["Thi360-Principal": "principal-normal"]
+            )
+        }
+        let stateData = try Self.makeAttemptStateJSON(attemptId: attemptId, variant: "in-progress-shared")
+        let claimData = try AttemptFixtureCatalog.loadData(operationId: Operations.claimSession.id, status: 200)
+        transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptId)", statusCode: 200, data: stateData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptId)/claim-session", statusCode: 200, data: claimData)
+
+        let storeProvider = AccountScopedStoreProvider(rootDirectoryURL: dir)
+        let tokenStore = InMemoryTokenStore(initialTokens: nil)
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            initialStateOverride: .signedOut(reason: .none),
+            skipsLaunchValidation: true
+        )
+
+        let loginTask = Task {
+            try await sessionStore.login(identifier: "student.normal", password: "Password123!")
+        }
+        await meGate.waitUntilEntered()
+        XCTAssertEqual(
+            sessionStore.state,
+            .signedOut(reason: .none),
+            "Normal login must not expose .active while /api/v1/me is still resolving accountId"
+        )
+
+        await meGate.release()
+        try await loginTask.value
+
+        XCTAssertEqual(sessionStore.state, .active)
+        XCTAssertEqual(sessionStore.currentAccountId, accountId)
+
+        let engine = PlayerRuntime.shared.engine(
+            for: attemptId,
+            sessionStore: sessionStore,
+            connectivity: nil
+        )
+        XCTAssertEqual(engine.accountId, accountId, "Normal login AttemptEngine must use real accountId, never anonymous")
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "anonymous"))
+    }
+
+    func testResumeFlowThroughAppRootViewCoversAutoLinkBlockingLockedMustChangeAbortedClosedAndRotation() async throws {
+        let suite = "vn.unicom.thi360.tests.appupdate.r14.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r14-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let accountId = "019320a0-0000-7000-8000-000000000044"
+        let startingAttemptId = "att-r14-starting-\(UUID().uuidString.lowercased())"
+        let closedElsewhereAttemptId = "att-r14-closed-\(UUID().uuidString.lowercased())"
+        let localSubmitAttemptId = "att-r14-submit-\(UUID().uuidString.lowercased())"
+        defer {
+            PlayerRuntime.shared.release(attemptId: startingAttemptId)
+            PlayerRuntime.shared.release(attemptId: closedElsewhereAttemptId)
+            PlayerRuntime.shared.release(attemptId: localSubmitAttemptId)
+        }
+
+        let transport = ContractFakeTransport()
+        let meData = Data("""
+        {
+          "id": "\(accountId)",
+          "username": "student.r14",
+          "fullName": "Học viên R14",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let refreshData = try ContractFixtureLoader.loadAuthFixture("refresh-200.json")
+        let notifGate = AppUpdateAsyncGate()
+        let notifData = try ContractFixtureLoader.loadApiFixture("me-notifications-get-200-system.json")
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meData,
+            headers: ["Thi360-Principal": "principal-r14"]
+        )
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: refreshData)
+        transport.register(method: .get, path: "/api/v1/me/notifications/notif-inflight-r15") { _ in
+            await notifGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(statusCode: 200, data: notifData)
+        }
+        transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/notif-inflight-r15/read", statusCode: 204)
+
+        let startingData = try Self.makeAttemptStateJSON(attemptId: startingAttemptId, variant: "starting")
+        let abortedData = try Self.makeAttemptStateJSON(attemptId: startingAttemptId, variant: "aborted")
+        transport.enqueue(method: .get, path: "/api/v1/me/attempts/\(startingAttemptId)", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: startingData) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: abortedData) }
+        ])
+
+        let closedElsewhereData = try Self.makeAttemptStateJSON(attemptId: closedElsewhereAttemptId, variant: "closed-submitted")
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me/attempts/\(closedElsewhereAttemptId)",
+            statusCode: 200,
+            data: closedElsewhereData
+        )
+
+        let inProgressSubmitData = try Self.makeAttemptStateJSON(attemptId: localSubmitAttemptId, variant: "in-progress-shared")
+        let claimData = try AttemptFixtureCatalog.loadData(operationId: Operations.claimSession.id, status: 200)
+        let submitData = try AttemptFixtureCatalog.loadData(operationId: Operations.submit.id, status: 200)
+        let closedSubmitData = try Self.makeAttemptStateJSON(attemptId: localSubmitAttemptId, variant: "closed-submitted")
+        let submittedFlag = LockedBox<Bool>(false)
+        transport.register(method: .get, path: "/api/v1/me/attempts/\(localSubmitAttemptId)") { _ in
+            let data = submittedFlag.snapshot() ? closedSubmitData : inProgressSubmitData
+            return ContractFakeTransport.jsonResponse(statusCode: 200, data: data)
+        }
+        transport.registerJSON(
+            method: .post,
+            path: "/api/v1/me/attempts/\(localSubmitAttemptId)/claim-session",
+            statusCode: 200,
+            data: claimData
+        )
+        transport.register(method: .post, path: "/api/v1/me/attempts/\(localSubmitAttemptId)/submit") { _ in
+            submittedFlag.set(true)
+            return ContractFakeTransport.jsonResponse(statusCode: 200, data: submitData)
+        }
+
+        let examsListPayload = try MyExamsTestFixtures.makeMyExamsPayload(items: [
+            try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "IN_PROGRESS") { card in
+                card["entitlementId"] = "ent-start"
+                card["code"] = "HSA-START"
+                card["name"] = "Đề đang tạo"
+                card["state"] = "IN_PROGRESS"
+                card["activeAttemptId"] = startingAttemptId
+                card["activeAttemptState"] = "STARTING"
+                card["actions"] = ["CONTINUE"]
+            },
+            try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "IN_PROGRESS") { card in
+                card["entitlementId"] = "ent-closed"
+                card["code"] = "HSA-CLOSED"
+                card["name"] = "Đề đã đóng nơi khác"
+                card["state"] = "IN_PROGRESS"
+                card["activeAttemptId"] = closedElsewhereAttemptId
+                card["activeAttemptState"] = "IN_PROGRESS"
+                card["actions"] = ["CONTINUE"]
+            },
+            try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "IN_PROGRESS") { card in
+                card["entitlementId"] = "ent-submit"
+                card["code"] = "HSA-SUBMIT"
+                card["name"] = "Đề nộp tại máy"
+                card["state"] = "IN_PROGRESS"
+                card["activeAttemptId"] = localSubmitAttemptId
+                card["activeAttemptState"] = "IN_PROGRESS"
+                card["actions"] = ["CONTINUE"]
+            }
+        ])
+        transport.registerJSON(method: .get, path: "/api/v1/me/exams", statusCode: 200, data: examsListPayload)
+
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(username: "student.r14", accountId: accountId)
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let biometricAuth = FakeBiometricAuthenticator(
+            capability: .touchIDAvailable,
+            enableResults: [.succeeded]
+        )
+        let secretStore = InMemoryBiometricSecretStore()
+        let biometricManager = BiometricManager(
+            authenticator: biometricAuth,
+            secretStore: secretStore,
+            enrollmentStore: UserDefaultsBiometricEnrollmentStore(userDefaults: defaults),
+            promptMemoryStore: UserDefaultsPromptMemoryStore(userDefaults: defaults)
+        )
+        let enableResult = await biometricManager.enable(refreshToken: "fixture-refresh-token", reason: "test")
+        XCTAssertEqual(enableResult, .succeeded)
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            biometricManager: biometricManager,
+            storeProvider: AccountScopedStoreProvider(rootDirectoryURL: dir),
+            initialStateOverride: .active,
+            skipsLaunchValidation: true
+        )
+
+        let router = AppRouter(initialDestination: .myExams)
+        let tapCoordinator = Thi360App.makePushTapCoordinator(router: router, sessionStore: sessionStore)
+        tapCoordinator.notifySessionChanged(
+            state: .active,
+            sessionId: sessionStore.currentPushSessionContext?.sessionId
+        )
+
+        let controller = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        let preferences = AppPreferences(userDefaults: defaults)
+        let sink = ResultInspectionSink()
+        let rootView = AppRootView(
+            router: router,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            biometricManager: biometricManager,
+            pushTapCoordinator: tapCoordinator,
+            appUpdateController: controller
+        )
+        .environment(\.resultInspector, sink)
+
+        let (window, hosting) = HostedViewInspector.host(rootView)
+        defer { window.isHidden = true }
+
+        // (a) Start an in-flight push notification tap, then activate required update -> AppRootView auto-sets
+        // isBlockedByRequiredUpdate(true) and Thi360App callbacks ignore completion + inbound links are blocked.
+        let inFlightTap = PendingNotificationTap(notificationId: "notif-inflight-r15")!
+        let inFlightTask = tapCoordinator.resolveTap(inFlightTap)
+        await notifGate.waitUntilEntered()
+
+        controller.onApiErrorCode("APP_UPDATE_REQUIRED")
+        HostedViewInspector.settle(window: window, seconds: 0.1)
+        XCTAssertTrue(
+            router.inboundLinkRouter.isBlockedByRequiredUpdate,
+            "AppRootView must automatically enable inboundLinkRouter.isBlockedByRequiredUpdate on required update"
+        )
+
+        await notifGate.release()
+        await inFlightTask?.value
+        HostedViewInspector.settle(window: window)
+        XCTAssertTrue(
+            router.paths.values.allSatisfy(\.isEmpty),
+            "In-flight push notification tap finishing after UpdateRequired must not mutate router.paths"
+        )
+        XCTAssertFalse(router.notificationsUnavailableBanner)
+
+        let env = AppEnvironment(
+            kind: .dev,
+            apiBaseURL: URL(string: "https://api.thi360.test")!,
+            webBaseURL: URL(string: "https://student.thi360.test")!
+        )
+        XCTAssertFalse(router.handleIncomingURL(URL(string: "https://student.thi360.test/reset-password?token=tok-auto-1")!, environment: env))
+        XCTAssertNil(router.recoveryOverlay)
+
+        // (b) .locked inside ResumeFlowHostView: LockView -> password fallback (no forgot/register) -> cancel -> unlock with biometrics.
+        secretStore.nextReadOutcomeOverride = .cancelled
+        sessionStore.lockSession()
+        HostedViewInspector.settle(window: window)
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        HostedViewInspector.settle(window: window)
+        XCTAssertNotNil(sink.nodes["appUpdate.resume.authCancelButton"])
+
+        let lockVM = router.lockViewModel(sessionStore: sessionStore, biometricManager: biometricManager)
+        lockVM.openPasswordFallback()
+        HostedViewInspector.settle(window: window)
+        XCTAssertNotNil(sink.nodes["appUpdate.resume.loginHeading"])
+        let fallbackStrings = HostedViewInspector.allStrings(in: hosting.view, window: window)
+        XCTAssertFalse(fallbackStrings.contains(AuthStrings.text("auth.login.forgotLink", locale: .vi)))
+        XCTAssertFalse(fallbackStrings.contains(AuthStrings.text("auth.login.registerLink", locale: .vi)))
+        lockVM.closePasswordFallback()
+        HostedViewInspector.settle(window: window)
+
+        XCTAssertTrue(sink.performAction(for: "appUpdate.resume.authCancelButton"))
+        HostedViewInspector.settle(window: window)
+        XCTAssertFalse(router.resumeFlowController.isOpen)
+        XCTAssertNotNil(sink.nodes["appUpdate.required.title"])
+
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        HostedViewInspector.settle(window: window)
+        await lockVM.unlockWithBiometrics(locale: .vi)
+        let loadedAfterUnlock = await HostedViewInspector.waitUntil {
+            if case let .loaded(items) = router.resumeFlowController.listState {
+                return items.count == 3
+            }
+            return false
+        }
+        XCTAssertTrue(loadedAfterUnlock, "Biometric unlock inside ResumeFlowHostView must load unfinished attempts")
+
+        // (c) .mustChangePassword inside ResumeFlowHostView: shows forced password screen, cancel works, completion loads list.
+        let forcedTokens = SessionTokens(
+            accessToken: "forced-access",
+            refreshToken: "forced-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: true,
+            username: "student.r14",
+            accountId: accountId
+        )
+        try await sessionStore.adoptSession(forcedTokens)
+        HostedViewInspector.settle(window: window)
+        XCTAssertEqual(sessionStore.state, .mustChangePassword)
+        XCTAssertEqual(
+            RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: hosting.view).count,
+            3,
+            "ResumeFlowHostView must render forced change password screen for .mustChangePassword"
+        )
+        XCTAssertTrue(sink.performAction(for: "appUpdate.resume.authCancelButton"))
+        HostedViewInspector.settle(window: window)
+        XCTAssertNotNil(sink.nodes["appUpdate.required.title"])
+
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        HostedViewInspector.settle(window: window)
+        try await sessionStore.completeForcedPasswordChange()
+        let loadedAfterForced = await HostedViewInspector.waitUntil {
+            if case let .loaded(items) = router.resumeFlowController.listState {
+                return items.count == 3
+            }
+            return false
+        }
+        XCTAssertTrue(loadedAfterForced, "Completing forced password change inside ResumeFlowHostView must load list")
+
+        // (d1) STARTING -> ABORTED in ResumePlayerHostView: shows closed notice banner, refreshes list, 0 POST /api/v1/me/attempts.
+        router.resumeFlowController.selectAttempt(
+            startingAttemptId,
+            accountKey: sessionStore.currentAccountId,
+            sessionEpoch: sessionStore.apiClient.principalStore.epoch()
+        )
+        let abortedReturnedToList = await HostedViewInspector.waitUntil(timeout: 6.0) {
+            router.resumeFlowController.step == .list && router.resumeFlowController.showClosedNotice
+        }
+        XCTAssertTrue(abortedReturnedToList, "STARTING->ABORTED in ResumePlayerHostView must return to list with closed notice")
+        HostedViewInspector.settle(window: window)
+        XCTAssertNotNil(sink.nodes["appUpdate.resume.closedNotice"])
+
+        // (d2) Already closed elsewhere on first getState: returns to list with closed notice, 0 POST /api/v1/me/attempts.
+        router.resumeFlowController.selectAttempt(
+            closedElsewhereAttemptId,
+            accountKey: sessionStore.currentAccountId,
+            sessionEpoch: sessionStore.apiClient.principalStore.epoch()
+        )
+        let closedReturnedToList = await HostedViewInspector.waitUntil {
+            router.resumeFlowController.step == .list && router.resumeFlowController.showClosedNotice
+        }
+        XCTAssertTrue(closedReturnedToList, "Attempt already closed elsewhere must return to list with closed notice")
+        HostedViewInspector.settle(window: window)
+        XCTAssertNotNil(sink.nodes["appUpdate.resume.closedNotice"])
+
+        let postCreateCalls = transport.recordedRequests.filter {
+            $0.method == .post && $0.path == "/api/v1/me/attempts"
+        }
+        XCTAssertTrue(postCreateCalls.isEmpty, "Resume flow must send ZERO POST /api/v1/me/attempts requests")
+
+        // (d3) Submit locally inside ResumePlayerHostView -> PlayerClosedView survives size-class rotation (V4 R2-2).
+        router.resumeFlowController.selectAttempt(
+            localSubmitAttemptId,
+            accountKey: sessionStore.currentAccountId,
+            sessionEpoch: sessionStore.apiClient.principalStore.epoch()
+        )
+        let inProgressEngine = await HostedViewInspector.waitUntil {
+            guard let eng = PlayerRuntime.shared.engineRegistry.existingEngine(for: localSubmitAttemptId) else { return false }
+            if case .editing = eng.state.session {
+                return router.resumeFlowController.sawInProgressForActiveAttempt
+            }
+            return false
+        }
+        XCTAssertTrue(inProgressEngine, "ResumePlayerHostView must mark sawInProgressForActiveAttempt when IN_PROGRESS")
+
+        let submitEngine = try XCTUnwrap(PlayerRuntime.shared.engineRegistry.existingEngine(for: localSubmitAttemptId))
+        submitEngine.submit()
+        let closedLocally = await HostedViewInspector.waitUntil {
+            submitEngine.state.closed == .submitted
+        }
+        XCTAssertTrue(closedLocally)
+        HostedViewInspector.settle(window: window)
+        XCTAssertEqual(router.resumeFlowController.activeAttemptId, localSubmitAttemptId)
+
+        hosting.traitOverrides.horizontalSizeClass = .regular
+        window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+        hosting.traitOverrides.horizontalSizeClass = .compact
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        XCTAssertEqual(
+            router.resumeFlowController.activeAttemptId,
+            localSubmitAttemptId,
+            "Size-class / rotation on PlayerClosedView after local submit must keep learner on PlayerClosedView"
+        )
+        XCTAssertTrue(router.resumeFlowController.sawInProgressForActiveAttempt)
+        XCTAssertFalse(router.resumeFlowController.showClosedNotice)
+    }
+
     private static func makeMyExamsJSON(
         code: String,
         name: String,
