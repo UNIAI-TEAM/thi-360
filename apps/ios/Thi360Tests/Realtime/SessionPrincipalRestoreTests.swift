@@ -232,7 +232,7 @@ final class SessionPrincipalRestoreTests: XCTestCase {
           "mustChangePassword": false
         }
         """.utf8)
-        let unreadData = Data("{\"unreadCount\":2}".utf8)
+        let unreadData = Data(#"{"count":2}"#.utf8)
 
         let driver = MockSseHubDriver()
         let streamA = driver.enqueueOpen()

@@ -666,6 +666,17 @@ final class GradingPollerTests: XCTestCase {
         let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
         await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
 
+        // Keep an ambient bell subscriber alive so the hub channel stays open across poller schedule transitions.
+        let ambientSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { ambientSub.cancel() }
+        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened)
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
         let clock = FakePollClock()
         let poller = GradingPoller(
             clock: clock,
@@ -680,7 +691,7 @@ final class GradingPollerTests: XCTestCase {
         await poller.startOrUpdate(
             schedule: .grading,
             isSceneActive: true,
-            alreadyFreshlyFetched: true,
+            alreadyFreshlyFetched: false,
             onPoll: {
                 let call = await counter.increment()
                 if call == 1 {
@@ -701,14 +712,12 @@ final class GradingPollerTests: XCTestCase {
             onTimeout: {}
         )
 
-        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
-        XCTAssertTrue(opened)
-        sseStream.send(SseFrame(event: "ready"))
         let transitioned = await waitUntilCondition { await poller.activeMode == .pendingReviewAi }
         XCTAssertTrue(transitioned, "Re-entrant startOrUpdate during in-flight poll must transition cleanly")
 
-        let subsWhilePolling = await hub.subscriberCount()
-        XCTAssertEqual(subsWhilePolling, 1, "Cancelled old loop must not leak duplicate subscriber on hub")
+        let subsSettled = await waitUntilCondition { await hub.subscriberCount() == 2 }
+        XCTAssertTrue(subsSettled, "Cancelled old loop must not leak duplicate subscriber on hub (1 ambient + 1 poller)")
+        await clock.waitForWaiter()
 
         let countBeforeSignal = await counter.pollCount
         sseStream.send(SseFrame(event: "attempt", key: "att-r15"))
@@ -719,8 +728,8 @@ final class GradingPollerTests: XCTestCase {
         XCTAssertEqual(countAfterSignal, countBeforeSignal + 1, "Single attempt signal must trigger exactly one poll, not duplicate")
 
         await poller.stop()
-        let subsAfterStop = await waitUntilCondition { await hub.subscriberCount() == 0 }
-        XCTAssertTrue(subsAfterStop, "Stopping poller must remove all hub subscribers with zero leaks")
+        let subsAfterStop = await waitUntilCondition { await hub.subscriberCount() == 1 }
+        XCTAssertTrue(subsAfterStop, "Stopping poller must remove all poller subscribers with zero leaks")
     }
 }
 
