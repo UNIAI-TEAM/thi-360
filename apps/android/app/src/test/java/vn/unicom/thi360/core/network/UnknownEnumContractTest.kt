@@ -1,0 +1,593 @@
+package vn.unicom.thi360.core.network
+
+import java.io.File
+import java.lang.reflect.ParameterizedType
+import java.lang.reflect.Type
+import java.lang.reflect.WildcardType
+import kotlin.coroutines.Continuation
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import retrofit2.Response
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.HEAD
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
+
+class UnknownEnumContractTest {
+
+    private data class ResponseRootBinding(
+        val schemaName: String,
+        val isArray: Boolean,
+        val method: String,
+        val path: String,
+        val status: Int,
+        val kotlinType: Type,
+    )
+
+    private sealed interface PathStep {
+        data class Property(val name: String) : PathStep
+        data object ArrayItem : PathStep
+        data object MapEntry : PathStep
+        data class Variant(val discriminatorProperty: String, val discriminatorValue: String, val targetSchema: String) : PathStep
+    }
+
+    private data class EnumSite(
+        val declKey: String,
+        val rootSchema: String,
+        val steps: List<PathStep>,
+    )
+
+    @Test
+    fun everyResponseEnumInMobileOpenApiDecodesUnknownValueWithoutFailing() {
+        val specJson = Json.parseToJsonElement(
+            ContractFixtureLoader.openApiSpecFile().readText(Charsets.UTF_8),
+        ).jsonObject
+        val schemas = specJson["components"]!!.jsonObject["schemas"]!!.jsonObject
+        val bindingsBySchema = resolveResponseRootBindings(specJson)
+
+        val discoveredDecls = LinkedHashSet<String>()
+        val sitesByDecl = LinkedHashMap<String, EnumSite>()
+
+        for (rootSchema in bindingsBySchema.keys.sorted()) {
+            val rootObj = schemas[rootSchema]?.jsonObject ?: continue
+            collectEnumSites(
+                schemas = schemas,
+                rootSchema = rootSchema,
+                ownerSchema = rootSchema,
+                schemaObj = rootObj,
+                ownerPropPath = "",
+                steps = emptyList(),
+                visiting = setOf(rootSchema),
+                discoveredDecls = discoveredDecls,
+                sitesByDecl = sitesByDecl,
+            )
+        }
+
+        assertTrue("Expected response enums in openapi-mobile.json, found 0", discoveredDecls.isNotEmpty())
+        assertEquals(
+            "Every discovered response enum declaration must have a synthesized decode site",
+            discoveredDecls.size,
+            sitesByDecl.size,
+        )
+
+        val failures = mutableListOf<String>()
+        var checkedCount = 0
+
+        for ((declKey, site) in sitesByDecl) {
+            val binding = bindingsBySchema[site.rootSchema]
+            if (binding == null) {
+                failures += "$declKey: no generated Retrofit return type bound for root schema ${site.rootSchema}"
+                continue
+            }
+            val payload = synthesizeForSite(
+                schemas = schemas,
+                schemaName = site.rootSchema,
+                schemaObj = schemas[site.rootSchema]!!.jsonObject,
+                remainingSteps = site.steps,
+                visiting = setOf(site.rootSchema),
+                injectUnknown = true,
+            )
+            val wirePayload: JsonElement = if (binding.isArray) JsonArray(listOf(payload)) else payload
+            val rawJson = wirePayload.toString()
+            val decodeResult = runCatching {
+                val serializer = Serializer.kotlinxSerializationJson.serializersModule.serializer(binding.kotlinType)
+                Serializer.kotlinxSerializationJson.decodeFromString(serializer, rawJson)
+            }
+            checkedCount++
+            if (decodeResult.isFailure) {
+                failures += "$declKey (root=${site.rootSchema}, op=${binding.method} ${binding.path} ${binding.status}): " +
+                    "${decodeResult.exceptionOrNull()?.javaClass?.simpleName}: ${decodeResult.exceptionOrNull()?.message}"
+            }
+        }
+
+        assertEquals(
+            "Checked enum count must equal discovered response enum count in openapi-mobile.json",
+            discoveredDecls.size,
+            checkedCount,
+        )
+        assertTrue(
+            "Failed decoding unknown enum values (${failures.size}/${discoveredDecls.size}):\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    private fun resolveResponseRootBindings(specJson: JsonObject): Map<String, ResponseRootBinding> {
+        val generatedEndpoints = discoverGeneratedEndpoints()
+            .associateBy { "${it.method} ${it.path}" }
+        val pathsObj = specJson["paths"]!!.jsonObject
+        val httpMethods = setOf("get", "head", "post", "put", "patch", "delete")
+        val bindings = LinkedHashMap<String, ResponseRootBinding>()
+
+        for ((path, pathItemEl) in pathsObj) {
+            val pathItem = pathItemEl.jsonObject
+            for (httpMethod in httpMethods) {
+                val opObj = pathItem[httpMethod]?.jsonObject ?: continue
+                val key = "${httpMethod.uppercase()} $path"
+                val endpoint = generatedEndpoints[key]
+                val responsesObj = opObj["responses"]?.jsonObject ?: continue
+                for ((codeStr, respEl) in responsesObj) {
+                    val status = codeStr.toIntOrNull() ?: continue
+                    val contentObj = respEl.jsonObject["content"]?.jsonObject ?: continue
+                    val mediaObj = (contentObj["application/json"] ?: contentObj["*/*"])?.jsonObject ?: continue
+                    val schemaObj = mediaObj["schema"]?.jsonObject ?: continue
+                    val directRef = schemaObj["\$ref"]?.jsonPrimitive?.contentOrNull
+                    val arrayItemRef = if (schemaObj["type"]?.jsonPrimitive?.contentOrNull == "array") {
+                        schemaObj["items"]?.jsonObject?.get("\$ref")?.jsonPrimitive?.contentOrNull
+                    } else {
+                        null
+                    }
+                    val schemaName = (directRef ?: arrayItemRef)?.substringAfterLast('/') ?: continue
+                    val isArray = directRef == null && arrayItemRef != null
+                    if (schemaName in bindings) continue
+                    val kotlinType = if (status in 200..299 && endpoint?.responseType != null) {
+                        endpoint.responseType
+                    } else {
+                        resolveModelClass(schemaName, isArray)
+                    }
+                    if (kotlinType != null) {
+                        bindings[schemaName] = ResponseRootBinding(
+                            schemaName = schemaName,
+                            isArray = isArray,
+                            method = httpMethod.uppercase(),
+                            path = path,
+                            status = status,
+                            kotlinType = kotlinType,
+                        )
+                    }
+                }
+            }
+        }
+        return bindings
+    }
+
+    private fun resolveModelClass(schemaName: String, isArray: Boolean): Type? {
+        val baseClass = runCatching {
+            Class.forName("vn.unicom.thi360.core.network.generated.model.$schemaName")
+        }.getOrNull() ?: return null
+        if (!isArray) return baseClass
+        return object : ParameterizedType {
+            override fun getActualTypeArguments(): Array<Type> = arrayOf(baseClass)
+            override fun getRawType(): Type = List::class.java
+            override fun getOwnerType(): Type? = null
+        }
+    }
+
+    private fun collectEnumSites(
+        schemas: JsonObject,
+        rootSchema: String,
+        ownerSchema: String,
+        schemaObj: JsonObject,
+        ownerPropPath: String,
+        steps: List<PathStep>,
+        visiting: Set<String>,
+        discoveredDecls: MutableSet<String>,
+        sitesByDecl: MutableMap<String, EnumSite>,
+    ) {
+        val ref = schemaObj["\$ref"]?.jsonPrimitive?.contentOrNull
+        if (ref != null) {
+            val target = ref.substringAfterLast('/')
+            if (target in visiting) return
+            val targetObj = schemas[target]?.jsonObject ?: return
+            collectEnumSites(
+                schemas = schemas,
+                rootSchema = rootSchema,
+                ownerSchema = target,
+                schemaObj = targetObj,
+                ownerPropPath = "",
+                steps = steps,
+                visiting = visiting + target,
+                discoveredDecls = discoveredDecls,
+                sitesByDecl = sitesByDecl,
+            )
+            return
+        }
+
+        if (schemaObj["enum"] != null) {
+            val declKey = "$ownerSchema::$ownerPropPath"
+            discoveredDecls.add(declKey)
+            sitesByDecl.putIfAbsent(declKey, EnumSite(declKey, rootSchema, steps))
+            return
+        }
+
+        val discriminator = schemaObj["discriminator"]?.jsonObject
+        val discProp = discriminator?.get("propertyName")?.jsonPrimitive?.contentOrNull
+        val discMapping = discriminator?.get("mapping")?.jsonObject
+        if (discProp != null && discMapping != null) {
+            for ((discValue, targetRefEl) in discMapping) {
+                val target = targetRefEl.jsonPrimitive.content.substringAfterLast('/')
+                if (target in visiting) continue
+                val targetObj = schemas[target]?.jsonObject ?: continue
+                collectEnumSites(
+                    schemas = schemas,
+                    rootSchema = rootSchema,
+                    ownerSchema = target,
+                    schemaObj = targetObj,
+                    ownerPropPath = "",
+                    steps = steps + PathStep.Variant(discProp, discValue, target),
+                    visiting = visiting + target,
+                    discoveredDecls = discoveredDecls,
+                    sitesByDecl = sitesByDecl,
+                )
+            }
+        }
+
+        schemaObj["allOf"]?.jsonArray?.forEach { sub ->
+            collectEnumSites(
+                schemas = schemas,
+                rootSchema = rootSchema,
+                ownerSchema = ownerSchema,
+                schemaObj = sub.jsonObject,
+                ownerPropPath = ownerPropPath,
+                steps = steps,
+                visiting = visiting,
+                discoveredDecls = discoveredDecls,
+                sitesByDecl = sitesByDecl,
+            )
+        }
+
+        schemaObj["oneOf"]?.jsonArray?.forEach { sub ->
+            collectEnumSites(
+                schemas = schemas,
+                rootSchema = rootSchema,
+                ownerSchema = ownerSchema,
+                schemaObj = sub.jsonObject,
+                ownerPropPath = ownerPropPath,
+                steps = steps,
+                visiting = visiting,
+                discoveredDecls = discoveredDecls,
+                sitesByDecl = sitesByDecl,
+            )
+        }
+
+        schemaObj["properties"]?.jsonObject?.forEach { (propName, propEl) ->
+            val nextPropPath = if (ownerPropPath.isEmpty()) propName else "$ownerPropPath.$propName"
+            collectEnumSites(
+                schemas = schemas,
+                rootSchema = rootSchema,
+                ownerSchema = ownerSchema,
+                schemaObj = propEl.jsonObject,
+                ownerPropPath = nextPropPath,
+                steps = steps + PathStep.Property(propName),
+                visiting = visiting,
+                discoveredDecls = discoveredDecls,
+                sitesByDecl = sitesByDecl,
+            )
+        }
+
+        schemaObj["items"]?.let { itemsEl ->
+            if (itemsEl is JsonObject) {
+                collectEnumSites(
+                    schemas = schemas,
+                    rootSchema = rootSchema,
+                    ownerSchema = ownerSchema,
+                    schemaObj = itemsEl,
+                    ownerPropPath = "$ownerPropPath[]",
+                    steps = steps + PathStep.ArrayItem,
+                    visiting = visiting,
+                    discoveredDecls = discoveredDecls,
+                    sitesByDecl = sitesByDecl,
+                )
+            }
+        }
+
+        schemaObj["additionalProperties"]?.let { addPropsEl ->
+            if (addPropsEl is JsonObject) {
+                collectEnumSites(
+                    schemas = schemas,
+                    rootSchema = rootSchema,
+                    ownerSchema = ownerSchema,
+                    schemaObj = addPropsEl,
+                    ownerPropPath = "$ownerPropPath{}",
+                    steps = steps + PathStep.MapEntry,
+                    visiting = visiting,
+                    discoveredDecls = discoveredDecls,
+                    sitesByDecl = sitesByDecl,
+                )
+            }
+        }
+    }
+
+    private fun synthesizeForSite(
+        schemas: JsonObject,
+        schemaName: String?,
+        schemaObj: JsonObject,
+        remainingSteps: List<PathStep>,
+        visiting: Set<String>,
+        injectUnknown: Boolean,
+    ): JsonElement {
+        val ref = schemaObj["\$ref"]?.jsonPrimitive?.contentOrNull
+        if (ref != null) {
+            val target = ref.substringAfterLast('/')
+            val targetObj = schemas[target]!!.jsonObject
+            return synthesizeForSite(
+                schemas = schemas,
+                schemaName = target,
+                schemaObj = targetObj,
+                remainingSteps = remainingSteps,
+                visiting = visiting + target,
+                injectUnknown = injectUnknown,
+            )
+        }
+
+        if (injectUnknown && remainingSteps.isEmpty() && schemaObj["enum"] != null) {
+            return JsonPrimitive(UNKNOWN_ENUM_VALUE)
+        }
+
+        val nextStep = remainingSteps.firstOrNull()
+        if (injectUnknown && nextStep is PathStep.Variant) {
+            val targetObj = schemas[nextStep.targetSchema]!!.jsonObject
+            val synthesized = synthesizeObject(
+                schemas = schemas,
+                schemaName = nextStep.targetSchema,
+                schemaObj = targetObj,
+                remainingSteps = remainingSteps.drop(1),
+                visiting = visiting + nextStep.targetSchema,
+                forcedDiscriminator = nextStep.discriminatorProperty to nextStep.discriminatorValue,
+                injectUnknown = true,
+            )
+            return synthesized
+        }
+
+        val discriminator = schemaObj["discriminator"]?.jsonObject
+        val discProp = discriminator?.get("propertyName")?.jsonPrimitive?.contentOrNull
+        val discMapping = discriminator?.get("mapping")?.jsonObject
+        if (discProp != null && discMapping != null) {
+            val firstEntry = discMapping.entries.first()
+            val target = firstEntry.value.jsonPrimitive.content.substringAfterLast('/')
+            val targetObj = schemas[target]!!.jsonObject
+            return synthesizeObject(
+                schemas = schemas,
+                schemaName = target,
+                schemaObj = targetObj,
+                remainingSteps = remainingSteps,
+                visiting = visiting + target,
+                forcedDiscriminator = discProp to firstEntry.key,
+                injectUnknown = injectUnknown,
+            )
+        }
+
+        if ((injectUnknown && nextStep is PathStep.ArrayItem) || schemaObj["type"]?.jsonPrimitive?.contentOrNull == "array") {
+            val itemSchema = schemaObj["items"]?.jsonObject
+            return if (itemSchema != null) {
+                val isTargetArray = injectUnknown && nextStep is PathStep.ArrayItem
+                val itemVal = synthesizeForSite(
+                    schemas = schemas,
+                    schemaName = null,
+                    schemaObj = itemSchema,
+                    remainingSteps = if (isTargetArray) remainingSteps.drop(1) else emptyList(),
+                    visiting = visiting,
+                    injectUnknown = isTargetArray,
+                )
+                buildJsonArray { add(itemVal) }
+            } else {
+                JsonArray(emptyList())
+            }
+        }
+
+        if (injectUnknown && nextStep is PathStep.MapEntry) {
+            val valSchema = schemaObj["additionalProperties"]?.jsonObject
+            return buildJsonObject {
+                if (valSchema != null) {
+                    put(
+                        "k1",
+                        synthesizeForSite(
+                            schemas = schemas,
+                            schemaName = null,
+                            schemaObj = valSchema,
+                            remainingSteps = remainingSteps.drop(1),
+                            visiting = visiting,
+                            injectUnknown = true,
+                        ),
+                    )
+                }
+            }
+        }
+
+        if (schemaObj["enum"] != null) {
+            val firstValid = schemaObj["enum"]!!.jsonArray
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                .firstOrNull()
+                ?: "VALUE"
+            return JsonPrimitive(firstValid)
+        }
+
+        val type = schemaObj["type"]?.jsonPrimitive?.contentOrNull
+        if (type == "object" || schemaObj["properties"] != null || schemaObj["allOf"] != null) {
+            return synthesizeObject(
+                schemas = schemas,
+                schemaName = schemaName,
+                schemaObj = schemaObj,
+                remainingSteps = remainingSteps,
+                visiting = visiting,
+                forcedDiscriminator = null,
+                injectUnknown = injectUnknown,
+            )
+        }
+
+        return synthesizePrimitive(type, schemaObj["format"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    private fun synthesizeObject(
+        schemas: JsonObject,
+        schemaName: String?,
+        schemaObj: JsonObject,
+        remainingSteps: List<PathStep>,
+        visiting: Set<String>,
+        forcedDiscriminator: Pair<String, String>?,
+        injectUnknown: Boolean,
+    ): JsonObject {
+        val mergedProps = LinkedHashMap<String, JsonObject>()
+        val requiredProps = LinkedHashSet<String>()
+
+        fun mergeSchema(obj: JsonObject, seen: Set<String>) {
+            val ref = obj["\$ref"]?.jsonPrimitive?.contentOrNull
+            if (ref != null) {
+                val t = ref.substringAfterLast('/')
+                if (t in seen) return
+                schemas[t]?.jsonObject?.let { mergeSchema(it, seen + t) }
+                return
+            }
+            obj["allOf"]?.jsonArray?.forEach { mergeSchema(it.jsonObject, seen) }
+            obj["required"]?.jsonArray?.forEach { requiredProps.add(it.jsonPrimitive.content) }
+            obj["properties"]?.jsonObject?.forEach { (k, v) ->
+                mergedProps[k] = v.jsonObject
+            }
+        }
+
+        mergeSchema(schemaObj, emptySet())
+
+        val targetPropStep = if (injectUnknown) remainingSteps.firstOrNull() as? PathStep.Property else null
+        return buildJsonObject {
+            if (forcedDiscriminator != null) {
+                put(forcedDiscriminator.first, JsonPrimitive(forcedDiscriminator.second))
+            }
+            for ((propName, propSchema) in mergedProps) {
+                if (forcedDiscriminator != null && propName == forcedDiscriminator.first) continue
+                val isTarget = targetPropStep?.name == propName
+                if (!isTarget && propName !in requiredProps) continue
+                val childSteps = if (isTarget) remainingSteps.drop(1) else emptyList()
+                val propRef = propSchema["\$ref"]?.jsonPrimitive?.contentOrNull?.substringAfterLast('/')
+                if (!isTarget && propRef != null && propRef in visiting) continue
+                put(
+                    propName,
+                    synthesizeForSite(
+                        schemas = schemas,
+                        schemaName = propRef,
+                        schemaObj = propSchema,
+                        remainingSteps = childSteps,
+                        visiting = visiting,
+                        injectUnknown = isTarget,
+                    ),
+                )
+            }
+            if (targetPropStep != null && targetPropStep.name !in mergedProps) {
+                val addProps = schemaObj["additionalProperties"]?.jsonObject
+                if (addProps != null) {
+                    put(
+                        targetPropStep.name,
+                        synthesizeForSite(
+                            schemas = schemas,
+                            schemaName = null,
+                            schemaObj = addProps,
+                            remainingSteps = remainingSteps.drop(1),
+                            visiting = visiting,
+                            injectUnknown = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun synthesizePrimitive(type: String?, format: String?): JsonElement = when (type) {
+        "string" -> when (format) {
+            "uuid" -> JsonPrimitive("00000000-0000-0000-0000-000000000001")
+            "date-time" -> JsonPrimitive("2026-12-15T10:00:00Z")
+            "date" -> JsonPrimitive("2026-12-15")
+            "uri", "url" -> JsonPrimitive("https://thi360.example.test/sample")
+            else -> JsonPrimitive("sample")
+        }
+        "integer" -> JsonPrimitive(1)
+        "number" -> JsonPrimitive(1.0)
+        "boolean" -> JsonPrimitive(false)
+        else -> JsonObject(emptyMap())
+    }
+
+    private data class GeneratedEndpoint(
+        val method: String,
+        val path: String,
+        val responseType: Type?,
+    )
+
+    private fun discoverGeneratedEndpoints(): List<GeneratedEndpoint> {
+        val generatedApiDir = listOf(
+            File("build/generated/openapi/src/main/kotlin/vn/unicom/thi360/core/network/generated/api"),
+            File("app/build/generated/openapi/src/main/kotlin/vn/unicom/thi360/core/network/generated/api"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Generated OpenAPI api directory not found")
+
+        val apiClasses = generatedApiDir.listFiles { f -> f.isFile && f.extension == "kt" }
+            .orEmpty()
+            .map { file ->
+                Class.forName("vn.unicom.thi360.core.network.generated.api.${file.nameWithoutExtension}")
+            }
+
+        val endpoints = mutableListOf<GeneratedEndpoint>()
+        for (apiClass in apiClasses) {
+            for (method in apiClass.declaredMethods) {
+                val httpInfo: Pair<String, String>? = when {
+                    method.isAnnotationPresent(HEAD::class.java) -> "HEAD" to method.getAnnotation(HEAD::class.java)!!.value
+                    method.isAnnotationPresent(GET::class.java) -> "GET" to method.getAnnotation(GET::class.java)!!.value
+                    method.isAnnotationPresent(POST::class.java) -> "POST" to method.getAnnotation(POST::class.java)!!.value
+                    method.isAnnotationPresent(PUT::class.java) -> "PUT" to method.getAnnotation(PUT::class.java)!!.value
+                    method.isAnnotationPresent(PATCH::class.java) -> "PATCH" to method.getAnnotation(PATCH::class.java)!!.value
+                    method.isAnnotationPresent(DELETE::class.java) -> "DELETE" to method.getAnnotation(DELETE::class.java)!!.value
+                    else -> null
+                }
+                if (httpInfo != null) {
+                    val normalizedPath = if (httpInfo.second.startsWith("/")) httpInfo.second else "/${httpInfo.second}"
+                    endpoints += GeneratedEndpoint(
+                        method = httpInfo.first,
+                        path = normalizedPath,
+                        responseType = extractSuspendResponseBodyType(method),
+                    )
+                }
+            }
+        }
+        return endpoints
+    }
+
+    private fun extractSuspendResponseBodyType(method: java.lang.reflect.Method): Type? {
+        val lastParam = method.genericParameterTypes.lastOrNull() as? ParameterizedType ?: return null
+        if (lastParam.rawType != Continuation::class.java) return null
+        val contArg = unwrapWildcard(lastParam.actualTypeArguments.firstOrNull()) as? ParameterizedType ?: return null
+        if (contArg.rawType != Response::class.java) return null
+        return unwrapWildcard(contArg.actualTypeArguments.firstOrNull())
+    }
+
+    private fun unwrapWildcard(type: Type?): Type? = when (type) {
+        is WildcardType -> type.lowerBounds.firstOrNull() ?: type.upperBounds.firstOrNull()
+        else -> type
+    }
+
+    companion object {
+        private const val UNKNOWN_ENUM_VALUE = "__UNKNOWN_FUTURE_ENUM_VALUE__"
+    }
+}
