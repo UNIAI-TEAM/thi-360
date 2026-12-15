@@ -717,4 +717,82 @@ class NotificationBellTest {
 
         vm.close()
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun staleReadAllDoesNotZeroBadge() = runTest {
+        val nOld = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000931",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
+        )
+        val nNew = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000932",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_2,
+            kind = NotificationItem.SystemKind.ESSAY_REGRADED,
+        )
+        val releaseReadAll = CompletableDeferred<Unit>()
+        var serverItems: List<NotificationItem> = listOf(nOld)
+        var serverUnreadCount = 1L
+
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> =
+                ApiResult.Success(UnreadNotificationCountResponse(count = serverUnreadCount))
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(
+                    PageResponseStudentNotificationView(
+                        items = serverItems,
+                        page = page,
+                        propertySize = size,
+                        totalItems = serverItems.size.toLong(),
+                        totalPages = 1,
+                    ),
+                )
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                ApiResult.Success(serverItems.first { it.id == id })
+
+            override suspend fun markRead(id: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+
+            override suspend fun markAllRead(): ApiResult<Unit> {
+                releaseReadAll.await()
+                return ApiResult.Success(Unit)
+            }
+        }
+
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+        )
+
+        vm.loadNotifications()
+        runCurrent()
+        assertEquals(1L, vm.state.value.unreadCount)
+
+        vm.markAllRead()
+        runCurrent()
+
+        serverItems = listOf(nNew, nOld.withReadAt(OffsetDateTime.parse("2026-12-13T05:00:00Z")))
+        serverUnreadCount = 1L
+        vm.loadNotifications()
+        runCurrent()
+
+        releaseReadAll.complete(Unit)
+        runCurrent()
+
+        assertEquals(
+            "Stale 204 from read-all must not zero badge when newer sync has 1 unread",
+            1L,
+            vm.state.value.unreadCount,
+        )
+        val loadedItems = (vm.state.value.listState as LoadState.Loaded).value.items
+        assertNull(
+            "Stale 204 from read-all must not mark newly arrived item as read",
+            loadedItems.first { it.id == nNew.id }.readAt,
+        )
+
+        vm.close()
+    }
 }
