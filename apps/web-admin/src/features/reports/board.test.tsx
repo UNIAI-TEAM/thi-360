@@ -195,4 +195,74 @@ describe("Reports Board", () => {
       );
     });
   });
+
+  it("bộ lọc báo cáo hỗ trợ hiển thị tên nhóm tìm kiếm được theo vi/en, gửi teamId và không hiện UUID", async () => {
+    const paymentTeamId = "d15691d1-54c0-42b9-a3e8-dc44167a0d95";
+    const intakeTeamId = "e25691d1-54c0-42b9-a3e8-dc44167a0d96";
+    searchParamsMock.value = new URLSearchParams("snapshot=snap-sup&mode=totals&group=SUPPORT");
+    vi.spyOn(apiClient, "getReportDictionary").mockResolvedValue([
+      { group: "SUPPORT", key: "received", family: "SUPPORT", unit: "ticket" },
+    ]);
+    vi.spyOn(reportModel, "reopen").mockResolvedValue({
+      kind: "totals",
+      group: "SUPPORT",
+      summary: {
+        snapshotId: "snap-sup",
+        asOf: "2026-12-04T02:15:09Z",
+        filter: {
+          group: "SUPPORT",
+          fromDate: "2026-11-28",
+          toDate: "2026-12-04",
+          zone: "Asia/Ho_Chi_Minh",
+          teamId: paymentTeamId,
+        },
+        dictionary: [{ group: "SUPPORT", key: "received", family: "SUPPORT", unit: "ticket" }],
+        totals: { received: { availability: "DATA", value: 12 } },
+      },
+    });
+    const applySpy = vi.spyOn(reportModel, "apply").mockResolvedValue("snap-sup-2");
+    vi.spyOn(filterOptions, "fetchReportSupportTeams").mockResolvedValue([
+      {
+        value: intakeTeamId,
+        label: "Tiếp nhận chung",
+        textValue: "Tiếp nhận chung General intake",
+      },
+      {
+        value: paymentTeamId,
+        label: "Hỗ trợ thanh toán",
+        textValue: "Hỗ trợ thanh toán Payment support",
+      },
+    ]);
+
+    renderWithProviders(<Board />);
+
+    const teamSelect = await screen.findByRole("combobox", { name: "Nhóm hỗ trợ" });
+    await waitFor(() => expect(teamSelect).toHaveTextContent("Hỗ trợ thanh toán"));
+
+    fireEvent.click(teamSelect);
+    const searchInput = await screen.findByRole("combobox", { name: "Lọc danh sách" });
+    fireEvent.change(searchInput, { target: { value: "Payment" } });
+
+    expect(await screen.findByRole("option", { name: "Hỗ trợ thanh toán" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Tiếp nhận chung" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("option", { name: "Hỗ trợ thanh toán" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo" }));
+
+    await waitFor(() => {
+      expect(applySpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          group: "SUPPORT",
+          teamId: paymentTeamId,
+        }),
+        "totals",
+      );
+    });
+
+    const resultRegion = screen.getByRole("region", { name: "Kết quả báo cáo" });
+    await waitFor(() => expect(resultRegion).toHaveTextContent("Hỗ trợ thanh toán"));
+    expect(resultRegion.textContent).not.toContain(paymentTeamId);
+    expect(resultRegion.textContent).not.toContain("NH-");
+  });
 });

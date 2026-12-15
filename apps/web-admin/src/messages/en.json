@@ -11977,7 +11977,7 @@
     "apply": "Apply at a new cut",
     "group": "Report group",
     "detailRows": "Detail rows",
-    "teamId": "Team ID",
+    "teamId": "Support team",
     "vietnamTime": "Vietnam time",
     "level": "Report detail",
     "totals": "Totals",
@@ -12455,6 +12455,9 @@
     }
   },
   "support": {
+    "groupLabel": {
+      "unknown": "Unspecified"
+    },
     "question": {
       "category": "Question issue",
       "noOwner": "—",
@@ -12624,6 +12627,14 @@
       "targetInactive": "This account is no longer active and cannot receive new scope.",
       "forbidden": "You do not have permission to make this change.",
       "generic": "Could not update operations scope. Please try again."
+    }
+  },
+  "audit": {
+    "opsScope": {
+      "grantQueue": "Added to support team",
+      "revokeQueue": "Removed from support team",
+      "grantMetric": "Report group turned on",
+      "revokeMetric": "Report group turned off"
     }
   }
 }

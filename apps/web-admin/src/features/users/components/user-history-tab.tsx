@@ -14,8 +14,9 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import { History } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
+import { groupLabel } from "@/features/support/group-label";
 import { type AuditEvent, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { resolveAuditActionLabel, useAuditActionLabels } from "@/lib/audit-labels";
@@ -39,6 +40,47 @@ function serializeHistoryTabState(state: HistoryTabState, baseSearch = ""): stri
   return params.toString();
 }
 
+type OpsScopeActionKey = "grantQueue" | "revokeQueue" | "grantMetric" | "revokeMetric";
+
+function readStringField(
+  bag: Record<string, unknown> | undefined,
+  key: string,
+): string | undefined {
+  const value = bag?.[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function parseOpsScopeEvent(event: AuditEvent): {
+  actionKey: OpsScopeActionKey;
+  groupNameVi?: string;
+  groupNameEn?: string;
+  metricGroup?: string;
+} | null {
+  if (event.action !== "OPS_SCOPE_GRANT" && event.action !== "OPS_SCOPE_REVOKE") {
+    return null;
+  }
+  const after = event.after as Record<string, unknown> | undefined;
+  const before = event.before as Record<string, unknown> | undefined;
+  const kind = readStringField(after, "kind") ?? readStringField(before, "kind");
+  if (kind !== "QUEUE" && kind !== "METRIC") {
+    return null;
+  }
+  const actionKey: OpsScopeActionKey =
+    event.action === "OPS_SCOPE_GRANT"
+      ? kind === "QUEUE"
+        ? "grantQueue"
+        : "grantMetric"
+      : kind === "QUEUE"
+        ? "revokeQueue"
+        : "revokeMetric";
+  return {
+    actionKey,
+    groupNameVi: readStringField(after, "groupNameVi") ?? readStringField(before, "groupNameVi"),
+    groupNameEn: readStringField(after, "groupNameEn") ?? readStringField(before, "groupNameEn"),
+    metricGroup: readStringField(after, "metricGroup") ?? readStringField(before, "metricGroup"),
+  };
+}
+
 export interface UserHistoryTabProps {
   userId: string;
   listUserAuditEvents: UsersApiDeps["listUserAuditEvents"];
@@ -46,7 +88,10 @@ export interface UserHistoryTabProps {
 
 export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabProps) {
   const t = useTranslations("users");
+  const auditOpsT = useTranslations("audit.opsScope");
+  const opsScopeT = useTranslations("opsScope");
   const common = useTranslations("common");
+  const locale = useLocale();
   const format = useFormatter();
   const { state: historyState, update: updateHistoryState } = useListUrlState<HistoryTabState>({
     parse: parseHistoryTabState,
@@ -72,10 +117,30 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
 
   const actionLabels = useAuditActionLabels();
 
-  /** Tên hành động hiển thị từ nguồn dùng chung; mã lạ dự phòng dạng dễ đọc. */
-  const actionLabel = useCallback(
-    (action: string) => resolveAuditActionLabel(action, actionLabels),
-    [actionLabels],
+  const actionDisplay = useCallback(
+    (event: AuditEvent): { label: string; detail: string | null } => {
+      const opsScope = parseOpsScopeEvent(event);
+      if (opsScope) {
+        const label = auditOpsT(opsScope.actionKey);
+        const fallbackMetric =
+          opsScope.metricGroup &&
+          (opsScope.metricGroup === "COMMERCE" ||
+            opsScope.metricGroup === "EXAM_LEARNING" ||
+            opsScope.metricGroup === "AI" ||
+            opsScope.metricGroup === "SUPPORT")
+            ? opsScopeT(`metrics.${opsScope.metricGroup}.name`)
+            : "";
+        const detail =
+          groupLabel(
+            { groupNameVi: opsScope.groupNameVi, groupNameEn: opsScope.groupNameEn },
+            locale,
+            fallbackMetric,
+          ) || null;
+        return { label, detail };
+      }
+      return { label: resolveAuditActionLabel(event.action, actionLabels), detail: null };
+    },
+    [actionLabels, auditOpsT, locale, opsScopeT],
   );
 
   const columns = useMemo<ColumnDef<AuditEvent>[]>(
@@ -104,7 +169,15 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
         id: "action",
         header: t("history.action"),
         enableSorting: false,
-        cell: ({ row }) => <span className="block min-w-40 text-text">{actionLabel(row.original.action)}</span>,
+        cell: ({ row }) => {
+          const { label, detail } = actionDisplay(row.original);
+          return (
+            <span className="block min-w-40">
+              <span className="block text-text">{label}</span>
+              {detail && <span className="block text-caption text-text-muted">{detail}</span>}
+            </span>
+          );
+        },
       },
       {
         id: "outcome",
@@ -121,28 +194,28 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
         ),
       },
     ],
-    [t, actionLabel],
+    [t, actionDisplay],
   );
 
-  /**
-   * Khung hẹp (dưới 640px): mỗi sự kiện một thẻ, hành động là tiêu đề, thời gian ở dòng phụ, kết quả là chip
-   * trạng thái, người thực hiện và lý do ở dòng thông tin thêm. Sự kiện không có trang chi tiết nên tiêu đề là chữ.
-   */
   const cards = useMemo<TableCards<AuditEvent>>(
     () => ({
-      render: (event) => (
-        <ListCard
-          title={actionLabel(event.action)}
-          caption={formatDateTime(event.occurredAt, { fallback: "—" })}
-          status={<OutcomeChip outcome={event.outcome} />}
-          meta={[
-            { label: t("history.actor"), value: event.actorUsername ?? t("history.systemActor") },
-            Boolean(event.reason) && { label: t("history.reason"), value: event.reason },
-          ]}
-        />
-      ),
+      render: (event) => {
+        const { label, detail } = actionDisplay(event);
+        const occurred = formatDateTime(event.occurredAt, { fallback: "—" });
+        return (
+          <ListCard
+            title={label}
+            caption={detail ? `${detail} · ${occurred}` : occurred}
+            status={<OutcomeChip outcome={event.outcome} />}
+            meta={[
+              { label: t("history.actor"), value: event.actorUsername ?? t("history.systemActor") },
+              Boolean(event.reason) && { label: t("history.reason"), value: event.reason },
+            ]}
+          />
+        );
+      },
     }),
-    [t, actionLabel],
+    [t, actionDisplay],
   );
 
   const items = historyQuery.data?.items ?? [];

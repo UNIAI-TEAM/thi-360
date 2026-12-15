@@ -11977,7 +11977,7 @@
     "apply": "Xem báo cáo",
     "group": "Nhóm báo cáo",
     "detailRows": "Chi tiết",
-    "teamId": "Mã nhóm",
+    "teamId": "Nhóm hỗ trợ",
     "vietnamTime": "giờ Việt Nam",
     "level": "Kiểu báo cáo",
     "totals": "Số tổng hợp",
@@ -12455,6 +12455,9 @@
     }
   },
   "support": {
+    "groupLabel": {
+      "unknown": "Chưa xác định"
+    },
     "question": {
       "category": "Lỗi câu hỏi",
       "noOwner": "—",
@@ -12624,6 +12627,14 @@
       "targetInactive": "Tài khoản này không còn hoạt động nên không thể thêm phạm vi mới.",
       "forbidden": "Bạn không có quyền thực hiện thay đổi này.",
       "generic": "Không thể cập nhật phạm vi vận hành. Vui lòng thử lại."
+    }
+  },
+  "audit": {
+    "opsScope": {
+      "grantQueue": "Thêm vào nhóm hỗ trợ",
+      "revokeQueue": "Gỡ khỏi nhóm hỗ trợ",
+      "grantMetric": "Bật nhóm báo cáo",
+      "revokeMetric": "Tắt nhóm báo cáo"
     }
   }
 }

@@ -46,6 +46,7 @@ import {
   fetchReportExamVersions,
   fetchReportExams,
   fetchReportSubjects,
+  fetchReportSupportTeams,
   fetchReportVouchers,
   withAllOption,
 } from "./filter-options";
@@ -238,6 +239,7 @@ function BoardContent({
   const dimension = draft?.dimension ?? initial?.platform ?? initial?.feature ?? "";
   const extra: Record<string, string> = draft?.extra ?? {
     ...initial?.dimensions,
+    teamId: initial?.teamId ?? "",
     voucherId: initial?.voucherId ?? "",
     productId: initial?.product?.id ?? "",
     productType: initial?.product?.type ?? "EXAM",
@@ -256,6 +258,7 @@ function BoardContent({
     group === "COMMERCE" &&
     ((advancedOpen && extra.productType === "BUNDLE") ||
       (extra.productType === "BUNDLE" && Boolean(extra.productId)));
+  const needsSupportTeams = group === "SUPPORT" || Boolean(filter?.teamId);
   const needsVouchers =
     canViewPromotions && group === "COMMERCE" && (advancedOpen || Boolean(extra.voucherId));
   const versionExamId =
@@ -282,6 +285,13 @@ function BoardContent({
     queryKey: ["report-filter-bundles", owner],
     queryFn: () => fetchReportBundles(client),
     enabled: needsBundles,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const supportTeamsQuery = useQuery({
+    queryKey: ["report-filter-support-teams", owner, locale],
+    queryFn: () => fetchReportSupportTeams(client, locale),
+    enabled: needsSupportTeams,
     staleTime: 60_000,
     retry: false,
   });
@@ -327,6 +337,10 @@ function BoardContent({
       ),
     [extra.productType, bundlesQuery.data, examsQuery.data, t, extra.productId],
   );
+  const supportTeamOptions = useMemo(
+    () => withAllOption(supportTeamsQuery.data ?? [], t("all")),
+    [supportTeamsQuery.data, t],
+  );
   const voucherOptions = useMemo(
     () => withAllOption(vouchersQuery.data ?? [], t("all"), extra.voucherId),
     [vouchersQuery.data, t, extra.voucherId],
@@ -363,10 +377,19 @@ function BoardContent({
       filter?.product?.id,
       filter?.product?.type === "BUNDLE" ? (bundlesQuery.data ?? []) : (examsQuery.data ?? []),
     );
+    add("teamId", filter?.teamId, supportTeamsQuery.data ?? []);
     add("voucherId", filter?.voucherId, vouchersQuery.data ?? []);
     add("productVersionId", filter?.dimensions?.productVersionId, versionsQuery.data ?? []);
     return map;
-  }, [filter, subjectsQuery.data, examsQuery.data, bundlesQuery.data, vouchersQuery.data, versionsQuery.data]);
+  }, [
+    filter,
+    subjectsQuery.data,
+    examsQuery.data,
+    bundlesQuery.data,
+    supportTeamsQuery.data,
+    vouchersQuery.data,
+    versionsQuery.data,
+  ]);
 
   const setMode=(mode:Mode)=>edit({mode});
   const setDimension=(dimension:string)=>edit({dimension});
@@ -384,6 +407,8 @@ function BoardContent({
         filter.platform = dimension as Filter["platform"];
       if (group === "AI" && dimension)
         filter.feature = dimension as Filter["feature"];
+      if (group === "SUPPORT" && extra.teamId)
+        filter.teamId = extra.teamId;
       if (group === "COMMERCE" && extra.voucherId)
         filter.voucherId = extra.voucherId;
       if (group === "COMMERCE" && extra.productId)
@@ -446,6 +471,8 @@ function BoardContent({
               {(group==="COMMERCE"||group==="AI")&&<FilterSelect label={t(group==="AI"?"feature":"platform")}
                 value={dimension} onChange={setDimension} options={[{value:"",label:t("all")},
                   ...(group==="AI"?["EXPLANATION","STRENGTH_WEAKNESS"]:["WEB","APP","UNKNOWN"]).map(value=>({value,label:t(value)}))]}/>}
+              {group==="SUPPORT"&&<FilterSelect label={t("teamId")} value={extra.teamId??""}
+                onChange={v=>setExtra({...extra,teamId:v})} options={supportTeamOptions} searchable/>}
               <FilterSelect label={t("level")} value={mode} onChange={v=>setMode(v as Mode)}
                 options={["totals",...(group==="COMMERCE"&&permissions.includes("ORDER.VIEW")?["cash"]:[]),
                   ...(group==="SUPPORT"&&permissions.includes("SUPPORT.VIEW")?["received","resolved"]:[])].map(value=>({value,label:t(value)}))}/>
