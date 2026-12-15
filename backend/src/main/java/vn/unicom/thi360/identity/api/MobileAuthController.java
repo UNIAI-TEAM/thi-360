@@ -14,8 +14,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.identity.application.AppBuildCounter;
 import vn.unicom.thi360.identity.application.AuthService;
 import vn.unicom.thi360.identity.application.SelfRegistrationService;
+import vn.unicom.thi360.shared.appversion.AppBuildHeaderParser;
 
 @RestController
 @RequestMapping(value = "/api/v1/auth/mobile", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -24,12 +26,15 @@ public class MobileAuthController {
 
     private final AuthService authService;
     private final SelfRegistrationService selfRegistrationService;
+    private final AppBuildCounter appBuildCounter;
 
     public MobileAuthController(
             AuthService authService,
-            SelfRegistrationService selfRegistrationService) {
+            SelfRegistrationService selfRegistrationService,
+            AppBuildCounter appBuildCounter) {
         this.authService = authService;
         this.selfRegistrationService = selfRegistrationService;
+        this.appBuildCounter = appBuildCounter;
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -45,6 +50,7 @@ public class MobileAuthController {
                 request.identifier(),
                 request.password(),
                 RequestLocaleResolver.resolveCookieOrAcceptLanguage(httpRequest));
+        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
         return toResponse(result);
     }
 
@@ -53,8 +59,12 @@ public class MobileAuthController {
             operationId = "mobileRefresh",
             summary = "Làm mới phiên đăng nhập trên ứng dụng di động")
     @ApiResponse(responseCode = "200", description = "Làm mới phiên thành công")
-    public MobileTokenResponse refresh(@Valid @RequestBody MobileRefreshRequest request) {
-        return toResponse(authService.refreshMobile(request.refreshToken()));
+    public MobileTokenResponse refresh(
+            @Valid @RequestBody MobileRefreshRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.MobileLoginResult result = authService.refreshMobile(request.refreshToken());
+        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
+        return toResponse(result);
     }
 
     @PostMapping(value = "/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -79,8 +89,13 @@ public class MobileAuthController {
             responseCode = "422",
             description = "EMAIL_CODE_INVALID (kèm remainingAttempts) hoặc EMAIL_CODE_EXPIRED",
             content = @Content(schema = @Schema(implementation = EmailCodeErrorResponse.class)))
-    public MobileTokenResponse verifyRegistration(@Valid @RequestBody RegisterVerifyRequest request) {
-        return toResponse(selfRegistrationService.verifyAndRegisterMobile(request.registrationId(), request.code()));
+    public MobileTokenResponse verifyRegistration(
+            @Valid @RequestBody RegisterVerifyRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.MobileLoginResult result =
+                selfRegistrationService.verifyAndRegisterMobile(request.registrationId(), request.code());
+        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
+        return toResponse(result);
     }
 
     private static MobileTokenResponse toResponse(AuthService.MobileLoginResult result) {
