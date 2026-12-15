@@ -235,7 +235,7 @@ class AvatarCleanupIT extends AbstractAvatarMinioIT {
         List<String> keysBefore = objectKeys(AVATAR_BUCKET);
 
         doAnswer(inv -> {
-            Object result = inv.callRealMethod();
+            inv.callRealMethod();
             throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("focus put ack lost"));
         }).when(avatarStorage).put(anyString(), any(), anyString());
 
@@ -248,7 +248,7 @@ class AvatarCleanupIT extends AbstractAvatarMinioIT {
 
         reset(avatarStorage);
         doAnswer(inv -> {
-            Object result = inv.callRealMethod();
+            inv.callRealMethod();
             throw new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("focus put ack lost"));
         }).when(avatarStorage).put(anyString(), any(), anyString());
         doThrow(new ExternalServiceException("INTERNAL_ERROR", null, new RuntimeException("delete down")))
