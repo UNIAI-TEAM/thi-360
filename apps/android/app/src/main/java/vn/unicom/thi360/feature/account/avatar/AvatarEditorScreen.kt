@@ -459,7 +459,8 @@ private fun AvatarEditorStage(
             .clip(RoundedCornerShape(16.dp))
             .background(stageBg)
             .onSizeChanged(onStageSizeChanged)
-            .pointerInput(overflow.canMoveX, overflow.canMoveY) {
+            .pointerInput(overflow.canMoveX, overflow.canMoveY, isSaving, isUnknown) {
+                if (isSaving || isUnknown) return@pointerInput
                 when {
                     overflow.canMoveX && overflow.canMoveY -> {
                         detectDragGestures { change, dragAmount ->

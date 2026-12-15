@@ -2,6 +2,7 @@ package vn.unicom.thi360.feature.account.avatar
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CompletableDeferred
@@ -88,7 +89,7 @@ class AvatarEditorHostViewModelTest {
     }
 
     @Test
-    fun closeEditorRecyclesBitmapAndSetsReconcileUnknownOnlyWhenOutcomeUnknown() = runTest(testDispatcher) {
+    fun closeEditorDropsSessionWithoutRecyclingBitmapAndSetsReconcileUnknownOnlyWhenOutcomeUnknown() = runTest(testDispatcher) {
         val profile = sampleProfile()
         val gateway = FakeHostGateway(
             updateFocusHandler = { _, _ -> AvatarFocusUpdateResult.Unknown },
@@ -105,28 +106,30 @@ class AvatarEditorHostViewModelTest {
         advanceUntilIdle()
         val firstSession = host.uiState.value.activeSession
         assertNotNull(firstSession)
-        assertFalse(firstSession!!.androidBitmap.isRecycled)
+        val firstBitmap = firstSession!!.sourceBitmap.asAndroidBitmap()
+        assertFalse(firstBitmap.isRecycled)
 
         host.closeEditor()
         assertNull(host.uiState.value.activeSession)
-        assertTrue("Closing editor must recycle source bitmap", firstSession.androidBitmap.isRecycled)
+        assertFalse("Closing editor must not manually recycle Compose bitmap", firstBitmap.isRecycled)
         assertFalse(host.uiState.value.reconcileUnknown)
 
         host.openEditor(profile, gateway)
         advanceUntilIdle()
         val secondSession = host.uiState.value.activeSession!!
+        val secondBitmap = secondSession.sourceBitmap.asAndroidBitmap()
         host.save()
         advanceUntilIdle()
         assertEquals(SaveState.Unknown, secondSession.viewModel.saveState.value)
 
         host.closeEditor()
         assertNull(host.uiState.value.activeSession)
-        assertTrue("Closing editor after Unknown must recycle source bitmap", secondSession.androidBitmap.isRecycled)
+        assertFalse("Closing editor after Unknown must not manually recycle Compose bitmap", secondBitmap.isRecycled)
         assertTrue("Closing editor in Unknown state must keep reconcileUnknown flag", host.uiState.value.reconcileUnknown)
     }
 
     @Test
-    fun accountSwitchCancelsInFlightSaveRecyclesBitmapAndDoesNotLeakToNewAccount() = runTest(testDispatcher) {
+    fun accountSwitchCancelsInFlightSaveAndDoesNotLeakToNewAccount() = runTest(testDispatcher) {
         val profileA = sampleProfile(username = "student.a")
         val updatedA = profileA.copy(avatarFocus = AvatarFocus.Center)
         val profileB = sampleProfile(
@@ -150,6 +153,7 @@ class AvatarEditorHostViewModelTest {
         advanceUntilIdle()
 
         val sessionA = host.uiState.value.activeSession!!
+        val bitmapA = sessionA.sourceBitmap.asAndroidBitmap()
         host.save()
         advanceUntilIdle()
         assertEquals(SaveState.Saving, sessionA.viewModel.saveState.value)
@@ -157,7 +161,7 @@ class AvatarEditorHostViewModelTest {
         host.bindAccount(AvatarEditorOwnerKey(2L, "acc-b", profileB.username), profileB.username, storeB)
 
         assertNull("Account switch must close old editor session", host.uiState.value.activeSession)
-        assertTrue("Account switch must recycle old account bitmap", sessionA.androidBitmap.isRecycled)
+        assertFalse("Account switch must not manually recycle Compose bitmap", bitmapA.isRecycled)
         assertNull(host.uiState.value.pendingSnackbar)
         assertNull(host.uiState.value.pendingProfileSync)
         assertFalse(host.uiState.value.reconcileUnknown)
@@ -171,7 +175,7 @@ class AvatarEditorHostViewModelTest {
     }
 
     @Test
-    fun profileDraftClearAllActiveDraftsWipesEditorHostAndRecyclesBitmap() = runTest(testDispatcher) {
+    fun profileDraftClearAllActiveDraftsWipesEditorHost() = runTest(testDispatcher) {
         val profile = sampleProfile(username = "student.a")
         val gateway = FakeHostGateway()
         val store = AccountProfileStore(gateway).apply { replace(profile) }
@@ -184,18 +188,18 @@ class AvatarEditorHostViewModelTest {
         advanceUntilIdle()
 
         val session = host.uiState.value.activeSession!!
-        assertFalse(session.androidBitmap.isRecycled)
+        assertFalse(session.sourceBitmap.asAndroidBitmap().isRecycled)
 
         ProfileDraftViewModel.clearAllActiveDrafts()
 
         assertNull(host.uiState.value.activeSession)
-        assertTrue(session.androidBitmap.isRecycled)
+        assertFalse(session.sourceBitmap.asAndroidBitmap().isRecycled)
         assertFalse(host.uiState.value.reconcileUnknown)
         assertNull(host.uiState.value.changedNotice)
     }
 
     @Test
-    fun viewModelStoreClearRecyclesBitmapAndClearsState() = runTest(testDispatcher) {
+    fun viewModelStoreClearDropsSessionAndClearsState() = runTest(testDispatcher) {
         val profile = sampleProfile(username = "student.a")
         val gateway = FakeHostGateway()
         val store = AccountProfileStore(gateway).apply { replace(profile) }
@@ -214,11 +218,80 @@ class AvatarEditorHostViewModelTest {
         advanceUntilIdle()
 
         val session = host.uiState.value.activeSession!!
-        assertFalse(session.androidBitmap.isRecycled)
+        assertFalse(session.sourceBitmap.asAndroidBitmap().isRecycled)
 
         vmStore.clear()
 
         assertNull(host.uiState.value.activeSession)
-        assertTrue("ViewModel.onCleared must recycle bitmap", session.androidBitmap.isRecycled)
+        assertFalse(session.sourceBitmap.asAndroidBitmap().isRecycled)
+    }
+
+    @Test
+    fun consumeOwnedEnforcesAccountAndUsernameOwnershipForAllPendingFieldsAndReconcileUnknown() = runTest(testDispatcher) {
+        val profileA = sampleProfile(username = "student.a")
+        val updatedA = profileA.copy(avatarFocus = AvatarFocus.Center)
+        val ownerA = AvatarEditorOwnerKey(1L, "acc-a", profileA.username)
+        val ownerB = AvatarEditorOwnerKey(2L, "acc-b", "student.b")
+
+        var updateHandler: suspend (String, AvatarFocus) -> AvatarFocusUpdateResult = { _, _ ->
+            AvatarFocusUpdateResult.Success(updatedA)
+        }
+        var fetchHandler: suspend () -> ApiResult<UserProfile> = {
+            ApiResult.NetworkFailure(RuntimeException("offline"))
+        }
+        val gateway = FakeHostGateway(
+            fetchHandler = { fetchHandler() },
+            updateFocusHandler = { assetId, focus -> updateHandler(assetId, focus) },
+        )
+        val storeA = AccountProfileStore(gateway).apply { replace(profileA) }
+        val host = AvatarEditorHostViewModel(
+            decodeDispatcher = testDispatcher,
+            bitmapDecoder = { fakeBitmap() },
+        )
+        host.bindAccount(ownerA, profileA.username, storeA)
+
+        host.openEditor(profileA, gateway)
+        advanceUntilIdle()
+        host.save()
+        advanceUntilIdle()
+
+        assertNull(host.consumeOwned(OwnedHostField.PendingProfileSync, ownerB, "student.b"))
+        assertNull(host.consumeOwned(OwnedHostField.PendingProfileSync, ownerA, "student.b"))
+        assertNull(host.consumeOwned(OwnedHostField.PendingSnackbar, ownerB, "student.b"))
+        assertNull(host.consumeOwned(OwnedHostField.PendingSnackbar, null, null))
+
+        assertEquals(updatedA, host.consumeOwned(OwnedHostField.PendingProfileSync, ownerA, profileA.username))
+        assertNull("PendingProfileSync must be consumed atomically once", host.consumeOwned(OwnedHostField.PendingProfileSync, ownerA, profileA.username))
+        assertEquals(
+            AvatarEditorSnackbarKind.FOCUS_SAVED,
+            host.consumeOwned(OwnedHostField.PendingSnackbar, ownerA, profileA.username),
+        )
+        assertNull("PendingSnackbar must be consumed atomically once", host.consumeOwned(OwnedHostField.PendingSnackbar, ownerA, profileA.username))
+
+        updateHandler = { _, _ -> AvatarFocusUpdateResult.Changed }
+        fetchHandler = { ApiResult.NetworkFailure(RuntimeException("offline")) }
+        host.openEditor(profileA, gateway)
+        advanceUntilIdle()
+        host.save()
+        advanceUntilIdle()
+
+        assertNull(host.consumeOwned(OwnedHostField.PendingRefresh, ownerB, "student.b"))
+        assertEquals(true, host.consumeOwned(OwnedHostField.PendingRefresh, ownerA, profileA.username))
+        assertNull("PendingRefresh must be consumed atomically once", host.consumeOwned(OwnedHostField.PendingRefresh, ownerA, profileA.username))
+
+        updateHandler = { _, _ -> AvatarFocusUpdateResult.Unknown }
+        host.openEditor(profileA, gateway)
+        advanceUntilIdle()
+        host.save()
+        advanceUntilIdle()
+        host.closeEditor()
+
+        assertNull(host.consumeOwned(OwnedHostField.ReconcileUnknown, ownerB, "student.b"))
+        assertEquals(true, host.consumeOwned(OwnedHostField.ReconcileUnknown, ownerA, profileA.username))
+        assertEquals(
+            "ReconcileUnknown read must not clear flag",
+            true,
+            host.consumeOwned(OwnedHostField.ReconcileUnknown, ownerA, profileA.username),
+        )
     }
 }

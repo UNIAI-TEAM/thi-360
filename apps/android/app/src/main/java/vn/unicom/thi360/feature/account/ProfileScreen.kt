@@ -100,6 +100,7 @@ import vn.unicom.thi360.feature.account.avatar.AvatarEditorOwnerKey
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorScreen
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorSnackbarKind
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorTestTags
+import vn.unicom.thi360.feature.account.avatar.OwnedHostField
 import vn.unicom.thi360.feature.account.avatar.SaveState
 import vn.unicom.thi360.feature.account.avatar.rememberAvatarEditorHostViewModel
 import vn.unicom.thi360.feature.login.LoginIcons
@@ -203,7 +204,12 @@ fun ProfileScreen(
     }
 
     LaunchedEffect(deps.profileStore) {
-        if (!editorHost.uiState.value.reconcileUnknown) {
+        val hasOwnedUnknown = editorStateVisible && editorHost.consumeOwned(
+            field = OwnedHostField.ReconcileUnknown,
+            ownerKey = editorOwnerKey,
+            loadedUsername = loadedProfile?.username,
+        ) == true
+        if (!hasOwnedUnknown) {
             deps.profileStore.refresh()
         }
     }
@@ -288,22 +294,35 @@ fun ProfileScreen(
     val snackbarAvatarSourceMissingText = stringResource(R.string.account_profile_avatar_sourceMissing)
     val snackbarEmailChangedText = stringResource(R.string.account_profile_email_changed)
 
-    LaunchedEffect(editorHostState.pendingProfileSync) {
-        val synced = editorHostState.pendingProfileSync ?: return@LaunchedEffect
+    LaunchedEffect(editorStateVisible, editorHostState.pendingProfileSync) {
+        if (!editorStateVisible) return@LaunchedEffect
+        val synced = editorHost.consumeOwned(
+            field = OwnedHostField.PendingProfileSync,
+            ownerKey = editorOwnerKey,
+            loadedUsername = loadedProfile?.username,
+        ) ?: return@LaunchedEffect
         deps.profileStore.replace(synced)
-        editorHost.consumePendingProfileSync()
     }
 
-    LaunchedEffect(editorHostState.pendingRefresh) {
-        if (editorHostState.pendingRefresh) {
-            editorHost.consumePendingRefresh()
+    LaunchedEffect(editorStateVisible, editorHostState.pendingRefresh) {
+        if (!editorStateVisible) return@LaunchedEffect
+        val shouldRefresh = editorHost.consumeOwned(
+            field = OwnedHostField.PendingRefresh,
+            ownerKey = editorOwnerKey,
+            loadedUsername = loadedProfile?.username,
+        ) == true
+        if (shouldRefresh) {
             deps.profileStore.refresh()
         }
     }
 
-    LaunchedEffect(editorHostState.pendingSnackbar) {
-        val snackbarKind = editorHostState.pendingSnackbar ?: return@LaunchedEffect
-        editorHost.consumePendingSnackbar()
+    LaunchedEffect(editorStateVisible, editorHostState.pendingSnackbar) {
+        if (!editorStateVisible) return@LaunchedEffect
+        val snackbarKind = editorHost.consumeOwned(
+            field = OwnedHostField.PendingSnackbar,
+            ownerKey = editorOwnerKey,
+            loadedUsername = loadedProfile?.username,
+        ) ?: return@LaunchedEffect
         val message = when (snackbarKind) {
             AvatarEditorSnackbarKind.FOCUS_SAVED -> snackbarAvatarFocusSavedText
             AvatarEditorSnackbarKind.SOURCE_MISSING -> snackbarAvatarSourceMissingText

@@ -48,14 +48,36 @@ internal data class AvatarEditorOwnerKey(
 
 internal class ActiveAvatarEditorSession(
     val profile: UserProfile,
-    val androidBitmap: Bitmap,
     val sourceBitmap: ImageBitmap,
     val viewModel: AvatarEditorViewModel,
-) {
-    fun releaseBitmap() {
-        if (!androidBitmap.isRecycled) {
-            androidBitmap.recycle()
-        }
+)
+
+internal sealed interface OwnedHostField<T : Any> {
+    fun read(state: AvatarEditorHostUiState): T?
+    fun clear(state: AvatarEditorHostUiState): AvatarEditorHostUiState = state
+
+    data object PendingProfileSync : OwnedHostField<UserProfile> {
+        override fun read(state: AvatarEditorHostUiState): UserProfile? = state.pendingProfileSync
+        override fun clear(state: AvatarEditorHostUiState): AvatarEditorHostUiState =
+            state.copy(pendingProfileSync = null)
+    }
+
+    data object PendingRefresh : OwnedHostField<Boolean> {
+        override fun read(state: AvatarEditorHostUiState): Boolean? =
+            if (state.pendingRefresh) true else null
+        override fun clear(state: AvatarEditorHostUiState): AvatarEditorHostUiState =
+            state.copy(pendingRefresh = false)
+    }
+
+    data object PendingSnackbar : OwnedHostField<AvatarEditorSnackbarKind> {
+        override fun read(state: AvatarEditorHostUiState): AvatarEditorSnackbarKind? = state.pendingSnackbar
+        override fun clear(state: AvatarEditorHostUiState): AvatarEditorHostUiState =
+            state.copy(pendingSnackbar = null)
+    }
+
+    data object ReconcileUnknown : OwnedHostField<Boolean> {
+        override fun read(state: AvatarEditorHostUiState): Boolean? =
+            if (state.reconcileUnknown) true else null
     }
 }
 
@@ -84,6 +106,7 @@ class AvatarEditorHostViewModel internal constructor(
     private val _uiState = MutableStateFlow(AvatarEditorHostUiState())
     internal val uiState: StateFlow<AvatarEditorHostUiState> = _uiState.asStateFlow()
 
+    private val stateLock = Any()
     private val generation = AtomicLong(0L)
     private var activeJob: Job? = null
     private var boundOwnerKey: AvatarEditorOwnerKey? = null
@@ -96,7 +119,7 @@ class AvatarEditorHostViewModel internal constructor(
         }
     }
 
-    internal fun matchesAccount(
+    private fun matchesAccountLocked(
         ownerKey: AvatarEditorOwnerKey?,
         loadedUsername: String?,
     ): Boolean {
@@ -108,6 +131,13 @@ class AvatarEditorHostViewModel internal constructor(
         return true
     }
 
+    internal fun matchesAccount(
+        ownerKey: AvatarEditorOwnerKey?,
+        loadedUsername: String?,
+    ): Boolean = synchronized(stateLock) {
+        matchesAccountLocked(ownerKey, loadedUsername)
+    }
+
     internal fun bindAccount(
         ownerKey: AvatarEditorOwnerKey?,
         loadedUsername: String?,
@@ -117,36 +147,62 @@ class AvatarEditorHostViewModel internal constructor(
             clearForAccountChange()
             return
         }
-        val ownerChanged = boundOwnerKey != null && boundOwnerKey != ownerKey
-        val usernameChanged = loadedUsername != null &&
-            boundProfileUsername != null &&
-            boundProfileUsername != loadedUsername
-        val sessionMismatch = _uiState.value.activeSession?.let { session ->
-            loadedUsername != null && session.profile.username != loadedUsername
-        } == true
-        if (ownerChanged || usernameChanged || sessionMismatch) {
-            clearForAccountChange()
+        val jobToCancel = synchronized(stateLock) {
+            val ownerChanged = boundOwnerKey != null && boundOwnerKey != ownerKey
+            val usernameChanged = loadedUsername != null &&
+                boundProfileUsername != null &&
+                boundProfileUsername != loadedUsername
+            val sessionMismatch = _uiState.value.activeSession?.let { session ->
+                loadedUsername != null && session.profile.username != loadedUsername
+            } == true
+            val cancelled = if (ownerChanged || usernameChanged || sessionMismatch) {
+                clearStateLocked()
+            } else {
+                null
+            }
+            boundOwnerKey = ownerKey
+            if (loadedUsername != null) {
+                boundProfileUsername = loadedUsername
+            }
+            attachedProfileStore = profileStore
+            cancelled
         }
-        boundOwnerKey = ownerKey
-        if (loadedUsername != null) {
-            boundProfileUsername = loadedUsername
-        }
-        attachedProfileStore = profileStore
+        jobToCancel?.cancel()
     }
 
     internal fun clearInlineNotices() {
-        _uiState.value = _uiState.value.copy(
-            sourceLoadFailed = false,
-            changedNotice = null,
-        )
+        synchronized(stateLock) {
+            _uiState.value = _uiState.value.copy(
+                sourceLoadFailed = false,
+                changedNotice = null,
+            )
+        }
     }
 
     internal fun onAvatarReplacedOrRemoved() {
-        _uiState.value = _uiState.value.copy(
-            sourceLoadFailed = false,
-            changedNotice = null,
-            reconcileUnknown = false,
-        )
+        synchronized(stateLock) {
+            _uiState.value = _uiState.value.copy(
+                sourceLoadFailed = false,
+                changedNotice = null,
+                reconcileUnknown = false,
+            )
+        }
+    }
+
+    private fun trackJob(opGen: Long, job: Job) {
+        val shouldCancel = synchronized(stateLock) {
+            if (opGen != generation.get()) {
+                true
+            } else {
+                if (job.isActive) {
+                    activeJob = job
+                }
+                false
+            }
+        }
+        if (shouldCancel) {
+            job.cancel()
+        }
     }
 
     internal fun openEditor(
@@ -155,80 +211,97 @@ class AvatarEditorHostViewModel internal constructor(
     ) {
         val sourceUrl = profile.avatarSourceUrl?.takeIf { it.isNotBlank() } ?: return
         if (profile.avatarAssetId.isNullOrBlank()) return
-        if (activeJob?.isActive == true || _uiState.value.activeSession != null) return
-
-        val opGen = generation.get()
-        _uiState.value = _uiState.value.copy(
-            loadingSource = true,
-            sourceLoadFailed = false,
-            changedNotice = null,
-        )
-        activeJob = viewModelScope.launch {
-            try {
-                when (val fetched = gateway.fetchAvatarSource(sourceUrl)) {
-                    is AvatarSourceFetchResult.Success -> {
-                        val decodedBitmap = withContext(decodeDispatcher) {
-                            bitmapDecoder(fetched.bytes)
-                        }
-                        if (opGen != generation.get()) {
-                            if (decodedBitmap != null && !decodedBitmap.isRecycled) {
-                                decodedBitmap.recycle()
+        val opGen = synchronized(stateLock) {
+            if (activeJob?.isActive == true || _uiState.value.activeSession != null) return
+            if (boundProfileUsername == null) {
+                boundProfileUsername = profile.username
+            }
+            _uiState.value = _uiState.value.copy(
+                loadingSource = true,
+                sourceLoadFailed = false,
+                changedNotice = null,
+            )
+            generation.get()
+        }
+        trackJob(
+            opGen,
+            viewModelScope.launch {
+                try {
+                    when (val fetched = gateway.fetchAvatarSource(sourceUrl)) {
+                        is AvatarSourceFetchResult.Success -> {
+                            val decodedBitmap = withContext(decodeDispatcher) {
+                                bitmapDecoder(fetched.bytes)
                             }
-                            return@launch
-                        }
-                        if (decodedBitmap != null) {
-                            val previous = _uiState.value.activeSession
-                            val session = ActiveAvatarEditorSession(
-                                profile = profile,
-                                androidBitmap = decodedBitmap,
-                                sourceBitmap = decodedBitmap.asImageBitmap(),
-                                viewModel = AvatarEditorViewModel(
-                                    initialProfile = profile,
-                                    gateway = gateway,
-                                ),
-                            )
-                            _uiState.value = _uiState.value.copy(
-                                activeSession = session,
-                                loadingSource = false,
-                            )
-                            previous?.releaseBitmap()
-                        } else {
-                            _uiState.value = _uiState.value.copy(
-                                loadingSource = false,
-                                sourceLoadFailed = true,
-                            )
-                        }
-                    }
-
-                    AvatarSourceFetchResult.NotFound -> {
-                        val reloaded = gateway.fetch()
-                        if (opGen != generation.get()) return@launch
-                        when (reloaded) {
-                            is ApiResult.Success -> {
-                                val fresh = reloaded.data
-                                attachedProfileStore?.replace(fresh)
-                                val nextNotice = if (!fresh.avatarSourceUrl.isNullOrBlank()) {
-                                    AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
+                            synchronized(stateLock) {
+                                if (opGen != generation.get()) return@launch
+                                if (decodedBitmap != null) {
+                                    val session = ActiveAvatarEditorSession(
+                                        profile = profile,
+                                        sourceBitmap = decodedBitmap.asImageBitmap(),
+                                        viewModel = AvatarEditorViewModel(
+                                            initialProfile = profile,
+                                            gateway = gateway,
+                                        ),
+                                    )
+                                    _uiState.value = _uiState.value.copy(
+                                        activeSession = session,
+                                        loadingSource = false,
+                                    )
                                 } else {
-                                    null
+                                    _uiState.value = _uiState.value.copy(
+                                        loadingSource = false,
+                                        sourceLoadFailed = true,
+                                    )
                                 }
-                                val nextSnackbar = if (fresh.avatarSourceUrl.isNullOrBlank() && !fresh.avatarUrl.isNullOrBlank()) {
-                                    AvatarEditorSnackbarKind.SOURCE_MISSING
-                                } else {
-                                    null
-                                }
-                                _uiState.value = _uiState.value.copy(
-                                    loadingSource = false,
-                                    reconcileUnknown = false,
-                                    changedNotice = nextNotice,
-                                    pendingProfileSync = fresh,
-                                    pendingSnackbar = nextSnackbar,
-                                )
                             }
+                        }
 
-                            is ApiResult.HttpFailure,
-                            is ApiResult.NetworkFailure,
-                            -> {
+                        AvatarSourceFetchResult.NotFound -> {
+                            val reloaded = gateway.fetch()
+                            when (reloaded) {
+                                is ApiResult.Success -> {
+                                    val fresh = reloaded.data
+                                    val targetStore = synchronized(stateLock) {
+                                        if (opGen != generation.get()) return@launch
+                                        val nextNotice = if (!fresh.avatarSourceUrl.isNullOrBlank()) {
+                                            AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
+                                        } else {
+                                            null
+                                        }
+                                        val nextSnackbar = if (fresh.avatarSourceUrl.isNullOrBlank() && !fresh.avatarUrl.isNullOrBlank()) {
+                                            AvatarEditorSnackbarKind.SOURCE_MISSING
+                                        } else {
+                                            null
+                                        }
+                                        _uiState.value = _uiState.value.copy(
+                                            loadingSource = false,
+                                            reconcileUnknown = false,
+                                            changedNotice = nextNotice,
+                                            pendingProfileSync = fresh,
+                                            pendingSnackbar = nextSnackbar,
+                                        )
+                                        attachedProfileStore
+                                    }
+                                    targetStore?.replace(fresh)
+                                }
+
+                                is ApiResult.HttpFailure,
+                                is ApiResult.NetworkFailure,
+                                -> {
+                                    synchronized(stateLock) {
+                                        if (opGen != generation.get()) return@launch
+                                        _uiState.value = _uiState.value.copy(
+                                            loadingSource = false,
+                                            sourceLoadFailed = true,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        AvatarSourceFetchResult.Failed -> {
+                            synchronized(stateLock) {
+                                if (opGen != generation.get()) return@launch
                                 _uiState.value = _uiState.value.copy(
                                     loadingSource = false,
                                     sourceLoadFailed = true,
@@ -236,178 +309,205 @@ class AvatarEditorHostViewModel internal constructor(
                             }
                         }
                     }
-
-                    AvatarSourceFetchResult.Failed -> {
-                        if (opGen != generation.get()) return@launch
-                        _uiState.value = _uiState.value.copy(
-                            loadingSource = false,
-                            sourceLoadFailed = true,
-                        )
+                } finally {
+                    synchronized(stateLock) {
+                        if (opGen == generation.get()) {
+                            activeJob = null
+                            if (_uiState.value.loadingSource) {
+                                _uiState.value = _uiState.value.copy(loadingSource = false)
+                            }
+                        }
                     }
                 }
-            } finally {
-                if (opGen == generation.get() && _uiState.value.loadingSource) {
-                    _uiState.value = _uiState.value.copy(loadingSource = false)
+            },
+        )
+    }
+
+    internal fun save() = launchSessionOp { it.viewModel.save() }
+
+    internal fun retryReconcile() = launchSessionOp { it.viewModel.retryReconcile() }
+
+    private fun launchSessionOp(operation: suspend (ActiveAvatarEditorSession) -> Unit) {
+        val (session, opGen) = synchronized(stateLock) {
+            val currentSession = _uiState.value.activeSession ?: return
+            if (activeJob?.isActive == true) return
+            currentSession to generation.get()
+        }
+        trackJob(
+            opGen,
+            viewModelScope.launch {
+                try {
+                    operation(session)
+                    applyPostSaveState(opGen, session, session.viewModel.saveState.value)
+                } finally {
+                    synchronized(stateLock) {
+                        if (opGen == generation.get()) {
+                            activeJob = null
+                        }
+                    }
                 }
-            }
-        }
-    }
-
-    internal fun save() {
-        val session = _uiState.value.activeSession ?: return
-        if (activeJob?.isActive == true) return
-        val opGen = generation.get()
-        activeJob = viewModelScope.launch {
-            session.viewModel.save()
-            if (opGen != generation.get()) return@launch
-            applyPostSaveState(session, session.viewModel.saveState.value)
-        }
-    }
-
-    internal fun retryReconcile() {
-        val session = _uiState.value.activeSession ?: return
-        if (activeJob?.isActive == true) return
-        val opGen = generation.get()
-        activeJob = viewModelScope.launch {
-            session.viewModel.retryReconcile()
-            if (opGen != generation.get()) return@launch
-            applyPostSaveState(session, session.viewModel.saveState.value)
-        }
+            },
+        )
     }
 
     internal fun closeEditor() {
-        val session = _uiState.value.activeSession ?: return
-        if (session.viewModel.saveState.value is SaveState.Saving) return
-        val wasUnknown = session.viewModel.saveState.value is SaveState.Unknown
-        _uiState.value = _uiState.value.copy(
-            activeSession = null,
-            reconcileUnknown = if (wasUnknown) true else _uiState.value.reconcileUnknown,
-        )
-        session.releaseBitmap()
+        synchronized(stateLock) {
+            val session = _uiState.value.activeSession ?: return
+            if (session.viewModel.saveState.value is SaveState.Saving) return
+            val wasUnknown = session.viewModel.saveState.value is SaveState.Unknown
+            _uiState.value = _uiState.value.copy(
+                activeSession = null,
+                reconcileUnknown = if (wasUnknown) true else _uiState.value.reconcileUnknown,
+            )
+        }
     }
 
     internal fun retryProfileAfterUnknown(gateway: ProfileGateway) {
-        if (activeJob?.isActive == true) return
-        val opGen = generation.get()
-        _uiState.value = _uiState.value.copy(retryingUnknown = true)
-        activeJob = viewModelScope.launch {
-            try {
-                val reloaded = gateway.fetch()
-                if (opGen != generation.get()) return@launch
-                when (reloaded) {
-                    is ApiResult.Success -> {
-                        attachedProfileStore?.replace(reloaded.data)
-                        _uiState.value = _uiState.value.copy(
-                            retryingUnknown = false,
-                            reconcileUnknown = false,
-                            pendingProfileSync = reloaded.data,
-                        )
-                    }
+        val opGen = synchronized(stateLock) {
+            if (activeJob?.isActive == true) return
+            _uiState.value = _uiState.value.copy(retryingUnknown = true)
+            generation.get()
+        }
+        trackJob(
+            opGen,
+            viewModelScope.launch {
+                try {
+                    val reloaded = gateway.fetch()
+                    when (reloaded) {
+                        is ApiResult.Success -> {
+                            val targetStore = synchronized(stateLock) {
+                                if (opGen != generation.get()) return@launch
+                                _uiState.value = _uiState.value.copy(
+                                    retryingUnknown = false,
+                                    reconcileUnknown = false,
+                                    pendingProfileSync = reloaded.data,
+                                )
+                                attachedProfileStore
+                            }
+                            targetStore?.replace(reloaded.data)
+                        }
 
-                    is ApiResult.HttpFailure,
-                    is ApiResult.NetworkFailure,
-                    -> {
-                        _uiState.value = _uiState.value.copy(
-                            retryingUnknown = false,
-                            reconcileUnknown = true,
-                        )
+                        is ApiResult.HttpFailure,
+                        is ApiResult.NetworkFailure,
+                        -> {
+                            synchronized(stateLock) {
+                                if (opGen != generation.get()) return@launch
+                                _uiState.value = _uiState.value.copy(
+                                    retryingUnknown = false,
+                                    reconcileUnknown = true,
+                                )
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(stateLock) {
+                        if (opGen == generation.get()) {
+                            activeJob = null
+                            if (_uiState.value.retryingUnknown) {
+                                _uiState.value = _uiState.value.copy(retryingUnknown = false)
+                            }
+                        }
                     }
                 }
-            } finally {
-                if (opGen == generation.get() && _uiState.value.retryingUnknown) {
-                    _uiState.value = _uiState.value.copy(retryingUnknown = false)
-                }
-            }
-        }
+            },
+        )
     }
 
-    internal fun consumePendingSnackbar() {
-        if (_uiState.value.pendingSnackbar != null) {
-            _uiState.value = _uiState.value.copy(pendingSnackbar = null)
+    internal fun <T : Any> consumeOwned(
+        field: OwnedHostField<T>,
+        ownerKey: AvatarEditorOwnerKey?,
+        loadedUsername: String?,
+    ): T? = synchronized(stateLock) {
+        if (!matchesAccountLocked(ownerKey, loadedUsername)) return null
+        val current = _uiState.value
+        val value = field.read(current) ?: return null
+        if (value is UserProfile) {
+            if (loadedUsername != null && value.username != loadedUsername) return null
+            if (boundProfileUsername != null && value.username != boundProfileUsername) return null
         }
+        val next = field.clear(current)
+        if (next != current) {
+            _uiState.value = next
+        }
+        value
     }
 
-    internal fun consumePendingProfileSync() {
-        if (_uiState.value.pendingProfileSync != null) {
-            _uiState.value = _uiState.value.copy(pendingProfileSync = null)
-        }
-    }
-
-    internal fun consumePendingRefresh() {
-        if (_uiState.value.pendingRefresh) {
-            _uiState.value = _uiState.value.copy(pendingRefresh = false)
-        }
-    }
-
-    internal fun clearForAccountChange() {
+    private fun clearStateLocked(): Job? {
         generation.incrementAndGet()
-        activeJob?.cancel()
+        val jobToCancel = activeJob
         activeJob = null
-        val oldSession = _uiState.value.activeSession
         _uiState.value = AvatarEditorHostUiState()
-        oldSession?.releaseBitmap()
         boundOwnerKey = null
         boundProfileUsername = null
         attachedProfileStore = null
+        return jobToCancel
+    }
+
+    internal fun clearForAccountChange() {
+        val jobToCancel = synchronized(stateLock) { clearStateLocked() }
+        jobToCancel?.cancel()
     }
 
     private fun applyPostSaveState(
+        opGen: Long,
         session: ActiveAvatarEditorSession,
         state: SaveState,
     ) {
-        when (state) {
-            is SaveState.Saved -> {
-                attachedProfileStore?.replace(state.profile)
-                _uiState.value = _uiState.value.copy(
-                    activeSession = null,
-                    reconcileUnknown = false,
-                    changedNotice = null,
-                    pendingProfileSync = state.profile,
-                    pendingSnackbar = AvatarEditorSnackbarKind.FOCUS_SAVED,
-                )
-                session.releaseBitmap()
-            }
-
-            is SaveState.Changed -> {
-                if (state.profile != null) {
-                    attachedProfileStore?.replace(state.profile)
+        var profileToSync: Pair<AccountProfileStore, UserProfile>? = null
+        synchronized(stateLock) {
+            if (opGen != generation.get()) return
+            when (state) {
+                is SaveState.Saved -> {
+                    attachedProfileStore?.let { profileToSync = it to state.profile }
+                    _uiState.value = _uiState.value.copy(
+                        activeSession = null,
+                        reconcileUnknown = false,
+                        changedNotice = null,
+                        pendingProfileSync = state.profile,
+                        pendingSnackbar = AvatarEditorSnackbarKind.FOCUS_SAVED,
+                    )
                 }
-                val notice = when (state.reason) {
-                    ChangedReason.ServerAvatarChanged -> AvatarChangedNoticeKind.SERVER_CHANGED
-                    ChangedReason.ReconciledElsewhere -> AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
-                    ChangedReason.AvatarRemovedElsewhere -> null
+
+                is SaveState.Changed -> {
+                    if (state.profile != null) {
+                        attachedProfileStore?.let { profileToSync = it to state.profile }
+                    }
+                    val notice = when (state.reason) {
+                        ChangedReason.ServerAvatarChanged -> AvatarChangedNoticeKind.SERVER_CHANGED
+                        ChangedReason.ReconciledElsewhere -> AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
+                        ChangedReason.AvatarRemovedElsewhere -> null
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        activeSession = null,
+                        reconcileUnknown = false,
+                        changedNotice = notice,
+                        pendingProfileSync = state.profile,
+                        pendingRefresh = state.profile == null,
+                    )
                 }
-                _uiState.value = _uiState.value.copy(
-                    activeSession = null,
-                    reconcileUnknown = false,
-                    changedNotice = notice,
-                    pendingProfileSync = state.profile,
-                    pendingRefresh = state.profile == null,
-                )
-                session.releaseBitmap()
-            }
 
-            is SaveState.SourceMissing -> {
-                val updated = state.profile ?: session.profile.copy(
-                    avatarSourceUrl = null,
-                    avatarFocus = null,
-                )
-                attachedProfileStore?.replace(updated)
-                _uiState.value = _uiState.value.copy(
-                    activeSession = null,
-                    reconcileUnknown = false,
-                    changedNotice = null,
-                    pendingProfileSync = updated,
-                    pendingSnackbar = AvatarEditorSnackbarKind.SOURCE_MISSING,
-                )
-                session.releaseBitmap()
-            }
+                is SaveState.SourceMissing -> {
+                    val updated = state.profile ?: session.profile.copy(
+                        avatarSourceUrl = null,
+                        avatarFocus = null,
+                    )
+                    attachedProfileStore?.let { profileToSync = it to updated }
+                    _uiState.value = _uiState.value.copy(
+                        activeSession = null,
+                        reconcileUnknown = false,
+                        changedNotice = null,
+                        pendingProfileSync = updated,
+                        pendingSnackbar = AvatarEditorSnackbarKind.SOURCE_MISSING,
+                    )
+                }
 
-            is SaveState.Idle,
-            SaveState.Saving,
-            SaveState.Unknown,
-            -> Unit
+                is SaveState.Idle,
+                SaveState.Saving,
+                SaveState.Unknown,
+                -> Unit
+            }
         }
+        profileToSync?.let { (store, profile) -> store.replace(profile) }
     }
 
     override fun onCleared() {
