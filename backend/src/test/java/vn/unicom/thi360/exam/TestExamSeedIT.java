@@ -406,7 +406,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 .isEqualTo(Set.of("MANUAL_GRADING_REQUIRED", "DISTRIBUTION_DEVIATION", "EXAM_QUOTA_DEVIATION"));
 
         Map<String, Set<String>> invalid = new LinkedHashMap<>();
-        // D-13 (UNI-3254): SPT_MATH_2025 activates 3 essay questions (null requiredPointsPerQuestion in SQL seed) on scale 7.
+        // D-13 (UNI-3254) + UNI-3326 (#21): SPT_MATH_2025 activates 3 essay questions (null requiredPointsPerQuestion in SQL seed) on scale 10.
         invalid.put("TEST-SPT-01", Set.of("POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED"));
         invalid.put("TEST-ERR-01", Set.of("MATRIX_INCOMPLETE"));
         invalid.put("TEST-ERR-02", Set.of("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED",
@@ -722,7 +722,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
     private static final Map<String, String> BASE_MAX_SCORE = Map.ofEntries(
             Map.entry("TEST-HSA-01", "150"), Map.entry("TEST-HSA-02", "50"), Map.entry("TEST-HSA-03", "50"),
             Map.entry("TEST-HSA-04", "50"), Map.entry("TEST-QDA-01", "150"), Map.entry("TEST-BCA-01", "100"),
-            Map.entry("TEST-SPT-01", "7"), Map.entry("TEST-SP2E-01", "10"), Map.entry("TEST-SP2E-02", "10"),
+            Map.entry("TEST-SPT-01", "10"), Map.entry("TEST-SP2E-01", "10"), Map.entry("TEST-SP2E-02", "10"),
             Map.entry("TEST-SP2E-03", "10"), Map.entry("TEST-THPTQG-01", "10"), Map.entry("TEST-THPTQG-02", "10"),
             Map.entry("TEST-THPTQG-03", "10"));
 
@@ -880,7 +880,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             P ALL q=2 on=2 req=2 pts=2
               S TOAN 2
                 B SPT_TOAN_TF TRUE_FALSE 2 pts 1
-            P ALL q=7 on=7 req=7 pts=1
+            P ALL q=7 on=7 req=7 pts=4
               S TOAN 7
                 B SPT_TOAN_SHORT SHORT_ANSWER 4 pts 0.25
                 B SPT_TOAN_ESSAY ESSAY 3 pts -
