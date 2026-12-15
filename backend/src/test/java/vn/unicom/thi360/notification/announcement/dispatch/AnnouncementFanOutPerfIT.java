@@ -104,11 +104,9 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
     static class AnnouncementCommitRecorder implements StudentNotificationListener {
 
         final ConcurrentHashMap<UUID, Instant> committedAtByNotification = new ConcurrentHashMap<>();
-        final ConcurrentHashMap<UUID, UUID> announcementByNotification = new ConcurrentHashMap<>();
 
         void clear() {
             committedAtByNotification.clear();
-            announcementByNotification.clear();
         }
 
         @Override
@@ -125,7 +123,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                     Instant commitTime = Instant.now();
                     for (InsertedNotification row : announcementRows) {
                         committedAtByNotification.putIfAbsent(row.notificationId(), commitTime);
-                        announcementByNotification.putIfAbsent(row.notificationId(), row.announcementId());
                     }
                 }
             });
@@ -279,7 +276,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                     ps.setTimestamp(11, ts);
                 });
 
-        // Announcement 1: NOW
         Instant nowCreatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID nowAnnId = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Perf NOW 10k", "Noi dung gui ngay 10000 hoc vien",
@@ -288,7 +284,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                 "NOW", nowCreatedAt, studentCount, null);
         createdAnnouncements.add(nowAnnId);
 
-        // Wait for Announcement 1 to enter SENDING, then insert Announcement 2 (SCHEDULED due ~500ms later while 1 is SENDING)
         Awaitility.await()
                 .atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(20))
@@ -302,7 +297,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                 "SCHEDULED", scheduledDueAt, studentCount, null);
         createdAnnouncements.add(scheduledAnnId);
 
-        // Measure 50x GET /api/v1/admin/announcements and 50x GET /api/v1/admin/announcements/{id} during SENDING
         final int adminCalls = 50;
         long[] listLatenciesMs = new long[adminCalls];
         long[] detailLatenciesMs = new long[adminCalls];
@@ -340,7 +334,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
         assertThat(listP95).as("admin list p95 <= 1000ms during SENDING").isLessThanOrEqualTo(1000L);
         assertThat(detailP95).as("admin detail p95 <= 1000ms during SENDING").isLessThanOrEqualTo(1000L);
 
-        // Wait for BOTH announcements to finish SENT and ALL push jobs (20,000) to reach ACCEPTED
         final int expectedPushJobs = studentCount * 2;
         Awaitility.await()
                 .atMost(Duration.ofSeconds(180))
@@ -356,7 +349,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                     assertThat(accepted).isEqualTo(expectedPushJobs);
                 });
 
-        // Verify start timing budgets for both NOW and SCHEDULED
         Instant nowStartedAt = readTimestamp(nowAnnId, "started_at");
         Instant scheduledStartedAt = readTimestamp(scheduledAnnId, "started_at");
         long nowStartDelayMs = Duration.between(nowCreatedAt, nowStartedAt).toMillis();
@@ -369,7 +361,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
                 .isAfterOrEqualTo(scheduledDueAt);
         assertThat(scheduledStartDelayMs).as("SCHEDULED announcement start <= 60s").isLessThanOrEqualTo(60_000L);
 
-        // Verify every notification with a target got its first push request <= 60s after commit
         List<Map<String, Object>> notifTargets = jdbc.queryForList("""
                 SELECT DISTINCT pj.notification_id, pj.announcement_id, pj.platform
                 FROM notification.push_job pj
@@ -412,7 +403,6 @@ class AnnouncementFanOutPerfIT extends AbstractIntegrationTest {
             }
         }
 
-        // Verify EVERY SINGLE ONE of the 10,000 owners can read BOTH announcements via GET /me/notifications?supports=ANNOUNCEMENT within 5 minutes
         ExecutorService readerPool = Executors.newFixedThreadPool(4);
         List<Future<?>> readerFutures = new ArrayList<>(4);
         int chunkSize = studentCount / 4;

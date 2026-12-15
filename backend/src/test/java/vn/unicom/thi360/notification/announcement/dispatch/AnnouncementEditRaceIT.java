@@ -187,7 +187,6 @@ class AnnouncementEditRaceIT extends AbstractIntegrationTest {
         TestStudent oldRecipient = createStudent("race-b-old");
         TestStudent newRecipient = createStudent("race-b-new");
 
-        // Sub-case 1: edit keeps timing NOW with updated audience -> SKIP LOCKED during edit, then runs new version
         UUID ann1 = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Truoc sua", "Cu",
                 null, null, null, null,
@@ -246,7 +245,6 @@ class AnnouncementEditRaceIT extends AbstractIntegrationTest {
                 ann1))
                 .containsExactly(newRecipient.id());
 
-        // Sub-case 2: edit moves scheduled_at into the future -> SKIP LOCKED during edit, next cycle does NOT start
         UUID ann2 = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Truoc doi gio", "Cu",
                 null, null, null, null,

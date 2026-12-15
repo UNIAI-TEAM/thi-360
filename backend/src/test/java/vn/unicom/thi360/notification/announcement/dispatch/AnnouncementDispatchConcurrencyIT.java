@@ -201,7 +201,6 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
             Future<Boolean> futureA = pool.submit(workerA::runOnce);
             assertThat(workerAHoldsLock.await(15, TimeUnit.SECONDS)).isTrue();
 
-            // Worker B must skip locked announcement immediately via SKIP LOCKED and NOT mark SENT
             assertThat(workerB.runOnce()).isFalse();
             assertThat(AnnouncementDispatchTestSupport.readStatus(jdbc, announcementId)).isEqualTo("SENDING");
             assertThat(AnnouncementDispatchTestSupport.countNotifications(jdbc, announcementId)).isZero();
@@ -212,12 +211,10 @@ class AnnouncementDispatchConcurrencyIT extends AbstractIntegrationTest {
             pool.shutdownNow();
         }
 
-        // After A rolled back, B picks up batch 1 (500): must stay SENDING (200 still missing)
         assertThat(workerB.runOnce()).isTrue();
         assertThat(AnnouncementDispatchTestSupport.readStatus(jdbc, announcementId)).isEqualTo("SENDING");
         assertThat(AnnouncementDispatchTestSupport.countNotifications(jdbc, announcementId)).isEqualTo(500);
 
-        // Next cycle B finishes remaining 200 and marks SENT
         assertThat(workerB.runOnce()).isTrue();
         assertThat(AnnouncementDispatchTestSupport.readStatus(jdbc, announcementId)).isEqualTo("SENT");
         assertThat(AnnouncementDispatchTestSupport.countNotifications(jdbc, announcementId)).isEqualTo(total);

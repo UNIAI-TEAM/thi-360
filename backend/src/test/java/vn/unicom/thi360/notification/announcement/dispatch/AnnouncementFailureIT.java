@@ -148,7 +148,6 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
         TestStudent s1 = createStudent("fail-start-1");
         TestStudent s2 = createStudent("fail-start-2");
 
-        // Sub-case 1: no concurrent edit -> SCHEDULED -> FAILED with failure_code and started_at = null
         UUID ann1 = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Loi chot 1", "Noi dung",
                 null, null, null, null,
@@ -171,7 +170,6 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
         assertThat(row1.get("finished_at")).isNotNull();
         assertThat(row1.get("recipient_count")).isNull();
 
-        // Sub-case 2: edit wins before markFailed runs -> 0 rows updated, edit stays SCHEDULED v1
         reset(audienceResolver, dispatchStore);
         UUID ann2 = AnnouncementDispatchTestSupport.insertAnnouncementSql(
                 jdbc, "Loi chot bi sua de", "Noi dung",
@@ -326,7 +324,6 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
             });
             assertThat(beforeWorkerAMarkFailed.await(15, TimeUnit.SECONDS)).isTrue();
 
-            // Worker B delivers batch 1 (500 rows), advancing version 1 -> 2 while remaining SENDING (700 left)
             assertThat(workerB.deliverBatch(announcementId)).isTrue();
             assertThat(AnnouncementDispatchTestSupport.readStatus(jdbc, announcementId)).isEqualTo("SENDING");
             assertThat(jdbc.queryForObject(
@@ -347,7 +344,6 @@ class AnnouncementFailureIT extends AbstractIntegrationTest {
 
         reset(notificationSink, dispatchStore);
         while (workerB.runOnce()) {
-            // drain remaining batches
         }
         assertThat(AnnouncementDispatchTestSupport.readStatus(jdbc, announcementId)).isEqualTo("SENT");
         assertThat(AnnouncementDispatchTestSupport.countNotifications(jdbc, announcementId)).isEqualTo(total);
