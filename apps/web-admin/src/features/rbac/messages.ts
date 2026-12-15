@@ -9,6 +9,7 @@ export const KNOWN_OBJECT_CODES = [
   "CATALOG",
   "GRADING",
   "ANNOUNCEMENT",
+  "SUPPORT",
   "AUDIT",
   "APPEARANCE",
 ] as const;
@@ -30,6 +31,7 @@ export const KNOWN_PERMISSION_CODES = [
   "GRADING.MANAGE",
   "ANNOUNCEMENT.VIEW",
   "ANNOUNCEMENT.MODIFY",
+  "SUPPORT.MANAGE",
   "AUDIT.VIEW",
   "APPEARANCE.MODIFY",
 ] as const;

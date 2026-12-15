@@ -17,6 +17,7 @@ import {
   Tag,
   Timer,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { hasPermission, type PermissionRequirement } from "@/features/session/permissions";
@@ -43,6 +44,8 @@ export type NavItem = NavIdentity & {
   permission: PermissionRequirement | null;
   /** Đặt `true` cho mục không hiện thành thẻ lối tắt (chính trang Bảng điều khiển). */
   excludeFromShortcuts?: boolean;
+  /** Đường dẫn con thuộc mục menu khác để không làm sáng nhầm mục cha ở sidebar. */
+  excludePrefixes?: readonly string[];
 };
 
 export interface NavGroup {
@@ -136,7 +139,15 @@ export const NAVIGATION: readonly NavGroup[] = [
     id: "operations",
     items: [
       { id: "attempts", href: "/attempts", icon: Timer, permission: "ATTEMPT.VIEW" },
-      { id: "desk", scoped: true, href: "/support", icon: Headset, permission: "SUPPORT.VIEW" },
+      {
+        id: "desk",
+        scoped: true,
+        href: "/support",
+        icon: Headset,
+        permission: "SUPPORT.VIEW",
+        excludePrefixes: ["/support/groups"],
+      },
+      { id: "supportGroups", href: "/support/groups", icon: UsersRound, permission: "SUPPORT.MANAGE" },
       { id: "reports", scoped: true, href: "/reports", icon: ChartColumn, permission: "REPORT.VIEW" },
       { id: "announcements", href: "/announcements", icon: Megaphone, permission: "ANNOUNCEMENT.VIEW" },
     ],
@@ -217,6 +228,9 @@ export function shortcutItems(
 
 export function isActivePath(item: NavItem, pathname: string): boolean {
   if (item.href === "/") return pathname === "/";
+  if (item.excludePrefixes?.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return false;
+  }
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
