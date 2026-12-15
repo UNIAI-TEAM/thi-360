@@ -582,4 +582,303 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             XCTAssertEqual(driver.openCalls.count, 0)
         }
     }
+
+    func testPrincipalRestoreAndRetrySurviveRefreshTokenRotation() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let unauthorizedData = try ContractFixtureLoader.loadApiFixture("me-401-unauthenticated.json")
+        let accountId = "019320a0-0000-7000-8000-000000000001"
+        let rotatedRefreshJSON = Data("""
+        {
+          "accessToken": "fresh-access-A2",
+          "refreshToken": "rotated-refresh-RT2",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+
+        // Subcase A: /me returns 401 -> refresh rotates refreshToken (RT1 -> RT2) -> retried /me returns 200 + principal.
+        do {
+            let driver = MockSseHubDriver()
+            let sseStream = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: rotatedRefreshJSON)
+            transport.register(method: .get, path: "/api/v1/me") { req in
+                if req.header(.authorization) == "Bearer expired-access-A1" {
+                    return ContractFakeTransport.jsonResponse(statusCode: 401, data: unauthorizedData)
+                }
+                return ContractFakeTransport.jsonResponse(
+                    statusCode: 200,
+                    data: meAData,
+                    headers: ["Thi360-Principal": "principal-A"]
+                )
+            }
+            transport.registerEmpty(
+                method: .post,
+                path: "/api/v1/me/notifications/read-all",
+                statusCode: 204,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "expired-access-A1",
+                refreshToken: "initial-refresh-RT1",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: accountId
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+            let subTask = Task {
+                let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { subTask.cancel() }
+
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+            XCTAssertEqual(try tokenStore.read()?.refreshToken, "rotated-refresh-RT2")
+            XCTAssertEqual(
+                apiClient.principalStore.current(),
+                "principal-A",
+                "Rotating refreshToken during same-session /me 401 refresh must not cancel principal binding"
+            )
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened, "SSE must open after /me succeeds via rotated refreshToken")
+            sseStream.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+
+            let notifAPI = OpenAPINotificationsAPI(apiClient: apiClient)
+            try await notifAPI.markAllRead()
+            XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/read-all"), 1)
+        }
+
+        // Subcase B: /me returns 503 -> schedules 5s backoff -> refresh rotates RT1 -> RT2 while waiting -> retry still binds principal.
+        do {
+            let retryClock = FakeRealtimeClock()
+            let driver = MockSseHubDriver()
+            let sseStream = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: rotatedRefreshJSON)
+            transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+                { _ in ContractFakeTransport.emptyResponse(statusCode: 503) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"]) }
+            ])
+
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "valid-access-A1",
+                refreshToken: "initial-refresh-RT1",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: accountId
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(
+                tokenStore: tokenStore,
+                apiClient: apiClient,
+                realtimeHub: hub,
+                principalRetryClock: retryClock
+            )
+
+            let subTask = Task {
+                let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { subTask.cancel() }
+
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+            XCTAssertNil(apiClient.principalStore.current())
+            await retryClock.waitForWaiter()
+
+            // Same-session refresh rotates refreshToken while /me backoff timer is sleeping.
+            _ = try await apiClient.refresher.refreshIfNeeded(failedAccessToken: "valid-access-A1")
+            XCTAssertEqual(try tokenStore.read()?.refreshToken, "rotated-refresh-RT2")
+
+            await retryClock.advance(by: .seconds(5))
+            let restored = await waitUntilCondition { apiClient.principalStore.current() == "principal-A" }
+            XCTAssertTrue(restored, "Principal retry after 503 backoff must survive same-session refreshToken rotation")
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened)
+            sseStream.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+        }
+    }
+
+    func testStalePrincipalMismatchOfAccountANeverClearsNewSessionOfAccountB() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meBData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000002",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+
+        let accountAId = "019320a0-0000-7000-8000-000000000001"
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("s11-r1-5-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let storeProvider = AccountScopedStoreProvider(rootDirectoryURL: tempRoot)
+        let cleanup = SessionCleanup(storeProvider: storeProvider)
+        let cleanupGate = TestAsyncGate()
+        let cleanupDone = LockedBox<Bool>(false)
+        await cleanup.register(GatedLogoutCleanupParticipant(
+            targetAccountId: accountAId,
+            gate: cleanupGate,
+            onDone: { cleanupDone.set(true) }
+        ))
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+        transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-WRONG"]) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meBData, headers: ["Thi360-Principal": "principal-B"]) }
+        ])
+
+        let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: accountAId
+        ))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind("principal-A")
+        let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            realtimeHub: hub,
+            storeProvider: storeProvider,
+            sessionCleanup: cleanup
+        )
+
+        // Trigger principal mismatch on account A -> pauses inside sessionCleanup.runLogout.
+        _ = try? await apiClient.me()
+        await cleanupGate.waitUntilEntered()
+
+        // While account A's mismatch handler is mid-cleanup, account B signs in cleanly.
+        try await sessionStore.login(identifier: "student.b", password: "Password123!")
+        XCTAssertEqual(sessionStore.state, .active)
+        XCTAssertEqual(try tokenStore.read()?.accessToken, "accB-access")
+        XCTAssertEqual(apiClient.principalStore.current(), "principal-B")
+
+        // Release account A's stale mismatch cleanup -> must NEVER wipe account B's tokens or sign out B.
+        await cleanupGate.release()
+        let finishedCleanup = await waitUntilCondition { cleanupDone.snapshot() }
+        XCTAssertTrue(finishedCleanup)
+        for _ in 0..<20 { await Task.yield() }
+
+        XCTAssertEqual(sessionStore.state, .active, "Stale mismatch cleanup from account A must never sign out account B")
+        XCTAssertEqual(try tokenStore.read()?.accessToken, "accB-access", "Stale mismatch cleanup from account A must never wipe account B tokens")
+        XCTAssertEqual(apiClient.principalStore.current(), "principal-B", "Stale mismatch cleanup from account A must never reset account B principal")
+    }
+
+    func testSetRealtimeForegroundTrueReturnsImmediatelyWhenMeHangs() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meGate = TestAsyncGate()
+
+        let transport = ContractFakeTransport()
+        transport.register(method: .get, path: "/api/v1/me") { _ in
+            await meGate.enterAndWait()
+            return ContractFakeTransport.jsonResponse(
+                statusCode: 200,
+                data: meAData,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+        }
+
+        let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        ))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+        let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+        let fgCompleted = LockedBox<Bool>(false)
+        let fgTask = Task {
+            await sessionStore.setRealtimeForeground(true)
+            fgCompleted.set(true)
+        }
+        defer {
+            Task { await meGate.release() }
+            fgTask.cancel()
+        }
+
+        await meGate.waitUntilEntered()
+        let returnedWhileMeHung = await waitUntilCondition(timeoutSeconds: 0.4) { fgCompleted.snapshot() }
+        XCTAssertTrue(
+            returnedWhileMeHung,
+            "setRealtimeForeground(true) must return immediately without awaiting /me so foreground attempt recovery and inbound links are never blocked"
+        )
+
+        await meGate.release()
+        await fgTask.value
+        let bound = await waitUntilCondition { apiClient.principalStore.current() == "principal-A" }
+        XCTAssertTrue(bound, "Backgrounded /me fetch should still complete and bind principal once network responds")
+    }
+}
+
+private struct GatedLogoutCleanupParticipant: SessionCleanupParticipant {
+    let id = "s11.test.gated-logout-cleanup"
+    let targetAccountId: String
+    let gate: TestAsyncGate
+    let onDone: @Sendable () -> Void
+
+    func onLogout(accountId: String) async throws {
+        guard accountId == targetAccountId else { return }
+        await gate.enterAndWait()
+        onDone()
+    }
 }

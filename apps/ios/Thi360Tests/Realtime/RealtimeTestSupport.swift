@@ -283,3 +283,29 @@ func waitUntilCondition(
     }
     return await condition()
 }
+
+final class LockedBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+
+    init(_ value: T) {
+        self.value = value
+    }
+
+    func snapshot() -> T {
+        lock.withLock { value }
+    }
+
+    func set(_ next: T) {
+        lock.withLock { value = next }
+    }
+
+    @discardableResult
+    func modify<R>(_ transform: (inout T) -> R) -> R {
+        lock.withLock { transform(&value) }
+    }
+
+    func append<E>(contentsOf elements: [E]) where T == [E] {
+        lock.withLock { value.append(contentsOf: elements) }
+    }
+}

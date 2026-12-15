@@ -189,6 +189,83 @@ final class PrincipalMiddlewareTests: XCTestCase {
         _ = try await sessionStore.apiClient.me()
         XCTAssertEqual(sessionStore.apiClient.principalStore.epoch(), epochBefore)
     }
+
+    func testFirstBindIfUnboundDoesNotBumpEpochOrKillInFlightSameSessionRequest() async throws {
+        let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let examsData = try ContractFixtureLoader.loadApiFixture("my-exams-list-200.json")
+        let examsGate = TestAsyncGate()
+        let wrongPrincipalGate = TestAsyncGate()
+
+        let initialTokens = SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        )
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: initialTokens
+        ) { transport in
+            transport.registerJSON(
+                method: .get,
+                path: "/api/v1/me",
+                statusCode: 200,
+                data: meData,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+            transport.enqueue(method: .get, path: "/api/v1/me/exams", handlers: [
+                { _ in
+                    await examsGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: examsData,
+                        headers: ["Thi360-Principal": "principal-A"]
+                    )
+                },
+                { _ in
+                    await wrongPrincipalGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: examsData,
+                        headers: ["Thi360-Principal": "principal-B"]
+                    )
+                }
+            ])
+        }
+
+        XCTAssertNil(sessionStore.apiClient.principalStore.current())
+        let epochBefore = sessionStore.apiClient.principalStore.epoch()
+
+        // Both requests start on the open session before /me binds the principal for the first time.
+        let sameOwnerTask = Task { try await sessionStore.apiClient.authenticatedClient.listMyExams() }
+        await examsGate.waitUntilEntered()
+        let wrongOwnerTask = Task { try await sessionStore.apiClient.authenticatedClient.listMyExams() }
+        await wrongPrincipalGate.waitUntilEntered()
+
+        await sessionStore.fetchAndPersistAccountIdIfMissing()
+        XCTAssertEqual(sessionStore.apiClient.principalStore.current(), "principal-A")
+        XCTAssertEqual(
+            sessionStore.apiClient.principalStore.epoch(),
+            epochBefore,
+            "First bindIfUnbound for an already-open session must not bump sessionEpoch"
+        )
+
+        await examsGate.release()
+        let sameOwnerOutput = try await sameOwnerTask.value
+        guard case .ok = sameOwnerOutput else {
+            return XCTFail("In-flight same-session request started before first bindIfUnbound must succeed")
+        }
+
+        await wrongPrincipalGate.release()
+        let wrongOwnerResult = await TaskResult.capture { _ = try await wrongOwnerTask.value }
+        guard case let .failure(error) = wrongOwnerResult else {
+            return XCTFail("In-flight response carrying another principal after bindIfUnbound must still trigger mismatch")
+        }
+        let principalError = (error as? PrincipalError) ?? ((error as? ClientError)?.underlyingError as? PrincipalError)
+        XCTAssertEqual(principalError, .mismatch(expected: "principal-A", received: "principal-B"))
+    }
 }
 
 private enum TaskResult {

@@ -157,4 +157,52 @@ final class SupportFilePreviewTests: XCTestCase {
             XCTAssertTrue(revoked, "Network error on HEAD must close preview")
         }
     }
+
+    @MainActor func testPreviewMonitorCancelsImmediatelyWithoutAdvancingClock() async {
+        let ticketA = UUID()
+        let fileId = UUID()
+
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = FakeRealtimeClock()
+        let finished = LockedBox<Bool>(false)
+        let monitorTask = Task {
+            await SupportFilePreviewMonitor.monitor(
+                ticketId: ticketA,
+                fileId: fileId,
+                interval: .seconds(5),
+                clock: clock,
+                realtimeHub: hub,
+                headCheck: { true },
+                onRevoked: {}
+            )
+            finished.set(true)
+        }
+        defer {
+            monitorTask.cancel()
+            Task { await clock.advance(by: .seconds(10)) }
+        }
+
+        await clock.waitForWaiter()
+        let subAttached = await waitUntilCondition { await hub.subscriberCount() == 2 }
+        XCTAssertTrue(subAttached)
+
+        monitorTask.cancel()
+        let exitedPromptly = await waitUntilCondition(timeoutSeconds: 0.4) { finished.snapshot() }
+        XCTAssertTrue(exitedPromptly, "Cancelling SupportFilePreviewMonitor.monitor must exit immediately without advancing clock")
+        XCTAssertEqual(clock.activeWaiterCount, 0, "Cancelled preview monitor must cancel pending 5s sleep immediately")
+        let unsubscribed = await waitUntilCondition(timeoutSeconds: 0.4) { await hub.subscriberCount() == 1 }
+        XCTAssertTrue(unsubscribed, "Cancelled preview monitor must release its RealtimeHub subscriber immediately")
+    }
 }

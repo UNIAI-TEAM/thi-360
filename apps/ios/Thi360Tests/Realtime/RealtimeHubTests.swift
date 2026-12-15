@@ -304,21 +304,58 @@ final class RealtimeHubTests: XCTestCase {
         XCTAssertEqual(batches[0], [.signal])
         XCTAssertEqual(batches[1], [.signal, .push, .resync])
     }
-}
 
-private final class LockedBox<T>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: T
+    @MainActor
+    func testSyncGateResetDuringInFlightLoadDoesNotCorruptNewLoop() async {
+        let gate1 = TestAsyncGate()
+        let gate2 = TestAsyncGate()
+        let gate3 = TestAsyncGate()
 
-    init(_ value: T) {
-        self.value = value
-    }
+        var startedCount = 0
+        var activeConcurrent = 0
+        var maxConcurrent = 0
 
-    func snapshot() -> T {
-        lock.withLock { value }
-    }
+        let syncGate = RealtimeSyncGate { _, _ in
+            startedCount += 1
+            let callIndex = startedCount
+            activeConcurrent += 1
+            maxConcurrent = max(maxConcurrent, activeConcurrent)
+            defer { activeConcurrent -= 1 }
 
-    func append<E>(contentsOf elements: [E]) where T == [E] {
-        lock.withLock { value.append(contentsOf: elements) }
+            switch callIndex {
+            case 1:
+                // Simulate a load that finishes cleanly after cancellation (like executeUnreadRefresh swallowing errors).
+                await gate1.enterAndWait()
+            case 2:
+                await gate2.enterAndWait()
+            default:
+                await gate3.enterAndWait()
+            }
+        }
+
+        syncGate.request(.signal)
+        await gate1.waitUntilEntered()
+        XCTAssertEqual(startedCount, 1)
+
+        // Reset while load #1 is in flight, then start load #2.
+        syncGate.reset()
+        syncGate.request(.signal)
+        await gate2.waitUntilEntered()
+        XCTAssertEqual(startedCount, 2)
+
+        // When load #1 exits after reset, it must NOT overwrite isRunning of load #2.
+        await gate1.release()
+        for _ in 0..<15 { await Task.yield() }
+
+        syncGate.request(.push)
+        for _ in 0..<15 { await Task.yield() }
+        XCTAssertEqual(startedCount, 2, "Stale drainLoop exit after reset must not allow a concurrent load #3 while load #2 is running")
+        XCTAssertEqual(maxConcurrent, 1)
+
+        await gate2.release()
+        await gate3.waitUntilEntered()
+        XCTAssertEqual(startedCount, 3)
+        XCTAssertEqual(maxConcurrent, 1)
+        await gate3.release()
     }
 }
