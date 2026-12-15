@@ -168,15 +168,55 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         }
 
         let attachBearer = authenticated && shouldAttachBearer(for: url)
-        let initialToken = attachBearer ? (try? tokenStore.read())?.accessToken : nil
+        let snapshot: SessionAuthSnapshot?
+        let initialTokens: SessionTokens?
+        if attachBearer {
+            if let refresher, let captured = try? refresher.captureAuthSnapshot(using: tokenStore) {
+                snapshot = captured
+                initialTokens = captured.tokens
+            } else {
+                snapshot = nil
+                initialTokens = try? tokenStore.read()
+            }
+        } else {
+            snapshot = nil
+            initialTokens = nil
+        }
 
-        let (data, statusCode) = try await fetchData(url: url, bearerToken: initialToken)
-        if statusCode == 401, attachBearer, let refresher, let failedToken = initialToken {
-            let refreshed = try await refresher.refreshIfNeeded(failedAccessToken: failedToken)
+        let sentBearerToken: String? = if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
+            accessToken
+        } else {
+            nil
+        }
+
+        let (data, statusCode) = try await fetchData(url: url, bearerToken: sentBearerToken)
+        if statusCode == 401, attachBearer, let refresher, let failedToken = sentBearerToken {
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+                throw CancellationError()
+            }
+
+            let refreshed: SessionTokens
+            do {
+                refreshed = try await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                    try await refresher.refreshIfNeeded(failedAccessToken: failedToken)
+                }
+            } catch PrincipalError.staleSessionEpoch {
+                throw CancellationError()
+            }
+
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+                throw CancellationError()
+            }
+
             let (retryData, retryStatus) = try await fetchData(url: url, bearerToken: refreshed.accessToken)
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+                throw CancellationError()
+            }
             guard retryStatus == 200 else {
                 if retryStatus == 401 {
-                    await refresher.handleUnrecoverableUnauthorized(accessToken: refreshed.accessToken)
+                    await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                        await refresher.handleUnrecoverableUnauthorized(accessToken: refreshed.accessToken)
+                    }
                 }
                 throw ImageLoaderError.httpStatus(retryStatus)
             }
@@ -185,6 +225,10 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
             }
             cache.setObject(image, forKey: cacheKey)
             return image
+        }
+
+        if let snapshot, let refresher, !refresher.isAuthSnapshotCurrent(snapshot) {
+            throw CancellationError()
         }
 
         guard statusCode == 200 else {

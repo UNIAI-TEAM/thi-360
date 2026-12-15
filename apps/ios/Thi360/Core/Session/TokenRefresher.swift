@@ -50,6 +50,19 @@ actor TokenRefresher {
         self.eventSink = eventSink
     }
 
+    nonisolated func captureAuthSnapshot(
+        using fallbackTokenStore: (any TokenStore)? = nil
+    ) throws -> SessionAuthSnapshot? {
+        guard let principalStore else { return nil }
+        let store = fallbackTokenStore ?? tokenStore
+        return try principalStore.atomicReadSnapshot { try store.read() }
+    }
+
+    nonisolated func isAuthSnapshotCurrent(_ snapshot: SessionAuthSnapshot) -> Bool {
+        guard let principalStore else { return true }
+        return principalStore.epoch() == snapshot.epoch
+    }
+
     func invalidate() {
         sessionEpoch &+= 1
         inFlightTask?.cancel()
@@ -113,9 +126,13 @@ actor TokenRefresher {
     }
 
     func handleUnrecoverableUnauthorized(accessToken: String) async {
+        let requestSnapshotEpoch = PrincipalRequestContext.snapshot?.epoch
         if let principalStore {
             let snapshot = try? principalStore.atomicReadSnapshot { try tokenStore.read() }
-            guard let snapshot, snapshot.tokens?.accessToken == accessToken else {
+            guard let snapshot,
+                  snapshot.tokens?.accessToken == accessToken,
+                  requestSnapshotEpoch.map({ $0 == snapshot.epoch }) ?? true
+            else {
                 return
             }
             invalidate()
