@@ -281,12 +281,9 @@ final class ImageLoader: SessionCleanupParticipant, @unchecked Sendable {
         return image
     }
 
-    func clearMemoryCache(includePublic: Bool = false) {
+    func clearMemoryCache() {
         cacheLock.withLock {
             authenticatedCache.removeAllObjects()
-            if includePublic {
-                publicCache.removeAllObjects()
-            }
             lastAuthenticatedEpoch = nil
         }
     }
