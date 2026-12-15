@@ -126,7 +126,7 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
 
         SignalTransport latchedTransport = new SignalTransport() {
             @Override
-            public void publishSignal(Signal signal) {
+            public void publishSignals(List<Signal> signals) {
                 if (blockFirst.compareAndSet(true, false)) {
                     entered.countDown();
                     try {
@@ -135,8 +135,10 @@ class RealtimeStreamIT extends AbstractRealtimeStreamIT {
                         Thread.currentThread().interrupt();
                     }
                 }
-                redisSignalTransport.publishSignal(signal);
-                twoSignalsPublished.countDown();
+                redisSignalTransport.publishSignals(signals);
+                for (int i = 0; i < signals.size(); i++) {
+                    twoSignalsPublished.countDown();
+                }
             }
 
             @Override

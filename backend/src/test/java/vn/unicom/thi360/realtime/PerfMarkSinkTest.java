@@ -1,18 +1,23 @@
 package vn.unicom.thi360.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -45,9 +50,9 @@ class PerfMarkSinkTest {
         PerfMarkSink sink = new PerfMarkSink(redis, props, objectMapper);
 
         assertThat(sink.isEnabled()).isFalse();
-        sink.record(
+        sink.recordBatch(List.of(new PerfMarkSink.Mark(
                 new Signal(Topic.LEARNER_BELL, null, new Audience.Owner(UUID.randomUUID(), Realm.APP, null)),
-                Instant.parse("2026-12-13T10:00:00Z"));
+                Instant.parse("2026-12-13T10:00:00Z"))));
 
         verify(redis, never()).opsForList();
     }
@@ -72,7 +77,7 @@ class PerfMarkSinkTest {
 
         SignalTransport blockingTransport = new SignalTransport() {
             @Override
-            public void publishSignal(Signal signal) {
+            public void publishSignals(List<Signal> signals) {
                 workerEnteredTransport.countDown();
                 try {
                     releaseTransport.await(5, TimeUnit.SECONDS);
@@ -162,5 +167,107 @@ class PerfMarkSinkTest {
         } finally {
             publisher.destroy();
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recordBatchWritesMultipleMarksInSingleRightPushAll() throws Exception {
+        ListOperations<String, String> listOps = mock(ListOperations.class);
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.opsForList()).thenReturn(listOps);
+
+        List<List<String>> pushedBatches = new ArrayList<>();
+        when(listOps.rightPushAll(eq(PerfMarkSink.REDIS_KEY), anyCollection())).thenAnswer(inv -> {
+            Collection<String> values = inv.getArgument(1);
+            pushedBatches.add(List.copyOf(values));
+            return (long) values.size();
+        });
+
+        RealtimeProperties props = new RealtimeProperties(
+                null, null, 0, null, 100, null, new RealtimeProperties.PerfMarks(true));
+        PerfMarkSink sink = new PerfMarkSink(redis, props, objectMapper);
+
+        UUID ownerId = UUID.randomUUID();
+        Instant t1 = Instant.parse("2026-12-16T04:10:00.100Z");
+        Instant t2 = Instant.parse("2026-12-16T04:10:00.200Z");
+        Instant t3 = Instant.parse("2026-12-16T04:10:00.300Z");
+
+        sink.recordBatch(List.of(
+                new PerfMarkSink.Mark(
+                        new Signal(Topic.LEARNER_BELL, null, new Audience.Owner(ownerId, Realm.APP, null)), t1),
+                new PerfMarkSink.Mark(
+                        new Signal(
+                                Topic.DESK_TICKETS,
+                                "tk-12",
+                                new Audience.Staff(Set.of(StaffPermissionCodes.SUPPORT_VIEW), null)),
+                        t2),
+                new PerfMarkSink.Mark(
+                        new Signal(
+                                Topic.OPS_QUEUES,
+                                null,
+                                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)),
+                        t3)));
+
+        verify(listOps, times(1)).rightPushAll(eq(PerfMarkSink.REDIS_KEY), anyCollection());
+        verify(listOps, never()).rightPush(anyString(), anyString());
+        assertThat(pushedBatches).hasSize(1);
+        List<String> marks = pushedBatches.getFirst();
+        assertThat(marks).hasSize(3);
+
+        JsonNode n1 = objectMapper.readTree(marks.get(0));
+        assertThat(n1.get("topic").asText()).isEqualTo("learner.bell");
+        assertThat(n1.get("matchKey").asText()).isEqualTo(ownerId.toString());
+        assertThat(n1.get("commitAt").asLong()).isEqualTo(t1.toEpochMilli());
+
+        JsonNode n2 = objectMapper.readTree(marks.get(1));
+        assertThat(n2.get("topic").asText()).isEqualTo("desk.tickets");
+        assertThat(n2.get("matchKey").asText()).isEqualTo("tk-12");
+        assertThat(n2.get("commitAt").asLong()).isEqualTo(t2.toEpochMilli());
+
+        JsonNode n3 = objectMapper.readTree(marks.get(2));
+        assertThat(n3.get("topic").asText()).isEqualTo("ops.queues");
+        assertThat(n3.get("matchKey").asText()).isEmpty();
+        assertThat(n3.get("commitAt").asLong()).isEqualTo(t3.toEpochMilli());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recordBatchSkipsBrokenEntryWithoutDroppingValidMarks() throws Exception {
+        ListOperations<String, String> listOps = mock(ListOperations.class);
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.opsForList()).thenReturn(listOps);
+
+        List<String> pushed = new ArrayList<>();
+        when(listOps.rightPushAll(eq(PerfMarkSink.REDIS_KEY), anyCollection())).thenAnswer(inv -> {
+            Collection<String> values = inv.getArgument(1);
+            pushed.addAll(values);
+            return (long) values.size();
+        });
+
+        ObjectMapper flakyMapper = new ObjectMapper() {
+            @Override
+            public String writeValueAsString(Object value) throws JsonProcessingException {
+                if (value instanceof JsonNode node && "bad-key".equals(node.path("matchKey").asText())) {
+                    throw new JsonProcessingException("Simulated mark encoding error") {};
+                }
+                return super.writeValueAsString(value);
+            }
+        };
+
+        RealtimeProperties props = new RealtimeProperties(
+                null, null, 0, null, 100, null, new RealtimeProperties.PerfMarks(true));
+        PerfMarkSink sink = new PerfMarkSink(redis, props, flakyMapper);
+
+        Instant now = Instant.parse("2026-12-16T04:11:00Z");
+        Audience staff = new Audience.Staff(Set.of(StaffPermissionCodes.SUPPORT_VIEW), null);
+        sink.recordBatch(List.of(
+                new PerfMarkSink.Mark(new Signal(Topic.DESK_TICKETS, "good-1", staff), now),
+                new PerfMarkSink.Mark(new Signal(Topic.DESK_TICKETS, "bad-key", staff), now),
+                new PerfMarkSink.Mark(new Signal(Topic.DESK_TICKETS, "good-2", staff), now)));
+
+        verify(listOps, times(1)).rightPushAll(eq(PerfMarkSink.REDIS_KEY), anyCollection());
+        assertThat(pushed).hasSize(2);
+        assertThat(objectMapper.readTree(pushed.get(0)).get("matchKey").asText()).isEqualTo("good-1");
+        assertThat(objectMapper.readTree(pushed.get(1)).get("matchKey").asText()).isEqualTo("good-2");
     }
 }

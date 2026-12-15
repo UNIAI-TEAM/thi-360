@@ -3,6 +3,7 @@ package vn.unicom.thi360.realtime.publish;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -123,12 +124,12 @@ public class AfterCommitPublisher implements RealtimePublisher, DisposableBean {
 
     private void publishItem(QueuedSignal item) {
         try {
-            transport.publishSignal(item.signal());
+            transport.publishSignals(List.of(item.signal()));
         } catch (RuntimeException ex) {
             warnRateLimited("Failed to publish realtime signal to bus", ex);
         }
         try {
-            perfMarkSink.record(item.signal(), item.commitAt());
+            perfMarkSink.recordBatch(List.of(new PerfMarkSink.Mark(item.signal(), item.commitAt())));
         } catch (RuntimeException ex) {
             warnRateLimited("Failed to record realtime perf mark", ex);
         }

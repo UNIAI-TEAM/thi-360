@@ -93,9 +93,9 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         RecordingSignalSink recordingSignalSink(RedisSignalTransport redisTransport) {
             return new RecordingSignalSink() {
                 @Override
-                public void publishSignal(Signal signal) {
-                    redisTransport.publishSignal(signal);
-                    super.publishSignal(signal);
+                public void publishSignals(List<Signal> signals) {
+                    redisTransport.publishSignals(signals);
+                    super.publishSignals(signals);
                 }
 
                 @Override

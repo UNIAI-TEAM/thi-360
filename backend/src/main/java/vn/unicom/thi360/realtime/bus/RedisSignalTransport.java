@@ -1,5 +1,6 @@
 package vn.unicom.thi360.realtime.bus;
 
+import java.util.List;
 import java.util.Objects;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -17,8 +18,10 @@ public class RedisSignalTransport implements SignalTransport {
     }
 
     @Override
-    public void publishSignal(Signal signal) {
-        redisTemplate.convertAndSend(SignalBus.SIGNAL_CHANNEL, codec.encodeSignal(signal));
+    public void publishSignals(List<Signal> signals) {
+        for (Signal signal : signals) {
+            redisTemplate.convertAndSend(SignalBus.SIGNAL_CHANNEL, codec.encodeSignal(signal));
+        }
     }
 
     @Override

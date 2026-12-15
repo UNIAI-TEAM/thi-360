@@ -73,9 +73,9 @@ class AdminJobSignalsIT extends AbstractRealtimeStreamIT {
                 RecordingSignalSink adminJobSignalSink, RedisSignalTransport redisSignalTransport) {
             return new SignalTransport() {
                 @Override
-                public void publishSignal(Signal signal) {
-                    adminJobSignalSink.publishSignal(signal);
-                    redisSignalTransport.publishSignal(signal);
+                public void publishSignals(List<Signal> signals) {
+                    adminJobSignalSink.publishSignals(signals);
+                    redisSignalTransport.publishSignals(signals);
                 }
 
                 @Override

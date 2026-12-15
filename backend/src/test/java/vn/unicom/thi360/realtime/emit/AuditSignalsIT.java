@@ -96,10 +96,10 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
                 RedisSignalTransport redisSignalTransport) {
             return new SignalTransport() {
                 @Override
-                public void publishSignal(Signal signal) {
+                public void publishSignals(List<Signal> signals) {
                     auditTransportFailureHook.throwIfArmed();
-                    auditSignalSink.publishSignal(signal);
-                    redisSignalTransport.publishSignal(signal);
+                    auditSignalSink.publishSignals(signals);
+                    redisSignalTransport.publishSignals(signals);
                 }
 
                 @Override

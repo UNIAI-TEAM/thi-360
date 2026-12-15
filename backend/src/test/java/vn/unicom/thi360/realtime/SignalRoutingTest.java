@@ -338,9 +338,11 @@ class SignalRoutingTest {
         CountDownLatch twoSignals = new CountDownLatch(2);
         SignalTransport transport = new SignalTransport() {
             @Override
-            public void publishSignal(Signal signal) {
-                delivered.add(signal);
-                twoSignals.countDown();
+            public void publishSignals(List<Signal> signals) {
+                for (Signal signal : signals) {
+                    delivered.add(signal);
+                    twoSignals.countDown();
+                }
             }
 
             @Override
@@ -501,8 +503,10 @@ class SignalRoutingTest {
     private static AfterCommitPublisher createTestPublisher(BlockingQueue<String> sentKeys) {
         SignalTransport transport = new SignalTransport() {
             @Override
-            public void publishSignal(Signal signal) {
-                sentKeys.offer(signal.key() != null ? signal.key() : "<null>");
+            public void publishSignals(List<Signal> signals) {
+                for (Signal signal : signals) {
+                    sentKeys.offer(signal.key() != null ? signal.key() : "<null>");
+                }
             }
 
             @Override
