@@ -196,6 +196,7 @@ fun LoginScreen(
     initialIdentifier: String = "",
     onBack: (() -> Unit)? = null,
     showRegisterLink: Boolean = true,
+    showForgotPasswordLink: Boolean = true,
     onSubmitCredentials: (suspend (String, String) -> LoginOutcome)? = null,
     onLoginAuthenticated: ((mustChangePassword: Boolean) -> Unit)? = null,
 ) {
@@ -237,6 +238,7 @@ fun LoginScreen(
         onRegisterClick = onRegisterClick,
         onBack = onBack,
         showRegisterLink = showRegisterLink,
+        showForgotPasswordLink = showForgotPasswordLink,
         modifier = modifier,
     )
 }
@@ -255,6 +257,7 @@ fun LoginScreenContent(
     passwordState: TextFieldState = rememberTextFieldState(),
     onBack: (() -> Unit)? = null,
     showRegisterLink: Boolean = true,
+    showForgotPasswordLink: Boolean = true,
 ) {
     val currentLocale = LocalAppLocale.current
     val nextLocale = if (currentLocale == AppLocale.VI) AppLocale.EN else AppLocale.VI
@@ -280,6 +283,7 @@ fun LoginScreenContent(
                 onRegisterClick = onRegisterClick,
                 onBack = onBack,
                 showRegisterLink = showRegisterLink,
+                showForgotPasswordLink = showForgotPasswordLink,
             )
         } else {
             PhoneLoginLayout(
@@ -294,6 +298,7 @@ fun LoginScreenContent(
                 onRegisterClick = onRegisterClick,
                 onBack = onBack,
                 showRegisterLink = showRegisterLink,
+                showForgotPasswordLink = showForgotPasswordLink,
             )
         }
     }
@@ -312,6 +317,7 @@ private fun PhoneLoginLayout(
     onRegisterClick: () -> Unit,
     onBack: (() -> Unit)?,
     showRegisterLink: Boolean,
+    showForgotPasswordLink: Boolean,
 ) {
     val colors = Thi360Theme.colors
     Column(
@@ -378,6 +384,7 @@ private fun PhoneLoginLayout(
                 onTogglePasswordVisibility = onTogglePasswordVisibility,
                 onSubmit = onSubmit,
                 onForgotPasswordClick = onForgotPasswordClick,
+                showForgotPasswordLink = showForgotPasswordLink,
             )
 
             Spacer(modifier = Modifier.weight(1f, fill = true))
@@ -403,6 +410,7 @@ private fun TabletLoginLayout(
     onRegisterClick: () -> Unit,
     onBack: (() -> Unit)?,
     showRegisterLink: Boolean,
+    showForgotPasswordLink: Boolean,
 ) {
     val colors = Thi360Theme.colors
 
@@ -498,6 +506,7 @@ private fun TabletLoginLayout(
                         onTogglePasswordVisibility = onTogglePasswordVisibility,
                         onSubmit = onSubmit,
                         onForgotPasswordClick = onForgotPasswordClick,
+                        showForgotPasswordLink = showForgotPasswordLink,
                     )
                     if (showRegisterLink) {
                         RegisterPromptRow(onRegisterClick = onRegisterClick)
@@ -517,6 +526,7 @@ private fun LoginFormSection(
     onTogglePasswordVisibility: () -> Unit,
     onSubmit: () -> Unit,
     onForgotPasswordClick: () -> Unit,
+    showForgotPasswordLink: Boolean,
 ) {
     val colors = Thi360Theme.colors
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -643,21 +653,23 @@ private fun LoginFormSection(
                     .testTag(LoginTestTags.PASSWORD_FIELD),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    onClick = onForgotPasswordClick,
-                    enabled = !uiState.isSubmitting,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(LoginTestTags.FORGOT_PASSWORD_LINK),
+            if (showForgotPasswordLink) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text(
-                        text = stringResource(R.string.login_forgot_link),
-                        color = colors.primaryText,
-                    )
+                    TextButton(
+                        onClick = onForgotPasswordClick,
+                        enabled = !uiState.isSubmitting,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag(LoginTestTags.FORGOT_PASSWORD_LINK),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.login_forgot_link),
+                            color = colors.primaryText,
+                        )
+                    }
                 }
             }
         }

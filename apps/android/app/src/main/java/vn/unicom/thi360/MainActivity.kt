@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import vn.unicom.thi360.core.appupdate.UpdateState
 import vn.unicom.thi360.core.biometric.AndroidBiometricAuthenticator
 import vn.unicom.thi360.core.biometric.RecentsPrivacyPolicy
 import vn.unicom.thi360.core.biometric.applyRecentsPrivacy
@@ -27,6 +29,7 @@ import vn.unicom.thi360.shell.OrientationPolicy
 class MainActivity : FragmentActivity() {
 
     private var isAppBackgrounded by mutableStateOf(false)
+    private var updateStateJob: Job? = null
     private var hasCompletedInitialStart = false
     private var hadSavedInstanceState = false
     private var wasStoppedInBackground = false
@@ -63,6 +66,9 @@ class MainActivity : FragmentActivity() {
             }
             lifecycleScope.launch {
                 app.pushRuntime.onColdStartOrForeground()
+            }
+            lifecycleScope.launch {
+                app.appUpdateController.checkForUpdates()
             }
         }
 
@@ -101,6 +107,7 @@ class MainActivity : FragmentActivity() {
                 inboundLinkRouter = app.inboundLinkRouter,
                 legalRepository = app.legalRepository,
                 pushRuntime = app.pushRuntime,
+                appUpdateController = app.appUpdateController,
             )
         }
     }
@@ -120,7 +127,12 @@ class MainActivity : FragmentActivity() {
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionManager.lockSession()
         }
-        AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
+        updateStateJob?.cancel()
+        updateStateJob = lifecycleScope.launch {
+            app.appUpdateController.visibleState.collect { visibleState ->
+                syncRealtimeHubForUpdateState(visibleState)
+            }
+        }
         app.inboundLinkRouter.onSessionStateChanged(sessionManager.state.value)
         if (wasStoppedInBackground) {
             wasStoppedInBackground = false
@@ -131,12 +143,17 @@ class MainActivity : FragmentActivity() {
             lifecycleScope.launch {
                 app.appearanceRepository.refreshOnResume()
             }
+            lifecycleScope.launch {
+                app.appUpdateController.checkForUpdates()
+            }
         }
         hasCompletedInitialStart = true
     }
 
     override fun onStop() {
         super.onStop()
+        updateStateJob?.cancel()
+        updateStateJob = null
         if (!isChangingConfigurations) {
             isAppBackgrounded = true
             wasStoppedInBackground = true
@@ -146,10 +163,25 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun syncRealtimeHubForUpdateState(visibleState: UpdateState) {
+        val sessionStack = AppSessionContainer.get(this)
+        if (visibleState == UpdateState.Required) {
+            // DefaultRealtimeHub starts with initiallyForeground=true before any Activity starts;
+            // detach-then-reattach goes through AppSessionContainer so cold-start hubs background
+            // only when no other foreground owner exists.
+            AppSessionContainer.onActivityDetached(this, notifyBackground = true)
+            AppSessionContainer.onActivityAttached(this, sessionStack.realtimeHub)
+        } else {
+            AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
+        }
+    }
+
     override fun onDestroy() {
+        val app = application as Thi360Application
         AppSessionContainer.onActivityDetached(
             owner = this,
-            notifyBackground = !isChangingConfigurations,
+            notifyBackground = !isChangingConfigurations ||
+                app.appUpdateController.visibleState.value == UpdateState.Required,
         )
         super.onDestroy()
     }

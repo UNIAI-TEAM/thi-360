@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_update_required_title">Update the app to continue</string>
+    <string name="app_update_required_body">Your version is out of date and no longer supported. The update is free, and your work and account are kept.</string>
+    <string name="app_update_action_update">Update</string>
+    <string name="app_update_action_resume">Continue an unfinished exam</string>
+    <string name="app_update_recommended_title">A new version is available</string>
+    <string name="app_update_recommended_body">Update for a more stable app and the latest features.</string>
+    <string name="app_update_action_later">Later</string>
+    <string name="app_update_resume_title">Unfinished exams</string>
+    <string name="app_update_resume_back">Back</string>
+    <string name="app_update_resume_loading">Loading unfinished exams…</string>
+    <string name="app_update_resume_empty">You have no unfinished exams</string>
+    <string name="app_update_resume_error">Could not load your unfinished exams. Please try again.</string>
+    <string name="app_update_resume_retry">Retry</string>
+    <string name="app_update_resume_continue_action">Continue</string>
+    <string name="app_update_resume_status_starting">Preparing</string>
+    <string name="app_update_resume_status_in_progress">In progress</string>
+    <string name="app_update_resume_closed_notice">This attempt has expired or was already submitted on another device. The list has been refreshed.</string>
+    <string name="app_update_resume_auth_cancel">Back to update screen</string>
+</resources>

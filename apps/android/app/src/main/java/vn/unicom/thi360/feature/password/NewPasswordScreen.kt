@@ -419,6 +419,7 @@ fun NewPasswordScreen(
     onResetCompleted: () -> Unit = {},
     onResetTokenInvalid: () -> Unit = {},
     onVoluntaryChanged: () -> Unit = {},
+    onForcedBack: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val latestOnResetCompleted by rememberUpdatedState(onResetCompleted)
@@ -479,7 +480,11 @@ fun NewPasswordScreen(
     }
 
     when {
-        mode is NewPasswordMode.Forced -> BackHandler(enabled = true) {}
+        mode is NewPasswordMode.Forced -> BackHandler(enabled = true) {
+            if (onForcedBack != null && !controller.uiState.isSubmitting && !controller.uiState.isLoggingOut) {
+                onForcedBack()
+            }
+        }
         mode is NewPasswordMode.FromLink && handleExit != null -> BackHandler(enabled = true) { handleExit() }
         mode is NewPasswordMode.Voluntary && !embeddedInPane && handleExit != null ->
             BackHandler(enabled = true) { handleExit() }

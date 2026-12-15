@@ -2,12 +2,16 @@ package vn.unicom.thi360
 
 import android.app.Application
 import androidx.annotation.VisibleForTesting
+import androidx.core.content.pm.PackageInfoCompat
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import vn.unicom.thi360.core.appearance.AppearanceRepository
+import vn.unicom.thi360.core.appupdate.AppPreferencesUpdateSnoozeStore
+import vn.unicom.thi360.core.appupdate.AppUpdateController
+import vn.unicom.thi360.core.appupdate.OpenApiAppUpdatePolicyGateway
 import vn.unicom.thi360.core.biometric.AndroidBiometricAvailabilityChecker
 import vn.unicom.thi360.core.biometric.BiometricController
 import vn.unicom.thi360.core.biometric.DataStoreBiometricPromptMemoryStore
@@ -85,10 +89,27 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
 
     private var testAppearanceRepository: AppearanceRepository? = null
     private val defaultAppearanceRepository: AppearanceRepository by lazy {
-        AppearanceRepository.create(this)
+        AppearanceRepository.create(
+            context = this,
+            apiErrorCodes = AppSessionContainer.get(this).apiErrorCodes,
+        )
     }
     val appearanceRepository: AppearanceRepository
         get() = testAppearanceRepository ?: defaultAppearanceRepository
+
+    private var testAppUpdateController: AppUpdateController? = null
+    private val defaultAppUpdateController: AppUpdateController by lazy {
+        val stack = AppSessionContainer.get(this)
+        AppUpdateController(
+            currentBuild = resolveCurrentBuildCode(),
+            isDebugBuild = BuildConfig.DEBUG,
+            policyGateway = OpenApiAppUpdatePolicyGateway.fromSessionStack(stack),
+            snoozeStore = AppPreferencesUpdateSnoozeStore(preferencesRepository),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+    }
+    val appUpdateController: AppUpdateController
+        get() = testAppUpdateController ?: defaultAppUpdateController
 
     private var testBiometricController: BiometricController? = null
     private val defaultBiometricController: BiometricController by lazy {
@@ -127,6 +148,11 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    private fun resolveCurrentBuildCode(): Long = runCatching {
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        PackageInfoCompat.getLongVersionCode(packageInfo)
+    }.getOrElse { BuildConfig.VERSION_CODE.toLong() }
+
     @VisibleForTesting
     internal fun setTestOverrides(
         appearanceRepository: AppearanceRepository? = null,
@@ -135,6 +161,7 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
         inboundLinkRouter: InboundLinkRouter? = null,
         legalRepository: LegalRepository? = null,
         pushRuntime: PushRuntime? = null,
+        appUpdateController: AppUpdateController? = null,
     ) {
         testAppearanceRepository = appearanceRepository
         testBiometricController = biometricController
@@ -142,5 +169,6 @@ class Thi360Application : Application(), SingletonImageLoader.Factory {
         testInboundLinkRouter = inboundLinkRouter
         testLegalRepository = legalRepository
         testPushRuntime = pushRuntime
+        testAppUpdateController = appUpdateController
     }
 }

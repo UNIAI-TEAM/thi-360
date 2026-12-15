@@ -39,6 +39,7 @@ class InboundLinkRouter(
 
     private var currentSessionState: SessionState = SessionState.SignedOut()
     private var foregroundPending = false
+    private var updateRequiredBlocking = false
 
     private val _activeResetOverlay = MutableStateFlow<ActiveResetOverlay?>(null)
     internal val activeResetOverlay: StateFlow<ActiveResetOverlay?> = _activeResetOverlay.asStateFlow()
@@ -87,8 +88,20 @@ class InboundLinkRouter(
         clearConsumedResetIntent(activity)
     }
 
+    fun setUpdateRequiredBlocking(blocked: Boolean) {
+        synchronized(lock) {
+            updateRequiredBlocking = blocked
+            if (blocked) {
+                _activeResetOverlay.value = null
+                _pendingNotificationTap.value = null
+                pendingActions.clear()
+            }
+        }
+    }
+
     fun enqueueNotificationTap(notificationId: UUID) {
         synchronized(lock) {
+            if (updateRequiredBlocking) return
             _pendingNotificationTap.value = PendingNotificationTap(notificationId)
         }
     }
@@ -105,6 +118,9 @@ class InboundLinkRouter(
 
     fun handleIntent(intent: Intent?, activity: ComponentActivity? = null): Boolean {
         if (intent == null) {
+            return false
+        }
+        if (synchronized(lock) { updateRequiredBlocking }) {
             return false
         }
         val tappedNotificationId = PushNotificationChannel.extractNotificationId(intent)
@@ -125,6 +141,9 @@ class InboundLinkRouter(
     }
 
     fun handleUri(uri: Uri): Boolean {
+        if (synchronized(lock) { updateRequiredBlocking }) {
+            return false
+        }
         for (entry in parsers) {
             if (!entry.requiresUnlockedSession) {
                 val action = entry.parser.parse(uri)

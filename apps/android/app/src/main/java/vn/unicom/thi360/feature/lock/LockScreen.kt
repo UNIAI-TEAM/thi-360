@@ -105,6 +105,8 @@ fun LockHost(
     onPasswordFallbackAuthenticated: (mustChangePassword: Boolean) -> Unit,
     clockMillis: () -> Long,
     modifier: Modifier = Modifier,
+    showForgotPasswordLink: Boolean = true,
+    onBackOverride: (() -> Unit)? = null,
 ) {
     var step by rememberSaveable { mutableStateOf(LockHostStep.LOCKED) }
     var feedback by remember { mutableStateOf<LockFeedbackKind?>(null) }
@@ -158,7 +160,7 @@ fun LockHost(
 
     when (step) {
         LockHostStep.LOCKED -> {
-            BackHandler(enabled = true) {}
+            BackHandler(enabled = true) { onBackOverride?.invoke() }
 
             LaunchedEffect(Unit) {
                 // Mỗi lần khóa tự hỏi một lần, khi app đã ở tiền cảnh; hủy hoặc lỗi thì chờ người dùng chạm.
@@ -203,11 +205,16 @@ fun LockHost(
                 sessionManager = sessionManager,
                 signOutReason = SignOutReason.None,
                 onSelectLocale = onSelectLocale,
-                onForgotPasswordClick = { step = LockHostStep.FORGOT_PASSWORD },
+                onForgotPasswordClick = {
+                    if (showForgotPasswordLink) {
+                        step = LockHostStep.FORGOT_PASSWORD
+                    }
+                },
                 onRegisterClick = {},
                 initialIdentifier = username.orEmpty(),
                 onBack = { step = LockHostStep.LOCKED },
                 showRegisterLink = false,
+                showForgotPasswordLink = showForgotPasswordLink,
                 onSubmitCredentials = sessionManager::replaceSessionFromLock,
                 onLoginAuthenticated = { mustChangePassword ->
                     onPasswordFallbackAuthenticated(mustChangePassword)
@@ -217,12 +224,16 @@ fun LockHost(
         }
 
         LockHostStep.FORGOT_PASSWORD -> {
-            ForgotPasswordScreen(
-                recoveryGateway = recoveryGateway,
-                onBackToLogin = { step = LockHostStep.PASSWORD_FALLBACK },
-                clockMillis = clockMillis,
-                modifier = modifier,
-            )
+            if (showForgotPasswordLink) {
+                ForgotPasswordScreen(
+                    recoveryGateway = recoveryGateway,
+                    onBackToLogin = { step = LockHostStep.PASSWORD_FALLBACK },
+                    clockMillis = clockMillis,
+                    modifier = modifier,
+                )
+            } else {
+                step = LockHostStep.PASSWORD_FALLBACK
+            }
         }
     }
 }
