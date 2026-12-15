@@ -1,5 +1,17 @@
 import Foundation
 
+private final class SubscriptionToken: @unchecked Sendable {
+    private let onDeinit: @Sendable () -> Void
+
+    init(onDeinit: @escaping @Sendable () -> Void) {
+        self.onDeinit = onDeinit
+    }
+
+    deinit {
+        onDeinit()
+    }
+}
+
 private final class SubscriptionChannel: @unchecked Sendable {
     private let lock = NSLock()
     private var pending: [[SyncReason]] = []
@@ -10,10 +22,6 @@ private final class SubscriptionChannel: @unchecked Sendable {
 
     init(onTerminate: (@Sendable () -> Void)? = nil) {
         self.onTerminate = onTerminate
-    }
-
-    deinit {
-        finish(clearBuffer: true, notify: true)
     }
 
     func yield(_ reasons: [SyncReason]) {
@@ -228,10 +236,14 @@ actor RealtimeHub {
                 await self?.removeSubscription(id)
             }
         })
+        let token = SubscriptionToken {
+            channel.finish(clearBuffer: true, notify: true)
+        }
         subscriptions[id] = Subscription(topic: topic, key: key, channel: channel)
         evaluateConnection()
         return AsyncStream(unfolding: {
-            await channel.next()
+            _ = token
+            return await channel.next()
         }, onCancel: {
             channel.finish(clearBuffer: true, notify: true)
         })
