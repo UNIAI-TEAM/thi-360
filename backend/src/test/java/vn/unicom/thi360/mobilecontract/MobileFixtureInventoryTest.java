@@ -90,7 +90,8 @@ class MobileFixtureInventoryTest {
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
                 TsaMobileContractIT.Fixtures.SET,
-                MobileAiFixturesIT.Fixtures.SET);
+                MobileAiFixturesIT.Fixtures.SET,
+                vn.unicom.thi360.shared.appversion.AppVersionPolicyIT.Fixtures.SET);
 
         for (Set<String> set : itSets) {
             for (String file : set) {
@@ -350,6 +351,7 @@ class MobileFixtureInventoryTest {
         m.put("ai-output-view", "recordAiOutputView");
         m.put("practice-analysis", "getPracticeAnalysis");
         m.put("practice-commentary", "getCommentary");
+        m.put("app-versions", "getAppVersionPolicy");
         return Map.copyOf(m);
     }
 
@@ -671,6 +673,9 @@ class MobileFixtureInventoryTest {
                 "api/practice-commentary-200-failed.json",
                 "api/practice-commentary-200-failed-with-previous.json",
                 "api/practice-commentary-200-no-benefit.json",
-                "api/practice-commentary-200-paused.json");
+                "api/practice-commentary-200-paused.json",
+                // UNI-3361 / V2 App Version Policy (2)
+                "api/app-versions-200-empty.json",
+                "api/app-versions-200-configured.json");
     }
 }

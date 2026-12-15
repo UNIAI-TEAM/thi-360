@@ -1,0 +1,91 @@
+package vn.unicom.thi360.shared.appversion;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.OptionalLong;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+class AppBuildHeaderParserTest {
+
+    @Test
+    void parsesValidAndroidAndIosHeadersIncluding64BitBuilds() {
+        MockHttpServletRequest androidReq = new MockHttpServletRequest();
+        androidReq.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        androidReq.addHeader(AppBuildHeaderParser.BUILD_HEADER, "26121410");
+        androidReq.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2-rc.1+42");
+        assertThat(AppBuildHeaderParser.parse(androidReq))
+                .isEqualTo(AppBuild.of(AppBuild.Platform.ANDROID, 26121410L));
+
+        MockHttpServletRequest iosReq = new MockHttpServletRequest();
+        iosReq.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, " ios ");
+        iosReq.addHeader(AppBuildHeaderParser.BUILD_HEADER, String.valueOf(Long.MAX_VALUE));
+        iosReq.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(iosReq))
+                .isEqualTo(AppBuild.of(AppBuild.Platform.IOS, Long.MAX_VALUE));
+    }
+
+    @Test
+    void returnsUnknownWhenPlatformMissingInvalidOrDuplicated() {
+        MockHttpServletRequest missing = new MockHttpServletRequest();
+        missing.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        missing.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.0");
+        assertThat(AppBuildHeaderParser.parse(missing)).isEqualTo(AppBuild.unknown());
+
+        MockHttpServletRequest invalid = new MockHttpServletRequest();
+        invalid.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "WEB");
+        invalid.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        invalid.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.0");
+        assertThat(AppBuildHeaderParser.parse(invalid)).isEqualTo(AppBuild.unknown());
+
+        MockHttpServletRequest dup = new MockHttpServletRequest();
+        dup.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        dup.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        dup.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        dup.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.0");
+        assertThat(AppBuildHeaderParser.parse(dup)).isEqualTo(AppBuild.unknown());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "+10", "0123", "1.5", "abc", "9223372036854775808", ""})
+    void treatsInvalidBuildAsUnknownBuild(String badBuild) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        req.addHeader(AppBuildHeaderParser.BUILD_HEADER, badBuild);
+        req.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(req))
+                .isEqualTo(new AppBuild(AppBuild.Platform.ANDROID, OptionalLong.empty()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1.0 2", "1/0/2", "1.0_2", "123456789012345678901234567890123"})
+    void treatsInvalidVersionAsUnknownBuild(String badVersion) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "IOS");
+        req.addHeader(AppBuildHeaderParser.BUILD_HEADER, "202612141332");
+        req.addHeader(AppBuildHeaderParser.VERSION_HEADER, badVersion);
+        assertThat(AppBuildHeaderParser.parse(req))
+                .isEqualTo(new AppBuild(AppBuild.Platform.IOS, OptionalLong.empty()));
+    }
+
+    @Test
+    void treatsDuplicatedBuildOrVersionAsUnknownBuild() {
+        MockHttpServletRequest dupBuild = new MockHttpServletRequest();
+        dupBuild.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        dupBuild.addHeader(AppBuildHeaderParser.BUILD_HEADER, "10");
+        dupBuild.addHeader(AppBuildHeaderParser.BUILD_HEADER, "20");
+        dupBuild.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(dupBuild))
+                .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.ANDROID));
+
+        MockHttpServletRequest dupVersion = new MockHttpServletRequest();
+        dupVersion.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "IOS");
+        dupVersion.addHeader(AppBuildHeaderParser.BUILD_HEADER, "10");
+        dupVersion.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        dupVersion.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.3");
+        assertThat(AppBuildHeaderParser.parse(dupVersion))
+                .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.IOS));
+    }
+}

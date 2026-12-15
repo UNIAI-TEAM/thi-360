@@ -449,6 +449,45 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         }
     }
 
+    /** AC-5: hàng đợi đầy thì bỏ qua, không chặn và không ghi log mã người dùng. */
+    @Test
+    void fullQueueDropsCountWithoutThrowingOrLoggingUserId(CapturedOutput output) throws Exception {
+        CountDownLatch blocker = new CountDownLatch(1);
+        CountDownLatch workerStarted = new CountDownLatch(1);
+        var tinyPool = new java.util.concurrent.ThreadPoolExecutor(
+                1,
+                1,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<>(1),
+                new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+        AppBuildCounter tinyCounter = new AppBuildCounter(
+                (day, platform, build, userId, ttl) -> {
+                    workerStarted.countDown();
+                    try {
+                        blocker.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                },
+                appBuildTestClockHolder.clock(),
+                tinyPool);
+        UUID droppedUserId = UUID.randomUUID();
+        try {
+            tinyCounter.record(UUID.randomUUID(), AppBuild.of(AppBuild.Platform.ANDROID, 100L));
+            assertThat(workerStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            tinyCounter.record(UUID.randomUUID(), AppBuild.of(AppBuild.Platform.ANDROID, 101L));
+            // Third submission overflows the 1-slot queue and must be dropped silently
+            tinyCounter.record(droppedUserId, AppBuild.of(AppBuild.Platform.ANDROID, 102L));
+        } finally {
+            blocker.countDown();
+            tinyPool.shutdownNow();
+        }
+        assertThat(output.getOut() + output.getErr())
+                .as("queue-full log must not contain userId")
+                .doesNotContain(droppedUserId.toString());
+    }
+
     private JsonNode assertDoesNotWaitForStalledStore(
             ExecutorService caller, String label, ThrowingMvcCall call) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
