@@ -95,7 +95,16 @@ class AvatarEditorViewModel(
 
                 AvatarFocusUpdateResult.Changed -> {
                     val refreshed = (gateway.fetch() as? ApiResult.Success)?.data
-                    _saveState.value = SaveState.Changed(refreshed, ChangedReason.ServerAvatarChanged)
+                    _saveState.value = when {
+                        refreshed != null && refreshed.avatarUrl.isNullOrBlank() ->
+                            SaveState.Changed(refreshed, ChangedReason.AvatarRemovedElsewhere)
+
+                        refreshed != null && refreshed.avatarSourceUrl.isNullOrBlank() ->
+                            SaveState.SourceMissing(refreshed)
+
+                        else ->
+                            SaveState.Changed(refreshed, ChangedReason.ServerAvatarChanged)
+                    }
                 }
 
                 AvatarFocusUpdateResult.SourceMissing -> {

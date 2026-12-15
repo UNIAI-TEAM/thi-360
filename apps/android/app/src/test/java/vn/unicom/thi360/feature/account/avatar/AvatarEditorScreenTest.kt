@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -217,6 +219,9 @@ class AvatarEditorScreenTest {
         composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_PROGRESS).assertIsDisplayed()
         composeRule.onNodeWithTag(AvatarEditorTestTags.CENTER_BUTTON).assertIsNotEnabled()
         composeRule.onNodeWithTag(AvatarEditorTestTags.DRAG_HINT).assertDoesNotExist()
+        val savingStageNode = composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).fetchSemanticsNode()
+        assertFalse("Saving state must remove TalkBack custom actions", SemanticsActions.CustomActions in savingStageNode.config)
+        assertFalse("Saving state must omit editable stateDescription", SemanticsProperties.StateDescription in savingStageNode.config)
 
         composeRule.runOnIdle { backDispatcher?.onBackPressed() }
         composeRule.waitForIdle()
@@ -231,5 +236,155 @@ class AvatarEditorScreenTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals(1, retryCalls)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun systemInsetsOffsetTopBarBelowStatusBarAndBottomBarAboveNavBar() {
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                AvatarEditorScreen(
+                    sourceBitmap = testBitmap(300, 600),
+                    focus = AvatarFocus.Center,
+                    saveState = SaveState.Idle(),
+                    onDrag = { _, _, _ -> },
+                    onMoveAction = { _, _ -> },
+                    onCenter = {},
+                    onCancel = {},
+                    onSave = {},
+                    onRetryReconcile = {},
+                    systemInsets = WindowInsets(left = 16.dp, top = 48.dp, right = 16.dp, bottom = 24.dp),
+                )
+            }
+        }
+
+        val screenBounds = composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).getUnclippedBoundsInRoot()
+        val backBounds = composeRule.onNodeWithTag(AvatarEditorTestTags.BACK_BUTTON).getUnclippedBoundsInRoot()
+        val cancelBounds = composeRule.onNodeWithTag(AvatarEditorTestTags.CANCEL_BUTTON).getUnclippedBoundsInRoot()
+
+        assertTrue("Back button top (${backBounds.top}) must sit below 48dp status bar", backBounds.top >= 48.dp)
+        assertTrue("Back button left (${backBounds.left}) must respect 16dp cutout inset", backBounds.left >= 16.dp)
+        assertTrue(
+            "Cancel button bottom (${cancelBounds.bottom}) must stay above 24dp navigation bar (root bottom ${screenBounds.bottom})",
+            cancelBounds.bottom <= screenBounds.bottom - 24.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h480dp")
+    fun landscapeShortScreenDisplaysStageCenterAndSaveSimultaneouslyAndVerticalSwipeDoesNotMoveLandscapeImage() {
+        var currentFocus by mutableStateOf(AvatarFocus(0.3, 0.5))
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                AvatarEditorScreen(
+                    sourceBitmap = testBitmap(600, 300),
+                    focus = currentFocus,
+                    saveState = SaveState.Idle(),
+                    onDrag = { dx, dy, overflow ->
+                        currentFocus = PositionMath.drag(currentFocus, dx, dy, overflow)
+                    },
+                    onMoveAction = { _, _ -> },
+                    onCenter = { currentFocus = AvatarFocus.Center },
+                    onCancel = {},
+                    onSave = {},
+                    onRetryReconcile = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.PREVIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CENTER_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX, centerY - 80f),
+                durationMillis = 100,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Vertical swipe on landscape image must not alter horizontal focus", 0.3, currentFocus.x, 0.001)
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX - 80f, centerY),
+                durationMillis = 100,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("Horizontal swipe on landscape image must update focus x", currentFocus.x > 0.3)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h720dp")
+    fun tabletLandscapeDisplaysStageCenterAndSaveWithoutScrolling() {
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                AvatarEditorScreen(
+                    sourceBitmap = testBitmap(300, 600),
+                    focus = AvatarFocus.Center,
+                    saveState = SaveState.Idle(),
+                    onDrag = { _, _, _ -> },
+                    onMoveAction = { _, _ -> },
+                    onCenter = {},
+                    onCancel = {},
+                    onSave = {},
+                    onRetryReconcile = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.STAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.PREVIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CENTER_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun inlineErrorBannerDisplaysForRejectedAndRetryableAndSaveButtonAvoidsDuplicateTalkBackLabel() {
+        var state by mutableStateOf<SaveState>(SaveState.Idle(EditorInlineError.SaveRejected))
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                AvatarEditorScreen(
+                    sourceBitmap = testBitmap(300, 600),
+                    focus = AvatarFocus.Center,
+                    saveState = state,
+                    onDrag = { _, _, _ -> },
+                    onMoveAction = { _, _ -> },
+                    onCenter = {},
+                    onCancel = {},
+                    onSave = {},
+                    onRetryReconcile = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ERROR_BANNER)
+            .assertIsDisplayed()
+            .assertTextContains("Chưa lưu được vị trí ảnh.", substring = true)
+
+        val idleSaveNode = composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).fetchSemanticsNode()
+        assertFalse(
+            "Idle Save button must not set redundant contentDescription alongside Text",
+            SemanticsProperties.ContentDescription in idleSaveNode.config,
+        )
+        assertEquals(listOf("Lưu"), idleSaveNode.config[SemanticsProperties.Text].map { it.text })
+
+        state = SaveState.Idle(EditorInlineError.SaveFailedRetryable)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ERROR_BANNER)
+            .assertIsDisplayed()
+            .assertTextContains("Chưa lưu được vị trí ảnh.", substring = true)
+
+        state = SaveState.Saving
+        composeRule.waitForIdle()
+        val savingSaveNode = composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).fetchSemanticsNode()
+        assertEquals(listOf("Lưu"), savingSaveNode.config[SemanticsProperties.ContentDescription])
     }
 }

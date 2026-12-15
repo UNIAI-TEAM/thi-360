@@ -7,6 +7,7 @@ object AvatarEditorTestTags {
     const val CHANGED_NOTICE_BANNER = "profile_avatar_changed_notice_banner"
     const val UNKNOWN_BANNER = "profile_avatar_unknown_banner"
     const val UNKNOWN_RETRY_BUTTON = "profile_avatar_unknown_retry_button"
+    const val UNKNOWN_AVATAR_FRAME = "profile_avatar_unknown_frame"
 
     const val SCREEN = "avatar_editor_screen"
     const val BACK_BUTTON = "avatar_editor_back_button"

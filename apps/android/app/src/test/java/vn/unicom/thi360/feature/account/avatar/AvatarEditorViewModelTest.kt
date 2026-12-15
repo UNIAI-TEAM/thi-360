@@ -401,6 +401,17 @@ class AvatarEditorViewModelTest {
             assertEquals(AvatarFocusUpdateResult.SourceMissing, gateway.updateAvatarFocus(assetId, AvatarFocus.Center))
             assertEquals(AvatarFocusUpdateResult.Invalid, gateway.updateAvatarFocus(assetId, AvatarFocus.Center))
             assertEquals(AvatarFocusUpdateResult.Unknown, gateway.updateAvatarFocus(assetId, AvatarFocus.Center))
+
+            val emptyBaseGateway = OpenApiProfileGateway(
+                profileApi = stack.profileApi,
+                patchProfileApi = stack.profileApi,
+                avatarApi = stack.authenticatedService(vn.unicom.thi360.core.network.generated.api.AvatarApi::class.java),
+                meApi = stack.authenticatedService(vn.unicom.thi360.core.network.generated.api.MeApi::class.java),
+                authenticatedOkHttpClient = stack.authenticatedOkHttpClient,
+                baseUrl = "",
+            )
+            assertEquals(AvatarSourceFetchResult.Failed, emptyBaseGateway.fetchAvatarSource(sourcePath))
+            assertEquals(AvatarSourceFetchResult.Failed, gateway.fetchAvatarSource("http://[::invalid"))
         } finally {
             server.shutdown()
         }

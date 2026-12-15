@@ -10,6 +10,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
 import okhttp3.CacheControl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -176,8 +177,9 @@ class OpenApiProfileGateway(
     override suspend fun fetchAvatarSource(sourceUrl: String): AvatarSourceFetchResult {
         val client = authenticatedOkHttpClient ?: return AvatarSourceFetchResult.Failed
         val fullUrl = resolveAvatarFullUrl(baseUrl, sourceUrl) ?: return AvatarSourceFetchResult.Failed
+        val httpUrl = fullUrl.toHttpUrlOrNull() ?: return AvatarSourceFetchResult.Failed
         val request = Request.Builder()
-            .url(fullUrl)
+            .url(httpUrl)
             .cacheControl(CacheControl.FORCE_NETWORK)
             .get()
             .build()

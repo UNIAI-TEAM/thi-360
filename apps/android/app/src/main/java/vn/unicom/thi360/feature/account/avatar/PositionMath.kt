@@ -1,6 +1,5 @@
 package vn.unicom.thi360.feature.account.avatar
 
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -32,7 +31,6 @@ enum class MoveDirection {
 object PositionMath {
     const val ACCESSIBILITY_STEP: Double = 0.05
     private const val MIN_OVERFLOW_PX: Float = 1f
-    private const val FOCUS_EPSILON: Double = 0.001
 
     fun overflow(
         imageWidth: Float,
@@ -124,15 +122,17 @@ object PositionMath {
         }
     }
 
+    private fun toMilli(value: Double): Int = round(value.coerceIn(0.0, 1.0) * 1000.0).roundToInt()
+
     fun round3(focus: AvatarFocus): AvatarFocus = AvatarFocus(
-        x = round(focus.x.coerceIn(0.0, 1.0) * 1000.0) / 1000.0,
-        y = round(focus.y.coerceIn(0.0, 1.0) * 1000.0) / 1000.0,
+        x = toMilli(focus.x) / 1000.0,
+        y = toMilli(focus.y) / 1000.0,
     )
 
     fun sameFocus(a: AvatarFocus?, b: AvatarFocus?): Boolean {
-        val ra = round3(a ?: AvatarFocus.Center)
-        val rb = round3(b ?: AvatarFocus.Center)
-        return abs(ra.x - rb.x) <= FOCUS_EPSILON && abs(ra.y - rb.y) <= FOCUS_EPSILON
+        val fa = a ?: AvatarFocus.Center
+        val fb = b ?: AvatarFocus.Center
+        return toMilli(fa.x) == toMilli(fb.x) && toMilli(fa.y) == toMilli(fb.y)
     }
 
     fun percent(value: Double): Int = (value.coerceIn(0.0, 1.0) * 100.0).roundToInt()

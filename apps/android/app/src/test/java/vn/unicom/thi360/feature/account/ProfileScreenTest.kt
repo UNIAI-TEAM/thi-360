@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -29,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.InMemoryTokenStore
@@ -883,5 +886,213 @@ class ProfileScreenTest {
         composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(AvatarEditorTestTags.CHANGED_NOTICE_BANNER).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun unknownOutcomeOnProfileShowsUnknownAvatarFrameHidesActionsAndRetryRestoresProfile() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondSequence(
+            "GET",
+            "/api/v1/me/profile",
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+            { MockResponse().setResponseCode(500) },
+            { ContractFakeServer.apiFixtureResponse(200, "me-profile-200-with-avatar-source.json") },
+        )
+        server.respond("PUT", "/api/v1/me/avatar/focus") {
+            MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.EDITOR_UNKNOWN_BANNER).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.CANCEL_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).performScrollTo().assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME).performScrollTo().assertIsDisplayed()
+        val frameDesc = composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription]
+        assertTrue(frameDesc.any { it.contains("Chưa rõ ảnh đã được lưu chưa.") })
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_IMAGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_RETRY_BUTTON)
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_BANNER).assertDoesNotExist()
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME).assertDoesNotExist()
+        composeRule.onNodeWithTag(ProfileTestTags.AVATAR_REMOVE_BUTTON).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun systemBackThroughDialogClosesWhenIdleAndIsBlockedWhileSaving() {
+        val sourcePath = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002"
+        val avatarPath = "/api/v1/avatars/00000000-0000-7000-8000-000000000003"
+        val releaseSave = CountDownLatch(1)
+        server.respondApiFixture("GET", "/api/v1/me/profile", 200, "me-profile-200-with-avatar-source.json")
+        server.respond("GET", avatarPath) { pngMockResponse() }
+        server.respond("GET", sourcePath) {
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "image/png")
+                .setBody(okio.Buffer().write(createSamplePngBytes(width = 60, height = 120)))
+        }
+        server.respondDynamic("PUT", "/api/v1/me/avatar/focus") {
+            releaseSave.await(5, TimeUnit.SECONDS)
+            ContractFakeServer.apiFixtureResponse(200, "me-avatar-focus-200.json")
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(testSignedInTokens()),
+            localeProvider = { AppLocale.VI },
+        )
+        val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
+        val store = AccountProfileStore(gateway)
+
+        composeRule.setContent {
+            vn.unicom.thi360.core.theme.Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                ProfileScreen(
+                    dependencies = ProfileDependencies(
+                        profileStore = store,
+                        profileGateway = gateway,
+                        accountDeletionGateway = OpenApiAccountDeletionGateway.fromSessionStack(stack, server.url("/")),
+                        sessionManager = stack.sessionManager,
+                        imageLoader = coil3.SingletonImageLoader.get(androidx.test.core.app.ApplicationProvider.getApplicationContext()),
+                        apiBaseUrl = server.url("/"),
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.runOnIdle {
+            val dialog = ShadowDialog.getLatestDialog() as? androidx.activity.ComponentDialog
+            assertTrue("Expected Compose ComponentDialog to be shown", dialog != null && dialog.isShowing)
+            dialog!!.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(0, server.requestCount("PUT", "/api/v1/me/avatar/focus"))
+
+        composeRule.onNodeWithTag(AvatarEditorTestTags.ADJUST_BUTTON).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_BUTTON).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_PROGRESS).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeRule.runOnIdle {
+            val dialog = ShadowDialog.getLatestDialog() as? androidx.activity.ComponentDialog
+            assertTrue("Expected Compose ComponentDialog to remain shown while saving", dialog != null && dialog.isShowing)
+            dialog!!.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(AvatarEditorTestTags.SAVE_PROGRESS).assertIsDisplayed()
+
+        releaseSave.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(AvatarEditorTestTags.SCREEN).assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(1, server.requestCount("PUT", "/api/v1/me/avatar/focus"))
     }
 }

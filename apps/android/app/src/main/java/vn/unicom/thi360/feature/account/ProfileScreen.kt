@@ -1,6 +1,5 @@
 package vn.unicom.thi360.feature.account
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -59,8 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,6 +69,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -88,18 +87,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
-import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LoadStateView
 import vn.unicom.thi360.core.ui.keepFocusedFieldAboveKeyboard
+import vn.unicom.thi360.feature.account.avatar.AvatarChangedNoticeKind
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorIcons
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorOwnerKey
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorScreen
+import vn.unicom.thi360.feature.account.avatar.AvatarEditorSnackbarKind
 import vn.unicom.thi360.feature.account.avatar.AvatarEditorTestTags
-import vn.unicom.thi360.feature.account.avatar.AvatarEditorViewModel
-import vn.unicom.thi360.feature.account.avatar.ChangedReason
 import vn.unicom.thi360.feature.account.avatar.SaveState
+import vn.unicom.thi360.feature.account.avatar.rememberAvatarEditorHostViewModel
 import vn.unicom.thi360.feature.login.LoginIcons
 import vn.unicom.thi360.feature.password.RecoveryTopBar
 
@@ -109,17 +110,6 @@ private enum class AvatarErrorKind {
     INVALID_IMAGE,
     GENERIC,
 }
-
-private enum class AvatarChangedNoticeKind {
-    SERVER_CHANGED,
-    RECONCILED_ELSEWHERE,
-}
-
-private data class ActiveAvatarEditorSession(
-    val profile: UserProfile,
-    val sourceBitmap: ImageBitmap,
-    val viewModel: AvatarEditorViewModel,
-)
 
 private enum class ChangeEmailAlertKind {
     RATE_LIMITED,
@@ -164,14 +154,59 @@ fun ProfileScreen(
 
     val profileState by deps.profileStore.state.collectAsStateWithLifecycle()
     val refreshError by deps.profileStore.refreshError.collectAsStateWithLifecycle()
+    val sessionState by deps.sessionManager.state.collectAsStateWithLifecycle()
+    val sessionGeneration by deps.sessionManager.sessionGeneration.collectAsStateWithLifecycle()
+    val editorHost = rememberAvatarEditorHostViewModel()
+    val editorHostState by editorHost.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(deps.profileStore) {
-        deps.profileStore.refresh()
+    val loadedProfile = (profileState as? LoadState.Loaded)?.value
+    val editorOwnerKey = when (val currentSession = sessionState) {
+        is SessionState.SignedOut -> null
+        is SessionState.Active -> AvatarEditorOwnerKey(
+            sessionGeneration = sessionGeneration,
+            accountId = deps.sessionManager.currentAccountIdOrNull(),
+            sessionUsername = currentSession.username,
+        )
+        is SessionState.Locked -> AvatarEditorOwnerKey(
+            sessionGeneration = sessionGeneration,
+            accountId = deps.sessionManager.currentAccountIdOrNull(),
+            sessionUsername = currentSession.username,
+        )
+        is SessionState.MustChangePassword -> AvatarEditorOwnerKey(
+            sessionGeneration = sessionGeneration,
+            accountId = deps.sessionManager.currentAccountIdOrNull(),
+            sessionUsername = currentSession.username,
+        )
     }
 
-    val loadedProfile = (profileState as? LoadState.Loaded)?.value
+    val editorStateVisible = editorHost.matchesAccount(editorOwnerKey, loadedProfile?.username)
+
+    LaunchedEffect(editorOwnerKey, loadedProfile?.username, deps.profileStore) {
+        editorHost.bindAccount(
+            ownerKey = editorOwnerKey,
+            loadedUsername = loadedProfile?.username,
+            profileStore = deps.profileStore,
+        )
+    }
+
+    val hasActiveAvatarEditor = editorStateVisible && (
+        editorHostState.activeSession != null ||
+            editorHostState.loadingSource ||
+            editorHostState.retryingUnknown ||
+            editorHostState.reconcileUnknown
+        )
+    LaunchedEffect(deps.draftStore, hasActiveAvatarEditor) {
+        deps.draftStore.hasActiveAvatarEditorState = hasActiveAvatarEditor
+    }
+
+    LaunchedEffect(deps.profileStore) {
+        if (!editorHost.uiState.value.reconcileUnknown) {
+            deps.profileStore.refresh()
+        }
+    }
+
     LaunchedEffect(loadedProfile) {
         if (loadedProfile != null) {
             deps.draftStore.syncWithProfile(loadedProfile)
@@ -184,12 +219,7 @@ fun ProfileScreen(
     }
 
     var avatarBusy by remember { mutableStateOf(false) }
-    var loadingAvatarSource by remember { mutableStateOf(false) }
     var avatarError by remember { mutableStateOf<AvatarErrorKind?>(null) }
-    var avatarSourceLoadFailed by remember { mutableStateOf(false) }
-    var avatarChangedNotice by remember { mutableStateOf<AvatarChangedNoticeKind?>(null) }
-    var avatarReconcileUnknown by remember { mutableStateOf(false) }
-    var activeEditorSession by remember { mutableStateOf<ActiveAvatarEditorSession?>(null) }
     var showAvatarSheet by rememberSaveable { mutableStateOf(false) }
     var showCameraDeniedBanner by rememberSaveable { mutableStateOf(false) }
     val avatarOpInFlight = remember { AtomicBoolean(false) }
@@ -257,95 +287,27 @@ fun ProfileScreen(
     val snackbarAvatarSourceMissingText = stringResource(R.string.account_profile_avatar_sourceMissing)
     val snackbarEmailChangedText = stringResource(R.string.account_profile_email_changed)
 
-    fun openAvatarEditor(profile: UserProfile) {
-        val sourceUrl = profile.avatarSourceUrl?.takeIf { it.isNotBlank() } ?: return
-        if (profile.avatarAssetId.isNullOrBlank()) return
-        if (!avatarOpInFlight.compareAndSet(false, true)) return
-        loadingAvatarSource = true
-        avatarError = null
-        avatarSourceLoadFailed = false
-        avatarChangedNotice = null
-        scope.launch {
-            try {
-                when (val fetched = deps.profileGateway.fetchAvatarSource(sourceUrl)) {
-                    is AvatarSourceFetchResult.Success -> {
-                        val decoded = withContext(Dispatchers.Default) {
-                            BitmapFactory.decodeByteArray(fetched.bytes, 0, fetched.bytes.size)?.asImageBitmap()
-                        }
-                        if (decoded != null) {
-                            activeEditorSession = ActiveAvatarEditorSession(
-                                profile = profile,
-                                sourceBitmap = decoded,
-                                viewModel = AvatarEditorViewModel(
-                                    initialProfile = profile,
-                                    gateway = deps.profileGateway,
-                                ),
-                            )
-                        } else {
-                            avatarSourceLoadFailed = true
-                        }
-                    }
+    LaunchedEffect(editorHostState.pendingProfileSync) {
+        val synced = editorHostState.pendingProfileSync ?: return@LaunchedEffect
+        deps.profileStore.replace(synced)
+        editorHost.consumePendingProfileSync()
+    }
 
-                    AvatarSourceFetchResult.NotFound -> {
-                        when (val reloaded = deps.profileGateway.fetch()) {
-                            is ApiResult.Success -> {
-                                val fresh = reloaded.data
-                                deps.profileStore.replace(fresh)
-                                avatarReconcileUnknown = false
-                                when {
-                                    !fresh.avatarSourceUrl.isNullOrBlank() -> {
-                                        avatarChangedNotice = AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
-                                    }
-
-                                    !fresh.avatarUrl.isNullOrBlank() -> {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(snackbarAvatarSourceMissingText)
-                                        }
-                                    }
-                                }
-                            }
-
-                            is ApiResult.HttpFailure,
-                            is ApiResult.NetworkFailure,
-                            -> {
-                                avatarSourceLoadFailed = true
-                            }
-                        }
-                    }
-
-                    AvatarSourceFetchResult.Failed -> {
-                        avatarSourceLoadFailed = true
-                    }
-                }
-            } finally {
-                loadingAvatarSource = false
-                avatarOpInFlight.set(false)
-            }
+    LaunchedEffect(editorHostState.pendingRefresh) {
+        if (editorHostState.pendingRefresh) {
+            editorHost.consumePendingRefresh()
+            deps.profileStore.refresh()
         }
     }
 
-    fun retryProfileAfterUnknown() {
-        if (!avatarOpInFlight.compareAndSet(false, true)) return
-        avatarBusy = true
-        scope.launch {
-            try {
-                when (val reloaded = deps.profileGateway.fetch()) {
-                    is ApiResult.Success -> {
-                        deps.profileStore.replace(reloaded.data)
-                        avatarReconcileUnknown = false
-                    }
-
-                    is ApiResult.HttpFailure,
-                    is ApiResult.NetworkFailure,
-                    -> {
-                        avatarReconcileUnknown = true
-                    }
-                }
-            } finally {
-                avatarBusy = false
-                avatarOpInFlight.set(false)
-            }
+    LaunchedEffect(editorHostState.pendingSnackbar) {
+        val snackbarKind = editorHostState.pendingSnackbar ?: return@LaunchedEffect
+        editorHost.consumePendingSnackbar()
+        val message = when (snackbarKind) {
+            AvatarEditorSnackbarKind.FOCUS_SAVED -> snackbarAvatarFocusSavedText
+            AvatarEditorSnackbarKind.SOURCE_MISSING -> snackbarAvatarSourceMissingText
         }
+        scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
     fun processSelectedAvatarUri(uri: Uri, tempTarget: CameraTempTarget?) {
@@ -355,8 +317,7 @@ fun ProfileScreen(
         }
         avatarBusy = true
         avatarError = null
-        avatarSourceLoadFailed = false
-        avatarChangedNotice = null
+        editorHost.clearInlineNotices()
         scope.launch {
             try {
                 when (val prepared = avatarPreparer.prepare(uri)) {
@@ -368,7 +329,7 @@ fun ProfileScreen(
                         when (val upload = deps.profileGateway.uploadAvatar(prepared.avatar)) {
                             is ProfileOperationResult.Success -> {
                                 deps.profileStore.replace(upload.value)
-                                avatarReconcileUnknown = false
+                                editorHost.onAvatarReplacedOrRemoved()
                                 scope.launch { snackbarHostState.showSnackbar(snackbarAvatarUploadedText) }
                             }
 
@@ -502,12 +463,12 @@ fun ProfileScreen(
                     embeddedInPane = embeddedInPane,
                     refreshError = refreshError,
                     draftStore = deps.draftStore,
-                    avatarBusy = avatarBusy,
-                    loadingAvatarSource = loadingAvatarSource,
+                    avatarBusy = avatarBusy || (editorStateVisible && editorHostState.retryingUnknown),
+                    loadingAvatarSource = editorStateVisible && editorHostState.loadingSource,
                     avatarError = avatarError,
-                    avatarSourceLoadFailed = avatarSourceLoadFailed,
-                    avatarChangedNotice = avatarChangedNotice,
-                    avatarReconcileUnknown = avatarReconcileUnknown,
+                    avatarSourceLoadFailed = editorStateVisible && editorHostState.sourceLoadFailed,
+                    avatarChangedNotice = if (editorStateVisible) editorHostState.changedNotice else null,
+                    avatarReconcileUnknown = editorStateVisible && editorHostState.reconcileUnknown,
                     showCameraDeniedBanner = showCameraDeniedBanner,
                     isSavingInfo = isSavingInfo,
                     fullNameError = fullNameError,
@@ -528,19 +489,26 @@ fun ProfileScreen(
                     onOpenVerifyEmail = onOpenVerifyEmail,
                     onOpenAvatarSourceSheet = {
                         avatarError = null
-                        avatarSourceLoadFailed = false
-                        avatarChangedNotice = null
+                        editorHost.clearInlineNotices()
                         showAvatarSheet = true
                     },
-                    onAdjustAvatar = { openAvatarEditor(profile) },
-                    onRetryUnknownAvatar = { retryProfileAfterUnknown() },
+                    onAdjustAvatar = {
+                        if (!avatarBusy) {
+                            avatarError = null
+                            editorHost.openEditor(profile, deps.profileGateway)
+                        }
+                    },
+                    onRetryUnknownAvatar = {
+                        if (!avatarBusy) {
+                            editorHost.retryProfileAfterUnknown(deps.profileGateway)
+                        }
+                    },
                     onOpenCameraSettings = { cameraAccess.openAppSettings() },
                     onRemoveAvatar = {
                         if (!avatarOpInFlight.compareAndSet(false, true)) return@ProfileLoadedContent
                         avatarBusy = true
                         avatarError = null
-                        avatarSourceLoadFailed = false
-                        avatarChangedNotice = null
+                        editorHost.clearInlineNotices()
                         scope.launch {
                             try {
                                 when (deps.profileGateway.removeAvatar()) {
@@ -553,7 +521,7 @@ fun ProfileScreen(
                                                 avatarFocus = null,
                                             ),
                                         )
-                                        avatarReconcileUnknown = false
+                                        editorHost.onAvatarReplacedOrRemoved()
                                         scope.launch { snackbarHostState.showSnackbar(snackbarAvatarRemovedText) }
                                     }
 
@@ -786,68 +754,14 @@ fun ProfileScreen(
         }
     }
 
-    val currentEditorSession = activeEditorSession
-    if (currentEditorSession != null) {
+    val currentEditorSession = if (editorStateVisible) editorHostState.activeSession else null
+    if (currentEditorSession != null && (loadedProfile == null || currentEditorSession.profile.username == loadedProfile.username)) {
         val editorFocus by currentEditorSession.viewModel.focus.collectAsStateWithLifecycle()
         val editorSaveState by currentEditorSession.viewModel.saveState.collectAsStateWithLifecycle()
         val isEditorSaving = editorSaveState is SaveState.Saving
 
-        LaunchedEffect(currentEditorSession, editorSaveState) {
-            when (val state = editorSaveState) {
-                is SaveState.Saved -> {
-                    deps.profileStore.replace(state.profile)
-                    avatarReconcileUnknown = false
-                    avatarChangedNotice = null
-                    activeEditorSession = null
-                    scope.launch { snackbarHostState.showSnackbar(snackbarAvatarFocusSavedText) }
-                }
-
-                is SaveState.Changed -> {
-                    if (state.profile != null) {
-                        deps.profileStore.replace(state.profile)
-                    } else {
-                        scope.launch { deps.profileStore.refresh() }
-                    }
-                    avatarReconcileUnknown = false
-                    activeEditorSession = null
-                    avatarChangedNotice = when (state.reason) {
-                        ChangedReason.ServerAvatarChanged -> AvatarChangedNoticeKind.SERVER_CHANGED
-                        ChangedReason.ReconciledElsewhere -> AvatarChangedNoticeKind.RECONCILED_ELSEWHERE
-                        ChangedReason.AvatarRemovedElsewhere -> null
-                    }
-                }
-
-                is SaveState.SourceMissing -> {
-                    if (state.profile != null) {
-                        deps.profileStore.replace(state.profile)
-                    } else {
-                        deps.profileStore.replace(
-                            currentEditorSession.profile.copy(avatarSourceUrl = null, avatarFocus = null),
-                        )
-                    }
-                    avatarReconcileUnknown = false
-                    activeEditorSession = null
-                    scope.launch { snackbarHostState.showSnackbar(snackbarAvatarSourceMissingText) }
-                }
-
-                is SaveState.Idle,
-                SaveState.Saving,
-                SaveState.Unknown,
-                -> Unit
-            }
-        }
-
-        val closeEditor = {
-            if (!isEditorSaving) {
-                if (editorSaveState is SaveState.Unknown) {
-                    avatarReconcileUnknown = true
-                }
-                activeEditorSession = null
-            }
-        }
-
         Dialog(
-            onDismissRequest = closeEditor,
+            onDismissRequest = editorHost::closeEditor,
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
@@ -862,9 +776,9 @@ fun ProfileScreen(
                 onDrag = currentEditorSession.viewModel::onDrag,
                 onMoveAction = currentEditorSession.viewModel::moveByAction,
                 onCenter = currentEditorSession.viewModel::center,
-                onCancel = closeEditor,
-                onSave = { scope.launch { currentEditorSession.viewModel.save() } },
-                onRetryReconcile = { scope.launch { currentEditorSession.viewModel.retryReconcile() } },
+                onCancel = editorHost::closeEditor,
+                onSave = editorHost::save,
+                onRetryReconcile = editorHost::retryReconcile,
             )
         }
     }
@@ -1179,17 +1093,42 @@ private fun ProfileLoadedContent(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AuthenticatedAvatar(
-                            fullName = profile.fullName,
-                            username = profile.username,
-                            avatarAssetId = profile.avatarAssetId,
-                            avatarUrl = profile.avatarUrl,
-                            size = 72.dp,
-                            initialsStyle = MaterialTheme.typography.headlineSmall,
-                            imageTestTag = ProfileTestTags.AVATAR_IMAGE,
-                            initialsTestTag = ProfileTestTags.AVATAR_INITIALS,
-                            includeSemantics = true,
-                        )
+                        if (avatarReconcileUnknown) {
+                            val unknownAvatarDesc = stringResource(R.string.account_profile_avatar_saveUnknown)
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.bgSubtle,
+                                border = BorderStroke(1.dp, colors.border),
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .semantics {
+                                        role = Role.Image
+                                        contentDescription = unknownAvatarDesc
+                                    }
+                                    .testTag(AvatarEditorTestTags.UNKNOWN_AVATAR_FRAME),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = AvatarEditorIcons.InfoCircle,
+                                        contentDescription = null,
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            AuthenticatedAvatar(
+                                fullName = profile.fullName,
+                                username = profile.username,
+                                avatarAssetId = profile.avatarAssetId,
+                                avatarUrl = profile.avatarUrl,
+                                size = 72.dp,
+                                initialsStyle = MaterialTheme.typography.headlineSmall,
+                                imageTestTag = ProfileTestTags.AVATAR_IMAGE,
+                                initialsTestTag = ProfileTestTags.AVATAR_INITIALS,
+                                includeSemantics = true,
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
