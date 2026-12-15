@@ -407,7 +407,13 @@ function enrichDiscriminatorProperty(propSchema, mappedValues, legacyPropEnum) {
 function collectEffectiveSchema(
   doc,
   rootNodes,
-  { rootSchemaName = null, rootIsDereferenced = false, skipDiscriminatorOnSchema = null, discriminatorEnrichment = null } = {},
+  {
+    rootSchemaName = null,
+    rootIsDereferenced = false,
+    skipDiscriminatorOnSchemas = null,
+    skipUnionOnSchemas = null,
+    discriminatorEnrichment = null,
+  } = {},
 ) {
   const schemas = doc?.components?.schemas ?? {};
   const properties = new Map();
@@ -422,9 +428,9 @@ function collectEffectiveSchema(
     if (!properties.has(propName)) properties.set(propName, []);
     properties.get(propName).push(entry);
   };
-  const pushKeyword = (key, rawVal, normVal) => {
+  const pushKeyword = (key, rawVal, normVal, sourceSchemaName = null) => {
     if (!keywords.has(key)) keywords.set(key, []);
-    keywords.get(key).push({ raw: rawVal, norm: normVal });
+    keywords.get(key).push({ raw: rawVal, norm: normVal, sourceSchemaName });
   };
 
   function absorb(node, currentSchemaName, viaRef) {
@@ -444,7 +450,8 @@ function collectEffectiveSchema(
         if (!visitedRefs.has(refName)) {
           visitedRefs.add(refName);
           if (Object.prototype.hasOwnProperty.call(schemas, refName)) {
-            absorb(schemas[refName], refName, true);
+            const nextViaRef = viaRef || rootSchemaName === null || refName !== rootSchemaName;
+            absorb(schemas[refName], refName, nextViaRef);
           } else {
             unresolvedRefs.add(node.$ref);
           }
@@ -456,19 +463,22 @@ function collectEffectiveSchema(
 
     if (Array.isArray(node.allOf)) {
       for (const part of node.allOf) {
-        absorb(part, null, viaRef);
+        absorb(part, currentSchemaName, viaRef);
       }
     } else if (node.allOf !== undefined) {
-      pushKeyword("allOf", node.allOf, stripDocs(node.allOf));
+      pushKeyword("allOf", node.allOf, stripDocs(node.allOf), currentSchemaName);
     }
 
     // Unwrap OpenAPI 3.1 nullable unions: anyOf/oneOf containing {"type": "null"}.
     for (const unionKey of ["anyOf", "oneOf"]) {
       if (!Array.isArray(node[unionKey])) continue;
       if (
-        viaRef &&
-        rootSchemaName &&
-        node[unionKey].some((item) => isPlainObject(item) && item.$ref === `#/components/schemas/${rootSchemaName}`)
+        (skipUnionOnSchemas && currentSchemaName && skipUnionOnSchemas.has(currentSchemaName)) ||
+        (viaRef &&
+          rootSchemaName &&
+          currentSchemaName &&
+          currentSchemaName !== rootSchemaName &&
+          node[unionKey].some((item) => isPlainObject(item) && item.$ref === `#/components/schemas/${rootSchemaName}`))
       ) {
         continue;
       }
@@ -484,15 +494,15 @@ function collectEffectiveSchema(
       if (sawNullBranch) {
         nullable = true;
         if (nonNullBranches.length === 1) {
-          absorb(nonNullBranches[0], null, viaRef);
+          absorb(nonNullBranches[0], currentSchemaName, viaRef);
           continue;
         }
         if (nonNullBranches.length > 1) {
-          pushKeyword(unionKey, nonNullBranches, stripDocs(nonNullBranches));
+          pushKeyword(unionKey, nonNullBranches, stripDocs(nonNullBranches), currentSchemaName);
         }
         continue;
       }
-      pushKeyword(unionKey, node[unionKey], stripDocs(node[unionKey]));
+      pushKeyword(unionKey, node[unionKey], stripDocs(node[unionKey]), currentSchemaName);
     }
 
     if (isPlainObject(node.properties)) {
@@ -512,13 +522,13 @@ function collectEffectiveSchema(
         pushProp(propName, { raw: effectiveRaw, schema: stripDocs(effectiveRaw), viaRef });
       }
     } else if (node.properties !== undefined) {
-      pushKeyword("properties", node.properties, stripDocs(node.properties));
+      pushKeyword("properties", node.properties, stripDocs(node.properties), currentSchemaName);
     }
 
     if (Array.isArray(node.required)) {
       for (const reqProp of node.required) required.add(reqProp);
     } else if (node.required !== undefined) {
-      pushKeyword("required", node.required, stripDocs(node.required));
+      pushKeyword("required", node.required, stripDocs(node.required), currentSchemaName);
     }
 
     for (const [k, v] of Object.entries(node)) {
@@ -534,13 +544,20 @@ function collectEffectiveSchema(
       ) {
         continue;
       }
-      if (k === "discriminator" && skipDiscriminatorOnSchema && currentSchemaName === skipDiscriminatorOnSchema) {
+      if (
+        k === "discriminator" &&
+        skipDiscriminatorOnSchemas &&
+        currentSchemaName &&
+        skipDiscriminatorOnSchemas.has(currentSchemaName)
+      ) {
         continue;
       }
       if (
         k === "discriminator" &&
         viaRef &&
         rootSchemaName &&
+        currentSchemaName &&
+        currentSchemaName !== rootSchemaName &&
         isPlainObject(v?.mapping) &&
         Object.values(v.mapping).includes(`#/components/schemas/${rootSchemaName}`)
       ) {
@@ -551,14 +568,14 @@ function collectEffectiveSchema(
           const nonNull = v.filter((t) => t !== "null").sort();
           if (nonNull.length < v.length) nullable = true;
           const normalizedType = nonNull.length === 0 ? "null" : nonNull.length === 1 ? nonNull[0] : nonNull;
-          pushKeyword("type", normalizedType, normalizedType);
+          pushKeyword("type", normalizedType, normalizedType, currentSchemaName);
         } else {
           if (v === "null") nullable = true;
-          pushKeyword("type", v, v);
+          pushKeyword("type", v, v, currentSchemaName);
         }
         continue;
       }
-      pushKeyword(k, v, stripDocs(v, MAP_CONTAINER_KEYS.has(k)));
+      pushKeyword(k, v, stripDocs(v, MAP_CONTAINER_KEYS.has(k)), currentSchemaName);
     }
   }
 
@@ -725,10 +742,11 @@ function checkLegacyDiscriminatorBranches(oldView, newDisc, ctx, diffs) {
       continue;
     }
     const mappedValues = allMappedByTarget.get(branchName) ?? [];
+    const skipNewDisc = baseSchemaName ? new Set([baseSchemaName]) : null;
     const newBranchView = collectEffectiveSchema(toDoc, [branchSchema], {
       rootSchemaName: branchName,
       rootIsDereferenced: true,
-      skipDiscriminatorOnSchema: baseSchemaName,
+      skipDiscriminatorOnSchemas: skipNewDisc,
       discriminatorEnrichment: baseSchemaName
         ? { baseSchemaName, propName, mappedValues, legacyPropEnum: legacyEnum }
         : null,
@@ -742,6 +760,13 @@ function checkLegacyDiscriminatorBranches(oldView, newDisc, ctx, diffs) {
         changePrefix: `${ctx.changePrefix}:legacy-branch:${branchName}`,
         ancestorStates: new Set(ctx.ancestorStates),
         parentContext: null,
+        rootSchemaName: null,
+        oldRootSchemaName: null,
+        newRootSchemaName: branchName,
+        skipOldDiscriminatorOnSchemas: null,
+        skipNewDiscriminatorOnSchemas: skipNewDisc,
+        skipOldUnionOnSchemas: null,
+        skipNewUnionOnSchemas: null,
       },
       diffs,
     );
@@ -900,6 +925,12 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
           changePrefix: propPrefix,
           parentContext: null,
           rootSchemaName: null,
+          oldRootSchemaName: null,
+          newRootSchemaName: null,
+          skipOldDiscriminatorOnSchemas: null,
+          skipNewDiscriminatorOnSchemas: null,
+          skipOldUnionOnSchemas: null,
+          skipNewUnionOnSchemas: null,
         },
         diffs,
       );
@@ -967,7 +998,9 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
         const newDisc = unwrapSingle(newNorms);
         emit("discriminator:added", "breaking", "discriminator added", `${fieldPath}.discriminator`, null, newDisc);
         if (isPlainObject(newDisc) && typeof newDisc.propertyName === "string") {
-          checkLegacyDiscriminatorBranches(oldOwnView, newDisc, { ...ctx, baseSchemaName: ctx.rootSchemaName }, diffs);
+          const baseSchemaName =
+            newEntries.map((e) => e.sourceSchemaName).find(Boolean) ?? ctx.newRootSchemaName ?? ctx.rootSchemaName ?? null;
+          checkLegacyDiscriminatorBranches(oldOwnView, newDisc, { ...ctx, baseSchemaName }, diffs);
         }
         continue;
       }
@@ -992,6 +1025,14 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
       const oldMapping = isPlainObject(oldDisc.mapping) ? oldDisc.mapping : {};
       const newMapping = isPlainObject(newDisc.mapping) ? newDisc.mapping : {};
       const allKeys = [...new Set([...Object.keys(oldMapping), ...Object.keys(newMapping)])].sort();
+      const nextSkipOldDisc = new Set(ctx.skipOldDiscriminatorOnSchemas ?? []);
+      for (const entry of oldEntries) {
+        if (entry.sourceSchemaName) nextSkipOldDisc.add(entry.sourceSchemaName);
+      }
+      const nextSkipNewDisc = new Set(ctx.skipNewDiscriminatorOnSchemas ?? []);
+      for (const entry of newEntries) {
+        if (entry.sourceSchemaName) nextSkipNewDisc.add(entry.sourceSchemaName);
+      }
       for (const variantKey of allKeys) {
         const oldRef = oldMapping[variantKey];
         const newRef = newMapping[variantKey];
@@ -1015,6 +1056,14 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
             newRef,
           );
         } else if (typeof oldRef === "string" && typeof newRef === "string") {
+          if (
+            ctx.oldRootSchemaName &&
+            ctx.oldRootSchemaName === ctx.newRootSchemaName &&
+            oldRef === `#/components/schemas/${ctx.oldRootSchemaName}` &&
+            newRef === `#/components/schemas/${ctx.newRootSchemaName}`
+          ) {
+            continue;
+          }
           diffEffectiveSchemas(
             [{ $ref: oldRef }],
             [{ $ref: newRef }],
@@ -1024,6 +1073,10 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
               changePrefix: changePrefix ? `${changePrefix}:variant:${variantKey}` : `variant:${variantKey}`,
               parentContext: null,
               rootSchemaName: null,
+              oldRootSchemaName: null,
+              newRootSchemaName: null,
+              skipOldDiscriminatorOnSchemas: nextSkipOldDisc,
+              skipNewDiscriminatorOnSchemas: nextSkipNewDisc,
             },
             diffs,
           );
@@ -1109,7 +1162,25 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
             stripDocs(a.branch),
           );
         }
+        const nextSkipOldUnion = new Set(ctx.skipOldUnionOnSchemas ?? []);
+        for (const entry of oldEntries) {
+          if (entry.sourceSchemaName) nextSkipOldUnion.add(entry.sourceSchemaName);
+        }
+        const nextSkipNewUnion = new Set(ctx.skipNewUnionOnSchemas ?? []);
+        for (const entry of newEntries) {
+          if (entry.sourceSchemaName) nextSkipNewUnion.add(entry.sourceSchemaName);
+        }
         for (const m of matched) {
+          if (
+            ctx.oldRootSchemaName &&
+            ctx.oldRootSchemaName === ctx.newRootSchemaName &&
+            isBareComponentRef(m.oldBranch) &&
+            isBareComponentRef(m.newBranch) &&
+            m.oldBranch.$ref === `#/components/schemas/${ctx.oldRootSchemaName}` &&
+            m.newBranch.$ref === `#/components/schemas/${ctx.newRootSchemaName}`
+          ) {
+            continue;
+          }
           const branchPrefix = changePrefix ? `${changePrefix}:${key}:${m.label}` : `${key}:${m.label}`;
           diffEffectiveSchemas(
             [m.oldBranch],
@@ -1120,6 +1191,10 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
               changePrefix: branchPrefix,
               parentContext: variantParentContext,
               rootSchemaName: null,
+              oldRootSchemaName: null,
+              newRootSchemaName: null,
+              skipOldUnionOnSchemas: nextSkipOldUnion,
+              skipNewUnionOnSchemas: nextSkipNewUnion,
             },
             diffs,
           );
@@ -1146,6 +1221,12 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
             changePrefix: subPrefix,
             parentContext: null,
             rootSchemaName: null,
+            oldRootSchemaName: null,
+            newRootSchemaName: null,
+            skipOldDiscriminatorOnSchemas: null,
+            skipNewDiscriminatorOnSchemas: null,
+            skipOldUnionOnSchemas: null,
+            skipNewUnionOnSchemas: null,
           },
           diffs,
         );
@@ -1183,6 +1264,12 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
               changePrefix: itemPrefix,
               parentContext: null,
               rootSchemaName: null,
+              oldRootSchemaName: null,
+              newRootSchemaName: null,
+              skipOldDiscriminatorOnSchemas: null,
+              skipNewDiscriminatorOnSchemas: null,
+              skipOldUnionOnSchemas: null,
+              skipNewUnionOnSchemas: null,
             },
             diffs,
           );
@@ -1224,6 +1311,12 @@ function diffEffectiveSchemaViews(oldOwnView, newOwnView, ctx, diffs) {
                 changePrefix: subPrefix,
                 parentContext: null,
                 rootSchemaName: null,
+                oldRootSchemaName: null,
+                newRootSchemaName: null,
+                skipOldDiscriminatorOnSchemas: null,
+                skipNewDiscriminatorOnSchemas: null,
+                skipOldUnionOnSchemas: null,
+                skipNewUnionOnSchemas: null,
               },
               diffs,
             );
@@ -1289,33 +1382,58 @@ function diffEffectiveSchemas(oldNodes, newNodes, ctx, diffs) {
     return;
   }
 
-  let inferredRootName = ctx.rootSchemaName ?? null;
-  if (
-    !parentContext &&
-    oldNodes.length === 1 &&
-    newNodes.length === 1 &&
-    isBareComponentRef(oldNodes[0]) &&
-    isBareComponentRef(newNodes[0]) &&
-    oldNodes[0].$ref === newNodes[0].$ref
-  ) {
-    const refName = oldNodes[0].$ref.slice("#/components/schemas/".length);
-    if (isSchemaIdentical(refName)) return;
-    inferredRootName = refName;
+  let oldRootName = ctx.oldRootSchemaName ?? ctx.rootSchemaName ?? null;
+  let newRootName = ctx.newRootSchemaName ?? ctx.rootSchemaName ?? null;
+  if (oldNodes.length === 1 && isBareComponentRef(oldNodes[0])) {
+    oldRootName = oldNodes[0].$ref.slice("#/components/schemas/".length);
+  }
+  if (newNodes.length === 1 && isBareComponentRef(newNodes[0])) {
+    newRootName = newNodes[0].$ref.slice("#/components/schemas/".length);
   }
 
-  const stateKey = `${inferredRootName ?? ""}|${direction}|${parentContext ? "P" : ""}|${canonicalNodeSetKey(oldNodes)}|${canonicalNodeSetKey(newNodes)}`;
+  const skipOldDiscKey = ctx.skipOldDiscriminatorOnSchemas ? [...ctx.skipOldDiscriminatorOnSchemas].sort().join(",") : "";
+  const skipNewDiscKey = ctx.skipNewDiscriminatorOnSchemas ? [...ctx.skipNewDiscriminatorOnSchemas].sort().join(",") : "";
+  const skipOldUnionKey = ctx.skipOldUnionOnSchemas ? [...ctx.skipOldUnionOnSchemas].sort().join(",") : "";
+  const skipNewUnionKey = ctx.skipNewUnionOnSchemas ? [...ctx.skipNewUnionOnSchemas].sort().join(",") : "";
+
+  if (
+    !parentContext &&
+    oldRootName &&
+    oldRootName === newRootName &&
+    skipOldDiscKey === skipNewDiscKey &&
+    skipOldUnionKey === skipNewUnionKey &&
+    isSchemaIdentical(oldRootName)
+  ) {
+    return;
+  }
+
+  const stateKey = `${oldRootName ?? ""}|${newRootName ?? ""}|${direction}|${parentContext ? "P" : ""}|${skipOldDiscKey}|${skipNewDiscKey}|${skipOldUnionKey}|${skipNewUnionKey}|${canonicalNodeSetKey(oldNodes)}|${canonicalNodeSetKey(newNodes)}`;
   if (ancestorStates.has(stateKey)) return;
 
   const nextAncestors = new Set(ancestorStates);
   nextAncestors.add(stateKey);
 
-  const oldOwnView = collectEffectiveSchema(fromDoc, oldNodes, { rootSchemaName: inferredRootName });
-  const newOwnView = collectEffectiveSchema(toDoc, newNodes, { rootSchemaName: inferredRootName });
+  const oldOwnView = collectEffectiveSchema(fromDoc, oldNodes, {
+    rootSchemaName: oldRootName,
+    skipDiscriminatorOnSchemas: ctx.skipOldDiscriminatorOnSchemas ?? null,
+    skipUnionOnSchemas: ctx.skipOldUnionOnSchemas ?? null,
+  });
+  const newOwnView = collectEffectiveSchema(toDoc, newNodes, {
+    rootSchemaName: newRootName,
+    skipDiscriminatorOnSchemas: ctx.skipNewDiscriminatorOnSchemas ?? null,
+    skipUnionOnSchemas: ctx.skipNewUnionOnSchemas ?? null,
+  });
 
   diffEffectiveSchemaViews(
     oldOwnView,
     newOwnView,
-    { ...ctx, rootSchemaName: inferredRootName, ancestorStates: nextAncestors },
+    {
+      ...ctx,
+      rootSchemaName: oldRootName === newRootName ? oldRootName : null,
+      oldRootSchemaName: oldRootName,
+      newRootSchemaName: newRootName,
+      ancestorStates: nextAncestors,
+    },
     diffs,
   );
 }

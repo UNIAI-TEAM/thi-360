@@ -112,7 +112,7 @@
       "file": "api/me-notifications-read-all-409.json",
       "operationId": "markAllMyNotificationsRead",
       "status": 409,
-      "variant": "principal-mismatch",
+      "variant": "",
       "reason": "Chỉ trả về 409 PRINCIPAL_MISMATCH khi client gửi tham số expectedPrincipal; bản mốc 1.0.1 không gửi tham số này."
     },
     {

@@ -10,7 +10,26 @@ to_native_path() {
 }
 
 sh_quote() {
-  printf "'%s'" "${1//\'/\'\\\'\'}"
+  local sq="'"
+  local esc="'\\''"
+  printf "'%s'" "${1//$sq/$esc}"
+}
+
+ensure_remote_commit() {
+  local ssh_host="$1"
+  local remote_bare="$2"
+  local legacy_sha="$3"
+  local run_id="$4"
+
+  if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "git --git-dir=$(sh_quote "$remote_bare") cat-file -e $(sh_quote "${legacy_sha}^{commit}")" 2>/dev/null; then
+    local push_url="ssh://${ssh_host}/${remote_bare#/}"
+    local git_ssh_cmd="ssh"
+    local opt
+    for opt in "${SSH_OPTS[@]}"; do
+      git_ssh_cmd="${git_ssh_cmd} $(sh_quote "$opt")"
+    done
+    GIT_SSH_COMMAND="$git_ssh_cmd" git -C "$REPO_ROOT" push -q "$push_url" "${legacy_sha}:refs/heads/legacy-decode/${run_id}"
+  fi
 }
 
 SCRIPT_DIR="$(to_native_path "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)")"
@@ -65,32 +84,32 @@ CLI_FIXTURES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --baseline)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       BASELINE_FILTER="$2"
       shift 2
       ;;
     --baselines)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       BASELINES_OVERRIDE="$(to_native_path "$2")"
       shift 2
       ;;
     --source)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       SOURCE_REF="$2"
       shift 2
       ;;
     --set)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       SET_FILE="$(to_native_path "$2")"
       shift 2
       ;;
     --repo)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       REPO_OVERRIDE="$(to_native_path "$2")"
       shift 2
       ;;
     --override)
-      [[ $# -ge 2 ]] || usage
+      [[ $# -ge 2 && -n "$2" ]] || usage
       OV_REL="${2%%=*}"
       OV_LOCAL="${2#*=}"
       OVERRIDES+=("${OV_REL}=$(to_native_path "$OV_LOCAL")")
@@ -141,13 +160,13 @@ if [[ "$PLATFORM" == "ios" ]]; then
   EXPECTED_PLATFORM="IOS"
 fi
 
-mapfile -t BASELINE_LINES < <(
+BASELINE_RAW="$(
   node - "$BASELINES_DIR" "$EXPECTED_PLATFORM" "$BASELINE_FILTER" <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 
 const [baselinesDir, expectedPlatform, filterId] = process.argv.slice(2);
-if (!fs.existsSync(baselinesDir)) {
+if (!fs.existsSync(baselinesDir) || !fs.statSync(baselinesDir).isDirectory()) {
   console.error(`ERROR: baselines directory not found: ${baselinesDir}`);
   process.exit(2);
 }
@@ -164,8 +183,27 @@ for (const dirName of dirs) {
     console.error(`ERROR: missing baseline.json in ${dirName}`);
     process.exit(2);
   }
-  const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-  if (meta.id !== dirName || typeof meta.sourceSha !== "string" || !/^[0-9a-f]{7,40}$/i.test(meta.sourceSha)) {
+  let meta;
+  try {
+    meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+  } catch (err) {
+    console.error(`ERROR: invalid JSON in ${metaPath}: ${err.message}`);
+    process.exit(2);
+  }
+  if (
+    !meta ||
+    typeof meta !== "object" ||
+    Array.isArray(meta) ||
+    meta.id !== dirName ||
+    (meta.platform !== "ANDROID" && meta.platform !== "IOS") ||
+    !Number.isSafeInteger(meta.build) ||
+    meta.build <= 0 ||
+    typeof meta.version !== "string" ||
+    !meta.version.trim() ||
+    typeof meta.sourceSha !== "string" ||
+    !/^[0-9a-f]{7,40}$/i.test(meta.sourceSha) ||
+    typeof meta.toleratesUnknown !== "boolean"
+  ) {
     console.error(`ERROR: invalid baseline.json in ${dirName}`);
     process.exit(2);
   }
@@ -184,7 +222,22 @@ if (matched.length === 0) {
 }
 for (const line of matched) console.log(line);
 NODE
-)
+)"
+
+BASELINE_LINES=()
+while IFS= read -r line; do
+  line="${line%$'\r'}"
+  if [[ -n "$line" ]]; then
+    BASELINE_LINES+=("$line")
+  fi
+done <<EOF
+$BASELINE_RAW
+EOF
+
+if [[ "${#BASELINE_LINES[@]}" -eq 0 ]]; then
+  echo "ERROR: no baselines resolved for platform $EXPECTED_PLATFORM" >&2
+  exit 2
+fi
 
 prepare_stage() {
   local baseline_id="$1"
@@ -253,16 +306,45 @@ for (const pathItem of Object.values(legacyOpenApi.paths || {})) {
 }
 
 const legacyIndex = gitShowJson(legacySha, "contracts/mobile/api/index.json");
+if (!Array.isArray(legacyIndex) || legacyIndex.length === 0) {
+  console.error(`ERROR: empty or invalid legacy fixture index in ${legacySha}`);
+  process.exit(2);
+}
 const legacyIndexByFile = new Map(legacyIndex.map((e, i) => [e.file, { entry: e, pos: i }]));
 const sourceIndex = gitShowJson(sourceSha, "contracts/mobile/api/index.json");
+if (!Array.isArray(sourceIndex) || sourceIndex.length === 0) {
+  console.error(`ERROR: empty or invalid source fixture index in ${sourceSha}`);
+  process.exit(2);
+}
 const sourceIndexByFile = new Map(sourceIndex.map((e) => [e.file, e]));
 
 let selectedFiles;
 if (cliList.length > 0) {
   selectedFiles = cliList.map(normalizeRel);
 } else {
-  const setDoc = JSON.parse(fs.readFileSync(setFile, "utf8"));
-  selectedFiles = (setDoc.include || []).map((item) => normalizeRel(typeof item === "string" ? item : item.file));
+  if (!fs.existsSync(setFile)) {
+    console.error(`ERROR: fixture set file not found: ${setFile}`);
+    process.exit(2);
+  }
+  let setDoc;
+  try {
+    setDoc = JSON.parse(fs.readFileSync(setFile, "utf8"));
+  } catch (err) {
+    console.error(`ERROR: invalid JSON in fixture set ${setFile}: ${err.message}`);
+    process.exit(2);
+  }
+  if (!setDoc || typeof setDoc !== "object" || !Array.isArray(setDoc.include)) {
+    console.error(`ERROR: invalid fixture set ${setFile}: missing "include" array`);
+    process.exit(2);
+  }
+  selectedFiles = setDoc.include.map((item) => {
+    const raw = typeof item === "string" ? item : item?.file;
+    if (typeof raw !== "string" || !raw.trim()) {
+      console.error(`ERROR: invalid fixture entry in ${setFile}`);
+      process.exit(2);
+    }
+    return normalizeRel(raw);
+  });
 }
 if (selectedFiles.length === 0) {
   console.error("ERROR: no fixtures selected for legacy-decode");
@@ -397,7 +479,9 @@ run_android_local() {
 
   if [[ -z "${ANDROID_HOME:-}" && -n "${LOCALAPPDATA:-}" && -d "$LOCALAPPDATA/Android/Sdk" ]]; then
     if command -v cygpath >/dev/null 2>&1; then
-      export ANDROID_HOME="$(cygpath -w "$LOCALAPPDATA/Android/Sdk")"
+      local android_home_win
+      android_home_win="$(cygpath -w "$LOCALAPPDATA/Android/Sdk")"
+      export ANDROID_HOME="$android_home_win"
     else
       export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
     fi
@@ -412,21 +496,37 @@ run_android_local() {
     gradle_cmd="./gradlew.bat"
   fi
 
-  print_junit() {
+  verify_junit() {
     local pass_label="$1"
+    local require_pass="$2"
     local xml_report="$worktree_dir/apps/android/app/build/test-results/testDevDebugUnitTest/TEST-vn.unicom.thi360.core.network.ContractFixturesTest.xml"
-    if [[ -f "$xml_report" ]]; then
-      node - "$pass_label" "$xml_report" <<'NODE'
+    if [[ ! -f "$xml_report" ]]; then
+      if [[ "$require_pass" == "1" ]]; then
+        echo "ERROR: $pass_label missing Android JUnit report: $xml_report" >&2
+        return 1
+      fi
+      return 0
+    fi
+    node - "$pass_label" "$xml_report" "$require_pass" <<'NODE'
 const fs = require("node:fs");
-const [label, xmlPath] = process.argv.slice(2);
+const [label, xmlPath, requirePass] = process.argv.slice(2);
 const xml = fs.readFileSync(xmlPath, "utf8");
 const m = xml.match(/<testsuite\b[^>]*>/);
-if (m) {
-  const attr = (k) => (m[0].match(new RegExp(`${k}="([^"]+)"`)) || [])[1] || "0";
-  console.log(`${label} ANDROID JUnit summary: tests=${attr("tests")} failures=${attr("failures")} errors=${attr("errors")} skipped=${attr("skipped")}`);
+if (!m) {
+  console.error(`ERROR: ${label} malformed JUnit XML: ${xmlPath}`);
+  process.exit(1);
+}
+const attr = (k) => Number((m[0].match(new RegExp(`${k}="([^"]+)"`)) || [])[1] || "0");
+const tests = attr("tests");
+const failures = attr("failures");
+const errors = attr("errors");
+const skipped = attr("skipped");
+console.log(`${label} ANDROID JUnit summary: tests=${tests} failures=${failures} errors=${errors} skipped=${skipped}`);
+if (requirePass === "1" && (tests <= 0 || failures > 0 || errors > 0 || skipped > 0)) {
+  console.error(`ERROR: ${label} expected tests>0 and 0 failures/errors/skipped`);
+  process.exit(1);
 }
 NODE
-    fi
   }
 
   echo "=== PASS 1 [immutable-legacy] Android ContractFixturesTest (baseline=$baseline_id @ $legacy_sha) ==="
@@ -441,10 +541,11 @@ NODE
   )
   local pass1_rc=$?
   set -e
-  print_junit "PASS 1 [immutable-legacy]"
   if [[ "$pass1_rc" -ne 0 ]]; then
+    verify_junit "PASS 1 [immutable-legacy]" "0" || true
     return "$pass1_rc"
   fi
+  verify_junit "PASS 1 [immutable-legacy]" "1"
 
   if [[ "$has_pass2" == "1" ]]; then
     echo "=== PASS 2 [head-delta] Android ContractFixturesTest (baseline=$baseline_id) ==="
@@ -459,10 +560,14 @@ NODE
     )
     local pass2_rc=$?
     set -e
-    print_junit "PASS 2 [head-delta]"
     git -C "$worktree_dir" checkout -- contracts/mobile >/dev/null 2>&1 || true
     git -C "$worktree_dir" clean -fd contracts/mobile >/dev/null 2>&1 || true
-    return "$pass2_rc"
+    if [[ "$pass2_rc" -ne 0 ]]; then
+      verify_junit "PASS 2 [head-delta]" "0" || true
+      return "$pass2_rc"
+    fi
+    verify_junit "PASS 2 [head-delta]" "1"
+    return 0
   fi
 
   return 0
@@ -486,18 +591,19 @@ run_android_remote() {
 
   local remote_home
   remote_home="$(ssh -n "${SSH_OPTS[@]}" "$ssh_host" 'printf "%s" "$HOME"' | tr -d '\r')"
+  if [[ -z "$remote_home" ]]; then
+    echo "ERROR: Failed to resolve remote HOME on $ssh_host" >&2
+    return 2
+  fi
   local remote_bare="${bare_repo_arg:-$remote_home/git/thi-360.git}"
   local remote_wt="$remote_home/tmp/legacy-android-${baseline_id}-${run_id}"
   local remote_tar="$remote_home/tmp/legacy-android-pass2-${baseline_id}-${run_id}.tar"
 
-  if ! ssh -n "${SSH_OPTS[@]}" "$ssh_host" "git --git-dir=$(sh_quote "$remote_bare") cat-file -e $(sh_quote "${legacy_sha}^{commit}")" 2>/dev/null; then
-    local push_url="ssh://${ssh_host}/${remote_bare#/}"
-    git -C "$REPO_ROOT" push -q "$push_url" "${legacy_sha}:refs/heads/legacy-decode/${run_id}" 2>/dev/null || true
-  fi
-
   if [[ "$has_pass2" == "1" ]]; then
     tar -C "$stage_dir/pass2" -cf - contracts/mobile | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
   fi
+
+  ensure_remote_commit "$ssh_host" "$remote_bare" "$legacy_sha" "$run_id"
 
   local remote_cmd
   remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$has_pass2") $(sh_quote "$run_id")"
@@ -550,17 +656,30 @@ fi
 
 git --git-dir="$BARE_REPO" worktree add --detach "$REMOTE_WT" "$LEGACY_SHA" >/dev/null
 
-print_junit() {
+verify_junit() {
   local pass_label="$1"
+  local require_pass="$2"
   local xml_report="$REMOTE_WT/apps/android/app/build/test-results/testDevDebugUnitTest/TEST-vn.unicom.thi360.core.network.ContractFixturesTest.xml"
-  if [[ -f "$xml_report" ]]; then
-    python3 - "$pass_label" "$xml_report" <<'PY'
-import sys, xml.etree.ElementTree as ET
-label, path = sys.argv[1], sys.argv[2]
-root = ET.parse(path).getroot()
-print(f"{label} ANDROID JUnit summary: tests={root.attrib.get('tests','0')} failures={root.attrib.get('failures','0')} errors={root.attrib.get('errors','0')} skipped={root.attrib.get('skipped','0')}")
-PY
+  if [[ ! -f "$xml_report" ]]; then
+    if [[ "$require_pass" == "1" ]]; then
+      echo "ERROR: $pass_label missing Android JUnit report: $xml_report" >&2
+      return 1
+    fi
+    return 0
   fi
+  python3 - "$pass_label" "$xml_report" "$require_pass" <<'PY'
+import sys, xml.etree.ElementTree as ET
+label, path, require_pass = sys.argv[1], sys.argv[2], sys.argv[3]
+root = ET.parse(path).getroot()
+tests = int(root.attrib.get("tests", "0"))
+failures = int(root.attrib.get("failures", "0"))
+errors = int(root.attrib.get("errors", "0"))
+skipped = int(root.attrib.get("skipped", "0"))
+print(f"{label} ANDROID JUnit summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
+if require_pass == "1" and (tests <= 0 or failures > 0 or errors > 0 or skipped > 0):
+    print(f"ERROR: {label} expected tests>0 and 0 failures/errors/skipped", file=sys.stderr)
+    sys.exit(1)
+PY
 }
 
 echo "=== PASS 1 [immutable-legacy] Android ContractFixturesTest (baseline=$BASELINE_ID @ $LEGACY_SHA) ==="
@@ -575,10 +694,11 @@ set +e
 )
 PASS1_RC=$?
 set -e
-print_junit "PASS 1 [immutable-legacy]"
 if [[ "$PASS1_RC" -ne 0 ]]; then
+  verify_junit "PASS 1 [immutable-legacy]" "0" || true
   exit "$PASS1_RC"
 fi
+verify_junit "PASS 1 [immutable-legacy]" "1"
 
 if [[ "$HAS_PASS2" == "1" ]]; then
   echo "=== PASS 2 [head-delta] Android ContractFixturesTest (baseline=$BASELINE_ID) ==="
@@ -593,8 +713,12 @@ if [[ "$HAS_PASS2" == "1" ]]; then
   )
   PASS2_RC=$?
   set -e
-  print_junit "PASS 2 [head-delta]"
-  exit "$PASS2_RC"
+  if [[ "$PASS2_RC" -ne 0 ]]; then
+    verify_junit "PASS 2 [head-delta]" "0" || true
+    exit "$PASS2_RC"
+  fi
+  verify_junit "PASS 2 [head-delta]" "1"
+  exit 0
 fi
 
 exit 0
@@ -641,6 +765,41 @@ for rt, devs in sorted(data.get("devices", {}).items(), reverse=True):
   git -C "$REPO_ROOT" worktree add --detach "$worktree_dir" "$legacy_sha" >/dev/null
   (cd "$worktree_dir/apps/ios" && xcodegen generate)
 
+  verify_xcresult_local() {
+    local pass_label="$1"
+    local bundle_path="$2"
+    local require_pass="$3"
+    if [[ ! -d "$bundle_path" ]]; then
+      if [[ "$require_pass" == "1" ]]; then
+        echo "ERROR: $pass_label missing xcresult bundle: $bundle_path" >&2
+        return 1
+      fi
+      return 0
+    fi
+    local summary_json
+    if ! summary_json="$(xcrun xcresulttool get test-results summary --path "$bundle_path")"; then
+      if [[ "$require_pass" == "1" ]]; then
+        echo "ERROR: $pass_label failed to read xcresult summary" >&2
+        return 1
+      fi
+      return 0
+    fi
+    printf '%s\n' "$summary_json"
+    if [[ "$require_pass" == "1" ]]; then
+      printf '%s' "$summary_json" | python3 -c '
+import json, sys
+label = sys.argv[1]
+data = json.load(sys.stdin)
+passed = int(data.get("passedTests", 0))
+failed = int(data.get("failedTests", 0))
+skipped = int(data.get("skippedTests", 0))
+if passed <= 0 or failed > 0 or skipped > 0:
+    print(f"ERROR: {label} expected passedTests>0 and 0 failed/skipped (got passed={passed}, failed={failed}, skipped={skipped})", file=sys.stderr)
+    sys.exit(1)
+' "$pass_label"
+    fi
+  }
+
   echo "=== PASS 1 [immutable-legacy] iOS ContractFixturesTests (baseline=$baseline_id @ $legacy_sha) ==="
   set +e
   (
@@ -658,12 +817,14 @@ for rt, devs in sorted(data.get("devices", {}).items(), reverse=True):
   )
   local pass1_rc=$?
   set -e
-  if [[ -d "$xcresult_p1" ]]; then
-    xcrun xcresulttool get test-results summary --path "$xcresult_p1" || true
-  fi
   if [[ "$pass1_rc" -ne 0 ]]; then
+    verify_xcresult_local "PASS 1 [immutable-legacy]" "$xcresult_p1" "0" || true
     rm -rf "$derived_data" >/dev/null 2>&1 || true
     return "$pass1_rc"
+  fi
+  if ! verify_xcresult_local "PASS 1 [immutable-legacy]" "$xcresult_p1" "1"; then
+    rm -rf "$derived_data" >/dev/null 2>&1 || true
+    return 1
   fi
 
   if [[ "$has_pass2" == "1" ]]; then
@@ -685,11 +846,17 @@ for rt, devs in sorted(data.get("devices", {}).items(), reverse=True):
     )
     local pass2_rc=$?
     set -e
-    if [[ -d "$xcresult_p2" ]]; then
-      xcrun xcresulttool get test-results summary --path "$xcresult_p2" || true
+    if [[ "$pass2_rc" -ne 0 ]]; then
+      verify_xcresult_local "PASS 2 [head-delta]" "$xcresult_p2" "0" || true
+      rm -rf "$derived_data" >/dev/null 2>&1 || true
+      return "$pass2_rc"
+    fi
+    if ! verify_xcresult_local "PASS 2 [head-delta]" "$xcresult_p2" "1"; then
+      rm -rf "$derived_data" >/dev/null 2>&1 || true
+      return 1
     fi
     rm -rf "$derived_data" >/dev/null 2>&1 || true
-    return "$pass2_rc"
+    return 0
   fi
 
   rm -rf "$derived_data" >/dev/null 2>&1 || true
@@ -715,6 +882,10 @@ run_ios_remote() {
 
   local remote_home
   remote_home="$(ssh -n "${SSH_OPTS[@]}" "$ssh_host" 'printf "%s" "$HOME"' | tr -d '\r')"
+  if [[ -z "$remote_home" ]]; then
+    echo "ERROR: Failed to resolve remote HOME on $ssh_host" >&2
+    return 2
+  fi
   local remote_bare="${bare_repo_arg:-$remote_home/git/thi-360.git}"
   local remote_wt="$remote_home/tmp/legacy-ios-${baseline_id}-${run_id}"
   local remote_tar="$remote_home/tmp/legacy-ios-pass2-${baseline_id}-${run_id}.tar"
@@ -723,8 +894,10 @@ run_ios_remote() {
     tar -C "$stage_dir/pass2" -cf - contracts/mobile | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
   fi
 
+  ensure_remote_commit "$ssh_host" "$remote_bare" "$legacy_sha" "$run_id"
+
   local remote_cmd
-  remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$sim_override") $(sh_quote "$has_pass2")"
+  remote_cmd="bash -s -- $(sh_quote "$remote_bare") $(sh_quote "$baseline_id") $(sh_quote "$legacy_sha") $(sh_quote "$remote_wt") $(sh_quote "$remote_tar") $(sh_quote "$sim_override") $(sh_quote "$has_pass2") $(sh_quote "$run_id")"
 
   set +e
   ssh "${SSH_OPTS[@]}" "$ssh_host" "$remote_cmd" <<'REMOTE'
@@ -736,6 +909,7 @@ REMOTE_WT="$4"
 REMOTE_TAR="$5"
 SIM_OVERRIDE="$6"
 HAS_PASS2="$7"
+RUN_ID="$8"
 
 LOCK_DIR="$HOME/ci-locks/ios-simulator"
 LOCK_ACQUIRED=0
@@ -748,6 +922,7 @@ cleanup_remote() {
   local rc=$?
   git --git-dir="$BARE_REPO" worktree remove --force "$REMOTE_WT" >/dev/null 2>&1 || true
   rm -rf "$REMOTE_WT" "$REMOTE_TAR" "$DERIVED_DATA" "$XCRESULT_P1" "$XCRESULT_P2" >/dev/null 2>&1 || true
+  git --git-dir="$BARE_REPO" update-ref -d "refs/heads/legacy-decode/${RUN_ID}" >/dev/null 2>&1 || true
   if [[ "$LOCK_ACQUIRED" == "1" ]]; then
     rmdir "$LOCK_DIR" >/dev/null 2>&1 || true
   fi
@@ -805,6 +980,42 @@ fi
 cd "$REMOTE_WT/apps/ios"
 xcodegen generate
 
+verify_xcresult_remote() {
+  local pass_label="$1"
+  local bundle_path="$2"
+  local require_pass="$3"
+  if [[ ! -d "$bundle_path" ]]; then
+    if [[ "$require_pass" == "1" ]]; then
+      echo "ERROR: $pass_label missing xcresult bundle: $bundle_path" >&2
+      return 1
+    fi
+    return 0
+  fi
+  echo "--- $pass_label xcresult summary ---"
+  local summary_json
+  if ! summary_json="$(xcrun xcresulttool get test-results summary --path "$bundle_path")"; then
+    if [[ "$require_pass" == "1" ]]; then
+      echo "ERROR: $pass_label failed to read xcresult summary" >&2
+      return 1
+    fi
+    return 0
+  fi
+  printf '%s\n' "$summary_json"
+  if [[ "$require_pass" == "1" ]]; then
+    printf '%s' "$summary_json" | python3 -c '
+import json, sys
+label = sys.argv[1]
+data = json.load(sys.stdin)
+passed = int(data.get("passedTests", 0))
+failed = int(data.get("failedTests", 0))
+skipped = int(data.get("skippedTests", 0))
+if passed <= 0 or failed > 0 or skipped > 0:
+    print(f"ERROR: {label} expected passedTests>0 and 0 failed/skipped (got passed={passed}, failed={failed}, skipped={skipped})", file=sys.stderr)
+    sys.exit(1)
+' "$pass_label"
+  fi
+}
+
 echo "=== PASS 1 [immutable-legacy] iOS ContractFixturesTests (baseline=$BASELINE_ID @ $LEGACY_SHA) ==="
 set +e
 xcodebuild test \
@@ -820,13 +1031,11 @@ xcodebuild test \
 PASS1_RC=$?
 set -e
 
-if [[ -d "$XCRESULT_P1" ]]; then
-  echo "--- PASS 1 [immutable-legacy] xcresult summary ---"
-  xcrun xcresulttool get test-results summary --path "$XCRESULT_P1" || true
-fi
 if [[ "$PASS1_RC" -ne 0 ]]; then
+  verify_xcresult_remote "PASS 1 [immutable-legacy]" "$XCRESULT_P1" "0" || true
   exit "$PASS1_RC"
 fi
+verify_xcresult_remote "PASS 1 [immutable-legacy]" "$XCRESULT_P1" "1"
 
 if [[ "$HAS_PASS2" == "1" ]]; then
   echo "=== PASS 2 [head-delta] iOS ContractFixturesTests (baseline=$BASELINE_ID) ==="
@@ -845,11 +1054,12 @@ if [[ "$HAS_PASS2" == "1" ]]; then
   PASS2_RC=$?
   set -e
 
-  if [[ -d "$XCRESULT_P2" ]]; then
-    echo "--- PASS 2 [head-delta] xcresult summary ---"
-    xcrun xcresulttool get test-results summary --path "$XCRESULT_P2" || true
+  if [[ "$PASS2_RC" -ne 0 ]]; then
+    verify_xcresult_remote "PASS 2 [head-delta]" "$XCRESULT_P2" "0" || true
+    exit "$PASS2_RC"
   fi
-  exit "$PASS2_RC"
+  verify_xcresult_remote "PASS 2 [head-delta]" "$XCRESULT_P2" "1"
+  exit 0
 fi
 
 exit 0
@@ -860,6 +1070,7 @@ REMOTE
 }
 
 RUN_ID="$(date +%Y%m%d%H%M%S)-$$"
+PROCESSED_BASELINES=0
 
 for line in "${BASELINE_LINES[@]}"; do
   BASELINE_ID="${line%%$'\t'*}"
@@ -868,7 +1079,17 @@ for line in "${BASELINE_LINES[@]}"; do
   STAGE_DIR="$TMP_ROOT/stage-${BASELINE_ID}"
 
   prepare_stage "$BASELINE_ID" "$LEGACY_SHA" "$STAGE_DIR"
-  HAS_PASS2="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).hasPass2 ? "1" : "0")' "$STAGE_DIR/plan.json")"
+  PLAN_SUMMARY="$(node -e '
+const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+console.log(`${p.hasPass2 ? "1" : "0"}\t${p.legacyCount || 0}\t${Array.isArray(p.records) ? p.records.length : 0}`);
+' "$STAGE_DIR/plan.json" | tr -d '\r')"
+  IFS=$'\t' read -r HAS_PASS2 LEGACY_COUNT SELECTED_COUNT <<EOF
+$PLAN_SUMMARY
+EOF
+  if [[ "${LEGACY_COUNT:-0}" -le 0 || "${SELECTED_COUNT:-0}" -le 0 ]]; then
+    echo "ERROR: staging plan for baseline $BASELINE_ID decoded 0 fixtures (legacy=${LEGACY_COUNT:-0}, selected=${SELECTED_COUNT:-0})" >&2
+    exit 2
+  fi
 
   if [[ "$PLATFORM" == "android" ]]; then
     if [[ -n "${ANDROID_SSH_HOST:-}" ]]; then
@@ -886,4 +1107,10 @@ for line in "${BASELINE_LINES[@]}"; do
       exit 2
     fi
   fi
+  PROCESSED_BASELINES=$((PROCESSED_BASELINES + 1))
 done
+
+if [[ "$PROCESSED_BASELINES" -eq 0 ]]; then
+  echo "ERROR: no baselines executed" >&2
+  exit 2
+fi
