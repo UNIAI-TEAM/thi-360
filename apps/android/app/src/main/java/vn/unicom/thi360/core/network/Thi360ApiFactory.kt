@@ -245,14 +245,22 @@ object Thi360ApiFactory {
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(acceptLanguageInterceptor)
             .addInterceptor(platformHeaderInterceptor)
-            .addInterceptor(AuthHeaderInterceptor { sessionManager.currentAccessToken() })
-            .addInterceptor(PrincipalInterceptor(principalStore) { sessionManager.sessionGeneration.value })
+            .addInterceptor(AuthHeaderInterceptor.fromSessionSnapshot { sessionManager.captureRequestSnapshot() })
+            .addInterceptor(
+                PrincipalInterceptor(
+                    principalStore = principalStore,
+                    sessionIdProvider = { sessionManager.currentSessionId() },
+                    onPrincipalMismatch = { sessionId, epoch ->
+                        sessionManager.reportPrincipalMismatch(sessionId, epoch)
+                    },
+                ),
+            )
             .addInterceptor(redactingLogger)
             .authenticator(
                 TokenAuthenticator(
                     tokenRefresher = sessionManager,
                     principalStore = principalStore,
-                    sessionGenerationProvider = { sessionManager.sessionGeneration.value },
+                    sessionIdProvider = { sessionManager.currentSessionId() },
                 ),
             )
             .build()
@@ -282,6 +290,10 @@ object Thi360ApiFactory {
                 authenticatedOkHttpClient.newCall(request)
             },
             principalStore = principalStore,
+            sessionIdProvider = { sessionManager.currentSessionId() },
+            onPrincipalMismatch = { sessionId, epoch ->
+                sessionManager.reportPrincipalMismatch(sessionId, epoch)
+            },
         )
         val realtimeHub = DefaultRealtimeHub(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),

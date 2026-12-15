@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -621,78 +622,98 @@ class SessionPrincipalRestoreTest {
     }
 
     @Test
-    fun loginAccountSwitchDoesNotOpenStreamBBeforeSessionGenerationIncrements() = runBlocking {
-        val server = MockWebServer()
-        server.start()
-        try {
-            val accA = "019320a0-0000-7000-8000-00000000002a"
-            val accB = "019320a0-0000-7000-8000-00000000002b"
-            val streamBOpenedLatch = CountDownLatch(1)
-            val generationWhenStreamBOpened = AtomicLong(-1L)
-            lateinit var stackRef: vn.unicom.thi360.core.network.Thi360SessionStack
+    fun loginAccountSwitchDoesNotOpenStreamBBeforeSessionGenerationIncrements() = runTest {
+        val accA = "019320a0-0000-7000-8000-00000000002a"
+        val accB = "019320a0-0000-7000-8000-00000000002b"
+        val principalStore = PrincipalStore().apply { bind("principal-A") }
+        val tokenStore = InMemoryTokenStore(
+            Tokens("tokenA-switch", "refreshA-switch", 300, 604800, false, "userA", accountId = accA),
+        )
+        val streamA = Channel<SseFrame>(Channel.UNLIMITED)
+        val streamB = Channel<SseFrame>(Channel.UNLIMITED)
+        val streamBOpens = AtomicInteger(0)
+        val generationWhenStreamBOpened = AtomicLong(-1L)
+        val stateWhenStreamBOpened = AtomicReference<SessionState?>(null)
+        val streamBOpenedDuringPrincipalBind = AtomicBoolean(false)
 
-            server.dispatcher = object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
-                    "/api/v1/auth/mobile/login" ->
-                        ContractFixtureLoader.jsonResponse(200, loginBody("tokenB-switch", "refreshB-switch"))
-
-                    "/api/v1/me" -> {
-                        val isB = request.getHeader("Authorization").orEmpty().contains("tokenB")
-                        val principal = if (isB) "principal-B" else "principal-A"
-                        ContractFixtureLoader.jsonResponse(
-                            200,
-                            meBody(if (isB) accB else accA, if (isB) "userB" else "userA"),
-                        ).addHeader(PRINCIPAL_HEADER_NAME, principal)
-                    }
-
-                    "/api/v1/me/events" -> {
-                        val isB = request.getHeader("Authorization").orEmpty().contains("tokenB")
-                        val principal = if (isB) "principal-B" else "principal-A"
-                        if (isB) {
-                            generationWhenStreamBOpened.compareAndSet(-1L, stackRef.sessionManager.sessionGeneration.value)
-                            streamBOpenedLatch.countDown()
-                        }
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setHeader("Content-Type", "text/event-stream")
-                            .setHeader(PRINCIPAL_HEADER_NAME, principal)
-                            .setBody(sseReadyPayload())
-                            .throttleBody(24, 150, TimeUnit.MILLISECONDS)
-                    }
-
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-
-            val tokenStore = InMemoryTokenStore(
-                Tokens("tokenA-switch", "refreshA-switch", 300, 604800, false, "userA", accountId = accA),
-            )
-            val stack = Thi360ApiFactory.createSessionStack(
-                baseUrl = server.url("/").toString(),
-                environment = Environment.DEV,
-                tokenStore = tokenStore,
-                localeProvider = { AppLocale.VI },
-                logger = noOpLogger,
-                resolveAccountIdOnAuth = true,
-            )
-            stackRef = stack
-            val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
-            try {
-                waitUntil { stack.realtimeHub.health.value is Health.Healthy }
-                val genA = stack.sessionManager.sessionGeneration.value
-
-                assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
-                assertTrue(streamBOpenedLatch.await(4, TimeUnit.SECONDS))
-                assertTrue(
-                    "Stream B must not open before sessionGeneration increments from $genA, opened at ${generationWhenStreamBOpened.get()}",
-                    generationWhenStreamBOpened.get() > genA,
+        val authGateway = object : MobileAuthGateway {
+            override suspend fun login(identifier: String, password: String): ApiResult<Tokens> =
+                ApiResult.Success(
+                    Tokens("tokenB-switch", "refreshB-switch", 300, 604800, false, "userB", accountId = accB),
                 )
-            } finally {
-                sub.close()
-                stack.realtimeHub.close()
+
+            override suspend fun refresh(refreshToken: String): ApiResult<Tokens> = error("unused")
+            override suspend fun logout(refreshToken: String): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val sessionManager = SessionManager(
+            tokenStore = tokenStore,
+            authGateway = authGateway,
+            principalStore = principalStore,
+            identityResolver = { ResolvedIdentity(accountId = accB, principal = "principal-B") },
+        )
+
+        val hubScope = kotlinx.coroutines.CoroutineScope(
+            backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler),
+        )
+        val hub = DefaultRealtimeHub(
+            scope = hubScope,
+            streamOpener = SseStreamOpener {
+                val p = principalStore.current()!!
+                if (p == "principal-A") {
+                    StreamOpen.Open(
+                        principal = p,
+                        frames = streamA.consumeAsFlow(),
+                        close = { streamA.close() },
+                    )
+                } else {
+                    streamBOpens.incrementAndGet()
+                    generationWhenStreamBOpened.compareAndSet(-1L, sessionManager.sessionGeneration.value)
+                    stateWhenStreamBOpened.compareAndSet(null, sessionManager.state.value)
+                    StreamOpen.Open(
+                        principal = p,
+                        frames = streamB.consumeAsFlow(),
+                        close = { streamB.close() },
+                    )
+                }
+            },
+            principalStore = principalStore,
+            resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
+            sessionLifecycle = sessionManager.realtimeSessionSource,
+            clockMillis = { testScheduler.currentTime },
+        )
+
+        val principalReadyListener = principalStore.addPrincipalReadyListener { p ->
+            if (p == "principal-B" && streamBOpens.get() > 0) {
+                streamBOpenedDuringPrincipalBind.set(true)
             }
+        }
+        val sub = hub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        try {
+            streamA.trySend(SseFrame("ready", null))
+            assertTrue(hub.health.value is Health.Healthy)
+            val genA = sessionManager.sessionGeneration.value
+
+            assertEquals(LoginOutcome.Authenticated, sessionManager.login("userB", "PassB1!"))
+
+            assertFalse(
+                "Stream B must not open synchronously inside bindRestored before login() finishes",
+                streamBOpenedDuringPrincipalBind.get(),
+            )
+            assertEquals("Stream B must open once after login() completes", 1, streamBOpens.get())
+            assertTrue(
+                "Stream B must not open before sessionGeneration increments from $genA, opened at ${generationWhenStreamBOpened.get()}",
+                generationWhenStreamBOpened.get() > genA,
+            )
+            assertEquals(
+                "Stream B must open only once session state is Active(userB)",
+                SessionState.Active(username = "userB", isOffline = false),
+                stateWhenStreamBOpened.get(),
+            )
         } finally {
-            server.shutdown()
+            principalReadyListener.close()
+            sub.close()
+            hub.close()
         }
     }
 
@@ -1159,5 +1180,195 @@ class SessionPrincipalRestoreTest {
             loginDispatcher.close()
             loginExecutor.shutdownNow()
         }
+    }
+
+    @Test
+    fun loginBCompletingBeforeResponseAndLateEnsureIdentityNeverSignsOutUserB() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val accA = "019320a0-0000-7000-8000-00000000006a"
+            val accB = "019320a0-0000-7000-8000-00000000006b"
+            val requestAReachedServer = CountDownLatch(1)
+            val releaseResponseA = CountDownLatch(1)
+            val meAEntered = CompletableDeferred<Unit>()
+            val releaseMeA = CompletableDeferred<Unit>()
+            val mismatchCallbacks = AtomicInteger(0)
+
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "/api/v1/auth/mobile/login" ->
+                        ContractFixtureLoader.jsonResponse(200, loginBody("token-B-resp", "refresh-B-resp"))
+
+                    "/api/v1/me" -> {
+                        val isB = request.getHeader("Authorization").orEmpty().contains("token-B-resp")
+                        if (!isB) {
+                            meAEntered.complete(Unit)
+                            runBlocking { releaseMeA.await() }
+                        }
+                        ContractFixtureLoader.jsonResponse(
+                            200,
+                            meBody(if (isB) accB else accA, if (isB) "userB" else "userA"),
+                        ).addHeader(PRINCIPAL_HEADER_NAME, if (isB) "principal-B" else "principal-A")
+                    }
+
+                    "/api/v1/me/profile" -> {
+                        requestAReachedServer.countDown()
+                        releaseResponseA.await(5, TimeUnit.SECONDS)
+                        MockResponse()
+                            .setResponseCode(200)
+                            .addHeader(PRINCIPAL_HEADER_NAME, "principal-A")
+                            .setBody("""{"user":"A"}""")
+                    }
+
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+
+            val tokenStore = InMemoryTokenStore(
+                Tokens("token-A-resp", "refresh-A-resp", 300, 604800, false, "userA", accountId = accA),
+            )
+            val stack = Thi360ApiFactory.createSessionStack(
+                baseUrl = server.url("/").toString(),
+                environment = Environment.DEV,
+                tokenStore = tokenStore,
+                localeProvider = { AppLocale.VI },
+                logger = noOpLogger,
+                resolveAccountIdOnAuth = true,
+            )
+            stack.principalStore.addMismatchListener { mismatchCallbacks.incrementAndGet() }
+
+            val sessionAId = stack.sessionManager.currentSessionId()
+            val epochA = stack.principalStore.epoch()
+            try {
+                val requestA = async(Dispatchers.IO) {
+                    runCatching {
+                        stack.authenticatedOkHttpClient.newCall(
+                            Request.Builder().url(server.url("/api/v1/me/profile")).build(),
+                        ).execute().use { it.body.string() }
+                    }
+                }
+                val ensureIdentityA = async(Dispatchers.IO) {
+                    stack.sessionManager.ensurePrincipalOutcome()
+                }
+
+                assertTrue(requestAReachedServer.await(5, TimeUnit.SECONDS))
+                meAEntered.await()
+
+                assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+                assertEquals("principal-B", stack.principalStore.current())
+
+                releaseResponseA.countDown()
+                releaseMeA.complete(Unit)
+
+                val resultA = requestA.await()
+                val ex = resultA.exceptionOrNull() as? PrincipalMismatchException
+                assertTrue("In-flight request A returning after login B must fail staleEpoch", ex != null && ex.staleEpoch)
+                assertEquals(PrincipalResolution.Unsupported, ensureIdentityA.await())
+
+                // Stale mismatch report and stale bindRestoredIfUnset carrying A's session/epoch must be ignored.
+                assertFalse(stack.sessionManager.reportPrincipalMismatch(sessionAId, epochA))
+                assertFalse(stack.principalStore.bindRestoredIfUnset("principal-A", expectedEpoch = epochA))
+
+                assertEquals(0, mismatchCallbacks.get())
+                assertEquals("token-B-resp", tokenStore.read()?.accessToken)
+                assertEquals("principal-B", stack.principalStore.current())
+                assertEquals(SessionState.Active("userB", isOffline = false), stack.sessionManager.state.value)
+                assertFalse(stack.realtimeHub.sessionStopped.value)
+            } finally {
+                releaseResponseA.countDown()
+                releaseMeA.complete(Unit)
+                stack.realtimeHub.close()
+            }
+
+            // Direct SessionManager check: identityResolver returning stale A identity directly after B logs in.
+            val directMeAEntered = CompletableDeferred<Unit>()
+            val releaseDirectMeA = CompletableDeferred<Unit>()
+            val directStore = InMemoryTokenStore(
+                Tokens("token-A-direct", "refresh-A-direct", 300, 604800, false, "userA", accountId = accA),
+            )
+            val directPrincipalStore = PrincipalStore()
+            val directMismatchCount = AtomicInteger(0)
+            directPrincipalStore.addMismatchListener { directMismatchCount.incrementAndGet() }
+            val directResolverCalls = AtomicInteger(0)
+            val directGateway = object : MobileAuthGateway {
+                override suspend fun login(identifier: String, password: String): ApiResult<Tokens> =
+                    ApiResult.Success(
+                        Tokens("token-B-direct", "refresh-B-direct", 300, 604800, false, "userB", accountId = accB),
+                    )
+                override suspend fun refresh(refreshToken: String): ApiResult<Tokens> = error("unused")
+                override suspend fun logout(refreshToken: String): ApiResult<Unit> = ApiResult.Success(Unit)
+            }
+            val directManager = SessionManager(
+                tokenStore = directStore,
+                authGateway = directGateway,
+                principalStore = directPrincipalStore,
+                identityResolver = {
+                    if (directResolverCalls.incrementAndGet() == 1) {
+                        directMeAEntered.complete(Unit)
+                        releaseDirectMeA.await()
+                        ResolvedIdentity(accountId = accA, principal = "principal-A")
+                    } else {
+                        ResolvedIdentity(accountId = accB, principal = "principal-B")
+                    }
+                },
+            )
+            val lateDirectResolveA = async(Dispatchers.IO) { directManager.ensurePrincipalOutcome() }
+            directMeAEntered.await()
+            assertEquals(LoginOutcome.Authenticated, directManager.login("userB", "PassB1!"))
+            releaseDirectMeA.complete(Unit)
+            assertEquals(PrincipalResolution.Unsupported, lateDirectResolveA.await())
+            assertEquals(0, directMismatchCount.get())
+            assertEquals("token-B-direct", directStore.read()?.accessToken)
+            assertEquals("principal-B", directPrincipalStore.current())
+            assertEquals(SessionState.Active("userB", isOffline = false), directManager.state.value)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun loginBCompletingDuringLogoutCleanupOfANeverWipesUserBSession() = runBlocking {
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        val store = InMemoryTokenStore(
+            Tokens("token-A-out", "refresh-A-out", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val principalStore = PrincipalStore().apply { bind("principal-A") }
+        val loggedOutTokens = mutableListOf<String>()
+        val gateway = object : MobileAuthGateway {
+            override suspend fun login(identifier: String, password: String): ApiResult<Tokens> =
+                ApiResult.Success(
+                    Tokens("token-B-fresh", "refresh-B-fresh", 300, 604800, false, "userB", accountId = "acc-B"),
+                )
+
+            override suspend fun refresh(refreshToken: String): ApiResult<Tokens> = error("unused")
+            override suspend fun logout(refreshToken: String): ApiResult<Unit> {
+                loggedOutTokens += refreshToken
+                return ApiResult.Success(Unit)
+            }
+        }
+        val sessionManager = SessionManager(
+            tokenStore = store,
+            authGateway = gateway,
+            principalStore = principalStore,
+            beforeLogout = {
+                cleanupEntered.complete(Unit)
+                releaseCleanup.await()
+            },
+            identityResolver = { ResolvedIdentity(accountId = "acc-B", principal = "principal-B") },
+        )
+
+        val logoutAJob = launch(Dispatchers.IO) { sessionManager.logout() }
+        cleanupEntered.await()
+
+        assertEquals(LoginOutcome.Authenticated, sessionManager.login("userB", "PassB1!"))
+        releaseCleanup.complete(Unit)
+        logoutAJob.join()
+
+        assertEquals("token-B-fresh", store.read()?.accessToken)
+        assertEquals("principal-B", principalStore.current())
+        assertEquals(SessionState.Active(username = "userB", isOffline = false), sessionManager.state.value)
+        assertEquals(listOf("refresh-A-out"), loggedOutTokens)
     }
 }

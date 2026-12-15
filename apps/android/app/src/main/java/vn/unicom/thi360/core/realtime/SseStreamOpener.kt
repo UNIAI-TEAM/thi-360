@@ -11,6 +11,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
 import vn.unicom.thi360.core.network.ApiErrorParser
+import vn.unicom.thi360.core.network.SessionRequestStamp
 
 sealed interface StreamOpen {
     data class Open(
@@ -34,11 +35,14 @@ fun interface SseStreamOpener {
 class OkHttpSseStreamOpener(
     private val callFactory: () -> Call,
     private val principalStore: PrincipalStore,
+    private val sessionIdProvider: (() -> Long)? = null,
+    private val onPrincipalMismatch: ((expectedSessionId: Long, expectedEpoch: Long) -> Boolean)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SseStreamOpener {
 
     override suspend fun open(): StreamOpen {
         val openEpoch = principalStore.epoch()
+        val openSessionId = sessionIdProvider?.invoke()
         val call = callFactory()
         val response = try {
             awaitCall(call)
@@ -46,7 +50,13 @@ class OkHttpSseStreamOpener(
             return StreamOpen.Mismatch
         }
 
-        if (principalStore.epoch() != openEpoch) {
+        val stamp = response.request.tag(SessionRequestStamp::class.java)
+        val expectedEpoch = stamp?.principalEpoch ?: openEpoch
+        val expectedSessionId = stamp?.sessionId ?: openSessionId
+
+        if (principalStore.epoch() != expectedEpoch ||
+            (expectedSessionId != null && sessionIdProvider != null && sessionIdProvider() != expectedSessionId)
+        ) {
             response.close()
             return StreamOpen.Mismatch
         }
@@ -55,7 +65,11 @@ class OkHttpSseStreamOpener(
         val expectedPrincipal = principalStore.current()
         if (receivedPrincipal != null && expectedPrincipal != null && receivedPrincipal != expectedPrincipal) {
             response.close()
-            principalStore.reportMismatch()
+            if (onPrincipalMismatch != null && expectedSessionId != null) {
+                onPrincipalMismatch(expectedSessionId, expectedEpoch)
+            } else {
+                principalStore.reportMismatch(expectedEpoch = expectedEpoch)
+            }
             return StreamOpen.Mismatch
         }
 

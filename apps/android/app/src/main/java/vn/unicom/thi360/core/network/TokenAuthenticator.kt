@@ -15,7 +15,7 @@ class TransientAuthRefreshException(message: String) : IOException(message)
 class TokenAuthenticator(
     private val tokenRefresher: TokenRefresher,
     private val principalStore: PrincipalStore? = null,
-    private val sessionGenerationProvider: (() -> Long)? = null,
+    private val sessionIdProvider: (() -> Long)? = null,
 ) : Authenticator {
 
     @Throws(IOException::class)
@@ -27,20 +27,19 @@ class TokenAuthenticator(
             return null
         }
 
-        val stamp = response.request.tag(SessionRequestStamp::class.java)
-        if (isSessionChanged(stamp)) {
+        val failedToken = AuthHeaderInterceptor.extractBearerToken(
+            response.request.header(AuthHeaderInterceptor.HEADER_AUTHORIZATION),
+        ) ?: return null
+
+        val stamp = response.request.tag(SessionRequestStamp::class.java) ?: return null
+        if (!stamp.hadBearerToken || isSessionChanged(stamp)) {
             return null
         }
-
-        val failedToken = response.request
-            .header(AuthHeaderInterceptor.HEADER_AUTHORIZATION)
-            ?.removePrefix(AuthHeaderInterceptor.BEARER_PREFIX)
-            ?.takeIf { it.isNotBlank() }
 
         val outcome = runBlocking {
             tokenRefresher.refreshSession(
                 failedAccessToken = failedToken,
-                expectedSessionGeneration = stamp?.sessionGeneration,
+                expectedSessionId = stamp.sessionId,
             )
         }
         return when (outcome) {
@@ -68,12 +67,11 @@ class TokenAuthenticator(
         }
     }
 
-    private fun isSessionChanged(stamp: SessionRequestStamp?): Boolean {
-        if (stamp == null) return false
+    private fun isSessionChanged(stamp: SessionRequestStamp): Boolean {
         if (principalStore != null && principalStore.epoch() != stamp.principalEpoch) {
             return true
         }
-        if (sessionGenerationProvider != null && sessionGenerationProvider() != stamp.sessionGeneration) {
+        if (sessionIdProvider != null && sessionIdProvider() != stamp.sessionId) {
             return true
         }
         return false

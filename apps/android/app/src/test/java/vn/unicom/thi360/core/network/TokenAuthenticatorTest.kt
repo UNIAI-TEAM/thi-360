@@ -506,4 +506,167 @@ class TokenAuthenticatorTest {
             stack.realtimeHub.close()
         }
     }
+
+    @Test
+    fun staggered401RequestsOnRestoredTokenSameSessionRefreshOnceAndBothSucceed() = runBlocking {
+        val bothArrivedWithOldToken = CountDownLatch(2)
+        val allowR2ToReceive401 = CountDownLatch(1)
+        val refreshCalls = AtomicInteger(0)
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+        val refreshBody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
+            .replace("fixture-access-token", "fresh-restored-2")
+            .replace("fixture-refresh-token", "refresh-restored-2")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> {
+                    refreshCalls.incrementAndGet()
+                    ContractFixtureLoader.jsonResponse(200, refreshBody)
+                }
+
+                "/api/v1/me/item-1" -> {
+                    if (request.getHeader("Authorization") == "Bearer fresh-restored-2") {
+                        MockResponse().setResponseCode(200).setBody("""{"id":"1"}""")
+                    } else {
+                        bothArrivedWithOldToken.countDown()
+                        bothArrivedWithOldToken.await(5, TimeUnit.SECONDS)
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    }
+                }
+
+                "/api/v1/me/item-2" -> {
+                    if (request.getHeader("Authorization") == "Bearer fresh-restored-2") {
+                        MockResponse().setResponseCode(200).setBody("""{"id":"2"}""")
+                    } else {
+                        bothArrivedWithOldToken.countDown()
+                        allowR2ToReceive401.await(5, TimeUnit.SECONDS)
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    }
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val tokenStore = InMemoryTokenStore(
+            Tokens("expired-restored-1", "refresh-restored-1", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+
+        try {
+            val r1 = async(Dispatchers.IO) {
+                stack.authenticatedOkHttpClient.newCall(
+                    Request.Builder().url(server.url("/api/v1/me/item-1")).build(),
+                ).execute().use { it.code }
+            }
+            val r2 = async(Dispatchers.IO) {
+                stack.authenticatedOkHttpClient.newCall(
+                    Request.Builder().url(server.url("/api/v1/me/item-2")).build(),
+                ).execute().use { it.code }
+            }
+
+            assertEquals("R1 must refresh and succeed with 200", 200, r1.await())
+            assertEquals("R1 must have refreshed once before R2 receives 401", 1, refreshCalls.get())
+            assertEquals("fresh-restored-2", tokenStore.read()?.accessToken)
+
+            allowR2ToReceive401.countDown()
+            assertEquals("Staggered R2 of the same restored session must reuse refreshed token and succeed", 200, r2.await())
+            assertEquals("Staggered R2 must not trigger a second refresh", 1, refreshCalls.get())
+        } finally {
+            allowR2ToReceive401.countDown()
+            stack.realtimeHub.close()
+        }
+    }
+
+    @Test
+    fun loginBCompletingDuringRefreshOfANeverReplaysAOrOverwritesB() = runBlocking {
+        val refreshAStarted = CountDownLatch(1)
+        val allowRefreshAReturn = CountDownLatch(1)
+        val postBReplays = AtomicInteger(0)
+        val postANewReplays = AtomicInteger(0)
+
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B-live")
+            .replace("fixture-refresh-token", "refresh-B-live")
+        val refreshABody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
+            .replace("fixture-access-token", "token-A-stale-new")
+            .replace("fixture-refresh-token", "refresh-A-stale-new")
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/login" -> ContractFixtureLoader.jsonResponse(200, loginBBody)
+
+                "/api/v1/auth/mobile/refresh" -> {
+                    refreshAStarted.countDown()
+                    allowRefreshAReturn.await(5, TimeUnit.SECONDS)
+                    ContractFixtureLoader.jsonResponse(200, refreshABody)
+                }
+
+                "/api/v1/me/support/drafts" -> when (request.getHeader("Authorization")) {
+                    "Bearer token-A-expired" -> ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    "Bearer token-B-live" -> {
+                        postBReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200)
+                    }
+                    "Bearer token-A-stale-new" -> {
+                        postANewReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200)
+                    }
+                    else -> MockResponse().setResponseCode(401)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val tokenStore = InMemoryTokenStore(
+            Tokens("token-A-expired", "refresh-A-1", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind("principal-A")
+
+        try {
+            val callA = async(Dispatchers.IO) {
+                runCatching {
+                    stack.authenticatedOkHttpClient.newCall(
+                        Request.Builder()
+                            .url(server.url("/api/v1/me/support/drafts"))
+                            .post("""{"title":"A"}""".toRequestBody("application/json".toMediaType()))
+                            .build(),
+                    ).execute().use { it.code }
+                }
+            }
+
+            assertTrue(refreshAStarted.await(5, TimeUnit.SECONDS))
+            assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+            stack.principalStore.bind("principal-B")
+
+            allowRefreshAReturn.countDown()
+            callA.await()
+
+            assertEquals(0, postBReplays.get())
+            assertEquals(0, postANewReplays.get())
+            assertEquals("token-B-live", tokenStore.read()?.accessToken)
+            assertEquals("principal-B", stack.principalStore.current())
+            assertEquals(SessionState.Active(username = "userB", isOffline = false), stack.sessionManager.state.value)
+        } finally {
+            allowRefreshAReturn.countDown()
+            stack.realtimeHub.close()
+        }
+    }
 }

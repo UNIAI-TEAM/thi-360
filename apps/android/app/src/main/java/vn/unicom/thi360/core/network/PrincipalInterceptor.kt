@@ -8,13 +8,15 @@ import vn.unicom.thi360.core.realtime.PrincipalMismatchException
 import vn.unicom.thi360.core.realtime.PrincipalStore
 
 internal data class SessionRequestStamp(
-    val sessionGeneration: Long,
+    val sessionId: Long,
     val principalEpoch: Long,
+    val hadBearerToken: Boolean = true,
 )
 
 class PrincipalInterceptor(
     private val principalStore: PrincipalStore,
-    private val sessionGenerationProvider: () -> Long = { 0L },
+    private val sessionIdProvider: () -> Long = { 0L },
+    private val onPrincipalMismatch: ((expectedSessionId: Long, expectedEpoch: Long) -> Boolean)? = null,
 ) : Interceptor {
 
     @Throws(IOException::class)
@@ -25,14 +27,28 @@ class PrincipalInterceptor(
             return chain.proceed(request)
         }
 
-        val sentEpoch = principalStore.epoch()
-        val sentGeneration = sessionGenerationProvider()
-        val taggedRequest = request.newBuilder()
-            .tag(SessionRequestStamp::class.java, SessionRequestStamp(sentGeneration, sentEpoch))
-            .build()
+        val existingStamp = request.tag(SessionRequestStamp::class.java)
+        val stamp = existingStamp ?: SessionRequestStamp(
+            sessionId = sessionIdProvider(),
+            principalEpoch = principalStore.epoch(),
+            hadBearerToken = AuthHeaderInterceptor.hasValidBearerHeader(
+                request.header(AuthHeaderInterceptor.HEADER_AUTHORIZATION),
+            ),
+        )
+        if (existingStamp != null && isStale(stamp)) {
+            throw PrincipalMismatchException(staleEpoch = true)
+        }
+
+        val taggedRequest = if (existingStamp != null) {
+            request
+        } else {
+            request.newBuilder()
+                .tag(SessionRequestStamp::class.java, stamp)
+                .build()
+        }
         val response = chain.proceed(taggedRequest)
 
-        if (principalStore.epoch() != sentEpoch || sessionGenerationProvider() != sentGeneration) {
+        if (isStale(stamp)) {
             if (response.code == HTTP_UNAUTHORIZED && principalStore.current() == null) {
                 return response
             }
@@ -44,12 +60,19 @@ class PrincipalInterceptor(
         val expected = principalStore.current()
         if (received != null && expected != null && received != expected) {
             response.close()
-            principalStore.reportMismatch()
-            throw PrincipalMismatchException(staleEpoch = false)
+            val mismatchAccepted = if (onPrincipalMismatch != null) {
+                onPrincipalMismatch(stamp.sessionId, stamp.principalEpoch)
+            } else {
+                principalStore.reportMismatch(expectedEpoch = stamp.principalEpoch)
+            }
+            throw PrincipalMismatchException(staleEpoch = !mismatchAccepted)
         }
 
         return response
     }
+
+    private fun isStale(stamp: SessionRequestStamp): Boolean =
+        principalStore.epoch() != stamp.principalEpoch || sessionIdProvider() != stamp.sessionId
 
     companion object {
         private const val HTTP_UNAUTHORIZED = 401

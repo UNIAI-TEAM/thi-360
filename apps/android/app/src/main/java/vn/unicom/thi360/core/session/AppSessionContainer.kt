@@ -2,6 +2,7 @@ package vn.unicom.thi360.core.session
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReference
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.config.AppEnvironment
@@ -12,9 +13,14 @@ import vn.unicom.thi360.core.realtime.RealtimeHub
 import vn.unicom.thi360.core.storage.KeystoreTokenStore
 
 object AppSessionContainer {
+    private class OwnerEntry(
+        val ref: WeakReference<Any>,
+        val hub: RealtimeHub,
+    )
+
     private val currentLocale = AtomicReference(AppLocale.Default)
-    private val attachedActivityHubs = LinkedHashMap<String, RealtimeHub>()
-    private val foregroundActivityHubs = LinkedHashMap<String, RealtimeHub>()
+    private val attachedActivityHubs = ArrayList<OwnerEntry>()
+    private val foregroundActivityHubs = ArrayList<OwnerEntry>()
 
     @Volatile
     private var cachedAppContext: Context? = null
@@ -26,45 +32,109 @@ object AppSessionContainer {
         currentLocale.set(locale)
     }
 
-    fun currentRealtimeHubOrNull(): RealtimeHub? = synchronized(this) {
-        val currentHub = stack?.realtimeHub ?: return@synchronized null
-        if (attachedActivityHubs.values.any { it === currentHub }) currentHub else null
+    fun currentRealtimeHubOrNull(): RealtimeHub? {
+        val hubsToBackground: List<RealtimeHub>
+        val result = synchronized(this) {
+            hubsToBackground = pruneDeadOwnersLocked()
+            val currentHub = stack?.realtimeHub ?: return@synchronized null
+            if (hasLiveOwnerLocked(attachedActivityHubs, currentHub)) currentHub else null
+        }
+        hubsToBackground.forEach { it.onBackground() }
+        return result
     }
 
-    internal fun onActivityAttached(ownerId: String, hub: RealtimeHub) {
+    internal fun onActivityAttached(owner: Any, hub: RealtimeHub) {
+        val hubsToBackground = synchronized(this) {
+            val pruned = pruneDeadOwnersLocked()
+            putOwnerLocked(attachedActivityHubs, owner, hub)
+            pruned
+        }
+        hubsToBackground.forEach { it.onBackground() }
+    }
+
+    internal fun onActivityStarted(owner: Any, hub: RealtimeHub) {
+        val becameForeground: Boolean
+        val hubsToBackground: List<RealtimeHub>
         synchronized(this) {
-            attachedActivityHubs[ownerId] = hub
+            hubsToBackground = pruneDeadOwnersLocked().filter { it !== hub }
+            putOwnerLocked(attachedActivityHubs, owner, hub)
+            val wasForeground = hasLiveOwnerLocked(foregroundActivityHubs, hub)
+            putOwnerLocked(foregroundActivityHubs, owner, hub)
+            becameForeground = !wasForeground
         }
-    }
-
-    internal fun onActivityStarted(ownerId: String, hub: RealtimeHub) {
-        val becameForeground = synchronized(this) {
-            attachedActivityHubs[ownerId] = hub
-            val wasForeground = foregroundActivityHubs.values.any { it === hub }
-            foregroundActivityHubs[ownerId] = hub
-            !wasForeground
-        }
+        hubsToBackground.forEach { it.onBackground() }
         if (becameForeground) {
             hub.onForeground()
         }
     }
 
-    internal fun onActivityStopped(ownerId: String) {
-        val hubToBackground = synchronized(this) {
-            val hub = foregroundActivityHubs.remove(ownerId) ?: return@synchronized null
-            if (foregroundActivityHubs.values.none { it === hub }) hub else null
+    internal fun onActivityStopped(owner: Any) {
+        val hubsToBackground = synchronized(this) {
+            val toBackground = pruneDeadOwnersLocked().toMutableList()
+            val hub = removeOwnerLocked(foregroundActivityHubs, owner)
+            if (hub != null && !hasLiveOwnerLocked(foregroundActivityHubs, hub) && toBackground.none { it === hub }) {
+                toBackground.add(hub)
+            }
+            toBackground
         }
-        hubToBackground?.onBackground()
+        hubsToBackground.forEach { it.onBackground() }
     }
 
-    internal fun onActivityDetached(ownerId: String, notifyBackground: Boolean = true) {
-        val hubToBackground = synchronized(this) {
-            attachedActivityHubs.remove(ownerId)
-            val hub = foregroundActivityHubs.remove(ownerId) ?: return@synchronized null
-            if (notifyBackground && foregroundActivityHubs.values.none { it === hub }) hub else null
+    internal fun onActivityDetached(owner: Any, notifyBackground: Boolean = true) {
+        val hubsToBackground = synchronized(this) {
+            val toBackground = pruneDeadOwnersLocked().toMutableList()
+            val removedAttachedHub = removeOwnerLocked(attachedActivityHubs, owner)
+            val removedForegroundHub = removeOwnerLocked(foregroundActivityHubs, owner)
+            if (notifyBackground) {
+                val targetHub = removedForegroundHub ?: removedAttachedHub
+                val shouldBackground = targetHub != null &&
+                    !hasLiveOwnerLocked(foregroundActivityHubs, targetHub) &&
+                    (removedForegroundHub != null || !hasLiveOwnerLocked(attachedActivityHubs, targetHub))
+                if (shouldBackground && toBackground.none { it === targetHub }) {
+                    toBackground.add(targetHub)
+                }
+            }
+            toBackground
         }
-        hubToBackground?.onBackground()
+        hubsToBackground.forEach { it.onBackground() }
     }
+
+    private fun pruneDeadOwnersLocked(): List<RealtimeHub> {
+        attachedActivityHubs.removeAll { it.ref.get() == null }
+        val orphanedForegroundHubs = ArrayList<RealtimeHub>()
+        val iter = foregroundActivityHubs.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.ref.get() == null) {
+                iter.remove()
+                if (orphanedForegroundHubs.none { it === entry.hub }) {
+                    orphanedForegroundHubs.add(entry.hub)
+                }
+            }
+        }
+        return orphanedForegroundHubs.filter { hub -> !hasLiveOwnerLocked(foregroundActivityHubs, hub) }
+    }
+
+    private fun putOwnerLocked(entries: MutableList<OwnerEntry>, owner: Any, hub: RealtimeHub) {
+        entries.removeAll { it.ref.get() === owner }
+        entries.add(OwnerEntry(WeakReference(owner), hub))
+    }
+
+    private fun removeOwnerLocked(entries: MutableList<OwnerEntry>, owner: Any): RealtimeHub? {
+        var removed: RealtimeHub? = null
+        val iter = entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.ref.get() === owner) {
+                removed = entry.hub
+                iter.remove()
+            }
+        }
+        return removed
+    }
+
+    private fun hasLiveOwnerLocked(entries: List<OwnerEntry>, hub: RealtimeHub): Boolean =
+        entries.any { it.hub === hub && it.ref.get() != null }
 
     fun get(context: Context): Thi360SessionStack {
         val appContext = context.applicationContext
@@ -79,8 +149,8 @@ object AppSessionContainer {
             } else {
                 val previousHub = current?.realtimeHub
                 if (previousHub != null) {
-                    attachedActivityHubs.entries.removeAll { it.value === previousHub }
-                    foregroundActivityHubs.entries.removeAll { it.value === previousHub }
+                    attachedActivityHubs.removeAll { it.hub === previousHub }
+                    foregroundActivityHubs.removeAll { it.hub === previousHub }
                 }
                 val tokenStore = KeystoreTokenStore.create(appContext)
                 val app = appContext as? Thi360Application
@@ -110,8 +180,8 @@ object AppSessionContainer {
         synchronized(this) {
             val previousHub = stack?.realtimeHub
             if (previousHub != null && previousHub !== testStack?.realtimeHub) {
-                attachedActivityHubs.entries.removeAll { it.value === previousHub }
-                foregroundActivityHubs.entries.removeAll { it.value === previousHub }
+                attachedActivityHubs.removeAll { it.hub === previousHub }
+                foregroundActivityHubs.removeAll { it.hub === previousHub }
             }
             if (testStack == null) {
                 attachedActivityHubs.clear()

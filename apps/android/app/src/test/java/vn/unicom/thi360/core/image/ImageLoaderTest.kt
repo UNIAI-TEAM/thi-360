@@ -42,8 +42,12 @@ import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
+import vn.unicom.thi360.core.realtime.PrincipalMismatchException
 import vn.unicom.thi360.core.session.LoginOutcome
 import vn.unicom.thi360.core.session.SessionCleanup
+import vn.unicom.thi360.core.session.SessionState
+import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
@@ -261,6 +265,83 @@ class ImageLoaderTest {
                 refreshCalls.get(),
             )
         } finally {
+            loader.close()
+            stack.realtimeHub.close()
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun authenticatedImageRequestAInterruptedByLoginBRejectsStaleResponseWithoutSigningOutUserB() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Thi360Application>()
+        val server = MockWebServer()
+        server.start()
+        val imageAReachedServer = CountDownLatch(1)
+        val releaseImageAResponse = CountDownLatch(1)
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B-img-live")
+            .replace("fixture-refresh-token", "refresh-B-img-live")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/login" -> ContractFixtureLoader.jsonResponse(200, loginBBody)
+
+                "/media/avatar-a.png" -> {
+                    imageAReachedServer.countDown()
+                    releaseImageAResponse.await(5, TimeUnit.SECONDS)
+                    MockResponse()
+                        .setResponseCode(200)
+                        .addHeader(PRINCIPAL_HEADER_NAME, "principal-A")
+                        .setBody("image-a")
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val noOpLogger = object : AppLogger {
+            override fun debug(tag: String, message: String) = Unit
+            override fun warn(tag: String, message: String) = Unit
+        }
+        val tokenStore = InMemoryTokenStore(
+            Tokens("token-A-img", "refresh-A-img", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind("principal-A")
+        val loader = Thi360ImageLoader.create(
+            context = context,
+            apiBaseUrl = server.url("/").toString(),
+            sessionStack = stack,
+        )
+
+        try {
+            val imageCall = async(Dispatchers.IO) {
+                runCatching {
+                    loader.okHttpClient.newCall(
+                        Request.Builder().url(server.url("/media/avatar-a.png")).build(),
+                    ).execute().use { it.body.string() }
+                }
+            }
+            assertTrue(imageAReachedServer.await(5, TimeUnit.SECONDS))
+            assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+            stack.principalStore.bind("principal-B")
+
+            releaseImageAResponse.countDown()
+            val result = imageCall.await()
+            val ex = result.exceptionOrNull() as? PrincipalMismatchException
+            assertTrue("Stale image response for A must fail with staleEpoch=true", ex != null && ex.staleEpoch)
+            assertEquals("token-B-img-live", tokenStore.read()?.accessToken)
+            assertEquals("principal-B", stack.principalStore.current())
+            assertEquals(SessionState.Active("userB", isOffline = false), stack.sessionManager.state.value)
+        } finally {
+            releaseImageAResponse.countDown()
             loader.close()
             stack.realtimeHub.close()
             server.shutdown()

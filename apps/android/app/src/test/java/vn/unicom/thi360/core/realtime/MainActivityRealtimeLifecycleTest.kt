@@ -19,6 +19,8 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -329,6 +331,125 @@ class MainActivityRealtimeLifecycleTest {
             destroyed = true
         } finally {
             if (!destroyed) runCatching { controller.stop().destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun configChangeRecreatedActivityDestroyedBeforeOnStartBackgroundsHub() {
+        val principal = "principal-cfg-destroy"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(ssePayload())
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-cfg", "refresh-cfg", 300, 604800, false, "student.cfg", accountId = "acc-cfg"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val owner1 = Any()
+        val owner2 = Any()
+        try {
+            AppSessionContainer.onActivityAttached(owner1, stack.realtimeHub)
+            AppSessionContainer.onActivityStarted(owner1, stack.realtimeHub)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            // Activity #1 detaches for configuration change without backgrounding hub.
+            AppSessionContainer.onActivityDetached(owner1, notifyBackground = false)
+            assertTrue(stack.realtimeHub.health.value is Health.Healthy)
+
+            // Activity #2 attaches in onCreate() then is destroyed before reaching onStart().
+            AppSessionContainer.onActivityAttached(owner2, stack.realtimeHub)
+            AppSessionContainer.onActivityDetached(owner2, notifyBackground = true)
+
+            assertEquals(
+                "Destroying recreated Activity #2 before onStart() must background hub to Idle",
+                Health.Idle,
+                stack.realtimeHub.health.value,
+            )
+            assertNull(AppSessionContainer.currentRealtimeHubOrNull())
+        } finally {
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun garbageCollectedOwnerWithoutOnDestroyIsPrunedAndReturnsNullHub() {
+        val principal = "principal-gc"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(ssePayload())
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-gc", "refresh-gc", 300, 604800, false, "student.gc", accountId = "acc-gc"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        try {
+            var transientOwner: Any? = Any()
+            val weakProbe = java.lang.ref.WeakReference(transientOwner)
+            AppSessionContainer.onActivityAttached(transientOwner!!, stack.realtimeHub)
+            AppSessionContainer.onActivityStarted(transientOwner, stack.realtimeHub)
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+            assertSame(stack.realtimeHub, AppSessionContainer.currentRealtimeHubOrNull())
+
+            transientOwner = null
+            val gcDeadline = System.currentTimeMillis() + 5_000L
+            while (weakProbe.get() != null && System.currentTimeMillis() < gcDeadline) {
+                System.gc()
+                System.runFinalization()
+            }
+            assertNull("WeakReference probe must be collected after dropping owner", weakProbe.get())
+            assertNull(
+                "GC'd owner without onDestroy() must be pruned so currentRealtimeHubOrNull() returns null",
+                AppSessionContainer.currentRealtimeHubOrNull(),
+            )
+            assertEquals(
+                "Pruning the last GC'd foreground owner must background hub to Idle",
+                Health.Idle,
+                stack.realtimeHub.health.value,
+            )
+        } finally {
             sub.close()
             stack.realtimeHub.close()
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()

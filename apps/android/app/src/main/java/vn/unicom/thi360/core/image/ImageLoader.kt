@@ -12,32 +12,66 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import vn.unicom.thi360.core.network.AuthHeaderInterceptor
+import vn.unicom.thi360.core.network.PrincipalInterceptor
+import vn.unicom.thi360.core.network.SessionRequestStamp
 import vn.unicom.thi360.core.network.Thi360SessionStack
 import vn.unicom.thi360.core.network.TokenAuthenticator
+import vn.unicom.thi360.core.realtime.PrincipalStore
 import vn.unicom.thi360.core.session.SessionCleanup
+import vn.unicom.thi360.core.session.SessionRequestSnapshot
 import vn.unicom.thi360.core.session.TokenRefresher
 
 internal class HostScopedBearerInterceptor(
     private val apiHost: String,
-    private val accessTokenProvider: () -> String?,
+    private val sessionSnapshotProvider: () -> SessionRequestSnapshot,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        val builder = original.newBuilder().removeHeader(AUTHORIZATION_HEADER)
-        if (original.url.host.equals(apiHost, ignoreCase = true) &&
-            !original.url.encodedPath.startsWith(PUBLIC_API_PATH_PREFIX)
-        ) {
-            val token = accessTokenProvider()
-            if (!token.isNullOrBlank()) {
-                builder.header(AUTHORIZATION_HEADER, "Bearer $token")
+        val builder = original.newBuilder().removeHeader(AuthHeaderInterceptor.HEADER_AUTHORIZATION)
+        if (isAuthenticatedApiHostRequest(apiHost, original.url.host, original.url.encodedPath)) {
+            val snapshot = sessionSnapshotProvider()
+            val token = snapshot.accessToken?.takeIf { it.isNotBlank() }
+            if (token != null) {
+                builder.header(
+                    AuthHeaderInterceptor.HEADER_AUTHORIZATION,
+                    "${AuthHeaderInterceptor.BEARER_PREFIX}$token",
+                )
             }
+            builder.tag(
+                SessionRequestStamp::class.java,
+                SessionRequestStamp(
+                    sessionId = snapshot.sessionId,
+                    principalEpoch = snapshot.principalEpoch,
+                    hadBearerToken = token != null,
+                ),
+            )
         }
         return chain.proceed(builder.build())
     }
 
     companion object {
-        private const val AUTHORIZATION_HEADER = "Authorization"
         internal const val PUBLIC_API_PATH_PREFIX = "/api/v1/public/"
+
+        internal fun isAuthenticatedApiHostRequest(
+            apiHost: String,
+            host: String,
+            encodedPath: String,
+        ): Boolean = host.equals(apiHost, ignoreCase = true) &&
+            !encodedPath.startsWith(PUBLIC_API_PATH_PREFIX)
+    }
+}
+
+internal class HostScopedPrincipalInterceptor(
+    private val apiHost: String,
+    private val delegate: PrincipalInterceptor,
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val url = chain.request().url
+        if (!HostScopedBearerInterceptor.isAuthenticatedApiHostRequest(apiHost, url.host, url.encodedPath)) {
+            return chain.proceed(chain.request())
+        }
+        return delegate.intercept(chain)
     }
 }
 
@@ -47,9 +81,7 @@ internal class HostScopedTokenAuthenticator(
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
         val url = response.request.url
-        if (!url.host.equals(apiHost, ignoreCase = true) ||
-            url.encodedPath.startsWith(HostScopedBearerInterceptor.PUBLIC_API_PATH_PREFIX)
-        ) {
+        if (!HostScopedBearerInterceptor.isAuthenticatedApiHostRequest(apiHost, url.host, url.encodedPath)) {
             return null
         }
         return delegate.authenticate(route, response)
@@ -77,12 +109,17 @@ class Thi360ImageLoader(
             apiBaseUrl: String,
             sessionStack: Thi360SessionStack,
             sessionCleanup: SessionCleanup? = null,
-        ): Thi360ImageLoader = create(
+        ): Thi360ImageLoader = createInternal(
             context = context,
             apiBaseUrl = apiBaseUrl,
             baseOkHttpClient = sessionStack.publicOkHttpClient,
-            accessTokenProvider = { sessionStack.sessionManager.currentAccessToken() },
+            sessionSnapshotProvider = { sessionStack.sessionManager.captureRequestSnapshot() },
             tokenRefresher = sessionStack.sessionManager,
+            principalStore = sessionStack.principalStore,
+            sessionIdProvider = { sessionStack.sessionManager.currentSessionId() },
+            onPrincipalMismatch = { sessionId, epoch ->
+                sessionStack.sessionManager.reportPrincipalMismatch(sessionId, epoch)
+            },
             sessionCleanup = sessionCleanup,
         )
 
@@ -93,15 +130,62 @@ class Thi360ImageLoader(
             accessTokenProvider: () -> String?,
             tokenRefresher: TokenRefresher? = null,
             sessionCleanup: SessionCleanup? = null,
+        ): Thi360ImageLoader = createInternal(
+            context = context,
+            apiBaseUrl = apiBaseUrl,
+            baseOkHttpClient = baseOkHttpClient,
+            sessionSnapshotProvider = {
+                SessionRequestSnapshot(
+                    sessionId = 0L,
+                    principalEpoch = 0L,
+                    accessToken = accessTokenProvider()?.takeIf { it.isNotBlank() },
+                )
+            },
+            tokenRefresher = tokenRefresher,
+            principalStore = null,
+            sessionIdProvider = null,
+            onPrincipalMismatch = null,
+            sessionCleanup = sessionCleanup,
+        )
+
+        private fun createInternal(
+            context: Context,
+            apiBaseUrl: String,
+            baseOkHttpClient: OkHttpClient,
+            sessionSnapshotProvider: () -> SessionRequestSnapshot,
+            tokenRefresher: TokenRefresher?,
+            principalStore: PrincipalStore?,
+            sessionIdProvider: (() -> Long)?,
+            onPrincipalMismatch: ((Long, Long) -> Boolean)?,
+            sessionCleanup: SessionCleanup?,
         ): Thi360ImageLoader {
             val apiHost = apiBaseUrl.toHttpUrlOrNull()?.host
                 ?: error("Invalid apiBaseUrl for ImageLoader: $apiBaseUrl")
             val clientBuilder = baseOkHttpClient.newBuilder()
                 .cache(null)
-                .addInterceptor(HostScopedBearerInterceptor(apiHost, accessTokenProvider))
+                .addInterceptor(HostScopedBearerInterceptor(apiHost, sessionSnapshotProvider))
+            if (principalStore != null) {
+                clientBuilder.addInterceptor(
+                    HostScopedPrincipalInterceptor(
+                        apiHost = apiHost,
+                        delegate = PrincipalInterceptor(
+                            principalStore = principalStore,
+                            sessionIdProvider = sessionIdProvider ?: { 0L },
+                            onPrincipalMismatch = onPrincipalMismatch,
+                        ),
+                    ),
+                )
+            }
             if (tokenRefresher != null) {
                 clientBuilder.authenticator(
-                    HostScopedTokenAuthenticator(apiHost, TokenAuthenticator(tokenRefresher)),
+                    HostScopedTokenAuthenticator(
+                        apiHost = apiHost,
+                        delegate = TokenAuthenticator(
+                            tokenRefresher = tokenRefresher,
+                            principalStore = principalStore,
+                            sessionIdProvider = sessionIdProvider,
+                        ),
+                    ),
                 )
             }
             val imageOkHttpClient = clientBuilder.build()

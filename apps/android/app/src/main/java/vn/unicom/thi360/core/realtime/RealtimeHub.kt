@@ -72,6 +72,7 @@ class DefaultRealtimeHub(
     private var isForeground = initiallyForeground
     private var lastSessionStatus: RealtimeSessionStatus =
         initialSessionSnapshot?.status ?: RealtimeSessionStatus.ACTIVE
+    private var lastProcessedSessionSnapshot: RealtimeSessionSnapshot? = initialSessionSnapshot
     private var lastActiveGeneration: Long? =
         if (initialSessionSnapshot?.status == RealtimeSessionStatus.ACTIVE) {
             initialSessionSnapshot.generation
@@ -229,7 +230,12 @@ class DefaultRealtimeHub(
         var shouldEvaluate = false
         synchronized(lock) {
             if (closed) return
-            when (snapshot.status) {
+            val effective = sessionLifecycle?.current ?: snapshot
+            if (effective == lastProcessedSessionSnapshot) {
+                return
+            }
+            lastProcessedSessionSnapshot = effective
+            when (effective.status) {
                 RealtimeSessionStatus.SIGNED_OUT -> {
                     streamSequence += 1L
                     lastSessionStatus = RealtimeSessionStatus.SIGNED_OUT
@@ -269,14 +275,14 @@ class DefaultRealtimeHub(
 
                 RealtimeSessionStatus.ACTIVE -> {
                     val previousStatus = lastSessionStatus
-                    val generationChanged = snapshot.generation != lastActiveGeneration
+                    val generationChanged = effective.generation != lastActiveGeneration
                     val becameActive = previousStatus != RealtimeSessionStatus.ACTIVE
                     val cameBackOnline = previousStatus == RealtimeSessionStatus.ACTIVE &&
                         lastActiveOffline &&
-                        !snapshot.isOffline
+                        !effective.isOffline
                     lastSessionStatus = RealtimeSessionStatus.ACTIVE
-                    lastActiveGeneration = snapshot.generation
-                    lastActiveOffline = snapshot.isOffline
+                    lastActiveGeneration = effective.generation
+                    lastActiveOffline = effective.isOffline
                     when {
                         generationChanged || previousStatus == RealtimeSessionStatus.SIGNED_OUT -> {
                             streamSequence += 1L

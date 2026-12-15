@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import java.util.UUID
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.core.biometric.AndroidBiometricAuthenticator
 import vn.unicom.thi360.core.biometric.RecentsPrivacyPolicy
@@ -27,7 +26,6 @@ import vn.unicom.thi360.shell.OrientationPolicy
 
 class MainActivity : FragmentActivity() {
 
-    private val realtimeOwnerId: String = UUID.randomUUID().toString()
     private var isAppBackgrounded by mutableStateOf(false)
     private var hasCompletedInitialStart = false
     private var hadSavedInstanceState = false
@@ -44,7 +42,7 @@ class MainActivity : FragmentActivity() {
         val appearanceRepository = app.appearanceRepository
         val biometricController = app.biometricController
         val sessionStack = AppSessionContainer.get(this)
-        AppSessionContainer.onActivityAttached(realtimeOwnerId, sessionStack.realtimeHub)
+        AppSessionContainer.onActivityAttached(this, sessionStack.realtimeHub)
 
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionStack.sessionManager.lockSession()
@@ -122,7 +120,7 @@ class MainActivity : FragmentActivity() {
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionManager.lockSession()
         }
-        AppSessionContainer.onActivityStarted(realtimeOwnerId, sessionStack.realtimeHub)
+        AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
         app.inboundLinkRouter.onSessionStateChanged(sessionManager.state.value)
         if (wasStoppedInBackground) {
             wasStoppedInBackground = false
@@ -142,7 +140,7 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             isAppBackgrounded = true
             wasStoppedInBackground = true
-            AppSessionContainer.onActivityStopped(realtimeOwnerId)
+            AppSessionContainer.onActivityStopped(this)
             val app = application as Thi360Application
             app.biometricController.onAppBackgrounded(SystemClock.elapsedRealtime())
         }
@@ -150,7 +148,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         AppSessionContainer.onActivityDetached(
-            ownerId = realtimeOwnerId,
+            owner = this,
             notifyBackground = !isChangingConfigurations,
         )
         super.onDestroy()

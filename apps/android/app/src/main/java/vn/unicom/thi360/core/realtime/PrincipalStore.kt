@@ -3,12 +3,20 @@ package vn.unicom.thi360.core.realtime
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 const val PRINCIPAL_HEADER_NAME: String = "Thi360-Principal"
 
 class PrincipalMismatchException(
     val staleEpoch: Boolean = false,
 ) : IOException(if (staleEpoch) "Stale session epoch" else "Principal mismatch")
+
+internal enum class BindRestoredResult {
+    BOUND,
+    ALREADY_MATCHED,
+    MISMATCH,
+    STALE_EPOCH,
+}
 
 class PrincipalStore {
     private val lock = Any()
@@ -17,6 +25,7 @@ class PrincipalStore {
     private val epochListeners = CopyOnWriteArrayList<(Long) -> Unit>()
     private val principalReadyListeners = CopyOnWriteArrayList<(String) -> Unit>()
     private val mismatchListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val sessionMismatchHandler = AtomicReference<((Long) -> Unit)?>(null)
 
     fun current(): String? = synchronized(lock) { boundPrincipal }
 
@@ -34,57 +43,84 @@ class PrincipalStore {
         notifyPrincipalReadyListeners(trimmed)
     }
 
-    /**
-     * Binds principal discovered from `/me` during cold-start session restoration without
-     * bumping [epoch] so concurrent requests of the same restored session are not aborted.
-     * Re-checking `/me` with the same principal is a no-op (QC-3); a different value reports mismatch.
-     */
-    fun bindRestoredIfUnset(value: String): Boolean {
+    internal fun setSessionMismatchHandler(handler: ((resetEpoch: Long) -> Unit)?) {
+        sessionMismatchHandler.set(handler)
+    }
+
+    internal fun resetState(): Long = synchronized(lock) {
+        boundPrincipal = null
+        currentEpoch += 1L
+        currentEpoch
+    }
+
+    internal fun notifyEpochChanged(epoch: Long) {
+        notifyEpochListeners(epoch)
+    }
+
+    internal fun bindRestoredState(value: String, expectedEpoch: Long?): BindRestoredResult {
         val trimmed = value.trim()
-        if (trimmed.isEmpty()) return false
-        var mismatch = false
-        var becameBound = false
-        synchronized(lock) {
+        if (trimmed.isEmpty()) return BindRestoredResult.STALE_EPOCH
+        return synchronized(lock) {
+            if (expectedEpoch != null && currentEpoch != expectedEpoch) {
+                return@synchronized BindRestoredResult.STALE_EPOCH
+            }
             val existing = boundPrincipal
             when {
                 existing == null -> {
                     boundPrincipal = trimmed
-                    becameBound = true
+                    BindRestoredResult.BOUND
                 }
-                existing != trimmed -> {
-                    mismatch = true
-                }
+                existing == trimmed -> BindRestoredResult.ALREADY_MATCHED
+                else -> BindRestoredResult.MISMATCH
             }
         }
-        if (mismatch) {
-            reportMismatch()
-            return false
-        }
-        if (becameBound) {
-            notifyPrincipalReadyListeners(trimmed)
-        }
-        return true
     }
 
-    fun reset() {
-        val nextEpoch = synchronized(lock) {
-            boundPrincipal = null
-            currentEpoch += 1L
-            currentEpoch
-        }
-        notifyEpochListeners(nextEpoch)
+    internal fun notifyPrincipalReady(principal: String) {
+        notifyPrincipalReadyListeners(principal)
     }
 
-    fun reportMismatch() {
-        val nextEpoch = synchronized(lock) {
-            boundPrincipal = null
-            currentEpoch += 1L
-            currentEpoch
-        }
-        notifyEpochListeners(nextEpoch)
+    internal fun notifyExternalMismatchListeners() {
         for (listener in mismatchListeners) {
             listener()
         }
+    }
+
+    fun bindRestoredIfUnset(value: String, expectedEpoch: Long? = null): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return false
+        return when (bindRestoredState(trimmed, expectedEpoch)) {
+            BindRestoredResult.BOUND -> {
+                notifyPrincipalReadyListeners(trimmed)
+                true
+            }
+            BindRestoredResult.ALREADY_MATCHED -> true
+            BindRestoredResult.MISMATCH -> {
+                reportMismatch(expectedEpoch = expectedEpoch)
+                false
+            }
+            BindRestoredResult.STALE_EPOCH -> false
+        }
+    }
+
+    fun reset() {
+        val nextEpoch = resetState()
+        notifyEpochListeners(nextEpoch)
+    }
+
+    fun reportMismatch(expectedEpoch: Long? = null): Boolean {
+        val nextEpoch = synchronized(lock) {
+            if (expectedEpoch != null && currentEpoch != expectedEpoch) {
+                return false
+            }
+            boundPrincipal = null
+            currentEpoch += 1L
+            currentEpoch
+        }
+        notifyEpochListeners(nextEpoch)
+        sessionMismatchHandler.get()?.invoke(nextEpoch)
+        notifyExternalMismatchListeners()
+        return true
     }
 
     fun addEpochListener(listener: (Long) -> Unit): Closeable {
