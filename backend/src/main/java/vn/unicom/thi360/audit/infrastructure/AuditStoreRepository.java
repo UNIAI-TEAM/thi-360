@@ -12,7 +12,11 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -26,10 +30,18 @@ import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEventView;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditQueryCriteria;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 
 @Repository
 public class AuditStoreRepository {
 
+    private static final Logger log = LoggerFactory.getLogger(AuditStoreRepository.class);
+    private static final Signal AUDIT_FEED_SIGNAL = new Signal(
+            Topic.AUDIT_FEED, null, new Audience.Staff(Set.of(StaffPermissionCodes.AUDIT_VIEW), null));
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private static final Map<String, String> SORT_COLUMNS = Map.of(
             "occurredAt", "occurred_at",
@@ -39,14 +51,17 @@ public class AuditStoreRepository {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final AuditPartitionManager partitionManager;
     private final ObjectMapper objectMapper;
+    private final RealtimePublisher realtimePublisher;
 
     public AuditStoreRepository(
             NamedParameterJdbcTemplate namedJdbc,
             AuditPartitionManager partitionManager,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            RealtimePublisher realtimePublisher) {
         this.namedJdbc = namedJdbc;
         this.partitionManager = partitionManager;
         this.objectMapper = objectMapper;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
     }
 
     public boolean insertIdempotent(AuditOutboxPayload payload) {
@@ -96,7 +111,15 @@ public class AuditStoreRepository {
                 ON CONFLICT (id, occurred_at) DO NOTHING
                 """,
                 params);
-        return inserted > 0;
+        if (inserted > 0) {
+            try {
+                realtimePublisher.afterCommit(AUDIT_FEED_SIGNAL);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to enqueue realtime audit.feed signal", ex);
+            }
+            return true;
+        }
+        return false;
     }
 
     public Page<AuditEventView> findEvents(

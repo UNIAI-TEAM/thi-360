@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,7 +34,13 @@ import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentEventRepository;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.security.Realm;
 
 /**
  * Áp dụng kết quả thanh toán VNPAY vào đơn hàng và giao dịch theo đúng ma trận đếm BS §14 (Ca A/B/C/D).
@@ -76,6 +83,7 @@ public class PaymentOutcomeApplier {
     private final EntityManager entityManager;
     private final TransactionTemplate txTemplate;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public PaymentOutcomeApplier(
             PurchaseOrderRepository purchaseOrderRepository,
@@ -87,6 +95,31 @@ public class PaymentOutcomeApplier {
             EntityManager entityManager,
             PlatformTransactionManager transactionManager,
             Clock clock) {
+        this(
+                purchaseOrderRepository,
+                orderHistoryRepository,
+                paymentRepository,
+                paymentEventRepository,
+                promotionRedemptionService,
+                auditRecorder,
+                entityManager,
+                transactionManager,
+                clock,
+                signal -> {});
+    }
+
+    @Autowired
+    public PaymentOutcomeApplier(
+            PurchaseOrderRepository purchaseOrderRepository,
+            OrderHistoryRepository orderHistoryRepository,
+            PaymentRepository paymentRepository,
+            PaymentEventRepository paymentEventRepository,
+            PromotionRedemptionService promotionRedemptionService,
+            AuditRecorder auditRecorder,
+            EntityManager entityManager,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
@@ -96,6 +129,7 @@ public class PaymentOutcomeApplier {
         this.entityManager = Objects.requireNonNull(entityManager);
         this.txTemplate = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.clock = Objects.requireNonNull(clock);
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     public ApplyResult applyIpnOutcome(
@@ -235,6 +269,7 @@ public class PaymentOutcomeApplier {
                     metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                     metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
             paymentRepository.save(payment);
+            emitOrderAndOps(order);
             String eventOutcome = source == PaymentEventSource.IPN ? "PAYMENT_FAILED_00" : outcomeTag;
             recordEvent(payment.getId(), source, rawPayload, signatureValid, now, eventOutcome);
             return new ApplyResult(
@@ -245,6 +280,7 @@ public class PaymentOutcomeApplier {
                     metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                     metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
             paymentRepository.save(payment);
+            emitOrderAndOps(order);
             String eventOutcome = source == PaymentEventSource.IPN ? "PAYMENT_UNKNOWN_00" : outcomeTag;
             recordEvent(payment.getId(), source, rawPayload, signatureValid, now, eventOutcome);
             return new ApplyResult(
@@ -255,6 +291,7 @@ public class PaymentOutcomeApplier {
                     metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                     metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
             paymentRepository.save(payment);
+            emitOrderAndOps(order);
             String effectiveOutcomeTag = StringUtils.hasText(outcomeTag)
                     ? outcomeTag.trim()
                     : (source == PaymentEventSource.IPN ? "PAYMENT_UNKNOWN_00" : "QUERYDR_UNKNOWN_NEEDS_REVIEW");
@@ -262,6 +299,7 @@ public class PaymentOutcomeApplier {
             if (!order.isNeedsReview()) {
                 order.flagNeedsReview(effectiveReason, now);
                 purchaseOrderRepository.save(order);
+                emitOrderAndOps(order);
                 orderHistoryRepository.save(new OrderHistory(
                         Ids.newId(),
                         order.getId(),
@@ -292,6 +330,7 @@ public class PaymentOutcomeApplier {
                     metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                     metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
             paymentRepository.save(payment);
+            emitOrderAndOps(order);
             orderHistoryRepository.save(new OrderHistory(
                     Ids.newId(),
                     order.getId(),
@@ -377,6 +416,7 @@ public class PaymentOutcomeApplier {
                         metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                         metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
                 paymentRepository.save(payment);
+                emitOrderAndOps(order);
                 orderHistoryRepository.save(new OrderHistory(
                         Ids.newId(),
                         order.getId(),
@@ -400,6 +440,7 @@ public class PaymentOutcomeApplier {
                         metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                         metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
                 paymentRepository.save(payment);
+                emitOrderAndOps(order);
                 recordAutoExcessAuditAndHistory(order, payment, actor, now);
                 recordEvent(payment.getId(), source, rawPayload, signatureValid, now, "AUTO_EXCESS_00");
                 return new ApplyResult("00", "Confirm Success", null);
@@ -416,6 +457,7 @@ public class PaymentOutcomeApplier {
                 metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                 metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
         paymentRepository.save(payment);
+        emitOrderAndOps(order);
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
                 order.getId(),
@@ -452,12 +494,14 @@ public class PaymentOutcomeApplier {
                 metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                 metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
         paymentRepository.save(countedPayment);
+        emitOrderAndOps(order);
 
         for (Payment other : orderPayments) {
             if (!other.getId().equals(countedPayment.getId())
                     && other.getLateSuccessReview() == LateSuccessReview.PENDING) {
                 other.markAutoExcessFromPendingReview(now);
                 paymentRepository.save(other);
+                emitOrderAndOps(order);
                 recordAutoExcessAuditAndHistory(order, other, actor, now);
             }
         }
@@ -467,6 +511,7 @@ public class PaymentOutcomeApplier {
             flagSingleOrderDoubleCharge(order, actor, now, countedPayment.getTxnRef());
         } else {
             purchaseOrderRepository.save(order);
+            emitOrderAndOps(order);
         }
         if (!paidPredecessors.isEmpty()) {
             flagPredecessorsDoubleCharge(order, paidPredecessors, actor, now);
@@ -511,6 +556,7 @@ public class PaymentOutcomeApplier {
             PurchaseOrder target, String actor, String reasonSuffix, Map<String, Object> auditAfter, Instant now) {
         target.flagNeedsReview(DOUBLE_CHARGE_REASON, now);
         purchaseOrderRepository.save(target);
+        emitOrderAndOps(target);
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
                 target.getId(),
@@ -525,6 +571,17 @@ public class PaymentOutcomeApplier {
                 .reason(DOUBLE_CHARGE_REASON)
                 .after(auditAfter)
                 .build());
+    }
+
+    private void emitOrderAndOps(PurchaseOrder order) {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ORDER_STATUS,
+                order.getCode(),
+                new Audience.Owner(order.getUserId(), Realm.APP, null)));
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private List<PurchaseOrder> findPaidOrdersByIds(
