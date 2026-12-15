@@ -567,12 +567,15 @@ final class SessionStore {
         defer { isSigningOut = false }
 
         await closeRealtimeForAccountBoundary()
-        apiClient.principalStore.reset()
 
         if reason != .accountDeleted {
             let pushSession = storedTokens.map(Self.pushSessionContext(from:))
             await onBeforeSignOut?(pushSession)
         }
+
+        // Reset principal epoch after push unregister so in-flight PUT/DELETE stay bound to the signing-out account,
+        // and before sessionCleanup so late responses cannot repopulate account data during wipe.
+        apiClient.principalStore.reset()
 
         // Run per-account cleanup before clearing tokens so an interrupted logout can resume cleanly on next launch.
         await sessionCleanup.runLogout(accountId: accountId)
