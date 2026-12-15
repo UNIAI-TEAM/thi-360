@@ -160,6 +160,12 @@ struct PrincipalMiddleware: ClientMiddleware {
         let requestEpoch = store.epoch()
         let (response, responseBody) = try await next(request, body, baseURL)
 
+        // An unrecoverable 401 triggers SessionStore.reset() inside AuthBearerMiddleware before returning;
+        // preserve the 401 status instead of masking it as staleSessionEpoch (no account payload is returned).
+        if response.status.code == 401 {
+            return (response, responseBody)
+        }
+
         guard store.epoch() == requestEpoch else {
             throw PrincipalError.staleSessionEpoch
         }

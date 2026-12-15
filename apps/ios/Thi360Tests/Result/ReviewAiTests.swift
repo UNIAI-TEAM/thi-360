@@ -646,9 +646,12 @@ final class ReviewAiTests: XCTestCase {
             await vm.refreshAiExplanations()
             await pollClock.waitForWaiter()
 
-            for _ in 1...5 {
+            for step in 1...4 {
                 await pollClock.advance(by: .seconds(60))
+                await pollClock.waitForWaiter()
+                XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations"), 1 + step)
             }
+            await pollClock.advance(by: .seconds(60))
             let reached6 = await waitUntilCondition {
                 transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations") == 6
             }

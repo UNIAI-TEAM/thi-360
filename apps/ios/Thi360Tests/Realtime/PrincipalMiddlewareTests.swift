@@ -164,7 +164,7 @@ final class PrincipalMiddlewareTests: XCTestCase {
             )
             transport.registerJSON(
                 method: .get,
-                path: "/api/v1/storefront/filters",
+                path: "/api/v1/public/storefront/filters",
                 statusCode: 200,
                 data: filtersData,
                 headers: ["Thi360-Principal": "unrelated-public-value"]

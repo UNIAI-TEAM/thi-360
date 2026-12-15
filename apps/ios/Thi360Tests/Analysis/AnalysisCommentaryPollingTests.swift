@@ -137,9 +137,12 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
             await vm.loadNow()
             await pollClock.waitForWaiter()
 
-            for _ in 1...5 {
+            for step in 1...4 {
                 await pollClock.advance(by: .seconds(60))
+                await pollClock.waitForWaiter()
+                XCTAssertEqual(api.getCommentaryCount, 1 + step)
             }
+            await pollClock.advance(by: .seconds(60))
             let timedOut = await waitUntilCondition {
                 await MainActor.run {
                     if case .failed(failure: .timeout, _) = vm.state.commentaryState { return true }
@@ -204,9 +207,12 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         await vmErr.loadNow()
         await errClock.waitForWaiter()
 
-        for _ in 1...5 {
+        for step in 1...4 {
             await errClock.advance(by: .seconds(2))
+            await errClock.waitForWaiter()
+            XCTAssertEqual(errApi.getCommentaryCount, 1 + step)
         }
+        await errClock.advance(by: .seconds(2))
         let failedProvider = await waitUntilCondition {
             await MainActor.run {
                 if case .failed(failure: .providerUnavailable, _) = vmErr.state.commentaryState { return true }

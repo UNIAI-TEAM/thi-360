@@ -308,7 +308,8 @@ final class SSEClientTests: XCTestCase {
                         "Thi360-Principal": principal
                     ]
                 )
-                proto.sendData(call == 1 ? gradingData : scoredData)
+                // Call 1 = initial load, Call 2 = immediate sync on SSE ready, Call 3 = sync on attempt frame.
+                proto.sendData(call <= 2 ? gradingData : scoredData)
                 proto.finish()
             } else {
                 proto.sendResponse(statusCode: 200, headers: ["Content-Type": "application/json"])
@@ -342,12 +343,14 @@ final class SSEClientTests: XCTestCase {
 
         let becameHealthy = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(becameHealthy)
+        let syncedOnReady = await waitUntilCondition { lock.withLock { resultCallCount } == 2 }
+        XCTAssertTrue(syncedOnReady, "Ready frame must trigger immediate sync while still grading")
 
         // Push real SSE frame through URLProtocol -> ResultViewModel fetches GET /result and updates to .scored.
         lock.withLock { streamProto }?.sendChunk("event: attempt\ndata: {\"key\":\"\(attemptId)\"}\n\n")
         let becameScored = await waitUntilCondition { await MainActor.run { vm.currentResult?.state == .scored } }
         XCTAssertTrue(becameScored, "Real SSE attempt frame must trigger GET /result and update ResultViewModel state")
-        XCTAssertEqual(lock.withLock { resultCallCount }, 2)
+        XCTAssertEqual(lock.withLock { resultCallCount }, 3)
 
         vm.onDisappear()
         lock.withLock { streamProto }?.finish()
