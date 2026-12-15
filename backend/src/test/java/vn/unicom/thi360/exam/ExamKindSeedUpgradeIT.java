@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
 
 /**
- * BE-16 R1-1, R1-2: the HSCA / VSAT dev seeds on a database that already holds admin-created EXAM items. The repeatable
- * seeds run again at every start, so a clash here would stop the application from booting.
+ * BE-16 R1-1, R1-2: the HSCA / VSAT catalog dev seed and the profile migration (UNI-3371) on a database that already holds
+ * admin-created EXAM items. The repeatable seeds run again when they change, so a clash here would stop the application
+ * from booting.
  */
 @Transactional
 class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
@@ -108,6 +109,34 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
         assertThat(examValues().get("VSAT")).as("above the group high-water mark").isGreaterThan(8);
     }
 
+    /** UNI-3371: the migration alone gives the nine kinds their default profiles and leaves a configured one as it is. */
+    @Test
+    void profileMigrationFillsTheNineKindsAndKeepsAConfiguredProfile() {
+        jdbc.update("DELETE FROM exam.exam_kind_profile WHERE exam_item_id <> ?::uuid", SEED_TSA);
+
+        runProfileMigration();
+
+        assertThat(nineKindProfiles()).containsExactlyInAnyOrder(
+                "HSA|FULL,PART,SUBJECT|KIND|PER_PART|150|-|RAW|PER_STATEMENT|[]|ALL_OR_NOTHING|0",
+                "QDA|FULL,PART,SUBJECT|KIND|PER_PART|150|-|RAW|PER_STATEMENT|[]|ALL_OR_NOTHING|0",
+                "BCA|FULL,PART,SUBJECT|KIND|SHARED|100|-|RAW|PER_STATEMENT|[]|ALL_OR_NOTHING|0",
+                "VACT|FULL,PART,SUBJECT|KIND|SHARED|-|1200|LINEAR|PER_STATEMENT|[]|ALL_OR_NOTHING|0",
+                "SPT|SUBJECT,PART|SUBJECT|PER_PART|10|-|RAW|COUNT_TABLE|[0.1, 0.25, 0.5, 1]|ALL_OR_NOTHING|0",
+                "SP2E|SUBJECT,PART|SUBJECT|PER_PART|10|-|RAW|COUNT_TABLE|[0.1, 0.25, 0.5, 1]|ALL_OR_NOTHING|0",
+                "THPTQG|SUBJECT,PART|SUBJECT|PER_PART|10|-|RAW|COUNT_TABLE|[0.1, 0.25, 0.5, 1]|ALL_OR_NOTHING|0",
+                "HSCA|SUBJECT,PART|SUBJECT|SHARED|-|-|RAW|PER_STATEMENT|[]|PARTIAL|0",
+                "VSAT|SUBJECT,PART|SUBJECT|SHARED|-|-|RAW|COUNT_TABLE|[1, 2, 3, 6]|ALL_OR_NOTHING|0");
+
+        jdbc.update("UPDATE exam.exam_kind_profile SET scopes = '{FULL}', max_score = 120, revision = 4"
+                + " WHERE exam_item_id = '00000000-0000-7000-8200-000000000101'");
+        List<String> configured = nineKindProfiles();
+
+        runProfileMigration();
+
+        assertThat(nineKindProfiles()).isEqualTo(configured)
+                .contains("HSA|FULL|KIND|PER_PART|120|-|RAW|PER_STATEMENT|[]|ALL_OR_NOTHING|4");
+    }
+
     private void removeSeededHscaAndVsat() {
         jdbc.update("DELETE FROM exam.exam_kind_profile WHERE exam_item_id IN (?::uuid, ?::uuid)", SEED_HSCA, SEED_VSAT);
         jdbc.update("DELETE FROM catalog.catalog_item WHERE id IN (?::uuid, ?::uuid)", SEED_HSCA, SEED_VSAT);
@@ -186,6 +215,21 @@ class ExamKindSeedUpgradeIT extends AbstractIntegrationTest {
         var connection = DataSourceUtils.getConnection(dataSource);
         ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/devdata/R__seed_catalog_dev_data.sql"));
         ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/devdata/R__seed_exam_dev_data.sql"));
+        runProfileMigration();
+    }
+
+    private void runProfileMigration() {
+        ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(dataSource),
+                new ClassPathResource("db/migration/exam/V202612150330__exam_kind_profiles.sql"));
+    }
+
+    private List<String> nineKindProfiles() {
+        return jdbc.queryForList("""
+                SELECT concat_ws('|', i.code, array_to_string(p.scopes, ','), p.template_by, p.timing,
+                       coalesce(trim_scale(p.max_score)::text, '-'), coalesce(trim_scale(p.reference_max)::text, '-'),
+                       p.practice_scoring, p.tf_scoring->>'method', p.tf_scoring->>'table', p.mc_rule, p.revision)
+                FROM exam.exam_kind_profile p JOIN catalog.catalog_item i ON i.id = p.exam_item_id
+                WHERE i.group_id = ?::uuid AND i.code <> 'TSA' ORDER BY i.value""", String.class, EXAM_GROUP);
     }
 
     private Map<String, Integer> examValues() {
