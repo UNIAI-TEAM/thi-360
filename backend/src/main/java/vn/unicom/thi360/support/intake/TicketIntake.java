@@ -305,7 +305,6 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 .map(Ticket::id)
                 .toList();
         var conflicts = records.questionConflicts(questionIds);
-        UUID intakeQueueId = supportGroups.intakeGroupId();
         var queueIds = rows.stream()
                 .limit(size)
                 .map(Ticket::queue)
@@ -324,7 +323,6 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                         null,
                         null,
                         null,
-                        intakeQueueId,
                         groupRefs.get(t.queue())));
     }
 
@@ -337,9 +335,7 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
             String summary,
             Instant responseDueAt,
             DeskIncidentSummary incident,
-            UUID defaultIntakeQueueId,
             SupportGroupRef groupRef) {
-        boolean isDefaultQueue = defaultIntakeQueueId.equals(t.queue());
         return new DeskTicket(
                 new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related(), t.code()),
                 t.queue(),
@@ -355,8 +351,6 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 summary,
                 responseDueAt,
                 incident,
-                SupportDisplay.queueShortCode(t.queue()),
-                isDefaultQueue,
                 groupRef == null ? null : groupRef.nameVi(),
                 groupRef == null ? null : groupRef.nameEn());
     }
@@ -403,7 +397,6 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 summary,
                 responseDueAt,
                 incident,
-                supportGroups.intakeGroupId(),
                 groupRef);
     }
 

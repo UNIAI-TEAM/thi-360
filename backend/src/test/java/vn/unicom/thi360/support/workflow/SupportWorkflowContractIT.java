@@ -203,7 +203,6 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(detail.required("assignee").required("id").asText()).isEqualTo(staffId.toString());
         assertThat(detail.required("summary").asText()).hasSize(140).endsWith("…");
         assertThat(detail.required("responseDueAt").asText()).isNotBlank();
-        assertThat(detail.required("defaultIntakeQueue").asBoolean()).isTrue();
         assertThat(detail.required("queueNameVi").asText()).isNotBlank();
         assertThat(detail.required("queueNameEn").asText()).isNotBlank();
 
@@ -248,7 +247,7 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         var transferQueues = ok(read(viewer, DESK + "/" + ticketA + "/transfer-queues"));
         assertThat(transferQueues.size()).isEqualTo(1);
         assertThat(transferQueues.get(0).required("queueId").asText()).isEqualTo(otherQueue.toString());
-        assertThat(transferQueues.get(0).required("code").asText()).startsWith("NH-");
+        assertThat(transferQueues.get(0).has("code")).isFalse();
         assertThat(transferQueues.get(0).required("nameVi").asText()).isEqualTo(otherGroup.nameVi());
         assertThat(transferQueues.get(0).required("nameEn").asText()).isEqualTo(otherGroup.nameEn());
 
@@ -272,8 +271,6 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
 
         var incidentDetail = ok(read(viewer, "/api/v1/admin/support/incidents/" + incidentId));
         assertThat(incidentDetail.required("incident").required("code").asText()).isEqualTo(incidentCode);
-        assertThat(incidentDetail.required("incident").required("queueCode").asText()).startsWith("NH-");
-        assertThat(incidentDetail.required("incident").required("defaultIntakeQueue").asBoolean()).isTrue();
         assertThat(incidentDetail.required("incident").required("queueNameVi").asText()).isNotBlank();
         assertThat(incidentDetail.required("incident").required("queueNameEn").asText()).isNotBlank();
         assertThat(incidentDetail.required("incident").required("linkedTicketCount").asLong()).isEqualTo(1);
@@ -345,8 +342,6 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
         assertThat(rowA).isNotNull();
         assertThat(rowA.required("code").asText()).matches("^SC\\d{6}[A-Z0-9]{6}$");
         assertThat(rowA.required("title").asText()).isEqualTo("Sự cố đăng nhập nhóm mặc định");
-        assertThat(rowA.required("queueCode").asText()).startsWith("NH-");
-        assertThat(rowA.required("defaultIntakeQueue").asBoolean()).isTrue();
         assertThat(rowA.required("queueNameVi").asText()).isNotBlank();
         assertThat(rowA.required("queueNameEn").asText()).isNotBlank();
         assertThat(rowA.required("linkedTicketCount").asLong()).isEqualTo(1);
@@ -372,15 +367,13 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
             }
         }
         assertThat(platformRowA).isNotNull();
-        assertThat(platformRowA.required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(platformRowA.required("queueNameVi").asText()).isNotBlank();
         assertThat(platformRowA.required("linkedTicketCount").asLong()).isEqualTo(1);
         assertThat(platformRowA.required("creatorName").asText()).isEqualTo("Phạm Minh Anh");
 
         assertThat(platformRowB).isNotNull();
         assertThat(platformRowB.required("code").asText()).matches("^SC\\d{6}[A-Z0-9]{6}$");
         assertThat(platformRowB.required("title").asText()).isEqualTo("Sự cố thanh toán nhóm khác");
-        assertThat(platformRowB.required("queueCode").asText()).startsWith("NH-");
-        assertThat(platformRowB.required("defaultIntakeQueue").asBoolean()).isFalse();
         assertThat(platformRowB.required("queueNameVi").asText()).isEqualTo(otherGroup.nameVi());
         assertThat(platformRowB.required("queueNameEn").asText()).isEqualTo(otherGroup.nameEn());
         assertThat(platformRowB.required("linkedTicketCount").asLong()).isEqualTo(1);
