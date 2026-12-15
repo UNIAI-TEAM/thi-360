@@ -57,7 +57,7 @@ class OpsModuleBootstrapIT {
                 "--spring.data.redis.host=" + REDIS.getHost(),
                 "--spring.data.redis.port=" + REDIS.getMappedPort(6379),
                 "--thi360.keycloak.realm=ops-bootstrap", "--thi360.keycloak.url=http://keycloak.invalid",
-                "--thi360.ctx.secret=" + key, "--thi360.token.pepper=" + key,
+                "--thi360.ctx.secret=" + key, "--thi360.security.principal-key=" + key, "--thi360.token.pepper=" + key,
                 "--thi360.s3.mode=memory", "--thi360.file.enc-key=" + key,
                 "--thi360.vnpay.mode=MOCK", "--thi360.vnpay.mock-secret=" + key,
                 "--thi360.vnpay.mock-tmn-code=BOOTSTRAP")) {
