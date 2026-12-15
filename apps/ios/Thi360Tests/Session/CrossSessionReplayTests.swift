@@ -695,7 +695,7 @@ final class CrossSessionReplayTests: XCTestCase {
         }
         let userBLoginData = Self.makeLoginJSON(accessToken: "userB-access", refreshToken: "userB-refresh")
         let attemptId = "11111111-1111-4111-8111-111111111111"
-        let statePath = "/api/v1/me/attempts/\(attemptId)/state"
+        let statePath = "/api/v1/me/attempts/\(attemptId)"
         let stateGate = TestAsyncGate()
 
         let stack = AccountTestFactory.makeContractStack(
