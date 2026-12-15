@@ -190,7 +190,7 @@ export function MemberPicker({
           tabIndex={-1}
           aria-label={t("picker.ariaLabel")}
           className={cn(
-            "absolute top-full z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md focus:outline-none",
+            "absolute top-full z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md focus:outline-hidden",
             panelAlign === "start"
               ? "left-0"
               : panelAlign === "end"
