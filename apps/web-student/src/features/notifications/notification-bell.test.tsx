@@ -9,11 +9,13 @@ import {
   loadMyNotifications,
   loadUnreadNotificationCount,
   markAllNotificationsRead,
+  NOTIFICATIONS_LIST_QUERY_KEY,
   NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY,
   UNREAD_COUNT_POLL_INTERVAL_MS,
   type AnnouncementNotificationView,
   type PageResponseStudentNotificationView,
   type StudentNotificationView,
+  type UnreadNotificationCountResponse,
 } from "./api";
 import { buildAnnouncementLinkHref, formatUnreadBadgeCount } from "./format";
 import { NotificationBell } from "./notification-bell";
@@ -1957,5 +1959,90 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
       />,
     );
     expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+  });
+
+  it("stale read-all 204 does not zero badge", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const stale204 = createDeferred<void>();
+
+    const oldItem: AnnouncementNotificationView = {
+      id: "ann-stale-old",
+      kind: "ANNOUNCEMENT",
+      title: "Tin cũ trước read-all",
+      body: "Nội dung tin cũ.",
+      link: null,
+      createdAt: "2026-12-15T01:00:00Z",
+      readAt: null,
+    };
+    const newItem: AnnouncementNotificationView = {
+      id: "ann-stale-new",
+      kind: "ANNOUNCEMENT",
+      title: "Tin mới đến khi read-all đang chạy",
+      body: "Nội dung tin mới.",
+      link: null,
+      createdAt: "2026-12-15T02:00:00Z",
+      readAt: null,
+    };
+
+    const pendingExtraFetch = createDeferred<UnreadNotificationCountResponse>();
+    let unreadCalls = 0;
+    let listCalls = 0;
+    const loadUnreadCount = vi.fn(async () => {
+      unreadCalls += 1;
+      if (unreadCalls <= 2) return { count: 1 };
+      return pendingExtraFetch.promise;
+    });
+    const loadNotifications = vi.fn(async () => {
+      listCalls += 1;
+      if (listCalls === 1) return makePage([oldItem]);
+      if (listCalls === 2) {
+        return makePage([newItem, { ...oldItem, readAt: "2026-12-15T01:30:00Z" }]);
+      }
+      return new Promise<PageResponseStudentNotificationView>(() => {});
+    });
+    const markAllRead = vi.fn(() => stale204.promise);
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-stale-204"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+        markAllRead={markAllRead}
+      />,
+      { client: queryClient },
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    await screen.findByRole("menuitem", { name: /Tin cũ trước read-all/ });
+
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    expect(markAllRead).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY("u-stale-204"),
+      });
+      await queryClient.refetchQueries({
+        queryKey: NOTIFICATIONS_LIST_QUERY_KEY("u-stale-204"),
+      });
+    });
+
+    await act(async () => {
+      stale204.resolve();
+      await stale204.promise;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("notification-unread-badge")?.textContent ?? "0").toBe("1");
+    const newRow = await screen.findByRole("menuitem", {
+      name: /Tin mới đến khi read-all đang chạy/,
+    });
+    expect(hasUnreadDot(newRow)).toBe(true);
   });
 });
