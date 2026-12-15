@@ -7,6 +7,7 @@ import { UserRbacTab, type UserRbacTabProps } from "@/features/rbac";
 import { usePermissions } from "@/features/session/session-provider";
 import { USERS_QUERY_KEYS, type UserDetail, type UserRoleSummary } from "../api";
 import { formatRoleLabel } from "../utils";
+import { OpsScopeSection, type OpsScopeApiDeps } from "./ops-scope-section";
 
 export interface UserRolesPermissionsPlaceholderProps {
   userId: string;
@@ -15,6 +16,7 @@ export interface UserRolesPermissionsPlaceholderProps {
   username?: string;
   fullName?: string;
   userRbacTabProps?: Omit<UserRbacTabProps, "userId" | "readOnly" | "username" | "fullName">;
+  opsScopeDeps?: Partial<OpsScopeApiDeps>;
 }
 
 /**
@@ -31,14 +33,27 @@ export function UserRolesPermissionsPlaceholder({
   username,
   fullName,
   userRbacTabProps,
+  opsScopeDeps,
 }: UserRolesPermissionsPlaceholderProps) {
   const { can, isLoading: sessionLoading } = usePermissions();
   const queryClient = useQueryClient();
   const detail = queryClient.getQueryData<UserDetail>(USERS_QUERY_KEYS.detail(userId));
   const isDeleted = Boolean(detail?.deletedAt);
+  const resolvedUsername = username ?? detail?.username;
+  const resolvedFullName = fullName ?? detail?.fullName;
 
   if (isDeleted) {
-    return <DeletedUserRolesSummary userId={userId} roles={roles ?? detail?.roles ?? []} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <DeletedUserRolesSummary userId={userId} roles={roles ?? detail?.roles ?? []} />
+        <OpsScopeSection
+          userId={userId}
+          username={resolvedUsername}
+          fullName={resolvedFullName}
+          deps={opsScopeDeps}
+        />
+      </div>
+    );
   }
 
   const isReadOnly = readOnly ?? (sessionLoading || !can("USER.ASSIGN"));
@@ -47,8 +62,9 @@ export function UserRolesPermissionsPlaceholder({
     <UserRbacTab
       userId={userId}
       readOnly={isReadOnly}
-      username={username ?? detail?.username}
-      fullName={fullName ?? detail?.fullName}
+      username={resolvedUsername}
+      fullName={resolvedFullName}
+      opsScopeDeps={opsScopeDeps}
       {...userRbacTabProps}
     />
   );
