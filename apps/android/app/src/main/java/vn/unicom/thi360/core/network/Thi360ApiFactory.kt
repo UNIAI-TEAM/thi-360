@@ -3,8 +3,12 @@ package vn.unicom.thi360.core.network
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import retrofit2.Response
 import vn.unicom.thi360.core.catalog.CatalogOptionsCache
 import vn.unicom.thi360.core.config.Environment
@@ -17,7 +21,13 @@ import vn.unicom.thi360.core.network.generated.model.MobileLogoutRequest
 import vn.unicom.thi360.core.network.generated.model.MobileRefreshRequest
 import vn.unicom.thi360.core.network.generated.model.MobileTokenResponse
 import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.realtime.DefaultRealtimeHub
+import vn.unicom.thi360.core.realtime.OkHttpSseStreamOpener
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
+import vn.unicom.thi360.core.realtime.PrincipalStore
+import vn.unicom.thi360.core.realtime.RealtimeHub
 import vn.unicom.thi360.core.session.MobileAuthGateway
+import vn.unicom.thi360.core.session.ResolvedIdentity
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.session.SessionManager
 import vn.unicom.thi360.core.storage.TokenStore
@@ -112,6 +122,8 @@ class Thi360SessionStack(
     val authenticatedOkHttpClient: OkHttpClient,
     private val publicApiClient: ApiClient,
     private val authenticatedApiClient: ApiClient,
+    val principalStore: PrincipalStore,
+    val realtimeHub: RealtimeHub,
 ) {
     fun <S> authenticatedService(serviceClass: Class<S>): S =
         authenticatedApiClient.createService(serviceClass)
@@ -179,15 +191,34 @@ object Thi360ApiFactory {
 
         var authenticatedAuthApiRef: AuthApi? = null
         var catalogOptionsCacheRef: CatalogOptionsCache? = null
-        val accountIdResolver: (suspend () -> String?)? = if (resolveAccountIdOnAuth) {
+        val principalStore = PrincipalStore()
+        val identityResolver: (suspend () -> ResolvedIdentity?)? = if (resolveAccountIdOnAuth) {
             {
                 val api = authenticatedAuthApiRef
                 if (api == null) {
                     null
                 } else {
-                    when (val meResult = safeApiCall { api.me() }) {
-                        is ApiResult.Success -> meResult.data.id.toString()
-                        else -> null
+                    try {
+                        val response = api.me()
+                        when {
+                            response.isSuccessful -> {
+                                val body = response.body()
+                                ResolvedIdentity(
+                                    accountId = body?.id?.toString(),
+                                    principal = response.headers()[PRINCIPAL_HEADER_NAME]?.trim()?.takeIf { it.isNotEmpty() },
+                                )
+                            }
+
+                            response.code() == 401 || response.code() == 403 -> {
+                                ResolvedIdentity(accountId = null, principal = null)
+                            }
+
+                            else -> null
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        null
                     }
                 }
             }
@@ -204,7 +235,8 @@ object Thi360ApiFactory {
             },
             startLocked = startLocked,
             sessionCleanup = sessionCleanup,
-            accountIdResolver = accountIdResolver,
+            principalStore = principalStore,
+            identityResolver = identityResolver,
         )
 
         val authenticatedOkHttpClient = OkHttpClient.Builder()
@@ -213,9 +245,24 @@ object Thi360ApiFactory {
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(acceptLanguageInterceptor)
             .addInterceptor(platformHeaderInterceptor)
-            .addInterceptor(AuthHeaderInterceptor { sessionManager.currentAccessToken() })
+            .addInterceptor(AuthHeaderInterceptor.fromSessionSnapshot { sessionManager.captureRequestSnapshot() })
+            .addInterceptor(
+                PrincipalInterceptor(
+                    principalStore = principalStore,
+                    sessionIdProvider = { sessionManager.currentSessionId() },
+                    onPrincipalMismatch = { sessionId, epoch ->
+                        sessionManager.reportPrincipalMismatch(sessionId, epoch)
+                    },
+                ),
+            )
             .addInterceptor(redactingLogger)
-            .authenticator(TokenAuthenticator(sessionManager))
+            .authenticator(
+                TokenAuthenticator(
+                    tokenRefresher = sessionManager,
+                    principalStore = principalStore,
+                    sessionIdProvider = { sessionManager.currentSessionId() },
+                ),
+            )
             .build()
 
         val authenticatedApiClient = ApiClient(
@@ -233,6 +280,29 @@ object Thi360ApiFactory {
         catalogOptionsCacheRef = catalogOptionsCache
         sessionCleanup?.register { catalogOptionsCache.clear() }
 
+        val sseStreamOpener = OkHttpSseStreamOpener(
+            callFactory = {
+                val request = Request.Builder()
+                    .url("${normalizedBaseUrl}api/v1/me/events")
+                    .header("Accept", "text/event-stream")
+                    .header("Cache-Control", "no-store")
+                    .build()
+                authenticatedOkHttpClient.newCall(request)
+            },
+            principalStore = principalStore,
+            sessionIdProvider = { sessionManager.currentSessionId() },
+            onPrincipalMismatch = { sessionId, epoch ->
+                sessionManager.reportPrincipalMismatch(sessionId, epoch)
+            },
+        )
+        val realtimeHub = DefaultRealtimeHub(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            streamOpener = sseStreamOpener,
+            principalStore = principalStore,
+            resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
+            sessionLifecycle = sessionManager.realtimeSessionSource,
+        )
+
         return Thi360SessionStack(
             baseUrl = normalizedBaseUrl,
             tokenStore = tokenStore,
@@ -245,6 +315,8 @@ object Thi360ApiFactory {
             authenticatedOkHttpClient = authenticatedOkHttpClient,
             publicApiClient = publicApiClient,
             authenticatedApiClient = authenticatedApiClient,
+            principalStore = principalStore,
+            realtimeHub = realtimeHub,
         )
     }
 }

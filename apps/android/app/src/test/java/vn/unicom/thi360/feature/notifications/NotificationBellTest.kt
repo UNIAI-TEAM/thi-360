@@ -38,6 +38,9 @@ import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotifica
 import vn.unicom.thi360.core.network.generated.model.UnreadNotificationCountResponse
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
@@ -129,6 +132,7 @@ class NotificationBellTest {
         server.respondEmpty("POST", "/api/v1/me/notifications/read-all", 204)
 
         val stack = ResultTestFixtures.createSignedInStack(server = server)
+        stack.principalStore.bind("test-principal")
         val repo = NotificationRepository.fromSessionStack(stack)
         val vm = NotificationBellViewModel(
             repository = repo,
@@ -481,6 +485,7 @@ class NotificationBellTest {
         server.respondEmpty("POST", "/api/v1/me/notifications/read-all", 204)
 
         val stack = ResultTestFixtures.createSignedInStack(server = server)
+        stack.principalStore.bind("test-principal")
         val repo = NotificationRepository.fromSessionStack(stack)
         val vm = NotificationBellViewModel(
             repository = repo,
@@ -714,6 +719,151 @@ class NotificationBellTest {
         advanceTimeBy(1L)
         runCurrent()
         assertEquals("Scheduled 60s poll must still fire on original cadence", 3, unreadFetchCount)
+
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun staleReadAllDoesNotZeroBadge() = runTest {
+        val nOld = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000931",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_1,
+            kind = NotificationItem.SystemKind.ESSAY_GRADED,
+        )
+        val nNew = sampleNotification(
+            id = "00000000-0000-7000-8000-000000000932",
+            attemptId = ResultTestFixtures.ATTEMPT_UUID_2,
+            kind = NotificationItem.SystemKind.ESSAY_REGRADED,
+        )
+        val releaseReadAll = CompletableDeferred<Unit>()
+        var serverItems: List<NotificationItem> = listOf(nOld)
+        var serverUnreadCount = 1L
+
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> =
+                ApiResult.Success(UnreadNotificationCountResponse(count = serverUnreadCount))
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(
+                    PageResponseStudentNotificationView(
+                        items = serverItems,
+                        page = page,
+                        propertySize = size,
+                        totalItems = serverItems.size.toLong(),
+                        totalPages = 1,
+                    ),
+                )
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> =
+                ApiResult.Success(serverItems.first { it.id == id })
+
+            override suspend fun markRead(id: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+
+            override suspend fun markAllRead(): ApiResult<Unit> {
+                releaseReadAll.await()
+                return ApiResult.Success(Unit)
+            }
+        }
+
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+        )
+
+        vm.loadNotifications()
+        runCurrent()
+        assertEquals(1L, vm.state.value.unreadCount)
+
+        vm.markAllRead()
+        runCurrent()
+
+        serverItems = listOf(nNew, nOld.withReadAt(OffsetDateTime.parse("2026-12-13T05:00:00Z")))
+        serverUnreadCount = 1L
+        vm.loadNotifications()
+        runCurrent()
+
+        releaseReadAll.complete(Unit)
+        runCurrent()
+
+        assertEquals(
+            "Stale 204 from read-all must not zero badge when newer sync has 1 unread",
+            1L,
+            vm.state.value.unreadCount,
+        )
+        val loadedItems = (vm.state.value.listState as LoadState.Loaded).value.items
+        assertNull(
+            "Stale 204 from read-all must not mark newly arrived item as read",
+            loadedItems.first { it.id == nNew.id }.readAt,
+        )
+
+        vm.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun foregroundPushAndSseSignalCoalesceIntoSingleUnreadFetch() = runTest {
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var unreadCalls = 0
+        var serverUnread = 1L
+        val firstSyncGate = CompletableDeferred<Unit>()
+        var blockSync = false
+
+        val fakeGateway = object : NotificationGateway {
+            override suspend fun getUnreadCount(): ApiResult<UnreadNotificationCountResponse> {
+                unreadCalls += 1
+                if (blockSync && unreadCalls == 2) {
+                    firstSyncGate.await()
+                }
+                return ApiResult.Success(UnreadNotificationCountResponse(count = serverUnread))
+            }
+
+            override suspend fun list(page: Int, size: Int): ApiResult<PageResponseStudentNotificationView> =
+                ApiResult.Success(PageResponseStudentNotificationView(emptyList(), page, size, 0L, 1))
+
+            override suspend fun getById(id: UUID): ApiResult<NotificationItem> = error("unused")
+            override suspend fun markRead(id: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun markAllRead(): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = NotificationBellViewModel(
+            repository = NotificationRepository(fakeGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+            pollIntervalMillis = 60_000L,
+            realtimeHub = hub,
+        )
+
+        vm.startUnreadPolling()
+        runCurrent()
+        assertEquals(1, unreadCalls)
+        assertEquals(1L, vm.state.value.unreadCount)
+
+        serverUnread = 2L
+        hub.notifyPush()
+        hub.emitSignal(RealtimeTopic.LEARNER_BELL)
+        runCurrent()
+        assertEquals("Simultaneous PUSH + SIGNAL must coalesce into 1 GET", 2, unreadCalls)
+        assertEquals(2L, vm.state.value.unreadCount)
+
+        blockSync = true
+        unreadCalls = 1
+        serverUnread = 3L
+        hub.notifyPush()
+        runCurrent()
+        assertEquals(2, unreadCalls)
+
+        hub.emitSignal(RealtimeTopic.LEARNER_BELL)
+        hub.notifyPush()
+        runCurrent()
+        assertEquals(2, unreadCalls)
+
+        serverUnread = 4L
+        firstSyncGate.complete(Unit)
+        runCurrent()
+        assertEquals("Coalesced in-flight PUSH + SIGNAL must produce exactly 1 catch-up GET", 3, unreadCalls)
+        assertEquals(4L, vm.state.value.unreadCount)
 
         vm.close()
     }

@@ -14,7 +14,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
@@ -31,6 +37,10 @@ import retrofit2.Response
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.CreateTicket
 import vn.unicom.thi360.core.network.generated.model.SupportUploadStatus
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.UnhealthyReason
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
@@ -206,5 +216,114 @@ class SupportEditorTest {
             compose.onAllNodesWithText("aaaaaaaa", substring = true).assertCountEquals(0)
             compose.onAllNodesWithText("bbbbbbbb", substring = true).assertCountEquals(0)
         } finally { server.shutdown() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun pendingUploadPollKeepsFiniteScheduleBothHealthyAndUnhealthyWithoutExtraGets() = runTest {
+        for (initialHealth in listOf(Health.Healthy(0L), Health.Unhealthy(UnhealthyReason.ERROR))) {
+            val hub = FakeRealtimeHub(initialHealth = initialHealth)
+            val pollTimes = mutableListOf<Long>()
+            val baseTime = testScheduler.currentTime
+            val pendingDraft = SupportDraft(
+                key = "draft-1",
+                files = listOf(DraftFile(key = "file-1", name = "a.pdf", state = SupportUploadStatus.State.PENDING, attempted = true)),
+            )
+
+            val job = launch {
+                runSupportPendingUploadPoll(
+                    pendingFileKeys = listOf("file-1"),
+                    draftKey = "draft-1",
+                    realtimeHub = hub,
+                    clockMillis = { testScheduler.currentTime },
+                    pollFile = {
+                        pollTimes += (testScheduler.currentTime - baseTime)
+                        pendingDraft
+                    },
+                    onDraftUpdated = {},
+                )
+            }
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+            if (initialHealth is Health.Healthy) {
+                hub.setHealth(Health.Unhealthy(UnhealthyReason.EOF))
+                runCurrent()
+            }
+            assertEquals(emptyList<Long>(), pollTimes)
+
+            advanceTimeBy(60_000L)
+            runCurrent()
+            assertEquals(
+                "Both healthy and unhealthy must keep exact 1.5s, 3s, 5s, 8s schedule without extra GETs",
+                listOf(1_500L, 4_500L, 9_500L, 17_500L),
+                pollTimes,
+            )
+            assertEquals(true, job.isCompleted)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun pendingUploadPollRunsSingleCatchUpWhenSignalArrivesDuringLastGetAndDrops404() = runTest {
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        val lastGetStarted = CompletableDeferred<Unit>()
+        val releaseLastGet = CompletableDeferred<Unit>()
+        val polledKeys = mutableListOf<String>()
+        var file1Calls = 0
+        var finalState = SupportUploadStatus.State.PENDING
+
+        val pendingDraft = { state: SupportUploadStatus.State ->
+            SupportDraft(
+                key = "draft-2",
+                files = listOf(
+                    DraftFile(key = "file-1", name = "a.pdf", state = state, attempted = true),
+                    DraftFile(key = "file-404", name = "gone.pdf", state = SupportUploadStatus.State.PENDING, attempted = true),
+                ),
+            )
+        }
+
+        var lastUpdated: SupportDraft? = null
+        val job = launch {
+            runSupportPendingUploadPoll(
+                pendingFileKeys = listOf("file-1", "file-404"),
+                draftKey = "draft-2",
+                realtimeHub = hub,
+                clockMillis = { testScheduler.currentTime },
+                pollFile = { fileKey ->
+                    polledKeys += fileKey
+                    if (fileKey == "file-404") {
+                        null
+                    } else {
+                        file1Calls += 1
+                        if (file1Calls == 4) {
+                            lastGetStarted.complete(Unit)
+                            releaseLastGet.await()
+                            pendingDraft(SupportUploadStatus.State.PENDING)
+                        } else {
+                            pendingDraft(finalState)
+                        }
+                    }
+                },
+                onDraftUpdated = { lastUpdated = it },
+            )
+        }
+
+        advanceTimeBy(17_500L)
+        runCurrent()
+        assertEquals(true, lastGetStarted.isCompleted)
+        assertEquals("404 file must only be polled once and never put back into schedule", 1, polledKeys.count { it == "file-404" })
+        assertEquals(4, file1Calls)
+
+        hub.emitSignal(RealtimeTopic.SUPPORT_UPLOAD, key = "draft-2")
+        finalState = SupportUploadStatus.State.READY
+        releaseLastGet.complete(Unit)
+        runCurrent()
+
+        assertEquals("Must run exactly 1 catch-up GET after last in-flight GET", 5, file1Calls)
+        assertEquals(SupportUploadStatus.State.READY, lastUpdated?.files?.first { it.key == "file-1" }?.state)
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals("No further GETs after catch-up", 5, file1Calls)
+        assertEquals(true, job.isCompleted)
     }
 }

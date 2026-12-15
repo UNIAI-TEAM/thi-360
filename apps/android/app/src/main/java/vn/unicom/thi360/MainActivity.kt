@@ -42,6 +42,7 @@ class MainActivity : FragmentActivity() {
         val appearanceRepository = app.appearanceRepository
         val biometricController = app.biometricController
         val sessionStack = AppSessionContainer.get(this)
+        AppSessionContainer.onActivityAttached(this, sessionStack.realtimeHub)
 
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionStack.sessionManager.lockSession()
@@ -113,11 +114,13 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         isAppBackgrounded = false
         val app = application as Thi360Application
-        val sessionManager = AppSessionContainer.get(this).sessionManager
+        val sessionStack = AppSessionContainer.get(this)
+        val sessionManager = sessionStack.sessionManager
         val biometricController = app.biometricController
         if (biometricController.shouldLockOnForeground(nowMillis = SystemClock.elapsedRealtime())) {
             sessionManager.lockSession()
         }
+        AppSessionContainer.onActivityStarted(this, sessionStack.realtimeHub)
         app.inboundLinkRouter.onSessionStateChanged(sessionManager.state.value)
         if (wasStoppedInBackground) {
             wasStoppedInBackground = false
@@ -137,9 +140,18 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             isAppBackgrounded = true
             wasStoppedInBackground = true
+            AppSessionContainer.onActivityStopped(this)
             val app = application as Thi360Application
             app.biometricController.onAppBackgrounded(SystemClock.elapsedRealtime())
         }
+    }
+
+    override fun onDestroy() {
+        AppSessionContainer.onActivityDetached(
+            owner = this,
+            notifyBackground = !isChangingConfigurations,
+        )
+        super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
