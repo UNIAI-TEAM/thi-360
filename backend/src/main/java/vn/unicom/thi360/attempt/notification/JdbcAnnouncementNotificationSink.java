@@ -80,14 +80,6 @@ public class JdbcAnnouncementNotificationSink implements AnnouncementNotificatio
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             Clock clock,
-            List<StudentNotificationListener> listeners) {
-        this(jdbcTemplate, objectMapper, clock, listeners, AttemptSignals.noop());
-    }
-
-    public JdbcAnnouncementNotificationSink(
-            JdbcTemplate jdbcTemplate,
-            ObjectMapper objectMapper,
-            Clock clock,
             List<StudentNotificationListener> listeners,
             AttemptSignals attemptSignals) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");

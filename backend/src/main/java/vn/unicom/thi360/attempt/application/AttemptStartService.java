@@ -219,53 +219,6 @@ public class AttemptStartService {
                 AttemptSignals.noop());
     }
 
-    public AttemptStartService(
-            AttemptAccessGate accessGate,
-            EntitlementPort entitlementPort,
-            PublishedExamPort publishedExamPort,
-            PaperSolverPort paperSolverPort,
-            QuestionSourcePort questionSourcePort,
-            AttemptPathResolver pathResolver,
-            AttemptPaperAssembler paperAssembler,
-            AttemptRepository attemptRepository,
-            AttemptPartRepository attemptPartRepository,
-            AttemptItemRepository attemptItemRepository,
-            AttemptAudioPlayRepository attemptAudioPlayRepository,
-            AttemptEventRepository attemptEventRepository,
-            AttemptAudioFileCheck attemptAudioFileCheck,
-            GenerationExecutor generationExecutor,
-            IdempotentCommand idempotentCommand,
-            OverdueAttemptCloser overdueAttemptCloser,
-            AttemptNavigationPolicy navigationPolicy,
-            EntityManager entityManager,
-            JdbcTemplate jdbcTemplate,
-            PlatformTransactionManager transactionManager,
-            Clock clock) {
-        this(
-                accessGate,
-                entitlementPort,
-                publishedExamPort,
-                paperSolverPort,
-                questionSourcePort,
-                pathResolver,
-                paperAssembler,
-                attemptRepository,
-                attemptPartRepository,
-                attemptItemRepository,
-                attemptAudioPlayRepository,
-                attemptEventRepository,
-                attemptAudioFileCheck,
-                generationExecutor,
-                idempotentCommand,
-                overdueAttemptCloser,
-                navigationPolicy,
-                entityManager,
-                jdbcTemplate,
-                transactionManager,
-                clock,
-                AttemptSignals.noop());
-    }
-
     @Autowired
     public AttemptStartService(
             AttemptAccessGate accessGate,

@@ -796,7 +796,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                     matched.add(next);
                 }
             } catch (AssertionError ignored) {
-                // Keep polling until overall deadline.
             }
         }
         return List.copyOf(matched);
