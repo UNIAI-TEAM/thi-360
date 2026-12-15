@@ -7,6 +7,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +26,8 @@ import vn.unicom.thi360.shared.appversion.AppBuildHeaderParser;
 @RequestMapping(value = "/api/v1/auth/mobile", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Auth", description = "Xác thực và phiên đăng nhập")
 public class MobileAuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(MobileAuthController.class);
 
     private final AuthService authService;
     private final SelfRegistrationService selfRegistrationService;
@@ -50,7 +55,7 @@ public class MobileAuthController {
                 request.identifier(),
                 request.password(),
                 RequestLocaleResolver.resolveCookieOrAcceptLanguage(httpRequest));
-        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
+        recordAppBuild(result.userId(), httpRequest);
         return toResponse(result);
     }
 
@@ -63,7 +68,7 @@ public class MobileAuthController {
             @Valid @RequestBody MobileRefreshRequest request,
             HttpServletRequest httpRequest) {
         AuthService.MobileLoginResult result = authService.refreshMobile(request.refreshToken());
-        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
+        recordAppBuild(result.userId(), httpRequest);
         return toResponse(result);
     }
 
@@ -94,8 +99,19 @@ public class MobileAuthController {
             HttpServletRequest httpRequest) {
         AuthService.MobileLoginResult result =
                 selfRegistrationService.verifyAndRegisterMobile(request.registrationId(), request.code());
-        appBuildCounter.record(result.userId(), AppBuildHeaderParser.parse(httpRequest));
+        recordAppBuild(result.userId(), httpRequest);
         return toResponse(result);
+    }
+
+    private void recordAppBuild(UUID userId, HttpServletRequest httpRequest) {
+        try {
+            appBuildCounter.record(userId, AppBuildHeaderParser.parse(httpRequest));
+        } catch (RuntimeException ex) {
+            log.atWarn()
+                    .addKeyValue("event", "app_build_counter.invocation_failed")
+                    .addKeyValue("error", ex.getClass().getSimpleName())
+                    .log("Failed to invoke app build counter");
+        }
     }
 
     private static MobileTokenResponse toResponse(AuthService.MobileLoginResult result) {

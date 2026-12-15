@@ -51,7 +51,10 @@ class AppBuildHeaderParserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "+10", "0123", "1.5", "abc", "9223372036854775808", ""})
+    @ValueSource(strings = {
+            "0", "-1", "+10", "0123", "1.5", "abc", "9223372036854775808", "",
+            "١٢٣", "12:34", "12🚀", "\u000012", "1\t2"
+    })
     void treatsInvalidBuildAsUnknownBuild(String badBuild) {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
@@ -62,7 +65,10 @@ class AppBuildHeaderParserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "1.0 2", "1/0/2", "1.0_2", "123456789012345678901234567890123"})
+    @ValueSource(strings = {
+            "", "1.0 2", "1/0/2", "1.0_2", "123456789012345678901234567890123",
+            "1.0:2", "1.0🚀", "١.٠.٢", "1.0\u0000", "1.0\n2"
+    })
     void treatsInvalidVersionAsUnknownBuild(String badVersion) {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "IOS");
@@ -89,6 +95,41 @@ class AppBuildHeaderParserTest {
         dupVersion.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.3");
         assertThat(AppBuildHeaderParser.parse(dupVersion))
                 .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.IOS));
+    }
+
+    @Test
+    void treatsVeryLongAndUnusualHeadersAsUnknown() {
+        MockHttpServletRequest longBuild = new MockHttpServletRequest();
+        longBuild.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID");
+        longBuild.addHeader(AppBuildHeaderParser.BUILD_HEADER, "1".repeat(4096));
+        longBuild.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(longBuild))
+                .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.ANDROID));
+
+        MockHttpServletRequest longVersion = new MockHttpServletRequest();
+        longVersion.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "IOS");
+        longVersion.addHeader(AppBuildHeaderParser.BUILD_HEADER, "202612141332");
+        longVersion.addHeader(AppBuildHeaderParser.VERSION_HEADER, "a".repeat(4096));
+        assertThat(AppBuildHeaderParser.parse(longVersion))
+                .isEqualTo(AppBuild.unknownBuild(AppBuild.Platform.IOS));
+
+        MockHttpServletRequest longPlatform = new MockHttpServletRequest();
+        longPlatform.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "A".repeat(4096));
+        longPlatform.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        longPlatform.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(longPlatform)).isEqualTo(AppBuild.unknown());
+
+        MockHttpServletRequest emojiPlatform = new MockHttpServletRequest();
+        emojiPlatform.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "ANDROID🚀");
+        emojiPlatform.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        emojiPlatform.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(emojiPlatform)).isEqualTo(AppBuild.unknown());
+
+        MockHttpServletRequest colonPlatform = new MockHttpServletRequest();
+        colonPlatform.addHeader(AppBuildHeaderParser.PLATFORM_HEADER, "android:123");
+        colonPlatform.addHeader(AppBuildHeaderParser.BUILD_HEADER, "100");
+        colonPlatform.addHeader(AppBuildHeaderParser.VERSION_HEADER, "1.0.2");
+        assertThat(AppBuildHeaderParser.parse(colonPlatform)).isEqualTo(AppBuild.unknown());
     }
 
     @Test

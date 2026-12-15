@@ -159,10 +159,10 @@ public class AppBuildCounter {
             return;
         }
         AppBuild effective = appBuild == null ? AppBuild.unknown() : appBuild;
-        Instant now = Instant.now(clock);
-        LocalDate day = now.atZone(VIETNAM_ZONE).toLocalDate();
-        long ttlSeconds = computeTtlSeconds(day, now);
         try {
+            Instant now = Instant.now(clock);
+            LocalDate day = now.atZone(VIETNAM_ZONE).toLocalDate();
+            long ttlSeconds = computeTtlSeconds(day, now);
             executor.execute(() -> {
                 try {
                     store.record(day, effective.platform(), effective.build(), userId, ttlSeconds);
@@ -179,6 +179,12 @@ public class AppBuildCounter {
                     .addKeyValue("event", "app_build_counter.queue_full")
                     .addKeyValue("platform", effective.platform().wireValue())
                     .log("Dropped app build count because counter queue is full");
+        } catch (RuntimeException ex) {
+            log.atWarn()
+                    .addKeyValue("event", "app_build_counter.schedule_failed")
+                    .addKeyValue("platform", effective.platform().wireValue())
+                    .addKeyValue("error", ex.getClass().getSimpleName())
+                    .log("Failed to schedule app build count");
         }
     }
 

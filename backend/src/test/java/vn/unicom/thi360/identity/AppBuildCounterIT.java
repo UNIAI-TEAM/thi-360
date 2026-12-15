@@ -14,8 +14,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -213,8 +215,16 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
         String hllKey = dayKey + ":android:26121501";
         Long initialDayTtl = redisTemplate.getExpire(dayKey, TimeUnit.SECONDS);
         Long initialHllTtl = redisTemplate.getExpire(hllKey, TimeUnit.SECONDS);
-        assertThat(initialDayTtl).isNotNull().isPositive().isLessThanOrEqualTo(AppBuildCounter.RETENTION_SECONDS);
-        assertThat(initialHllTtl).isNotNull().isPositive().isLessThanOrEqualTo(AppBuildCounter.RETENTION_SECONDS);
+        long expectedDayPlus90Ttl = AppBuildCounter.RETENTION_SECONDS
+                - Duration.ofHours(9).plusMinutes(30).toSeconds();
+        assertThat(initialDayTtl)
+                .as("initial day key TTL must expire at day + 90 days (00:00+07:00), not now + 90 days")
+                .isNotNull()
+                .isBetween(expectedDayPlus90Ttl - 60L, expectedDayPlus90Ttl);
+        assertThat(initialHllTtl)
+                .as("initial HLL key TTL must expire at day + 90 days (00:00+07:00), not now + 90 days")
+                .isNotNull()
+                .isBetween(expectedDayPlus90Ttl - 60L, expectedDayPlus90Ttl);
 
         long shortenedSeconds = 3600L;
         redisTemplate.expire(dayKey, Duration.ofSeconds(shortenedSeconds));
@@ -612,6 +622,62 @@ class AppBuildCounterIT extends AbstractKeycloakIntegrationTest {
                 .as("counter failure logs must never include userId")
                 .doesNotContain(existing.getId().toString())
                 .doesNotContain(sensitiveUserId.toString());
+    }
+
+    @Test
+    void computesTtlRelativeToVietnamDayBoundaryAcrossTimestamps() {
+        ExecutorService directExecutor = new AbstractExecutorService() {
+            @Override
+            public void shutdown() {}
+
+            @Override
+            public List<Runnable> shutdownNow() {
+                return List.of();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return false;
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return false;
+            }
+
+            @Override
+            public boolean awaitTermination(long timeout, TimeUnit unit) {
+                return true;
+            }
+
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+            }
+        };
+
+        assertTtlAt("2031-05-10T00:00:00+07:00", AppBuildCounter.RETENTION_SECONDS, directExecutor);
+        assertTtlAt(
+                "2031-05-10T09:30:00+07:00",
+                AppBuildCounter.RETENTION_SECONDS - Duration.ofHours(9).plusMinutes(30).toSeconds(),
+                directExecutor);
+        assertTtlAt(
+                "2031-05-10T23:59:59+07:00",
+                AppBuildCounter.RETENTION_SECONDS - Duration.ofHours(23).plusMinutes(59).plusSeconds(59).toSeconds(),
+                directExecutor);
+    }
+
+    private void assertTtlAt(String isoVietnamTime, long expectedSeconds, ExecutorService executor) {
+        AtomicLong capturedTtl = new AtomicLong(-1L);
+        Clock fixedClock = Clock.fixed(Instant.parse(isoVietnamTime), AppBuildCounter.VIETNAM_ZONE);
+        AppBuildCounter counter = new AppBuildCounter(
+                (day, platform, build, userId, ttlSeconds) -> capturedTtl.set(ttlSeconds),
+                fixedClock,
+                executor);
+        counter.record(UUID.randomUUID(), AppBuild.of(AppBuild.Platform.ANDROID, 100L));
+        assertThat(capturedTtl.get())
+                .as("TTL at %s must equal remaining seconds until day + 90 days", isoVietnamTime)
+                .isEqualTo(expectedSeconds);
     }
 
     private JsonNode assertDoesNotWaitForStalledStore(
