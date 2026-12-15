@@ -52,7 +52,7 @@ final class PrincipalMiddlewareTests: XCTestCase {
         sseStream.send(SseFrame(event: "ready"))
         _ = await waitUntilCondition { await hub.health().isHealthy }
 
-        let mismatchObserver = sessionStore.apiClient.principalStore.addMismatchListener {
+        let mismatchObserver = sessionStore.apiClient.principalStore.addMismatchListener { _ in
             Task { await hub.setSession(nil, invalidateSubscribers: true) }
         }
         defer { sessionStore.apiClient.principalStore.removeMismatchListener(mismatchObserver) }
@@ -155,7 +155,7 @@ final class PrincipalMiddlewareTests: XCTestCase {
         let meData = try ContractFixtureLoader.loadApiFixture("me-200.json")
         let filtersData = try ContractFixtureLoader.loadApiFixture("storefront-filters-200.json")
 
-        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
             initialTokens: AccountTestFactory.sampleTokens()
         ) { transport in
             transport.registerJSON(

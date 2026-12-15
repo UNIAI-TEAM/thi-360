@@ -36,7 +36,7 @@ final class NotificationBellModel {
         fileprivate let refreshSequence: UInt64
     }
 
-    static let pollInterval: Duration = .seconds(60)
+    nonisolated static let pollInterval: Duration = .seconds(60)
 
     private(set) var unreadCount: Int = 0
     private(set) var isRefreshing: Bool = false
@@ -105,15 +105,6 @@ final class NotificationBellModel {
         } else if !wasActive || pollTask == nil {
             restartLoop(fetchImmediately: true)
         }
-    }
-
-    func requestSync(reason: SyncReason) {
-        guard isActive || reason == .push else { return }
-        syncGate.request(reason)
-    }
-
-    func handleForegroundPush() async {
-        await syncGate.requestAndWait([.push])
     }
 
     func refreshUnreadCountNow() async {
@@ -207,6 +198,7 @@ final class NotificationBellModel {
         pollTask = nil
         realtimeTask?.cancel()
         realtimeTask = nil
+        syncGate.reset()
     }
 
     private func restartLoop(fetchImmediately: Bool) {

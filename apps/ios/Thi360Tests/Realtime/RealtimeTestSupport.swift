@@ -198,7 +198,7 @@ final class MockSseHubDriver: @unchecked Sendable {
     }
 }
 
-final class MockSSEURLProtocol: URLProtocol {
+final class MockSSEURLProtocol: URLProtocol, @unchecked Sendable {
     typealias Handler = @Sendable (URLRequest, MockSSEURLProtocol) -> Void
 
     private static let lock = NSLock()

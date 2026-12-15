@@ -646,6 +646,8 @@ final class GradingPollerTests: XCTestCase {
 
             let modeAfter120 = await poller.activeMode
             XCTAssertEqual(modeAfter120, .pendingReviewSlow, "#35 must transition to 60s slow after 120s")
+            let countAt120 = await counter.pollCount
+            XCTAssertEqual(countAt120, 2, "Dilated #35 pendingReviewAi must poll at both t=60s and t=120s without a 120s gap")
             let didTimeout = await counter.didTimeout
             XCTAssertFalse(didTimeout, "#35 must never report GRADING timeout")
 
@@ -656,6 +658,57 @@ final class GradingPollerTests: XCTestCase {
             await clock.advance(by: .seconds(10))
             let countAfter10s = await counter.pollCount
             XCTAssertEqual(countAfter10s, countBefore10s, "Fallback after #35 120s must stay on 60s slow, not re-grant 5s window")
+            await poller.stop()
+        }
+
+        // Case 4 (R1-8): Healthy grading -> background -> channel drops unhealthy -> foreground return runs strictly ONE GET.
+        do {
+            let driverBg = MockSseHubDriver()
+            let streamBg = driverBg.enqueueOpen()
+            let hubBg = RealtimeHub(openStream: driverBg.makeOpener(), clock: FakeRealtimeClock())
+            await hubBg.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+            let preBg = Task {
+                let s = await hubBg.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { preBg.cancel() }
+            _ = await waitUntilCondition { driverBg.openCalls.count == 1 }
+            streamBg.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hubBg.health().isHealthy }
+
+            let clock = FakePollClock()
+            let poller = GradingPoller(
+                clock: clock,
+                interval: .seconds(3),
+                window: .seconds(120),
+                attemptId: "att-bg-no-dup",
+                realtimeHub: hubBg
+            )
+            let counter = PollCounter()
+            await poller.startIfNeeded(
+                isSceneActive: true,
+                alreadyFreshlyFetched: true,
+                onPoll: {
+                    _ = await counter.increment()
+                    return true
+                },
+                onTimeout: {
+                    await counter.markTimeout()
+                }
+            )
+            await clock.waitForWaiter()
+            let initialCount = await counter.pollCount
+            XCTAssertEqual(initialCount, 0)
+
+            // Enter background while healthy, then channel drops unhealthy before returning to foreground.
+            await poller.setSceneActive(false)
+            streamBg.finish()
+            _ = await waitUntilCondition { await !hubBg.health().isHealthy }
+
+            await poller.setSceneActive(true)
+            await clock.waitForWaiter()
+            let countAfterReturn = await counter.pollCount
+            XCTAssertEqual(countAfterReturn, 1, "Returning to foreground when channel dropped unhealthy must run strictly one GET, not duplicate")
             await poller.stop()
         }
     }

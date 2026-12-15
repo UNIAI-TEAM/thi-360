@@ -49,7 +49,7 @@ final class ReviewViewModel {
         aiAPI: (any AiAPIClient)? = nil,
         aiPollInterval: Duration = .seconds(2),
         aiPollSleep: (@Sendable (Duration) async throws -> Void)? = nil,
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        realtimeHub: RealtimeHub? = nil,
         aiPollClock: (any RealtimeClock)? = nil
     ) {
         self.attemptId = attemptId

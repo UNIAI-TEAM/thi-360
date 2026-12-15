@@ -146,15 +146,14 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             realtimeHub: hub
         )
 
-        let receivedForALock = NSLock()
-        var receivedForA: [SyncReason] = []
-        var subAFinished = false
+        let receivedForA = LockedBox<[SyncReason]>([])
+        let subAFinished = LockedBox<Bool>(false)
         let subTaskA = Task {
             let stream = await hub.subscribe(topic: .learnerBell, key: nil)
             for await reasons in stream {
-                receivedForALock.withLock { receivedForA.append(contentsOf: reasons) }
+                receivedForA.append(contentsOf: reasons)
             }
-            receivedForALock.withLock { subAFinished = true }
+            subAFinished.set(true)
         }
         defer { subTaskA.cancel() }
 
@@ -163,11 +162,13 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         XCTAssertTrue(openedA)
         streamA.send(SseFrame(event: "ready"))
         _ = await waitUntilCondition { await hub.health().isHealthy }
-        let aCountBeforeSwitch = receivedForALock.withLock { receivedForA.count }
+        let receivedReadyForA = await waitUntilCondition { receivedForA.snapshot().contains(.ready) }
+        XCTAssertTrue(receivedReadyForA, "Account A subscriber should drain its own ready signal before switch measurement")
+        let aCountBeforeSwitch = receivedForA.snapshot().count
 
         try await sessionStore.login(identifier: "student.b", password: "Password123!")
         XCTAssertTrue(streamA.isClosed, "Old account SSE channel must be closed before opening new account channel")
-        let finishedA = await waitUntilCondition { receivedForALock.withLock { subAFinished } }
+        let finishedA = await waitUntilCondition { subAFinished.snapshot() }
         XCTAssertTrue(finishedA, "Switching account must terminate A's subscribers so B signals never reach A")
         XCTAssertEqual(driver.openCalls.count, 1, "Must not open B stream using A's stale subscribers")
 
@@ -185,7 +186,7 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         streamB.send(SseFrame(event: "learner.bell"))
         let healthyB = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(healthyB)
-        XCTAssertEqual(receivedForALock.withLock { receivedForA.count }, aCountBeforeSwitch, "Account A subscriber must receive zero signals from account B")
+        XCTAssertEqual(receivedForA.snapshot().count, aCountBeforeSwitch, "Account A subscriber must receive zero signals from account B")
     }
 
     func testLogoutAnd401ExpiredThenReloginRevivesChannelAndPollers() async throws {
@@ -386,15 +387,14 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         )
         let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
 
-        let lock = NSLock()
-        var signalsForA: [SyncReason] = []
-        var subAClosed = false
+        let signalsForA = LockedBox<[SyncReason]>([])
+        let subAClosed = LockedBox<Bool>(false)
         let subA = Task {
             let s = await hub.subscribe(topic: .learnerBell, key: nil)
             for await reasons in s {
-                lock.withLock { signalsForA.append(contentsOf: reasons) }
+                signalsForA.append(contentsOf: reasons)
             }
-            lock.withLock { subAClosed = true }
+            subAClosed.set(true)
         }
         defer { subA.cancel() }
 
@@ -422,14 +422,14 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         sessionStore.lockSession()
         let closedOnLock = await waitUntilCondition { streamA2.isClosed }
         XCTAssertTrue(closedOnLock, "lockSession() must immediately close healthy stream")
-        let countBeforeLateFrame = lock.withLock { signalsForA.count }
+        let countBeforeLateFrame = signalsForA.snapshot().count
         streamA2.send(SseFrame(event: "learner.bell"))
         try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(lock.withLock { signalsForA.count }, countBeforeLateFrame, "Late frame after lock must be dropped")
+        XCTAssertEqual(signalsForA.snapshot().count, countBeforeLateFrame, "Late frame after lock must be dropped")
 
         // Reauthenticate from lock as B -> terminates A's subscriber so B's signals never reach A.
         try await sessionStore.reauthenticateFromLock(identifier: "student.b", password: "Password123!")
-        let finishedA = await waitUntilCondition { lock.withLock { subAClosed } }
+        let finishedA = await waitUntilCondition { subAClosed.snapshot() }
         XCTAssertTrue(finishedA, "reauthenticateFromLock(B) must terminate A's subscribers")
         XCTAssertEqual(driver.openCalls.count, 2, "Must not open B stream on A's subscriber")
 
@@ -443,7 +443,7 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         streamB.send(SseFrame(event: "ready"))
         streamB.send(SseFrame(event: "learner.bell"))
         _ = await waitUntilCondition { await hub.health().isHealthy }
-        XCTAssertEqual(lock.withLock { signalsForA.count }, countBeforeLateFrame, "A must receive zero signals from B")
+        XCTAssertEqual(signalsForA.snapshot().count, countBeforeLateFrame, "A must receive zero signals from B")
     }
 
     func testMeAccountIdMismatchSignsOutWithoutLoopAndTransientMeRetriesWhileLegacy200DoesNotSpam() async throws {
@@ -867,6 +867,215 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         await fgTask.value
         let bound = await waitUntilCondition { apiClient.principalStore.current() == "principal-A" }
         XCTAssertTrue(bound, "Backgrounded /me fetch should still complete and bind principal once network responds")
+    }
+
+    func testBufferedSignalOfAccountAIsHarmlessOnSwitchAndColdLaunchOnlineAndRefreshMismatchRace() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meBData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000002",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let refreshData = try ContractFixtureLoader.loadAuthFixture("refresh-200.json")
+
+        // Case 1: Cold launch online binds principal without bumping epoch and opens SSE.
+        do {
+            let driver = MockSseHubDriver()
+            let sseStream = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: refreshData)
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"])
+
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "cold-access-A",
+                refreshToken: "cold-refresh-A",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+            let epochBefore = apiClient.principalStore.epoch()
+            let subTask = Task {
+                let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { subTask.cancel() }
+
+            await sessionStore.validateSessionOnLaunch()
+            XCTAssertEqual(sessionStore.state, .active)
+            XCTAssertEqual(sessionStore.connectivityState, .online)
+            XCTAssertEqual(apiClient.principalStore.current(), "principal-A")
+            XCTAssertEqual(apiClient.principalStore.epoch(), epochBefore, "Cold launch online first bind must not bump epoch")
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened)
+            sseStream.send(SseFrame(event: "ready"))
+            let healthy = await waitUntilCondition { await hub.health().isHealthy }
+            XCTAssertTrue(healthy)
+        }
+
+        // Case 2 (T-1 app-level safety): Buffered unread signal from A is discarded on switch -> 0 extra GETs for A, B bell stays clean.
+        do {
+            NotificationBellRegistry.shared.reset()
+            defer { NotificationBellRegistry.shared.reset() }
+
+            let driver = MockSseHubDriver()
+            let streamA = driver.enqueueOpen()
+            let streamB = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+            transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"]) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meBData, headers: ["Thi360-Principal": "principal-B"]) }
+            ])
+            transport.register(method: .get, path: "/api/v1/me/notifications/unread-count") { req in
+                if req.header(.authorization) == "Bearer accB-access" {
+                    return ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: Data(#"{"count":7}"#.utf8),
+                        headers: ["Thi360-Principal": "principal-B"]
+                    )
+                }
+                return ContractFakeTransport.jsonResponse(
+                    statusCode: 200,
+                    data: Data(#"{"count":3}"#.utf8),
+                    headers: ["Thi360-Principal": "principal-A"]
+                )
+            }
+
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "accA-access",
+                refreshToken: "accA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+
+            // Bell A starts and subscribes; keep an unread signal in the stream buffer right before login(B).
+            let bellA = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+            bellA.start(isSceneActive: true)
+            let loadedA = await waitUntilCondition { await MainActor.run { bellA.unreadCount == 3 } }
+            XCTAssertTrue(loadedA)
+            let openedA = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(openedA)
+            streamA.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+
+            // Also keep a raw paused subscriber whose stream has an unread buffered signal from A when login(B) executes.
+            let rawStreamA = await hub.subscribe(topic: .learnerBell, key: nil)
+            streamA.send(SseFrame(event: "learner.bell"))
+
+            let aBellCallsBeforeSwitch = transport.requests(method: .get, path: "/api/v1/me/notifications/unread-count")
+                .filter { $0.header(.authorization) == "Bearer accA-access" }
+                .count
+
+            try await sessionStore.login(identifier: "student.b", password: "Password123!")
+
+            // Draining rawStreamA after switch must yield ZERO stale buffered elements from A.
+            var drainedAfterSwitch: [SyncReason] = []
+            for await reasons in rawStreamA {
+                drainedAfterSwitch.append(contentsOf: reasons)
+            }
+            XCTAssertTrue(drainedAfterSwitch.isEmpty, "Closing A's channel on account switch must discard unread buffered signals of A")
+
+            let bellB = NotificationBellRegistry.shared.model(sessionStore: sessionStore)
+            XCTAssertFalse(bellB === bellA)
+            bellB.start(isSceneActive: true)
+            defer { bellB.stop() }
+            let loadedB = await waitUntilCondition { await MainActor.run { bellB.unreadCount == 7 } }
+            XCTAssertTrue(loadedB)
+            let openedB = await waitUntilCondition { driver.openCalls.count == 2 }
+            XCTAssertTrue(openedB)
+            streamB.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+
+            let aBellCallsAfterSwitch = transport.requests(method: .get, path: "/api/v1/me/notifications/unread-count")
+                .filter { $0.header(.authorization) == "Bearer accA-access" }
+                .count
+            XCTAssertEqual(aBellCallsAfterSwitch, aBellCallsBeforeSwitch, "Buffered signal from A must cause zero extra GETs for A after switching to B")
+            XCTAssertEqual(bellB.unreadCount, 7, "Account B bell data must stay intact")
+        }
+
+        // Case 3 (S10 R2-2(c) cross-check): In-flight refresh completing after principal mismatch must not resurrect cleared session.
+        do {
+            let refreshGate = TestAsyncGate()
+            let transport = ContractFakeTransport()
+            transport.register(method: .post, path: "/api/v1/auth/mobile/refresh") { _ in
+                await refreshGate.enterAndWait()
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: refreshData)
+            }
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "accA-access",
+                refreshToken: "accA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+            let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+            let epochA = apiClient.principalStore.bind("principal-A")
+
+            let refreshTask = Task {
+                try? await apiClient.refresher.refreshIfNeeded(failedAccessToken: "accA-access")
+            }
+            await refreshGate.waitUntilEntered()
+
+            // Principal mismatch fires while refresh is in flight -> signs out and clears tokens.
+            apiClient.principalStore.reportMismatch(expected: "principal-A", received: "principal-WRONG", requestEpoch: epochA)
+            let signedOut = await waitUntilCondition { await MainActor.run { sessionStore.state == .signedOut(reason: .expired) } }
+            XCTAssertTrue(signedOut)
+
+            await refreshGate.release()
+            _ = await refreshTask.value
+
+            XCTAssertEqual(sessionStore.state, .signedOut(reason: .expired), "Late refresh after mismatch must not resurrect session")
+            XCTAssertNil(try tokenStore.read(), "Late refresh after mismatch must not re-write tokens")
+        }
     }
 }
 

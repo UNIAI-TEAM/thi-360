@@ -95,7 +95,7 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         let acceptLanguage = AcceptLanguageMiddleware(localeProvider: localeProvider)
         let platformHeader = PlatformHeaderMiddleware()
         let retryAfter = RetryAfterMiddleware()
-        let principalMiddleware = PrincipalMiddleware(store: principalStore)
+        let principalMiddleware = PrincipalMiddleware(store: principalStore, tokenStore: tokenStore)
         let logging = NetworkLoggingMiddleware(logger: logger)
 
         let publicClient = Client(
@@ -108,13 +108,17 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
 
         let refresher = TokenRefresher(
             tokenStore: tokenStore,
+            principalStore: principalStore,
             refreshExecutor: { refreshToken in
                 try await Self.executeRefresh(using: publicClient, refreshToken: refreshToken)
             }
         )
         self.refresher = refresher
 
-        let bearer = AuthBearerMiddleware(tokenStore: tokenStore, refresher: refresher)
+        let bearer = AuthBearerMiddleware(
+            tokenStore: SnapshotAwareTokenStore(underlying: tokenStore),
+            refresher: refresher
+        )
         self.configuration = configuration
         self.transport = transport
         self.acceptLanguage = acceptLanguage

@@ -46,28 +46,27 @@ final class SSEClientTests: XCTestCase {
         )
         apiClient.principalStore.bind(principal)
 
-        let refreshCountLock = NSLock()
-        var refreshCalls = 0
-        var streamCalls = 0
-        var activeProtocol: MockSSEURLProtocol?
+        let refreshCalls = LockedBox<Int>(0)
+        let streamCalls = LockedBox<Int>(0)
+        let activeProtocol = LockedBox<MockSSEURLProtocol?>(nil)
 
         MockSSEURLProtocol.configure { request, proto in
             let path = request.url?.path ?? ""
             if path == "/api/v1/auth/mobile/refresh" {
-                refreshCountLock.withLock { refreshCalls += 1 }
+                refreshCalls.modify { $0 += 1 }
                 proto.sendResponse(statusCode: 200, headers: ["Content-Type": "application/json"])
                 proto.sendData(refreshFixture)
                 proto.finish()
             } else if path == "/api/v1/me/events" {
                 let auth = request.value(forHTTPHeaderField: "Authorization")
-                refreshCountLock.withLock { streamCalls += 1 }
+                streamCalls.modify { $0 += 1 }
                 if auth == "Bearer expired-access-token" {
                     proto.sendResponse(statusCode: 401, headers: ["Content-Type": "application/json"])
                     proto.sendData(unauthorizedFixture)
                     proto.finish()
                 } else {
                     XCTAssertEqual(auth, "Bearer fixture-access-token")
-                    refreshCountLock.withLock { activeProtocol = proto }
+                    activeProtocol.set(proto)
                     proto.sendResponse(
                         statusCode: 200,
                         headers: [
@@ -96,13 +95,13 @@ final class SSEClientTests: XCTestCase {
         }
         defer {
             subTask.cancel()
-            refreshCountLock.withLock { activeProtocol }?.finish()
+            activeProtocol.snapshot()?.finish()
         }
 
         let healthy = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(healthy, "401 on stream open must refresh once and open one healthy stream")
-        XCTAssertEqual(refreshCountLock.withLock { refreshCalls }, 1)
-        XCTAssertEqual(refreshCountLock.withLock { streamCalls }, 2)
+        XCTAssertEqual(refreshCalls.snapshot(), 1)
+        XCTAssertEqual(streamCalls.snapshot(), 2)
     }
 
     func testAccountSwitchDuringRefreshPreventsStreamOpeningWithOldToken() async throws {
@@ -207,7 +206,7 @@ final class SSEClientTests: XCTestCase {
             accountId: "acc-1"
         )
 
-        let (sessionStore, tokenStore, transport, _) = try SessionTestFactory.makeContractStack(
+        let (sessionStore, tokenStore, _, _) = try SessionTestFactory.makeContractStack(
             initialTokens: initialTokens
         ) { transport in
             transport.enqueue(method: .post, path: "/api/v1/auth/mobile/refresh", handlers: [
@@ -280,14 +279,13 @@ final class SSEClientTests: XCTestCase {
         )
         apiClient.principalStore.bind(principal)
 
-        let lock = NSLock()
-        var resultCallCount = 0
-        var streamProto: MockSSEURLProtocol?
+        let resultCallCount = LockedBox<Int>(0)
+        let streamProto = LockedBox<MockSSEURLProtocol?>(nil)
 
         MockSSEURLProtocol.configure { request, proto in
             let path = request.url?.path ?? ""
             if path == "/api/v1/me/events" {
-                lock.withLock { streamProto = proto }
+                streamProto.set(proto)
                 proto.sendResponse(
                     statusCode: 200,
                     headers: [
@@ -297,9 +295,9 @@ final class SSEClientTests: XCTestCase {
                 )
                 proto.sendChunk("event: ready\ndata: {}\n\n")
             } else if path == "/api/v1/me/attempts/\(attemptId)/result" {
-                let call = lock.withLock { () -> Int in
-                    resultCallCount += 1
-                    return resultCallCount
+                let call = resultCallCount.modify { value in
+                    value += 1
+                    return value
                 }
                 proto.sendResponse(
                     statusCode: 200,
@@ -343,17 +341,17 @@ final class SSEClientTests: XCTestCase {
 
         let becameHealthy = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(becameHealthy)
-        let syncedOnReady = await waitUntilCondition { lock.withLock { resultCallCount } == 2 }
+        let syncedOnReady = await waitUntilCondition { resultCallCount.snapshot() == 2 }
         XCTAssertTrue(syncedOnReady, "Ready frame must trigger immediate sync while still grading")
 
         // Push real SSE frame through URLProtocol -> ResultViewModel fetches GET /result and updates to .scored.
-        lock.withLock { streamProto }?.sendChunk("event: attempt\ndata: {\"key\":\"\(attemptId)\"}\n\n")
+        streamProto.snapshot()?.sendChunk("event: attempt\ndata: {\"key\":\"\(attemptId)\"}\n\n")
         let becameScored = await waitUntilCondition { await MainActor.run { vm.currentResult?.state == .scored } }
         XCTAssertTrue(becameScored, "Real SSE attempt frame must trigger GET /result and update ResultViewModel state")
-        XCTAssertEqual(lock.withLock { resultCallCount }, 3)
+        XCTAssertEqual(resultCallCount.snapshot(), 3)
 
         vm.onDisappear()
-        lock.withLock { streamProto }?.finish()
+        streamProto.snapshot()?.finish()
     }
 
     func testMissedSignalWhileHealthyResolvesOn60SecondSafetyNet() async throws {
@@ -363,9 +361,16 @@ final class SSEClientTests: XCTestCase {
 
         let driver = MockSseHubDriver()
         let stream = driver.enqueueOpen()
-        let hubClock = FakeRealtimeClock()
-        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: hubClock)
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
         await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        stream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
 
         let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
             initialTokens: AccountTestFactory.sampleTokens()
@@ -384,69 +389,23 @@ final class SSEClientTests: XCTestCase {
             catalogOptionsCache: CatalogOptionsCache(apiClient: sessionStore.apiClient)
         )
         let vm = ResultViewModel(attemptId: attemptId, repository: repo, poller: poller, realtimeHub: hub)
-
         await vm.loadResultNow(isSceneActive: true)
+        await pollClock.waitForWaiter()
         XCTAssertEqual(vm.currentResult?.state, .grading)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
 
-        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
-        XCTAssertTrue(opened)
-        stream.send(SseFrame(event: "ready"))
-        let healthy = await waitUntilCondition { await hub.health().isHealthy }
-        XCTAssertTrue(healthy)
+        // Advance 30s -> still dilated (no 3s poll).
+        await pollClock.advance(by: .seconds(30))
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
 
-        // Reset to grading on ready sync? Wait: the server already transitioned while signal was missed.
-        // Here ready sync triggers GET #2, so verify with a 3-response sequence where ready still sees grading and 60s net sees scored!
+        // Advance to 60s safety net -> missed signal resolved.
+        await pollClock.advance(by: .seconds(30))
+        let resolved = await waitUntilCondition { await MainActor.run { vm.currentResult?.state == .scored } }
+        XCTAssertTrue(resolved, "Missed signal on healthy channel must resolve at 60s safety net")
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 2)
+
         vm.onDisappear()
         stream.finish()
-
-        // Explicit missed-signal check: ready -> grading, no signal arrives -> 60s safety net -> scored.
-        let driver2 = MockSseHubDriver()
-        let stream2 = driver2.enqueueOpen()
-        let hub2 = RealtimeHub(openStream: driver2.makeOpener(), clock: FakeRealtimeClock())
-        await hub2.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
-        let preSub = Task {
-            let s = await hub2.subscribe(topic: .learnerBell, key: nil)
-            for await _ in s {}
-        }
-        defer { preSub.cancel() }
-        _ = await waitUntilCondition { driver2.openCalls.count == 1 }
-        stream2.send(SseFrame(event: "ready"))
-        _ = await waitUntilCondition { await hub2.health().isHealthy }
-
-        let (sessionStore2, _, transport2, _) = try SessionTestFactory.makeContractStack(
-            initialTokens: AccountTestFactory.sampleTokens()
-        ) { transport in
-            transport.enqueue(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result", handlers: [
-                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: gradingData) },
-                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: scoredData) }
-            ])
-            transport.registerJSON(method: .get, path: "/api/v1/catalog/options", statusCode: 200, data: Data("[]".utf8))
-        }
-
-        let pollClock2 = FakePollClock()
-        let poller2 = GradingPoller(clock: pollClock2, interval: .seconds(3), window: .seconds(120))
-        let repo2 = ResultRepository(
-            api: OpenAPIResultAPI(apiClient: sessionStore2.apiClient),
-            catalogOptionsCache: CatalogOptionsCache(apiClient: sessionStore2.apiClient)
-        )
-        let vm2 = ResultViewModel(attemptId: attemptId, repository: repo2, poller: poller2, realtimeHub: hub2)
-        await vm2.loadResultNow(isSceneActive: true)
-        await pollClock2.waitForWaiter()
-        XCTAssertEqual(vm2.currentResult?.state, .grading)
-        XCTAssertEqual(transport2.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
-
-        // Advance 30s -> still dilated (no 3s poll!).
-        await pollClock2.advance(by: .seconds(30))
-        XCTAssertEqual(transport2.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
-
-        // Advance to 60s safety net -> missed signal resolved!
-        await pollClock2.advance(by: .seconds(30))
-        let resolved = await waitUntilCondition { await MainActor.run { vm2.currentResult?.state == .scored } }
-        XCTAssertTrue(resolved, "Missed signal on healthy channel must resolve at 60s safety net")
-        XCTAssertEqual(transport2.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 2)
-
-        vm2.onDisappear()
-        stream2.finish()
     }
 
     func testNonSSE200HtmlAnd200MissingPrincipalBackoffWithoutMismatch() async throws {
@@ -470,15 +429,14 @@ final class SSEClientTests: XCTestCase {
         )
         apiClient.principalStore.bind(principal)
 
-        let lock = NSLock()
-        var attemptCount = 0
-        var activeProto: MockSSEURLProtocol?
-        var mismatchTriggered = false
+        let attemptCount = LockedBox<Int>(0)
+        let activeProto = LockedBox<MockSSEURLProtocol?>(nil)
+        let mismatchTriggered = LockedBox<Bool>(false)
 
         MockSSEURLProtocol.configure { _, proto in
-            let attempt = lock.withLock { () -> Int in
-                attemptCount += 1
-                return attemptCount
+            let attempt = attemptCount.modify { value in
+                value += 1
+                return value
             }
             switch attempt {
             case 1:
@@ -492,7 +450,7 @@ final class SSEClientTests: XCTestCase {
                 proto.sendChunk("event: ready\ndata: {}\n\n")
                 proto.finish()
             default:
-                lock.withLock { activeProto = proto }
+                activeProto.set(proto)
                 proto.sendResponse(
                     statusCode: 200,
                     headers: [
@@ -509,7 +467,7 @@ final class SSEClientTests: XCTestCase {
             openStream: SSEClient.makeOpener(apiClient: apiClient),
             clock: hubClock,
             onMismatch: {
-                lock.withLock { mismatchTriggered = true }
+                mismatchTriggered.set(true)
             }
         )
         await hub.setSession(RealtimeSessionContext(
@@ -524,27 +482,27 @@ final class SSEClientTests: XCTestCase {
         }
         defer {
             subTask.cancel()
-            lock.withLock { activeProto }?.finish()
+            activeProto.snapshot()?.finish()
         }
 
         // Attempt 1 (200 text/html) -> unhealthy(.error), schedules 5s backoff, NO mismatch.
         let unhealthy1 = await waitUntilCondition { await hub.health() == .unhealthy(.error) }
         XCTAssertTrue(unhealthy1, "200 text/html must be treated as transport error")
-        XCTAssertFalse(lock.withLock { mismatchTriggered })
+        XCTAssertFalse(mismatchTriggered.snapshot())
 
         // Backoff 5s -> Attempt 2 (200 SSE missing Thi360-Principal) -> unhealthy(.error), schedules 10s backoff, NO mismatch.
         await hubClock.waitForWaiter()
         await hubClock.advance(by: .seconds(5))
-        let reached2 = await waitUntilCondition { lock.withLock { attemptCount } == 2 }
+        let reached2 = await waitUntilCondition { attemptCount.snapshot() == 2 }
         XCTAssertTrue(reached2)
         await hubClock.waitForWaiter()
-        XCTAssertFalse(lock.withLock { mismatchTriggered }, "200 missing Thi360-Principal must not trigger principal mismatch")
+        XCTAssertFalse(mismatchTriggered.snapshot(), "200 missing Thi360-Principal must not trigger principal mismatch")
         XCTAssertEqual(apiClient.principalStore.current(), principal, "Principal must remain bound across proxy errors")
 
         // Backoff 10s -> Attempt 3 (valid 200 SSE with Thi360-Principal) -> healthy!
         await hubClock.advance(by: .seconds(10))
         let healthy = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(healthy, "Hub must recover via backoff once valid SSE stream returns")
-        XCTAssertEqual(lock.withLock { attemptCount }, 3)
+        XCTAssertEqual(attemptCount.snapshot(), 3)
     }
 }

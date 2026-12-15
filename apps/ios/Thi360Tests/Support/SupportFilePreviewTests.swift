@@ -90,8 +90,7 @@ final class SupportFilePreviewTests: XCTestCase {
         // Case 1: Keeps 5s HEAD even when healthy + immediate HEAD on matching signal -> revoked when HEAD returns false.
         do {
             let clock = FakeRealtimeClock()
-            let countLock = NSLock()
-            var headCalls = 0
+            let headCalls = LockedBox<Int>(0)
             var revoked = false
 
             let monitorTask = Task {
@@ -102,9 +101,9 @@ final class SupportFilePreviewTests: XCTestCase {
                     clock: clock,
                     realtimeHub: hub,
                     headCheck: {
-                        let call = countLock.withLock { () -> Int in
-                            headCalls += 1
-                            return headCalls
+                        let call = headCalls.modify { value in
+                            value += 1
+                            return value
                         }
                         return call < 2 // 1st (5s) ok, 2nd (signal) revoked!
                     },
@@ -116,19 +115,19 @@ final class SupportFilePreviewTests: XCTestCase {
 
             await clock.waitForWaiter()
             await clock.advance(by: .seconds(5))
-            let got5sHead = await waitUntilCondition { countLock.withLock { headCalls } == 1 }
+            let got5sHead = await waitUntilCondition { headCalls.snapshot() == 1 }
             XCTAssertTrue(got5sHead, "D-6: HEAD must still run every 5s when SSE channel is healthy")
             XCTAssertFalse(revoked)
 
             // Non-matching ticketId ignored.
             sseStream.send(SseFrame(event: "support.upload", key: ticketB.uuidString.lowercased()))
             await clock.settle()
-            XCTAssertEqual(countLock.withLock { headCalls }, 1)
+            XCTAssertEqual(headCalls.snapshot(), 1)
 
             // Matching ticketId triggers immediate HEAD -> returns false -> revokes preview!
             sseStream.send(SseFrame(event: "support.upload", key: ticketA.uuidString.lowercased()))
             await monitorTask.value
-            XCTAssertEqual(countLock.withLock { headCalls }, 2)
+            XCTAssertEqual(headCalls.snapshot(), 2)
             XCTAssertTrue(revoked, "Rejected HEAD after support.upload signal must close preview")
         }
 

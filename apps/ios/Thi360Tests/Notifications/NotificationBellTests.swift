@@ -583,10 +583,12 @@ final class NotificationBellTests: XCTestCase {
 
         // While GET #1 is in flight, both foreground push AND SSE learner.bell arrive -> coalesce to ONE follow-up GET!
         sseStream.send(SseFrame(event: "learner.bell"))
-        bell.requestSync(reason: .push)
-        await hub.notifyExternalSync(topic: .learnerBell, reason: .push)
+        let pushRefreshTask = Task {
+            await bell.refreshUnreadCountNow()
+        }
 
         await inFlightGate.release()
+        await pushRefreshTask.value
         let updated = await waitUntilCondition { await MainActor.run { bell.unreadCount == 4 } }
         XCTAssertTrue(updated)
         XCTAssertEqual(
@@ -647,8 +649,11 @@ final class NotificationBellTests: XCTestCase {
             sseStream.send(SseFrame(event: "ready"))
             _ = await waitUntilCondition { await hub.health().isHealthy }
 
-            // Queue a follow-up sync reason while GET #1 is still in flight.
+            // Queue both an SSE signal and a foreground push refresh while GET #1 is still in flight.
             sseStream.send(SseFrame(event: "learner.bell"))
+            let queuedPushTask = Task {
+                await bell.refreshUnreadCountNow()
+            }
             for _ in 0..<10 { await Task.yield() }
 
             if mode == "stop" {
@@ -658,6 +663,7 @@ final class NotificationBellTests: XCTestCase {
             }
 
             await inFlightGate.release()
+            await queuedPushTask.value
             for _ in 0..<25 { await Task.yield() }
 
             XCTAssertEqual(
