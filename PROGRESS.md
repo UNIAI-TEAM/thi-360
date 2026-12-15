@@ -2,6 +2,8 @@
 
 # PROGRESS — Thi 360
 
+**16/12 · Đợt tổng hợp: xong phần làm, mở PR cuối (`integration/tong-hop` → `develop`, 415/415 điểm).** Gồm thông báo đẩy (UNI-3290), cập nhật thời gian thực (UNI-3292), phạm vi vận hành (UNI-3336), chuẩn ảnh (UNI-3337), phiên bản app (UNI-3361) và các lỗi phát hiện trong đợt (UNI-3339, UNI-3355…3383). Nghiệm thu 236 dòng: 233 đạt, 1 chờ kiểm Safari trên iPhone thật, 1 không kiểm (VoiceOver), 1 không đạt một phần: độ trễ chấm bài với 200 người cùng lúc (p95 4,4 và 7,9 giây, ngưỡng 3 giây) đo trên máy quá tải, phải đo lại trước production 1.1.0. App 1.0.1 chạy được với máy chủ mới trên cả hai nền tảng. **Full CI chưa chạy** theo quyết định của người dùng; phải xanh trước production 1.1.0. Ngày nghỉ lễ để trống tới khi có văn bản chính thức. Số đo: `perf/reports/2026-12-15-realtime.md`.
+
 **15/12 · Cook tổng hợp: tạm dừng 17:36 (`integration/tong-hop` @`30f25bde9`, 255/415 điểm).** Mới gộp: V1 (UNI-3362), X5 (UNI-3368), UNI-3371. Đã duyệt đạt, chờ kiểm thử hoặc chờ gộp: S8, S9, S10, A8, V3. Đang sửa: S11 (UNI-3321), đường găng của phần iOS. Code xong, chờ duyệt: V4, X4, X6, X7, X8, X9. Chưa mở: V6, QA. Chi tiết từng lane và bước tiếp theo: `.thi360-dev/tong-hop/handover-2026-12-15-1800.md`.
 
 **15/12 · UNI-3371 (`feature/UNI-3371-ho-so-9-ky-thi`).** Hồ sơ mặc định của 9 kỳ thi (HSA, QDA, BCA, V-ACT, SPT, SP2E, THPTQG, H-SCA, V-SAT) chuyển từ seed dev sang migration chính `V202612150330__exam_kind_profiles.sql`, tìm kỳ theo mã và giữ nguyên hồ sơ đã có; seed dev bỏ phần trùng. BE-IT trên Devin (chỉ các lớp liên quan): 184 ca, 169 xanh; 15 ca đỏ trùng với bản gốc `645b73edd` (UNI-3374).

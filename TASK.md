@@ -2,9 +2,9 @@
 
 - **UNI-3083** · Làm lại màn báo cáo và thao tác xuất CSV. Đã duyệt trên local; Vitest 20/20.
 
-## Đợt tổng hợp: push, SSE, phạm vi vận hành, chuẩn ảnh, test iOS (UNI-3290, UNI-3292, UNI-3336, UNI-3337, UNI-3339)
+## Đợt tổng hợp: push, SSE, phạm vi vận hành, chuẩn ảnh, phiên bản app (UNI-3290, UNI-3292, UNI-3336, UNI-3337, UNI-3339, UNI-3361)
 
-[Plan v4](docs/plans/2026-12-14-tong-hop.md), G2 duyệt 14/12/2026. Nhánh `integration/tong-hop`; một PR cuối vào `develop`. Cổng sóng 3 đóng 15/12/2026 ở `1822d8317`: **172/327 điểm**.
+[Plan v6](docs/plans/2026-12-14-tong-hop.md), G2 duyệt 14/12/2026. Nhánh `integration/tong-hop`; một PR cuối vào `develop`, đóng 16/12/2026: **415/415 điểm**. Full CI chưa chạy, phải xanh trước production 1.1.0.
 
 | Task | UniAI | Sóng | Điểm | Trạng thái | Phạm vi |
 |---|---|---:|---:|---|---|
@@ -27,29 +27,52 @@
 | S3 | UNI-3313 | 3 | 7 | Đã merge | Proxy web, luồng `fetch`, so chủ |
 | S4 | UNI-3314 | 3 | 9 | Đã merge | Bộ phân phối web |
 | SD | UNI-3309 | 3 | 2 | Đã merge | Thiết kế trạng thái từ chối tại chỗ |
-| A4 | UNI-3349 | 4 | 7 | Đang làm | Web admin: ô ảnh bìa bài thi và bộ đề |
-| A5 | UNI-3350 | 4 | 8 | Đang làm | Ảnh đại diện trên web |
-| A6 | UNI-3351 | 4 | 4 | Đang làm | Web học viên: ảnh bìa theo vị trí đã lưu |
-| A7 | UNI-3352 | 4 | 8 | Đang làm | Android: trình chỉnh ảnh đại diện |
-| A8 | UNI-3353 | 4 | 8 | Chưa mở | iOS: trình chỉnh ảnh đại diện |
-| O3 | UNI-3343 | 4 | 10 | Đang làm | API quản trị nhóm, phạm vi người dùng, ô chọn; desk trả tên nhóm |
-| P6 | UNI-3300 | 4 | 8 | Đang làm | Chạy lần gửi |
-| P7 | UNI-3301 | 4 | 7 | Đang review/test | Web admin "Gửi thông báo" và nhãn quyền |
+| A4 | UNI-3349 | 4 | 7 | Đã merge | Web admin: ô ảnh bìa bài thi và bộ đề |
+| A5 | UNI-3350 | 4 | 8 | Đã merge | Ảnh đại diện trên web |
+| A6 | UNI-3351 | 4 | 4 | Đã merge | Web học viên: ảnh bìa theo vị trí đã lưu |
+| A7 | UNI-3352 | 4 | 8 | Đã merge | Android: trình chỉnh ảnh đại diện |
+| A8 | UNI-3353 | 4 | 8 | Đã merge | iOS: trình chỉnh ảnh đại diện |
+| O3 | UNI-3343 | 4 | 10 | Đã merge | API quản trị nhóm, phạm vi người dùng, ô chọn; desk trả tên nhóm |
+| P6 | UNI-3300 | 4 | 8 | Đã merge | Chạy lần gửi |
+| P7 | UNI-3301 | 4 | 7 | Đã merge | Web admin "Gửi thông báo" và nhãn quyền |
 | S1H | UNI-3310 | 4 | 0 | Đã merge | Sửa bộ quét EmitCatalogScanner (phát sinh, D-31) |
-| S2 | UNI-3312 | 4 | 6 | Đang làm | Header `Thi360-Principal`, read-all có chủ dự kiến |
-| S5 | UNI-3315 | 4 | 9 | Đang review/test | Điểm phát `attempt`, `ai`, chuông |
+| S2 | UNI-3312 | 4 | 6 | Đã merge | Header `Thi360-Principal`, read-all có chủ dự kiến |
+| S5 | UNI-3315 | 4 | 9 | Đã merge | Điểm phát `attempt`, `ai`, chuông |
 | S6 | UNI-3316 | 4 | 8 | Đã merge | Điểm phát hỗ trợ |
 | S7 | UNI-3317 | 4 | 6 | Đã merge | Điểm phát đơn, lô nhập, kiểm đề, nhật ký |
 | S13 | UNI-3311 | 4 | 2 | Đã merge | Hợp đồng hai luồng: OpenAPI, path mobile, fixture `me-events` |
 | X1 | UNI-3339 | 4 | 3 | Đã merge | iOS: hook inspection cho menu tự vẽ (UNI-3339) |
-| O4 | UNI-3344 | 5 | 8 | Chưa mở | Màn "Nhóm hỗ trợ" và thành viên |
-| O5 | UNI-3345 | 5 | 9 | Chưa mở | Phạm vi vận hành ở hồ sơ, tên nhóm thay mã, Lịch sử |
-| S8 | — | 5 | 10 | Chưa mở | Web học viên: nghe tín hiệu, chuông, nguồn phiên |
-| S9 | — | 5 | 13 | Chưa mở | Web admin: nghe tín hiệu, từ chối tại chỗ |
-| S10 | — | 5 | 11 | Chưa mở | Android: kênh SSE |
-| S11 | — | 5 | 11 | Chưa mở | iOS: kênh SSE |
-| S12 | — | 6 | 6 | Chưa mở | Bộ đo, nginx và bằng chứng đủ chặng |
-| QA | UNI-3305,UNI-3323 | 7 | 12 | Chưa mở | Nghiệm thu đợt |
+| O4 | UNI-3344 | 5 | 8 | Đã merge | Màn "Nhóm hỗ trợ" và thành viên |
+| O5 | UNI-3345 | 5 | 9 | Đã merge | Phạm vi vận hành ở hồ sơ, tên nhóm thay mã, Lịch sử |
+| S8 | UNI-3318 | 5 | 10 | Đã merge | Web học viên: nghe tín hiệu, chuông, nguồn phiên |
+| S9 | UNI-3319 | 5 | 13 | Đã merge | Web admin: nghe tín hiệu, từ chối tại chỗ |
+| S10 | UNI-3320 | 5 | 11 | Đã merge | Android: kênh SSE |
+| S11 | UNI-3321 | 5 | 11 | Đã merge | iOS: kênh SSE |
+| S12 | UNI-3322 | 6 | 6 | Đã merge | Bộ đo, nginx và bằng chứng đủ chặng |
+| QA | UNI-3305,UNI-3323 | 7 | 15 | Đã nghiệm thu | Nghiệm thu đợt |
+| X2 | UNI-3355 | 5 | 0 | Đã merge | Web admin: khung tóm tắt trong hộp xác nhận thông báo |
+| X3 | UNI-3356 | 5 | 0 | Đã merge | Backend: test tín hiệu ổn định hơn, dọn mã thừa |
+| O3R | UNI-3357 | 5 | 0 | Đã merge | Vòng sửa sau review của O3 |
+| V1 | UNI-3362 | 3 | 8 | Đã merge | Cổng tương thích hợp đồng trong CI, quy tắc và tài liệu |
+| V2 | UNI-3363 | 3 | 7 | Đã merge | Máy chủ: API phiên bản app và đếm bản đang dùng |
+| V3 | UNI-3364 | 6 | 10 | Đã merge | Android: gửi phiên bản và chịu dữ liệu lạ |
+| V4 | UNI-3365 | 6 | 9 | Đã merge | Android: màn yêu cầu và hộp nhắc cập nhật |
+| V5 | UNI-3366 | 6 | 11 | Đã merge | iOS: gửi phiên bản và chịu dữ liệu lạ |
+| V6 | UNI-3367 | 6 | 10 | Đã merge | iOS: màn yêu cầu và hộp nhắc cập nhật |
+| X4 | UNI-3358,UNI-3359 | 6 | 0 | Đã merge | iOS: ảnh và phiên khi đăng xuất |
+| X5 | UNI-3368 | 6 | 0 | Đã merge | Danh sách bài thi: cột Lựa chọn và thời lượng theo phần |
+| X6 | UNI-3372 | 6 | 9 | Đã merge | Màn quản trị ngày nghỉ lễ để tính hạn xử lý |
+| X7 | UNI-3373 | 6 | 13 | Đã merge | Bỏ luồng ủy nhiệm duyệt và xác nhận tiền hoàn bằng tay |
+| X8 | UNI-3374 | 6 | 0 | Đã merge | 15 ca BE-IT đỏ sẵn (mẫu SPT, H-SCA, OpsModuleBootstrapIT) |
+| X0 | UNI-3371 | 6 | 0 | Đã merge | Hồ sơ mặc định của 9 kỳ thi vào migration chính |
+| X9 | UNI-3375 | 6 | 8 | Đã merge | Quản trị hệ thống quản lý thành viên mọi nhóm hỗ trợ |
+| X10 | UNI-3377 | 6 | 0 | Đã merge | Android: hạ nền SSE, 4 lỗi QA Android; test APNs không ổn định |
+| X11 | UNI-3378 | 6 | 0 | Đã merge | iOS: đăng xuất khi đang gỡ push, 4 test đỏ sẵn |
+| X12 | UNI-3379 | 6 | 0 | Đã merge | Lỗi nhỏ QA lượt 1b và e2e lỗi thời |
+| X13 | UNI-3380 | 6 | 0 | Đã merge | Web admin: bỏ UUID ở chi tiết đơn hàng |
+| X14 | UNI-3381 | 6 | 0 | Đã merge | Danh mục điểm ghi SSE: thêm lịch ngày nghỉ |
+| X15 | UNI-3382 | 6 | 0 | Đã merge | E2E theo giao diện mới của báo cáo và hoàn tiền |
+| X16 | UNI-3383 | 6 | 0 | Đã merge | Phát tín hiệu thời gian thực theo lô |
 
 ## Vận hành PBI-24–26 · UNI-3010
 
