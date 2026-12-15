@@ -386,7 +386,13 @@ if (preset.essayExam || preset.mcqExam) {
       examCode: ESSAY_EXAM_CODE,
       examName: `Đề tự luận đo realtime ${ESSAY_EXAM_CODE}`,
       questionType: "ESSAY",
-      questionBody: { type: "ESSAY", allowText: true, allowImage: false, rubric: "<p>Đạt yêu cầu: 10 điểm.</p>" },
+      questionBody: {
+        type: "ESSAY",
+        gradingGuide: "<p>Đạt yêu cầu: 10 điểm.</p>",
+        rubric: [],
+        sampleAnswer: null,
+        wordLimit: null,
+      },
       summary: "Đề tự luận đo độ trễ realtime.",
     });
     await ensureClassAssignment(admin, {
