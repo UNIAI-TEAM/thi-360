@@ -44,7 +44,7 @@ public class PublishedScoreCorrectionController {
 
     @GetMapping("/{id}")
     @Operation(operationId = "getPublishedScoreCorrection")
-    @RequirePermission(Permissions.GRADING_MODIFY)
+    @RequirePermission(anyOf = {Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE})
     public PublishedScoreCorrections.View get(@PathVariable UUID id) {
         return corrections.get(id);
     }
@@ -58,7 +58,7 @@ public class PublishedScoreCorrectionController {
 
     @PostMapping("/{id}/approval")
     @Operation(operationId = "decidePublishedScoreCorrection")
-    @RequirePermission(Permissions.GRADING_MODIFY)
+    @RequirePermission(Permissions.GRADING_MANAGE)
     public PublishedScoreCorrections.View decide(@PathVariable UUID id, @Valid @RequestBody Approval request) {
         return corrections.decide(id, request.version(), request.attemptIds(), request.decision());
     }

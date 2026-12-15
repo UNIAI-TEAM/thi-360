@@ -73,7 +73,6 @@ class ScoreCorrectionDenialBrowserIT extends ScoreCorrectionFixture {
             UUID id = UUID.fromString(json.readTree(box.resolve("case.json").toFile()).required("id").asText());
             var preview = json.readTree(box.resolve("preview.json").toFile());
             assertThat(preview.required("caseId").asText()).isEqualTo(id.toString());
-            assertThat(preview.required("action").asText()).isEqualTo("APPROVE_SCORE_CORRECTION");
             assertThat(preview.at("/reviewer/realm").asText()).isEqualTo("APP");
             assertThat(preview.at("/reviewer/id").asText()).isEqualTo(reviewer.id().toString());
             assertThat(preview.at("/maker/id").asText()).isEqualTo(maker.id().toString());

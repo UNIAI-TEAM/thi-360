@@ -1641,9 +1641,19 @@ export function OrderDetailView({ code }: { code: string }) {
         }}
       />
 
-      {canRefund && allRefunds.map(({ refund, payment }) => refund.decisionId ? (
-        <RefundCreditConfirmation key={refund.id} orderId={refund.orderId}
-          paymentId={payment.id} decisionId={refund.decisionId} refundId={refund.id} />
+      {canRefund && allRefunds.map(({ refund, payment }, index) => refund.decisionId ? (
+        <RefundCreditConfirmation
+          key={refund.id}
+          orderId={refund.orderId}
+          paymentId={payment.id}
+          decisionId={refund.decisionId}
+          refundId={refund.id}
+          refundLabel={
+            allRefunds.length > 1
+              ? `#${index + 1} · ${formatVnd(refund.amountVnd, locale)}`
+              : formatVnd(refund.amountVnd, locale)
+          }
+        />
       ) : null)}
 
       {/* Block 4: Order History & Audit Log Timeline */}

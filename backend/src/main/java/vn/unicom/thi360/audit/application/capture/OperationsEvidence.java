@@ -2,6 +2,7 @@ package vn.unicom.thi360.audit.application.capture;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import vn.unicom.thi360.audit.spi.AiTask;
@@ -17,6 +19,8 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 
 public final class OperationsEvidence {
     private static final int MAX_INSTANT_LENGTH = Instant.MAX.toString().length();
+    private static final Pattern REFUND_CREDIT_DOCUMENT_ID =
+            Pattern.compile("^(?=.*[A-Za-z0-9])[A-Za-z0-9._/-]{1,128}$");
     private static final Set<String> REASONS = Stream.concat(
             Stream.of("GENERATION_FAILED", "GENERATION_TIMEOUT",
                     "GENERATION_BUSY", "STALE_STARTING", "AUDIO_ASSET_MISSING", "AUDIO_ASSET_INVALID",
@@ -80,7 +84,9 @@ public final class OperationsEvidence {
                 case "REFUND_CREDIT_VERIFIED" ->
                         key.equals("status") && "VERIFIED".equals(value)
                         || key.equals("version") && Integer.valueOf(1).equals(value)
-                        || key.equals("verifiedAt") && storedVerificationInstant(value);
+                        || key.equals("verifiedAt") && storedVerificationInstant(value)
+                        || key.equals("documentId") && refundCreditDocumentId(value)
+                        || key.equals("effectiveDate") && isoLocalDate(value);
                 case "GRANT_CREATED", "GRANT_RESTORED", "GRANT_REVOKED" ->
                         Set.of("sourcePaymentId", "orderId", "examId", "sourceResultId").contains(key) && isUuid(value)
                         || key.equals("attempts") && number(value)
@@ -194,6 +200,23 @@ public final class OperationsEvidence {
         try {
             Instant instant = Instant.parse(text);
             return instant.getNano() % 1_000 == 0 && instant.toString().equals(text);
+        } catch (DateTimeParseException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean refundCreditDocumentId(Object value) {
+        return value instanceof String text
+                && text.length() <= 128
+                && REFUND_CREDIT_DOCUMENT_ID.matcher(text).matches();
+    }
+
+    private static boolean isoLocalDate(Object value) {
+        if (!(value instanceof String text) || text.length() != 10) {
+            return false;
+        }
+        try {
+            return LocalDate.parse(text).toString().equals(text);
         } catch (DateTimeParseException ignored) {
             return false;
         }

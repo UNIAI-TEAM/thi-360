@@ -135,4 +135,36 @@ class MoneyEvidenceProjectionTest {
                     .isEmpty();
         }
     }
+
+    @Test
+    void refundCreditVerifiedKeepsValidDocumentIdAndEffectiveDateOnly() {
+        var valid = Map.<String, Object>of(
+                "status", "VERIFIED",
+                "version", 1,
+                "documentId", "VCB-20261215/001_A.2",
+                "effectiveDate", "2026-12-15",
+                "verifiedAt", "2026-12-15T08:00:00.123456Z",
+                "note", "free text should be stripped",
+                "bankAccount", "0123456789");
+        assertThat(OperationsEvidence.project("REFUND_CREDIT_VERIFIED", valid))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "status", "VERIFIED",
+                        "version", 1,
+                        "documentId", "VCB-20261215/001_A.2",
+                        "effectiveDate", "2026-12-15",
+                        "verifiedAt", "2026-12-15T08:00:00.123456Z"));
+
+        for (Object badDoc : List.of("", "   ", "VCB 123", "VCB\n123", "---", "A".repeat(129), 12345)) {
+            assertThat(OperationsEvidence.project("REFUND_CREDIT_VERIFIED", Map.of("documentId", badDoc)))
+                    .as("badDoc=" + badDoc)
+                    .isEmpty();
+        }
+        for (Object badDate : List.of("2026-02-30", "15/12/2026", "2026-12-15T00:00:00Z", "2026-12-15 note", 20261215)) {
+            assertThat(OperationsEvidence.project("REFUND_CREDIT_VERIFIED", Map.of("effectiveDate", badDate)))
+                    .as("badDate=" + badDate)
+                    .isEmpty();
+        }
+        assertThat(OperationsEvidence.project("ORDER_PAID",
+                Map.of("documentId", "VCB-20261215/001", "effectiveDate", "2026-12-15"))).isEmpty();
+    }
 }
