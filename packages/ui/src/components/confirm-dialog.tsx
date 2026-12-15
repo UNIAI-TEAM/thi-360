@@ -32,6 +32,8 @@ export type ConfirmDialogProps = ReasonProps & {
   title: string;
   /** Nêu rõ đối tượng và số bản ghi bị ảnh hưởng. */
   description: ReactNode;
+  /** Nội dung chi tiết hiển thị rộng hết phần thân hộp thoại, giữa tiêu đề và ô lý do/nút. */
+  details?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   closeLabel?: string;
@@ -54,6 +56,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  details,
   confirmLabel,
   cancelLabel,
   closeLabel,
@@ -65,6 +68,8 @@ export function ConfirmDialog({
   requireReason = false,
 }: ConfirmDialogProps) {
   const { common } = useUiStrings();
+  const hasDetails =
+    details !== undefined && details !== null && details !== false && details !== "";
   return (
     <Dialog open={open} onOpenChange={(next) => (loading && !next ? undefined : onOpenChange(next))}>
       <DialogContent closeLabel={closeLabel ?? common.close}>
@@ -72,6 +77,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {hasDetails ? <div className="min-w-0">{details}</div> : null}
         <ConfirmBody
           reasonLabel={reasonLabel}
           requireReason={requireReason}

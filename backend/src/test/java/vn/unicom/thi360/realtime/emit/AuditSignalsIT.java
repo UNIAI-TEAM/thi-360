@@ -251,41 +251,44 @@ class AuditSignalsIT extends AbstractRealtimeStreamIT {
                             .hasCode(StaffPermissionCodes.AUDIT_VIEW))
                     .isTrue();
 
-            tx.executeWithoutResult(
-                    status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_2")));
-            RealtimeStreamClient.SseFrame auditLeading = connAudit.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(auditLeading).isNotNull();
-            assertThat(auditLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
-            assertThat(auditLeading.key()).isNull();
-            RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
-            assertThat(platformLeading).isNotNull();
-            assertThat(platformLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
-            assertThat(platformLeading.key()).isNull();
+            try (var ignoredHold = coalescerProbe.holdFlush(
+                    Set.of(staffAudit.userId(), platform.userId()), Topic.AUDIT_FEED, null)) {
+                tx.executeWithoutResult(
+                        status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_2")));
+                RealtimeStreamClient.SseFrame auditLeading = connAudit.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(auditLeading).isNotNull();
+                assertThat(auditLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
+                assertThat(auditLeading.key()).isNull();
+                RealtimeStreamClient.SseFrame platformLeading = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
+                assertThat(platformLeading).isNotNull();
+                assertThat(platformLeading.event()).isEqualTo(Topic.AUDIT_FEED.wireName());
+                assertThat(platformLeading.key()).isNull();
 
-            tx.executeWithoutResult(
-                    status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_3")));
-            assertThat(coalescerProbe.awaitCompletedOffers(
-                            staffAudit.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
-                    .as("second audit.feed signal must reach staffAudit coalescer before revocation")
-                    .isTrue();
-            assertThat(coalescerProbe.awaitCompletedOffers(
-                            platform.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
-                    .as("second audit.feed signal must reach platform coalescer before revocation")
-                    .isTrue();
-            assertThat(coalescerProbe.scheduledWindows(staffAudit.userId(), Topic.AUDIT_FEED, null))
-                    .isEqualTo(1);
-            assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.AUDIT_FEED, null))
-                    .isEqualTo(1);
-            assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
-                    .isZero();
+                tx.executeWithoutResult(
+                        status -> auditStoreRepository.insertIdempotent(samplePayload("AUDIT.STREAM_3")));
+                assertThat(coalescerProbe.awaitCompletedOffers(
+                                staffAudit.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
+                        .as("second audit.feed signal must reach staffAudit coalescer before revocation")
+                        .isTrue();
+                assertThat(coalescerProbe.awaitCompletedOffers(
+                                platform.userId(), Topic.AUDIT_FEED, null, 2, Duration.ofSeconds(5)))
+                        .as("second audit.feed signal must reach platform coalescer before revocation")
+                        .isTrue();
+                assertThat(coalescerProbe.scheduledWindows(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                        .isEqualTo(1);
+                assertThat(coalescerProbe.scheduledWindows(platform.userId(), Topic.AUDIT_FEED, null))
+                        .isEqualTo(1);
+                assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                        .isZero();
 
-            revokeDirectPermission(staffAudit.userId(), StaffPermissionCodes.AUDIT_VIEW);
-            assertThat(authzSnapshotService.resolve(staffAudit.userId(), staffAudit.realm())
-                            .permissions()
-                            .hasCode(StaffPermissionCodes.AUDIT_VIEW))
-                    .isTrue();
-            assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
-                    .isZero();
+                revokeDirectPermission(staffAudit.userId(), StaffPermissionCodes.AUDIT_VIEW);
+                assertThat(authzSnapshotService.resolve(staffAudit.userId(), staffAudit.realm())
+                                .permissions()
+                                .hasCode(StaffPermissionCodes.AUDIT_VIEW))
+                        .isTrue();
+                assertThat(coalescerProbe.flushStarted(staffAudit.userId(), Topic.AUDIT_FEED, null))
+                        .isZero();
+            }
 
             RealtimeStreamClient.SseFrame platformTrailing = connPlatform.nextNonPingFrame(Duration.ofSeconds(5));
             assertThat(platformTrailing).isNotNull();

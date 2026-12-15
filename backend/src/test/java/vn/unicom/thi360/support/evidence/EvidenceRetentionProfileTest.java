@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 class EvidenceRetentionProfileTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -15,6 +16,7 @@ class EvidenceRetentionProfileTest {
             .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
             .withBean(TransactionTemplate.class, () -> mock(TransactionTemplate.class))
             .withBean(EvidenceService.class, () -> mock(EvidenceService.class))
+            .withBean(SupportSignals.class, () -> mock(SupportSignals.class))
             .withBean(Clock.class, Clock::systemUTC);
 
     @Test
