@@ -634,7 +634,7 @@ internal suspend fun runSupportPendingUploadPoll(
     pendingFileKeys: List<String>,
     draftKey: String,
     realtimeHub: RealtimeHub?,
-    delaysMs: List<Long> = PENDING_POLL_DELAYS_MS,
+    delaysMs: LongArray = PENDING_POLL_DELAYS_MS,
     clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     pollFile: suspend (String) -> SupportDraft?,
     onDraftUpdated: (SupportDraft) -> Unit,
