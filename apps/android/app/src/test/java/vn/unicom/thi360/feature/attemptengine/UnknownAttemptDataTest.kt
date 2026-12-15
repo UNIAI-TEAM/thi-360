@@ -1,28 +1,63 @@
 package vn.unicom.thi360.feature.attemptengine
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ContractFixtureLoader
+import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
+import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
+import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.preferences.AppPreferences
+import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.storage.AccountScopedStore
+import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.core.ui.LoadState
+import vn.unicom.thi360.feature.player.PlayerLocalUi
+import vn.unicom.thi360.feature.player.PlayerScreen
+import vn.unicom.thi360.feature.player.PlayerTestTags
+import vn.unicom.thi360.feature.question.mapper.QuestionItemMapper
+import vn.unicom.thi360.feature.question.model.QuestionItem
+import vn.unicom.thi360.feature.question.model.QuestionMode
+import vn.unicom.thi360.feature.question.ui.QuestionView
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class UnknownAttemptDataTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private lateinit var storeRoot: File
 
@@ -42,14 +77,11 @@ class UnknownAttemptDataTest {
         val root = Json.parseToJsonElement(baseFixture).jsonObject
         val mutated = JsonObject(root + ("state" to JsonPrimitive("FUTURE_SUSPENDED"))).toString()
 
-        val decoded = runCatching {
-            Serializer.kotlinxSerializationJson.decodeFromString(AttemptStateResponse.serializer(), mutated)
-        }
-        assertTrue(
-            "Expected AttemptStateResponse with unknown state to decode without error, got: ${decoded.exceptionOrNull()}",
-            decoded.isSuccess,
+        val decoded = Serializer.kotlinxSerializationJson.decodeFromString(
+            AttemptStateResponse.serializer(),
+            mutated,
         )
-        assertEquals(AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API, decoded.getOrThrow().state)
+        assertEquals(AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API, decoded.state)
     }
 
     @Test
@@ -89,5 +121,159 @@ class UnknownAttemptDataTest {
         } finally {
             engine.close()
         }
+    }
+
+    @Test
+    fun unsupportedQuestionAllowsAnsweringSavingAndSubmittingOtherQuestionsWithoutTouchingUnsupportedAnswer() = runTest {
+        val server = FakeAttemptServer()
+        val base = server.loadStateFixture("in-progress-shared") { it.withFutureDeadlines() }
+        val openPart = base.firstOpenPart()
+        val normalItem = PartSelection.leafItems(openPart).first {
+            it.questionType == AttemptItemView.QuestionType.SINGLE_CHOICE
+        }.copy(answer = null, answerSeq = 0L)
+        val unsupportedItemId = UUID.fromString("99999999-0000-4000-8000-000000000001")
+        val unsupportedItem = normalItem.copy(
+            itemId = unsupportedItemId,
+            displayNo = 99,
+            questionType = AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API,
+            questionBody = UnsupportedQuestionBody("AUDIO_SPEAKING"),
+            answer = UnsupportedAnswerValue("AUDIO_RECORDING"),
+            answerSeq = 3L,
+            flagged = false,
+        )
+        val updatedPart = openPart.copy(items = listOf(normalItem, unsupportedItem))
+        val updatedAttempt = base.copy(
+            parts = base.parts.orEmpty().map { if (it.partId == openPart.partId) updatedPart else it },
+        )
+        // Keep FakeAttemptServer on known items so its wire serializer never tries to encode
+        // UnsupportedQuestionBody/UnsupportedAnswerValue, while getState delivers the real wire-decoded
+        // AttemptStateResponse containing both the normal and unsupported questions.
+        val serverOnlyNormalPart = openPart.copy(items = listOf(normalItem))
+        server.setAttemptState(
+            base.copy(parts = base.parts.orEmpty().map { if (it.partId == openPart.partId) serverOnlyNormalPart else it }),
+        )
+
+        val mapped = QuestionItemMapper.mapAttemptItems(updatedPart.items.orEmpty())
+        assertTrue(mapped.any { it is QuestionItem.SingleChoice && it.id == normalItem.itemId.toString() })
+        assertTrue(mapped.any { it is QuestionItem.Unsupported && it.id == unsupportedItemId.toString() })
+
+        val delegateApi = server.virtualTimeApi()
+        val apiWithUnsupported = object : AttemptApi by delegateApi {
+            override suspend fun getState(attemptId: UUID): ApiResult<AttemptStateResponse> =
+                ApiResult.Success(updatedAttempt)
+        }
+        val engine = AttemptEngine(
+            attemptId = updatedAttempt.attemptId,
+            accountId = "account-A",
+            api = apiWithUnsupported,
+            store = AccountScopedStore(storeRoot, "account-A"),
+            clock = VirtualEngineClock(this),
+            connectivity = MutableConnectivityMonitor(true),
+            scope = backgroundScope,
+            startImmediately = true,
+        )
+        runCurrent()
+
+        try {
+            // Attempting to mutate the unsupported question must be ignored.
+            engine.answer(unsupportedItemId, SingleChoiceAnswer("opt-bad"))
+            engine.answer(unsupportedItemId, UnsupportedAnswerValue("AUDIO_RECORDING"))
+            engine.flag(unsupportedItemId, true)
+            runCurrent()
+            assertEquals(0, server.callCount(AttemptOperation.SAVE_ANSWERS))
+
+            // Answering the normal question saves normally and never includes the unsupported item.
+            engine.answer(normalItem.itemId!!, SingleChoiceAnswer("a"))
+            advanceTimeBy(SAVE_DEBOUNCE_ESSAY_MS)
+            runCurrent()
+            val saveCalls = server.calls(AttemptOperation.SAVE_ANSWERS)
+            assertTrue("Normal question answer must be saved", saveCalls.isNotEmpty())
+            val savedIds = saveCalls.flatMap { call ->
+                Serializer.kotlinxSerializationJson.parseToJsonElement(call.body!!)
+                    .jsonObject["changes"]!!.jsonArray
+                    .map { it.jsonObject["itemId"]!!.jsonPrimitive.content }
+            }
+            assertTrue(savedIds.contains(normalItem.itemId.toString()))
+            assertFalse(
+                "Unsupported question must never be included in saveAnswers",
+                savedIds.contains(unsupportedItemId.toString()),
+            )
+
+            // Submitting sends only known answers and leaves the unsupported item untouched.
+            engine.submit()
+            runCurrent()
+            val submitCalls = server.calls(AttemptOperation.SUBMIT)
+            assertEquals(1, submitCalls.size)
+            val finalIds = Serializer.kotlinxSerializationJson.parseToJsonElement(submitCalls.single().body!!)
+                .jsonObject["finalAnswers"]!!.jsonArray
+                .map { it.jsonObject["itemId"]!!.jsonPrimitive.content }
+            assertFalse(
+                "Unsupported question must never be included in submit finalAnswers",
+                finalIds.contains(unsupportedItemId.toString()),
+            )
+            assertNotNull("Attempt must finish submitting normally", engine.state.value.closed)
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun unsupportedQuestionCardRendersFriendlyMessageInViAndEn() {
+        val unsupported = QuestionItem.Unsupported(
+            id = "99999999-0000-4000-8000-000000000002",
+            displayNo = 7,
+            stem = "",
+            optionOrder = emptyList(),
+            points = null,
+            rawType = "AUDIO_SPEAKING",
+        )
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                QuestionView(
+                    item = unsupported,
+                    answer = UnsupportedAnswerValue("AUDIO_RECORDING"),
+                    mode = QuestionMode.Answering,
+                )
+            }
+        }
+        composeRule.onNodeWithText(
+            "Bạn cần cập nhật app để xem câu này. Bạn cũng có thể làm câu này trên web nhé.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun playerScreenWithUnknownAttemptStateShowsReloadActionAndTriggersReload() {
+        val base = ContractFixtureLoader.readApiFixture("attempts-detail-200-in-progress-shared.json")
+        val unknownAttempt = Serializer.kotlinxSerializationJson.decodeFromString(
+            AttemptStateResponse.serializer(),
+            base,
+        ).copy(state = AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API)
+        val reloadClicks = AtomicInteger(0)
+
+        val state = EngineState(
+            load = LoadState.Loaded(Unit),
+            attempt = unknownAttempt,
+            session = EditSessionState.ReadOnly(ReadOnlyReason.UnsupportedAttemptState),
+            network = NetworkStatus.Online,
+            save = SaveStatus.Saved,
+            command = CommandState.Idle,
+            closed = null,
+        )
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                PlayerScreen(
+                    attemptId = unknownAttempt.attemptId.toString(),
+                    engineState = state,
+                    localUi = PlayerLocalUi(),
+                    onRetryLoad = { reloadClicks.incrementAndGet() },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(PlayerTestTags.UNSUPPORTED_STATE_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithText("Cập nhật app để xem").assertIsDisplayed()
+        composeRule.onNodeWithTag(PlayerTestTags.UNSUPPORTED_STATE_RELOAD).performClick()
+        assertEquals(1, reloadClicks.get())
     }
 }

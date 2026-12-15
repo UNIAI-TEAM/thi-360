@@ -303,7 +303,7 @@ object QuestionItemMapper {
                 stem = stem,
                 optionOrder = optionOrder,
                 points = points,
-                rawType = item.questionType?.value,
+                rawType = item.questionType.value,
             )
             null -> null
         }

@@ -1,5 +1,6 @@
 package vn.unicom.thi360.core.network
 
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +9,12 @@ import vn.unicom.thi360.core.network.generated.model.AiBlockStateDto
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.AttemptQuestionBody
 import vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView
+import vn.unicom.thi360.core.network.generated.model.UnknownAiBlockStateDto
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
+import vn.unicom.thi360.feature.ai.AiBlockState
+import vn.unicom.thi360.feature.ai.toAiBlockState
+import vn.unicom.thi360.feature.notifications.NotificationItem
 
 class UnknownVariantTest {
 
@@ -39,52 +46,66 @@ class UnknownVariantTest {
             }
         """.trimIndent()
 
-        val decoded = runCatching {
-            Serializer.kotlinxSerializationJson.decodeFromString(
-                PageResponseStudentNotificationView.serializer(),
-                rawJson,
-            )
-        }
-        assertTrue(
-            "Expected notification list with unknown kind to decode without error, got: ${decoded.exceptionOrNull()}",
-            decoded.isSuccess,
+        val decoded = Serializer.kotlinxSerializationJson.decodeFromString(
+            PageResponseStudentNotificationView.serializer(),
+            rawJson,
         )
-        assertEquals(2, decoded.getOrThrow().items.size)
+        assertEquals(2, decoded.items.size)
+        assertTrue(decoded.items[0] is NotificationItem.Announcement)
+        val unknown = decoded.items[1]
+        assertTrue("Expected NotificationItem.Unknown, got $unknown", unknown is NotificationItem.Unknown)
+        assertEquals("FUTURE_BADGE_UNLOCKED", (unknown as NotificationItem.Unknown).rawKind)
     }
 
     @Test
     fun aiBlockStateAnswerValueAndAttemptQuestionBodyDecodeUnknownDiscriminator() {
-        val unknownAi = runCatching {
-            Serializer.kotlinxSerializationJson.decodeFromString(
+        val unknownAi = Serializer.kotlinxSerializationJson.decodeFromString(
+            AiBlockStateDto.serializer(),
+            """{"kind":"FutureVideoHint","videoUrl":"https://thi360.example.test/v.mp4"}""",
+        )
+        assertTrue("Expected UnknownAiBlockStateDto, got $unknownAi", unknownAi is UnknownAiBlockStateDto)
+        assertEquals("FutureVideoHint", (unknownAi as UnknownAiBlockStateDto).rawKind)
+        assertEquals(AiBlockState.Unknown, unknownAi.toAiBlockState<String> { it.toString() })
+
+        val unknownAnswer = Serializer.kotlinxSerializationJson.decodeFromString(
+            AnswerValue.serializer(),
+            """{"type":"AUDIO_RECORDING","clipId":"c-1"}""",
+        )
+        assertTrue("Expected UnsupportedAnswerValue, got $unknownAnswer", unknownAnswer is UnsupportedAnswerValue)
+        assertEquals("AUDIO_RECORDING", (unknownAnswer as UnsupportedAnswerValue).rawType)
+
+        val unknownBody = Serializer.kotlinxSerializationJson.decodeFromString(
+            AttemptQuestionBody.serializer(),
+            """{"type":"AUDIO_SPEAKING","promptSeconds":30}""",
+        )
+        assertTrue("Expected UnsupportedQuestionBody, got $unknownBody", unknownBody is UnsupportedQuestionBody)
+        assertEquals("AUDIO_SPEAKING", (unknownBody as UnsupportedQuestionBody).rawType)
+    }
+
+    @Test
+    fun unknownPolymorphicVariantsRefuseToSerializeBack() {
+        val aiErr = runCatching {
+            Serializer.kotlinxSerializationJson.encodeToString(
                 AiBlockStateDto.serializer(),
-                """{"kind":"FutureVideoHint","videoUrl":"https://thi360.example.test/v.mp4"}""",
+                UnknownAiBlockStateDto("FutureVideoHint"),
             )
         }
-        assertTrue(
-            "Expected AiBlockStateDto with unknown kind to decode, got: ${unknownAi.exceptionOrNull()}",
-            unknownAi.isSuccess,
-        )
+        assertTrue(aiErr.exceptionOrNull() is SerializationException)
 
-        val unknownAnswer = runCatching {
-            Serializer.kotlinxSerializationJson.decodeFromString(
+        val answerErr = runCatching {
+            Serializer.kotlinxSerializationJson.encodeToString(
                 AnswerValue.serializer(),
-                """{"type":"AUDIO_RECORDING","clipId":"c-1"}""",
+                UnsupportedAnswerValue("AUDIO_RECORDING"),
             )
         }
-        assertTrue(
-            "Expected AnswerValue with unknown type to decode, got: ${unknownAnswer.exceptionOrNull()}",
-            unknownAnswer.isSuccess,
-        )
+        assertTrue(answerErr.exceptionOrNull() is SerializationException)
 
-        val unknownBody = runCatching {
-            Serializer.kotlinxSerializationJson.decodeFromString(
+        val bodyErr = runCatching {
+            Serializer.kotlinxSerializationJson.encodeToString(
                 AttemptQuestionBody.serializer(),
-                """{"type":"AUDIO_SPEAKING","promptSeconds":30}""",
+                UnsupportedQuestionBody("AUDIO_SPEAKING"),
             )
         }
-        assertTrue(
-            "Expected AttemptQuestionBody with unknown type to decode, got: ${unknownBody.exceptionOrNull()}",
-            unknownBody.isSuccess,
-        )
+        assertTrue(bodyErr.exceptionOrNull() is SerializationException)
     }
 }

@@ -1,6 +1,7 @@
 package vn.unicom.thi360.core.network
 
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
 import java.lang.reflect.WildcardType
@@ -17,6 +18,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +33,9 @@ import retrofit2.http.HEAD
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
+import vn.unicom.thi360.core.preferences.AppLocale
 
 class UnknownEnumContractTest {
 
@@ -585,6 +593,86 @@ class UnknownEnumContractTest {
     private fun unwrapWildcard(type: Type?): Type? = when (type) {
         is WildcardType -> type.lowerBounds.firstOrNull() ?: type.upperBounds.firstOrNull()
         else -> type
+    }
+
+    @Test
+    fun sendingUnknownPlaceholderValueInBodyQueryOrPathIsBlockedBeforeNetwork() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+            val noOpLogger = object : AppLogger {
+                override fun debug(tag: String, message: String) = Unit
+                override fun warn(tag: String, message: String) = Unit
+            }
+            val stack = Thi360ApiFactory.createSessionStack(
+                baseUrl = server.url("/").toString(),
+                environment = Environment.DEV,
+                tokenStore = InMemoryTokenStore(null),
+                localeProvider = { AppLocale.VI },
+                logger = noOpLogger,
+                resolveAccountIdOnAuth = false,
+                appBuildInfo = AppBuildInfo(build = 26121501L, version = "1.0.0"),
+            )
+            val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+            val bodyBlocked = runCatching {
+                stack.authenticatedOkHttpClient.newCall(
+                    Request.Builder()
+                        .url(server.url("/api/v1/me/attempts/test"))
+                        .post("""{"state":"unknown_default_open_api"}""".toRequestBody(jsonMedia))
+                        .build(),
+                ).execute()
+            }
+            assertTrue(
+                "Request body with unknown_default_open_api must be blocked locally",
+                bodyBlocked.exceptionOrNull() is IOException,
+            )
+
+            val queryBlocked = runCatching {
+                stack.authenticatedOkHttpClient.newCall(
+                    Request.Builder()
+                        .url(server.url("/api/v1/me/orders?state=unknown_default_open_api"))
+                        .get()
+                        .build(),
+                ).execute()
+            }
+            assertTrue(
+                "Request query with unknown_default_open_api must be blocked locally",
+                queryBlocked.exceptionOrNull() is IOException,
+            )
+
+            val pathBlocked = runCatching {
+                stack.authenticatedOkHttpClient.newCall(
+                    Request.Builder()
+                        .url(server.url("/api/v1/me/unknown_default_open_api"))
+                        .get()
+                        .build(),
+                ).execute()
+            }
+            assertTrue(
+                "Request path with unknown_default_open_api must be blocked locally",
+                pathBlocked.exceptionOrNull() is IOException,
+            )
+
+            assertEquals(
+                "No blocked request may reach MockWebServer",
+                0,
+                server.requestCount,
+            )
+
+            stack.publicOkHttpClient.newCall(
+                Request.Builder()
+                    .url(server.url("/api/v1/public/ping"))
+                    .get()
+                    .build(),
+            ).execute().use { response ->
+                assertEquals(200, response.code)
+            }
+            assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
     }
 
     companion object {
