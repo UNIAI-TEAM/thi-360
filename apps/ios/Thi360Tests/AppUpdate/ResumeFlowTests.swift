@@ -114,7 +114,7 @@ final class ResumeFlowTests: XCTestCase {
         // Network/server error -> .error (NEVER .empty), then retry succeeds
         let shouldFail = LockedBox(true)
         controller.open(sessionState: .active, accountKey: "acc-1", locale: .vi) {
-            if shouldFail.value {
+            if shouldFail.snapshot() {
                 throw URLError(.notConnectedToInternet)
             }
             return [cardA, cardB]
@@ -123,7 +123,7 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertTrue(reachedError)
         XCTAssertNotEqual(controller.listState, .empty)
 
-        shouldFail.value = false
+        shouldFail.set(false)
         controller.retryLoad(accountKey: "acc-1", locale: .vi) {
             [cardA, cardB]
         }
@@ -250,7 +250,7 @@ final class ResumeFlowTests: XCTestCase {
         }
         let entered = await HostedViewInspector.waitUntil { flow.activeAttemptId == "att-offline-1" }
         XCTAssertTrue(entered)
-        XCTAssertEqual(fetchCalls.value, 1)
+        XCTAssertEqual(fetchCalls.snapshot(), 1)
 
         // Biometric lock triggers while taking exam in ResumeFlow.
         flow.handleSessionChange(
@@ -277,7 +277,7 @@ final class ResumeFlowTests: XCTestCase {
             releaseAttempt: { XCTFail("Must not release active attempt on same-account unlock: \($0)") }
         )
         XCTAssertEqual(flow.activeAttemptId, "att-offline-1")
-        XCTAssertEqual(fetchCalls.value, 1)
+        XCTAssertEqual(fetchCalls.snapshot(), 1)
     }
 
     func testResumeOnlyPrepareAPINeverSendsPostCreateAttemptAndReportsAbortedStartingAttempt() async throws {

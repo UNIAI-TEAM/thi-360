@@ -83,7 +83,7 @@ final class AppUpdateControllerTests: XCTestCase {
             gateway: gateway,
             buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
             snoozeStore: snoozeStore,
-            nowMillis: { now.value }
+            nowMillis: { now.snapshot() }
         )
 
         await controller.checkForUpdates()
@@ -91,13 +91,13 @@ final class AppUpdateControllerTests: XCTestCase {
 
         controller.dismissRecommended()
         XCTAssertEqual(controller.state, .none)
-        XCTAssertEqual(snoozeStore.stored, UpdateReminderSnooze(recommendedBuild: 202612151500, snoozedAtMillis: now.value))
+        XCTAssertEqual(snoozeStore.stored, UpdateReminderSnooze(recommendedBuild: 202612151500, snoozedAtMillis: now.snapshot()))
 
-        now.value += AppUpdateController.snoozeDurationMillis - 1
+        now.modify { $0 += AppUpdateController.snoozeDurationMillis - 1 }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .none, "Reminder must remain snoozed before 3 full days elapse")
 
-        now.value += 1
+        now.modify { $0 += 1 }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612151500), "Reminder must reappear at 3 full days")
 
@@ -108,13 +108,13 @@ final class AppUpdateControllerTests: XCTestCase {
         gateway.setHandler {
             AppVersionPolicy(minimumBuild: 202612141332, recommendedBuild: 202612160000)
         }
-        now.value += 1_000
+        now.modify { $0 += 1_000 }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612160000))
 
         // Clock rolled backwards must not permanently silence reminders.
         controller.dismissRecommended()
-        now.value -= 60_000
+        now.modify { $0 -= 60_000 }
         await controller.checkForUpdates()
         XCTAssertEqual(controller.state, .recommended(build: 202612160000))
     }

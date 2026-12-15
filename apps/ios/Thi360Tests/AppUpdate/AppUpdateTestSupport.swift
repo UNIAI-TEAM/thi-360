@@ -62,23 +62,3 @@ final class RecordingAppStoreLauncher: AppStoreLaunching {
         openCount += 1
     }
 }
-
-final class LockedBox<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: Value
-
-    init(_ value: Value) {
-        self.storage = value
-    }
-
-    var value: Value {
-        get { lock.withLock { storage } }
-        set { lock.withLock { storage = newValue } }
-    }
-
-    func modify(_ transform: (inout Value) -> Void) {
-        lock.withLock {
-            transform(&storage)
-        }
-    }
-}
