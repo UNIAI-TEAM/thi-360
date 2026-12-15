@@ -1,0 +1,324 @@
+import { notify } from "@thi360/ui";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionProvider } from "@/features/session/session-provider";
+import type { Session } from "@/features/session/types";
+import { renderWithProviders } from "@/test/render";
+import {
+  SupportGroupsApiError,
+  type SupportGroup,
+  type SupportGroupsApiDeps,
+} from "../api";
+import { SupportGroupsListView } from "../group-list";
+import { REASON_MAX_LENGTH } from "../reason-dialog";
+
+const ADMIN_SESSION: Session = {
+  id: "admin-1",
+  username: "admin",
+  fullName: "Quản trị nền tảng",
+  realm: "MASTER",
+  access: "MANAGE",
+  homeUrl: "http://localhost:3001",
+  permissions: ["SUPPORT.MANAGE"],
+};
+
+function sampleGroups(): SupportGroup[] {
+  return [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      nameVi: "Tiếp nhận chung",
+      nameEn: "General Intake",
+      status: "ACTIVE",
+      intake: true,
+      activeMemberCount: 4,
+      version: 3,
+      canManageMembers: true,
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      nameVi: "Hỗ trợ kỹ thuật",
+      nameEn: "Technical Support",
+      status: "ACTIVE",
+      intake: false,
+      activeMemberCount: 5,
+      version: 2,
+      canManageMembers: true,
+    },
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      nameVi: "Tuyển sinh mùa thu 2025",
+      nameEn: "Fall 2025 Admissions",
+      status: "INACTIVE",
+      intake: false,
+      activeMemberCount: 0,
+      version: 5,
+      canManageMembers: true,
+    },
+  ];
+}
+
+function makeDeps(overrides: Partial<SupportGroupsApiDeps> = {}): SupportGroupsApiDeps {
+  const initial = sampleGroups();
+  return {
+    listSupportGroups: vi.fn(async () => initial),
+    getSupportGroup: vi.fn(async (id) => initial.find((g) => g.id === id) ?? initial[0]!),
+    createSupportGroup: vi.fn<SupportGroupsApiDeps["createSupportGroup"]>(async (body) => ({
+      id: "44444444-4444-4444-8444-444444444444",
+      nameVi: body.nameVi,
+      nameEn: body.nameEn,
+      status: "ACTIVE",
+      intake: false,
+      activeMemberCount: 0,
+      version: 1,
+      canManageMembers: true,
+    })),
+    updateSupportGroup: vi.fn<SupportGroupsApiDeps["updateSupportGroup"]>(async (id, body) => ({
+      ...(initial.find((g) => g.id === id) ?? initial[0]!),
+      nameVi: body.nameVi,
+      nameEn: body.nameEn,
+      version: body.version + 1,
+    })),
+    suspendSupportGroup: vi.fn<SupportGroupsApiDeps["suspendSupportGroup"]>(async (id, input) => ({
+      ...(initial.find((g) => g.id === id) ?? initial[1]!),
+      status: "INACTIVE",
+      version: input.version + 1,
+    })),
+    reopenSupportGroup: vi.fn<SupportGroupsApiDeps["reopenSupportGroup"]>(async (id, input) => ({
+      ...(initial.find((g) => g.id === id) ?? initial[2]!),
+      status: "ACTIVE",
+      version: input.version + 1,
+    })),
+    makeIntakeSupportGroup: vi.fn<SupportGroupsApiDeps["makeIntakeSupportGroup"]>(
+      async (id, input) => ({
+        ...(initial.find((g) => g.id === id) ?? initial[1]!),
+        intake: true,
+        version: input.version + 1,
+      }),
+    ),
+    listSupportGroupMembers: vi.fn(async () => []),
+    searchSupportGroupMemberCandidates: vi.fn(async () => []),
+    addSupportGroupMember: vi.fn(async () => ({ changed: true })),
+    removeSupportGroupMember: vi.fn(async () => ({ changed: true })),
+    ...overrides,
+  };
+}
+
+function renderList(deps: SupportGroupsApiDeps) {
+  return renderWithProviders(
+    <SessionProvider loadSession={async () => ADMIN_SESSION}>
+      <SupportGroupsListView deps={deps} />
+    </SessionProvider>,
+  );
+}
+
+async function openRowMenu(user: ReturnType<typeof userEvent.setup>, groupName: string) {
+  const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+  const trigger = await within(table).findByRole("button", {
+    name: `Thao tác khác với nhóm ${groupName}`,
+  });
+  await user.click(trigger);
+}
+
+describe("SupportGroupsListView (AC-2 & AC-2a)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("hiện đủ 4 trạng thái: đang tải (ẩn số đếm lọc), lỗi + thử lại, lọc rỗng + xóa bộ lọc, và dữ liệu", async () => {
+    const user = userEvent.setup();
+    let resolveFirst: ((groups: SupportGroup[]) => void) | null = null;
+    const listMock = vi.fn<() => Promise<SupportGroup[]>>().mockImplementationOnce(
+      () =>
+        new Promise<SupportGroup[]>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    const first = renderList(makeDeps({ listSupportGroups: listMock }));
+
+    // Đang tải: tab lọc không hiện số đếm "0" giả
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+    const filterGroup = screen.getByRole("group", { name: "Trạng thái nhóm" });
+    expect(filterGroup).toHaveTextContent("Tất cả");
+    expect(filterGroup).not.toHaveTextContent("0");
+
+    // Giải phóng lượt đầu -> dữ liệu
+    resolveFirst!(sampleGroups());
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    expect(await within(table).findByRole("link", { name: "Tiếp nhận chung" })).toBeInTheDocument();
+    expect(within(table).getAllByText("Nhóm tiếp nhận")).toHaveLength(1);
+    expect(within(table).getByText("Chưa có ai đang hoạt động")).toBeInTheDocument();
+    expect(filterGroup).toHaveTextContent("3");
+
+    // Tìm theo tên tiếng Anh và thử lọc rỗng -> Xóa bộ lọc
+    const search = screen.getByRole("searchbox", { name: "Tìm kiếm" });
+    await user.type(search, "Technical");
+    expect(within(table).getByRole("link", { name: "Hỗ trợ kỹ thuật" })).toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: "Tiếp nhận chung" })).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "khong-ton-tai");
+    expect(await within(table).findByText("Không tìm thấy nhóm nào")).toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(within(table).getByRole("link", { name: "Tiếp nhận chung" })).toBeInTheDocument();
+    first.unmount();
+
+    // Trạng thái lỗi + Thử lại
+    const failingList = vi
+      .fn<() => Promise<SupportGroup[]>>()
+      .mockRejectedValueOnce(new SupportGroupsApiError(500, "boom"))
+      .mockResolvedValueOnce(sampleGroups());
+    renderList(makeDeps({ listSupportGroups: failingList }));
+    const errTable = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    expect(await within(errTable).findByText("Chưa tải được danh sách nhóm")).toBeInTheDocument();
+    await user.click(within(errTable).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(failingList).toHaveBeenCalledTimes(2));
+  });
+
+  it("không mời tạm ngưng ở nhóm tiếp nhận và không mời đặt làm tiếp nhận ở nhóm đã tạm ngưng", async () => {
+    const user = userEvent.setup();
+    renderList(makeDeps());
+
+    // Nhóm tiếp nhận: cả hai mục trong menu đều bị vô hiệu hóa
+    await openRowMenu(user, "Tiếp nhận chung");
+    const makeIntakeItem = await screen.findByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" });
+    const suspendItem = screen.getByRole("menuitem", { name: "Tạm ngưng nhóm" });
+    expect(makeIntakeItem).toHaveAttribute("aria-disabled", "true");
+    expect(suspendItem).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    // Nhóm đã tạm ngưng: chỉ mời Mở lại, không có Đặt làm nhóm tiếp nhận
+    await openRowMenu(user, "Tuyển sinh mùa thu 2025");
+    expect(await screen.findByRole("menuitem", { name: "Mở lại nhóm" })).toBeEnabled();
+    expect(screen.queryByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" })).toBeNull();
+  });
+
+  it("đặt làm nhóm tiếp nhận đổi nhãn chỉ còn một nhóm; gặp 409 báo lỗi trong hộp và tải lại", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let groups = sampleGroups();
+    const listMock = vi.fn(async () => groups);
+    const makeIntakeMock = vi.fn(async (id: string, input: { version: number; reason?: string }) => {
+      groups = groups.map((g) => ({
+        ...g,
+        intake: g.id === id,
+        version: g.id === id ? input.version + 1 : g.version,
+      }));
+      return groups.find((g) => g.id === id)!;
+    });
+
+    const first = renderList(
+      makeDeps({ listSupportGroups: listMock, makeIntakeSupportGroup: makeIntakeMock }),
+    );
+
+    await openRowMenu(user, "Hỗ trợ kỹ thuật");
+    await user.click(await screen.findByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/Tiếp nhận chung/);
+    await user.click(within(dialog).getByRole("button", { name: "Đổi nhóm tiếp nhận" }));
+
+    await waitFor(() => {
+      expect(makeIntakeMock).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222", {
+        version: 2,
+      });
+    });
+
+    const table = screen.getByRole("table", { name: "Nhóm hỗ trợ" });
+    await waitFor(() => {
+      expect(within(table).getAllByText("Nhóm tiếp nhận")).toHaveLength(1);
+      const techRow = within(table).getByRole("link", { name: "Hỗ trợ kỹ thuật" }).closest("tr")!;
+      expect(within(techRow).getByText("Nhóm tiếp nhận")).toBeInTheDocument();
+    });
+    first.unmount();
+
+    // Trường hợp 409 khi chuyển nhóm tiếp nhận -> giữ hộp mở, báo lỗi, và tải lại danh sách
+    const conflictDeps = makeDeps({
+      makeIntakeSupportGroup: vi.fn(async () => {
+        throw new SupportGroupsApiError(409, "conflict", "SUPPORT_GROUP_INTAKE_CONFLICT");
+      }),
+    });
+    renderList(conflictDeps);
+    await openRowMenu(user, "Hỗ trợ kỹ thuật");
+    await user.click(await screen.findByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Đổi nhóm tiếp nhận" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Không thể thực hiện vì trạng thái nhóm tiếp nhận vừa thay đổi. Dữ liệu đã được tải lại.",
+    );
+    await waitFor(() => expect(conflictDeps.listSupportGroups).toHaveBeenCalledTimes(2));
+  });
+
+  it("AC-2a (D-41): tạm ngưng, mở lại, đặt làm tiếp nhận có ô lý do không bắt buộc — bỏ trống/khoảng trắng không gửi reason, nhập hợp lệ gửi trimmed, 501 ký tự báo lỗi tại ô", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    const deps = makeDeps();
+    renderList(deps);
+
+    // 1. Tạm ngưng: 501 ký tự báo lỗi tại ô & không gọi API -> khoảng trắng rỗng gửi không có khóa reason
+    await openRowMenu(user, "Hỗ trợ kỹ thuật");
+    await user.click(await screen.findByRole("menuitem", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog = await screen.findByRole("dialog");
+    const suspendTextarea = within(suspendDialog).getByRole("textbox", {
+      name: "Lý do (không bắt buộc)",
+    });
+    expect(suspendTextarea).not.toHaveAttribute("aria-required");
+
+    fireEvent.change(suspendTextarea, {
+      target: { value: "x".repeat(REASON_MAX_LENGTH + 1) },
+    });
+    await user.click(within(suspendDialog).getByRole("button", { name: "Tạm ngưng nhóm" }));
+    expect(deps.suspendSupportGroup).not.toHaveBeenCalled();
+    expect(suspendTextarea).toHaveAttribute("aria-invalid", "true");
+    expect(suspendTextarea).toHaveFocus();
+    expect(within(suspendDialog).getByRole("alert")).toHaveTextContent("Lý do tối đa 500 ký tự.");
+
+    fireEvent.change(suspendTextarea, { target: { value: "    " } });
+    await user.click(within(suspendDialog).getByRole("button", { name: "Tạm ngưng nhóm" }));
+
+    await waitFor(() => expect(deps.suspendSupportGroup).toHaveBeenCalledTimes(1));
+    const suspendPayload = vi.mocked(deps.suspendSupportGroup).mock.calls[0]?.[1];
+    expect(suspendPayload).toEqual({ version: 2 });
+    expect("reason" in (suspendPayload ?? {})).toBe(false);
+
+    // 2. Mở lại: nhập lý do có khoảng trắng đầu cuối -> gửi reason đã cắt khoảng trắng
+    await openRowMenu(user, "Tuyển sinh mùa thu 2025");
+    await user.click(await screen.findByRole("menuitem", { name: "Mở lại nhóm" }));
+    const reopenDialog = await screen.findByRole("dialog");
+    const reopenTextarea = within(reopenDialog).getByRole("textbox", {
+      name: "Lý do (không bắt buộc)",
+    });
+    await user.type(reopenTextarea, "  Chuẩn bị đợt tuyển sinh mới  ");
+    await user.click(within(reopenDialog).getByRole("button", { name: "Mở lại nhóm" }));
+
+    await waitFor(() => {
+      expect(deps.reopenSupportGroup).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333", {
+        version: 5,
+        reason: "Chuẩn bị đợt tuyển sinh mới",
+      });
+    });
+
+    // 3. Đặt làm tiếp nhận: nhập lý do hợp lệ -> gửi reason đã cắt khoảng trắng
+    await openRowMenu(user, "Hỗ trợ kỹ thuật");
+    await user.click(await screen.findByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" }));
+    const intakeDialog = await screen.findByRole("dialog");
+    const intakeTextarea = within(intakeDialog).getByRole("textbox", {
+      name: "Lý do (không bắt buộc)",
+    });
+    await user.type(intakeTextarea, "  Chuyển trực ca tối  ");
+    await user.click(within(intakeDialog).getByRole("button", { name: "Đổi nhóm tiếp nhận" }));
+
+    await waitFor(() => {
+      expect(deps.makeIntakeSupportGroup).toHaveBeenCalledWith(
+        "22222222-2222-4222-8222-222222222222",
+        {
+          version: 2,
+          reason: "Chuyển trực ca tối",
+        },
+      );
+    });
+  });
+});
