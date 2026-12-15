@@ -556,4 +556,105 @@ class GradingPollerTest {
         assertEquals(pollsAtLogout, polls)
         assertEquals(PollPhase.Idle, poller.phase.value)
     }
+
+    @Test
+    fun foregroundPolicyTransitionFromReentrantOnResultDoesNotLeakHubSubscriber() = runTest {
+        val attemptId = UUID.fromString("00000000-0000-7000-8000-000000000099")
+        val grading = AttemptResultResponse(
+            attemptId = attemptId,
+            state = AttemptResultResponse.State.GRADING,
+            regrading = false,
+            essayAiPending = false,
+        )
+        val aiDraftPending = AttemptResultResponse(
+            attemptId = attemptId,
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = true,
+        )
+        val slowWatch = AttemptResultResponse(
+            attemptId = attemptId,
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = false,
+        )
+
+        // Case 1: GRADING -> AI_DRAFT_PENDING on foreground BEFORE 120s deadline.
+        run {
+            val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+            val poller = GradingPoller(
+                clockMillis = { testScheduler.currentTime },
+                realtimeHub = hub,
+            )
+            var nextResponse = grading
+            lateinit var fetcher: suspend () -> AttemptResultResponse?
+            fetcher = {
+                val res = nextResponse
+                poller.onResult(res, this, fetcher)
+                res
+            }
+
+            poller.onResult(grading, this, fetcher)
+            runCurrent()
+            assertEquals(1, hub.subscriberCount)
+
+            poller.onBackground()
+            runCurrent()
+            assertEquals(0, hub.subscriberCount)
+
+            advanceTimeBy(10_000L)
+            nextResponse = aiDraftPending
+            poller.onForegroundResult(this, fetcher)
+            runCurrent()
+
+            assertEquals(
+                "Reentrant onResult inside onForegroundResult (before 120s) must keep exactly 1 hub subscriber",
+                1,
+                hub.subscriberCount,
+            )
+            poller.stop()
+            runCurrent()
+            assertEquals("stop() must leave 0 hub subscribers", 0, hub.subscriberCount)
+        }
+
+        // Case 2: GRADING -> SLOW_WATCH on foreground AFTER 120s deadline (stretched window).
+        run {
+            val hub = FakeRealtimeHub(initialHealth = Health.Healthy(testScheduler.currentTime))
+            val poller = GradingPoller(
+                clockMillis = { testScheduler.currentTime },
+                realtimeHub = hub,
+            )
+            var nextResponse = grading
+            lateinit var fetcher: suspend () -> AttemptResultResponse?
+            fetcher = {
+                val res = nextResponse
+                poller.onResult(res, this, fetcher)
+                res
+            }
+
+            poller.onResult(grading, this, fetcher)
+            runCurrent()
+            assertEquals(1, hub.subscriberCount)
+
+            advanceTimeBy(119_000L)
+            runCurrent()
+            poller.onBackground()
+            runCurrent()
+            assertEquals(0, hub.subscriberCount)
+
+            advanceTimeBy(6_000L)
+            nextResponse = slowWatch
+            poller.onForegroundResult(this, fetcher)
+            runCurrent()
+
+            assertEquals(
+                "Reentrant onResult inside onForegroundResult (after 120s) must keep exactly 1 hub subscriber",
+                1,
+                hub.subscriberCount,
+            )
+            poller.stop()
+            runCurrent()
+            assertEquals("stop() after post-120s transition must leave 0 hub subscribers", 0, hub.subscriberCount)
+        }
+    }
 }

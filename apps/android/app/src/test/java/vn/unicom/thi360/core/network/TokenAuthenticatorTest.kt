@@ -1,10 +1,16 @@
 package vn.unicom.thi360.core.network
 
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.session.LoginOutcome
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.session.SignOutReason
 import vn.unicom.thi360.core.storage.Tokens
@@ -205,5 +212,107 @@ class TokenAuthenticatorTest {
         assertTrue("Real 401 rejection must surface HTTP 401", result is ApiResult.HttpFailure && result.statusCode == 401)
         assertNull(tokenStore.read())
         assertEquals(SessionState.SignedOut(SignOutReason.Expired), stack.sessionManager.state.value)
+    }
+
+    @Test
+    fun unauthorizedWriteOfUserANeverReplaysWithUserBTokenAfterAccountSwitch() = runBlocking {
+        val postASeen = CountDownLatch(1)
+        val allowPostA401 = CountDownLatch(1)
+        val userBPostReplays = AtomicInteger(0)
+        val userBDownloadReplays = AtomicInteger(0)
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B")
+            .replace("fixture-refresh-token", "refresh-B")
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/login" -> ContractFixtureLoader.jsonResponse(200, loginBBody)
+
+                "/api/v1/me/support/drafts" -> {
+                    when (request.getHeader("Authorization")) {
+                        "Bearer token-A" -> {
+                            postASeen.countDown()
+                            allowPostA401.await(5, TimeUnit.SECONDS)
+                            ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                        }
+
+                        "Bearer token-B" -> {
+                            userBPostReplays.incrementAndGet()
+                            MockResponse().setResponseCode(200).setBody("""{"id":"leaked"}""")
+                        }
+
+                        else -> MockResponse().setResponseCode(401)
+                    }
+                }
+
+                "/api/v1/me/files/asset-1" -> {
+                    if (request.getHeader("Authorization") == "Bearer token-B") {
+                        userBDownloadReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200).setBody("ok")
+                    } else {
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    }
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val tokenStore = InMemoryTokenStore(
+            Tokens("token-A", "refresh-A", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind("principal-A")
+
+        try {
+            val postCall = async(Dispatchers.IO) {
+                runCatching {
+                    stack.authenticatedOkHttpClient.newCall(
+                        Request.Builder()
+                            .url(server.url("/api/v1/me/support/drafts"))
+                            .post("""{"title":"A"}""".toRequestBody("application/json".toMediaType()))
+                            .build(),
+                    ).execute().use { it.code }
+                }
+            }
+
+            assertTrue(postASeen.await(5, TimeUnit.SECONDS))
+            assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+            allowPostA401.countDown()
+            postCall.await()
+
+            assertEquals(
+                "Account A's 401 write request must never be replayed with Account B's Bearer token",
+                0,
+                userBPostReplays.get(),
+            )
+
+            // Direct 1-arg TokenAuthenticator path (used by Thi360ImageLoader without PrincipalInterceptor).
+            val directClient = OkHttpClient.Builder()
+                .authenticator(TokenAuthenticator(stack.sessionManager))
+                .build()
+            val staleDownloadCode = directClient.newCall(
+                Request.Builder()
+                    .url(server.url("/api/v1/me/files/asset-1"))
+                    .header("Authorization", "Bearer token-A")
+                    .build(),
+            ).execute().use { it.code }
+            assertEquals(401, staleDownloadCode)
+            assertEquals(
+                "Direct TokenAuthenticator must not replay Account A's 401 download with Account B's token",
+                0,
+                userBDownloadReplays.get(),
+            )
+        } finally {
+            stack.realtimeHub.close()
+        }
     }
 }
