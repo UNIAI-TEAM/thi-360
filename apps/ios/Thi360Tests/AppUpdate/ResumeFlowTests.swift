@@ -989,6 +989,10 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertNotNil(sink.nodes["appUpdate.resume.authCancelButton"])
 
         let lockVM = router.lockViewModel(sessionStore: sessionStore, biometricManager: biometricManager)
+        let autoPromptSettled = await HostedViewInspector.waitUntil {
+            lockVM.hasAutoPrompted && !lockVM.isAuthenticating
+        }
+        XCTAssertTrue(autoPromptSettled, "Initial biometric auto-prompt must settle before manual actions")
         lockVM.openPasswordFallback()
         HostedViewInspector.settle(window: window)
         XCTAssertNotNil(sink.nodes["appUpdate.resume.loginHeading"])
