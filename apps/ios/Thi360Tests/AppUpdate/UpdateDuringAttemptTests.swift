@@ -380,4 +380,208 @@ final class UpdateDuringAttemptTests: XCTestCase {
         let restoredDraft = await draftStore.readDraft(attemptId: "att-upgrade-1", itemId: "item-upgrade")
         XCTAssertEqual(restoredDraft, draft, "Saved attempt draft must survive app upgrade")
     }
+
+    func testLeavingAttemptWhenRequiredNeverFlashesMainShellOrClosesResumeFlow() async throws {
+        let suite = "vn.unicom.thi360.tests.appupdate.r11.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r11-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let preferences = AppPreferences(userDefaults: defaults)
+        let transport = ContractFakeTransport()
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me/exams",
+            statusCode: 200,
+            data: Data(#"{"items":[]}"#.utf8)
+        )
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me/notifications/unread-count",
+            statusCode: 200,
+            data: Data(#"{"count":0}"#.utf8)
+        )
+
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(username: "student.r11", accountId: "acc-r11")
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: AccountScopedStoreProvider(rootDirectoryURL: dir),
+            initialStateOverride: .active,
+            skipsLaunchValidation: true
+        )
+        let biometricManager = BiometricManager(
+            authenticator: FakeBiometricAuthenticator(capability: .unavailable(.noHardware)),
+            secretStore: InMemoryBiometricSecretStore(),
+            enrollmentStore: UserDefaultsBiometricEnrollmentStore(userDefaults: defaults),
+            promptMemoryStore: UserDefaultsPromptMemoryStore(userDefaults: defaults)
+        )
+        let controller = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(
+                policy: AppVersionPolicy(minimumBuild: 202612150000, recommendedBuild: 202612150100)
+            ),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        let router = AppRouter(initialDestination: .myExams)
+        let sharedAccountVM = router.accountViewModel(
+            sessionStore: sessionStore,
+            biometricManager: biometricManager
+        )
+        XCTAssertFalse(sharedAccountVM.isInTwoPaneLayout)
+        router.openAttempt(attemptId: "att-r11-shell")
+        defer {
+            PlayerRuntime.shared.release(attemptId: "att-r11-shell")
+            PlayerRuntime.shared.release(attemptId: "att-r11-closed")
+            PlayerRuntime.shared.release(attemptId: "att-r11-expired")
+        }
+
+        let sink = ResultInspectionSink()
+        let resumeCardClosed = MyExamCard(
+            entitlementId: "ent-r11-1",
+            code: "HSA-R11",
+            name: "Đề HSA R11",
+            examKind: MyExamKind(code: "HSA", name: MyExamLocalizedName(nameVi: "ĐGNL HSA", nameEn: "HSA")),
+            format: "MIXED",
+            scopeLabel: nil,
+            buildMode: "FIXED",
+            questionCount: nil,
+            durationMinutes: nil,
+            attemptsLeft: 1,
+            attemptsTotal: 2,
+            saleState: "ON_SALE",
+            state: "IN_PROGRESS",
+            activeAttemptId: "att-r11-closed",
+            activeAttemptState: "IN_PROGRESS",
+            resultAttemptId: nil,
+            hasPendingFulfillment: false,
+            pendingOrderCode: nil,
+            actions: ["CONTINUE"],
+            bundles: [],
+            entitlementSource: "PURCHASE",
+            classId: nil,
+            className: nil
+        )
+        let resumeCardsBox = LockedBox<[MyExamCard]>([resumeCardClosed])
+
+        let rootView = AppRootView(
+            router: router,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            biometricManager: biometricManager,
+            appUpdateController: controller,
+            resumeExamsFetcher: { resumeCardsBox.snapshot() },
+            idiomOverride: .pad
+        )
+        .environment(\.resultInspector, sink)
+
+        let (window, hosting) = HostedViewInspector.host(
+            rootView,
+            size: CGSize(width: 1180, height: 820),
+            sizeClass: .regular
+        )
+        defer { window.isHidden = true }
+
+        await controller.checkForUpdates()
+        HostedViewInspector.settle(window: window)
+        XCTAssertEqual(controller.state, .required)
+        XCTAssertEqual(controller.visibleState, .none)
+        XCTAssertFalse(sharedAccountVM.isInTwoPaneLayout)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/exams"), 0)
+
+        // (a) Leaving main shell attempt under .required must render UpdateRequiredView immediately without mounting AdaptiveShellView for even a single render pass.
+        router.closeAttempt()
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+        XCTAssertFalse(
+            sharedAccountVM.isInTwoPaneLayout,
+            "AdaptiveShellView must never mount for even one render pass when leaving attempt under required update"
+        )
+        XCTAssertNotNil(
+            sink.nodes["appUpdate.required.title"],
+            "UpdateRequiredView must render immediately after leaving the attempt"
+        )
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/exams"),
+            0,
+            "AdaptiveShellView/MyExamsView must never trigger /api/v1/me/exams when leaving attempt under required update"
+        )
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+            0,
+            "NotificationBell must never trigger unread-count when leaving attempt under required update"
+        )
+
+        // (b) handleAttemptAlreadyClosed inside ResumePlayerHostView must stay inside ResumeFlowHostView without mounting AdaptiveShellView for even one render pass.
+        sharedAccountVM.isInTwoPaneLayout = false
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        let enteredClosed = await HostedViewInspector.waitUntil {
+            router.resumeFlowController.activeAttemptId == "att-r11-closed"
+        }
+        XCTAssertTrue(enteredClosed)
+        HostedViewInspector.settle(window: window)
+
+        resumeCardsBox.set([])
+        router.resumeFlowController.handleAttemptAlreadyClosed(
+            attemptId: "att-r11-closed",
+            accountKey: sessionStore.currentAccountId,
+            locale: .vi,
+            fetchExams: { resumeCardsBox.snapshot() },
+            releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
+        )
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+        XCTAssertFalse(
+            sharedAccountVM.isInTwoPaneLayout,
+            "AdaptiveShellView must never mount for even one render pass when handleAttemptAlreadyClosed leaves ResumePlayerHostView"
+        )
+        XCTAssertTrue(
+            router.resumeFlowController.isOpen,
+            "Leaving ResumePlayerHostView via handleAttemptAlreadyClosed must keep ResumeFlowController open without dipping showsRequiredUpdateFlow"
+        )
+        XCTAssertTrue(
+            router.resumeFlowController.showClosedNotice,
+            "Closed notice must remain visible after handleAttemptAlreadyClosed inside AppRootView"
+        )
+        XCTAssertNotNil(
+            sink.nodes["appUpdate.resume.closedNotice"],
+            "ResumeAttemptListView closed notice must remain mounted"
+        )
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/exams"), 0)
+
+        // (c) Session expiry inside ResumePlayerHostView must transition directly to ResumeAuthStepView without flashing SignedOutFlowHostView.
+        router.resumeFlowController.selectAttempt("att-r11-expired", accountKey: sessionStore.currentAccountId)
+        HostedViewInspector.settle(window: window)
+        XCTAssertEqual(router.resumeFlowController.activeAttemptId, "att-r11-expired")
+
+        await sessionStore.clearLocalSession(reason: .expired)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+        let stringsAfterExpire = HostedViewInspector.allStrings(in: hosting.view, window: window)
+        XCTAssertFalse(
+            stringsAfterExpire.contains(AuthStrings.text("auth.login.forgotLink", locale: .vi)),
+            "SignedOutFlowHostView (with Forgot Password) must never flash on session expiry inside ResumePlayerHostView"
+        )
+        XCTAssertFalse(
+            stringsAfterExpire.contains(AuthStrings.text("auth.login.registerLink", locale: .vi)),
+            "SignedOutFlowHostView (with Register) must never flash on session expiry inside ResumePlayerHostView"
+        )
+        XCTAssertNotNil(
+            sink.nodes["appUpdate.resume.loginHeading"],
+            "ResumeAuthStepView login heading must appear immediately on session expiry"
+        )
+        XCTAssertTrue(
+            router.resumeFlowController.isOpen,
+            "Session expiry inside ResumePlayerHostView must keep ResumeFlowController open"
+        )
+        XCTAssertNil(sink.nodes["appUpdate.required.title"])
+    }
 }

@@ -373,6 +373,349 @@ final class ResumeFlowTests: XCTestCase {
         XCTAssertEqual(flow.step, .player(attemptId: "att-2"))
     }
 
+    func testRealLoginAndLockReauthWithDelayedMeKeepAttemptAndNeverUseAnonymousStore() async throws {
+        let suite = "vn.unicom.thi360.tests.appupdate.r12.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("thi360-v6-r12-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let accountAId = "019320a0-0000-7000-8000-00000000000a"
+        let accountBId = "019320a0-0000-7000-8000-00000000000b"
+        let attemptAId = "att-r12-a-\(UUID().uuidString.lowercased())"
+        let attemptBId = "att-r12-b-\(UUID().uuidString.lowercased())"
+        defer {
+            PlayerRuntime.shared.release(attemptId: attemptAId)
+            PlayerRuntime.shared.release(attemptId: attemptBId)
+        }
+
+        let loginAData = Data("""
+        {
+          "accessToken": "accA-access",
+          "refreshToken": "accA-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let meAData = Data("""
+        {
+          "id": "\(accountAId)",
+          "username": "student.a",
+          "fullName": "Học viên A",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let meBData = Data("""
+        {
+          "id": "\(accountBId)",
+          "username": "student.b",
+          "fullName": "Học viên B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+
+        let examsAData = try Self.makeMyExamsJSON(
+            code: "HSA-A1",
+            name: "Đề của tài khoản A",
+            activeAttemptId: attemptAId,
+            activeAttemptState: "IN_PROGRESS"
+        )
+        let examsBData = try Self.makeMyExamsJSON(
+            code: "HSA-B1",
+            name: "Đề của tài khoản B",
+            activeAttemptId: attemptBId,
+            activeAttemptState: "IN_PROGRESS"
+        )
+        let stateAData = try Self.makeAttemptStateJSON(attemptId: attemptAId, variant: "in-progress-shared")
+        let stateBData = try Self.makeAttemptStateJSON(attemptId: attemptBId, variant: "in-progress-shared")
+        let claimData = try AttemptFixtureCatalog.loadData(operationId: Operations.claimSession.id, status: 200)
+
+        let meAGate = AppUpdateAsyncGate()
+        let meBGate = AppUpdateAsyncGate()
+        let transport = ContractFakeTransport()
+        transport.enqueue(method: .post, path: "/api/v1/auth/mobile/login", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: loginAData) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: loginBData) }
+        ])
+        transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+            { _ in
+                await meAGate.enterAndWait()
+                return ContractFakeTransport.jsonResponse(
+                    statusCode: 200,
+                    data: meAData,
+                    headers: ["Thi360-Principal": "principal-A"]
+                )
+            },
+            { _ in
+                await meBGate.enterAndWait()
+                return ContractFakeTransport.jsonResponse(
+                    statusCode: 200,
+                    data: meBData,
+                    headers: ["Thi360-Principal": "principal-B"]
+                )
+            }
+        ])
+        transport.register(method: .get, path: "/api/v1/me/exams") { req in
+            if req.header(.authorization) == "Bearer accB-access" {
+                return ContractFakeTransport.jsonResponse(
+                    statusCode: 200,
+                    data: examsBData,
+                    headers: ["Thi360-Principal": "principal-B"]
+                )
+            }
+            return ContractFakeTransport.jsonResponse(
+                statusCode: 200,
+                data: examsAData,
+                headers: ["Thi360-Principal": "principal-A"]
+            )
+        }
+        transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptAId)", statusCode: 200, data: stateAData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptAId)/claim-session", statusCode: 200, data: claimData)
+        transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptBId)", statusCode: 200, data: stateBData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptBId)/claim-session", statusCode: 200, data: claimData)
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+
+        let preferences = AppPreferences(userDefaults: defaults)
+        let storeProvider = AccountScopedStoreProvider(rootDirectoryURL: dir)
+        let tokenStore = InMemoryTokenStore(initialTokens: nil)
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            storeProvider: storeProvider,
+            initialStateOverride: .signedOut(reason: .expired),
+            skipsLaunchValidation: true
+        )
+        let controller = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(
+                policy: AppVersionPolicy(minimumBuild: 202612150000, recommendedBuild: 202612150100)
+            ),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        controller.onApiErrorCode("APP_UPDATE_REQUIRED")
+
+        let router = AppRouter(initialDestination: .myExams)
+        let sink = ResultInspectionSink()
+        let rootView = AppRootView(
+            router: router,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            appUpdateController: controller
+        )
+        .environment(\.resultInspector, sink)
+
+        let (window, _) = HostedViewInspector.host(rootView)
+        defer { window.isHidden = true }
+
+        XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
+        HostedViewInspector.settle(window: window)
+
+        let loginTask = Task {
+            try await sessionStore.login(identifier: "student.a", password: "Password123!")
+        }
+        await meAGate.waitUntilEntered()
+        HostedViewInspector.settle(window: window, seconds: 0.1)
+
+        XCTAssertNotEqual(
+            sessionStore.state,
+            .active,
+            "SessionStore.login must resolve accountId before transitioning to .active"
+        )
+        XCTAssertNil(
+            PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptAId),
+            "AttemptEngine must not be created under anonymous before /api/v1/me finishes"
+        )
+
+        await meAGate.release()
+        try await loginTask.value
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        let enteredA = await HostedViewInspector.waitUntil {
+            router.resumeFlowController.activeAttemptId == attemptAId
+                && PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptAId) != nil
+        }
+        XCTAssertTrue(enteredA)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        XCTAssertEqual(sessionStore.currentAccountId, accountAId)
+        XCTAssertEqual(
+            router.resumeFlowController.activeAttemptId,
+            attemptAId,
+            "Learner must stay in account A's attempt and not be kicked back to list"
+        )
+        let engineA = try XCTUnwrap(PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptAId))
+        XCTAssertEqual(engineA.accountId, accountAId, "AttemptEngine must belong to real accountId, never anonymous")
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "anonymous"))
+
+        // Lock and switch to Account B via reauthenticateFromLock with delayed /api/v1/me.
+        sessionStore.lockSession()
+        HostedViewInspector.settle(window: window)
+
+        let reauthTask = Task {
+            try await sessionStore.reauthenticateFromLock(identifier: "student.b", password: "Password123!")
+        }
+        await meBGate.waitUntilEntered()
+        HostedViewInspector.settle(window: window, seconds: 0.1)
+        XCTAssertEqual(
+            sessionStore.state,
+            .locked,
+            "reauthenticateFromLock must resolve accountId before transitioning to .active"
+        )
+
+        await meBGate.release()
+        try await reauthTask.value
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        let enteredB = await HostedViewInspector.waitUntil {
+            router.resumeFlowController.activeAttemptId == attemptBId
+                && PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptBId) != nil
+        }
+        XCTAssertTrue(enteredB)
+        HostedViewInspector.settle(window: window, seconds: 0.15)
+
+        XCTAssertEqual(sessionStore.currentAccountId, accountBId)
+        XCTAssertNil(
+            PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptAId),
+            "Account A's engine must be released when switching to Account B"
+        )
+        let engineB = try XCTUnwrap(PlayerRuntime.shared.engineRegistry.existingEngine(for: attemptBId))
+        XCTAssertEqual(engineB.accountId, accountBId, "Account B's AttemptEngine must belong to real accountBId")
+        XCTAssertFalse(storeProvider.accountDirectoryExists(for: "anonymous"))
+    }
+
+    func testInFlightPushNotificationTapDoesNotRequeueOrLeakFailureWhenRequiredUpdateActivates() async {
+        let suite = "vn.unicom.thi360.tests.appupdate.r15.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let router = AppRouter(initialDestination: .myExams)
+        router.inboundLinkRouter.setBlockedByRequiredUpdate(true)
+
+        let tap = PendingNotificationTap(notificationId: "notif-requeue-r15")!
+        router.inboundLinkRouter.requeueNotificationTapIfEmpty(tap)
+        XCTAssertFalse(
+            router.inboundLinkRouter.hasPendingNotificationTap,
+            "requeueNotificationTapIfEmpty must ignore taps while blocked by required update"
+        )
+
+        let preferences = AppPreferences(userDefaults: defaults)
+        let transport = ContractFakeTransport()
+        transport.registerNetworkError(
+            method: .get,
+            path: "/api/v1/me/notifications/notif-fail-r15",
+            code: .notConnectedToInternet
+        )
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: AccountTestFactory.sampleTokens(username: "student.r15", accountId: "acc-r15")
+        )
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(
+            tokenStore: tokenStore,
+            apiClient: apiClient,
+            initialStateOverride: .active,
+            skipsLaunchValidation: true
+        )
+        let repo = NotificationsRepository(api: OpenAPINotificationsAPI(apiClient: apiClient))
+        let tapCoordinator = PushNotificationTapCoordinator(
+            repositoryProvider: { repo },
+            bellModelProvider: { nil },
+            onOpenAttemptResult: { _ in },
+            onOpenAnnouncementDetail: { _ in },
+            onOpenUnavailableNotificationsList: {}
+        )
+        tapCoordinator.notifySessionChanged(
+            state: .active,
+            sessionId: sessionStore.currentPushSessionContext?.sessionId
+        )
+
+        let failingTap = PendingNotificationTap(notificationId: "notif-fail-r15")!
+        let resolveTask = tapCoordinator.resolveTap(failingTap)
+        await resolveTask?.value
+        XCTAssertNotNil(tapCoordinator.loadFailure, "Precondition: failing tap should record loadFailure")
+
+        let controller = AppUpdateController(
+            gateway: StubAppVersionPolicyGateway(policy: .unconfigured),
+            buildInfo: AppUpdateBuildInfo(buildNumber: 202612141332, isDebugBuild: false),
+            snoozeStore: InMemoryAppUpdateSnoozeStore()
+        )
+        let rootView = AppRootView(
+            router: router,
+            preferences: preferences,
+            sessionStore: sessionStore,
+            pushTapCoordinator: tapCoordinator,
+            appUpdateController: controller
+        )
+        let (window, _) = HostedViewInspector.host(rootView)
+        defer { window.isHidden = true }
+
+        controller.onApiErrorCode("APP_UPDATE_REQUIRED")
+        HostedViewInspector.settle(window: window, seconds: 0.1)
+
+        XCTAssertNil(
+            tapCoordinator.loadFailure,
+            "Entering required update flow must dismiss pushTapCoordinator.loadFailure so it never resurfaces"
+        )
+    }
+
+    private static func makeMyExamsJSON(
+        code: String,
+        name: String,
+        activeAttemptId: String,
+        activeAttemptState: String
+    ) throws -> Data {
+        let item = try MyExamsTestFixtures.cloneMyExamCardJSON(templateState: "IN_PROGRESS") { card in
+            card["entitlementId"] = "ent-\(code)"
+            card["code"] = code
+            card["name"] = name
+            card["state"] = "IN_PROGRESS"
+            card["activeAttemptId"] = activeAttemptId
+            card["activeAttemptState"] = activeAttemptState
+            card["actions"] = ["CONTINUE"]
+        }
+        return try MyExamsTestFixtures.makeMyExamsPayload(items: [item])
+    }
+
+    private static func makeAttemptStateJSON(attemptId: String, variant: String) throws -> Data {
+        var obj = try AttemptFixtureCatalog.loadJSONObject(
+            operationId: Operations.getState.id,
+            status: 200,
+            variant: variant
+        )
+        obj["attemptId"] = attemptId
+        return try JSONSerialization.data(withJSONObject: obj)
+    }
+
     private static func makeExamCard(
         code: String,
         name: String,
