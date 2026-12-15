@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.network.AppLogger
 import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
@@ -315,6 +316,10 @@ class AvatarEditorViewModelTest {
                 environment = Environment.DEV,
                 tokenStore = InMemoryTokenStore(testSignedInTokens(accessToken = "avatar-bearer-token")),
                 localeProvider = { AppLocale.VI },
+                logger = object : AppLogger {
+                    override fun debug(tag: String, message: String) = Unit
+                    override fun warn(tag: String, message: String) = Unit
+                },
             )
             val gateway = OpenApiProfileGateway.fromSessionStack(stack, server.url("/"))
 
