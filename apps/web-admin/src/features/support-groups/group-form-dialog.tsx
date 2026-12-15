@@ -29,9 +29,10 @@ export interface GroupFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingGroup: SupportGroup | null;
+  groupMissing?: boolean;
   deps: Pick<SupportGroupsApiDeps, "createSupportGroup" | "updateSupportGroup">;
   onSaved: (group: SupportGroup) => void;
-  onVersionConflict: () => void;
+  onVersionConflict: () => void | Promise<void>;
 }
 
 interface FormValues {
@@ -41,15 +42,17 @@ interface FormValues {
 
 interface GroupFormBodyProps {
   editingGroup: SupportGroup | null;
+  groupMissing: boolean;
   deps: Pick<SupportGroupsApiDeps, "createSupportGroup" | "updateSupportGroup">;
   onClose: () => void;
   onSaved: (group: SupportGroup) => void;
-  onVersionConflict: () => void;
+  onVersionConflict: () => void | Promise<void>;
   onBusyChange: (busy: boolean) => void;
 }
 
 function GroupFormBody({
   editingGroup,
+  groupMissing,
   deps,
   onClose,
   onSaved,
@@ -100,6 +103,8 @@ function GroupFormBody({
   const nameHint = t("form.nameHint", { max: SUPPORT_GROUP_NAME_MAX_LENGTH });
 
   const onSubmit = async (values: FormValues) => {
+    if (groupMissing) return;
+    pendingFocusRef.current = null;
     setSubmitError(null);
     setSubmitting(true);
     onBusyChange(true);
@@ -142,7 +147,13 @@ function GroupFormBody({
           }
         } else if (error.code === "VERSION_CONFLICT") {
           setSubmitError(t("errors.versionConflict"));
-          onVersionConflict();
+          try {
+            await onVersionConflict();
+          } catch {
+            // Keep the conflict alert visible when background refetch fails.
+          }
+        } else if (error.httpStatus === 404) {
+          setSubmitError(t("errors.groupNotFound"));
         } else if (error.httpStatus === 400 && error.fieldErrors.length > 0) {
           let firstField: keyof FormValues | null = null;
           for (const fieldError of error.fieldErrors) {
@@ -207,12 +218,12 @@ function GroupFormBody({
         {(field) => <Input {...field} {...register("nameEn")} disabled={submitting} />}
       </FormField>
 
-      {submitError ? (
+      {groupMissing || submitError ? (
         <div
           role="alert"
           className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-caption text-danger motion-safe:animate-content-in"
         >
-          {submitError}
+          {groupMissing ? t("errors.groupNotFound") : submitError}
         </div>
       ) : null}
 
@@ -220,7 +231,7 @@ function GroupFormBody({
         <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
           {t("form.cancel")}
         </Button>
-        <Button type="submit" variant="primary" loading={submitting}>
+        <Button type="submit" variant="primary" loading={submitting} disabled={groupMissing}>
           {t(isEdit ? "form.editSubmit" : "form.createSubmit")}
         </Button>
       </DialogFooter>
@@ -232,6 +243,7 @@ export function GroupFormDialog({
   open,
   onOpenChange,
   editingGroup,
+  groupMissing = false,
   deps,
   onSaved,
   onVersionConflict,
@@ -246,6 +258,7 @@ export function GroupFormDialog({
           <GroupFormBody
             key={editingGroup ? editingGroup.id : "create"}
             editingGroup={editingGroup}
+            groupMissing={groupMissing}
             deps={deps}
             onClose={() => onOpenChange(false)}
             onSaved={onSaved}

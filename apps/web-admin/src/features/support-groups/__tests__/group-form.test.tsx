@@ -315,4 +315,53 @@ describe("GroupFormDialog (AC-1)", () => {
       "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
     );
   });
+
+  it("R2-5: không giữ pendingFocusRef cũ từ lỗi trường 409 khi lần gửi tiếp theo gặp lỗi chung 500 có độ trễ", async () => {
+    const user = userEvent.setup();
+    const createMock = vi
+      .fn<SupportGroupsApiDeps["createSupportGroup"]>()
+      .mockRejectedValueOnce(
+        new SupportGroupsApiError(409, "duplicate", "SUPPORT_GROUP_NAME_TAKEN", [
+          { field: "nameVi", code: "DUPLICATE", message: "duplicate" },
+        ]),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            setTimeout(() => reject(new SupportGroupsApiError(500, "boom")), 25);
+          }),
+      );
+
+    renderWithProviders(
+      <GroupFormDialog
+        open
+        onOpenChange={vi.fn()}
+        editingGroup={null}
+        deps={makeDeps({ createSupportGroup: createMock })}
+        onSaved={vi.fn()}
+        onVersionConflict={vi.fn()}
+      />,
+    );
+
+    const nameVi = screen.getByRole("textbox", { name: /Tên tiếng Việt/ });
+    const nameEn = screen.getByRole("textbox", { name: /Tên tiếng Anh/ });
+    const submitBtn = screen.getByRole("button", { name: "Thêm nhóm" });
+
+    await user.type(nameVi, "Trùng tên");
+    await user.type(nameEn, "Duplicate");
+    await user.click(submitBtn);
+
+    expect(
+      await screen.findByText("Tên này đã được nhóm khác dùng. Vui lòng chọn tên khác."),
+    ).toBeInTheDocument();
+
+    await user.clear(nameVi);
+    await user.type(nameVi, "Tên hợp lệ");
+    await user.click(submitBtn);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Chưa thể hoàn tất thao tác. Vui lòng thử lại.",
+    );
+    expect(nameVi).not.toHaveFocus();
+  });
 });

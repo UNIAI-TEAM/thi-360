@@ -12682,6 +12682,7 @@
     "errors": {
       "versionConflict": "This team was modified elsewhere. The data has been refreshed—please review before trying again.",
       "intakeConflict": "Could not complete this action because the intake team status just changed. The data has been refreshed.",
+      "groupNotFound": "This team no longer exists. You can close this dialog.",
       "groupInactive": "This team was just suspended and cannot accept new members. The data has been updated.",
       "targetInactive": "This account is no longer active and cannot be added to the team. The picker list has been updated.",
       "forbidden": "You do not have permission to perform this action.",

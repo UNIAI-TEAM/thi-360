@@ -1,5 +1,5 @@
 import { notify } from "@thi360/ui";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   primaryGroupName,
   SupportGroupsApiError,
@@ -68,7 +68,7 @@ export function useSupportGroupStateAction({
   >;
   locale: string;
   t: SupportGroupsTranslator;
-  onInvalidate: () => void;
+  onInvalidate: () => void | Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,16 +99,26 @@ export function useSupportGroupStateAction({
             t("confirm.makeIntakeSuccess", { name: primaryGroupName(updated, locale) }),
           );
         }
-        onInvalidate();
+        void onInvalidate();
         return true;
       } catch (err) {
+        const refreshAfterConflict = async () => {
+          try {
+            await onInvalidate();
+          } catch {
+            // Keep the conflict alert visible when background refetch fails.
+          }
+        };
         if (err instanceof SupportGroupsApiError) {
           if (err.code === "VERSION_CONFLICT") {
             setError(t("errors.versionConflict"));
-            onInvalidate();
+            await refreshAfterConflict();
           } else if (err.code === "SUPPORT_GROUP_INTAKE_CONFLICT") {
             setError(t("errors.intakeConflict"));
-            onInvalidate();
+            await refreshAfterConflict();
+          } else if (err.httpStatus === 404) {
+            setError(t("errors.groupNotFound"));
+            await refreshAfterConflict();
           } else if (err.httpStatus === 403) {
             setError(t("errors.forbidden"));
           } else {
@@ -125,5 +135,8 @@ export function useSupportGroupStateAction({
     [deps, locale, onInvalidate, t],
   );
 
-  return { busy, error, clearError, execute };
+  return useMemo(
+    () => ({ busy, error, clearError, execute }),
+    [busy, clearError, error, execute],
+  );
 }

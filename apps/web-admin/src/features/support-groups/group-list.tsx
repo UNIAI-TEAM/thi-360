@@ -61,9 +61,14 @@ import { ReasonDialog } from "./reason-dialog";
 
 type StatusFilter = "ALL" | SupportGroupStatus;
 
+type FormDialogState =
+  | null
+  | { mode: "create" }
+  | { mode: "edit"; snapshot: SupportGroup };
+
 interface PendingStateAction {
   kind: SupportGroupStateActionKind;
-  groupId: string;
+  snapshot: SupportGroup;
 }
 
 export function SupportGroupsListSkeleton() {
@@ -102,8 +107,7 @@ export function SupportGroupsListView({
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<FormDialogState>(null);
   const [pendingAction, setPendingAction] = useState<PendingStateAction | null>(null);
 
   const canManage =
@@ -117,11 +121,16 @@ export function SupportGroupsListView({
     retry: false,
   });
 
-  const invalidateAll = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.all });
+  const invalidateAll = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.all });
   }, [queryClient]);
 
-  const stateActionHandler = useSupportGroupStateAction({
+  const {
+    busy: stateActionBusy,
+    error: stateActionError,
+    clearError: clearStateActionError,
+    execute: executeStateAction,
+  } = useSupportGroupStateAction({
     deps,
     locale,
     t,
@@ -130,14 +139,27 @@ export function SupportGroupsListView({
 
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const hasLoaded = groupsQuery.data !== undefined && !groupsQuery.isError;
-  const editingGroup = useMemo(
-    () => (editingGroupId ? groups.find((group) => group.id === editingGroupId) ?? null : null),
-    [editingGroupId, groups],
+  const editingGroupMatch = useMemo(
+    () =>
+      formState?.mode === "edit"
+        ? (groups.find((group) => group.id === formState.snapshot.id) ?? null)
+        : null,
+    [formState, groups],
   );
-  const pendingGroup = useMemo(
-    () => (pendingAction ? groups.find((group) => group.id === pendingAction.groupId) ?? null : null),
+  const editingGroup =
+    formState?.mode === "edit" ? (editingGroupMatch ?? formState.snapshot) : null;
+  const editingGroupMissing =
+    formState?.mode === "edit" && hasLoaded && editingGroupMatch === null;
+
+  const pendingGroupMatch = useMemo(
+    () =>
+      pendingAction
+        ? (groups.find((group) => group.id === pendingAction.snapshot.id) ?? null)
+        : null,
     [groups, pendingAction],
   );
+  const pendingGroup = pendingAction ? (pendingGroupMatch ?? pendingAction.snapshot) : null;
+  const pendingGroupMissing = pendingAction !== null && hasLoaded && pendingGroupMatch === null;
 
   const statusCounts = useMemo(() => {
     if (!hasLoaded) return null;
@@ -164,21 +186,19 @@ export function SupportGroupsListView({
   );
 
   const openCreate = useCallback(() => {
-    setEditingGroupId(null);
-    setFormOpen(true);
+    setFormState({ mode: "create" });
   }, []);
 
   const openRename = useCallback((group: SupportGroup) => {
-    setEditingGroupId(group.id);
-    setFormOpen(true);
+    setFormState({ mode: "edit", snapshot: group });
   }, []);
 
   const openAction = useCallback(
     (kind: SupportGroupStateActionKind, group: SupportGroup) => {
-      stateActionHandler.clearError();
-      setPendingAction({ kind, groupId: group.id });
+      clearStateActionError();
+      setPendingAction({ kind, snapshot: group });
     },
-    [stateActionHandler],
+    [clearStateActionError],
   );
 
   const formatMemberCount = useCallback(
@@ -343,8 +363,8 @@ export function SupportGroupsListView({
   );
 
   const handleConfirmAction = async (reason: string) => {
-    if (!pendingAction || !pendingGroup) return;
-    const ok = await stateActionHandler.execute(pendingAction.kind, pendingGroup, reason);
+    if (!pendingAction || !pendingGroup || pendingGroupMissing) return;
+    const ok = await executeStateAction(pendingAction.kind, pendingGroup, reason);
     if (ok) setPendingAction(null);
   };
 
@@ -475,15 +495,17 @@ export function SupportGroupsListView({
       </Card>
 
       <GroupFormDialog
-        open={formOpen}
+        open={formState !== null}
         onOpenChange={(next) => {
-          setFormOpen(next);
-          if (!next) setEditingGroupId(null);
+          if (!next) setFormState(null);
         }}
         editingGroup={editingGroup}
+        groupMissing={editingGroupMissing}
         deps={deps}
-        onSaved={() => invalidateAll()}
-        onVersionConflict={() => invalidateAll()}
+        onSaved={() => {
+          void invalidateAll();
+        }}
+        onVersionConflict={invalidateAll}
       />
 
       {dialogConfig ? (
@@ -492,7 +514,7 @@ export function SupportGroupsListView({
           onOpenChange={(next) => {
             if (!next) {
               setPendingAction(null);
-              stateActionHandler.clearError();
+              clearStateActionError();
             }
           }}
           title={dialogConfig.title}
@@ -500,8 +522,9 @@ export function SupportGroupsListView({
           confirmLabel={dialogConfig.confirmLabel}
           requireReason={false}
           tone={dialogConfig.tone}
-          loading={stateActionHandler.busy}
-          error={stateActionHandler.error}
+          loading={stateActionBusy}
+          confirmDisabled={pendingGroupMissing}
+          error={pendingGroupMissing ? t("errors.groupNotFound") : stateActionError}
           onConfirm={(reason) => void handleConfirmAction(reason)}
         />
       ) : null}

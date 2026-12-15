@@ -130,13 +130,15 @@ export function SupportGroupDetailView({
     ((session.status === "ready" && session.session.realm === "MASTER") ||
       group?.canManageMembers === true);
 
-  const invalidateGroupData = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.detail(groupId) });
-    void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.members(groupId) });
-    void queryClient.invalidateQueries({
-      queryKey: SUPPORT_GROUPS_QUERY_KEYS.candidatesRoot(groupId),
-    });
-    void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.list() });
+  const invalidateGroupData = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.detail(groupId) }),
+      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.members(groupId) }),
+      queryClient.invalidateQueries({
+        queryKey: SUPPORT_GROUPS_QUERY_KEYS.candidatesRoot(groupId),
+      }),
+      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.list() }),
+    ]);
   }, [groupId, queryClient]);
 
   const stateActionHandler = useSupportGroupStateAction({
@@ -294,15 +296,22 @@ export function SupportGroupDetailView({
         }
       }
       setMemberAction(null);
-      invalidateGroupData();
+      void invalidateGroupData();
     } catch (error) {
+      const refreshAfterConflict = async () => {
+        try {
+          await invalidateGroupData();
+        } catch {
+          // Keep the conflict alert visible when background refetch fails.
+        }
+      };
       if (error instanceof SupportGroupsApiError) {
         if (error.code === "SUPPORT_GROUP_INACTIVE") {
           setMemberError(t("errors.groupInactive"));
-          invalidateGroupData();
+          await refreshAfterConflict();
         } else if (error.code === "OPS_SCOPE_TARGET_INACTIVE") {
           setMemberError(t("errors.targetInactive"));
-          invalidateGroupData();
+          await refreshAfterConflict();
         } else if (error.httpStatus === 403) {
           setMemberError(t("errors.forbidden"));
         } else if (error.httpStatus === 400) {
@@ -354,7 +363,7 @@ export function SupportGroupDetailView({
     return <ForbiddenView />;
   }
 
-  if (groupQuery.isError || !group) {
+  if (!group) {
     const isNotFound =
       groupQuery.error instanceof SupportGroupsApiError && groupQuery.error.httpStatus === 404;
     return (
@@ -589,8 +598,10 @@ export function SupportGroupDetailView({
         onOpenChange={setRenameOpen}
         editingGroup={group}
         deps={deps}
-        onSaved={() => invalidateGroupData()}
-        onVersionConflict={() => invalidateGroupData()}
+        onSaved={() => {
+          void invalidateGroupData();
+        }}
+        onVersionConflict={invalidateGroupData}
       />
 
       {stateDialogConfig ? (

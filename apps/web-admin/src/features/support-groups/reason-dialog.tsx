@@ -31,6 +31,7 @@ export interface ReasonDialogProps {
   maxLength?: number;
   tone?: "danger" | "primary";
   loading?: boolean;
+  confirmDisabled?: boolean;
   error?: ReactNode;
   onConfirm: (reason: string) => void;
 }
@@ -47,6 +48,7 @@ interface ReasonDialogBodyProps {
   maxLength: number;
   tone: "danger" | "primary";
   loading: boolean;
+  confirmDisabled: boolean;
   error?: ReactNode;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
@@ -62,6 +64,7 @@ function ReasonDialogBody({
   maxLength,
   tone,
   loading,
+  confirmDisabled,
   error,
   onCancel,
   onConfirm,
@@ -91,6 +94,7 @@ function ReasonDialogBody({
   // Không đặt maxLength HTML lên textarea và không khóa nút xác nhận (D-7 / AC-23)
   // để lý do trống hoặc vượt quá giới hạn luôn báo lỗi ngay tại ô và đưa focus về ô.
   const handleConfirm = () => {
+    if (confirmDisabled) return;
     const trimmed = reason.trim();
     if (requireReason && trimmed.length === 0) {
       setValidationError("required");
@@ -137,7 +141,13 @@ function ReasonDialogBody({
         <Button type="button" variant="secondary" disabled={loading} onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" variant={tone} loading={loading} onClick={handleConfirm}>
+        <Button
+          type="button"
+          variant={tone}
+          loading={loading}
+          disabled={confirmDisabled}
+          onClick={handleConfirm}
+        >
           {confirmLabel}
         </Button>
       </DialogFooter>
@@ -160,6 +170,7 @@ export function ReasonDialog({
   maxLength = REASON_MAX_LENGTH,
   tone = "danger",
   loading = false,
+  confirmDisabled = false,
   error,
   onConfirm,
 }: ReasonDialogProps) {
@@ -189,6 +200,7 @@ export function ReasonDialog({
             maxLength={maxLength}
             tone={tone}
             loading={loading}
+            confirmDisabled={confirmDisabled}
             error={error}
             onCancel={() => onOpenChange(false)}
             onConfirm={onConfirm}
