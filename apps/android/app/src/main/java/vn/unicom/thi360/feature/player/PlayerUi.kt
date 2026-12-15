@@ -641,6 +641,7 @@ data class PlayerUi(
                     ReadOnlyReason.SessionUnavailable -> ReadOnlyBannerKind.SessionUnavailable
                     ReadOnlyReason.AttemptNotInProgress,
                     ReadOnlyReason.AttemptClosed,
+                    ReadOnlyReason.UnsupportedAttemptState,
                     -> ReadOnlyBannerKind.None
                 }
                 isFreeMultiPart -> if (sortedParts.isNotEmpty() &&
