@@ -413,8 +413,10 @@ const REAL_SOURCE_SUITES: Record<string, RealSourceSuite> = {
       await act(async () => {
         await result.current.resultQuery.refetch();
       });
-      expect(result.current.resultQuery.isDenied).toBe(false);
-      expect(result.current.resultQuery.data?.examName).toBe("Kết quả mới #8");
+      await waitFor(() => {
+        expect(result.current.resultQuery.isDenied).toBe(false);
+        expect(result.current.resultQuery.data?.examName).toBe("Kết quả mới #8");
+      });
       unmount();
     },
     async runControl503() {
@@ -1269,7 +1271,10 @@ describe("REALTIME_SOURCES (AC-8, QC-2 — qua component và hook thật của t
     await act(async () => {
       await result.current.refetch();
     });
-    expect(result.current.isDenied).toBe(false);
+    await waitFor(() => {
+      expect(result.current.isDenied).toBe(false);
+      expect(result.current.data).toEqual({ label: "FRESH-200" });
+    });
     expect(client.getQueryData(queryKey)).toEqual({ label: "FRESH-200" });
 
     // Late GET #2 (started before 403) now resolves while activeDenial === null -> MUST NOT overwrite QueryCache!
