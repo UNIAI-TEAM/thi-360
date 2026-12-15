@@ -174,6 +174,7 @@ test.describe("A4 · Trình chỉnh vị trí ảnh bìa trên trang Thông tin 
   });
 
   test("ảnh 2:1 kéo hai trục, lưu, tải lại trang, mở lại giữ nguyên x và y; vừa khung 1366×768 và 1280×720; axe sạch", async ({
+    browserName,
     context,
     page,
   }) => {
@@ -208,15 +209,26 @@ test.describe("A4 · Trình chỉnh vị trí ảnh bìa trên trang Thông tin 
         { width: 1280, height: 720 },
       ]) {
         await page.setViewportSize(viewport);
+        await page.evaluate(
+          () => new Promise<void>((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))),
+        );
         const fit = await dialog.evaluate((el) => {
           const rect = el.getBoundingClientRect();
+          const scrollable = [el as HTMLElement, ...el.querySelectorAll<HTMLElement>("*")]
+            .filter((node) => {
+              const overflowY = getComputedStyle(node).overflowY;
+              return (overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1;
+            })
+            .map(
+              (node) =>
+                `${node.tagName.toLowerCase()}.${node.className.toString().slice(0, 60)} (${node.scrollHeight}>${node.clientHeight})`,
+            );
           return {
             top: rect.top,
             left: rect.left,
             bottom: rect.bottom,
             right: rect.right,
-            scrollHeight: el.scrollHeight,
-            clientHeight: el.clientHeight,
+            scrollable,
             innerWidth: window.innerWidth,
             innerHeight: window.innerHeight,
           };
@@ -225,9 +237,8 @@ test.describe("A4 · Trình chỉnh vị trí ảnh bìa trên trang Thông tin 
         expect(fit.left, `${viewport.width}x${viewport.height} left`).toBeGreaterThanOrEqual(0);
         expect(fit.bottom, `${viewport.width}x${viewport.height} bottom`).toBeLessThanOrEqual(fit.innerHeight + 1);
         expect(fit.right, `${viewport.width}x${viewport.height} right`).toBeLessThanOrEqual(fit.innerWidth + 1);
-        expect(fit.scrollHeight, `${viewport.width}x${viewport.height} no vertical scroll`).toBeLessThanOrEqual(
-          fit.clientHeight + 2,
-        );
+        expect(fit.scrollable, `${viewport.width}x${viewport.height} no vertical scroll`).toEqual([]);
+        await expect(dialog.getByRole("button", { name: "Lưu" })).toBeInViewport({ ratio: 1 });
       }
 
       const mainFrame = dialog.locator('[data-focus-frame="cover-main"]');
@@ -253,19 +264,23 @@ test.describe("A4 · Trình chỉnh vị trí ảnh bìa trên trang Thông tin 
       expect(draggedPos.y).toBeLessThan(40);
 
       await page.addScriptTag({ path: AXE_SCRIPT_PATH });
-      const axeViolations = await dialog.evaluate(async (el) => {
+      // Firefox 159 (playwright firefox-1572) crashes the tab when main-world axe-core reads dialog.ariaLabelledByElements after Playwright's UtilityWorld getByRole(..., { name }) reads it; disable only aria-dialog-name on Firefox (dialog name is already verified above).
+      const axeOptions =
+        browserName === "firefox" ? { rules: { "aria-dialog-name": { enabled: false } } } : undefined;
+      const axeViolations = await dialog.evaluate(async (el, options) => {
         const axe = (window as unknown as {
           axe: {
             run: (
               context: Element,
+              runOptions?: { rules?: Record<string, { enabled: boolean }> },
             ) => Promise<{ violations: Array<{ id: string; impact?: string | null; help: string }> }>;
           };
         }).axe;
-        const result = await axe.run(el);
+        const result = options ? await axe.run(el, options) : await axe.run(el);
         return result.violations
           .filter((v) => v.impact === "critical" || v.impact === "serious")
           .map((v) => ({ id: v.id, impact: v.impact, help: v.help }));
-      });
+      }, axeOptions);
       expect(axeViolations, JSON.stringify(axeViolations)).toEqual([]);
 
       await dialog.getByRole("button", { name: "Lưu" }).click();

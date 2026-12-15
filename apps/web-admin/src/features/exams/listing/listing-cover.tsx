@@ -147,7 +147,6 @@ export function ListingCover({ value, fallbackLabel, readOnly, alt, hintNote }: 
   const uiMessages = useImagePositionMessages();
   const [editorOpen, setEditorOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const adjustButtonRef = useRef<HTMLButtonElement | null>(null);
   const { cover, failure, uploading } = value;
   const hasCover = Boolean(cover);
 
@@ -191,7 +190,6 @@ export function ListingCover({ value, fallbackLabel, readOnly, alt, hintNote }: 
         }
         onValidationError={() => value.clearFailure()}
         inputRef={fileInputRef}
-        adjustButtonRef={adjustButtonRef}
         inputDataField="cover"
       />
       {cover && !readOnly && (
