@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  PROFILE_AVATAR_MAX_BYTES,
   ProfileAvatarCard,
   type ProfileAvatarCardLabels,
   type ProfileAvatarSnapshot,
@@ -67,6 +68,7 @@ function mockAvatarFrame(dialog: HTMLElement, width = 600, height = 1200) {
 interface HarnessProps {
   initialProfile: ProfileAvatarSnapshot;
   onUpload?: (file: File) => Promise<void>;
+  onUploadProfile?: (file: File) => Promise<ProfileAvatarSnapshot>;
   onSaveFocus: (point: { x: number; y: number }, assetId: string) => Promise<ProfileAvatarSnapshot>;
   reloadProfile: () => Promise<ProfileAvatarSnapshot>;
   loadSourceImage?: (url: string) => Promise<Response>;
@@ -75,6 +77,7 @@ interface HarnessProps {
 function ReconcileHarness({
   initialProfile,
   onUpload = vi.fn().mockResolvedValue(undefined),
+  onUploadProfile,
   onSaveFocus,
   reloadProfile,
   loadSourceImage = vi.fn(async () => new Response("", { status: 200 })),
@@ -97,7 +100,14 @@ function ReconcileHarness({
         avatarUrl={profile.avatarUrl}
         source={source}
         initials="NA"
-        onUpload={onUpload}
+        onUpload={async (file) => {
+          if (onUploadProfile) {
+            const next = await onUploadProfile(file);
+            setProfile(next);
+            return;
+          }
+          await onUpload(file);
+        }}
         onSaveFocus={async (point, assetId) => {
           const next = await onSaveFocus(point, assetId);
           setProfile(next);
@@ -589,6 +599,186 @@ describe("ProfileAvatarCard reconciliation (AC-29, AC-40a)", () => {
         "/api/v1/avatars/asset-reloaded",
       ),
     );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  async function enterUncertainViaFocusSave(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa rõ ảnh đã được lưu chưa.");
+  }
+
+  it("keeps uncertain avatar state, hides Adjust/Remove, and keeps Reload page when selecting a file over 20 MB", async () => {
+    const user = userEvent.setup();
+    const onSaveFocus = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUpload = vi.fn();
+    const reloadProfile = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-recovered",
+        avatarAssetId: "asset-recovered",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+        avatarFocus: { x: 0.5, y: 0.5 },
+      });
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUpload={onUpload}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await enterUncertainViaFocusSave(user);
+
+    const oversized = new File([new ArrayBuffer(PROFILE_AVATAR_MAX_BYTES + 1)], "huge.png", {
+      type: "image/png",
+    });
+    await user.upload(screen.getByLabelText("Tải ảnh lên"), oversized);
+
+    expect(onUpload).not.toHaveBeenCalled();
+    expect(screen.getByText(/huge\.png.*20,1 MB/)).toBeInTheDocument();
+    expect(screen.getByText("Chưa rõ ảnh đã được lưu chưa.")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Chưa rõ ảnh đại diện hiện tại" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Ảnh đại diện hiện tại" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
+    const reloadBtn = screen.getByRole("button", { name: "Tải lại trang" });
+    expect(reloadBtn).toBeEnabled();
+
+    await user.click(reloadBtn);
+
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-recovered",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Điều chỉnh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xóa ảnh" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps uncertain avatar state, hides Adjust/Remove, and keeps Reload page when upload is rejected with 413 or 422", async () => {
+    const user = userEvent.setup();
+    const onSaveFocus = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUpload = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 413, code: "AVATAR_TOO_LARGE" })
+      .mockRejectedValueOnce({ status: 422, code: "AVATAR_INVALID_IMAGE" })
+      .mockRejectedValueOnce({ status: 422, code: "AVATAR_DIMENSIONS_EXCEEDED" });
+    const reloadProfile = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-recovered",
+        avatarAssetId: "asset-recovered",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+        avatarFocus: { x: 0.5, y: 0.5 },
+      });
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUpload={onUpload}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await enterUncertainViaFocusSave(user);
+
+    const file = new File([new Uint8Array(12)], "bad.png", { type: "image/png" });
+    for (const expectedError of [
+      labels.errors.TOO_LARGE,
+      labels.errors.INVALID_IMAGE,
+      labels.errors.DIMENSIONS_EXCEEDED,
+    ]) {
+      await user.upload(screen.getByLabelText("Tải ảnh lên"), file);
+
+      expect(await screen.findByText(expectedError)).toBeInTheDocument();
+      expect(screen.getByText("Chưa rõ ảnh đã được lưu chưa.")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Chưa rõ ảnh đại diện hiện tại" })).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: "Ảnh đại diện hiện tại" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Tải lại trang" })).toBeEnabled();
+    }
+
+    await user.click(screen.getByRole("button", { name: "Tải lại trang" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-recovered",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Điều chỉnh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xóa ảnh" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps uncertain avatar state while a new upload is in flight and exits uncertain only after upload succeeds", async () => {
+    const user = userEvent.setup();
+    let resolveUpload!: (snapshot: ProfileAvatarSnapshot) => void;
+    const onSaveFocus = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUploadProfile = vi.fn(
+      () =>
+        new Promise<ProfileAvatarSnapshot>((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+    const reloadProfile = vi.fn().mockRejectedValueOnce(new TypeError("Offline"));
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUploadProfile={onUploadProfile}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await enterUncertainViaFocusSave(user);
+
+    const file = new File([new Uint8Array(12)], "fresh.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Tải ảnh lên"), file);
+
+    expect(onUploadProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("img", { name: "Chưa rõ ảnh đại diện hiện tại" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Ảnh đại diện hiện tại" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
+    expect(screen.getByText("Chưa rõ ảnh đã được lưu chưa.")).toBeInTheDocument();
+    const reloadBtn = screen.getByRole("button", { name: "Tải lại trang" });
+    expect(reloadBtn).toBeDisabled();
+    expect(screen.getByLabelText("Tải ảnh lên")).toBeDisabled();
+
+    fireEvent.click(reloadBtn);
+    expect(reloadProfile).toHaveBeenCalledTimes(1);
+
+    resolveUpload({
+      avatarUrl: "/api/v1/avatars/asset-uploaded",
+      avatarAssetId: "asset-uploaded",
+      avatarSourceUrl: "/api/v1/me/avatar/source/src-uploaded",
+      avatarFocus: { x: 0.5, y: 0.5 },
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-uploaded",
+      ),
+    );
+    expect(screen.queryByRole("img", { name: "Chưa rõ ảnh đại diện hiện tại" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Điều chỉnh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xóa ảnh" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tải lại trang" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
