@@ -17,6 +17,7 @@ export type RegisterResendRequest = components["schemas"]["RegisterResendRequest
 export type RegisterVerifyRequest = components["schemas"]["RegisterVerifyRequest"];
 export type RegisterResponse = components["schemas"]["RegisterResponse"];
 export { PROFILE_QUERY_KEY, type ProfileResponse, type ProfileUpdateRequest };
+export type UpdateAvatarFocusRequest = components["schemas"]["UpdateAvatarFocusRequest"];
 export type AccountDeletionCheckResponse = components["schemas"]["AccountDeletionCheckResponse"];
 export type AccountDeletionRequest = components["schemas"]["AccountDeletionRequest"];
 export type AccountDeletionBlocker = AccountDeletionCheckResponse["blockers"][number];
@@ -194,6 +195,15 @@ export async function confirmEmailChange(code: string): Promise<void> {
 
 export async function uploadAvatar(file: File): Promise<ProfileResponse> {
   return uploadMyAvatar(createBrowserApiClient(), file);
+}
+
+export async function updateAvatarFocus(body: UpdateAvatarFocusRequest): Promise<ProfileResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PUT("/api/v1/me/avatar/focus", { body });
+  if (!response.ok || !data) {
+    throw toApiStatusError(response.status, error);
+  }
+  return data;
 }
 
 export async function removeAvatar(): Promise<void> {
