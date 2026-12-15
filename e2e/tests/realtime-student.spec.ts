@@ -654,6 +654,12 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
       // 1. Initial GET hanging -> 503 -> 404 -> 403 inline-denied (keeps session, never /forbidden)
       const fakeAttemptId = randomUUID();
+      let eventsOpened = false;
+      page.on("response", (res) => {
+        if (res.url().includes("/api/v1/me/events") && res.status() === 200) {
+          eventsOpened = true;
+        }
+      });
       let releaseHang!: () => void;
       const hangPromise = new Promise<void>((r) => {
         releaseHang = r;
@@ -702,6 +708,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await page.goto(`${WEB_URL}/attempts/${fakeAttemptId}/result`);
       // Hanging initial GET shows loading state and preserves header session
       await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      await expect.poll(() => eventsOpened, { timeout: 15_000 }).toBe(true);
       expect(page.url()).not.toContain("/forbidden");
 
       // Release hang into 503 -> shows inline retry button
@@ -711,7 +718,9 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       // 404 inline not-found keeps session
       resultPhase = 404;
       await page.getByRole("button", { name: "Thử lại" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Không tìm thấy kết quả lượt thi" }),
+      ).toBeVisible();
       await expect(page.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
       expect(page.url()).not.toContain("/forbidden");
 
