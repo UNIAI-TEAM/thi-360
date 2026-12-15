@@ -251,7 +251,7 @@ function metricNumber(summary: CommerceSnapshotSummary, key: string): number {
 async function applyProductFilterOnReportsPage(
   page: Page,
   day: string,
-  examId: string,
+  exam: Pick<DedicatedPaidExam, "id" | "code" | "name">,
 ): Promise<CommerceSnapshotSummary> {
   await page.goto(`${ADMIN_URL}/reports?group=COMMERCE&from=${day}&to=${day}`);
   await expect(page.getByRole("heading", { level: 1, name: "Báo cáo vận hành" })).toBeVisible();
@@ -263,7 +263,13 @@ async function applyProductFilterOnReportsPage(
   if ((await advancedBtn.getAttribute("aria-expanded")) !== "true") {
     await advancedBtn.click();
   }
-  await page.getByLabel("Mã sản phẩm").fill(examId);
+  const productCombobox = page.getByRole("combobox", { name: "Mã sản phẩm" });
+  await productCombobox.click();
+  await page.getByRole("combobox", { name: "Lọc danh sách" }).fill(exam.code);
+  const productOption = page.getByRole("option").filter({ hasText: exam.code }).filter({ hasText: exam.name });
+  await expect(productOption).toHaveCount(1);
+  await productOption.click();
+  await expect(productCombobox).toContainText(exam.code);
 
   const applyButton = page.getByRole("button", { name: "Xem báo cáo" });
   await expect(applyButton).toBeEnabled();
@@ -275,7 +281,7 @@ async function applyProductFilterOnReportsPage(
         return false;
       }
       const body = r.request().postDataJSON() as { filter?: { product?: { id?: string } } } | null;
-      return body?.filter?.product?.id === examId;
+      return body?.filter?.product?.id === exam.id;
     }),
     applyButton.click(),
   ]);
@@ -492,7 +498,7 @@ test.describe("QA AC-6 · Hành trình giỏ hàng xuyên suốt", () => {
             refund: returnedAmountVnd,
           });
 
-        const uiSnap1 = await applyProductFilterOnReportsPage(page, today, exam1.id);
+        const uiSnap1 = await applyProductFilterOnReportsPage(page, today, exam1);
         expect(metricNumber(uiSnap1, "quantity")).toBe(2);
         expect(metricNumber(uiSnap1, "primary")).toBe(line1TotalVnd);
         expect(metricNumber(uiSnap1, "refund")).toBe(returnedAmountVnd);
@@ -501,7 +507,7 @@ test.describe("QA AC-6 · Hành trình giỏ hàng xuyên suốt", () => {
         await expect(page.locator("#metric-refund")).toBeVisible();
         await expect(page.locator("#metric-net")).toBeVisible();
 
-        const uiSnap2 = await applyProductFilterOnReportsPage(page, today, exam2.id);
+        const uiSnap2 = await applyProductFilterOnReportsPage(page, today, exam2);
         expect(metricNumber(uiSnap2, "quantity")).toBe(1);
         expect(metricNumber(uiSnap2, "primary")).toBe(line2TotalVnd);
         expect(metricNumber(uiSnap2, "refund")).toBe(0);

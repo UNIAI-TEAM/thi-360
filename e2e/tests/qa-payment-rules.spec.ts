@@ -161,14 +161,44 @@ test.describe("AC-25 BS 14 khoản thu thừa từ thanh toán nhiều lần", (
         expect(source.paymentId).toBe(excess!.id);
         const claims = source.claims.filter(c => c.sourceType === "EXCESS_COLLECTION" && c.sourceCaseId === excess!.id);
         expect(claims).toHaveLength(1);
+        const claimIndex = source.claims.findIndex((c) => c.id === claims[0]!.id) + 1;
+        expect(claimIndex).toBeGreaterThan(0);
         await dialog.getByLabel("Căn cứ đã đối chiếu").click();
-        await adminPage
-          .getByRole("option", { name: new RegExp(claims[0]!.sourceCaseId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })
-          .click();
+        const claimOption = adminPage.getByRole("option", {
+          name: new RegExp(`^#${claimIndex}\\s*·\\s*Thu thừa\\b`),
+        });
+        await expect(claimOption).toHaveCount(1);
+        await expect(claimOption).not.toContainText(claims[0]!.sourceCaseId);
+        await claimOption.click();
         await dialog.getByLabel(/Lý do hoàn tiền/).fill("Hoan rieng khoan thu thua giao dich lan 1 theo BS 14");
+        const decisionPost = adminPage.waitForResponse(
+          (res) =>
+            res.request().method() === "POST" &&
+            new URL(res.url()).pathname ===
+              `/api/v1/admin/orders/${encodeURIComponent(orderCode)}/payments/${excess!.id}/refund-decisions`,
+        );
         await dialog.getByRole("button", { name: "Kiểm tra quyết định" }).click();
+        const decisionRes = await decisionPost;
+        expect(decisionRes.status(), await decisionRes.text()).toBe(200);
+        expect(
+          (decisionRes.request().postDataJSON() as { verifiedClaimId?: string } | null)?.verifiedClaimId,
+        ).toBe(claims[0]!.id);
+        const decisionBody = (await decisionRes.json()) as { id?: string };
+        expect(decisionBody.id).toBeTruthy();
         await expect(dialog.getByText("Xác nhận gửi lệnh hoàn tới cổng")).toBeVisible();
+        await expect(dialog).not.toContainText(decisionBody.id!);
+        const refundPost = adminPage.waitForResponse(
+          (res) =>
+            res.request().method() === "POST" &&
+            new URL(res.url()).pathname ===
+              `/api/v1/admin/orders/${encodeURIComponent(orderCode)}/payments/${excess!.id}/refunds`,
+        );
         await dialog.getByRole("button", { name: "Gửi yêu cầu hoàn tiền" }).click();
+        const refundRes = await refundPost;
+        expect(refundRes.status(), await refundRes.text()).toBe(201);
+        expect(
+          (refundRes.request().postDataJSON() as { decisionId?: string } | null)?.decisionId,
+        ).toBe(decisionBody.id);
         await expect(dialog).toBeHidden({ timeout: 15_000 });
 
         await expect
