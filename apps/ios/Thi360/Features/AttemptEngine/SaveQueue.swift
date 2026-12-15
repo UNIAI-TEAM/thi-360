@@ -257,7 +257,9 @@ final class SaveQueue {
 
         rec.flagged = flagged
         rec.dirtyFlag = (flagged != rec.serverFlagged)
-        unackedSeqs.removeAll()
+        if rec.dirtyFlag {
+            unackedSeqs.removeAll()
+        }
         records[itemId] = rec
 
         if rec.isDirty {
