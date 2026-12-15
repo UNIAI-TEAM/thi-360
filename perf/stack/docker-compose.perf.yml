@@ -1,5 +1,6 @@
 # Stack đo tải thi360-perf. Dựng bằng perf/stack/up.sh, gỡ bằng perf/stack/down.sh.
-# Chỉ cổng 18360 mở ra ngoài máy; cổng số đo (9464, 9000, 9113, cAdvisor 8080) chỉ trong mạng của stack.
+# Cổng 18360 là web học viên, 18364 là web quản trị, 18361 là API trực tiếp cho công cụ dựng dữ liệu;
+# cổng số đo (9464, 9000, 9113, cAdvisor 8080) chỉ trong mạng của stack.
 name: thi360-perf
 
 x-backend-env: &backend-env
@@ -14,6 +15,7 @@ x-backend-env: &backend-env
   THI360_KC_MOBILE_CLIENT_SECRET: ${THI360_KC_MOBILE_CLIENT_SECRET:?chạy perf/stack/up.sh}
   THI360_KC_PLATFORM_CLIENT_SECRET: ${THI360_KC_PLATFORM_CLIENT_SECRET:?chạy perf/stack/up.sh}
   THI360_CTX_SECRET: ${THI360_CTX_SECRET:?chạy perf/stack/up.sh}
+  THI360_PRINCIPAL_KEY: ${THI360_PRINCIPAL_KEY:?chạy perf/stack/up.sh}
   THI360_FILE_ENC_KEY: ${THI360_FILE_ENC_KEY:?chạy perf/stack/up.sh}
   THI360_TOKEN_PEPPER: ${THI360_TOKEN_PEPPER:?chạy perf/stack/up.sh}
   THI360_S3_MODE: s3
@@ -25,10 +27,16 @@ x-backend-env: &backend-env
   # VnpayModeStartupGuard cho MOCK ngoài dev/test/e2e khi không đặt TMN_CODE/HASH_SECRET.
   THI360_VNPAY_MODE: MOCK
   THI360_COOKIE_SECURE: "false"
-  THI360_ADMIN_URL: http://127.0.0.1:18361
+  THI360_ADMIN_URL: http://127.0.0.1:18364
   THI360_WEB_URL: http://127.0.0.1:18360
-  # Sai khác của môi trường đo (A-7): 1000 người đăng nhập từ một IP của máy chạy k6.
+  # Cho phép cả web-admin (18364) lẫn công cụ seed/harness gọi cổng API trực tiếp (18361).
+  THI360_SECURITY_ADMINORIGINS_0: http://127.0.0.1:18364
+  THI360_SECURITY_ADMINORIGINS_1: http://127.0.0.1:18361
+  # Sai khác của môi trường đo (A-7): 1000 người đăng nhập từ một IP của máy chạy k6/Playwright.
   THI360_SECURITY_RATELIMIT_LOGINPERIPLIMIT: "2000"
+  THI360_SECURITY_SESSION_MAXPERUSER: "50"
+  # Bản nền trước SSE không có thuộc tính này nên Spring Boot bỏ qua vô hại.
+  THI360_REALTIME_PERFMARKS_ENABLED: "true"
   THI360_METRICS_PORT: "9464"
 
 x-backend: &backend
@@ -131,7 +139,7 @@ services:
   api-1:
     image: thi360-perf-backend
     build:
-      context: ../..
+      context: ${PERF_BUILD_CONTEXT:-../..}
       dockerfile: perf/stack/backend.Dockerfile
     depends_on:
       postgres: { condition: service_healthy }
@@ -167,13 +175,38 @@ services:
   web-student:
     image: thi360-perf-web-student
     build:
-      context: ../..
+      context: ${PERF_BUILD_CONTEXT:-../..}
       dockerfile: perf/stack/web-student.Dockerfile
     environment:
       THI360_API_URL: http://nginx:8081
       THI360_TRUST_REAL_IP: "1"
+      THI360_CTX_SECRET: ${THI360_CTX_SECRET:?chạy perf/stack/up.sh}
+      THI360_WEB_URL: http://127.0.0.1:18360
+      THI360_ADMIN_URL: http://127.0.0.1:18364
+      NEXT_PUBLIC_THI360_WEB_URL: http://127.0.0.1:18360
+      NEXT_PUBLIC_THI360_ADMIN_URL: http://127.0.0.1:18364
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 30s
+
+  web-admin:
+    image: thi360-perf-web-admin
+    build:
+      context: ${PERF_BUILD_CONTEXT:-../..}
+      dockerfile: perf/stack/web-admin.Dockerfile
+    environment:
+      THI360_API_URL: http://nginx:8081
+      THI360_TRUST_REAL_IP: "1"
+      THI360_CTX_SECRET: ${THI360_CTX_SECRET:?chạy perf/stack/up.sh}
+      THI360_WEB_URL: http://127.0.0.1:18360
+      THI360_ADMIN_URL: http://127.0.0.1:18364
+      NEXT_PUBLIC_THI360_WEB_URL: http://127.0.0.1:18360
+      NEXT_PUBLIC_THI360_ADMIN_URL: http://127.0.0.1:18364
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
       interval: 10s
       timeout: 8s
       retries: 30
@@ -187,8 +220,10 @@ services:
     ports:
       - "18360:80"
       - "127.0.0.1:18361:81"
+      - "127.0.0.1:18364:82"
     depends_on:
       web-student: { condition: service_healthy }
+      web-admin: { condition: service_healthy }
       api-1: { condition: service_healthy }
       api-2: { condition: service_healthy }
 

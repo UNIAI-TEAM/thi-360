@@ -4,10 +4,12 @@ Môi trường đo `thi360-perf`, công cụ dựng dữ liệu và kịch bản
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| `stack/docker-compose.perf.yml` | Compose project `thi360-perf`: nginx, `web-student` (`next start` trên bản build), `api-1`, `api-2`, `worker`, PostgreSQL, Redis, MinIO, Keycloak (`start`), `nginx-exporter`, cAdvisor, Prometheus, Grafana |
-| `stack/backend.Dockerfile`, `stack/web-student.Dockerfile` | Ảnh của stack đo, ảnh nền ghim bản |
-| `stack/nginx.conf` | `nginx.conf` đầy đủ: cổng vào, cân bằng hai API, `stub_status`, log JSON (stdout) không chứa query, cookie hay token |
-| `stack/up.sh`, `stack/down.sh` | Dựng, gỡ; lần đầu sinh `stack/.env.perf` (bí mật ngẫu nhiên, không commit) |
+| `stack/docker-compose.perf.yml` | Compose project `thi360-perf`: nginx, `web-student`, `web-admin` (`next start` trên bản build), `api-1`, `api-2`, `worker`, PostgreSQL, Redis, MinIO, Keycloak (`start`), `nginx-exporter`, cAdvisor, Prometheus, Grafana |
+| `stack/backend.Dockerfile`, `stack/web-student.Dockerfile`, `stack/web-admin.Dockerfile` | Ảnh của stack đo, ảnh nền ghim bản |
+| `stack/nginx.conf` | `nginx.conf` đầy đủ: cổng vào học viên (`18360`) và quản trị (`18364`), luồng SSE tắt gom đệm/nén (`proxy_read_timeout 75s`), cân bằng hai API, `stub_status`, log JSON (stdout) không chứa query, cookie hay token |
+| `stack/up.sh`, `stack/down.sh` | Dựng, gỡ; tự sinh hoặc bổ sung khóa thiếu (`THI360_PRINCIPAL_KEY`, …) trong `stack/.env.perf` mà không in giá trị |
+| `realtime/` | Kịch bản đo SSE ĐT 23 / ĐT 24 (`scenarios.json`), bộ ghép mẫu từ `thi360:perf:marks`, `run.sh`, unit test và `nginx-demo-snippet.conf` |
+| `seed/realtime.mjs` | Dựng dữ liệu cố định cho các ca đo SSE (`hops`, `latency`, `load-it-doi`, `load-don-ghi`) |
 | `stack/measure/` | Lấy mẫu CPU, truy vấn kiểm sau lượt đo, gộp và phân tích số cho báo cáo đo |
 | `seed/seed.mjs` | Dựng dữ liệu của buổi thi chuẩn qua API quản trị |
 | `k6/exam-session.js` | Kịch bản buổi thi chuẩn |
@@ -19,8 +21,9 @@ Môi trường đo `thi360-perf`, công cụ dựng dữ liệu và kịch bản
 
 | Cổng trên máy `cty` | Dịch vụ |
 | --- | --- |
-| `18360` (mọi giao diện) | nginx: cổng vào của k6, như trình duyệt và app |
-| `127.0.0.1:18361` | nginx → hai API, chỉ cho `seed.mjs` |
+| `18360` (mọi giao diện) | nginx: cổng vào web học viên và k6, như trình duyệt và app |
+| `127.0.0.1:18364` | nginx: cổng vào web quản trị (`web-admin`) |
+| `127.0.0.1:18361` | nginx → hai API, chỉ cho `seed.mjs` và công cụ đo |
 | `127.0.0.1:18362` | Grafana (người dùng `admin`, mật khẩu `GRAFANA_ADMIN_PASSWORD` trong `.env.perf`) |
 | `127.0.0.1:18363` | Prometheus |
 
