@@ -257,7 +257,7 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
       items: [
         {
           itemId: mode === "ok1" ? "g-1" : "g-2",
-          examTitle: label,
+          examName: label,
           submittedAt: new Date(Date.now() - 10 * 60000).toISOString(),
         },
       ],
@@ -265,7 +265,7 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
       size: 5,
       totalItems: total,
       totalPages: 1,
-    } as Awaited<ReturnType<typeof gradingApi.listGradingItems>>;
+    };
   });
 
   renderWithProviders(
@@ -276,6 +276,7 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
   );
 
   expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*4/ })).toBeVisible();
+  expect(await screen.findByText("Đề tự luận 1")).toBeVisible();
   expect(await screen.findByRole("link", { name: /Đơn chờ cấp quyền.*2/ })).toBeVisible();
 
   // 403 trên cả dashGradingCounts và dashGradingList -> ẩn phần chấm, orders vẫn hiện.
@@ -284,6 +285,7 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
     hub.emit("ops.queues");
   });
   await waitFor(() => expect(screen.queryByRole("link", { name: /Câu tự luận chờ chấm/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Đề tự luận 1")).toBeNull());
   expect(await screen.findByText("Phần chấm tự luận không nằm trong phạm vi quyền")).toBeVisible();
   expect(screen.getByRole("link", { name: /Đơn chờ cấp quyền.*2/ })).toBeVisible();
 
@@ -296,6 +298,7 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
     await new Promise((r) => setTimeout(r, 15));
   });
   expect(screen.queryByRole("link", { name: /Câu tự luận chờ chấm/ })).toBeNull();
+  expect(screen.queryByText("Đề tự luận 1")).toBeNull();
 
   // 200 mới mở lại phần chấm.
   mode = "ok2";
@@ -303,4 +306,5 @@ it("R1-4: OperationsQueue grading counts 200 -> 403 -> 503 -> 200 ẩn phần ch
     hub.emit("ops.queues");
   });
   expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*6/ })).toBeVisible();
+  expect(await screen.findByText("Đề tự luận 2")).toBeVisible();
 });
