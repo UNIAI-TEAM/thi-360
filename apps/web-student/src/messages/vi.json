@@ -47,25 +47,36 @@
     },
     "profile": {
       "avatar": {
+        "adjust": "Điều chỉnh",
+        "adjusted": "Đã cập nhật vị trí ảnh đại diện.",
         "cancel": "Hủy",
+        "changedElsewhere": "Ảnh đại diện vừa được đổi ở nơi khác.",
+        "changedElsewhereInEditor": "Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.",
         "confirmRemoveDescription": "Ảnh hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
         "confirmRemoveTitle": "Xóa ảnh đại diện?",
         "current": "Ảnh đại diện hiện tại",
         "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
         "errors": {
-          "DIMENSIONS_EXCEEDED": "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn.",
-          "INVALID_IMAGE": "Không đọc được ảnh. Hãy chọn tệp JPG, PNG hoặc WEBP hợp lệ.",
-          "TOO_LARGE": "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-          "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
-          "generic": "Không cập nhật được ảnh đại diện. Ảnh hiện tại được giữ nguyên."
+          "DIMENSIONS_EXCEEDED": "Ảnh có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
+          "INVALID_IMAGE": "Không đọc được ảnh. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP hợp lệ.",
+          "TOO_LARGE": "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, quá mức 20 MB. Bạn hãy chọn ảnh nhẹ hơn.",
+          "generic": "Chưa cập nhật được ảnh đại diện. Ảnh hiện tại vẫn được giữ nguyên."
         },
-        "hint": "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông.",
+        "hint": "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP, tối đa 20 MB. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện.",
+        "loadSourceFailed": "Chưa tải được ảnh để chỉnh.",
+        "oldPhotoNote": "Để chỉnh vị trí, bạn hãy tải ảnh lên lại.",
+        "reloadPage": "Tải lại trang",
         "remove": "Xóa ảnh",
         "removed": "Đã xóa ảnh đại diện.",
+        "saveFocusFailed": "Chưa lưu được vị trí ảnh.",
+        "studentCard": "Thẻ học viên",
         "title": "Ảnh đại diện",
+        "uncertainTitle": "Chưa rõ ảnh đã được lưu chưa.",
+        "unknownCurrent": "Chưa rõ ảnh đại diện hiện tại",
         "upload": "Tải ảnh lên",
-        "uploaded": "Đã cập nhật ảnh đại diện.",
-        "studentCard": "Thẻ học viên"
+        "uploadReconciled": "Không nhận được phản hồi khi tải ảnh. Ảnh đang hiện là ảnh hiện tại trên hồ sơ của bạn.",
+        "uploaded": "Đã cập nhật ảnh đại diện."
       },
       "email": {
         "cancel": "Hủy",

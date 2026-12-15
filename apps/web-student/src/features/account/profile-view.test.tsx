@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loadProfile: vi.fn(),
   updateProfile: vi.fn(),
   uploadAvatar: vi.fn(),
+  updateAvatarFocus: vi.fn(),
   removeAvatar: vi.fn(),
   requestEmailChange: vi.fn(),
   confirmEmailChange: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/features/account/api", async () => {
     loadProfile: mocks.loadProfile,
     updateProfile: mocks.updateProfile,
     uploadAvatar: mocks.uploadAvatar,
+    updateAvatarFocus: mocks.updateAvatarFocus,
     removeAvatar: mocks.removeAvatar,
     requestEmailChange: mocks.requestEmailChange,
     confirmEmailChange: mocks.confirmEmailChange,
@@ -43,6 +45,8 @@ const profile = (overrides: Partial<ProfileResponse> = {}): ProfileResponse => (
   phone: "0912345678",
   avatarAssetId: "0192f3a1-0000-7000-8000-000000000001",
   avatarUrl: "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
+  avatarSourceUrl: "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+  avatarFocus: { x: 0.5, y: 0.5 },
   pendingEmail: null,
   ...overrides,
 });
@@ -53,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
+  vi.unstubAllGlobals();
 });
 
 function renderView() {
@@ -208,7 +213,7 @@ describe("ProfileView thông tin cá nhân (AC-16)", () => {
 });
 
 describe("ProfileView ảnh đại diện (AC-5)", () => {
-  it("ảnh quá 5 MB: báo rõ tên tệp và dung lượng, không gọi API, ảnh hiện tại giữ nguyên", async () => {
+  it("ảnh quá 20 MB: báo rõ tên tệp và dung lượng, không gọi API, ảnh hiện tại giữ nguyên", async () => {
     const user = userEvent.setup();
     renderView();
 
@@ -216,22 +221,24 @@ describe("ProfileView ảnh đại diện (AC-5)", () => {
     const before = avatar.getAttribute("src");
     await user.upload(screen.getByLabelText("Tải ảnh lên"), bigImage());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Ảnh anh-the.png nặng 5 MB, lớn hơn 5 MB.");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("anh-the.png");
+    expect(alert.textContent).toContain("quá mức 20 MB");
     expect(mocks.uploadAvatar).not.toHaveBeenCalled();
     expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute("src", before);
   });
 
   it.each([
-    ["413 không có mã (tầng web chặn)", new ApiStatusError(413, ""), "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn."],
+    ["413 không có mã (tầng web chặn)", new ApiStatusError(413, ""), "Ảnh lớn hơn 20 MB. Bạn hãy chọn ảnh nhẹ hơn."],
     [
       "AVATAR_DIMENSIONS_EXCEEDED",
       new ApiStatusError(422, "x", { code: "AVATAR_DIMENSIONS_EXCEEDED" }),
-      "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn.",
+      "Ảnh có hơn 50 triệu điểm ảnh, vượt mức cho phép. Bạn hãy chọn ảnh nhỏ hơn.",
     ],
     [
       "AVATAR_INVALID_IMAGE",
       new ApiStatusError(422, "x", { code: "AVATAR_INVALID_IMAGE" }),
-      "Không đọc được ảnh. Hãy chọn tệp JPG, PNG hoặc WEBP hợp lệ.",
+      "Không đọc được ảnh. Bạn hãy chọn ảnh tĩnh JPG, PNG hoặc WEBP hợp lệ.",
     ],
   ])("máy chủ từ chối ảnh (%s): hiện lỗi rõ và giữ ảnh hiện tại", async (_label, error, message) => {
     mocks.uploadAvatar.mockRejectedValue(error);
@@ -247,6 +254,40 @@ describe("ProfileView ảnh đại diện (AC-5)", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute("src", before);
+  });
+
+  it("điều chỉnh vị trí ảnh đại diện gọi updateAvatarFocus và cập nhật ảnh trên thẻ; ảnh cũ hiện chú thích", async () => {
+    const adjustedUrl = "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000088";
+    mocks.updateAvatarFocus.mockResolvedValueOnce(
+      profile({
+        avatarAssetId: "0192f3a1-0000-7000-8000-000000000088",
+        avatarUrl: adjustedUrl,
+        avatarFocus: { x: 0.5, y: 0.5 },
+      }),
+    );
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
+    const user = userEvent.setup();
+
+    const { unmount } = renderView();
+    await user.click(await screen.findByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() =>
+      expect(mocks.updateAvatarFocus).toHaveBeenCalledWith({
+        assetId: "0192f3a1-0000-7000-8000-000000000001",
+        x: 0.5,
+        y: 0.5,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute("src", adjustedUrl);
+
+    unmount();
+    mocks.loadProfile.mockResolvedValueOnce(profile({ avatarSourceUrl: null, avatarFocus: null }));
+    renderView();
+    expect(await screen.findByText("Để chỉnh vị trí, bạn hãy tải ảnh lên lại.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
   });
 });
 

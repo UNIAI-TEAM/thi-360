@@ -34,6 +34,7 @@ import {
   type ProfileResponse,
   removeAvatar,
   requestEmailChange,
+  updateAvatarFocus,
   updateProfile,
   uploadAvatar,
 } from "@/features/account/api";
@@ -190,6 +191,17 @@ function AvatarCard({
   onProfileChange: (next: ProfileResponse) => void;
 }) {
   const t = useTranslations("account.profile.avatar");
+  const avatarSource = useMemo(
+    () =>
+      profile.avatarSourceUrl && profile.avatarAssetId
+        ? {
+            url: profile.avatarSourceUrl,
+            focus: profile.avatarFocus ?? null,
+            assetId: profile.avatarAssetId,
+          }
+        : null,
+    [profile.avatarAssetId, profile.avatarFocus, profile.avatarSourceUrl],
+  );
 
   return (
     <ProfileAvatarCard
@@ -199,6 +211,7 @@ function AvatarCard({
       fullName={profile.fullName}
       username={profile.username}
       avatarUrl={profile.avatarUrl}
+      source={avatarSource}
       initials={initialsOf(profile.fullName, profile.username)}
       header={
         <div className="flex w-full items-center justify-between text-overline font-semibold tracking-overline uppercase">
@@ -210,9 +223,26 @@ function AvatarCard({
         onProfileChange(await uploadAvatar(file));
         notify.success(t("uploaded"));
       }}
+      onSaveFocus={async (point, assetId) => {
+        const next = await updateAvatarFocus({ assetId, x: point.x, y: point.y });
+        onProfileChange(next);
+        notify.success(t("adjusted"));
+        return next;
+      }}
+      reloadProfile={async () => {
+        const fresh = await loadProfile();
+        onProfileChange(fresh);
+        return fresh;
+      }}
       onRemove={async () => {
         await removeAvatar();
-        onProfileChange({ ...profile, avatarAssetId: null, avatarUrl: null });
+        onProfileChange({
+          ...profile,
+          avatarAssetId: null,
+          avatarUrl: null,
+          avatarSourceUrl: null,
+          avatarFocus: null,
+        });
         notify.success(t("removed"));
       }}
       labels={{
@@ -220,8 +250,18 @@ function AvatarCard({
         current: t("current"),
         currentEmpty: t("currentEmpty"),
         upload: t("upload"),
+        adjust: t("adjust"),
         remove: t("remove"),
         hint: t("hint"),
+        oldPhotoNote: t("oldPhotoNote"),
+        saveFocusFailed: t("saveFocusFailed"),
+        changedElsewhere: t("changedElsewhere"),
+        changedElsewhereInEditor: t("changedElsewhereInEditor"),
+        loadSourceFailed: t("loadSourceFailed"),
+        uploadReconciled: t("uploadReconciled"),
+        uncertainTitle: t("uncertainTitle"),
+        reloadPage: t("reloadPage"),
+        unknownCurrent: t("unknownCurrent"),
         confirmRemoveTitle: t("confirmRemoveTitle"),
         confirmRemoveDescription: t("confirmRemoveDescription"),
         confirmRemoveAction: t("remove"),

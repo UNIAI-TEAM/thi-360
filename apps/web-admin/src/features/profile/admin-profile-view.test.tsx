@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   loadProfile: vi.fn(),
   updateProfile: vi.fn(),
   uploadAvatar: vi.fn(),
+  updateAvatarFocus: vi.fn(),
   removeAvatar: vi.fn(),
   pathname: { current: "/profile" },
 }));
@@ -31,6 +32,7 @@ vi.mock("@/features/profile/api", async () => {
     loadProfile: mocks.loadProfile,
     updateProfile: mocks.updateProfile,
     uploadAvatar: mocks.uploadAvatar,
+    updateAvatarFocus: mocks.updateAvatarFocus,
     removeAvatar: mocks.removeAvatar,
   };
 });
@@ -43,6 +45,8 @@ const staffProfile = (overrides: Partial<ProfileResponse> = {}): ProfileResponse
   phone: "0912345678",
   avatarAssetId: "0192f3a1-0000-7000-8000-000000000001",
   avatarUrl: "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
+  avatarSourceUrl: "/api/v1/me/avatar/source/0192f3a1-0000-7000-8000-000000000002",
+  avatarFocus: { x: 0.5, y: 0.5 },
   pendingEmail: null,
   roles: ["Vận hành / CSKH", "Quản trị nội dung"],
   ...overrides,
@@ -71,7 +75,9 @@ afterEach(() => {
   mocks.loadProfile.mockReset();
   mocks.updateProfile.mockReset();
   mocks.uploadAvatar.mockReset();
+  mocks.updateAvatarFocus.mockReset();
   mocks.removeAvatar.mockReset();
+  vi.unstubAllGlobals();
 });
 
 describe("AdminProfileView", () => {
@@ -173,11 +179,13 @@ describe("AdminProfileView", () => {
     const breadcrumb = await screen.findByRole("navigation", { name: "Vị trí hiện tại" });
     expect(breadcrumb).toHaveTextContent("Hồ sơ");
 
-    // Chặn ảnh > 5 MB ngay trên trình duyệt.
+    // Chặn ảnh > 20 MB ngay trên trình duyệt.
     const uploadInput = await screen.findByLabelText("Tải ảnh lên");
     const bigFile = new File([new ArrayBuffer(PROFILE_AVATAR_MAX_BYTES + 1)], "qua-lon.png", { type: "image/png" });
     await user.upload(uploadInput, bigFile);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Ảnh qua-lon.png nặng 5 MB, lớn hơn 5 MB.");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("qua-lon.png");
+    expect(alert.textContent).toContain("quá mức 20 MB");
     expect(mocks.uploadAvatar).not.toHaveBeenCalled();
 
     // Tải ảnh hợp lệ -> header cập nhật ảnh ngay.
@@ -204,5 +212,45 @@ describe("AdminProfileView", () => {
 
     await waitFor(() => expect(mocks.removeAvatar).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(trigger.querySelector("img")).toBeNull());
+  });
+
+  it("điều chỉnh vị trí ảnh đại diện gọi updateAvatarFocus và cập nhật header; ảnh cũ không có nguồn hiện chú thích", async () => {
+    const adjustedUrl = "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000077";
+    mocks.updateAvatarFocus.mockResolvedValueOnce(
+      staffProfile({
+        avatarAssetId: "0192f3a1-0000-7000-8000-000000000077",
+        avatarUrl: adjustedUrl,
+        avatarFocus: { x: 0.5, y: 0.5 },
+      }),
+    );
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
+    const user = userEvent.setup();
+
+    const { loadSession, unmount } = renderProfile({ ...TEST_ADMIN_SESSION }, true);
+    loadSession.mockResolvedValue({ ...TEST_ADMIN_SESSION, avatarUrl: adjustedUrl });
+
+    await user.click(await screen.findByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() =>
+      expect(mocks.updateAvatarFocus).toHaveBeenCalledWith({
+        assetId: "0192f3a1-0000-7000-8000-000000000001",
+        x: 0.5,
+        y: 0.5,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const trigger = await screen.findByRole("button", { name: "Menu tài khoản" });
+    await waitFor(() => {
+      expect(trigger.querySelector("img")).toHaveAttribute("src", adjustedUrl);
+    });
+
+    unmount();
+    mocks.loadProfile.mockResolvedValueOnce(staffProfile({ avatarSourceUrl: null, avatarFocus: null }));
+    renderProfile();
+    expect(await screen.findByText("Để chỉnh vị trí, bạn hãy tải ảnh lên lại.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
   });
 });
