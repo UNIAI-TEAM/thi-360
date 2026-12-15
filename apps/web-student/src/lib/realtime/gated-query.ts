@@ -11,6 +11,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { onPrincipalEpochChange } from "@thi360/api-client";
 import {
   useRealtimeHealth,
   type DenialRecord,
@@ -27,11 +28,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  ApiStatusError,
-  onStudentPrincipalEpochChange,
-  studentPrincipalGuard,
-} from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
 
 export const REALTIME_SOURCE_META_KEY = "realtimeSource";
 
@@ -83,7 +80,7 @@ export function useDenialState(
   useSyncExternalStore(
     (onStoreChange) => {
       const unsubStore = store.subscribe(onStoreChange);
-      const unsubEpoch = onStudentPrincipalEpochChange(() => {
+      const unsubEpoch = onPrincipalEpochChange(studentPrincipalGuard, () => {
         store.syncEpoch(studentPrincipalGuard.epoch());
         onStoreChange();
       });

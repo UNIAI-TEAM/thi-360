@@ -3,8 +3,8 @@ import {
   createApiClient,
   createPrincipalGuard,
   type FieldError,
-  PRINCIPAL_HEADER_NAME,
   type PrincipalGuard,
+  readPrincipalHeader,
 } from "@thi360/api-client";
 import { xsrfMiddleware } from "@thi360/web-kit/client";
 import { extractErrorInfo } from "@thi360/web-kit/realtime";
@@ -42,45 +42,10 @@ export function getErrorStatus(error: unknown): number | null {
   return extractErrorInfo(error).status;
 }
 
-const epochListeners = new Set<(epoch: number) => void>();
-const rawPrincipalGuard = createPrincipalGuard();
-
-function emitEpoch(nextEpoch: number): void {
-  for (const listener of Array.from(epochListeners)) {
-    listener(nextEpoch);
-  }
-}
-
-const originalBind = rawPrincipalGuard.bind.bind(rawPrincipalGuard);
-const originalReset = rawPrincipalGuard.reset.bind(rawPrincipalGuard);
-
-rawPrincipalGuard.bind = (value: string, sessionEventId?: string) => {
-  originalBind(value, sessionEventId);
-  emitEpoch(rawPrincipalGuard.epoch());
-};
-
-rawPrincipalGuard.reset = () => {
-  originalReset();
-  emitEpoch(rawPrincipalGuard.epoch());
-};
-
-// Keep the single object reference registered in packages/api-client's internal WeakMaps.
-export const studentPrincipalGuard: PrincipalGuard = rawPrincipalGuard;
-
-export function onStudentPrincipalEpochChange(listener: (epoch: number) => void): () => void {
-  epochListeners.add(listener);
-  return () => {
-    epochListeners.delete(listener);
-  };
-}
-
-export function readPrincipalFromResponse(response: Response): string | null {
-  const value = response.headers?.get?.(PRINCIPAL_HEADER_NAME)?.trim();
-  return value ? value : null;
-}
+export const studentPrincipalGuard: PrincipalGuard = createPrincipalGuard();
 
 export function bindPrincipalIfUnbound(response: Response, sessionEventId?: string): string | null {
-  const principal = readPrincipalFromResponse(response);
+  const principal = response.headers ? readPrincipalHeader(response.headers) : null;
   if (principal !== null && studentPrincipalGuard.current() === null) {
     studentPrincipalGuard.bind(principal, sessionEventId);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { openEventStream, PrincipalMismatchError } from "@thi360/api-client";
+import { onPrincipalEpochChange, openEventStream, PrincipalMismatchError } from "@thi360/api-client";
 import { notify, Toaster } from "@thi360/ui";
 import {
   clearStaleUnauthorizedMarker,
@@ -32,7 +32,6 @@ import {
 import {
   createBrowserApiClient,
   getErrorStatus,
-  onStudentPrincipalEpochChange,
   studentPrincipalGuard,
 } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
@@ -138,7 +137,10 @@ export function QueryProvider({
       principal: () => studentPrincipalGuard.current(),
       sessionEventId: () => studentPrincipalGuard.sessionEventId(),
       epoch: () => studentPrincipalGuard.epoch(),
-      onEpochChange: onStudentPrincipalEpochChange,
+      onEpochChange: (listener) =>
+        onPrincipalEpochChange(studentPrincipalGuard, () =>
+          listener(studentPrincipalGuard.epoch()),
+        ),
     });
   });
 

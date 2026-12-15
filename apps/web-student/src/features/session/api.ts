@@ -1,11 +1,10 @@
-import type { components } from "@thi360/api-client";
+import { readPrincipalHeader, type components } from "@thi360/api-client";
 import { clearAllAttemptDrafts } from "@/features/attempt-draft";
 import {
   bindPrincipalIfUnbound,
   createBrowserApiClient,
   createUnboundApiClient,
   getErrorStatus,
-  readPrincipalFromResponse,
   studentPrincipalGuard,
   toApiStatusError,
 } from "@/lib/api/client";
@@ -75,7 +74,7 @@ export async function loadSessionForRebind(
   if (!response.ok || !data) {
     throw toApiStatusError(response.status, error);
   }
-  const principal = readPrincipalFromResponse(response);
+  const principal = response.headers ? readPrincipalHeader(response.headers) : null;
   if (principal !== null && shouldBind()) {
     studentPrincipalGuard.bind(principal, sessionEventId);
   }
