@@ -223,4 +223,61 @@ final class AnalysisCommentaryPollingTests: XCTestCase {
         XCTAssertEqual(errApi.getCommentaryCount, 6)
         vmErr.onDisappear()
     }
+
+    func testFallbackToFastCadenceAfterHealthyIdleConnectingUnhealthyAndNoTimerShiftOnReconnect() async throws {
+        let model = try AnalysisR23Fixtures.wholeExamFiveSubjectsModel()
+        let driver = MockSseHubDriver()
+        let stream1 = driver.enqueueOpen()
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+
+        let hubClock = FakeRealtimeClock()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: hubClock)
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        stream1.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let pollClock = FakeRealtimeClock()
+        let api = StubAnalysisAPI(model: model) { _ in
+            Self.makePayload(.generating(previous: nil))
+        }
+        let vm = AnalysisViewModel(api: api, pollInterval: .seconds(2), realtimeHub: hub, pollClock: pollClock)
+        await vm.loadNow()
+        await pollClock.waitForWaiter()
+        XCTAssertEqual(api.getCommentaryCount, 1)
+
+        // Healthy -> Idle (background) -> Connecting -> Unhealthy(.error) while sleeping on 60s timer.
+        await hub.setForeground(false)
+        let becameIdle = await waitUntilCondition { await hub.health() == .idle }
+        XCTAssertTrue(becameIdle)
+        XCTAssertEqual(api.getCommentaryCount, 1, "Backgrounding to Idle must not wake dilated sleep early")
+
+        await hub.setForeground(true)
+        let becameUnhealthy = await waitUntilCondition { await hub.health() == .unhealthy(.error) }
+        XCTAssertTrue(becameUnhealthy)
+
+        // Must immediately wake out of 60s timer into fallback sync (call 2) and then poll every 2s (not wait 60s).
+        let ranFallback = await waitUntilCondition { api.getCommentaryCount == 2 }
+        XCTAssertTrue(ranFallback, "Healthy -> Idle -> Connecting -> Unhealthy must wake out of 60s timer immediately")
+        await pollClock.waitForWaiter()
+
+        // Next reconnect attempt (Unhealthy -> Connecting -> Unhealthy) at t=5s must NOT shift or wake the 2s poll timer.
+        await hubClock.waitForWaiter()
+        await hubClock.advance(by: .seconds(5))
+        let attempted3 = await waitUntilCondition { driver.openCalls.count == 3 }
+        XCTAssertTrue(attempted3)
+        XCTAssertEqual(api.getCommentaryCount, 2, "Subsequent Connecting -> Unhealthy must not trigger extra GET or shift 2s timer")
+
+        await pollClock.advance(by: .seconds(2))
+        let ranFastCadence = await waitUntilCondition { api.getCommentaryCount == 3 }
+        XCTAssertTrue(ranFastCadence, "Fallback poll must run on 2s cadence")
+        vm.onDisappear()
+    }
 }

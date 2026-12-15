@@ -146,27 +146,440 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             realtimeHub: hub
         )
 
-        let subTask = Task {
+        let receivedForALock = NSLock()
+        var receivedForA: [SyncReason] = []
+        var subAFinished = false
+        let subTaskA = Task {
             let stream = await hub.subscribe(topic: .learnerBell, key: nil)
-            for await _ in stream {}
+            for await reasons in stream {
+                receivedForALock.withLock { receivedForA.append(contentsOf: reasons) }
+            }
+            receivedForALock.withLock { subAFinished = true }
         }
-        defer { subTask.cancel() }
+        defer { subTaskA.cancel() }
 
         await sessionStore.fetchAndPersistAccountIdIfMissing()
         let openedA = await waitUntilCondition { driver.openCalls.count == 1 }
         XCTAssertTrue(openedA)
         streamA.send(SseFrame(event: "ready"))
         _ = await waitUntilCondition { await hub.health().isHealthy }
+        let aCountBeforeSwitch = receivedForALock.withLock { receivedForA.count }
 
         try await sessionStore.login(identifier: "student.b", password: "Password123!")
         XCTAssertTrue(streamA.isClosed, "Old account SSE channel must be closed before opening new account channel")
+        let finishedA = await waitUntilCondition { receivedForALock.withLock { subAFinished } }
+        XCTAssertTrue(finishedA, "Switching account must terminate A's subscribers so B signals never reach A")
+        XCTAssertEqual(driver.openCalls.count, 1, "Must not open B stream using A's stale subscribers")
+
+        let subTaskB = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { subTaskB.cancel() }
 
         let openedB = await waitUntilCondition { driver.openCalls.count == 2 }
         XCTAssertTrue(openedB)
         XCTAssertEqual(driver.openCalls[1].accountId, "019320a0-0000-7000-8000-000000000002")
         XCTAssertEqual(driver.openCalls[1].principal, "principal-B")
         streamB.send(SseFrame(event: "ready"))
+        streamB.send(SseFrame(event: "learner.bell"))
         let healthyB = await waitUntilCondition { await hub.health().isHealthy }
         XCTAssertTrue(healthyB)
+        XCTAssertEqual(receivedForALock.withLock { receivedForA.count }, aCountBeforeSwitch, "Account A subscriber must receive zero signals from account B")
+    }
+
+    func testLogoutAnd401ExpiredThenReloginRevivesChannelAndPollers() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meBData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000002",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let meCData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000003",
+          "username": "student.c",
+          "fullName": "Nguyễn Văn C",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let loginCData = Data("""
+        {
+          "accessToken": "accC-access",
+          "refreshToken": "accC-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let unreadData = Data("{\"unreadCount\":2}".utf8)
+
+        let driver = MockSseHubDriver()
+        let streamA = driver.enqueueOpen()
+        let streamB = driver.enqueueOpen()
+        let streamC = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+        let transport = ContractFakeTransport()
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+        transport.enqueue(method: .post, path: "/api/v1/auth/mobile/login", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: loginBData) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: loginCData) }
+        ])
+        transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"]) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meBData, headers: ["Thi360-Principal": "principal-B"]) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meCData, headers: ["Thi360-Principal": "principal-C"]) }
+        ])
+        transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: unreadData)
+
+        let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        ))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+        // 1) Active(A) -> signOut -> login(B): channel and bell poller revive cleanly.
+        let subA = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { subA.cancel() }
+        await sessionStore.fetchAndPersistAccountIdIfMissing()
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        streamA.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        await sessionStore.signOut()
+        XCTAssertTrue(streamA.isClosed)
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .none))
+
+        try await sessionStore.login(identifier: "student.b", password: "Password123!")
+        XCTAssertEqual(sessionStore.state, .active)
+
+        let bellB = NotificationBellModel(
+            repository: NotificationsRepository(apiClient: apiClient),
+            clock: FakePollClock(),
+            realtimeHub: hub
+        )
+        bellB.start(isSceneActive: true)
+        defer { bellB.stop() }
+        let openedB = await waitUntilCondition { driver.openCalls.count == 2 }
+        XCTAssertTrue(openedB, "SSE must revive after signOut -> login(B)")
+        XCTAssertEqual(driver.openCalls[1].principal, "principal-B")
+        streamB.send(SseFrame(event: "ready"))
+        let healthyB = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthyB)
+        let bellBLoaded = await waitUntilCondition { await MainActor.run { bellB.unreadCount == 2 } }
+        XCTAssertTrue(bellBLoaded, "Bell poller must stay alive after signOut -> login(B)")
+        bellB.stop()
+
+        // 2) Active(B) -> 401 refresh expired -> login(C): channel and poller revive cleanly.
+        sessionStore.applyRefreshEvent(.expired)
+        let closedB = await waitUntilCondition { streamB.isClosed }
+        XCTAssertTrue(closedB)
+        XCTAssertEqual(sessionStore.state, .signedOut(reason: .expired))
+
+        try await sessionStore.login(identifier: "student.c", password: "Password123!")
+        XCTAssertEqual(sessionStore.state, .active)
+
+        let bellC = NotificationBellModel(
+            repository: NotificationsRepository(apiClient: apiClient),
+            clock: FakePollClock(),
+            realtimeHub: hub
+        )
+        bellC.start(isSceneActive: true)
+        defer { bellC.stop() }
+        let openedC = await waitUntilCondition { driver.openCalls.count == 3 }
+        XCTAssertTrue(openedC, "SSE must revive after 401 expired -> login(C)")
+        XCTAssertEqual(driver.openCalls[2].principal, "principal-C")
+        streamC.send(SseFrame(event: "ready"))
+        let healthyC = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthyC)
+        let bellCLoaded = await waitUntilCondition { await MainActor.run { bellC.unreadCount == 2 } }
+        XCTAssertTrue(bellCLoaded, "Bell poller must stay alive after 401 expired -> login(C)")
+    }
+
+    func testLockClosesStreamBeforeForegroundUnlockReopensAndReauthFromLockIsolatesBFromA() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meBData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000002",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+
+        let driver = MockSseHubDriver()
+        let streamA1 = driver.enqueueOpen()
+        let streamA2 = driver.enqueueOpen()
+        let streamB = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+        let transport = ContractFakeTransport()
+        transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+        transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"]) },
+            { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meBData, headers: ["Thi360-Principal": "principal-B"]) }
+        ])
+
+        let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        ))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+        let lock = NSLock()
+        var signalsForA: [SyncReason] = []
+        var subAClosed = false
+        let subA = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await reasons in s {
+                lock.withLock { signalsForA.append(contentsOf: reasons) }
+            }
+            lock.withLock { subAClosed = true }
+        }
+        defer { subA.cancel() }
+
+        await sessionStore.fetchAndPersistAccountIdIfMissing()
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        streamA1.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // Background -> return to foreground with lockSession() BEFORE setRealtimeForeground(true): must NOT open SSE while locked.
+        await sessionStore.setRealtimeForeground(false)
+        XCTAssertTrue(streamA1.isClosed)
+        sessionStore.lockSession()
+        await sessionStore.setRealtimeForeground(true)
+        XCTAssertEqual(sessionStore.state, .locked)
+        XCTAssertEqual(driver.openCalls.count, 1, "Must not open SSE when returning to foreground into locked state")
+
+        // Unlock same account A -> reopens stream A2 for A's existing subscriber.
+        sessionStore.unlockSession()
+        let reopenedA = await waitUntilCondition { driver.openCalls.count == 2 }
+        XCTAssertTrue(reopenedA, "Unlocking same account must reopen SSE")
+        streamA2.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // Lock while healthy -> closes immediately and drops late frames.
+        sessionStore.lockSession()
+        let closedOnLock = await waitUntilCondition { streamA2.isClosed }
+        XCTAssertTrue(closedOnLock, "lockSession() must immediately close healthy stream")
+        let countBeforeLateFrame = lock.withLock { signalsForA.count }
+        streamA2.send(SseFrame(event: "learner.bell"))
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(lock.withLock { signalsForA.count }, countBeforeLateFrame, "Late frame after lock must be dropped")
+
+        // Reauthenticate from lock as B -> terminates A's subscriber so B's signals never reach A.
+        try await sessionStore.reauthenticateFromLock(identifier: "student.b", password: "Password123!")
+        let finishedA = await waitUntilCondition { lock.withLock { subAClosed } }
+        XCTAssertTrue(finishedA, "reauthenticateFromLock(B) must terminate A's subscribers")
+        XCTAssertEqual(driver.openCalls.count, 2, "Must not open B stream on A's subscriber")
+
+        let subB = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { subB.cancel() }
+        let openedB = await waitUntilCondition { driver.openCalls.count == 3 }
+        XCTAssertTrue(openedB)
+        streamB.send(SseFrame(event: "ready"))
+        streamB.send(SseFrame(event: "learner.bell"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertEqual(lock.withLock { signalsForA.count }, countBeforeLateFrame, "A must receive zero signals from B")
+    }
+
+    func testMeAccountIdMismatchSignsOutWithoutLoopAndTransientMeRetriesWhileLegacy200DoesNotSpam() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let meWrongIdData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000099",
+          "username": "student.other",
+          "fullName": "Người khác",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+
+        // Case 1 (R1-3 part 2): /me returns different id than storedAccountId -> signs out cleanly, no infinite /me loop.
+        do {
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meWrongIdData, headers: ["Thi360-Principal": "principal-other"])
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "accA-access",
+                refreshToken: "accA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+            let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+            XCTAssertEqual(sessionStore.state, .signedOut(reason: .expired), "Account ID mismatch on /me must sign out cleanly")
+            XCTAssertNil(try tokenStore.read(), "Tokens must be cleared on account mismatch")
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me"), 1, "Must not loop calling /me after mismatch")
+        }
+
+        // Case 2 (R1-7 part 2a): Transient 503 on /me retains session and retries with 5s backoff, then opens SSE.
+        do {
+            let retryClock = FakeRealtimeClock()
+            let driver = MockSseHubDriver()
+            let sseStream = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+                { _ in ContractFakeTransport.emptyResponse(statusCode: 503) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"]) }
+            ])
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "accA-access",
+                refreshToken: "accA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(
+                tokenStore: tokenStore,
+                apiClient: apiClient,
+                realtimeHub: hub,
+                principalRetryClock: retryClock
+            )
+            let sub = Task {
+                let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { sub.cancel() }
+
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+            XCTAssertEqual(sessionStore.state, .active, "Transient 503 on /me must retain session")
+            XCTAssertNil(apiClient.principalStore.current())
+            XCTAssertEqual(driver.openCalls.count, 0)
+
+            await retryClock.waitForWaiter()
+            await retryClock.advance(by: .seconds(5))
+            let restored = await waitUntilCondition { apiClient.principalStore.current() == "principal-A" }
+            XCTAssertTrue(restored, "Transient /me error must retry on 5s backoff and bind principal")
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened, "SSE must open once retried /me succeeds")
+            sseStream.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+        }
+
+        // Case 3 (R1-7 part 2b): Legacy server returning 200 /me without Thi360-Principal keeps session Idle and does NOT spam /me.
+        do {
+            let retryClock = FakeRealtimeClock()
+            let driver = MockSseHubDriver()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+            let transport = ContractFakeTransport()
+            transport.registerJSON(method: .get, path: "/api/v1/me", statusCode: 200, data: meAData)
+            let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+                accessToken: "accA-access",
+                refreshToken: "accA-refresh",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.demo",
+                accountId: "019320a0-0000-7000-8000-000000000001"
+            ))
+            let apiClient = MobileAPIClient(
+                serverURL: URL(string: "https://api.thi360.test")!,
+                tokenStore: tokenStore,
+                transport: transport,
+                localeProvider: { .vi }
+            )
+            let sessionStore = SessionStore(
+                tokenStore: tokenStore,
+                apiClient: apiClient,
+                realtimeHub: hub,
+                principalRetryClock: retryClock
+            )
+
+            await sessionStore.fetchAndPersistAccountIdIfMissing()
+            await retryClock.advance(by: .seconds(300))
+            await sessionStore.setRealtimeForeground(false)
+            await sessionStore.setRealtimeForeground(true)
+            XCTAssertEqual(sessionStore.state, .active)
+            XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me"), 1, "Legacy 200 without Thi360-Principal must not spam /me")
+            XCTAssertEqual(driver.openCalls.count, 0)
+        }
     }
 }

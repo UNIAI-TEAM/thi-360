@@ -38,9 +38,9 @@ final class PrincipalMiddlewareTests: XCTestCase {
             epoch: sessionStore.apiClient.principalStore.epoch()
         ))
 
-        var replacedCalled = false
-        sessionStore.onSessionReplaced = {
-            replacedCalled = true
+        var clearedCalled = false
+        sessionStore.onSessionCleared = {
+            clearedCalled = true
         }
         let subTask = Task {
             let s = await hub.subscribe(topic: .learnerBell, key: nil)
@@ -53,7 +53,7 @@ final class PrincipalMiddlewareTests: XCTestCase {
         _ = await waitUntilCondition { await hub.health().isHealthy }
 
         let mismatchObserver = sessionStore.apiClient.principalStore.addMismatchListener {
-            Task { await hub.setSession(nil) }
+            Task { await hub.setSession(nil, invalidateSubscribers: true) }
         }
         defer { sessionStore.apiClient.principalStore.removeMismatchListener(mismatchObserver) }
 
@@ -66,8 +66,11 @@ final class PrincipalMiddlewareTests: XCTestCase {
 
         let closed = await waitUntilCondition { sseStream.isClosed }
         XCTAssertTrue(closed, "Principal mismatch must close active SSE channel")
-        let replaced = await waitUntilCondition { await MainActor.run { replacedCalled } }
-        XCTAssertTrue(replaced, "Principal mismatch must clear/hide cached session data")
+        let cleared = await waitUntilCondition {
+            await MainActor.run { clearedCalled && sessionStore.state == .signedOut(reason: .expired) }
+        }
+        XCTAssertTrue(cleared, "Principal mismatch must sign out and clear cached session data without looping /me")
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me"), 1)
     }
 
     func testThreeClientPathsDiscardStaleEpochResponseAcrossAToBToA() async throws {

@@ -53,6 +53,7 @@ final class WaitingPoller {
     private var loopGeneration: UInt64 = 0
     private var currentHealth: Health = .idle
     private var wasDilated = false
+    private var pendingFallbackFromHealthy = false
     private var isPollInFlight = false
     private var pendingSync = false
 
@@ -130,6 +131,7 @@ final class WaitingPoller {
         healthTask = nil
         isPollInFlight = false
         pendingSync = false
+        pendingFallbackFromHealthy = false
     }
 
     private func launchLoops(immediateFirstPoll: Bool) {
@@ -158,6 +160,7 @@ final class WaitingPoller {
             let attemptId = self.attemptId
             realtimeTask = Task { [weak self] in
                 let stream = await realtimeHub.subscribe(topic: .attempt, key: attemptId)
+                if Task.isCancelled { return }
                 for await _ in stream {
                     guard let self, !Task.isCancelled, self.loopGeneration == activeGen, !self.isTerminated, self.isForeground else {
                         return
@@ -167,16 +170,23 @@ final class WaitingPoller {
             }
             healthTask = Task { [weak self] in
                 let stream = await realtimeHub.healthStream()
+                if Task.isCancelled { return }
                 for await nextHealth in stream {
                     guard let self, !Task.isCancelled, self.loopGeneration == activeGen, !self.isTerminated, self.isForeground else {
                         return
                     }
-                    let wasHealthy = self.currentHealth.isHealthy
                     self.currentHealth = nextHealth
-                    if nextHealth.isHealthy {
+                    switch nextHealth {
+                    case .healthy:
                         self.wasDilated = true
-                    } else if wasHealthy && self.wasDilated {
-                        self.requestImmediateSync()
+                        self.pendingFallbackFromHealthy = true
+                    case .unhealthy:
+                        if self.pendingFallbackFromHealthy {
+                            self.pendingFallbackFromHealthy = false
+                            self.requestImmediateSync()
+                        }
+                    case .idle, .connecting:
+                        break
                     }
                 }
             }
@@ -190,6 +200,7 @@ final class WaitingPoller {
                 self.currentHealth = initialHealth
                 if initialHealth.isHealthy {
                     self.wasDilated = true
+                    self.pendingFallbackFromHealthy = true
                 }
             }
 
@@ -203,6 +214,7 @@ final class WaitingPoller {
                 nextDelay = effectiveIntervalSeconds(baseDelay, self.currentHealth)
                 if self.currentHealth.isHealthy && nextDelay > baseDelay {
                     self.wasDilated = true
+                    self.pendingFallbackFromHealthy = true
                 }
             }
 
@@ -222,8 +234,8 @@ final class WaitingPoller {
 
                 self.isPollInFlight = true
                 let pollResult = try? await self.api.getAttemptState(attemptId: self.attemptId)
-                self.isPollInFlight = false
                 guard !Task.isCancelled, self.loopGeneration == activeGen, !self.isTerminated, self.isForeground else { return }
+                self.isPollInFlight = false
 
                 if let pollResult {
                     switch pollResult.state {
@@ -260,6 +272,7 @@ final class WaitingPoller {
                     nextDelay = effectiveIntervalSeconds(baseDelay, self.currentHealth)
                     if self.currentHealth.isHealthy && nextDelay > baseDelay {
                         self.wasDilated = true
+                        self.pendingFallbackFromHealthy = true
                     }
                 }
             }
@@ -276,12 +289,15 @@ final class WaitingPoller {
     }
 
     private func interruptibleSleep(seconds: TimeInterval, generation activeGen: UInt64) async -> Bool {
+        guard !Task.isCancelled, loopGeneration == activeGen else {
+            return false
+        }
         let task = Task<Void, Never> { [clock] in
             _ = try? await clock.sleep(seconds: seconds)
         }
         sleepTask = task
         await task.value
-        if sleepTask == task {
+        if loopGeneration == activeGen, sleepTask == task {
             sleepTask = nil
         }
         guard !Task.isCancelled, loopGeneration == activeGen else {

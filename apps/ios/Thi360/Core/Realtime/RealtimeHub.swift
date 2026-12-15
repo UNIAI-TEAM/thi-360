@@ -16,6 +16,7 @@ actor RealtimeHub {
     private let onMismatch: (@Sendable () -> Void)?
 
     private var session: RealtimeSessionContext?
+    private var lastAuthenticatedAccountId: String?
     private var isForeground: Bool = true
     private var currentHealth: Health = .idle
     private var subscriptions: [UUID: Subscription] = [:]
@@ -49,16 +50,38 @@ actor RealtimeHub {
         currentHealth
     }
 
-    func setSession(_ nextSession: RealtimeSessionContext?) {
-        if session == nextSession {
+    func subscriberCount() -> Int {
+        subscriptions.count
+    }
+
+    func setSession(_ nextSession: RealtimeSessionContext?, invalidateSubscribers: Bool = false) {
+        let accountChanged = nextSession != nil
+            && lastAuthenticatedAccountId != nil
+            && nextSession?.accountId != lastAuthenticatedAccountId
+
+        if invalidateSubscribers || accountChanged {
+            finishAllSubscriptions()
+            if invalidateSubscribers {
+                lastAuthenticatedAccountId = nil
+                forbiddenEpoch = nil
+                evictedAwaitingForegroundCycle = false
+                sawBackgroundSinceEvicted = false
+            }
+        }
+
+        if let nextSession {
+            lastAuthenticatedAccountId = nextSession.accountId
+        }
+
+        if session == nextSession && !invalidateSubscribers {
             return
         }
         let epochChanged = session?.epoch != nextSession?.epoch
         session = nextSession
 
-        if nextSession == nil || epochChanged {
+        if nextSession == nil || epochChanged || invalidateSubscribers {
             teardownConnection(resetReconnect: true)
-            if epochChanged {
+            if epochChanged || invalidateSubscribers {
                 forbiddenEpoch = nil
                 evictedAwaitingForegroundCycle = false
                 sawBackgroundSinceEvicted = false
@@ -128,12 +151,22 @@ actor RealtimeHub {
     }
 
     func stop() {
+        finishAllSubscriptions()
         teardownConnection(resetReconnect: true)
         session = nil
+        lastAuthenticatedAccountId = nil
         forbiddenEpoch = nil
         evictedAwaitingForegroundCycle = false
         sawBackgroundSinceEvicted = false
         setHealth(.idle)
+    }
+
+    private func finishAllSubscriptions() {
+        let active = subscriptions.values
+        subscriptions.removeAll()
+        for sub in active {
+            sub.continuation.finish()
+        }
     }
 
     private func removeSubscription(_ id: UUID) {

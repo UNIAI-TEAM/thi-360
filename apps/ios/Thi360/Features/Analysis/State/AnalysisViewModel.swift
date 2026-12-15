@@ -47,6 +47,7 @@ final class AnalysisViewModel {
     @ObservationIgnored private var pollSleepTask: Task<Void, Never>?
     @ObservationIgnored private var pollCurrentHealth: Health = .idle
     @ObservationIgnored private var pollWasDilated: Bool = false
+    @ObservationIgnored private var pollPendingFallbackFromHealthy: Bool = false
     @ObservationIgnored private var pollInFlight: Bool = false
     @ObservationIgnored private var pollPendingSync: Bool = false
     @ObservationIgnored private var connectivityObserverId: UUID?
@@ -582,12 +583,14 @@ final class AnalysisViewModel {
         pollGeneration += 1
         let myPollGeneration = pollGeneration
         pollWasDilated = false
+        pollPendingFallbackFromHealthy = false
         pollInFlight = false
         pollPendingSync = false
 
         if let realtimeHub {
             pollRealtimeTask = Task { @MainActor [weak self] in
                 let stream = await realtimeHub.subscribe(topic: .practiceCommentary, key: nil)
+                if Task.isCancelled { return }
                 for await _ in stream {
                     guard let self, !Task.isCancelled, self.pollGeneration == myPollGeneration else { return }
                     self.requestCommentaryImmediateSync()
@@ -595,16 +598,23 @@ final class AnalysisViewModel {
             }
             pollHealthTask = Task { @MainActor [weak self] in
                 let stream = await realtimeHub.healthStream()
+                if Task.isCancelled { return }
                 for await nextHealth in stream {
                     guard let self, !Task.isCancelled, self.pollGeneration == myPollGeneration else { return }
-                    let wasHealthy = self.pollCurrentHealth.isHealthy
                     self.pollCurrentHealth = nextHealth
-                    if nextHealth.isHealthy {
+                    switch nextHealth {
+                    case .healthy:
                         if effectiveInterval(self.pollInterval, nextHealth) > self.pollInterval {
                             self.pollWasDilated = true
+                            self.pollPendingFallbackFromHealthy = true
                         }
-                    } else if wasHealthy && self.pollWasDilated {
-                        self.requestCommentaryImmediateSync()
+                    case .unhealthy:
+                        if self.pollPendingFallbackFromHealthy {
+                            self.pollPendingFallbackFromHealthy = false
+                            self.requestCommentaryImmediateSync()
+                        }
+                    case .idle, .connecting:
+                        break
                     }
                 }
             }
@@ -636,6 +646,7 @@ final class AnalysisViewModel {
                 self.pollCurrentHealth = initialHealth
                 if initialHealth.isHealthy && effectiveInterval(self.pollInterval, initialHealth) > self.pollInterval {
                     self.pollWasDilated = true
+                    self.pollPendingFallbackFromHealthy = true
                 }
             } else {
                 self.pollCurrentHealth = .idle
@@ -674,6 +685,7 @@ final class AnalysisViewModel {
                     let baseDelay = effectiveInterval(self.pollInterval, self.pollCurrentHealth)
                     if self.pollCurrentHealth.isHealthy && baseDelay > self.pollInterval {
                         self.pollWasDilated = true
+                        self.pollPendingFallbackFromHealthy = true
                     }
                     let sleepDuration: Duration
                     if self.pollWasDilated, let clock {
@@ -713,12 +725,12 @@ final class AnalysisViewModel {
                         subjectItemId: subjectItemId,
                         range: range
                     )
-                    self.pollInFlight = false
                     guard !Task.isCancelled,
                           expectedGeneration == self.requestGeneration,
                           expectedCommentaryGeneration == self.commentaryGeneration,
                           myPollGeneration == self.pollGeneration
                     else { return }
+                    self.pollInFlight = false
                     consecutiveErrors = 0
                     self.state.commentaryFingerprint = payload.fingerprint
                     self.state.commentaryLocale = payload.locale
@@ -761,15 +773,17 @@ final class AnalysisViewModel {
                         return
                     }
                 } catch is CancellationError {
-                    self.pollInFlight = false
+                    if myPollGeneration == self.pollGeneration {
+                        self.pollInFlight = false
+                    }
                     return
                 } catch {
-                    self.pollInFlight = false
                     guard !Task.isCancelled,
                           expectedGeneration == self.requestGeneration,
                           expectedCommentaryGeneration == self.commentaryGeneration,
                           myPollGeneration == self.pollGeneration
                     else { return }
+                    self.pollInFlight = false
                     consecutiveErrors += 1
                     if consecutiveErrors >= 5 {
                         let previous = self.state.commentaryState.displayedOutput
@@ -800,6 +814,7 @@ final class AnalysisViewModel {
         clock: (any RealtimeClock)?,
         generation myPollGeneration: Int
     ) async {
+        guard !Task.isCancelled, pollGeneration == myPollGeneration else { return }
         let task = Task<Void, Never> { [pollSleep] in
             if let clock {
                 _ = try? await clock.sleep(for: duration)
@@ -809,10 +824,9 @@ final class AnalysisViewModel {
         }
         pollSleepTask = task
         await task.value
-        if pollSleepTask == task {
+        if pollGeneration == myPollGeneration, pollSleepTask == task {
             pollSleepTask = nil
         }
-        guard !Task.isCancelled, pollGeneration == myPollGeneration else { return }
     }
 
     private func cancelCommentaryTasks() {

@@ -161,8 +161,8 @@ struct PrincipalMiddleware: ClientMiddleware {
         let (response, responseBody) = try await next(request, body, baseURL)
 
         // An unrecoverable 401 triggers SessionStore.reset() inside AuthBearerMiddleware before returning;
-        // preserve the 401 status instead of masking it as staleSessionEpoch (no account payload is returned).
-        if response.status.code == 401 {
+        // preserve 401 only when no new principal has been bound so a switched-in account is never shadowed.
+        if response.status.code == 401 && store.current() == nil {
             return (response, responseBody)
         }
 

@@ -659,6 +659,69 @@ final class GradingPollerTests: XCTestCase {
             await poller.stop()
         }
     }
+
+    func testModeTransitionInsideInFlightPollDoesNotLeakSubscriberOrOverwriteNewLoop() async {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let clock = FakePollClock()
+        let poller = GradingPoller(
+            clock: clock,
+            interval: .seconds(3),
+            window: .seconds(120),
+            attemptId: "att-r15",
+            realtimeHub: hub
+        )
+        let counter = PollCounter()
+
+        // Simulate ResultViewModel.fetchResult() calling poller.startOrUpdate(.pendingReviewAi) re-entrantly from inside onPoll.
+        await poller.startOrUpdate(
+            schedule: .grading,
+            isSceneActive: true,
+            alreadyFreshlyFetched: true,
+            onPoll: {
+                let call = await counter.increment()
+                if call == 1 {
+                    await poller.startOrUpdate(
+                        schedule: .pendingReviewAi,
+                        isSceneActive: true,
+                        alreadyFreshlyFetched: true,
+                        onPoll: {
+                            _ = await counter.increment()
+                            return .pendingReviewAi
+                        },
+                        onTimeout: {}
+                    )
+                    return .pendingReviewAi
+                }
+                return .pendingReviewAi
+            },
+            onTimeout: {}
+        )
+
+        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened)
+        sseStream.send(SseFrame(event: "ready"))
+        let transitioned = await waitUntilCondition { await poller.activeMode == .pendingReviewAi }
+        XCTAssertTrue(transitioned, "Re-entrant startOrUpdate during in-flight poll must transition cleanly")
+
+        let subsWhilePolling = await hub.subscriberCount()
+        XCTAssertEqual(subsWhilePolling, 1, "Cancelled old loop must not leak duplicate subscriber on hub")
+
+        let countBeforeSignal = await counter.pollCount
+        sseStream.send(SseFrame(event: "attempt", key: "att-r15"))
+        let gotSinglePoll = await waitUntilCondition { await counter.pollCount == countBeforeSignal + 1 }
+        XCTAssertTrue(gotSinglePoll)
+        try? await Task.sleep(for: .milliseconds(30))
+        let countAfterSignal = await counter.pollCount
+        XCTAssertEqual(countAfterSignal, countBeforeSignal + 1, "Single attempt signal must trigger exactly one poll, not duplicate")
+
+        await poller.stop()
+        let subsAfterStop = await waitUntilCondition { await hub.subscriberCount() == 0 }
+        XCTAssertTrue(subsAfterStop, "Stopping poller must remove all hub subscribers with zero leaks")
+    }
 }
 
 private actor PollCounter {

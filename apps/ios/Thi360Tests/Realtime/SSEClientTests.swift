@@ -448,4 +448,103 @@ final class SSEClientTests: XCTestCase {
         vm2.onDisappear()
         stream2.finish()
     }
+
+    func testNonSSE200HtmlAnd200MissingPrincipalBackoffWithoutMismatch() async throws {
+        let principal = "principal-student-1"
+        let initialTokens = SessionTokens(
+            accessToken: "valid-access",
+            refreshToken: "valid-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "acc-1"
+        )
+        let tokenStore = InMemoryTokenStore(initialTokens: initialTokens)
+        let transport = makeURLProtocolTransport()
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        apiClient.principalStore.bind(principal)
+
+        let lock = NSLock()
+        var attemptCount = 0
+        var activeProto: MockSSEURLProtocol?
+        var mismatchTriggered = false
+
+        MockSSEURLProtocol.configure { _, proto in
+            let attempt = lock.withLock { () -> Int in
+                attemptCount += 1
+                return attemptCount
+            }
+            switch attempt {
+            case 1:
+                // Captive portal / proxy returns 200 text/html instead of text/event-stream.
+                proto.sendResponse(statusCode: 200, headers: ["Content-Type": "text/html"])
+                proto.sendChunk("<html>login portal</html>")
+                proto.finish()
+            case 2:
+                // Proxy returns 200 text/event-stream without Thi360-Principal header.
+                proto.sendResponse(statusCode: 200, headers: ["Content-Type": "text/event-stream"])
+                proto.sendChunk("event: ready\ndata: {}\n\n")
+                proto.finish()
+            default:
+                lock.withLock { activeProto = proto }
+                proto.sendResponse(
+                    statusCode: 200,
+                    headers: [
+                        "Content-Type": "text/event-stream",
+                        "Thi360-Principal": principal
+                    ]
+                )
+                proto.sendChunk("event: ready\ndata: {}\n\n")
+            }
+        }
+
+        let hubClock = FakeRealtimeClock()
+        let hub = RealtimeHub(
+            openStream: SSEClient.makeOpener(apiClient: apiClient),
+            clock: hubClock,
+            onMismatch: {
+                lock.withLock { mismatchTriggered = true }
+            }
+        )
+        await hub.setSession(RealtimeSessionContext(
+            accountId: "acc-1",
+            principal: principal,
+            epoch: apiClient.principalStore.epoch()
+        ))
+
+        let subTask = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer {
+            subTask.cancel()
+            lock.withLock { activeProto }?.finish()
+        }
+
+        // Attempt 1 (200 text/html) -> unhealthy(.error), schedules 5s backoff, NO mismatch.
+        let unhealthy1 = await waitUntilCondition { await hub.health() == .unhealthy(.error) }
+        XCTAssertTrue(unhealthy1, "200 text/html must be treated as transport error")
+        XCTAssertFalse(lock.withLock { mismatchTriggered })
+
+        // Backoff 5s -> Attempt 2 (200 SSE missing Thi360-Principal) -> unhealthy(.error), schedules 10s backoff, NO mismatch.
+        await hubClock.waitForWaiter()
+        await hubClock.advance(by: .seconds(5))
+        let reached2 = await waitUntilCondition { lock.withLock { attemptCount } == 2 }
+        XCTAssertTrue(reached2)
+        await hubClock.waitForWaiter()
+        XCTAssertFalse(lock.withLock { mismatchTriggered }, "200 missing Thi360-Principal must not trigger principal mismatch")
+        XCTAssertEqual(apiClient.principalStore.current(), principal, "Principal must remain bound across proxy errors")
+
+        // Backoff 10s -> Attempt 3 (valid 200 SSE with Thi360-Principal) -> healthy!
+        await hubClock.advance(by: .seconds(10))
+        let healthy = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthy, "Hub must recover via backoff once valid SSE stream returns")
+        XCTAssertEqual(lock.withLock { attemptCount }, 3)
+    }
 }

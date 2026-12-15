@@ -25,6 +25,7 @@ final class PartPolling {
     private var generation: UInt64 = 0
     private var currentHealth: Health = .idle
     private var wasDilated = false
+    private var pendingFallbackFromHealthy = false
     private var isPollInFlight = false
     private var pendingSync = false
     private var disposed = false
@@ -79,6 +80,7 @@ final class PartPolling {
         isPollInFlight = false
         pendingSync = false
         wasDilated = false
+        pendingFallbackFromHealthy = false
         mode = .idle
     }
 
@@ -91,6 +93,7 @@ final class PartPolling {
         guard let realtimeHub, let attemptId else { return }
         realtimeTask = Task { @MainActor [weak self] in
             let stream = await realtimeHub.subscribe(topic: .attempt, key: attemptId)
+            if Task.isCancelled { return }
             for await _ in stream {
                 guard let self, !Task.isCancelled, !self.disposed, self.generation == activeGen else {
                     return
@@ -100,16 +103,23 @@ final class PartPolling {
         }
         healthTask = Task { @MainActor [weak self] in
             let stream = await realtimeHub.healthStream()
+            if Task.isCancelled { return }
             for await nextHealth in stream {
                 guard let self, !Task.isCancelled, !self.disposed, self.generation == activeGen else {
                     return
                 }
-                let wasHealthy = self.currentHealth.isHealthy
                 self.currentHealth = nextHealth
-                if nextHealth.isHealthy {
+                switch nextHealth {
+                case .healthy:
                     self.wasDilated = true
-                } else if wasHealthy && self.wasDilated {
-                    self.requestImmediateSync()
+                    self.pendingFallbackFromHealthy = true
+                case .unhealthy:
+                    if self.pendingFallbackFromHealthy {
+                        self.pendingFallbackFromHealthy = false
+                        self.requestImmediateSync()
+                    }
+                case .idle, .connecting:
+                    break
                 }
             }
         }
@@ -130,6 +140,7 @@ final class PartPolling {
         currentHealth = health
         if health.isHealthy {
             wasDilated = true
+            pendingFallbackFromHealthy = true
         }
     }
 
@@ -142,6 +153,7 @@ final class PartPolling {
                 let interval = effectiveInterval(Self.generatingInterval, currentHealth)
                 if currentHealth.isHealthy && interval > Self.generatingInterval {
                     wasDilated = true
+                    pendingFallbackFromHealthy = true
                 }
                 await interruptibleSleep(for: interval, generation: activeGen)
                 guard !disposed, !Task.isCancelled, generation == activeGen else { break }
@@ -149,6 +161,7 @@ final class PartPolling {
             pendingSync = false
             isPollInFlight = true
             await onPoll()
+            guard !disposed, !Task.isCancelled, generation == activeGen else { return }
             isPollInFlight = false
         }
     }
@@ -168,6 +181,7 @@ final class PartPolling {
         pendingSync = false
         isPollInFlight = true
         await onPoll()
+        guard !disposed, !Task.isCancelled, generation == activeGen else { return }
         isPollInFlight = false
 
         while !disposed && !Task.isCancelled && generation == activeGen {
@@ -175,6 +189,7 @@ final class PartPolling {
                 let interval = effectiveInterval(Self.choiceTimeoutRepeatDelay, currentHealth)
                 if currentHealth.isHealthy && interval > Self.choiceTimeoutRepeatDelay {
                     wasDilated = true
+                    pendingFallbackFromHealthy = true
                 }
                 await interruptibleSleep(for: interval, generation: activeGen)
                 guard !disposed, !Task.isCancelled, generation == activeGen else { break }
@@ -182,19 +197,20 @@ final class PartPolling {
             pendingSync = false
             isPollInFlight = true
             await onPoll()
+            guard !disposed, !Task.isCancelled, generation == activeGen else { return }
             isPollInFlight = false
         }
     }
 
     private func interruptibleSleep(for duration: Duration, generation activeGen: UInt64) async {
+        guard !disposed, !Task.isCancelled, generation == activeGen else { return }
         let task = Task<Void, Never> { [clock] in
             _ = try? await clock.sleep(for: duration)
         }
         sleepTask = task
         await task.value
-        if sleepTask == task {
+        if generation == activeGen, sleepTask == task {
             sleepTask = nil
         }
-        guard !Task.isCancelled, generation == activeGen else { return }
     }
 }

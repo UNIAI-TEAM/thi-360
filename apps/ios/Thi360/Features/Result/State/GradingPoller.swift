@@ -103,6 +103,7 @@ actor GradingPoller {
     private var attemptId: String?
     private var currentHealth: Health = .idle
     private var wasDilated: Bool = false
+    private var pendingFallbackFromHealthy: Bool = false
     private var deadlineMakeupCompleted: Bool = false
     private var isPollInFlight: Bool = false
     private var pendingSync: Bool = false
@@ -286,6 +287,7 @@ actor GradingPoller {
         activeDeadline = nil
         aiFastWindowExhausted = false
         wasDilated = false
+        pendingFallbackFromHealthy = false
         deadlineMakeupCompleted = false
         isPollInFlight = false
         pendingSync = false
@@ -314,6 +316,7 @@ actor GradingPoller {
         isPollInFlight = false
         pendingSync = false
         wasDilated = false
+        pendingFallbackFromHealthy = false
         deadlineMakeupCompleted = false
 
         let deadline = schedule.window.map { driver.elapsed() + $0 }
@@ -328,6 +331,7 @@ actor GradingPoller {
             if health.isHealthy {
                 if effectiveInterval(schedule.interval, health) > schedule.interval {
                     wasDilated = true
+                    pendingFallbackFromHealthy = true
                 }
                 if !alreadyFreshlyFetched {
                     pollImmediately = true
@@ -354,6 +358,7 @@ actor GradingPoller {
 
         realtimeTask = Task { [weak self] in
             let stream = await realtimeHub.subscribe(topic: .attempt, key: key)
+            if Task.isCancelled { return }
             for await _ in stream {
                 guard let self, !Task.isCancelled else { return }
                 await self.handleRealtimeSync(subGen: subGen)
@@ -361,6 +366,7 @@ actor GradingPoller {
         }
         healthTask = Task { [weak self] in
             let stream = await realtimeHub.healthStream()
+            if Task.isCancelled { return }
             for await nextHealth in stream {
                 guard let self, !Task.isCancelled else { return }
                 await self.handleHealthChange(nextHealth, subGen: subGen)
@@ -383,14 +389,20 @@ actor GradingPoller {
 
     private func handleHealthChange(_ nextHealth: Health, subGen: UInt64) {
         guard subGen == subscriptionGeneration, case .polling = phase else { return }
-        let wasHealthy = currentHealth.isHealthy
         currentHealth = nextHealth
-        if nextHealth.isHealthy {
+        switch nextHealth {
+        case .healthy:
             if let activeSchedule, effectiveInterval(activeSchedule.interval, nextHealth) > activeSchedule.interval {
                 wasDilated = true
+                pendingFallbackFromHealthy = true
             }
-        } else if wasHealthy && wasDilated {
-            requestImmediateSync()
+        case .unhealthy:
+            if pendingFallbackFromHealthy {
+                pendingFallbackFromHealthy = false
+                requestImmediateSync()
+            }
+        case .idle, .connecting:
+            break
         }
     }
 
@@ -474,6 +486,7 @@ actor GradingPoller {
                 let effectiveDelay = effectiveInterval(currentSchedule.interval, currentHealth)
                 if currentHealth.isHealthy && effectiveDelay > currentSchedule.interval {
                     wasDilated = true
+                    pendingFallbackFromHealthy = true
                 }
                 let targetWake = driver.elapsed() + effectiveDelay
                 let nextWake = currentDeadline.map { min(targetWake, $0) } ?? targetWake
@@ -518,11 +531,11 @@ actor GradingPoller {
             let isPostDeadlineMakeup = currentDeadline.map { pollStartedAt >= $0 } ?? false
             isPollInFlight = true
             let rawNextSchedule = await schedulePollHandler()
-            isPollInFlight = false
 
             guard !Task.isCancelled, activeGeneration == self.generation else {
                 return
             }
+            isPollInFlight = false
 
             if isPostDeadlineMakeup {
                 deadlineMakeupCompleted = true
@@ -540,7 +553,9 @@ actor GradingPoller {
                 activeSchedule = currentSchedule
                 activeMode = currentSchedule.mode
                 activeDeadline = currentDeadline
-                wasDilated = currentHealth.isHealthy && effectiveInterval(currentSchedule.interval, currentHealth) > currentSchedule.interval
+                let nextDilated = currentHealth.isHealthy && effectiveInterval(currentSchedule.interval, currentHealth) > currentSchedule.interval
+                wasDilated = nextDilated
+                pendingFallbackFromHealthy = nextDilated
                 deadlineMakeupCompleted = false
                 phase = .polling(deadline: currentDeadline ?? .zero)
             } else if case .polling = phase, let deadline = currentDeadline, driver.elapsed() >= deadline {
@@ -568,15 +583,15 @@ actor GradingPoller {
     }
 
     private func interruptibleSleep(untilElapsed target: Duration, generation activeGen: UInt64) async {
+        guard !Task.isCancelled, activeGen == generation else { return }
         let task = Task<Void, Never> { [driver] in
             _ = try? await driver.sleep(untilElapsed: target)
         }
         sleepTask = task
         await task.value
-        if sleepTask == task {
+        if activeGen == generation, sleepTask == task {
             sleepTask = nil
         }
-        guard !Task.isCancelled, activeGen == generation else { return }
     }
 
     private func clearActiveState() {
@@ -587,6 +602,7 @@ actor GradingPoller {
         activeDeadline = nil
         aiFastWindowExhausted = false
         wasDilated = false
+        pendingFallbackFromHealthy = false
         deadlineMakeupCompleted = false
         isPollInFlight = false
         pendingSync = false
@@ -604,6 +620,7 @@ actor GradingPoller {
         activeSchedule = nil
         activeDeadline = nil
         wasDilated = false
+        pendingFallbackFromHealthy = false
         deadlineMakeupCompleted = false
         isPollInFlight = false
         pendingSync = false

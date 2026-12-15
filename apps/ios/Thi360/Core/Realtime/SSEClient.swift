@@ -22,9 +22,15 @@ enum SSEClient {
             }
             switch output {
             case let .ok(response):
-                let capturedPrincipal = headerBox.value
-                if let capturedPrincipal, !capturedPrincipal.isEmpty, capturedPrincipal != session.principal {
-                    return .mismatch
+                let capturedPrincipal = headerBox.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !session.principal.isEmpty {
+                    guard let capturedPrincipal, !capturedPrincipal.isEmpty else {
+                        // A 200 stream without Thi360-Principal (e.g. proxy/captive portal) is a transport error, not a principal mismatch.
+                        return .rejected(statusCode: 502, code: "MISSING_SSE_PRINCIPAL")
+                    }
+                    if capturedPrincipal != session.principal {
+                        return .mismatch
+                    }
                 }
                 let body = try response.body.text_event_hyphen_stream
                 let stream = SSEParser.frames(from: body)
