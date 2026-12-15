@@ -236,4 +236,57 @@ final class ClosedGradingViewModelTests: XCTestCase {
         await clock.settle()
         XCTAssertTrue(vm.state.isTimedOut)
     }
+
+    func testMatchingAttemptSignalUpdatesClosedGradingImmediatelyAndWrongKeyIsIgnored() async throws {
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = FakePollClock()
+        let grading = try makeResult(state: "GRADING")
+        let scored = try makeResult(state: "SCORED", displayScore: 9.0, scaleMax: 10.0)
+        let queue = FetchQueue([grading, scored])
+
+        let vm = ClosedGradingViewModel(
+            pollerFactory: { GradingPoller(clock: clock, interval: .seconds(3), window: .seconds(120)) },
+            realtimeHub: hub
+        )
+
+        await vm.syncNow(
+            attemptId: "att-closed-A",
+            isClosed: true,
+            attemptState: .GRADING,
+            isSceneActive: true,
+            fetchResult: { _ in await queue.next() }
+        )
+        // Initial cache-before-subscribe sync on already-healthy channel -> call 1 (GRADING).
+        let gotFirst = await waitUntilCondition { await queue.callCount == 1 }
+        XCTAssertTrue(gotFirst)
+        await clock.waitForWaiter()
+
+        // Wrong key ignored.
+        sseStream.send(SseFrame(event: "attempt", key: "att-closed-B"))
+        await clock.settle()
+        let callsAfterWrongKey = await queue.callCount
+        XCTAssertEqual(callsAfterWrongKey, 1)
+
+        // Matching key updates to SCORED immediately.
+        sseStream.send(SseFrame(event: "attempt", key: "att-closed-A"))
+        let becameScored = await waitUntilCondition { await MainActor.run { vm.state.result?.state == .scored } }
+        XCTAssertTrue(becameScored)
+        XCTAssertEqual(vm.state.result?.displayScore, 9.0)
+        let finalCalls = await queue.callCount
+        XCTAssertEqual(finalCalls, 2)
+        vm.stop()
+    }
 }
