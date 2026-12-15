@@ -85,7 +85,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         UUID incidentInPayment = insertIncident(paymentGroup.id(), staffP.id());
 
         setSecurity(platform);
-        SupportGroupRecord suspended = administration.suspend(paymentGroup.id(), paymentGroup.version());
+        SupportGroupRecord suspended = administration.suspend(paymentGroup.id(), paymentGroup.version(), null);
         SecurityContextHolder.clearContext();
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInPayment1 + "/assignments")
@@ -190,7 +190,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         assertThat(countSupportAudits()).isEqualTo(supportAuditsBeforeReject);
 
         setSecurity(platform);
-        administration.reopen(paymentGroup.id(), suspended.version());
+        administration.reopen(paymentGroup.id(), suspended.version(), null);
         SecurityContextHolder.clearContext();
 
         mockMvc.perform(post(DESK_TICKETS + "/" + ticketInActive + "/transfers")
@@ -238,7 +238,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                 int leaderPid = pid();
                 setSecurity(platform);
                 try {
-                    administration.suspend(targetGroup.id(), targetGroup.version());
+                    administration.suspend(targetGroup.id(), targetGroup.version(), null);
                 } finally {
                     SecurityContextHolder.clearContext();
                 }
@@ -272,7 +272,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
         assertThat(countSupportAudits()).isEqualTo(supportAuditsBefore);
 
         setSecurity(platform);
-        SupportGroupRecord reopened = administration.reopen(targetGroup.id(), versionOf(targetGroup.id()));
+        SupportGroupRecord reopened = administration.reopen(targetGroup.id(), versionOf(targetGroup.id()), null);
         SecurityContextHolder.clearContext();
 
         try (var pool = Executors.newSingleThreadExecutor()) {
@@ -280,7 +280,7 @@ class SupportGroupInactiveIT extends AbstractIntegrationTest {
                 int leaderPid = pid();
                 setSecurity(platform);
                 try {
-                    administration.suspend(targetGroup.id(), reopened.version());
+                    administration.suspend(targetGroup.id(), reopened.version(), null);
                 } finally {
                     SecurityContextHolder.clearContext();
                 }

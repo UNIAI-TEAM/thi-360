@@ -64,7 +64,7 @@ class UserOpsScopeApiIT extends AbstractKeycloakIntegrationTest {
         SupportGroupRecord group1 = createGroup("Tiếp nhận nội bộ", "Internal intake");
         SupportGroupRecord group2 = createGroup("Hỗ trợ đối soát", "Reconciliation support");
         SupportGroupRecord suspendedGroup = createGroup("Nhóm ngừng nhận", "Paused support");
-        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version());
+        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version(), null);
 
         StaffAccount targetB = createStaff("SUPPORT.VIEW");
         insertGrant(targetB.id(), "QUEUE", group2.id().toString());

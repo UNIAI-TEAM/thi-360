@@ -188,7 +188,7 @@ class SupportGroupAdministrationIT extends AbstractIntegrationTest {
         String suffix = shortSuffix();
         SupportGroupRecord created = administration.create("Nhóm vận hành " + suffix, "Ops team " + suffix);
 
-        SupportGroupRecord suspended = administration.suspend(created.id(), created.version());
+        SupportGroupRecord suspended = administration.suspend(created.id(), created.version(), null);
         assertThat(suspended.status()).isEqualTo(SupportGroupStatus.INACTIVE);
         assertThat(suspended.version()).isEqualTo(created.version() + 1);
         assertThat(directory.listActive()).noneMatch(g -> g.id().equals(created.id()));
@@ -201,12 +201,12 @@ class SupportGroupAdministrationIT extends AbstractIntegrationTest {
         assertThat(suspendAudit.path("before").path("status").asText()).isEqualTo("ACTIVE");
         assertThat(suspendAudit.path("after").path("status").asText()).isEqualTo("INACTIVE");
 
-        assertThatThrownBy(() -> administration.reopen(created.id(), created.version()))
+        assertThatThrownBy(() -> administration.reopen(created.id(), created.version(), null))
                 .isInstanceOf(ConflictException.class)
                 .extracting(ex -> ((ConflictException) ex).getCode())
                 .isEqualTo("VERSION_CONFLICT");
 
-        SupportGroupRecord reopened = administration.reopen(created.id(), suspended.version());
+        SupportGroupRecord reopened = administration.reopen(created.id(), suspended.version(), null);
         assertThat(reopened.status()).isEqualTo(SupportGroupStatus.ACTIVE);
         assertThat(reopened.version()).isEqualTo(suspended.version() + 1);
         assertThat(directory.listActive()).anyMatch(g -> g.id().equals(created.id()));
@@ -215,6 +215,112 @@ class SupportGroupAdministrationIT extends AbstractIntegrationTest {
         JsonNode reopenAudit = latestAudit(created.id(), "SUPPORT_GROUP_REOPEN");
         assertThat(reopenAudit.path("before").path("status").asText()).isEqualTo("INACTIVE");
         assertThat(reopenAudit.path("after").path("status").asText()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void lifecycleReasonMatrixPersistsNormalizedReasonRejectsOver500AndSkipsAuditOnNoOp() throws Exception {
+        setPlatformActor();
+        UUID originalIntakeId = directory.intakeGroupId();
+        String suffix = shortSuffix();
+        String exact500 = "z".repeat(500);
+        String tooLong = "z".repeat(501);
+
+        SupportGroupRecord group = administration.create("Nhóm dịch vụ " + suffix, "Service team " + suffix);
+        SupportGroupRecord peer = administration.create("Nhóm phụ " + suffix, "Peer team " + suffix);
+
+        try {
+            SupportGroupRecord s1 = administration.suspend(group.id(), group.version(), "  Gộp nhóm từ 16/12  ");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SUSPEND").path("reason").asText())
+                    .isEqualTo("Gộp nhóm từ 16/12");
+
+            int countBeforeSuspendNoOp = auditCountFor(group.id());
+            SupportGroupRecord sNoOp = administration.suspend(group.id(), s1.version(), "Lý do không đổi");
+            assertThat(sNoOp.version()).isEqualTo(s1.version());
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeSuspendNoOp);
+
+            assertThatThrownBy(() -> administration.reopen(group.id(), s1.version(), tooLong))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(ex -> assertReasonSizeError((ValidationException) ex));
+            assertThat(directory.find(group.id()).orElseThrow().active()).isFalse();
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeSuspendNoOp);
+
+            SupportGroupRecord r1 = administration.reopen(group.id(), s1.version(), "\t Mở lại dịch vụ \n");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_REOPEN").path("reason").asText())
+                    .isEqualTo("Mở lại dịch vụ");
+
+            int countBeforeReopenNoOp = auditCountFor(group.id());
+            SupportGroupRecord rNoOp = administration.reopen(group.id(), r1.version(), "Lý do không đổi");
+            assertThat(rNoOp.version()).isEqualTo(r1.version());
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeReopenNoOp);
+
+            assertThatThrownBy(() -> administration.suspend(group.id(), r1.version(), "  " + tooLong + "  "))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(ex -> assertReasonSizeError((ValidationException) ex));
+            assertThat(directory.find(group.id()).orElseThrow().active()).isTrue();
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeReopenNoOp);
+
+            assertThatThrownBy(() -> administration.makeIntake(group.id(), r1.version(), tooLong))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(ex -> assertReasonSizeError((ValidationException) ex));
+            assertThat(directory.intakeGroupId()).isEqualTo(originalIntakeId);
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeReopenNoOp);
+
+            SupportGroupRecord cur = r1;
+            for (String blank : new String[] {null, "", "   \t\n  "}) {
+                cur = administration.suspend(group.id(), cur.version(), blank);
+                assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SUSPEND").path("reason").isNull()).isTrue();
+                cur = administration.reopen(group.id(), cur.version(), blank);
+                assertThat(latestAudit(group.id(), "SUPPORT_GROUP_REOPEN").path("reason").isNull()).isTrue();
+            }
+
+            cur = administration.suspend(group.id(), cur.version(), "  " + exact500 + "  ");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SUSPEND").path("reason").asText()).isEqualTo(exact500);
+            cur = administration.reopen(group.id(), cur.version(), "  " + exact500 + "  ");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_REOPEN").path("reason").asText()).isEqualTo(exact500);
+
+            cur = administration.makeIntake(group.id(), cur.version(), "  Đặt nhóm tiếp nhận  ");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SET_INTAKE").path("reason").asText())
+                    .isEqualTo("Đặt nhóm tiếp nhận");
+
+            int countBeforeIntakeNoOp = auditCountFor(group.id());
+            SupportGroupRecord intakeNoOp = administration.makeIntake(group.id(), cur.version(), "Đặt tiếp nhận lặp");
+            assertThat(intakeNoOp.version()).isEqualTo(cur.version());
+            assertThat(auditCountFor(group.id())).isEqualTo(countBeforeIntakeNoOp);
+
+            SupportGroupRecord peerIntake = administration.makeIntake(peer.id(), peer.version(), null);
+            assertThat(latestAudit(peer.id(), "SUPPORT_GROUP_SET_INTAKE").path("reason").isNull()).isTrue();
+
+            cur = administration.makeIntake(group.id(), versionOf(group.id()), "");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SET_INTAKE").path("reason").isNull()).isTrue();
+
+            peerIntake = administration.makeIntake(peer.id(), versionOf(peer.id()), "   \t\n  ");
+            assertThat(latestAudit(peer.id(), "SUPPORT_GROUP_SET_INTAKE").path("reason").isNull()).isTrue();
+
+            cur = administration.makeIntake(group.id(), versionOf(group.id()), "  " + exact500 + "  ");
+            assertThat(latestAudit(group.id(), "SUPPORT_GROUP_SET_INTAKE").path("reason").asText())
+                    .isEqualTo(exact500);
+            assertThat(peerIntake.id()).isEqualTo(peer.id());
+            assertThat(cur.intake()).isTrue();
+        } finally {
+            if (!directory.intakeGroupId().equals(originalIntakeId)) {
+                administration.makeIntake(originalIntakeId, versionOf(originalIntakeId), null);
+            }
+        }
+    }
+
+    private static void assertReasonSizeError(ValidationException ex) {
+        assertThat(ex.getFieldErrors()).hasSize(1);
+        FieldError error = ex.getFieldErrors().getFirst();
+        assertThat(error.field()).isEqualTo("reason");
+        assertThat(error.code()).isEqualTo("SIZE");
+        assertThat(error.message()).isEqualTo("Lý do tối đa 500 ký tự");
+    }
+
+    private int versionOf(UUID groupId) {
+        Integer version = jdbc.queryForObject(
+                "SELECT version FROM identity.support_group WHERE id = ?", Integer.class, groupId);
+        assertThat(version).isNotNull();
+        return version;
     }
 
     private UUID setPlatformActor() {
@@ -231,7 +337,7 @@ class SupportGroupAdministrationIT extends AbstractIntegrationTest {
         String raw = jdbc.queryForObject("""
                 SELECT payload::text FROM shared.outbox_event
                 WHERE topic = 'audit' AND payload->>'targetId' = ? AND payload->>'action' = ?
-                ORDER BY created_at DESC LIMIT 1
+                ORDER BY created_at DESC, id DESC LIMIT 1
                 """, String.class, groupId.toString(), action);
         return mapper.readTree(raw);
     }

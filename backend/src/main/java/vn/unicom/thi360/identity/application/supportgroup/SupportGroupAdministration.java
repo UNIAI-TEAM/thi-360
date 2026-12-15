@@ -37,6 +37,7 @@ public class SupportGroupAdministration {
     private static final String MODULE = "identity";
     private static final String TARGET_TYPE = "SUPPORT_GROUP";
     private static final int MAX_NAME_LENGTH = 80;
+    private static final int MAX_REASON_LENGTH = 500;
     private static final String UNIQUE_VIOLATION = "23505";
 
     private final JdbcSupportGroupRepository repository;
@@ -81,7 +82,7 @@ public class SupportGroupAdministration {
         } catch (DataIntegrityViolationException ex) {
             throw translateUniqueViolation(ex);
         }
-        recordAudit(actor, "SUPPORT_GROUP_CREATE", saved, null, auditState(saved));
+        recordAudit(actor, "SUPPORT_GROUP_CREATE", saved, null, auditState(saved), null);
         return saved;
     }
 
@@ -99,11 +100,12 @@ public class SupportGroupAdministration {
         } catch (DataIntegrityViolationException ex) {
             throw translateUniqueViolation(ex);
         }
-        recordAudit(actor, "SUPPORT_GROUP_RENAME", updated, auditState(current), auditState(updated));
+        recordAudit(actor, "SUPPORT_GROUP_RENAME", updated, auditState(current), auditState(updated), null);
         return updated;
     }
 
-    public SupportGroupRecord suspend(UUID id, int expectedVersion) {
+    public SupportGroupRecord suspend(UUID id, int expectedVersion, String rawReason) {
+        String reason = normalizeOptionalReason(rawReason);
         repository.lockIntakeMutex();
         SupportGroupRecord current = requireLocked(id);
         if (current.intake()) {
@@ -116,11 +118,12 @@ public class SupportGroupAdministration {
         ActorSnapshot actor = resolveActor();
         SupportGroupRecord updated = repository.updateStatus(
                 id, SupportGroupStatus.INACTIVE, clock.instant(), actor.id());
-        recordAudit(actor, "SUPPORT_GROUP_SUSPEND", updated, auditState(current), auditState(updated));
+        recordAudit(actor, "SUPPORT_GROUP_SUSPEND", updated, auditState(current), auditState(updated), reason);
         return updated;
     }
 
-    public SupportGroupRecord reopen(UUID id, int expectedVersion) {
+    public SupportGroupRecord reopen(UUID id, int expectedVersion, String rawReason) {
+        String reason = normalizeOptionalReason(rawReason);
         SupportGroupRecord current = requireLocked(id);
         requireVersion(current, expectedVersion);
         if (current.isActive()) {
@@ -129,11 +132,12 @@ public class SupportGroupAdministration {
         ActorSnapshot actor = resolveActor();
         SupportGroupRecord updated = repository.updateStatus(
                 id, SupportGroupStatus.ACTIVE, clock.instant(), actor.id());
-        recordAudit(actor, "SUPPORT_GROUP_REOPEN", updated, auditState(current), auditState(updated));
+        recordAudit(actor, "SUPPORT_GROUP_REOPEN", updated, auditState(current), auditState(updated), reason);
         return updated;
     }
 
-    public SupportGroupRecord makeIntake(UUID id, int expectedVersion) {
+    public SupportGroupRecord makeIntake(UUID id, int expectedVersion, String rawReason) {
+        String reason = normalizeOptionalReason(rawReason);
         repository.lockIntakeMutex();
         SupportGroupRecord target = requireLocked(id);
         // Check active invariant before version so a concurrent suspend committing first yields INTAKE_CONFLICT.
@@ -158,7 +162,7 @@ public class SupportGroupAdministration {
             before.put("previousIntakeNameVi", previousIntake.nameVi());
             before.put("previousIntakeNameEn", previousIntake.nameEn());
         }
-        recordAudit(actor, "SUPPORT_GROUP_SET_INTAKE", updated, before, auditState(updated));
+        recordAudit(actor, "SUPPORT_GROUP_SET_INTAKE", updated, before, auditState(updated), reason);
         return updated;
     }
 
@@ -171,6 +175,21 @@ public class SupportGroupAdministration {
         if (current.version() != expectedVersion) {
             throw new ConflictException(CODE_VERSION_CONFLICT);
         }
+    }
+
+    private String normalizeOptionalReason(String rawReason) {
+        if (rawReason == null) {
+            return null;
+        }
+        String trimmed = rawReason.strip();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_REASON_LENGTH) {
+            throw new ValidationException(List.of(
+                    new FieldError("reason", "SIZE", messages.get("ops.scope.reason.size"))));
+        }
+        return trimmed;
     }
 
     private ValidatedNames validateNames(String rawVi, String rawEn) {
@@ -252,11 +271,13 @@ public class SupportGroupAdministration {
             String action,
             SupportGroupRecord group,
             Map<String, Object> before,
-            Map<String, Object> after) {
+            Map<String, Object> after,
+            String reason) {
         audit.record(AuditEvent.builder(MODULE, action)
                 .target(TARGET_TYPE, group.id().toString(), group.nameVi())
                 .before(before)
                 .after(after)
+                .reason(reason)
                 .actor(actor.id(), actor.username(), null, actor.type())
                 .build());
     }

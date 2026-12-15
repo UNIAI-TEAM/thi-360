@@ -157,7 +157,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         } finally {
             GroupRow currentOldIntake = loadGroupRow(intakeBefore.id());
             if (!currentOldIntake.intake()) {
-                groupAdmin.makeIntake(intakeBefore.id(), currentOldIntake.version());
+                groupAdmin.makeIntake(intakeBefore.id(), currentOldIntake.version(), null);
             }
         }
         assertThat(intakeGroupIds()).containsExactly(intakeBefore.id());
@@ -167,7 +167,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
     void manageOnlyUserSeesAllGroupsIncludingSuspendedCountsActiveMembersAndValidatesFields() throws Exception {
         SupportGroupRecord activeGroup = createGroup("Hỗ trợ thanh toán", "Payment support");
         SupportGroupRecord suspendedGroup = createGroup("Nhóm tạm ngưng", "Suspended team");
-        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version());
+        suspendedGroup = groupAdmin.suspend(suspendedGroup.id(), suspendedGroup.version(), null);
 
         UUID activeMember = insertAppUser("Nguyễn Văn An", "an.member." + shortId(), "an.member@example.com", 2, false);
         UUID inactiveMember = insertAppUser("Lê Thị Hoa", "hoa.inactive." + shortId(), "hoa@example.com", 3, false);
@@ -369,7 +369,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant);
         assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 1);
 
-        groupAdmin.suspend(group1.id(), group1.version());
+        groupAdmin.suspend(group1.id(), group1.version(), null);
 
         mockMvc.perform(writePost(
                         USERS_BASE + "/" + targetB + "/ops-scope/revocations",
@@ -397,7 +397,7 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         assertThat(loadScopeAudits(userK.id(), targetB)).containsExactly(expectedGrant, expectedRevoke);
         assertThat(countAllScopeAudits(targetB)).isEqualTo(totalAuditsBeforeK + 2);
 
-        groupAdmin.reopen(group1.id(), group1.version() + 1);
+        groupAdmin.reopen(group1.id(), group1.version() + 1, null);
         jdbc.update("UPDATE identity.user_account SET status = 3 WHERE id = ?", targetB);
 
         mockMvc.perform(writePost(
@@ -534,6 +534,153 @@ class SupportGroupAdminApiIT extends AbstractKeycloakIntegrationTest {
         flushOutbox();
         assertThat(loadGroupRow(group.id())).isEqualTo(beforeReopen);
         assertThat(countGroupAudits(group.id())).isEqualTo(auditsBeforeReopen);
+    }
+
+    @Test
+    void lifecycleActionsReasonMatrixCoversOmittedEmptyBlankExact500AndUnchangedNoOp() throws Exception {
+        AuthSession platform = loginPlatformAdmin();
+        GroupRow intakeBefore = loadCurrentIntakeRow();
+        String exact500 = "x".repeat(500);
+
+        SupportGroupRecord group = createGroup("Nhóm ma trận", "Matrix team");
+        int v = group.version();
+
+        mockMvc.perform(writePost(BASE + "/" + group.id() + "/suspend", platform, Map.of("version", v)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SUSPEND")).isNull();
+        assertAuditApiLatestReason(platform.access(), group.id(), "SUPPORT_GROUP_SUSPEND", null);
+
+        int auditsBeforeNoOpSuspend = countGroupAudits(group.id());
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/suspend",
+                        platform,
+                        Map.of("version", v, "reason", "Lý do không đổi trạng thái")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.version").value(v));
+        flushOutbox();
+        assertThat(countGroupAudits(group.id())).isEqualTo(auditsBeforeNoOpSuspend);
+
+        mockMvc.perform(writePost(BASE + "/" + group.id() + "/reopen", platform, Map.of("version", v)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_REOPEN")).isNull();
+        assertAuditApiLatestReason(platform.access(), group.id(), "SUPPORT_GROUP_REOPEN", null);
+
+        int auditsBeforeNoOpReopen = countGroupAudits(group.id());
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/reopen",
+                        platform,
+                        Map.of("version", v, "reason", "Lý do mở lại lặp")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.version").value(v));
+        flushOutbox();
+        assertThat(countGroupAudits(group.id())).isEqualTo(auditsBeforeNoOpReopen);
+
+        mockMvc.perform(writePost(BASE + "/" + group.id() + "/suspend", platform, Map.of("version", v, "reason", "")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SUSPEND")).isNull();
+
+        mockMvc.perform(writePost(BASE + "/" + group.id() + "/reopen", platform, Map.of("version", v, "reason", "")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_REOPEN")).isNull();
+
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/suspend", platform, Map.of("version", v, "reason", "   \t\n  ")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SUSPEND")).isNull();
+
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/reopen", platform, Map.of("version", v, "reason", "   \t\n  ")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_REOPEN")).isNull();
+
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/suspend",
+                        platform,
+                        Map.of("version", v, "reason", "  " + exact500 + "  ")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SUSPEND")).isEqualTo(exact500);
+        assertAuditApiLatestReason(platform.access(), group.id(), "SUPPORT_GROUP_SUSPEND", exact500);
+
+        mockMvc.perform(writePost(
+                        BASE + "/" + group.id() + "/reopen",
+                        platform,
+                        Map.of("version", v, "reason", "  " + exact500 + "  ")))
+                .andExpect(status().isOk());
+        v++;
+        flushOutbox();
+        assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_REOPEN")).isEqualTo(exact500);
+        assertAuditApiLatestReason(platform.access(), group.id(), "SUPPORT_GROUP_REOPEN", exact500);
+
+        SupportGroupRecord intakeOther = createGroup("Nhóm tiếp nhận phụ", "Secondary intake");
+        try {
+            mockMvc.perform(writePost(BASE + "/" + group.id() + "/make-intake", platform, Map.of("version", v)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.intake").value(true));
+            v++;
+            flushOutbox();
+            assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SET_INTAKE")).isNull();
+            assertAuditApiLatestReason(platform.access(), group.id(), "SUPPORT_GROUP_SET_INTAKE", null);
+
+            int auditsBeforeNoOpIntake = countGroupAudits(group.id());
+            mockMvc.perform(writePost(
+                            BASE + "/" + group.id() + "/make-intake",
+                            platform,
+                            Map.of("version", v, "reason", "Đặt tiếp nhận lặp")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.intake").value(true))
+                    .andExpect(jsonPath("$.version").value(v));
+            flushOutbox();
+            assertThat(countGroupAudits(group.id())).isEqualTo(auditsBeforeNoOpIntake);
+
+            mockMvc.perform(writePost(
+                            BASE + "/" + intakeOther.id() + "/make-intake",
+                            platform,
+                            Map.of("version", intakeOther.version(), "reason", "")))
+                    .andExpect(status().isOk());
+            flushOutbox();
+            assertThat(latestGroupAuditReason(intakeOther.id(), "SUPPORT_GROUP_SET_INTAKE")).isNull();
+
+            mockMvc.perform(writePost(
+                            BASE + "/" + group.id() + "/make-intake",
+                            platform,
+                            Map.of("version", loadGroupRow(group.id()).version(), "reason", "   \t\n  ")))
+                    .andExpect(status().isOk());
+            flushOutbox();
+            assertThat(latestGroupAuditReason(group.id(), "SUPPORT_GROUP_SET_INTAKE")).isNull();
+
+            mockMvc.perform(writePost(
+                            BASE + "/" + intakeOther.id() + "/make-intake",
+                            platform,
+                            Map.of("version", loadGroupRow(intakeOther.id()).version(), "reason", "  " + exact500 + "  ")))
+                    .andExpect(status().isOk());
+            flushOutbox();
+            assertThat(latestGroupAuditReason(intakeOther.id(), "SUPPORT_GROUP_SET_INTAKE")).isEqualTo(exact500);
+            assertAuditApiLatestReason(platform.access(), intakeOther.id(), "SUPPORT_GROUP_SET_INTAKE", exact500);
+        } finally {
+            GroupRow currentOldIntake = loadGroupRow(intakeBefore.id());
+            if (!currentOldIntake.intake()) {
+                groupAdmin.makeIntake(intakeBefore.id(), currentOldIntake.version(), null);
+            }
+        }
+        assertThat(intakeGroupIds()).containsExactly(intakeBefore.id());
     }
 
     private void assertMembershipMatchesOpsScope(
