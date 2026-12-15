@@ -44,13 +44,13 @@ import { formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { useListUrlState } from "@/lib/list-url-state";
+import { groupLabel, groupSearchText } from "./group-label";
 import {
   CopyIdButton,
   canModifySupport,
   denied,
   formatIncidentDuration,
   formatIncidentWindowText,
-  formatQueueLabel,
   formatRelativeTime,
   formatShortVietnamDateTime,
   incidentStatusTone,
@@ -208,6 +208,7 @@ function CreateIncidentDialog({
   onCreated: () => void;
 }) {
   const { client, user, t } = desk;
+  const locale = useLocale();
   const [selectedQueueId, setSelectedQueueId] = useState("");
   const [title, setTitle] = useState("");
   const [lostAtLocal, setLostAtLocal] = useState("");
@@ -235,11 +236,15 @@ function CreateIncidentDialog({
     () =>
       queues
         .filter((q): q is typeof q & { queueId: string } => Boolean(q.queueId))
-        .map((q) => ({
-          value: q.queueId,
-          label: formatQueueLabel(q.code, q.defaultIntake, t),
-        })),
-    [queues, t],
+        .map((q) => {
+          const text = groupLabel(q, locale, t("unknown"));
+          return {
+            value: q.queueId,
+            label: text,
+            textValue: groupSearchText(q) || text,
+          };
+        }),
+    [queues, locale, t],
   );
 
   const lostAtIso = lostAtLocal ? vietnamDateTimeLocalToIso(lostAtLocal) : null;
@@ -494,7 +499,7 @@ function IncidentRows({
         header: t("teamLabel"),
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text">
-            {formatQueueLabel(row.original.queueCode, row.original.defaultIntakeQueue, t)}
+            {groupLabel(row.original, locale, t("unknown"))}
           </span>
         ),
       },
@@ -591,7 +596,7 @@ function IncidentRows({
                 },
                 {
                   label: t("teamLabel"),
-                  value: formatQueueLabel(row.queueCode, row.defaultIntakeQueue, t),
+                  value: groupLabel(row, locale, t("unknown")),
                 },
                 { label: t("creatorColumn"), value: creatorMetaText(row, t) },
                 createdShort ? { label: t("createdAtColumn"), value: createdShort } : false,

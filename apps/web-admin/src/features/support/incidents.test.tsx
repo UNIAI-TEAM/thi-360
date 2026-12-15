@@ -65,8 +65,8 @@ it.each([320, 1100])(
           code: "SC261210VNP001",
           title: "Gián đoạn cổng thanh toán VNPAY",
           createdAt: "2026-12-10T05:50:00Z",
-          queueCode: "NH-EB5AD7",
-          defaultIntakeQueue: true,
+          queueNameVi: "Tiếp nhận chung",
+          queueNameEn: "General intake",
           linkedTicketCount: 4,
           creatorName: "Phạm Minh Anh",
           creatorUsername: "anh.pm",
@@ -77,8 +77,8 @@ it.each([320, 1100])(
           code: "SC261210LGN002",
           title: "Lỗi đăng nhập đồng loạt",
           createdAt: "2026-12-10T04:00:00Z",
-          queueCode: "NH-9F2C10",
-          defaultIntakeQueue: false,
+          queueNameVi: "Hỗ trợ thanh toán",
+          queueNameEn: "Payment support",
           linkedTicketCount: 0,
           creatorName: "Quản trị hệ thống",
           creatorUsername: "sys.admin",
@@ -102,7 +102,7 @@ it.each([320, 1100])(
 
     const rowA = linkA.closest(width === 320 ? "li" : "tr")!;
     expect(rowA).toHaveTextContent("SC261210VNP001");
-    expect(rowA).toHaveTextContent("Nhóm tiếp nhận mặc định");
+    expect(rowA).toHaveTextContent("Tiếp nhận chung");
     expect(rowA).toHaveTextContent("4 phiếu");
     expect(rowA).toHaveTextContent("Phạm Minh Anh");
     expect(rowA).toHaveTextContent("anh.pm");
@@ -112,7 +112,7 @@ it.each([320, 1100])(
     expect(linkB).toHaveAttribute("href", `/support/incidents/${idB}`);
     const rowB = linkB.closest(width === 320 ? "li" : "tr")!;
     expect(rowB).toHaveTextContent("SC261210LGN002");
-    expect(rowB).toHaveTextContent("Nhóm hỗ trợ NH-9F2C10");
+    expect(rowB).toHaveTextContent("Hỗ trợ thanh toán");
     expect(rowB).toHaveTextContent("0 phiếu");
     expect(rowB).toHaveTextContent("Quản trị hệ thống");
     expect(rowB).toHaveTextContent("Nền tảng");
@@ -195,8 +195,8 @@ it("handles loading, empty, error, and cursor pagination states", async () => {
         code: "SC261210PAG003",
         title: "Sự cố trang 2",
         createdAt: "2026-12-10T03:00:00Z",
-        queueCode: "NH-EB5AD7",
-        defaultIntakeQueue: true,
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
         linkedTicketCount: 1,
       },
     ],
@@ -226,8 +226,8 @@ it("links back to /support/incidents from Incident detail and shows readable met
       code: "SC261210DET009",
       title: "Sự cố hệ thống chấm điểm",
       createdAt: "2026-12-10T05:00:00Z",
-      queueCode: "NH-EB5AD7",
-      defaultIntakeQueue: true,
+      queueNameVi: "Tiếp nhận chung",
+      queueNameEn: "General intake",
       linkedTicketCount: 1,
       creatorName: "Trần Thị Hỗ Trợ",
       creatorUsername: "support01",
@@ -251,7 +251,7 @@ it("links back to /support/incidents from Incident detail and shows readable met
     "href",
     "/support/incidents",
   );
-  expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
+  expect(screen.getByText("Tiếp nhận chung")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
   expect(screen.getByRole("link", { name: "Chưa thấy điểm sau khi nộp bài" })).toHaveAttribute(
     "href",
@@ -307,15 +307,20 @@ it("filters incidents by status, creates an incident via dialog, and remembers s
         lostAt: "2026-12-09T01:00:00Z",
         restoredAt: "2026-12-11T03:00:00Z",
         platformFaultConfirmed: true,
-        queueCode: "NH-EB5AD7",
-        defaultIntakeQueue: true,
+        queueNameVi: "Tiếp nhận chung",
+        queueNameEn: "General intake",
         linkedTicketCount: 2,
         scopeCount: 1,
       },
     ],
   });
   vi.spyOn(api, "listSupportIncidentQueues").mockResolvedValue([
-    { queueId: "01a25ed2-0010-7000-8000-000000000099", code: "NH-EB5AD7", defaultIntake: true },
+    {
+      queueId: "01a25ed2-0010-7000-8000-000000000099",
+      defaultIntake: true,
+      nameVi: "Tiếp nhận chung",
+      nameEn: "General intake",
+    },
   ]);
   const createSpy = vi
     .spyOn(api, "createSupportIncident")
@@ -365,8 +370,8 @@ it("manages incident details, searchable scope, platform fault confirmation, bat
       lostAt: "2026-12-08T01:00:00Z",
       restoredAt: "2026-12-10T03:00:00Z",
       platformFaultConfirmed: false,
-      queueCode: "NH-EB5AD7",
-      defaultIntakeQueue: true,
+      queueNameVi: "Tiếp nhận chung",
+      queueNameEn: "General intake",
       linkedTicketCount: 1,
       scopeCount: 1,
       creatorName: "Nguyễn Văn Hỗ Trợ",

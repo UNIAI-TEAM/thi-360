@@ -47,10 +47,12 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useLocale } from "next-intl";
 import { useMemo, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { useListBackHref } from "@/lib/list-return";
+import { groupLabel } from "./group-label";
 import { translateOutageReason } from "./outage-assessment-dialog";
 import {
   CopyIdButton,
@@ -60,7 +62,6 @@ import {
   DeskDetailError,
   formatIncidentDuration,
   formatIncidentWindowText,
-  formatQueueLabel,
   formatTicketCode,
   incidentStatusTone,
   scopeOptions,
@@ -315,6 +316,7 @@ function sameScopeIds(a: DraftScope[], b: DraftScope[]): boolean {
 export function Incident({ id }: { id: string }) {
   const desk = useDesk();
   const { client, user, t } = desk;
+  const locale = useLocale();
   const queryClient = useQueryClient();
 
   const q = useQuery({
@@ -461,10 +463,7 @@ export function Incident({ id }: { id: string }) {
       ? t("incidentBatchAssessDisabledNoTickets")
       : null;
 
-  const teamText =
-    incident.queueCode || incident.defaultIntakeQueue
-      ? formatQueueLabel(incident.queueCode, incident.defaultIntakeQueue, t)
-      : null;
+  const teamText = groupLabel(incident, locale) || null;
   const creatorText =
     incident.creatorName?.trim() ||
     incident.creatorUsername?.trim() ||

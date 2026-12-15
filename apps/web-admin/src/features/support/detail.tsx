@@ -61,6 +61,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
+import { useLocale } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
@@ -69,6 +70,7 @@ import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
+import { groupLabel, groupSearchText } from "./group-label";
 import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
 import { formatHistoryReason, OutageAssessmentDialog } from "./outage-assessment-dialog";
 import {
@@ -79,7 +81,6 @@ import {
   denied,
   DeskDetailError,
   deskErrorStatus,
-  formatQueueLabel,
   formatSenderSummary,
   formatShortVietnamDateTime,
   formatTicketCode,
@@ -405,6 +406,7 @@ function CaseFile({
   reload: () => Promise<void>;
 }) {
   const { client, t, tQuestion, user } = desk;
+  const locale = useLocale();
   const search = useSearchParams();
   const sourceContext = new URLSearchParams({ supportTicket: id });
   const queue = cleanFilter(new URLSearchParams(search.toString())).toString();
@@ -655,14 +657,14 @@ function CaseFile({
       transferQueues
         .filter((q): q is QueueOption & { queueId: string } => Boolean(q.queueId))
         .map((q) => {
-          const text = formatQueueLabel(q.code, q.defaultIntake, t);
+          const text = groupLabel(q, locale, t("unknown"));
           return {
             value: q.queueId,
-            textValue: `${text} ${q.code ?? ""}`.trim(),
+            textValue: groupSearchText(q) || text,
             label: text,
           };
         }),
-    [transferQueues, t],
+    [transferQueues, locale, t],
   );
 
   function openDialog(nextCmd: DialogCommand) {
@@ -1237,7 +1239,7 @@ function CaseFile({
               <div className="flex flex-col gap-0.5">
                 <dt className="text-caption text-text-muted">{t("teamLabel")}</dt>
                 <dd className="text-text">
-                  {formatQueueLabel(record.queueCode, record.defaultIntakeQueue, t)}
+                  {groupLabel(record, locale, t("unknown"))}
                 </dd>
               </div>
 

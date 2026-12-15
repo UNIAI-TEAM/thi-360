@@ -335,8 +335,8 @@ it("shows short code, student and assignee names in Detail without raw UUIDs and
   vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
     version: 2,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId,
     ownerName: "Nguyễn Văn An",
     ownerUsername: "an.nv",
@@ -365,7 +365,7 @@ it("shows short code, student and assignee names in Detail without raw UUIDs and
   expect(screen.getByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
   expect(screen.getByText("support01")).toBeVisible();
-  expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
+  expect(screen.getByText("Tiếp nhận chung")).toBeVisible();
   expect(screen.getAllByText(shortCode).length).toBeGreaterThanOrEqual(1);
 
   // Raw UUIDs must NOT appear anywhere in visible text
@@ -387,8 +387,8 @@ it("shows primary action and More menu items strictly according to ticket state 
   const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
     version: 1,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId: "owner-1",
     ownerName: "Nguyễn Văn An",
     summary: "Cần hỗ trợ thanh toán",
@@ -418,7 +418,12 @@ it("shows primary action and More menu items strictly according to ticket state 
     },
   ]);
   vi.spyOn(api, "listSupportTransferQueues").mockResolvedValue([
-    { queueId: otherQueueId, code: "NH-OTHER1", defaultIntake: false },
+    {
+      queueId: otherQueueId,
+      defaultIntake: false,
+      nameVi: "Hỗ trợ thanh toán",
+      nameEn: "Payment support",
+    },
   ]);
   vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
     items: [{ incidentId: incId, code: "SC261210INC001", title: "Gián đoạn VNPAY" }],
@@ -443,8 +448,8 @@ it("shows primary action and More menu items strictly according to ticket state 
   getTicket.mockResolvedValue({
     version: 3,
     queueId: "queue-1",
-    queueCode: "NH-EB5AD7",
-    defaultIntakeQueue: true,
+    queueNameVi: "Tiếp nhận chung",
+    queueNameEn: "General intake",
     ownerId: "owner-1",
     ownerName: "Nguyễn Văn An",
     assignee: { realm: "APP", id: "agent", displayName: "Nhân viên Hiện Tại", username: "agent" },
