@@ -27,6 +27,7 @@ export interface ReasonDialogProps {
   reasonLabel?: string;
   reasonHint?: string;
   reasonPlaceholder?: string;
+  requireReason?: boolean;
   maxLength?: number;
   tone?: "danger" | "primary";
   loading?: boolean;
@@ -42,6 +43,7 @@ interface ReasonDialogBodyProps {
   reasonLabel: string;
   reasonHint?: string;
   reasonPlaceholder?: string;
+  requireReason: boolean;
   maxLength: number;
   tone: "danger" | "primary";
   loading: boolean;
@@ -56,6 +58,7 @@ function ReasonDialogBody({
   reasonLabel,
   reasonHint,
   reasonPlaceholder,
+  requireReason,
   maxLength,
   tone,
   loading,
@@ -89,7 +92,7 @@ function ReasonDialogBody({
   // để lý do trống hoặc vượt quá giới hạn luôn báo lỗi ngay tại ô và đưa focus về ô.
   const handleConfirm = () => {
     const trimmed = reason.trim();
-    if (trimmed.length === 0) {
+    if (requireReason && trimmed.length === 0) {
       setValidationError("required");
       reasonRef.current?.focus();
       return;
@@ -105,7 +108,12 @@ function ReasonDialogBody({
 
   return (
     <>
-      <FormField label={reasonLabel} required hint={reasonHint} error={fieldError}>
+      <FormField
+        label={reasonLabel}
+        required={requireReason}
+        hint={reasonHint}
+        error={fieldError}
+      >
         {(field) => (
           <Textarea
             {...field}
@@ -148,6 +156,7 @@ export function ReasonDialog({
   reasonLabel,
   reasonHint,
   reasonPlaceholder,
+  requireReason = true,
   maxLength = REASON_MAX_LENGTH,
   tone = "danger",
   loading = false,
@@ -155,6 +164,7 @@ export function ReasonDialog({
   onConfirm,
 }: ReasonDialogProps) {
   const t = useTranslations("supportGroups.reasonDialog");
+  const resolvedLabel = reasonLabel ?? t(requireReason ? "label" : "optionalLabel");
   const resolvedHint =
     reasonHint === undefined ? t("hint", { max: maxLength }) : reasonHint || undefined;
 
@@ -172,9 +182,10 @@ export function ReasonDialog({
           <ReasonDialogBody
             confirmLabel={confirmLabel}
             cancelLabel={cancelLabel ?? t("cancel")}
-            reasonLabel={reasonLabel ?? t("label")}
+            reasonLabel={resolvedLabel}
             reasonHint={resolvedHint}
             reasonPlaceholder={reasonPlaceholder}
+            requireReason={requireReason}
             maxLength={maxLength}
             tone={tone}
             loading={loading}

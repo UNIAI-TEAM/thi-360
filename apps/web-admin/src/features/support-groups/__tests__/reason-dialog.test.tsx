@@ -168,4 +168,46 @@ describe("ReasonDialog", () => {
     await user.click(screen.getByRole("button", { name: "Remove from team" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Reason must be at most 500 characters.");
   });
+
+  it("chế độ không bắt buộc (D-41): nhãn ghi không bắt buộc, bỏ trống hoặc toàn khoảng trắng vẫn xác nhận được với chuỗi rỗng", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = setup({ requireReason: false });
+    const textarea = screen.getByRole("textbox", { name: "Lý do (không bắt buộc)" });
+
+    expect(textarea).not.toHaveAttribute("aria-required");
+
+    await user.click(screen.getByRole("button", { name: "Gỡ khỏi nhóm" }));
+    expect(onConfirm).toHaveBeenCalledWith("");
+
+    await user.type(textarea, "   ");
+    await user.click(screen.getByRole("button", { name: "Gỡ khỏi nhóm" }));
+    expect(onConfirm).toHaveBeenLastCalledWith("");
+    expect(textarea).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("chế độ không bắt buộc (D-41): nhập lý do hợp lệ gửi lý do đã cắt khoảng trắng; 501 ký tự báo lỗi tại ô và không gửi", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = setup({ requireReason: false });
+    const textarea = screen.getByRole("textbox", { name: "Lý do (không bắt buộc)" });
+    const confirm = screen.getByRole("button", { name: "Gỡ khỏi nhóm" });
+
+    fireEvent.change(textarea, { target: { value: "b".repeat(REASON_MAX_LENGTH + 1) } });
+    await user.click(confirm);
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(textarea).toHaveAttribute("aria-invalid", "true");
+    expect(textarea).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Lý do tối đa 500 ký tự.");
+
+    fireEvent.change(textarea, { target: { value: "  Gộp nhóm từ 16/12  " } });
+    expect(textarea).not.toHaveAttribute("aria-invalid");
+
+    await user.click(confirm);
+    expect(onConfirm).toHaveBeenCalledWith("Gộp nhóm từ 16/12");
+  });
+
+  it("chế độ không bắt buộc ở tiếng Anh hiện nhãn Reason (optional)", () => {
+    setup({ requireReason: false }, { locale: "en" });
+    expect(screen.getByRole("textbox", { name: "Reason (optional)" })).toBeInTheDocument();
+  });
 });

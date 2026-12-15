@@ -12537,6 +12537,7 @@
   "supportGroups": {
     "reasonDialog": {
       "label": "Reason",
+      "optionalLabel": "Reason (optional)",
       "hint": "Up to {max} characters. The reason will be recorded in the audit log.",
       "required": "Please enter a reason.",
       "tooLong": "Reason must be at most {max} characters.",

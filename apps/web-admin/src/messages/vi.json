@@ -12537,6 +12537,7 @@
   "supportGroups": {
     "reasonDialog": {
       "label": "Lý do",
+      "optionalLabel": "Lý do (không bắt buộc)",
       "hint": "Tối đa {max} ký tự. Lý do sẽ được lưu vào nhật ký.",
       "required": "Vui lòng nhập lý do.",
       "tooLong": "Lý do tối đa {max} ký tự.",
