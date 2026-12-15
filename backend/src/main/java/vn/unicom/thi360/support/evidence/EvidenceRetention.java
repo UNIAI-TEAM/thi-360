@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.support.realtime.SupportSignals;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -19,25 +20,51 @@ public class EvidenceRetention {
     private final TransactionTemplate tx;
     private final EvidenceService files;
     private final Clock clock;
+    private final SupportSignals signals;
 
-    EvidenceRetention(JdbcTemplate db, TransactionTemplate tx, EvidenceService files, Clock clock) {
+    EvidenceRetention(
+            JdbcTemplate db,
+            TransactionTemplate tx,
+            EvidenceService files,
+            Clock clock,
+            SupportSignals signals) {
         this.db = db;
         this.tx = tx;
         this.files = files;
         this.clock = clock;
+        this.signals = signals;
     }
 
     @Scheduled(fixedDelayString = "${thi360.support.evidence.cleanup-delay:PT10M}")
     public void sweep() {
         var now = Timestamp.from(clock.instant());
         tx.executeWithoutResult(
-                s ->
-                        db.update(
-                                """
+                s -> {
+                    record HiddenMessage(UUID ticketId, UUID ownerId, String kind, boolean hasFiles) {}
+                    var hidden =
+                            db.query(
+                                    """
 UPDATE support.message m SET body=NULL,hidden=true FROM support.ticket t WHERE t.id=m.ticket_id
   AND m.body IS NOT NULL AND support.evidence_due(m.received_at,t.closed_at,true)<=?
+RETURNING m.ticket_id, t.owner_id, m.kind, EXISTS (SELECT 1 FROM support.message_file mf WHERE mf.message_id=m.id) AS has_files
 """,
-                                now));
+                                    (r, i) ->
+                                            new HiddenMessage(
+                                                    r.getObject("ticket_id", UUID.class),
+                                                    r.getObject("owner_id", UUID.class),
+                                                    r.getString("kind"),
+                                                    r.getBoolean("has_files")),
+                                    now);
+                    for (var row : hidden) {
+                        if ("NOTE".equals(row.kind())) {
+                            signals.deskTickets();
+                        } else if (row.hasFiles()) {
+                            signals.ticketThreadAndUpload(row.ticketId(), row.ownerId());
+                        } else {
+                            signals.ticketThread(row.ticketId(), row.ownerId());
+                        }
+                    }
+                });
         var due =
                 db.queryForList(
                         """
@@ -65,7 +92,9 @@ ORDER BY e.received_at,e.id LIMIT 256
                         var item = files.lock(id);
                         if (item.held()) return;
                         files.storage().delete(EvidenceObjects.key(id));
-                        db.update("DELETE FROM support.evidence_erasure WHERE file_id=?", id);
+                        if (db.update("DELETE FROM support.evidence_erasure WHERE file_id=?", id) > 0) {
+                            signals.deskTickets();
+                        }
                     });
         }
     }

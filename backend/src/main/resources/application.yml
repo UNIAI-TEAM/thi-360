@@ -306,6 +306,9 @@ thi360:
       service-account-path: ${THI360_PUSH_FCM_SERVICE_ACCOUNT_PATH:}
       base-url: ${THI360_PUSH_FCM_BASE_URL:https://fcm.googleapis.com}
       token-uri-override: ${THI360_PUSH_FCM_TOKEN_URI:}
+    worker:
+      scheduling-enabled: true
+      poll-delay: PT2S
 ---
 spring:
   config:
