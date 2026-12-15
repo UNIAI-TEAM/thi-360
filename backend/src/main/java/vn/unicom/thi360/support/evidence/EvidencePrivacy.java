@@ -75,7 +75,7 @@ RETURNING m.ticket_id, t.owner_id, m.kind, EXISTS (SELECT 1 FROM support.message
                             report.ticketId(),
                             body);
             for (var row : hidden) {
-                emitHiddenMessage(row.ticketId(), row.ownerId(), row.kind(), row.hasFiles());
+                signals.hiddenMessage(row.ticketId(), row.ownerId(), row.kind(), row.hasFiles());
             }
         }
         cases.eraseMessage(report.ticketId(), report.messageId());
@@ -116,7 +116,7 @@ RETURNING kind, EXISTS (SELECT 1 FROM support.message_file mf WHERE mf.message_i
                             (r, i) -> new HiddenMessage(r.getString("kind"), r.getBoolean("has_files")),
                             ticket);
             for (var row : hidden) {
-                emitHiddenMessage(ticket, owner, row.kind(), row.hasFiles());
+                signals.hiddenMessage(ticket, owner, row.kind(), row.hasFiles());
             }
             if (db.update(
                             """
@@ -184,16 +184,6 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
                 || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
                 || item.state() == EvidenceService.State.QUARANTINED) files.revoke(file);
         else files.event(Operation.FILE_PROCESSED, file);
-    }
-
-    private void emitHiddenMessage(UUID ticketId, UUID ownerId, String kind, boolean hasFiles) {
-        if ("NOTE".equals(kind)) {
-            signals.deskTickets();
-        } else if (hasFiles) {
-            signals.ticketThreadAndUpload(ticketId, ownerId);
-        } else {
-            signals.ticketThread(ticketId, ownerId);
-        }
     }
 
     EvidenceService.Content readHeld(UUID file, UUID caseId, boolean head) {
