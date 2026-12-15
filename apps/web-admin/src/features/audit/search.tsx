@@ -340,6 +340,21 @@ function resolveCanonicalKey(labels: ReadonlyMap<string, string>, raw: string | 
 
 const EXCLUDED_MODULE_ALIASES: ReadonlySet<string> = new Set(["questionbank"]);
 
+function canonicalAuditFilterResource(search: string): string {
+  const parsed = readFilters(new URLSearchParams(search));
+  if (parsed) {
+    const next = listParams({ ...parsed, page: 0 });
+    next.delete("page");
+    next.sort();
+    return next.toString();
+  }
+  const next = new URLSearchParams(search);
+  next.delete("page");
+  next.delete("returnTo");
+  next.sort();
+  return next.toString();
+}
+
 function Results({ scope, search }: { scope: string; search: string }) {
   const t = useTranslations("journal"),
     locale = useLocale(),
@@ -372,20 +387,7 @@ function Results({ scope, search }: { scope: string; search: string }) {
     const clean = listParams(q ?? {}).toString();
     rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const filterResource = useMemo(() => {
-    const parsed = readFilters(new URLSearchParams(search));
-    if (parsed) {
-      const next = listParams({ ...parsed, page: 0 });
-      next.delete("page");
-      next.sort();
-      return next.toString();
-    }
-    const next = new URLSearchParams(search);
-    next.delete("page");
-    next.delete("returnTo");
-    next.sort();
-    return next.toString();
-  }, [search]);
+  const filterResource = canonicalAuditFilterResource(search);
   const listSource = useMemo(
     () => REALTIME_SOURCES.auditList.source(filterResource),
     [filterResource],
