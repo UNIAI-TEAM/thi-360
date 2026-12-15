@@ -231,8 +231,10 @@ struct ReviewModel: Equatable, Sendable {
                 partial += 1
             case .wrong:
                 wrong += 1
-            case .blank, .pendingReview, .unknown, .none:
+            case .blank, .pendingReview, .none:
                 blank += 1
+            case .unknown:
+                break
             }
         }
 

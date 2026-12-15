@@ -344,6 +344,9 @@ final class UnknownListItemTests: XCTestCase {
         let unknownGroup = try XCTUnwrap(model.groups.first { $0.id == "item-future" })
         XCTAssertEqual(unknownGroup.outcome, .unknown, "Unknown review outcome must map to .unknown, never .blank")
         XCTAssertNotEqual(unknownGroup.outcome, .blank)
+        let paletteSummary = ReviewModel.paletteSummary(for: model.groups)
+        XCTAssertEqual(paletteSummary.correct, 1)
+        XCTAssertEqual(paletteSummary.blank, 0, "Unknown review outcome must not be counted as blank in palette summary")
         if case let .unsupported(id, _, _, _, _) = unknownGroup.item {
             XCTAssertEqual(id, "item-future")
         } else {
