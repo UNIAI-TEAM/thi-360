@@ -23,19 +23,61 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
     }
 
     func fetchProfile() async throws -> AccountProfile {
-        let response = try await apiClient.getMyProfile()
-        return AccountProfile(from: response)
+        let focusBox = ProfileFocusCaptureBox()
+        let client = apiClient.makeAuthenticatedClient(
+            leadingMiddlewares: [ProfileFocusCaptureMiddleware(box: focusBox)]
+        )
+        do {
+            let output = try await client.getMyProfile()
+            switch output {
+            case let .ok(response):
+                let payload = try response.body.json
+                let focus = Self.decodeAvatarFocus(from: focusBox.snapshot())
+                return AccountProfile(from: payload, avatarFocus: focus)
+            case let .badRequest(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 400, body: try response.body.any)
+            case let .unauthorized(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 401, body: try response.body.any)
+            case let .forbidden(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 403, body: try response.body.any)
+            case let .notFound(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 404, body: try response.body.any)
+            case let .conflict(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 409, body: try response.body.any)
+            case let .preconditionFailed(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 412, body: try response.body.any)
+            case let .contentTooLarge(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 413, body: try response.body.any)
+            case let .unprocessableContent(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 422, body: try response.body.any)
+            case let .tooManyRequests(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 429, body: try response.body.any)
+            case let .internalServerError(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 500, body: try response.body.any)
+            case let .badGateway(response):
+                throw await MobileApiError.decodeErrorBody(statusCode: 502, body: try response.body.any)
+            case let .undocumented(statusCode, payload):
+                throw await Self.decodeOptionalBody(statusCode: statusCode, body: payload.body)
+            }
+        } catch {
+            throw MobileApiError.classify(error)
+        }
     }
 
     func updateProfile(fullName: String, phone: String?) async -> Result<AccountProfile, ProfileError> {
+        let focusBox = ProfileFocusCaptureBox()
         do {
-            let output = try await apiClient.authenticatedClient.updateMyProfile(
+            let client = apiClient.makeAuthenticatedClient(
+                leadingMiddlewares: [ProfileFocusCaptureMiddleware(box: focusBox)]
+            )
+            let output = try await client.updateMyProfile(
                 body: .json(.init(fullName: fullName, phone: phone))
             )
             switch output {
             case let .ok(response):
                 let payload = try response.body.json
-                return .success(AccountProfile(from: payload))
+                let focus = Self.decodeAvatarFocus(from: focusBox.snapshot())
+                return .success(AccountProfile(from: payload, avatarFocus: focus))
             case let .badRequest(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 400, body: try response.body.any)
                 return .failure(Self.mapProfileUpdateError(error))
@@ -79,15 +121,20 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
     }
 
     func uploadAvatar(_ avatar: PreparedAvatar) async -> Result<AccountProfile, ProfileError> {
+        let focusBox = ProfileFocusCaptureBox()
         do {
             let client = apiClient.makeAuthenticatedClient(
-                leadingMiddlewares: [AvatarMultipartMiddleware(avatar: avatar)]
+                leadingMiddlewares: [
+                    ProfileFocusCaptureMiddleware(box: focusBox),
+                    AvatarMultipartMiddleware(avatar: avatar)
+                ]
             )
             let output = try await client.replaceMyAvatar()
             switch output {
             case let .ok(response):
                 let payload = try response.body.json
-                return .success(AccountProfile(from: payload))
+                let focus = Self.decodeAvatarFocus(from: focusBox.snapshot())
+                return .success(AccountProfile(from: payload, avatarFocus: focus))
             case let .badRequest(response):
                 let error = await MobileApiError.decodeErrorBody(statusCode: 400, body: try response.body.any)
                 return .failure(Self.mapAvatarUploadError(error))
@@ -134,23 +181,78 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
     }
 
     func fetchAvatarSource(from rawURL: String) async -> Result<Data, AvatarSourceLoadError> {
-        .failure(.failed)
+        guard let sourceId = Self.extractAvatarSourceId(from: rawURL) else {
+            return .failure(.failed)
+        }
+        do {
+            let output = try await apiClient.authenticatedClient.getMyAvatarSource(
+                path: .init(sourceId: sourceId)
+            )
+            switch output {
+            case let .ok(response):
+                let body = try response.body.png
+                let data = try await Data(collecting: body, upTo: 25 * 1024 * 1024)
+                return data.isEmpty ? .failure(.failed) : .success(data)
+            case .notFound:
+                return .failure(.notFound)
+            case let .undocumented(statusCode, _) where statusCode == 404:
+                return .failure(.notFound)
+            case .badRequest, .unauthorized, .forbidden, .conflict,
+                 .preconditionFailed, .contentTooLarge, .unprocessableContent,
+                 .tooManyRequests, .internalServerError, .badGateway, .undocumented:
+                return .failure(.failed)
+            }
+        } catch {
+            if let clientError = error as? ClientError, clientError.response?.status.code == 404 {
+                return .failure(.notFound)
+            }
+            return .failure(.failed)
+        }
     }
 
     func updateAvatarFocus(assetId: String, focus: AvatarFocusPoint) async -> Result<AccountProfile, AvatarFocusSaveError> {
+        let focusBox = ProfileFocusCaptureBox()
+        let rounded = focus.roundedTo3Decimals()
         do {
-            let rounded = focus.roundedTo3Decimals()
-            let output = try await apiClient.authenticatedClient.updateMyAvatarFocus(
+            let client = apiClient.makeAuthenticatedClient(
+                leadingMiddlewares: [ProfileFocusCaptureMiddleware(box: focusBox)]
+            )
+            let output = try await client.updateMyAvatarFocus(
                 body: .json(.init(assetId: assetId, x: rounded.x, y: rounded.y))
             )
             switch output {
             case let .ok(response):
                 let payload = try response.body.json
-                return .success(AccountProfile(from: payload, avatarFocus: rounded))
-            default:
+                let decodedFocus = Self.decodeAvatarFocus(from: focusBox.snapshot()) ?? rounded
+                return .success(AccountProfile(from: payload, avatarFocus: decodedFocus))
+            case let .conflict(response):
+                let apiError = try response.body.json
+                return .failure(Self.mapAvatarFocusConflictCode(apiError.code))
+            case .badRequest, .unauthorized, .forbidden, .notFound,
+                 .preconditionFailed, .contentTooLarge, .unprocessableContent, .tooManyRequests:
+                return .failure(.rejected)
+            case .internalServerError, .badGateway:
                 return .failure(.ambiguous)
+            case let .undocumented(statusCode, payload):
+                if statusCode == 409 {
+                    let error = await Self.decodeOptionalBody(statusCode: 409, body: payload.body)
+                    if case let .api(_, apiError) = error {
+                        return .failure(Self.mapAvatarFocusConflictCode(apiError.code))
+                    }
+                    return .failure(.rejected)
+                }
+                if (500...599).contains(statusCode) {
+                    return .failure(.ambiguous)
+                }
+                return .failure(.rejected)
             }
         } catch {
+            if let clientError = error as? ClientError,
+               let statusCode = clientError.response?.status.code,
+               (400...499).contains(statusCode)
+            {
+                return .failure(.rejected)
+            }
             return .failure(.ambiguous)
         }
     }
@@ -446,6 +548,92 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
             return await MobileApiError.decodeErrorBody(statusCode: statusCode, body: body)
         }
         return .unexpectedResponse(statusCode: statusCode)
+    }
+
+    private static func mapAvatarFocusConflictCode(_ code: String) -> AvatarFocusSaveError {
+        switch code {
+        case "AVATAR_CHANGED":
+            .avatarChanged
+        case "AVATAR_SOURCE_MISSING":
+            .sourceMissing
+        default:
+            .rejected
+        }
+    }
+
+    static func extractAvatarSourceId(from rawURL: String) -> String? {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let path: String
+        if trimmed.hasPrefix("/") {
+            path = URLComponents(string: trimmed)?.path ?? trimmed
+        } else if let url = URL(string: trimmed) {
+            path = url.path
+        } else {
+            return nil
+        }
+        let prefix = "/api/v1/me/avatar/source/"
+        guard path.hasPrefix(prefix) else { return nil }
+        let id = String(path.dropFirst(prefix.count))
+        guard !id.isEmpty, !id.contains("/") else { return nil }
+        return id
+    }
+
+    private static func decodeAvatarFocus(from data: Data?) -> AvatarFocusPoint? {
+        guard let data else { return nil }
+        struct Envelope: Decodable {
+            let avatarFocus: AvatarFocusPoint?
+        }
+        return (try? MobileAPIClient.makeJSONDecoder().decode(Envelope.self, from: data))?.avatarFocus
+    }
+}
+
+private final class ProfileFocusCaptureBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: Data?
+
+    func store(_ data: Data) {
+        lock.lock()
+        self.data = data
+        lock.unlock()
+    }
+
+    func snapshot() -> Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
+    }
+}
+
+/// SwiftOpenAPIGenerator skips `ProfileResponse.avatarFocus` because OpenAPI 3.1 encodes it as `anyOf: [$ref FocusPoint, null]`.
+/// Capturing the 200 wire bytes lets `OpenAPIProfileService` decode `avatarFocus` without bypassing the generated client.
+private struct ProfileFocusCaptureMiddleware: ClientMiddleware {
+    private static let profileOperations: Set<String> = [
+        Operations.getMyProfile.id,
+        Operations.updateMyProfile.id,
+        Operations.replaceMyAvatar.id,
+        Operations.updateMyAvatarFocus.id
+    ]
+
+    let box: ProfileFocusCaptureBox
+
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let (response, responseBody) = try await next(request, body, baseURL)
+        guard Self.profileOperations.contains(operationID),
+              response.status.code == 200,
+              let responseBody
+        else {
+            return (response, responseBody)
+        }
+        let collected = try await Data(collecting: responseBody, upTo: 4 * 1024 * 1024)
+        box.store(collected)
+        return (response, HTTPBody(collected))
     }
 }
 

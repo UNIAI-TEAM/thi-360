@@ -263,6 +263,9 @@ struct ProfileAvatarSection: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
                         avatarUploadButton
+                        if profile.canAdjustAvatar {
+                            avatarAdjustButton
+                        }
                         if profile.hasAvatar {
                             avatarRemoveButton
                         }
@@ -271,6 +274,9 @@ struct ProfileAvatarSection: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         avatarUploadButton
+                        if profile.canAdjustAvatar {
+                            avatarAdjustButton
+                        }
                         if profile.hasAvatar {
                             avatarRemoveButton
                         }
@@ -317,16 +323,22 @@ struct ProfileAvatarSection: View {
                         identifier: "profile.avatar.error"
                     )
                 }
+
+                if let notice = viewModel.avatarNotice {
+                    avatarNoticeBanner(notice)
+                }
             }
             .padding(16)
             .background(ProfileCardSurface())
 
-            Text(ProfileStrings.text("account.profile.avatar.hint", locale: locale))
+            let hintText = ProfileStrings.text("account.profile.avatar.hint", locale: locale)
+            Text(hintText)
                 .font(.footnote)
                 .foregroundStyle(palette.textMutedColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
                 .accessibilityIdentifier("profile.avatar.hint")
+                .accountProbe(id: "profile.avatar.hint", label: hintText)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile.section.avatar")
@@ -366,6 +378,99 @@ struct ProfileAvatarSection: View {
         .buttonStyle(.pressScale)
         .disabled(viewModel.isAvatarBusy)
         .accessibilityIdentifier("profile.avatar.uploadButton")
+    }
+
+    private var avatarAdjustButton: some View {
+        let label = ProfileStrings.text("account.profile.avatar.adjust", locale: locale)
+        return Button {
+            Task { await viewModel.beginAdjustAvatar(locale: locale) }
+        } label: {
+            HStack(spacing: 8) {
+                if viewModel.isLoadingAvatarSource {
+                    ProgressView()
+                        .tint(palette.primaryTextColor)
+                } else {
+                    Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(label)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(palette.primaryTextColor)
+            .padding(.horizontal, 14)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.primaryContainerColor)
+            )
+            .opacity(viewModel.isAvatarBusy ? 0.6 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .disabled(viewModel.isAvatarBusy)
+        .accessibilityIdentifier("profile.avatar.adjustButton")
+        .accountProbe(id: "profile.avatar.adjustButton", label: label)
+    }
+
+    private func avatarNoticeBanner(_ notice: AvatarNotice) -> some View {
+        let message = ProfileStrings.text(notice.messageKey, locale: locale)
+        let isError = notice.style == .error
+        let iconName = isError ? "exclamationmark.circle" : "info.circle"
+        let iconColor = isError ? palette.dangerTextColor : statusPalette.infoColor
+        let textColor = isError ? palette.dangerTextColor : palette.textColor
+        let bgColor = isError ? palette.dangerBgColor : statusPalette.infoBgColor
+        let borderColor = iconColor.opacity(0.3)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: iconName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(iconColor)
+                    .accessibilityHidden(true)
+
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let action = notice.action {
+                let retryLabel = AppStrings.common("common.retry", locale: locale)
+                Button {
+                    Task { await viewModel.handleAvatarNoticeAction(action, locale: locale) }
+                } label: {
+                    Text(retryLabel)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(palette.primaryTextColor)
+                        .padding(.horizontal, 14)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(palette.primaryContainerColor)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
+                .disabled(viewModel.isAvatarBusy)
+                .accessibilityIdentifier("profile.avatar.noticeRetryButton")
+                .accountProbe(id: "profile.avatar.noticeRetryButton", label: retryLabel)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(bgColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profile.avatar.notice")
+        .accountProbe(id: "profile.avatar.notice", label: message)
     }
 
     private var avatarRemoveButton: some View {

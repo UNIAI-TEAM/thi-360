@@ -63,6 +63,7 @@ final class AvatarEditorModel: Identifiable {
 
     var focus: AvatarFocusPoint
     private(set) var saveState: SaveState = .idle
+    private(set) var lastSubmittedFocus: AvatarFocusPoint?
 
     private let profileService: any ProfileServiceProtocol
     private let onComplete: @MainActor (AvatarEditorOutcome) -> Void
@@ -90,8 +91,24 @@ final class AvatarEditorModel: Identifiable {
         saveState == .saving
     }
 
+    func geometry(for frameSize: CGSize) -> AvatarCoverGeometry {
+        AvatarCoverGeometry(imageSize: sourceImage.size, frameSize: frameSize)
+    }
+
     func updateFocus(_ next: AvatarFocusPoint) {
         guard !isSaving else { return }
+        focus = next
+    }
+
+    func pan(from start: AvatarFocusPoint, delta: CGSize, in frameSize: CGSize) {
+        guard !isSaving else { return }
+        let next = geometry(for: frameSize).focusByPanning(from: start, delta: delta)
+        focus = next
+    }
+
+    func nudge(_ direction: AvatarNudgeDirection, in frameSize: CGSize) {
+        guard !isSaving else { return }
+        let next = geometry(for: frameSize).focusByNudging(from: focus, direction: direction)
         focus = next
     }
 
@@ -102,25 +119,76 @@ final class AvatarEditorModel: Identifiable {
 
     func cancel() {
         guard !isSaving else { return }
-        onComplete(.cancelled)
+        if saveState == .uncertain {
+            onComplete(.uncertain)
+        } else {
+            onComplete(.cancelled)
+        }
     }
 
     func save() async {
         guard !isSaving else { return }
         saveState = .saving
         let submitted = focus.roundedTo3Decimals()
+        lastSubmittedFocus = submitted
+
         switch await profileService.updateAvatarFocus(assetId: assetId, focus: submitted) {
         case let .success(updated):
             saveState = .saved(updated)
             onComplete(.saved(updated))
-        case .failure:
-            // Red-first baseline: assumes saved on network loss without reconciling profile.
-            saveState = .saved(baselineProfile)
-            onComplete(.saved(baselineProfile))
+        case .failure(.avatarChanged):
+            let reloaded = try? await profileService.fetchProfile()
+            saveState = .changed
+            onComplete(.changed(reloadedProfile: reloaded))
+        case .failure(.sourceMissing):
+            let reloaded = try? await profileService.fetchProfile()
+            saveState = .sourceMissing
+            onComplete(.sourceMissing(reloadedProfile: reloaded))
+        case .failure(.rejected):
+            saveState = .retryableError
+        case .failure(.ambiguous):
+            await reconcileAfterAmbiguousSave(submitted: submitted)
         }
     }
 
     func retryReconcile() async {
-        // Implemented after red-first baseline.
+        guard !isSaving, let submitted = lastSubmittedFocus else { return }
+        saveState = .saving
+        await reconcileAfterAmbiguousSave(submitted: submitted)
+    }
+
+    private func reconcileAfterAmbiguousSave(submitted: AvatarFocusPoint) async {
+        let fresh: AccountProfile
+        do {
+            fresh = try await profileService.fetchProfile()
+        } catch {
+            saveState = .uncertain
+            return
+        }
+
+        if fresh.trimmedAvatarSourceUrl != sourceUrl {
+            if !fresh.hasAvatar {
+                saveState = .changed
+                onComplete(.removedElsewhere(reloadedProfile: fresh))
+            } else if fresh.trimmedAvatarSourceUrl == nil {
+                saveState = .sourceMissing
+                onComplete(.sourceMissing(reloadedProfile: fresh))
+            } else {
+                saveState = .changed
+                onComplete(.changedElsewhere(reloadedProfile: fresh))
+            }
+            return
+        }
+
+        let freshFocus = fresh.effectiveAvatarFocus
+        if freshFocus.matches(submitted) {
+            saveState = .saved(fresh)
+            onComplete(.saved(fresh))
+        } else if freshFocus.matches(initialFocus) {
+            saveState = .retryableError
+        } else {
+            saveState = .changed
+            onComplete(.changedElsewhere(reloadedProfile: fresh))
+        }
     }
 }
