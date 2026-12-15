@@ -23,6 +23,7 @@ import org.junit.Test
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiErrorCodes
 import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.network.AppLogger
 import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
@@ -58,11 +59,16 @@ class AppUpdateControllerTest {
     }
 
     private fun openApiGateway(): AppUpdatePolicyGateway {
+        val noOpLogger = object : AppLogger {
+            override fun debug(tag: String, message: String) = Unit
+            override fun warn(tag: String, message: String) = Unit
+        }
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(),
             localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
             resolveAccountIdOnAuth = false,
         )
         return OpenApiAppUpdatePolicyGateway.fromSessionStack(stack)
@@ -81,6 +87,7 @@ class AppUpdateControllerTest {
         )
 
         val state = controller.checkForUpdates()
+        assertEquals(1, server.requestCount("GET", "/api/v1/public/app-versions/ANDROID"))
         assertEquals(UpdateState.Required, state)
         assertEquals(UpdateState.Required, controller.visibleState.value)
     }
