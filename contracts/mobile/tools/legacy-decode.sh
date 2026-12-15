@@ -539,6 +539,15 @@ if [[ -f "$HOME/.gradle/gradle.properties" ]] && grep -q '^thi360\.googleService
   exit 2
 fi
 
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  for candidate in "$HOME/Android/Sdk" "$HOME/android-sdk" "/opt/android-sdk"; do
+    if [[ -d "$candidate" ]]; then
+      export ANDROID_HOME="$candidate"
+      break
+    fi
+  done
+fi
+
 git --git-dir="$BARE_REPO" worktree add --detach "$REMOTE_WT" "$LEGACY_SHA" >/dev/null
 
 print_junit() {
@@ -558,7 +567,7 @@ echo "=== PASS 1 [immutable-legacy] Android ContractFixturesTest (baseline=$BASE
 set +e
 (
   cd "$REMOTE_WT/apps/android"
-  env -u THI360_GOOGLE_SERVICES_JSON ./gradlew \
+  env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
     :app:generateMobileOpenApiClient \
     :app:testDevDebugUnitTest \
     --tests 'vn.unicom.thi360.core.network.ContractFixturesTest' \
@@ -577,7 +586,7 @@ if [[ "$HAS_PASS2" == "1" ]]; then
   set +e
   (
     cd "$REMOTE_WT/apps/android"
-    env -u THI360_GOOGLE_SERVICES_JSON ./gradlew \
+    env -u THI360_GOOGLE_SERVICES_JSON ./gradlew --no-daemon \
       :app:testDevDebugUnitTest \
       --tests 'vn.unicom.thi360.core.network.ContractFixturesTest' \
       --rerun-tasks
