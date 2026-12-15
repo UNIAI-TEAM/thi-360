@@ -244,4 +244,70 @@ final class WaitingPollerTests: XCTestCase {
     private func pollCount(_ stack: PrepareTestStackFactory.Stack, id: String) -> Int {
         stack.transport.requests(method: .get, path: "/api/v1/me/attempts/\(id)").count
     }
+
+    func testHealthyChannelDilatesTo60sWakesOnMatchingSignalAndRunsImmediateFallback() async {
+        let clock = VirtualPrepareClock()
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        var readyIds: [String] = []
+        let api = StubPollAPI { callIndex, attemptId in
+            if callIndex >= 3 {
+                return AttemptPollResult(attemptId: attemptId, state: .inProgress)
+            }
+            return AttemptPollResult(attemptId: attemptId, state: .starting)
+        }
+
+        let poller = WaitingPoller(
+            attemptId: "att-sse-1",
+            clock: clock,
+            api: api,
+            realtimeHub: hub,
+            onReady: { readyIds.append($0) }
+        )
+        defer { poller.stop() }
+
+        poller.start(initiallyForeground: true)
+        await clock.settle()
+        XCTAssertEqual(api.callCount, 0)
+
+        // Dilated to 60s when healthy -> 10s elapsed triggers 0 GETs.
+        await clock.advance(by: 10.0)
+        XCTAssertEqual(api.callCount, 0, "Healthy channel must dilate WaitingPoller from 1s to 60s")
+
+        // Wrong attempt key does not trigger GET.
+        sseStream.send(SseFrame(event: "attempt", key: "att-other"))
+        await clock.settle()
+        XCTAssertEqual(api.callCount, 0)
+
+        // Matching attempt signal wakes immediately -> GET #1.
+        sseStream.send(SseFrame(event: "attempt", key: "att-sse-1"))
+        let gotSignal = await waitUntilCondition { api.callCount == 1 }
+        XCTAssertTrue(gotSignal)
+
+        // Channel drops -> immediate fallback GET #2, then 1s base cadence -> GET #3 returns inProgress.
+        sseStream.finish()
+        let gotFallback = await waitUntilCondition { api.callCount == 2 }
+        XCTAssertTrue(gotFallback, "Fallback from healthy dilated state must run immediate GET")
+
+        await clock.advance(by: 1.0)
+        let becameReady = await waitUntilCondition { await MainActor.run { readyIds == ["att-sse-1"] } }
+        XCTAssertTrue(becameReady)
+        XCTAssertEqual(api.callCount, 3)
+
+        // Once terminated, frames do not restart polling.
+        await clock.advance(by: 10.0)
+        XCTAssertEqual(api.callCount, 3)
+    }
 }

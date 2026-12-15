@@ -6,6 +6,7 @@ import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.HeartbeatResponse
 
 object PartSelection {
 
@@ -16,7 +17,28 @@ object PartSelection {
         AttemptStateResponse.State.GRADING_ERROR,
     )
 
+    private val terminalAttemptStates = closedAttemptStates + AttemptStateResponse.State.ABORTED
+
+    private val closedPartStates = setOf(
+        AttemptPartStateView.State.CLOSED,
+        AttemptPartStateView.State.SKIPPED,
+    )
+
+    private val terminalHeartbeatStates = setOf(
+        HeartbeatResponse.State.GRADING,
+        HeartbeatResponse.State.PENDING_REVIEW,
+        HeartbeatResponse.State.SCORED,
+        HeartbeatResponse.State.GRADING_ERROR,
+        HeartbeatResponse.State.ABORTED,
+    )
+
     fun isClosedState(state: AttemptStateResponse.State): Boolean = state in closedAttemptStates
+
+    fun isTerminalAttemptState(state: AttemptStateResponse.State): Boolean = state in terminalAttemptStates
+
+    fun isClosedPartState(state: AttemptPartStateView.State?): Boolean = state in closedPartStates
+
+    fun isTerminalHeartbeatState(state: HeartbeatResponse.State): Boolean = state in terminalHeartbeatStates
 
     fun isUnfinishedState(state: AttemptPartStateView.State?): Boolean =
         state == AttemptPartStateView.State.AWAITING_CHOICE ||

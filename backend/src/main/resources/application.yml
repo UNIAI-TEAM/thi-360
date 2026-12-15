@@ -313,6 +313,13 @@ thi360:
   announcement:
     scheduling-enabled: true
     poll-delay: PT5S
+  app-version:
+    android:
+      minimum-build: ${THI360_APP_ANDROID_MINIMUM_BUILD:}
+      recommended-build: ${THI360_APP_ANDROID_RECOMMENDED_BUILD:}
+    ios:
+      minimum-build: ${THI360_APP_IOS_MINIMUM_BUILD:}
+      recommended-build: ${THI360_APP_IOS_RECOMMENDED_BUILD:}
 ---
 spring:
   config:

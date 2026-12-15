@@ -25,6 +25,7 @@ import vn.unicom.thi360.core.network.generated.model.AiOutputDto
 import vn.unicom.thi360.core.network.generated.model.CommentaryBlockState
 import vn.unicom.thi360.core.network.generated.model.CommentaryOutput
 import vn.unicom.thi360.core.network.generated.model.CommentaryOutputDto
+import vn.unicom.thi360.core.network.generated.model.UnknownAiBlockStateDto
 
 enum class AiFailureReason {
     TIMEOUT,
@@ -95,6 +96,8 @@ sealed interface AiBlockState<out T> {
     data class Analyzing(
         val detail: String? = null,
     ) : AiBlockState<Nothing>
+
+    data object Unknown : AiBlockState<Nothing>
 }
 
 fun <T> AiBlockState<T>.displayedOutput(): AiOutput<T>? = when (this) {
@@ -110,6 +113,7 @@ fun <T> AiBlockState<T>.displayedOutput(): AiOutput<T>? = when (this) {
     is AiBlockState.NotEnoughData,
     AiBlockState.Grading,
     is AiBlockState.Analyzing,
+    AiBlockState.Unknown,
     -> null
 }
 
@@ -181,6 +185,7 @@ fun <T> AiBlockStateDto.toAiBlockState(
     is AiBlockStateNoBenefit -> AiBlockState.NoBenefit()
     is AiBlockStateMediaUnsupported -> AiBlockState.MediaUnsupported
     is AiBlockStateNotEnoughData -> AiBlockState.NotEnoughData(reasons = reasons)
+    is UnknownAiBlockStateDto -> AiBlockState.Unknown
 }
 
 fun CommentaryOutputDto.toAiOutput(): AiOutput<CommentaryOutput>? {
@@ -219,6 +224,7 @@ fun CommentaryBlockState.toAiBlockState(): AiBlockState<CommentaryOutput> = when
     CommentaryBlockState.Kind.NO_BENEFIT -> AiBlockState.NoBenefit()
     CommentaryBlockState.Kind.MEDIA_UNSUPPORTED -> AiBlockState.MediaUnsupported
     CommentaryBlockState.Kind.NOT_ENOUGH_DATA -> AiBlockState.NotEnoughData(reasons = reasons.orEmpty())
+    CommentaryBlockState.Kind.UNKNOWN_DEFAULT_OPEN_API -> AiBlockState.Unknown
 }
 
 fun parseExplanationContent(raw: Map<String, JsonElement>): ExplanationContentData? {
@@ -262,6 +268,7 @@ private fun AiBlockStateFailed.Failure.toDomain(): AiFailureReason = when (this)
     AiBlockStateFailed.Failure.PROVIDER_UNAVAILABLE -> AiFailureReason.PROVIDER_UNAVAILABLE
     AiBlockStateFailed.Failure.INVALID_RESULT -> AiFailureReason.INVALID_RESULT
     AiBlockStateFailed.Failure.SOURCE_UNAVAILABLE -> AiFailureReason.SOURCE_UNAVAILABLE
+    AiBlockStateFailed.Failure.UNKNOWN_DEFAULT_OPEN_API -> AiFailureReason.PROVIDER_UNAVAILABLE
 }
 
 private fun CommentaryBlockState.Failure.toDomain(): AiFailureReason = when (this) {
@@ -269,14 +276,17 @@ private fun CommentaryBlockState.Failure.toDomain(): AiFailureReason = when (thi
     CommentaryBlockState.Failure.PROVIDER_UNAVAILABLE -> AiFailureReason.PROVIDER_UNAVAILABLE
     CommentaryBlockState.Failure.INVALID_RESULT -> AiFailureReason.INVALID_RESULT
     CommentaryBlockState.Failure.SOURCE_UNAVAILABLE -> AiFailureReason.SOURCE_UNAVAILABLE
+    CommentaryBlockState.Failure.UNKNOWN_DEFAULT_OPEN_API -> AiFailureReason.PROVIDER_UNAVAILABLE
 }
 
 private fun AiBlockStateOutdated.Refresh.toDomain(): AiRefreshAction = when (this) {
     AiBlockStateOutdated.Refresh.CREATE -> AiRefreshAction.CREATE
     AiBlockStateOutdated.Refresh.NONE -> AiRefreshAction.NONE
+    AiBlockStateOutdated.Refresh.UNKNOWN_DEFAULT_OPEN_API -> AiRefreshAction.NONE
 }
 
 private fun CommentaryBlockState.Refresh.toDomain(): AiRefreshAction = when (this) {
     CommentaryBlockState.Refresh.CREATE -> AiRefreshAction.CREATE
     CommentaryBlockState.Refresh.NONE -> AiRefreshAction.NONE
+    CommentaryBlockState.Refresh.UNKNOWN_DEFAULT_OPEN_API -> AiRefreshAction.NONE
 }

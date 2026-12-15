@@ -176,7 +176,12 @@ describe("sửa bài thi", () => {
 describe("mẫu QDA theo UniNote mục 5.1", () => {
   it("QDA FULL: Toán 50/80, Văn 50/55, Khoa học hoặc Tiếng Anh 50/60; bài mẫu đủ 150 câu, 195 phút", async () => {
     const exam = await getExam("ex-qda-f-001");
-    expect(exam).toMatchObject({ totalQuestions: 150, durationMinutes: 195, englishOption: true, combinationCount: 2 });
+    expect(exam).toMatchObject({ totalQuestions: 150, durationMinutes: 195, combinationCount: 2 });
+    expect(exam.choiceParts).toHaveLength(1);
+    expect(exam.choiceParts[0]!.options).toEqual([
+      { kind: "SUBJECT", code: "ENGLISH", nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: null },
+      { kind: "COMBINATION", code: null, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: 2 },
+    ]);
     expect(exam.parts.map((part) => [part.questionCount, part.durationMinutes, part.mode])).toEqual([
       [50, 80, "FIXED"],
       [50, 55, "FIXED"],

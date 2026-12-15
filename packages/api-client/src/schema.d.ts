@@ -5610,6 +5610,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/app-versions/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lấy chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng (công khai)
+         * @description Công khai, có giới hạn tần suất theo IP. Trả hai giá trị null khi chưa cấu hình.
+         */
+        get: operations["getAppVersionPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/payments/vnpay/ipn": {
         parameters: {
             query?: never;
@@ -6662,6 +6682,19 @@ export interface components {
              * @example 019320a0-0000-7000-8000-000000000001
              */
             traceId: string;
+        };
+        /** @description Chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng */
+        AppVersionPolicy: {
+            /**
+             * Format: int64
+             * @description Số build tối thiểu; null khi chưa cấu hình yêu cầu cập nhật
+             */
+            minimumBuild?: number | null;
+            /**
+             * Format: int64
+             * @description Số build khuyên dùng; null khi chưa cấu hình nhắc cập nhật
+             */
+            recommendedBuild?: number | null;
         };
         /** @description Yêu cầu phúc khảo ẩn danh của học viên */
         AppealCaseView: {
@@ -10554,6 +10587,42 @@ export interface components {
             /** @description UNCHECKED | VALID | INVALID | NEEDS_RECHECK */
             status: string;
         };
+        /** @description Một phương án lựa chọn trong phần tự chọn */
+        ExamChoiceOption: {
+            /**
+             * Format: int32
+             * @description Số môn phải chọn khi kind = SUBJECT_CHOICE
+             */
+            chooseSubjects?: number;
+            /** @description Mã phương án hoặc nhánh tổ hợp */
+            code?: string;
+            /**
+             * Format: int32
+             * @description Số tổ hợp hiệu lực khi kind = COMBINATION
+             */
+            combinationCount?: number;
+            /**
+             * @description SUBJECT | SUBJECT_CHOICE | BRANCH | COMBINATION
+             * @enum {string}
+             */
+            kind: "SUBJECT" | "SUBJECT_CHOICE" | "BRANCH" | "COMBINATION";
+            /** @description Tên hiển thị tiếng Anh */
+            nameEn?: string;
+            /** @description Tên hiển thị tiếng Việt */
+            nameVi?: string;
+        };
+        /** @description Một phần có lựa chọn trong bài thi */
+        ExamChoicePart: {
+            /** @description Các phương án lựa chọn của phần */
+            options: components["schemas"]["ExamChoiceOption"][];
+            /** @description Mã phần trong cấu trúc */
+            partId?: string;
+            /**
+             * Format: int32
+             * @description Thứ tự phần trong bài thi (bắt đầu từ 1)
+             */
+            partOrder: number;
+        };
         ExamCoverUpload: {
             /** Format: uuid */
             assetId?: string;
@@ -11514,6 +11583,8 @@ export interface components {
             /** Format: int32 */
             attemptCount: number;
             check: components["schemas"]["ExamCheckSummary"];
+            /** @description Các phần tự chọn và phương án lựa chọn theo cấu trúc hiện tại */
+            choiceParts?: components["schemas"]["ExamChoicePart"][];
             code: string;
             /** Format: int32 */
             combinationCount: number;
@@ -11569,6 +11640,11 @@ export interface components {
             subjectCode?: string;
             /** @description PER_PART | SHARED */
             timing: string;
+            /**
+             * Format: int32
+             * @description Tổng thời lượng (phút) của bài; với PER_PART bằng tổng các phần (null nếu có phần chưa đặt thời lượng), với SHARED bằng durationMinutes
+             */
+            totalDurationMinutes?: number;
             /** Format: date-time */
             updatedAt: string;
             /** @description Người cập nhật gần nhất */
@@ -66456,6 +66532,128 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAppVersionPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Nền tảng ứng dụng (ANDROID hoặc IOS) */
+                platform: "ANDROID" | "IOS";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionPolicy"];
+                };
+            };
+            /** @description Nền tảng không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vượt giới hạn tần suất theo IP */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Internal Server Error */

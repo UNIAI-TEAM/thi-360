@@ -7,6 +7,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,22 +17,29 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.identity.application.AppBuildCounter;
 import vn.unicom.thi360.identity.application.AuthService;
 import vn.unicom.thi360.identity.application.SelfRegistrationService;
+import vn.unicom.thi360.shared.appversion.AppBuildHeaderParser;
 
 @RestController
 @RequestMapping(value = "/api/v1/auth/mobile", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Auth", description = "Xác thực và phiên đăng nhập")
 public class MobileAuthController {
 
+    private static final Logger log = LoggerFactory.getLogger(MobileAuthController.class);
+
     private final AuthService authService;
     private final SelfRegistrationService selfRegistrationService;
+    private final AppBuildCounter appBuildCounter;
 
     public MobileAuthController(
             AuthService authService,
-            SelfRegistrationService selfRegistrationService) {
+            SelfRegistrationService selfRegistrationService,
+            AppBuildCounter appBuildCounter) {
         this.authService = authService;
         this.selfRegistrationService = selfRegistrationService;
+        this.appBuildCounter = appBuildCounter;
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -45,6 +55,7 @@ public class MobileAuthController {
                 request.identifier(),
                 request.password(),
                 RequestLocaleResolver.resolveCookieOrAcceptLanguage(httpRequest));
+        recordAppBuild(result.userId(), httpRequest);
         return toResponse(result);
     }
 
@@ -53,8 +64,12 @@ public class MobileAuthController {
             operationId = "mobileRefresh",
             summary = "Làm mới phiên đăng nhập trên ứng dụng di động")
     @ApiResponse(responseCode = "200", description = "Làm mới phiên thành công")
-    public MobileTokenResponse refresh(@Valid @RequestBody MobileRefreshRequest request) {
-        return toResponse(authService.refreshMobile(request.refreshToken()));
+    public MobileTokenResponse refresh(
+            @Valid @RequestBody MobileRefreshRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.MobileLoginResult result = authService.refreshMobile(request.refreshToken());
+        recordAppBuild(result.userId(), httpRequest);
+        return toResponse(result);
     }
 
     @PostMapping(value = "/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -79,8 +94,24 @@ public class MobileAuthController {
             responseCode = "422",
             description = "EMAIL_CODE_INVALID (kèm remainingAttempts) hoặc EMAIL_CODE_EXPIRED",
             content = @Content(schema = @Schema(implementation = EmailCodeErrorResponse.class)))
-    public MobileTokenResponse verifyRegistration(@Valid @RequestBody RegisterVerifyRequest request) {
-        return toResponse(selfRegistrationService.verifyAndRegisterMobile(request.registrationId(), request.code()));
+    public MobileTokenResponse verifyRegistration(
+            @Valid @RequestBody RegisterVerifyRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.MobileLoginResult result =
+                selfRegistrationService.verifyAndRegisterMobile(request.registrationId(), request.code());
+        recordAppBuild(result.userId(), httpRequest);
+        return toResponse(result);
+    }
+
+    private void recordAppBuild(UUID userId, HttpServletRequest httpRequest) {
+        try {
+            appBuildCounter.record(userId, AppBuildHeaderParser.parse(httpRequest));
+        } catch (RuntimeException ex) {
+            log.atWarn()
+                    .addKeyValue("event", "app_build_counter.invocation_failed")
+                    .addKeyValue("error", ex.getClass().getSimpleName())
+                    .log("Failed to invoke app build counter");
+        }
     }
 
     private static MobileTokenResponse toResponse(AuthService.MobileLoginResult result) {

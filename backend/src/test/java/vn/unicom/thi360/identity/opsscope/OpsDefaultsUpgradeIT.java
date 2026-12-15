@@ -36,17 +36,18 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
     @Test
     void freshDbSeedsExpectedOperationsDefaultsForAllSystemRoles() {
         assertThat(codesOfRole("system_admin"))
-                .hasSize(35)
+                .hasSize(36)
                 .contains(
                         Permissions.SUPPORT_VIEW,
                         Permissions.SUPPORT_MODIFY,
                         Permissions.SUPPORT_MANAGE,
                         Permissions.REPORT_VIEW,
-                        Permissions.REPORT_EXPORT);
+                        Permissions.REPORT_EXPORT,
+                        Permissions.REPORT_MANAGE);
         assertThat(codesOfRole("operations"))
                 .hasSize(16)
                 .contains(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW)
-                .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
+                .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
         assertThat(codesOfRole("content_admin"))
                 .hasSize(11)
                 .doesNotContain(
@@ -54,7 +55,8 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                         Permissions.SUPPORT_MODIFY,
                         Permissions.SUPPORT_MANAGE,
                         Permissions.REPORT_VIEW,
-                        Permissions.REPORT_EXPORT);
+                        Permissions.REPORT_EXPORT,
+                        Permissions.REPORT_MANAGE);
         assertThat(codesOfRole("grader")).containsExactlyInAnyOrder(Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY);
         assertThat(codesOfRole("student")).isEmpty();
     }
@@ -75,6 +77,7 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
                     Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE,
                     Permissions.CLASS_MODIFY);
             removeGrants(operationsId,
                     Permissions.SUPPORT_VIEW,
@@ -82,13 +85,16 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                     Permissions.REPORT_VIEW);
             jdbc.update("""
                     DELETE FROM identity.user_permission
-                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
-                    """, Permissions.SUPPORT_MANAGE);
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code IN (?, ?))
+                    """, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
             jdbc.update("""
                     DELETE FROM identity.role_permission
-                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
-                    """, Permissions.SUPPORT_MANAGE);
-            jdbc.update("DELETE FROM identity.permission WHERE code = ?", Permissions.SUPPORT_MANAGE);
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code IN (?, ?))
+                    """, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
+            jdbc.update(
+                    "DELETE FROM identity.permission WHERE code IN (?, ?)",
+                    Permissions.SUPPORT_MANAGE,
+                    Permissions.REPORT_MANAGE);
             UUID customGrantor = UUID.randomUUID();
             addGrant(operationsId, Permissions.AUDIT_VIEW, customGrantor);
             List<Map<String, Object>> beforeSyncGrants = allRoleGrants();
@@ -98,6 +104,8 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
 
             PermissionEntity supportManage = permissionRepository.findByCode(Permissions.SUPPORT_MANAGE).orElseThrow();
             assertThat(supportManage.getBitIndex()).isEqualTo(Permission.SUPPORT_MANAGE.bitIndex());
+            PermissionEntity reportManage = permissionRepository.findByCode(Permissions.REPORT_MANAGE).orElseThrow();
+            assertThat(reportManage.getBitIndex()).isEqualTo(Permission.REPORT_MANAGE.bitIndex());
 
             List<Map<String, Object>> afterSyncGrants = allRoleGrants();
             assertThat(afterSyncGrants)
@@ -113,6 +121,7 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                     Map.entry("system_admin", Permissions.SUPPORT_MANAGE),
                     Map.entry("system_admin", Permissions.REPORT_VIEW),
                     Map.entry("system_admin", Permissions.REPORT_EXPORT),
+                    Map.entry("system_admin", Permissions.REPORT_MANAGE),
                     Map.entry("operations", Permissions.SUPPORT_VIEW),
                     Map.entry("operations", Permissions.SUPPORT_MODIFY),
                     Map.entry("operations", Permissions.REPORT_VIEW));
@@ -121,7 +130,7 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
             assertThat(codesOfRole("system_admin")).doesNotContain(Permissions.CLASS_MODIFY);
             assertThat(codesOfRole("operations"))
                     .contains(Permissions.AUDIT_VIEW)
-                    .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT);
+                    .doesNotContain(Permissions.SUPPORT_MANAGE, Permissions.REPORT_EXPORT, Permissions.REPORT_MANAGE);
             assertThat(codesOfRole("content_admin")).containsExactlyInAnyOrderElementsOf(contentBefore);
 
             String markerJson = jdbc.queryForObject(
@@ -133,13 +142,13 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
             assertThat(marker.get("outcome").asText()).isEqualTo("applied");
             assertThat(marker.get("granted").asInt()).isEqualTo(7);
 
-            removeGrants(systemAdminId, Permissions.REPORT_EXPORT, Permissions.SUPPORT_MANAGE);
+            removeGrants(systemAdminId, Permissions.REPORT_EXPORT, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
             List<Map<String, Object>> afterManualRemoval = allRoleGrants();
             catalogSync.sync();
 
             assertThat(allRoleGrants()).containsExactlyElementsOf(afterManualRemoval);
             assertThat(codesOfRole("system_admin"))
-                    .doesNotContain(Permissions.REPORT_EXPORT, Permissions.SUPPORT_MANAGE);
+                    .doesNotContain(Permissions.REPORT_EXPORT, Permissions.SUPPORT_MANAGE, Permissions.REPORT_MANAGE);
             assertThat(codesOfRole("operations")).contains(Permissions.AUDIT_VIEW);
         } finally {
             removeGrants(operationsId, Permissions.AUDIT_VIEW);
@@ -149,6 +158,7 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
                     Permissions.SUPPORT_MANAGE,
                     Permissions.REPORT_VIEW,
                     Permissions.REPORT_EXPORT,
+                    Permissions.REPORT_MANAGE,
                     Permissions.CLASS_MODIFY);
             restoreGrants(operationsId,
                     Permissions.SUPPORT_VIEW,
@@ -172,6 +182,40 @@ class OpsDefaultsUpgradeIT extends AbstractIntegrationTest {
             assertThat(codesOfRole("operations")).doesNotContain(Permissions.REPORT_VIEW);
         } finally {
             restoreGrants(operationsId, Permissions.REPORT_VIEW);
+        }
+    }
+
+    @Test
+    void reportManageDefaultsOnlyToSystemAdminAndSurvivesManualRemoval() {
+        UUID systemAdminId = roleId("system_admin");
+        try {
+            PermissionEntity reportManage = permissionRepository.findByCode(Permissions.REPORT_MANAGE).orElseThrow();
+            assertThat(reportManage.getBitIndex()).isEqualTo(Permission.REPORT_MANAGE.bitIndex());
+            assertThat(codesOfRole("system_admin")).contains(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("operations")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("content_admin")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("grader")).doesNotContain(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("student")).isEmpty();
+
+            removeGrants(systemAdminId, Permissions.REPORT_MANAGE);
+            catalogSync.sync();
+            assertThat(codesOfRole("system_admin")).doesNotContain(Permissions.REPORT_MANAGE);
+
+            jdbc.update("""
+                    DELETE FROM identity.user_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.REPORT_MANAGE);
+            jdbc.update("""
+                    DELETE FROM identity.role_permission
+                    WHERE permission_id IN (SELECT id FROM identity.permission WHERE code = ?)
+                    """, Permissions.REPORT_MANAGE);
+            jdbc.update("DELETE FROM identity.permission WHERE code = ?", Permissions.REPORT_MANAGE);
+
+            catalogSync.sync();
+            assertThat(codesOfRole("system_admin")).contains(Permissions.REPORT_MANAGE);
+            assertThat(codesOfRole("operations")).doesNotContain(Permissions.REPORT_MANAGE);
+        } finally {
+            restoreGrants(systemAdminId, Permissions.REPORT_MANAGE);
         }
     }
 

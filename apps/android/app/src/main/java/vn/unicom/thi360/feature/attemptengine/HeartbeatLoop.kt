@@ -26,6 +26,7 @@ internal interface HeartbeatCallbacks {
     fun isOnline(): Boolean
     fun onServerNow(serverNow: OffsetDateTime)
     fun onAttemptClosedFromHeartbeat(reason: AttemptClosedReason?)
+    fun onAttemptReloadNeededFromHeartbeat()
     fun onSessionRevokedFromHeartbeat()
 }
 
@@ -78,12 +79,18 @@ internal class HeartbeatLoop(
                         return HeartbeatOutcome.IgnoredTransientError
                     }
                     callbacks.onServerNow(result.data.serverNow)
-                    if (result.data.state != HeartbeatResponse.State.IN_PROGRESS) {
-                        stop()
-                        callbacks.onAttemptClosedFromHeartbeat(null)
-                        HeartbeatOutcome.AttemptNotInProgress(result.data.state)
-                    } else {
-                        HeartbeatOutcome.Active
+                    when {
+                        result.data.state == HeartbeatResponse.State.IN_PROGRESS -> HeartbeatOutcome.Active
+                        PartSelection.isTerminalHeartbeatState(result.data.state) -> {
+                            stop()
+                            callbacks.onAttemptClosedFromHeartbeat(null)
+                            HeartbeatOutcome.AttemptNotInProgress(result.data.state)
+                        }
+                        else -> {
+                            stop()
+                            callbacks.onAttemptReloadNeededFromHeartbeat()
+                            HeartbeatOutcome.AttemptNotInProgress(result.data.state)
+                        }
                     }
                 }
 

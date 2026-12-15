@@ -57,7 +57,7 @@ internal class AppRootTestHarness(private val composeRule: ComposeContentTestRul
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
-            tokenStore = InMemoryTokenStore(Tokens("access", "refresh", 300, 604800, false, "hv01", "acc-1")),
+            tokenStore = InMemoryTokenStore(Tokens("access", "refresh", 300, 604800, false, "hv01", ContractFakeServer.DEFAULT_ME_ACCOUNT_ID)),
             localeProvider = { locale },
         )
         AppSessionContainer.setTestStack(app, stack)

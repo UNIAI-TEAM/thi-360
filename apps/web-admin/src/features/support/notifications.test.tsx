@@ -7,7 +7,9 @@ import { SessionProvider } from "@/features/session/session-provider";
 import type { Session } from "@/features/session/types";
 import { AppShell } from "@/features/shell/app-shell";
 import en from "@/messages/en.json";
-import { fakeApi, ok, withRealApi } from "@/test/fake-api";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
+import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
+import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
@@ -332,5 +334,56 @@ describe("Thông báo yêu cầu hỗ trợ mới (sidebar badge + toast)", () =
       "href",
       SUPPORT_NEW_QUEUE_HREF,
     );
+  });
+
+  it("AC-1 & AC-7: tín hiệu desk.tickets refetch ngay; 403 ẩn badge cũ qua 503 cho đến khi 200 mới", async () => {
+    const hub = createControllableRealtimeHub("healthy");
+    fakeApi.get(ENTRIES_PATH, ok({ desk: true, reports: false, journal: false }));
+    let mode: "ok1" | "ok3" | "403" | "503" | "ok2" = "ok1";
+    fakeApi.get(SEARCH_PATH, () => {
+      if (mode === "403") return fail(403, { code: "FORBIDDEN", message: "no" });
+      if (mode === "503") return fail(503, { code: "INTERNAL_ERROR", message: "down" });
+      if (mode === "ok3") return ok({ items: [], total: 3 });
+      if (mode === "ok2") return ok({ items: [], total: 2 });
+      return ok({ items: [], total: 1 });
+    });
+
+    renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <SessionProvider loadSession={async () => supportSession()}>
+          <AppShell>Nội dung</AppShell>
+          <Toaster />
+        </SessionProvider>
+      </RealtimeProvider>,
+    );
+
+    const nav = within(screen.getByRole("navigation", { name: "Menu chính" }));
+    const opsGroup = await nav.findByRole("button", { name: "Vận hành" });
+    await waitFor(() => expect(opsGroup).toHaveAccessibleDescription("1 yêu cầu mới"));
+    expect(hub.listenerCount("desk.tickets")).toBeGreaterThanOrEqual(1);
+
+    mode = "ok3";
+    act(() => {
+      hub.emit("desk.tickets");
+    });
+    await waitFor(() => expect(opsGroup).toHaveAccessibleDescription("3 yêu cầu mới"));
+
+    mode = "403";
+    act(() => {
+      hub.emit("desk.tickets");
+    });
+    await waitFor(() => expect(opsGroup).not.toHaveAccessibleDescription());
+
+    mode = "503";
+    act(() => {
+      hub.emit("desk.tickets");
+    });
+    expect(opsGroup).not.toHaveAccessibleDescription();
+
+    mode = "ok2";
+    act(() => {
+      hub.emit("desk.tickets");
+    });
+    await waitFor(() => expect(opsGroup).toHaveAccessibleDescription("2 yêu cầu mới"));
   });
 });

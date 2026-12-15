@@ -92,6 +92,7 @@ object ItemReviewMapper {
         AttemptReviewItem.Outcome.WRONG -> ItemOutcome.WRONG
         AttemptReviewItem.Outcome.BLANK -> ItemOutcome.BLANK
         AttemptReviewItem.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
+        AttemptReviewItem.Outcome.UNKNOWN_DEFAULT_OPEN_API -> ItemOutcome.UNKNOWN
         null -> null
     }
 
@@ -101,6 +102,7 @@ object ItemReviewMapper {
         ReviewClozeBlankResult.Outcome.WRONG -> ItemOutcome.WRONG
         ReviewClozeBlankResult.Outcome.BLANK -> ItemOutcome.BLANK
         ReviewClozeBlankResult.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
+        ReviewClozeBlankResult.Outcome.UNKNOWN_DEFAULT_OPEN_API -> ItemOutcome.UNKNOWN
         null -> ItemOutcome.BLANK
     }
 

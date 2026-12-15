@@ -16,7 +16,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.config.Environment
+import vn.unicom.thi360.core.network.ApiErrorCodes
+import vn.unicom.thi360.core.network.AppBuildInfo
 import vn.unicom.thi360.core.network.RedactingHttpLoggingInterceptor
+import vn.unicom.thi360.core.network.Thi360RequestInterceptor
 import vn.unicom.thi360.core.theme.BrandPalette
 
 sealed interface AppearanceFetchResponse {
@@ -178,11 +181,20 @@ class AppearanceRepository(
             context: Context,
             webBaseUrl: String = AppEnvironment.webBaseUrl,
             environment: Environment = AppEnvironment.environment,
+            appBuildInfo: AppBuildInfo = AppBuildInfo.fromBuildConfig(),
+            apiErrorCodes: ApiErrorCodes? = null,
         ): AppearanceRepository {
             val client = OkHttpClient.Builder()
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .addInterceptor(RedactingHttpLoggingInterceptor(environment = environment))
+                .addNetworkInterceptor(
+                    Thi360RequestInterceptor(
+                        allowedBaseUrl = webBaseUrl,
+                        appBuildInfo = appBuildInfo,
+                        apiErrorCodes = apiErrorCodes,
+                    ),
+                )
                 .build()
             return AppearanceRepository(
                 remoteSource = OkHttpAppearanceRemoteSource(

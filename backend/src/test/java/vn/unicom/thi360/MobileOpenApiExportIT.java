@@ -115,7 +115,15 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(72);
+        assertThat(MOBILE_OPERATIONS).hasSize(73);
+        JsonNode appVersionOp = exportedPaths.required("/api/v1/public/app-versions/{platform}").required("get");
+        assertThat(appVersionOp.required("operationId").asText()).isEqualTo("getAppVersionPolicy");
+        assertThat(appVersionOp.at("/responses/200/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/AppVersionPolicy");
+        assertThat(appVersionOp.at("/responses/400/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ApiError");
+        assertThat(appVersionOp.at("/responses/429/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ApiError");
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -208,6 +216,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
 
         JsonNode schemas = exportedRoot.path("components").path("schemas");
         for (String requiredSchema : List.of(
+                "AppVersionPolicy",
                 "MobileTokenResponse",
                 "ProfileResponse",
                 "ProfileUpdateRequest",
@@ -1115,6 +1124,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/push-devices/{installationId}", List.of("put", "delete"));
         ops.put("/api/v1/me/events", List.of("get"));
         ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
+        ops.put("/api/v1/public/app-versions/{platform}", List.of("get"));
         return ops;
     }
 }

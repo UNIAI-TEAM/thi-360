@@ -100,7 +100,7 @@ public class PermissionCatalogSync implements SmartInitializingSingleton {
                     Permission.ORDER_REFUND, Permission.ORDER_RECOVER, Permission.GRADING_VIEW, Permission.GRADING_MODIFY,
                     Permission.GRADING_MANAGE, Permission.ATTEMPT_VIEW, Permission.ATTEMPT_COMPENSATE,
                     Permission.SUPPORT_VIEW, Permission.SUPPORT_MODIFY, Permission.SUPPORT_MANAGE,
-                    Permission.REPORT_VIEW, Permission.REPORT_EXPORT,
+                    Permission.REPORT_VIEW, Permission.REPORT_EXPORT, Permission.REPORT_MANAGE,
                     Permission.ANNOUNCEMENT_VIEW, Permission.ANNOUNCEMENT_MODIFY),
             "content_admin", EnumSet.of(
                     Permission.CATALOG_VIEW,

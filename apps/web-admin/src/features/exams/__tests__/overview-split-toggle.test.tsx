@@ -29,6 +29,23 @@ vi.mock("next/navigation", () => ({ useRouter: () => routerMock }));
 const EXAMS_PATH = "/api/v1/admin/exams";
 const SUBMIT = "Tiếp tục: Cấu trúc và ma trận";
 
+const SPT_REVIEW_WIRE = {
+  ...toWireTemplate({
+    ...FIXTURE_TEMPLATES[0]!,
+    code: "SPT_REVIEW",
+    kind: "SPT",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: null,
+    name: "SPT REVIEW",
+    timing: "SHARED",
+    durationMinutes: null,
+    maxScore: null,
+    parts: [],
+  }),
+  buildMode: "REVIEW" as const,
+};
+
 function tsaFullTemplate(): ExamTemplate {
   const base = FIXTURE_TEMPLATES.find((item) => item.code === "HSA_FULL")!;
   return {
@@ -292,6 +309,7 @@ describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và cô
   }, 20_000);
 
   it("ẩn công tắc khi bài chỉ có 1 phần hoặc là bài ôn (vẫn giữ ghi chú bài ôn)", async () => {
+    backend.withWireTemplates([SPT_REVIEW_WIRE]);
     const user = await renderCreate();
     await pickKind(user, "SPT");
     expect(screen.queryByTestId("overview-split-parts-switch")).toBeNull();

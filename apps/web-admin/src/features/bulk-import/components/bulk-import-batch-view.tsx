@@ -21,12 +21,14 @@ import {
   Table,
   type TableCards,
 } from "@thi360/ui";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Lock, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { setGatedQueryData, useGatedQuery, useGatedStore } from "@/lib/api/gated-query";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
@@ -202,14 +204,24 @@ function BulkImportBatchContent({
   const onlyErrorsId = useId();
   const onlyFailedId = useId();
 
-  const batchQuery = useQuery({
+  const gatedStore = useGatedStore();
+  const batchSource = useMemo(() => REALTIME_SOURCES.importBatch.source(batchId), [batchId]);
+  const [batchInProgress, setBatchInProgress] = useState(true);
+  const batchQuery = useGatedQuery({
+    source: batchSource,
+    spec: REALTIME_SOURCES.importBatch,
+    topicKey: batchId,
+    subscribe: batchInProgress,
+    baseIntervalMs: (data) => (isBatchInProgressStatus(data?.status) ? POLL_INTERVAL_MS : false),
     queryKey: BULK_IMPORT_QUERY_KEYS.detail(batchId),
     queryFn: () => deps.getImportBatch(batchId),
-    refetchInterval: (query) =>
-      isBatchInProgressStatus(query.state.data?.status) ? POLL_INTERVAL_MS : false,
   });
 
   const batch = batchQuery.data;
+  const shouldWatchBatch = batch === undefined ? batchQuery.denied === null : isBatchInProgressStatus(batch.status);
+  if (shouldWatchBatch !== batchInProgress) {
+    setBatchInProgress(shouldWatchBatch);
+  }
 
   const currentStep: BulkImportStepNumber = useMemo(() => {
     if (!batch) return 2;
@@ -465,7 +477,7 @@ function BulkImportBatchContent({
       idempotencyKeyRef.current = null;
       setConfirmStepActive(false);
       setPage(1);
-      queryClient.setQueryData(BULK_IMPORT_QUERY_KEYS.detail(batchId), updatedBatch);
+      setGatedQueryData(gatedStore, batchSource, BULK_IMPORT_QUERY_KEYS.detail(batchId), updatedBatch);
     },
     onError: (error) => {
       const apiCode = error instanceof BulkImportApiError ? error.code : undefined;
@@ -525,7 +537,9 @@ function BulkImportBatchContent({
       setActionError(null);
       setDeleteConfirmOpen(false);
       leaveWarningDisarmedRef.current = true;
-      queryClient.setQueryData<ImportBatch>(
+      setGatedQueryData<ImportBatch>(
+        gatedStore,
+        batchSource,
         BULK_IMPORT_QUERY_KEYS.detail(batchId),
         (prev) => (prev ? { ...prev, resultAvailable: false } : prev),
       );
@@ -783,23 +797,33 @@ function BulkImportBatchContent({
     return <BulkImportBatchSkeleton />;
   }
 
-  if (batchQuery.isError) {
-    const isNotFound = getErrorStatus(batchQuery.error) === 404;
+  if (batchQuery.denied !== null || (batchQuery.isError && !batch)) {
+    const status = batchQuery.denied?.status ?? getErrorStatus(batchQuery.error);
+    const isForbidden = status === 403;
+    const isNotFound = status === 404;
     return (
       <div className="flex flex-col gap-4">
         <BulkImportHeader deps={deps} showHistoryLink />
         <Card>
           <EmptyState
-            icon={<FileSpreadsheet />}
-            title={isNotFound ? t("batchError.notFoundTitle") : t("batchError.title")}
+            icon={isForbidden ? <Lock /> : <FileSpreadsheet />}
+            title={
+              isForbidden
+                ? t("errorCodes.FORBIDDEN")
+                : isNotFound
+                  ? t("batchError.notFoundTitle")
+                  : t("batchError.title")
+            }
             description={
-              isNotFound
-                ? t("batchError.notFoundDescription")
-                : resolveImportApiErrorMessage(
-                    batchQuery.error,
-                    (code) => t(`errorCodes.${code}`),
-                    t("batchError.description"),
-                  )
+              isForbidden
+                ? t("batchError.description")
+                : isNotFound
+                  ? t("batchError.notFoundDescription")
+                  : resolveImportApiErrorMessage(
+                      batchQuery.error,
+                      (code) => t(`errorCodes.${code}`),
+                      t("batchError.description"),
+                    )
             }
             action={
               isNotFound ? (

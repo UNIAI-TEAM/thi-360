@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -19,7 +20,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+import vn.unicom.thi360.core.network.ContractFixtureLoader
+import vn.unicom.thi360.core.session.LoginOutcome
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetBlockedException
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetLoadException
@@ -32,6 +39,36 @@ import vn.unicom.thi360.testing.ContractFixtureIndex
 import vn.unicom.thi360.testing.PortalTestHarness
 
 class AttemptAssetSourceTest {
+
+    @get:Rule
+    val testTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     private lateinit var cacheDir: File
     private lateinit var samplePngBytes: ByteArray
@@ -220,6 +257,52 @@ class AttemptAssetSourceTest {
             assertArrayEquals(samplePngBytes, d1.await())
             assertArrayEquals(samplePngBytes, d2.await())
             assertEquals(1, dedupCalls.get())
+        }
+    }
+
+    @Test
+    fun assetDownload401AfterAccountSwitchNeverReplaysWithNewAccountToken() = runBlocking {
+        val assetSeen = CountDownLatch(1)
+        val allow401 = CountDownLatch(1)
+        val userBAssetReplays = AtomicInteger(0)
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B-asset")
+            .replace("fixture-refresh-token", "refresh-B-asset")
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+
+        PortalTestHarness.create(initialTokens = testTokens()) {
+            respondDynamic("POST", "/api/v1/auth/mobile/login") {
+                ContractFixtureLoader.jsonResponse(200, loginBBody)
+            }
+            respondDynamic("GET", "/api/v1/me/attempts/att-switch/assets/asset-a") { req ->
+                if (req.getHeader("Authorization") == "Bearer token-B-asset") {
+                    userBAssetReplays.incrementAndGet()
+                    MockResponse().setResponseCode(200).setBody(Buffer().write(samplePngBytes))
+                } else {
+                    assetSeen.countDown()
+                    allow401.await(5, TimeUnit.SECONDS)
+                    ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                }
+            }
+        }.use { harness ->
+            harness.stack.principalStore.bind("principal-A")
+            val source = AttemptAssetSource(
+                attemptId = "att-switch",
+                baseUrl = harness.server.url("/"),
+                client = harness.stack.authenticatedOkHttpClient,
+                cacheDir = cacheDir,
+            )
+
+            val downloadA = async(Dispatchers.IO) {
+                runCatching { source.load(AttemptAssetRef.Attempt("asset-a")) }
+            }
+            assertTrue(assetSeen.await(5, TimeUnit.SECONDS))
+            assertEquals(LoginOutcome.Authenticated, harness.stack.sessionManager.login("userB", "PassB1!"))
+            allow401.countDown()
+
+            val result = downloadA.await()
+            assertTrue("Stale asset download must fail without replaying as User B", result.isFailure)
+            assertEquals(0, userBAssetReplays.get())
         }
     }
 }

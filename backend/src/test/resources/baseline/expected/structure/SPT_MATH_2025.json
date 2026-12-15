@@ -1,8 +1,8 @@
 {
-  "checkFingerprint" : "bedf0aefce741d5defd82af3de1582871a82c7c2d34c49541668b580c35fb704",
+  "checkFingerprint" : "430e968ab5455a5c380542128ea1e0e0472f09a6c77ce048caa56d5a099c4d2c",
   "examQuotas" : [ ],
   "overview" : {
-    "maxScore" : "n:7",
+    "maxScore" : "n:10",
     "parts" : [ {
       "maxPoints" : "n:4",
       "name" : "Phần I · Trắc nghiệm",
@@ -24,7 +24,7 @@
         "subjectCode" : "TOAN"
       } ]
     }, {
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:4",
       "name" : "Phần III · Trả lời ngắn",
       "questionCount" : "n:7",
       "questionCountOnPaper" : "n:7",
@@ -118,7 +118,7 @@
       "subjectPool" : [ ]
     }, {
       "id" : "ba5e0000-0000-7000-9000-000000000007",
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:4",
       "name" : "Phần III · Trả lời ngắn",
       "options" : [ ],
       "order" : "n:3",
@@ -167,5 +167,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "fe6bc86cf16666309e1060642b69ec3e1d01baa804c5a2ffffa1c12f7e81ae03"
+  "structureHash" : "0c3bb687ab09d5cb9649dc2ba11d6616f5940e249e553a59c115632440956bc9"
 }

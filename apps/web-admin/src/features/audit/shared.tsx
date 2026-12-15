@@ -1,19 +1,30 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card } from "@thi360/ui";
+import { Button, Card, StatusPage } from "@thi360/ui";
+import { Lock, SearchX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { loadSession, SESSION_QUERY_KEY } from "@/features/session/api";
-import { getErrorStatus } from "@/lib/api/query-client";
+import { useInsideShellMain } from "@/features/shell/shell-main";
+import { getErrorStatus, isAccessDeniedStatus } from "@/lib/api/query-client";
 
-export const auditOptions = {
+export const AUDIT_SESSION_POLL_MS = 15_000;
+
+export const auditSessionOptions = {
   gcTime: 0,
   retry: false,
   refetchOnMount: "always",
   refetchOnWindowFocus: "always",
-  refetchInterval: 15000,
+  refetchInterval: AUDIT_SESSION_POLL_MS,
+} as const;
+
+export const auditFeedOptions = {
+  gcTime: 0,
+  retry: false,
+  refetchOnMount: "always",
+  refetchOnWindowFocus: "always",
 } as const;
 
 type AuditNavEntry = {
@@ -52,6 +63,29 @@ function consumeMatchingOrigin(currentPathname: string): AuditNavEntry | null {
   return null;
 }
 
+export function AuditDetailDeniedView({ status }: { status: number }) {
+  const t = useTranslations("journal");
+  const tNotFound = useTranslations("notFound");
+  const tForbidden = useTranslations("forbidden");
+  const insideShell = useInsideShellMain();
+  const isNotFound = status === 404;
+
+  return (
+    <StatusPage
+      embedded={insideShell}
+      icon={isNotFound ? SearchX : Lock}
+      eyebrow={isNotFound ? tNotFound("eyebrow") : tForbidden("eyebrow")}
+      title={t("inlineDeniedTitle")}
+      description={t("inlineDeniedDesc")}
+      actions={
+        <Button asChild size="lg">
+          <Link href="/audit">{t("backToList")}</Link>
+        </Button>
+      }
+    />
+  );
+}
+
 export function Notice({
   error,
   retry,
@@ -61,7 +95,7 @@ export function Notice({
 }) {
   const t = useTranslations("journal"),
     status = getErrorStatus(error);
-  const denied = status === 403 || status === 404 || status === 401;
+  const denied = isAccessDeniedStatus(status);
   useEffect(() => {
     if (denied) history.replaceState(history.state, "", "/audit");
   }, [denied]);
@@ -89,8 +123,8 @@ export function Gate({ children }: { children: (scope: string) => ReactNode }) {
   }, []);
   const session = useQuery({
     queryKey: SESSION_QUERY_KEY,
-    queryFn: loadSession,
-    ...auditOptions,
+    queryFn: () => loadSession(),
+    ...auditSessionOptions,
   });
   const t = useTranslations("journal");
   if (session.isError)

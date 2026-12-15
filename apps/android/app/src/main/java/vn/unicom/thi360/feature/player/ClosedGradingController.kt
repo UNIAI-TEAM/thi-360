@@ -57,6 +57,10 @@ class ClosedGradingController(
     private val fetchMutex = Mutex()
     private var closed = false
 
+    init {
+        poller.bindAttemptId(attemptId)
+    }
+
     private val observersJob: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         launch(start = CoroutineStart.UNDISPATCHED) {
             poller.phase.collect { phase ->
@@ -139,6 +143,7 @@ internal fun AttemptStateResponse.State.toResultStateOrNull(): AttemptResultResp
     AttemptStateResponse.State.STARTING,
     AttemptStateResponse.State.IN_PROGRESS,
     AttemptStateResponse.State.ABORTED,
+    AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API,
     -> null
 }
 
@@ -150,4 +155,5 @@ internal fun AttemptResultResponse.State.toAttemptState(): AttemptStateResponse.
     AttemptResultResponse.State.SCORED -> AttemptStateResponse.State.SCORED
     AttemptResultResponse.State.PENDING_REVIEW -> AttemptStateResponse.State.PENDING_REVIEW
     AttemptResultResponse.State.GRADING_ERROR -> AttemptStateResponse.State.GRADING_ERROR
+    AttemptResultResponse.State.UNKNOWN_DEFAULT_OPEN_API -> AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API
 }
