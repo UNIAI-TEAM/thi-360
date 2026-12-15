@@ -2390,6 +2390,7 @@
       "confirmDescription": "Mỗi lần hoàn tiền chỉ xác nhận một lần và không thể chỉnh sửa sau khi lưu.",
       "confirmButton": "Lưu xác nhận",
       "alreadyVerified": "Lần hoàn này đã được xác nhận với nội dung khác. Hãy tải lại để xem thông tin mới nhất.",
+      "alreadyVerifiedSynced": "Lần hoàn này đã được xác nhận với nội dung khác. Thông tin mới nhất đã được cập nhật bên dưới.",
       "saveError": "Chưa lưu được xác nhận hoàn tiền. Vui lòng kiểm tra thông tin và thử lại.",
       "notReady": "Chỉ có thể xác nhận sau khi lần hoàn tiền đã thành công và không cần đối soát.",
       "states": {

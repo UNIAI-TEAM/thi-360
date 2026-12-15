@@ -2390,6 +2390,7 @@
       "confirmDescription": "Each refund can only be confirmed once and cannot be edited after saving.",
       "confirmButton": "Save confirmation",
       "alreadyVerified": "This refund was already confirmed with different details. Reload to see the latest record.",
+      "alreadyVerifiedSynced": "This refund was already confirmed with different details. The latest confirmation is shown below.",
       "saveError": "Could not save confirmation. Check the details and try again.",
       "notReady": "Confirmation is available once the refund has succeeded and does not require reconciliation.",
       "states": {

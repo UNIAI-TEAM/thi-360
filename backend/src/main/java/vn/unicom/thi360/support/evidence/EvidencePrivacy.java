@@ -151,14 +151,16 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
             @jakarta.validation.constraints.NotNull Instant reviewAt) {}
 
     void hold(UUID file, Hold cmd) {
+        access.queues(access.currentSession(), QueueAction.MODIFY);
         var item = files.lock(file);
-        if (item.ticket() == null
-                || item.held()
+        if (item.ticket() == null) throw EvidenceService.missing();
+        var actor = authorize(item, QueueAction.MODIFY);
+        if (item.held()
                 || item.state() != EvidenceService.State.READY
                 || !files.alive(item)
                 || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
                 || !clock.instant().isBefore(cmd.reviewAt())) throw EvidenceService.missing();
-        var actor = authorize(item, QueueAction.MODIFY);
+        reauthorize(actor, item, QueueAction.MODIFY);
         if (db.update(
                         "INSERT INTO support.evidence_hold(file_id,case_id,basis,responsible_id,review_at)"
                                 + " VALUES(?,?,?,?,?)",
@@ -175,41 +177,53 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
     }
 
     void release(UUID file, UUID caseId) {
-        var item = held(file, caseId, QueueAction.MODIFY);
+        var held = held(file, caseId, QueueAction.MODIFY);
+        var item = held.item();
+        boolean erase =
+                !files.alive(item)
+                        || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
+                        || item.state() == EvidenceService.State.QUARANTINED;
+        reauthorize(held.actor(), item, QueueAction.MODIFY);
         if (db.update("DELETE FROM support.evidence_hold WHERE file_id=?", file) > 0) {
             if (item.internal()) signals.deskTickets();
             else signals.ticketThreadAndUpload(item.ticket(), item.owner());
         }
-        if (!files.alive(item)
-                || (item.owner() != null && owners.lockAndIsDeleted(item.owner()))
-                || item.state() == EvidenceService.State.QUARANTINED) files.revoke(file);
+        if (erase) files.revoke(file);
         else files.event(Operation.FILE_PROCESSED, file);
     }
 
     EvidenceService.Content readHeld(UUID file, UUID caseId, boolean head) {
-        var item = held(file, caseId, QueueAction.VIEW);
+        var item = held(file, caseId, QueueAction.VIEW).item();
         files.event(Operation.FILE_PROCESSED, file);
         return new EvidenceService.Content(
                 item.type(), item.size(), head ? null : files.bytes(file));
     }
 
-    private EvidenceService.Item held(UUID file, UUID caseId, QueueAction action) {
+    private record Held(EvidenceService.Item item, Session actor) {}
+
+    private Held held(UUID file, UUID caseId, QueueAction action) {
+        access.queues(access.currentSession(), action);
         var item = files.lock(file);
+        if (item.ticket() == null) throw EvidenceService.missing();
+        var actor = authorize(item, action);
         if (!item.held()
                 || !db.queryForList(
                                 "SELECT case_id FROM support.evidence_hold WHERE file_id=?",
                                 UUID.class,
                                 file)
                         .contains(caseId)) throw EvidenceService.missing();
-        authorize(item, action);
-        return item;
+        return new Held(item, actor);
     }
 
     private Session authorize(EvidenceService.Item item, QueueAction action) {
         Session session = access.currentSession();
+        reauthorize(session, item, action);
+        return session;
+    }
+
+    private void reauthorize(Session session, EvidenceService.Item item, QueueAction action) {
         if (item.queue() == null || !access.queues(session, action).contains(item.queue())) {
             throw new ForbiddenException();
         }
-        return session;
     }
 }

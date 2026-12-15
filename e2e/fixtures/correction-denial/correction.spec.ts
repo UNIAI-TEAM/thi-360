@@ -51,10 +51,14 @@ test("a grader without GRADING.MANAGE cannot approve the previewed score change"
         await expect(q.getByRole("rowheader", { name: target, exact: true })).toBeVisible();
       }
       await expect(q.getByRole("button", { name: "Approve this scope" })).toHaveCount(0);
+      const xsrf = (await reviewer.cookies(ADMIN_URL)).find(c => c.name === "thi360_xsrf")?.value;
+      expect(xsrf).toBeTruthy();
       const denied = await reviewer.request.post(ADMIN_URL + path + "/" + id + "/approval", {
+        headers: { origin: ADMIN_URL, "x-xsrf-token": xsrf! },
         data: { version: view.version, attemptIds: process.env.EXAM_TARGETS!.split(","), decision: "APPROVE" },
       });
       expect(denied.status()).toBe(403);
+      expect(await denied.json()).toMatchObject({ code: "FORBIDDEN" });
       await expect(q.getByRole("button", { name: "Publish remaining results" })).toHaveCount(0);
       await writeFile(join(process.env.EXAM_BOX!, "case.json"), JSON.stringify({ id }), { flag: "wx" });
     } finally { await reviewer.close(); }

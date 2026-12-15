@@ -110,6 +110,7 @@ class RefundCreditEvidence {
                 .query(UUID.class)
                 .optional()
                 .isEmpty()) throw new ConflictException("REFUND_APPROVAL_CHANGED");
+        access.requirePermission(actor, Permission.ORDER_REFUND);
         return new Case(f, actor);
     }
 

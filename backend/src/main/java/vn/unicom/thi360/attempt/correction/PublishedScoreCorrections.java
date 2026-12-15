@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -104,17 +105,26 @@ public class PublishedScoreCorrections {
         }
         List<UUID> ids = affected(entry);
         if (ids.isEmpty()) throw conflict("CORRECTION_EMPTY_SCOPE");
+        List<AttemptGradingService.CorrectionProjection> proposals = new ArrayList<>(ids.size());
+        List<Attempt> lockedAttempts = new ArrayList<>(ids.size());
         String pinnedRule = null;
         for (UUID attemptId : ids) {
             Attempt attempt = locked(attemptId);
             var proposal = grading.projectCorrection(attempt, entry.question(), entry.issued(), entry.rule());
             if (pinnedRule != null && !pinnedRule.equals(proposal.ruleDigest())) throw conflict("CORRECTION_RULE_MISMATCH");
             pinnedRule = proposal.ruleDigest();
+            lockedAttempts.add(attempt);
+            proposals.add(proposal);
+        }
+        access.requirePermission(actor, Permission.GRADING_MODIFY);
+        for (int i = 0; i < lockedAttempts.size(); i++) {
+            Attempt attempt = lockedAttempts.get(i);
+            var proposal = proposals.get(i);
             db.update("""
                     INSERT INTO attempt.score_correction_target
                       (correction_id, attempt_id, base_version, before_score, preview_score)
                     VALUES (?, ?, ?, ?, ?)
-                    """, id, attemptId, attempt.getVersion(), attempt.getDisplayScore(), proposal.score().displayScore());
+                    """, id, attempt.getId(), attempt.getVersion(), attempt.getDisplayScore(), proposal.score().displayScore());
         }
         db.update("UPDATE attempt.score_correction SET state = 'IN_REVIEW', version = version + 1, rule_digest = ? WHERE id = ?", pinnedRule, id);
         recordCase("SCORE_CORRECTION_PREVIEWED", id, expectedVersion + 1);
@@ -136,6 +146,7 @@ public class PublishedScoreCorrections {
             if (!pinned.equals(Set.copyOf(affected(entry)))) throw conflict("CORRECTION_SCOPE_CHANGED");
             for (Target row : rows) confirmedProjection(entry, locked(row.attemptId()), row);
         }
+        access.requirePermission(reviewer, Permission.GRADING_MANAGE);
         db.update("""
                 UPDATE attempt.score_correction SET state = ?, version = version + 1, decided_at = ?,
                     reviewer_id = ?, reviewer_realm = ?, reviewer_session = ?
@@ -153,10 +164,11 @@ public class PublishedScoreCorrections {
 
     public View publish(UUID id, long expectedVersion) {
         List<Target> work = tx.execute(status -> {
-            operator();
+            Session actor = operator();
             Case entry = find(id, true);
             require(entry, expectedVersion, State.APPROVED);
             var rows = targets(id);
+            access.requirePermission(actor, Permission.GRADING_MODIFY);
             recheckReviewer(entry);
             return rows;
         });
@@ -178,6 +190,8 @@ public class PublishedScoreCorrections {
         var proposal = confirmedProjection(entry, attempt, target);
         String before = snapshot(attempt);
         var now = clock.instant();
+        access.requirePermission(actor, Permission.GRADING_MODIFY);
+        recheckReviewer(entry);
         grading.publishCorrection(attempt, proposal, now);
         long resultVersion = attempt.getVersion();
         if (resultVersion == target.baseVersion()) {

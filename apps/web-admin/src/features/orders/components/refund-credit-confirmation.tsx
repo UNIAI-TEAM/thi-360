@@ -90,9 +90,11 @@ function CreditDetail({ path }: { path: CreditPath }) {
   const [documentId, setDocumentId] = useState("");
   const [effectiveDate, setEffectiveDate] = useState("");
   const [documentError, setDocumentError] = useState<string | undefined>();
-  const [dateError, setDateError] = useState<string | undefined>();
+  const [dateFieldError, setDateFieldError] = useState<string | null>(null);
+  const [dateTouched, setDateTouched] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | undefined>();
+  const [conflictNotice, setConflictNotice] = useState<string | undefined>();
 
   const query = useQuery({
     queryKey: key,
@@ -101,7 +103,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
     staleTime: 0,
     retry: false,
     refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: false,
   });
 
   const save = useMutation({
@@ -112,8 +114,10 @@ function CreditDetail({ path }: { path: CreditPath }) {
       setDocumentId("");
       setEffectiveDate("");
       setDocumentError(undefined);
-      setDateError(undefined);
+      setDateFieldError(null);
+      setDateTouched(false);
       setDialogError(undefined);
+      setConflictNotice(undefined);
       setConfirmOpen(false);
     },
     onError: (err) => {
@@ -121,8 +125,10 @@ function CreditDetail({ path }: { path: CreditPath }) {
         setConfirmOpen(false);
         return;
       }
+      const isAlreadyVerified =
+        err instanceof OrderApiError && err.code === "REFUND_CREDIT_ALREADY_VERIFIED";
       if (err instanceof OrderApiError) {
-        if (err.code === "REFUND_CREDIT_ALREADY_VERIFIED") {
+        if (isAlreadyVerified) {
           setDialogError(t("alreadyVerified"));
         } else if (err.code === "REFUND_CREDIT_DATE_OUT_OF_RANGE") {
           setDialogError(t("dateOutOfRange"));
@@ -134,7 +140,13 @@ function CreditDetail({ path }: { path: CreditPath }) {
       } else {
         setDialogError(t("saveError"));
       }
-      void query.refetch();
+      void query.refetch().then((refreshed) => {
+        if (refreshed.data && !refreshed.data.canConfirm) {
+          setConfirmOpen(false);
+          setDialogError(undefined);
+          setConflictNotice(isAlreadyVerified ? t("alreadyVerifiedSynced") : t("saveError"));
+        }
+      });
     },
   });
 
@@ -155,7 +167,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
       </div>
     );
   }
-  if (!query.data || (query.isFetching && !save.isPending && !confirmOpen)) {
+  if (!query.data) {
     return (
       <p role="status" className="mt-3 text-body text-text-secondary">
         {t("loading")}
@@ -169,6 +181,15 @@ function CreditDetail({ path }: { path: CreditPath }) {
   const when = (v: string | null | undefined) => (v ? formatDateTime(v) : t("unknown"));
   const statusLabel = summary.status ? t(`states.${summary.status}`) : t("unknown");
 
+  const currentDateError =
+    dateFieldError ??
+    (!effectiveDate
+      ? t("dateRequired")
+      : (approvedDateVn && effectiveDate < approvedDateVn) || effectiveDate > todayVn
+        ? t("dateOutOfRange")
+        : undefined);
+  const visibleDateError = dateTouched ? currentDateError : undefined;
+
   function validateForm(): ConfirmRefundCreditPayload | null {
     const trimmedDoc = documentId.trim();
     let nextDocError: string | undefined;
@@ -178,16 +199,9 @@ function CreditDetail({ path }: { path: CreditPath }) {
       nextDocError = t("documentInvalid");
     }
 
-    let nextDateError: string | undefined;
-    if (!effectiveDate) {
-      nextDateError = t("dateRequired");
-    } else if ((approvedDateVn && effectiveDate < approvedDateVn) || effectiveDate > todayVn) {
-      nextDateError = t("dateOutOfRange");
-    }
-
     setDocumentError(nextDocError);
-    setDateError(nextDateError);
-    if (nextDocError || nextDateError) return null;
+    setDateTouched(true);
+    if (nextDocError || currentDateError) return null;
     return { documentId: trimmedDoc, effectiveDate };
   }
 
@@ -195,6 +209,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
     e.preventDefault();
     if (!summary.canConfirm || save.isPending) return;
     if (validateForm()) {
+      setConflictNotice(undefined);
       setDialogError(undefined);
       setConfirmOpen(true);
     }
@@ -211,6 +226,15 @@ function CreditDetail({ path }: { path: CreditPath }) {
           {statusLabel}
         </StatusChip>
       </div>
+
+      {conflictNotice && (
+        <p
+          role="alert"
+          className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-caption text-danger"
+        >
+          {conflictNotice}
+        </p>
+      )}
 
       <dl className="grid grid-cols-1 gap-3 text-body sm:grid-cols-2">
         <div className="min-w-0">
@@ -284,22 +308,20 @@ function CreditDetail({ path }: { path: CreditPath }) {
               label={t("effectiveDate")}
               hint={t("dateHint")}
               required
-              error={dateError}
+              error={visibleDateError}
             >
               {(field) => (
                 <DateField
-                  id={field.id}
+                  {...field}
                   value={effectiveDate}
                   min={approvedDateVn}
                   max={todayVn}
-                  required
                   hideInlineError
-                  aria-invalid={Boolean(dateError)}
-                  aria-describedby={field["aria-describedby"]}
-                  onChange={(iso) => {
-                    setEffectiveDate(iso);
-                    if (dateError) setDateError(undefined);
+                  onValidityChange={setDateFieldError}
+                  onBlur={() => {
+                    if (dateFieldError) setDateTouched(true);
                   }}
+                  onChange={setEffectiveDate}
                 />
               )}
             </FormField>
@@ -314,7 +336,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
       )}
 
       <ConfirmDialog
-        open={confirmOpen}
+        open={confirmOpen && Boolean(summary.canConfirm)}
         onOpenChange={(next) => {
           if (!next && !save.isPending) {
             setConfirmOpen(false);
@@ -342,6 +364,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
           </dl>
         }
         onConfirm={() => {
+          if (save.isPending || !summary.canConfirm) return;
           setDialogError(undefined);
           save.mutate({ documentId: trimmedDocument, effectiveDate });
         }}
