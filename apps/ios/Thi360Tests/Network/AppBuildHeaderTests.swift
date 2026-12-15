@@ -228,7 +228,17 @@ final class AppBuildHeaderTests: XCTestCase {
         }
 
         let fetcher = CapturingImageFetcher()
-        let tokenStore = InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens())
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: SessionTokens(
+                accessToken: "v5-test-access-token",
+                refreshToken: "v5-test-refresh-token",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.v5",
+                accountId: "acc-v5"
+            )
+        )
         let loader = ImageLoader(
             apiBaseURL: apiOrigin,
             tokenStore: tokenStore,
@@ -272,7 +282,17 @@ final class AppBuildHeaderTests: XCTestCase {
             capturedMobile.set(req)
             return (HTTPResponse(status: .unauthorized), HTTPBody(Data(#"{"code":"UNAUTHORIZED"}"#.utf8)))
         }
-        let tokenStore = InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens())
+        let tokenStore = InMemoryTokenStore(
+            initialTokens: SessionTokens(
+                accessToken: "v5-test-access-token",
+                refreshToken: "v5-test-refresh-token",
+                accessExpiresIn: 300,
+                refreshExpiresIn: 604_800,
+                mustChangePassword: false,
+                username: "student.v5",
+                accountId: "acc-v5"
+            )
+        )
         let apiClient = MobileAPIClient(
             serverURL: apiOrigin,
             tokenStore: tokenStore,
