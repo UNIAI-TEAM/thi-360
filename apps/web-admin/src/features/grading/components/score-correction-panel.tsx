@@ -11,14 +11,16 @@ import { resolveGradingErrorMessage } from "../errors";
 export function ScoreCorrectionPanel() {
   const session = useSession();
   const { can } = usePermissions();
-  if (session.status !== "ready" || !can("GRADING.MODIFY")) return null;
-  return <Workspace key={session.session.id} operator={session.session.id} />;
+  const canModify = can("GRADING.MODIFY");
+  const canManage = can("GRADING.MANAGE");
+  if (session.status !== "ready" || (!canModify && !canManage)) return null;
+  return <Workspace key={session.session.id} operator={session.session.id} canModify={canModify} canManage={canManage} />;
 }
 
 type Command = { kind: "open"; id: string } | { kind: "create"; form: FormData } |
   { kind: "act"; action: CorrectionAction; entry: Correction };
 
-function Workspace({ operator }: { operator: string }) {
+function Workspace({ operator, canModify, canManage }: { operator: string; canModify: boolean; canManage: boolean }) {
   const t = useTranslations("grading.correction");
   const tErrors = useTranslations("grading.errors");
   const [entry, setEntry] = useState<Correction | null>(null);
@@ -50,9 +52,9 @@ function Workspace({ operator }: { operator: string }) {
   };
   const targets = entry?.targets ?? [];
   const actions: CorrectionAction[] = [];
-  if (entry?.state === "DRAFT" && entry.makerId === operator) actions.push("preview");
-  if (entry?.state === "IN_REVIEW" && entry.makerId && entry.makerId !== operator) actions.push("approve", "reject");
-  if (entry?.state === "APPROVED" && targets.some(row => !row.publicationId)) actions.push("publish");
+  if (canModify && entry?.state === "DRAFT" && entry.makerId === operator) actions.push("preview");
+  if (canManage && entry?.state === "IN_REVIEW" && entry.makerId && entry.makerId !== operator) actions.push("approve", "reject");
+  if (canModify && entry?.state === "APPROVED" && targets.some(row => !row.publicationId)) actions.push("publish");
   return (
     <details className="rounded-xl border border-border bg-surface p-4">
       <summary className="cursor-pointer font-semibold">{t("title")}</summary>
@@ -63,7 +65,7 @@ function Workspace({ operator }: { operator: string }) {
             onChange={e => { setCaseId(e.target.value); setEntry(null); }} />}</FormField>
           <Button type="submit" disabled={busy}>{t("open")}</Button>
         </form>
-        <details>
+        {canModify && <details>
           <summary className="cursor-pointer">{t("create")}</summary>
           <form className="mt-3 grid gap-3" onSubmit={e => submit(e, { kind: "create", form: new FormData(e.currentTarget) })}>
             {(["questionId","evidenceId","issuedVersion","ruleVersion"] as const).map(key =>
@@ -71,7 +73,7 @@ function Workspace({ operator }: { operator: string }) {
                 type={key.endsWith("Version") ? "number" : "text"} min={key.endsWith("Version") ? 1 : undefined} />}</FormField>)}
             <Button type="submit" disabled={busy}>{t("create")}</Button>
           </form>
-        </details>
+        </details>}
         {mutation.isError && <p role="alert">{resolveGradingErrorMessage(mutation.error, tErrors)} {needsReload && t("reload")}</p>}
         {entry && <section aria-label={t("scope")} className="grid gap-3">
           <p aria-live="polite">{t("caseVersion", { id: entry.id ?? "", version: entry.version ?? "—" })}</p>

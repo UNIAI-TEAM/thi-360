@@ -7725,11 +7725,14 @@
       "ConfirmRefundCreditRequest" : {
         "properties" : {
           "documentId" : {
-            "format" : "uuid",
+            "type" : "string"
+          },
+          "effectiveDate" : {
+            "format" : "date",
             "type" : "string"
           }
         },
-        "required" : [ "documentId" ],
+        "required" : [ "documentId", "effectiveDate" ],
         "type" : "object"
       },
       "ConnectionInputDto" : {
@@ -22119,11 +22122,10 @@
       "RefundCreditVerification" : {
         "properties" : {
           "documentId" : {
-            "format" : "uuid",
             "type" : "string"
           },
-          "effectiveAt" : {
-            "format" : "date-time",
+          "effectiveDate" : {
+            "format" : "date",
             "type" : "string"
           },
           "verifiedAt" : {
@@ -22132,6 +22134,9 @@
           },
           "verifierId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "verifierName" : {
             "type" : "string"
           },
           "verifierRealm" : {

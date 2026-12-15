@@ -9452,8 +9452,9 @@ export interface components {
             subjectCodes?: string[];
         };
         ConfirmRefundCreditRequest: {
-            /** Format: uuid */
             documentId: string;
+            /** Format: date */
+            effectiveDate: string;
         };
         ConnectionInputDto: {
             apiKey?: string;
@@ -15905,14 +15906,14 @@ export interface components {
             verification?: components["schemas"]["RefundCreditVerification"];
         };
         RefundCreditVerification: {
-            /** Format: uuid */
             documentId?: string;
-            /** Format: date-time */
-            effectiveAt?: string;
+            /** Format: date */
+            effectiveDate?: string;
             /** Format: date-time */
             verifiedAt?: string;
             /** Format: uuid */
             verifierId?: string;
+            verifierName?: string;
             /** @enum {string} */
             verifierRealm?: "APP" | "MASTER";
         };

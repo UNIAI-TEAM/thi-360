@@ -172,7 +172,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
     private String adminOrigin;
 
     private final List<UUID> grantedStaffIds = new ArrayList<>();
-    private final List<UUID> createdDelegationIds = new ArrayList<>();
     private final List<UUID> createdGroupIds = new ArrayList<>();
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -183,10 +182,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
 
     @AfterEach
     void cleanupSupportGrants() {
-        for (UUID delegationId : createdDelegationIds) {
-            jdbcTemplate.update("DELETE FROM identity.ops_delegation WHERE id = ?", delegationId);
-        }
-        createdDelegationIds.clear();
         for (UUID staffId : grantedStaffIds) {
             jdbcTemplate.update(
                     "DELETE FROM identity.ops_group_grant WHERE realm = 'APP' AND principal_id = ?", staffId);
@@ -231,7 +226,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         UUID ticketId = createTicket(learner, intentKey, "Ticket with attachment", List.of(fileId));
 
         UUID caseId = UUID.randomUUID();
-        grantEvidenceDelegation(staff.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, fileId);
 
         resetSignalSink();
         postAdmin(
@@ -356,7 +350,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
                 "INSERT INTO support.message_file(message_id, file_id) VALUES (?, ?)", noteMsgId, noteFileId);
 
         UUID caseId = UUID.randomUUID();
-        grantEvidenceDelegation(staff.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, noteFileId);
 
         resetSignalSink();
         postAdmin(
@@ -385,7 +378,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
                 "SELECT id FROM support.message WHERE ticket_id = ? AND kind = 'INITIAL'", UUID.class, ticketId);
 
         UUID caseId = UUID.randomUUID();
-        grantEvidenceDelegation(staff.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, fileId);
         postAdmin(
                 staff,
                 "/api/v1/admin/support/files/" + fileId + "/holds",
@@ -549,7 +541,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
             drainFramesQuietly(otherQueueDeskConn, platformConn);
 
             UUID caseId = UUID.randomUUID();
-            grantEvidenceDelegation(staffInIntake.session().userId(), "MANAGE_EVIDENCE_HOLD", caseId, ticketId, fileId);
             postAdmin(
                     staffInIntake,
                     "/api/v1/admin/support/files/" + fileId + "/holds",
@@ -853,29 +844,6 @@ class SupportSignalsIT extends AbstractRealtimeStreamIT {
         HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
         assertThat(resp.statusCode()).as("DELETE %s: %s", path, resp.body()).isEqualTo(expectedStatus);
         return resp;
-    }
-
-    private void grantEvidenceDelegation(UUID custodian, String action, UUID caseId, UUID ticketId, UUID fileId) {
-        UUID grantId = UUID.randomUUID();
-        createdDelegationIds.add(grantId);
-        jdbcTemplate.update(
-                """
-                INSERT INTO identity.ops_delegation(
-                    id, owner_realm, owner_id, action, case_id, source_id, source_revision, item_ids,
-                    valid_from, valid_until, grantor_realm, grantor_id, basis_id)
-                SELECT ?, 'APP', ?, ?, ?, ?, version, ARRAY[id],
-                       now() - interval '1 minute', now() + interval '1 hour', 'MASTER', ?, ?
-                FROM support.evidence
-                WHERE id = ?
-                """,
-                grantId,
-                custodian,
-                action,
-                caseId,
-                ticketId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                fileId);
     }
 
     private static String extractCookieValue(List<String> setCookies, String name) {
