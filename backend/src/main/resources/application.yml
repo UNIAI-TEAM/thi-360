@@ -309,6 +309,9 @@ thi360:
     worker:
       scheduling-enabled: true
       poll-delay: PT2S
+  announcement:
+    scheduling-enabled: true
+    poll-delay: PT5S
 ---
 spring:
   config:
