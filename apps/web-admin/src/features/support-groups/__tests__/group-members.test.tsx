@@ -485,4 +485,105 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
     expect(pickerDialog).toHaveClass("left-0");
     expect(pickerDialog).not.toHaveClass("right-0");
   });
+
+  it("R1-10 (AC-2a): ba thao tác trạng thái trên màn chi tiết (tạm ngưng, mở lại, đặt làm tiếp nhận) xử lý lý do không bắt buộc, chặn 501 ký tự và xử lý 409", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+
+    // 1. Tạm ngưng: 501 ký tự báo lỗi tại ô + focus -> khoảng trắng gửi không có khóa reason
+    const suspendDeps = makeDeps();
+    const first = renderDetail(suspendDeps);
+    await user.click(await screen.findByRole("button", { name: "Tạm ngưng nhóm" }));
+    const suspendDialog = await screen.findByRole("dialog");
+    const suspendTextarea = within(suspendDialog).getByRole("textbox", {
+      name: "Lý do (không bắt buộc)",
+    });
+
+    fireEvent.change(suspendTextarea, { target: { value: "y".repeat(REASON_MAX_LENGTH + 1) } });
+    await user.click(within(suspendDialog).getByRole("button", { name: "Tạm ngưng nhóm" }));
+    expect(suspendDeps.suspendSupportGroup).not.toHaveBeenCalled();
+    expect(suspendTextarea).toHaveAttribute("aria-invalid", "true");
+    expect(suspendTextarea).toHaveFocus();
+    expect(within(suspendDialog).getByRole("alert")).toHaveTextContent("Lý do tối đa 500 ký tự.");
+
+    fireEvent.change(suspendTextarea, { target: { value: "   " } });
+    await user.click(within(suspendDialog).getByRole("button", { name: "Tạm ngưng nhóm" }));
+    await waitFor(() => expect(suspendDeps.suspendSupportGroup).toHaveBeenCalledTimes(1));
+    const suspendPayload = vi.mocked(suspendDeps.suspendSupportGroup).mock.calls[0]?.[1];
+    expect(suspendPayload).toEqual({ version: 2 });
+    expect("reason" in (suspendPayload ?? {})).toBe(false);
+    first.unmount();
+
+    // 2. Mở lại: nhập lý do gửi trimmed
+    const reopenDeps = makeDeps({
+      getSupportGroup: vi.fn(async () => activeGroup({ status: "INACTIVE", version: 5 })),
+    });
+    const second = renderDetail(reopenDeps);
+    await user.click(await screen.findByRole("button", { name: "Mở lại nhóm" }));
+    const reopenDialog = await screen.findByRole("dialog");
+    await user.type(
+      within(reopenDialog).getByRole("textbox", { name: "Lý do (không bắt buộc)" }),
+      "  Mở lại phục vụ kỳ thi mới  ",
+    );
+    await user.click(within(reopenDialog).getByRole("button", { name: "Mở lại nhóm" }));
+    await waitFor(() => {
+      expect(reopenDeps.reopenSupportGroup).toHaveBeenCalledWith(GROUP_ID, {
+        version: 5,
+        reason: "Mở lại phục vụ kỳ thi mới",
+      });
+    });
+    second.unmount();
+
+    // 3. Đặt làm tiếp nhận: gửi lý do trimmed và kiểm tra 409 VERSION_CONFLICT + SUPPORT_GROUP_INTAKE_CONFLICT
+    let current = activeGroup({ version: 2 });
+    const getGroupMock = vi.fn(async () => current);
+    const makeIntakeMock = vi
+      .fn<SupportGroupsApiDeps["makeIntakeSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        current = { ...current, version: 3 };
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async () => {
+        throw new SupportGroupsApiError(409, "intake changed", "SUPPORT_GROUP_INTAKE_CONFLICT");
+      })
+      .mockImplementationOnce(async (_id, input) => ({
+        ...current,
+        intake: true,
+        version: input.version + 1,
+      }));
+
+    renderDetail(makeDeps({ getSupportGroup: getGroupMock, makeIntakeSupportGroup: makeIntakeMock }));
+    await user.click(await screen.findByRole("button", { name: "Đặt làm nhóm tiếp nhận" }));
+    const intakeDialog = await screen.findByRole("dialog");
+    await user.type(
+      within(intakeDialog).getByRole("textbox", { name: "Lý do (không bắt buộc)" }),
+      "  Chuyển tiếp nhận ca sáng  ",
+    );
+
+    const confirmIntakeBtn = within(intakeDialog).getByRole("button", {
+      name: "Đổi nhóm tiếp nhận",
+    });
+    await user.click(confirmIntakeBtn);
+    expect(await within(intakeDialog).findByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+
+    await user.click(confirmIntakeBtn);
+    expect(await within(intakeDialog).findByRole("alert")).toHaveTextContent(
+      "Không thể thực hiện vì trạng thái nhóm tiếp nhận vừa thay đổi. Dữ liệu đã được tải lại.",
+    );
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(3));
+
+    await user.click(confirmIntakeBtn);
+    await waitFor(() => expect(makeIntakeMock).toHaveBeenCalledTimes(3));
+    expect(makeIntakeMock).toHaveBeenNthCalledWith(1, GROUP_ID, {
+      version: 2,
+      reason: "Chuyển tiếp nhận ca sáng",
+    });
+    expect(makeIntakeMock).toHaveBeenNthCalledWith(3, GROUP_ID, {
+      version: 3,
+      reason: "Chuyển tiếp nhận ca sáng",
+    });
+  });
 });

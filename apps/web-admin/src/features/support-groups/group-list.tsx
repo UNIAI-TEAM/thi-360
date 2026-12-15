@@ -352,6 +352,23 @@ export function SupportGroupsListView({
     return <SupportGroupsListSkeleton />;
   }
 
+  if (session.status === "error") {
+    return (
+      <Card padding="md">
+        <EmptyState
+          icon={<TriangleAlert />}
+          title={t("list.errorTitle")}
+          description={t("list.errorDescription")}
+          action={
+            <Button variant="secondary" onClick={session.retry}>
+              {t("list.retry")}
+            </Button>
+          }
+        />
+      </Card>
+    );
+  }
+
   if (session.status === "ready" && !canManage) {
     return <ForbiddenView />;
   }

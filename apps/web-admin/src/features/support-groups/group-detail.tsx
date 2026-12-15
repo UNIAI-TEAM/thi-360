@@ -318,7 +318,35 @@ export function SupportGroupDetailView({
     }
   };
 
-  if (session.status === "loading" || (canManage && groupQuery.isLoading)) {
+  if (session.status === "loading") {
+    return <SupportGroupDetailSkeleton />;
+  }
+
+  if (session.status === "error") {
+    return (
+      <div className="flex flex-col gap-5">
+        <DetailHeader
+          back={{ href: "/support/groups", label: t("detail.backToList") }}
+          linkComponent={Link}
+          title={t("detail.title")}
+        />
+        <Card padding="md">
+          <EmptyState
+            icon={<TriangleAlert />}
+            title={t("detail.errorTitle")}
+            description={t("detail.errorDescription")}
+            action={
+              <Button variant="secondary" onClick={session.retry}>
+                {t("list.retry")}
+              </Button>
+            }
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  if (canManage && groupQuery.isLoading) {
     return <SupportGroupDetailSkeleton />;
   }
 
