@@ -160,24 +160,28 @@ struct ResumeFlowHostView: View {
                 }
             )
         case let .player(attemptId):
-            ResumePlayerHostView(
-                attemptId: attemptId,
-                flowController: flowController,
-                router: router,
-                preferences: preferences,
-                sessionStore: sessionStore,
-                onExitToRequired: onExitToRequired,
-                onAttemptAlreadyClosed: { closedAttemptId in
-                    flowController.handleAttemptAlreadyClosed(
-                        attemptId: closedAttemptId,
-                        accountKey: accountKey,
-                        sessionEpoch: sessionEpoch,
-                        locale: preferences.locale,
-                        fetchExams: fetchExams,
-                        releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
-                    )
-                }
-            )
+            if flowController.matchesSessionOwner(accountKey: accountKey, sessionEpoch: sessionEpoch) {
+                ResumePlayerHostView(
+                    attemptId: attemptId,
+                    flowController: flowController,
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    onExitToRequired: onExitToRequired,
+                    onAttemptAlreadyClosed: { closedAttemptId in
+                        flowController.handleAttemptAlreadyClosed(
+                            attemptId: closedAttemptId,
+                            accountKey: accountKey,
+                            sessionEpoch: sessionEpoch,
+                            locale: preferences.locale,
+                            fetchExams: fetchExams,
+                            releaseAttempt: { PlayerRuntime.shared.release(attemptId: $0) }
+                        )
+                    }
+                )
+            } else {
+                Color.clear
+            }
         }
     }
 }
@@ -973,6 +977,11 @@ private struct ResumePlayerHostView: View {
         }
         .onChange(of: engine.state.attempt?.state) { _, newState in
             evaluateEngineAttemptState(newState)
+        }
+        .onDisappear {
+            if flowController.activeAttemptId != attemptId {
+                runtime.release(attemptId: attemptId)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("appUpdate.resume.playerScreen")

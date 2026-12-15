@@ -178,6 +178,10 @@ final class ResumeFlowController {
         }
     }
 
+    func matchesSessionOwner(accountKey: String?, sessionEpoch: UInt64?) -> Bool {
+        isSameSessionOwner(newAccountKey: accountKey, newSessionEpoch: sessionEpoch)
+    }
+
     private func isSameSessionOwner(newAccountKey: String?, newSessionEpoch: UInt64?) -> Bool {
         if let owner = activeAttemptOwnerKey, let newAccountKey {
             return owner == newAccountKey

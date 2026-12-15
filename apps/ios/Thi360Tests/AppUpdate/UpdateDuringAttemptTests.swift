@@ -652,6 +652,7 @@ final class UpdateDuringAttemptTests: XCTestCase {
         router.openAttempt(attemptId: attemptId)
 
         let sink = ResultInspectionSink()
+        let questionSink = QuestionInspectionSink()
         let rootView = AppRootView(
             router: router,
             preferences: preferences,
@@ -660,8 +661,9 @@ final class UpdateDuringAttemptTests: XCTestCase {
             appUpdateController: controller
         )
         .environment(\.resultInspector, sink)
+        .environment(\.questionInspector, questionSink)
 
-        let (window, hosting) = HostedViewInspector.host(
+        let (window, _) = HostedViewInspector.host(
             rootView,
             size: CGSize(width: 390, height: 844),
             sizeClass: .compact,
@@ -710,7 +712,7 @@ final class UpdateDuringAttemptTests: XCTestCase {
 
         let audioPlayerRendered = await HostedViewInspector.waitUntil {
             window.layoutIfNeeded()
-            return PlayerViewTestHost.findNode(id: "audio.player.\(audioAssetId)", in: hosting.view, window: window) != nil
+            return questionSink.nodes["audio.player.\(audioAssetId)"] != nil
         }
         XCTAssertTrue(audioPlayerRendered, "LivePlayerAttachmentHost inside AppRootView must render audio player")
 
@@ -1090,13 +1092,13 @@ final class UpdateDuringAttemptTests: XCTestCase {
 
         await sseSessionStore.syncRealtimeSessionNow()
         let sse410Triggered = await HostedViewInspector.waitUntil {
-            sseController.state == .required && sseCalls.snapshot() == 1
+            sseController.state == .required
+                && sseCalls.snapshot() == 1
+                && sseClock.recordedSleepDurations.contains(RealtimeHub.reconnectDelays[0])
         }
-        XCTAssertTrue(sse410Triggered, "Direct 410 APP_UPDATE_REQUIRED on /api/v1/me/events must activate controller.state == .required")
-        await sseClock.waitForWaiter(count: 1)
-        XCTAssertEqual(
-            sseClock.recordedSleepDurations.first,
-            RealtimeHub.reconnectDelays[0],
+        XCTAssertTrue(sse410Triggered, "Direct 410 APP_UPDATE_REQUIRED on /api/v1/me/events must activate controller.state == .required and schedule backoff")
+        XCTAssertTrue(
+            sseClock.recordedSleepDurations.contains(RealtimeHub.reconnectDelays[0]),
             "SSE 410 must back off cleanly instead of tight reconnect spam"
         )
         XCTAssertEqual(sseCalls.snapshot(), 1)

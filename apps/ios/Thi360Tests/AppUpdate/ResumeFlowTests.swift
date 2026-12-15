@@ -490,9 +490,9 @@ final class ResumeFlowTests: XCTestCase {
             )
         }
         transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptAId)", statusCode: 200, data: stateAData)
-        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptAId)/claim-session", statusCode: 200, data: claimData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptAId)/session", statusCode: 200, data: claimData)
         transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptBId)", statusCode: 200, data: stateBData)
-        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptBId)/claim-session", statusCode: 200, data: claimData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptBId)/session", statusCode: 200, data: claimData)
         transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
 
         let preferences = AppPreferences(userDefaults: defaults)
@@ -733,7 +733,7 @@ final class ResumeFlowTests: XCTestCase {
         let stateData = try Self.makeAttemptStateJSON(attemptId: attemptId, variant: "in-progress-shared")
         let claimData = try AttemptFixtureCatalog.loadData(operationId: Operations.claimSession.id, status: 200)
         transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptId)", statusCode: 200, data: stateData)
-        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptId)/claim-session", statusCode: 200, data: claimData)
+        transport.registerJSON(method: .post, path: "/api/v1/me/attempts/\(attemptId)/session", statusCode: 200, data: claimData)
 
         let storeProvider = AccountScopedStoreProvider(rootDirectoryURL: dir)
         let tokenStore = InMemoryTokenStore(initialTokens: nil)
@@ -851,7 +851,7 @@ final class ResumeFlowTests: XCTestCase {
         }
         transport.registerJSON(
             method: .post,
-            path: "/api/v1/me/attempts/\(localSubmitAttemptId)/claim-session",
+            path: "/api/v1/me/attempts/\(localSubmitAttemptId)/session",
             statusCode: 200,
             data: claimData
         )
@@ -945,6 +945,7 @@ final class ResumeFlowTests: XCTestCase {
             appUpdateController: controller
         )
         .environment(\.resultInspector, sink)
+        .environment(\.scenePhase, .active)
 
         let (window, hosting) = HostedViewInspector.host(rootView)
         defer { window.isHidden = true }
@@ -1004,6 +1005,7 @@ final class ResumeFlowTests: XCTestCase {
 
         XCTAssertTrue(sink.performAction(for: "appUpdate.required.resumeButton"))
         HostedViewInspector.settle(window: window)
+        secretStore.nextReadOutcomeOverride = nil
         await lockVM.unlockWithBiometrics(locale: .vi)
         let loadedAfterUnlock = await HostedViewInspector.waitUntil {
             if case let .loaded(items) = router.resumeFlowController.listState {
