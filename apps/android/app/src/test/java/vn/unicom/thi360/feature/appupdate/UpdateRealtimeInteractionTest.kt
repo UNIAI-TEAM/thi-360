@@ -855,4 +855,92 @@ class UpdateRealtimeInteractionTest {
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()
         }
     }
+
+    @Test
+    fun twoMainActivitiesCreatedBeforeStartWhileRequiredKeepRealtimeHubIdle() {
+        val principal = "principal-two-created-req"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-two", "refresh-two", 300, 604800, false, "student.two", accountId = "acc-two"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val updateController = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+        runBlocking { updateController.checkForUpdates() }
+        assertEquals(UpdateState.Required, updateController.visibleState.value)
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val firstController = Robolectric.buildActivity(MainActivity::class.java).create()
+        val secondController = Robolectric.buildActivity(MainActivity::class.java).create()
+        var firstDestroyed = false
+        var secondDestroyed = false
+        var sub: java.io.Closeable? = null
+        try {
+            secondController.start().resume()
+            drainMainLooper()
+
+            sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertEquals("Starting second Activity while Required with another created Activity must not open SSE", 0, sseOpenAttempts.get())
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            secondController.pause().stop().destroy()
+            secondDestroyed = true
+            firstController.destroy()
+            firstDestroyed = true
+        } finally {
+            sub?.close()
+            if (!secondDestroyed) runCatching { secondController.pause().stop().destroy() }
+            if (!firstDestroyed) runCatching { firstController.destroy() }
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
 }

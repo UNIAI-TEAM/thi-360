@@ -72,6 +72,7 @@ object AppSessionContainer {
         val hubsToBackground = synchronized(this) {
             val toBackground = pruneDeadOwnersLocked().toMutableList()
             val hub = removeOwnerLocked(foregroundActivityHubs, owner)
+                ?: findHubLocked(attachedActivityHubs, owner)
             if (hub != null && !hasLiveOwnerLocked(foregroundActivityHubs, hub) && toBackground.none { it === hub }) {
                 toBackground.add(hub)
             }
@@ -88,8 +89,7 @@ object AppSessionContainer {
             if (notifyBackground) {
                 val targetHub = removedForegroundHub ?: removedAttachedHub
                 val shouldBackground = targetHub != null &&
-                    !hasLiveOwnerLocked(foregroundActivityHubs, targetHub) &&
-                    (removedForegroundHub != null || !hasLiveOwnerLocked(attachedActivityHubs, targetHub))
+                    !hasLiveOwnerLocked(foregroundActivityHubs, targetHub)
                 if (shouldBackground && toBackground.none { it === targetHub }) {
                     toBackground.add(targetHub)
                 }
@@ -133,6 +133,9 @@ object AppSessionContainer {
         return removed
     }
 
+    private fun findHubLocked(entries: List<OwnerEntry>, owner: Any): RealtimeHub? =
+        entries.firstOrNull { it.ref.get() === owner }?.hub
+
     private fun hasLiveOwnerLocked(entries: List<OwnerEntry>, hub: RealtimeHub): Boolean =
         entries.any { it.hub === hub && it.ref.get() != null }
 
@@ -167,6 +170,7 @@ object AppSessionContainer {
                     onSessionCleared = { biometricController?.clearForSessionEnd() },
                     startLocked = startLocked,
                     sessionCleanup = sessionCleanup,
+                    realtimeInitiallyForeground = false,
                 ).also {
                     cachedAppContext = appContext
                     stack = it
