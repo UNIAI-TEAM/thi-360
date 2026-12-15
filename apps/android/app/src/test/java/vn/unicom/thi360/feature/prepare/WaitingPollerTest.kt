@@ -2,6 +2,7 @@ package vn.unicom.thi360.feature.prepare
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
@@ -17,6 +18,10 @@ import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.StartAttemptRequest
 import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.UnhealthyReason
 import vn.unicom.thi360.feature.prepare.waiting.WaitingPoller
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -186,5 +191,89 @@ class WaitingPollerTest {
         advanceTimeBy(10_000L)
         runCurrent()
         assertEquals(3, api.callCount.get())
+    }
+
+    @Test
+    fun healthyHubStretchesTo60sSignalsCoalesceFallsBackImmediatelyAndStopsOnLogout() = runTest {
+        val startingState = PrepareTestFixtures.loadAttemptState("starting")
+        val readyState = PrepareTestFixtures.loadAttemptState("in-progress-per-part")
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        val firstGate = CompletableDeferred<Unit>()
+        var readyAttempt: UUID? = null
+
+        val api = FakePollApi { callNo ->
+            when (callNo) {
+                1 -> {
+                    firstGate.await()
+                    ApiResult.Success(startingState)
+                }
+                else -> ApiResult.Success(startingState)
+            }
+        }
+
+        val poller = WaitingPoller(
+            attemptId = attemptId,
+            clockMillis = { testScheduler.currentTime },
+            api = api,
+            onReady = { readyAttempt = it },
+            realtimeHub = hub,
+        )
+        poller.start(this)
+        runCurrent()
+
+        // Healthy stretches 1s -> 60s
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(0, api.callCount.get())
+
+        // Signal triggers GET; multiple reasons while in flight coalesce into ONE catch-up
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        runCurrent()
+        assertEquals(1, api.callCount.get())
+
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        hub.emitResync()
+        runCurrent()
+        assertEquals(1, api.callCount.get())
+
+        firstGate.complete(Unit)
+        runCurrent()
+        assertEquals(2, api.callCount.get())
+
+        // Healthy -> Unhealthy triggers immediate fallback GET then resumes 1s cadence
+        hub.setHealth(Health.Unhealthy(UnhealthyReason.EOF))
+        runCurrent()
+        assertEquals(3, api.callCount.get())
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(4, api.callCount.get())
+
+        // Session loss stops poller completely
+        hub.notifySessionLost()
+        runCurrent()
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(4, api.callCount.get())
+        assertEquals(null, readyAttempt)
+
+        // Separate poller transitions cleanly to ready on signal and ignores late frames
+        val readyHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        val readyApi = FakePollApi { ApiResult.Success(readyState) }
+        val readyPoller = WaitingPoller(
+            attemptId = attemptId,
+            clockMillis = { testScheduler.currentTime },
+            api = readyApi,
+            onReady = { readyAttempt = it },
+            realtimeHub = readyHub,
+        )
+        readyPoller.start(this)
+        readyHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        runCurrent()
+        assertEquals(attemptId, readyAttempt)
+        assertEquals(1, readyApi.callCount.get())
+        readyHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
+        runCurrent()
+        assertEquals("Stopped poller must ignore late frames", 1, readyApi.callCount.get())
     }
 }

@@ -15,6 +15,9 @@ import org.junit.Test
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.feature.result.GradingPoller
 import vn.unicom.thi360.feature.result.PollPhase
 
@@ -239,6 +242,56 @@ class ClosedGradingControllerTest {
         runCurrent()
         assertEquals(2, calls)
         assertTrue(controller.state.value.isTimedOut)
+        controller.close()
+    }
+
+    @Test
+    fun healthyHubSignalUpdatesClosedGradingResultAndWrongKeyOrLogoutStopsCalls() = runTest {
+        val attemptId = "00000000-0000-7000-8000-000000000001"
+        val hub = FakeRealtimeHub(initialHealth = Health.Connecting)
+        var calls = 0
+        var scored = false
+
+        val controller = ClosedGradingController(
+            attemptId = attemptId,
+            fetchResult = {
+                calls += 1
+                if (scored) {
+                    ApiResult.Success(resultResponse(AttemptResultResponse.State.SCORED))
+                } else {
+                    ApiResult.Success(resultResponse(AttemptResultResponse.State.GRADING))
+                }
+            },
+            scope = this,
+            poller = GradingPoller(
+                clockMillis = { testScheduler.currentTime },
+                realtimeHub = hub,
+            ),
+        )
+
+        controller.onClosedAttemptState(AttemptStateResponse.State.GRADING)
+        runCurrent()
+        hub.emitReady(0L)
+        runCurrent()
+        assertEquals(1, calls)
+
+        // Wrong attempt key must not trigger GET
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = "00000000-0000-7000-8000-000000009999")
+        runCurrent()
+        assertEquals(1, calls)
+
+        // Matching signal triggers GET and transitions to SCORED
+        scored = true
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(AttemptResultResponse.State.SCORED, controller.state.value.result?.state)
+        assertEquals(PollPhase.Idle, controller.state.value.pollPhase)
+
+        // Late frame after SCORED must not trigger more GETs
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        runCurrent()
+        assertEquals(2, calls)
         controller.close()
     }
 }

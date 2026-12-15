@@ -17,7 +17,10 @@ import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +32,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.UnhealthyReason
 import vn.unicom.thi360.core.network.generated.api.AttemptAIExplanationsApi
 import vn.unicom.thi360.core.network.generated.api.EvidenceControllerApi
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
@@ -642,5 +649,82 @@ class ReviewAiTest {
         composeRule.onNodeWithText("Không tải được bản giải thích.").assertIsDisplayed()
         composeRule.onNodeWithTag(AiTestTags.RETRY_BUTTON).performClick()
         assertEquals(1, retryCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun healthyHubStretchesAiExplanationPollingTo60sSignalsReadyAndStopsOnCompletionOrLogout() = runTest {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        val itemId = "01a25c92-1882-774f-b2de-c031ce8a7bfb"
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var loadCalls = 0
+        var ready = false
+
+        val fakeGateway = object : AiGateway {
+            override suspend fun getAttemptExplanations(attemptId: UUID): ApiResult<AttemptExplanationsResponse> {
+                loadCalls += 1
+                val stateDto = if (ready) {
+                    vn.unicom.thi360.core.network.generated.model.AiBlockStateReady(
+                        kind = "Ready",
+                        output = vn.unicom.thi360.core.network.generated.model.ExplanationOutput(
+                            outputId = UUID.fromString("f4dba1ba-850f-48e6-9a04-0565dd1e6c6f"),
+                            explanation = "<p>Lời giải chi tiết</p>",
+                        ),
+                    )
+                } else {
+                    vn.unicom.thi360.core.network.generated.model.AiBlockStateGenerating(kind = "Generating")
+                }
+                return ApiResult.Success(
+                    AttemptExplanationsResponse(
+                        items = listOf(
+                            ItemExplanationResponse(
+                                itemId = UUID.fromString(itemId),
+                                state = stateDto,
+                            ),
+                        ),
+                    ),
+                )
+            }
+
+            override suspend fun requestAttemptItemExplanation(
+                attemptId: UUID,
+                itemId: UUID,
+            ): ApiResult<AiBlockStateDto> = error("unused")
+
+            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val controller = ReviewAiController(
+            attemptId = attemptId,
+            aiRepository = AiRepository(fakeGateway),
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = hub,
+        )
+
+        controller.load()
+        runCurrent()
+        assertEquals(1, loadCalls)
+        assertTrue(controller.state.value.explanations[itemId] is AiBlockState.Generating)
+
+        // Healthy stretches 2s -> 60s
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(1, loadCalls)
+
+        // Signal finishes explanation and unsubscribes
+        ready = true
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        runCurrent()
+        assertEquals(2, loadCalls)
+        assertTrue(controller.state.value.explanations[itemId] is AiBlockState.Ready)
+
+        // Late frame after Ready does not re-poll
+        hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(2, loadCalls)
+
+        controller.close()
     }
 }

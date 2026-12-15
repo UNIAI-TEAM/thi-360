@@ -77,7 +77,7 @@ class ClosedGradingController(
             return
         }
         val mapped = attemptState?.toResultStateOrNull()
-        poller.onResultState(mapped, scope) {
+        poller.onResultState(mapped, scope, attemptId = attemptId) {
             pollOnce()
         }
     }
@@ -89,14 +89,14 @@ class ClosedGradingController(
 
     fun onForeground() {
         if (closed) return
-        poller.onForeground(scope) {
+        poller.onForeground(scope, attemptId = attemptId) {
             pollOnce()
         }
     }
 
     fun reloadFromTimeout() {
         if (closed) return
-        poller.reloadFromTimeout(scope) {
+        poller.reloadFromTimeout(scope, attemptId = attemptId) {
             pollOnce()
         }
     }

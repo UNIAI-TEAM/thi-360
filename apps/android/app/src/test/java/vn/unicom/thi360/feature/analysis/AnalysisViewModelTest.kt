@@ -6,10 +6,14 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -25,6 +29,10 @@ import org.junit.Test
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
+import vn.unicom.thi360.core.realtime.FakeRealtimeHub
+import vn.unicom.thi360.core.realtime.Health
+import vn.unicom.thi360.core.realtime.RealtimeTopic
+import vn.unicom.thi360.core.realtime.UnhealthyReason
 import vn.unicom.thi360.core.network.generated.api.MyAIOutputsApi
 import vn.unicom.thi360.core.network.generated.api.PracticeAnalysisApi
 import vn.unicom.thi360.core.network.generated.api.PracticeAnalysisCommentaryApi
@@ -537,5 +545,134 @@ class AnalysisViewModelTest {
             vm.close()
             vmScope.cancel()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun commentaryPollingStretchesOnHealthyHubSignalsReadyAndStopsOnError() = runTest {
+        val analysisResp = Serializer.kotlinxSerializationJson.decodeFromString(
+            PracticeAnalysisResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-analysis-200-exam.json"),
+        )
+        val generatingResp = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-commentary-200-generating.json"),
+        )
+        val readyResp = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-commentary-200-ready.json"),
+        )
+
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var commentaryCalls = 0
+        var nextCommentary: ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
+
+        val gateway = object : AnalysisGateway {
+            override suspend fun getAnalysis(
+                kind: String?,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(analysisResp)
+
+            override suspend fun getCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<CommentaryResponse> {
+                commentaryCalls += 1
+                return nextCommentary
+            }
+
+            override suspend fun requestCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
+
+            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = AnalysisRepository(gateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = hub,
+        )
+        vm.onAppear()
+        runCurrent()
+        assertEquals(1, commentaryCalls)
+        assertTrue(vm.state.value.commentaryState is AiBlockState.Generating)
+
+        // Healthy stretches 2s -> 60s
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(1, commentaryCalls)
+
+        // Signal resolves to Ready and stops polling
+        nextCommentary = ApiResult.Success(readyResp)
+        hub.emitSignal(RealtimeTopic.PRACTICE_COMMENTARY)
+        runCurrent()
+        assertEquals(2, commentaryCalls)
+        assertTrue(vm.state.value.commentaryState is AiBlockState.Ready)
+        hub.emitSignal(RealtimeTopic.PRACTICE_COMMENTARY)
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(2, commentaryCalls)
+        vm.close()
+
+        // Error on signal-triggered sync stops polling immediately (#15 stops after error)
+        val errHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var errCalls = 0
+        nextCommentary = ApiResult.Success(generatingResp)
+        val errGateway = object : AnalysisGateway {
+            override suspend fun getAnalysis(
+                kind: String?,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(analysisResp)
+
+            override suspend fun getCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<CommentaryResponse> {
+                errCalls += 1
+                return nextCommentary
+            }
+
+            override suspend fun requestCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String,
+            ): ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
+
+            override suspend fun recordOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+        val errVm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = AnalysisRepository(errGateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = errHub,
+        )
+        errVm.onAppear()
+        runCurrent()
+        assertEquals(1, errCalls)
+
+        nextCommentary = ApiResult.HttpFailure(503, null)
+        errHub.emitSignal(RealtimeTopic.PRACTICE_COMMENTARY)
+        runCurrent()
+        assertEquals(2, errCalls)
+        assertTrue(errVm.state.value.commentaryState is AiBlockState.Failed)
+
+        errHub.emitSignal(RealtimeTopic.PRACTICE_COMMENTARY)
+        errHub.setHealth(Health.Unhealthy(UnhealthyReason.ERROR))
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals("#15 must stay stopped after error even on late signals or unhealthy fallback", 2, errCalls)
+        errVm.close()
     }
 }
