@@ -57,6 +57,10 @@ class ClosedGradingController(
     private val fetchMutex = Mutex()
     private var closed = false
 
+    init {
+        poller.bindAttemptId(attemptId)
+    }
+
     private val observersJob: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         launch(start = CoroutineStart.UNDISPATCHED) {
             poller.phase.collect { phase ->

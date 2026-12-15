@@ -94,7 +94,7 @@ class PrepareAutoRetryFlowTest {
                     accessExpiresIn = 3600,
                     refreshExpiresIn = 86400,
                     mustChangePassword = false,
-                    accountId = "acc-flow-auto-retry",
+                    accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
                     username = "hv01",
                 ),
             ),
