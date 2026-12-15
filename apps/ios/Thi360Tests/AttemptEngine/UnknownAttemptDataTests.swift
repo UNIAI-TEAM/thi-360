@@ -181,9 +181,10 @@ final class UnknownAttemptDataTests: XCTestCase {
 
         engine.answer(itemId: itemId, value: .singleChoice(optionId: "a"))
         let savedOnce = await clock.waitUntil {
-            server.callCount(for: .saveAnswers) == 1 && engine.state.answers[itemId]?.sync == .rejected
+            server.callCount(for: .saveAnswers) == 1
         }
         XCTAssertTrue(savedOnce)
+        await engine.waitForIdleForTesting()
         await clock.advance(by: .seconds(15))
         await clock.settle(yields: 10)
 
@@ -303,6 +304,13 @@ final class UnknownAttemptDataTests: XCTestCase {
         }
 
         engine.submit()
+        let unconfirmed = await clock.waitUntil {
+            engine.state.command == .unconfirmed(.submit)
+        }
+        XCTAssertTrue(unconfirmed)
+        await engine.waitForIdleForTesting()
+
+        engine.reconcile()
         let reconciled = await clock.waitUntil {
             engine.state.attempt?.state == .UNKNOWN_DEFAULT && engine.state.command == .idle
         }

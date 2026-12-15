@@ -29,6 +29,7 @@ final class SaveQueue {
     private var records: [ItemID: ItemSyncRecord] = [:]
     private var orderedItemIds: [ItemID] = []
     private var dirtyQueueOrder: [ItemID] = []
+    private var unackedSeqs: [ItemID: Int64] = [:]
 
     private var debounceTasks: [ItemID: Task<Void, Never>] = [:]
     private var essayMaxWaitTasks: [ItemID: Task<Void, Never>] = [:]
@@ -158,6 +159,7 @@ final class SaveQueue {
         rec.dirtyAnswer = true
         rec.rejectedReason = nil
         rec.rejectedSeq = nil
+        unackedSeqs.removeValue(forKey: itemId)
         records[itemId] = rec
         appendToDirtyQueueIfNeeded(itemId)
 
@@ -490,8 +492,6 @@ final class SaveQueue {
             flushTask = nil
             onEvent(.statusChanged)
         }
-
-        var unackedSeqs: [ItemID: Int64] = [:]
 
         while !disposed && !Task.isCancelled && isOnline() && !isReadOnly() {
             guard let sessionId = sessionIdProvider() else {

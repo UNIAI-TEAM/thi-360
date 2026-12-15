@@ -33,11 +33,11 @@ final class UnknownListItemTests: XCTestCase {
 
         XCTAssertEqual(
             UnknownDataStrings.attemptStateMessage(locale: .vi),
-            "Lượt thi đang ở trạng thái mới. Cập nhật app để tiếp tục hoặc mở trên web."
+            "Phiên bản app hiện tại chưa hỗ trợ trạng thái này của bài thi. Bài làm của bạn vẫn được giữ nguyên. Hãy cập nhật app hoặc tải lại."
         )
         XCTAssertEqual(
             UnknownDataStrings.attemptStateMessage(locale: .en),
-            "This attempt is in a new state. Update the app to continue or open it on the web."
+            "This app version does not support the current exam state yet. Your work is kept safe. Please update the app or reload."
         )
 
         XCTAssertEqual(UnknownDataStrings.attemptStateReload(locale: .vi), "Tải lại")

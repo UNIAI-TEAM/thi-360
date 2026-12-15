@@ -106,11 +106,8 @@ enum ReviewMapper {
 
                 let parentQuestion = QuestionItemMapper.map(reviewItem: item, children: childQuestions)
                 let parentOutcome: QuestionOutcome
-                if let rawOutcome = item.outcome,
-                   rawOutcome != .PENDING_REVIEW,
-                   let mappedOutcome = QuestionOutcome(rawValue: rawOutcome.rawValue)
-                {
-                    parentOutcome = mappedOutcome
+                if let rawOutcome = item.outcome, rawOutcome != .PENDING_REVIEW {
+                    parentOutcome = Self.mapOutcome(rawOutcome)
                 } else {
                     parentOutcome = deriveGroupOutcome(from: visibleChildren)
                 }
@@ -160,7 +157,7 @@ enum ReviewMapper {
                 item: item,
                 studentAnswer: answer
             )
-            let outcome = item.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
+            let outcome = Self.mapOutcome(item.outcome)
 
             let clozeBlankCount = item.questionType == .CLOZE ? (item.body?.blanks?.count ?? 0) : 0
             let rangeFrom = clozeBlankCount > 1 ? question.displayNo : nil
@@ -218,15 +215,20 @@ enum ReviewMapper {
         )
     }
 
+    static func mapOutcome(_ raw: WireEnum.AttemptReviewItemOutcome?) -> QuestionOutcome {
+        guard let raw else { return .blank }
+        if raw == .UNKNOWN_DEFAULT { return .unknown }
+        return QuestionOutcome(rawValue: raw.rawValue) ?? .unknown
+    }
+
     static func deriveGroupOutcome(from children: [Components.Schemas.AttemptReviewItem]) -> QuestionOutcome {
         guard !children.isEmpty else { return .blank }
-        let outcomes = children.map { child in
-            child.outcome.flatMap { QuestionOutcome(rawValue: $0.rawValue) } ?? .blank
-        }
+        let outcomes = children.map { Self.mapOutcome($0.outcome) }
         if outcomes.allSatisfy({ $0 == .pendingReview }) { return .pendingReview }
         if outcomes.allSatisfy({ $0 == .correct }) { return .correct }
         if outcomes.allSatisfy({ $0 == .blank }) { return .blank }
         if outcomes.allSatisfy({ $0 == .wrong }) { return .wrong }
+        if outcomes.allSatisfy({ $0 == .unknown }) { return .unknown }
         return .partial
     }
 
