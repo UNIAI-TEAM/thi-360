@@ -301,7 +301,7 @@ final class AppBuildHeaderTests: XCTestCase {
             buildInfo: buildInfo,
             localeProvider: { .vi }
         )
-        _ = try? await apiClient.makeRealtimeClient(account: "acc-1").streamMyEvents()
+        _ = try? await apiClient.makeRealtimeClient(account: "acc-v5").streamMyEvents()
         XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.platformField), "IOS")
         XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.appBuildField), "202612141332")
         XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.appVersionField), "1.0.2")

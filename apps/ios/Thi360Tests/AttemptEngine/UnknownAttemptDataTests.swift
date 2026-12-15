@@ -167,6 +167,7 @@ final class UnknownAttemptDataTests: XCTestCase {
             try .json(
                 statusCode: 200,
                 object: [
+                    "serverNow": FakeAttemptServer.isoString(server.currentServerNow),
                     "results": [
                         [
                             "itemId": itemId,
