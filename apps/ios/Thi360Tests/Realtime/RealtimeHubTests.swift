@@ -43,43 +43,43 @@ final class RealtimeHubTests: XCTestCase {
         XCTAssertTrue(gotReady)
 
         // Silence 60s marks channel unhealthy and triggers 5s -> 10s -> 30s -> 60s backoff without emitting GETs.
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(60))
         await clock.advance(by: .seconds(60))
         let becameSilent = await waitUntilCondition { await hub.health() == .unhealthy(.silent) }
         XCTAssertTrue(becameSilent)
         XCTAssertTrue(stream1.isClosed)
 
         let countBeforeReconnects = received.snapshot().count
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(5))
         await clock.advance(by: .seconds(5))
         let opened2 = await waitUntilCondition { driver.openCalls.count == 2 }
         XCTAssertTrue(opened2, "First reconnect fires at 5s")
         XCTAssertEqual(received.snapshot().count, countBeforeReconnects, "Reconnect must not trigger GETs")
 
         // Ready timeout (10s without ready) -> unhealthy(.readyTimeout), next reconnect at 10s.
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(10))
         await clock.advance(by: .seconds(10))
         let readyTimedOut = await waitUntilCondition { await hub.health() == .unhealthy(.readyTimeout) }
         XCTAssertTrue(readyTimedOut)
         XCTAssertTrue(stream2.isClosed)
 
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(10))
         await clock.advance(by: .seconds(10))
         let opened3 = await waitUntilCondition { driver.openCalls.count == 3 }
         XCTAssertTrue(opened3, "Second reconnect fires at 10s")
 
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(30))
         await clock.advance(by: .seconds(30))
         let opened4 = await waitUntilCondition { driver.openCalls.count == 4 }
         XCTAssertTrue(opened4, "Third reconnect fires at 30s")
 
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(60))
         await clock.advance(by: .seconds(60))
         let opened5 = await waitUntilCondition { driver.openCalls.count == 5 }
         XCTAssertTrue(opened5, "Fourth reconnect fires at 60s")
 
         // Background cancels sleeping reconnect timer immediately without resetting backoff step.
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(60))
         await hub.setForeground(false)
         let waitersCleared = await waitUntilCondition { clock.activeWaiterCount == 0 }
         XCTAssertTrue(waitersCleared, "Entering background must cancel pending reconnectTask immediately")
@@ -90,7 +90,7 @@ final class RealtimeHubTests: XCTestCase {
         await hub.setForeground(true)
         let opened6 = await waitUntilCondition { driver.openCalls.count == 6 }
         XCTAssertTrue(opened6)
-        await clock.waitForWaiter()
+        await clock.waitForWaiter(duration: .seconds(60))
         await clock.advance(by: .seconds(60))
         let opened7 = await waitUntilCondition { driver.openCalls.count == 7 }
         XCTAssertTrue(opened7)
@@ -393,7 +393,7 @@ final class RealtimeHubTests: XCTestCase {
 
             let opened = await waitUntilCondition { driver.openCalls.count == 1 }
             XCTAssertTrue(opened)
-            await clock.waitForWaiter()
+            await clock.waitForWaiter(duration: .seconds(10))
             await clock.advance(by: .seconds(10))
 
             let timedOut = await waitUntilCondition { await hub.health() == .unhealthy(.readyTimeout) }
@@ -423,6 +423,7 @@ final class RealtimeHubTests: XCTestCase {
                 return driver.openCalls.count == 1
                     && h == .unhealthy(.closed)
                     && clock.recordedSleepDurations.last == .seconds(5)
+                    && clock.hasActiveWaiter(duration: .seconds(5))
                     && clock.activeWaiterCount == 1
             }
             XCTAssertTrue(first401)
@@ -433,6 +434,7 @@ final class RealtimeHubTests: XCTestCase {
                 return driver.openCalls.count == 2
                     && h == .unhealthy(.closed)
                     && clock.recordedSleepDurations.last == .seconds(10)
+                    && clock.hasActiveWaiter(duration: .seconds(10))
                     && clock.activeWaiterCount == 1
             }
             XCTAssertTrue(second401, "First 401 reconnect fires at 5s and schedules 10s backoff")

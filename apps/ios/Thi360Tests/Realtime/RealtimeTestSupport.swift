@@ -8,6 +8,7 @@ import XCTest
 final class FakeRealtimeClock: RealtimeClock, @unchecked Sendable {
     private struct Waiter {
         let id: UUID
+        let duration: Duration?
         let target: Duration
         let continuation: CheckedContinuation<Void, Error>
     }
@@ -29,16 +30,22 @@ final class FakeRealtimeClock: RealtimeClock, @unchecked Sendable {
         lock.withLock { waiters.count }
     }
 
+    func hasActiveWaiter(duration: Duration) -> Bool {
+        lock.withLock {
+            waiters.contains { $0.duration == duration }
+        }
+    }
+
     func sleep(for duration: Duration) async throws {
         guard duration > .zero else { return }
-        let target = lock.withLock { () -> Duration in
-            sleepRequests.append(duration)
-            return currentTime + duration
-        }
-        try await sleep(until: target)
+        try await sleepInternal(duration: duration, explicitTarget: nil)
     }
 
     func sleep(until target: Duration) async throws {
+        try await sleepInternal(duration: nil, explicitTarget: target)
+    }
+
+    private func sleepInternal(duration: Duration?, explicitTarget: Duration?) async throws {
         let id = UUID()
         enum Action {
             case cancel
@@ -51,10 +58,17 @@ final class FakeRealtimeClock: RealtimeClock, @unchecked Sendable {
                     if Task.isCancelled {
                         return .cancel
                     }
+                    let target: Duration
+                    if let duration {
+                        sleepRequests.append(duration)
+                        target = currentTime + duration
+                    } else {
+                        target = explicitTarget ?? currentTime
+                    }
                     if target <= currentTime {
                         return .resume
                     }
-                    waiters.append(Waiter(id: id, target: target, continuation: continuation))
+                    waiters.append(Waiter(id: id, duration: duration, target: target, continuation: continuation))
                     return .wait
                 }
                 switch action {
@@ -87,6 +101,14 @@ final class FakeRealtimeClock: RealtimeClock, @unchecked Sendable {
     func waitForWaiter(count: Int = 1, timeoutNanoseconds: UInt64 = 2_000_000_000) async {
         let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
         while activeWaiterCount < count && DispatchTime.now().uptimeNanoseconds < deadline {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    func waitForWaiter(duration: Duration, timeoutNanoseconds: UInt64 = 2_000_000_000) async {
+        let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
+        while !hasActiveWaiter(duration: duration) && DispatchTime.now().uptimeNanoseconds < deadline {
             await Task.yield()
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
