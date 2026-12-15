@@ -1080,6 +1080,339 @@ final class SessionPrincipalRestoreTests: XCTestCase {
             XCTAssertNil(try tokenStore.read(), "Late refresh after mismatch must not re-write tokens")
         }
     }
+
+    func testLateRefreshEventsOfAccountANeverAffectAccountBViaLoginOrReauthFromLock() async throws {
+        enum RefreshPath: CaseIterable {
+            case refresh401
+            case refresh403StudentOnly
+            case unrecoverable401
+            case missingTokens
+            case refreshedMustChangePassword
+        }
+        enum AccountBEntry: CaseIterable {
+            case login
+            case reauthenticateFromLock
+        }
+
+        let meBData = Data("""
+        {
+          "id": "019320a0-0000-7000-8000-000000000002",
+          "username": "student.b",
+          "fullName": "Nguyễn Văn B",
+          "realm": "APP",
+          "access": "EXAM",
+          "permissions": [],
+          "homeUrl": "http://localhost:3000/home",
+          "avatarUrl": null
+        }
+        """.utf8)
+        let loginBData = Data("""
+        {
+          "accessToken": "accB-access",
+          "refreshToken": "accB-refresh",
+          "accessExpiresIn": 300,
+          "refreshExpiresIn": 604800,
+          "mustChangePassword": false
+        }
+        """.utf8)
+        let refresh401Data = try ContractFixtureLoader.loadAuthFixture("refresh-401-session-revoked.json")
+        let refresh403Data = try ContractFixtureLoader.loadAuthFixture("refresh-403-app-student-only.json")
+        let mustChangeData = try ContractFixtureLoader.loadAuthFixture("login-200-must-change-password.json")
+
+        for path in RefreshPath.allCases {
+            for entry in AccountBEntry.allCases {
+                let driver = MockSseHubDriver()
+                let streamB = driver.enqueueOpen()
+                let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+
+                let transport = ContractFakeTransport()
+                transport.registerEmpty(method: .post, path: "/api/v1/auth/mobile/logout", statusCode: 204)
+                transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/login", statusCode: 200, data: loginBData)
+                transport.registerJSON(
+                    method: .get,
+                    path: "/api/v1/me",
+                    statusCode: 200,
+                    data: meBData,
+                    headers: ["Thi360-Principal": "principal-B"]
+                )
+                switch path {
+                case .refresh401:
+                    transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 401, data: refresh401Data)
+                case .refresh403StudentOnly:
+                    transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 403, data: refresh403Data)
+                case .refreshedMustChangePassword:
+                    transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 200, data: mustChangeData)
+                case .unrecoverable401, .missingTokens:
+                    break
+                }
+
+                let initialTokens = SessionTokens(
+                    accessToken: "accA-access",
+                    refreshToken: "accA-refresh",
+                    accessExpiresIn: 300,
+                    refreshExpiresIn: 604_800,
+                    mustChangePassword: false,
+                    username: "student.a",
+                    accountId: "019320a0-0000-7000-8000-000000000001"
+                )
+                let tokenStore = InMemoryTokenStore(initialTokens: initialTokens)
+                let apiClient = MobileAPIClient(
+                    serverURL: URL(string: "https://api.thi360.test")!,
+                    tokenStore: tokenStore,
+                    transport: transport,
+                    localeProvider: { .vi }
+                )
+                let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+                let epochA = apiClient.principalStore.bind("principal-A")
+
+                let clearedCount = LockedBox<Int>(0)
+                sessionStore.onSessionCleared = {
+                    clearedCount.modify { $0 += 1 }
+                }
+
+                let sinkGate = TestAsyncGate()
+                await gateRefreshEventDelivery(on: sessionStore, gate: sinkGate)
+
+                if path == .missingTokens {
+                    try tokenStore.clear()
+                }
+
+                let staleTask = Task {
+                    switch path {
+                    case .refresh401, .refresh403StudentOnly, .refreshedMustChangePassword:
+                        _ = try? await apiClient.refresher.refreshIfNeeded(failedAccessToken: "accA-access")
+                    case .unrecoverable401:
+                        await apiClient.refresher.handleUnrecoverableUnauthorized(accessToken: "accA-access")
+                    case .missingTokens:
+                        _ = try? await apiClient.refresher.refreshIfNeeded(failedAccessToken: nil)
+                    }
+                }
+
+                await sinkGate.waitUntilEntered()
+
+                if path != .refreshedMustChangePassword {
+                    XCTAssertGreaterThan(
+                        apiClient.principalStore.epoch(),
+                        epochA,
+                        "Path \(path)/\(entry): clearing/missing tokens must atomically bump principal epoch before emitting refresh event"
+                    )
+                    XCTAssertNil(
+                        apiClient.principalStore.current(),
+                        "Path \(path)/\(entry): clearing/missing tokens must atomically clear bound principal"
+                    )
+                }
+
+                switch entry {
+                case .login:
+                    try await sessionStore.login(identifier: "student.b", password: "Password123!")
+                case .reauthenticateFromLock:
+                    sessionStore.lockSession()
+                    try await sessionStore.reauthenticateFromLock(identifier: "student.b", password: "Password123!")
+                }
+
+                let subB = Task {
+                    let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                    for await _ in s {}
+                }
+                defer { subB.cancel() }
+
+                let openedB = await waitUntilCondition { driver.openCalls.count == 1 }
+                XCTAssertTrue(openedB, "Path \(path)/\(entry): B channel must open")
+                streamB.send(SseFrame(event: "ready"))
+                let healthyB = await waitUntilCondition { await hub.health().isHealthy }
+                XCTAssertTrue(healthyB, "Path \(path)/\(entry): B channel must be healthy")
+
+                await sinkGate.release()
+                await staleTask.value
+                await sessionStore.syncRealtimeSessionNow()
+
+                XCTAssertEqual(sessionStore.state, .active, "Path \(path)/\(entry): late refresh event from A must never alter B state")
+                XCTAssertEqual(try tokenStore.read()?.accessToken, "accB-access", "Path \(path)/\(entry): late event from A must never touch B tokens")
+                XCTAssertEqual(apiClient.principalStore.current(), "principal-B", "Path \(path)/\(entry): late event from A must never reset B principal")
+                XCTAssertFalse(streamB.isClosed, "Path \(path)/\(entry): late event from A must never close B SSE channel")
+                let healthAfter = await hub.health()
+                XCTAssertTrue(healthAfter.isHealthy, "Path \(path)/\(entry): B SSE channel must stay healthy")
+                XCTAssertEqual(clearedCount.snapshot(), 0, "Path \(path)/\(entry): onSessionCleared must not fire for stale event from A")
+            }
+        }
+    }
+
+    func testRapidForegroundBackgroundToggleDoesNotLoseSecondPrincipalFetchHandle() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let me1Gate = TestAsyncGate()
+        let me1Exited = LockedBox<Bool>(false)
+        let me2Entered = TestAsyncGate()
+        let me2Cancelled = LockedBox<Bool>(false)
+
+        let transport = ContractFakeTransport()
+        transport.enqueue(method: .get, path: "/api/v1/me", handlers: [
+            { _ in
+                await me1Gate.enterAndWait()
+                me1Exited.set(true)
+                throw CancellationError()
+            },
+            { _ in
+                await me2Entered.enterAndWait()
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch is CancellationError {
+                    me2Cancelled.set(true)
+                    throw CancellationError()
+                }
+                return ContractFakeTransport.jsonResponse(statusCode: 200, data: meAData, headers: ["Thi360-Principal": "principal-A"])
+            }
+        ])
+
+        let tokenStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        ))
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+        let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+
+        // foreground(true) launches /me #1 -> foreground(false) cancels handle while #1 is still blocked -> foreground(true) launches /me #2.
+        await sessionStore.setRealtimeForeground(true)
+        await me1Gate.waitUntilEntered()
+
+        await sessionStore.setRealtimeForeground(false)
+        await sessionStore.setRealtimeForeground(true)
+        await me2Entered.waitUntilEntered()
+        await me2Entered.release()
+
+        // Release /me #1 so its defer runs while /me #2 is active -> must NOT nil out /me #2's task handle.
+        await me1Gate.release()
+        let firstDone = await waitUntilCondition { me1Exited.snapshot() }
+        XCTAssertTrue(firstDone)
+        for _ in 0..<15 { await Task.yield() }
+
+        // Next background transition must still cancel /me #2.
+        await sessionStore.setRealtimeForeground(false)
+        let secondCancelled = await waitUntilCondition(timeoutSeconds: 1.0) { me2Cancelled.snapshot() }
+        XCTAssertTrue(secondCancelled, "Stale defer of /me #1 must not clear foregroundPrincipalFetchTask handle of /me #2")
+    }
+
+    func testPersistAccountIdReadsAndWritesTokensAtomicallyWithRefreshRotation() async throws {
+        let meAData = try ContractFixtureLoader.loadApiFixture("me-200.json")
+        let accountAId = "019320a0-0000-7000-8000-000000000001"
+
+        let transport = ContractFakeTransport()
+        transport.registerJSON(
+            method: .get,
+            path: "/api/v1/me",
+            statusCode: 200,
+            data: meAData,
+            headers: ["Thi360-Principal": "principal-A"]
+        )
+
+        let baseStore = InMemoryTokenStore(initialTokens: SessionTokens(
+            accessToken: "initial-AT1",
+            refreshToken: "initial-RT1",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.demo",
+            accountId: nil
+        ))
+        let hookedStore = HookedTokenStore(underlying: baseStore)
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: hookedStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+        let sessionStore = SessionStore(tokenStore: hookedStore, apiClient: apiClient, realtimeHub: hub)
+
+        let startEpoch = apiClient.principalStore.epoch()
+        let rotationDone = LockedBox<Bool>(false)
+        let readCount = LockedBox<Int>(0)
+        let principalStore = apiClient.principalStore
+
+        // Read #1: atomicReadSnapshot at start; Read #2: PrincipalMiddleware before /me; Read #3: persisting accountId after /me.
+        hookedStore.onRead = {
+            let count = readCount.modify { val -> Int in
+                val += 1
+                return val
+            }
+            guard count == 3 else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = principalStore.atomicUpdateTokensIfEpochMatches(startEpoch) {
+                    let latest = try? baseStore.read()
+                    let rotated = SessionTokens(
+                        accessToken: "rotated-AT2",
+                        refreshToken: "rotated-RT2",
+                        accessExpiresIn: 300,
+                        refreshExpiresIn: 604_800,
+                        mustChangePassword: false,
+                        username: latest?.username ?? "student.demo",
+                        accountId: latest?.accountId
+                    )
+                    try? baseStore.write(rotated)
+                }
+                rotationDone.set(true)
+            }
+            Thread.sleep(forTimeInterval: 0.04)
+        }
+
+        await sessionStore.fetchAndPersistAccountIdIfMissing()
+        let rotated = await waitUntilCondition(timeoutSeconds: 1.0) { rotationDone.snapshot() }
+        XCTAssertTrue(rotated)
+
+        let finalTokens = try baseStore.read()
+        XCTAssertEqual(finalTokens?.refreshToken, "rotated-RT2", "Persisting accountId must read and write tokens atomically inside PrincipalStore.lock so concurrent refresh rotation is never overwritten")
+        XCTAssertEqual(finalTokens?.accountId, accountAId, "Persisted accountId must be preserved across atomic rotation")
+    }
+
+    private func gateRefreshEventDelivery(
+        on sessionStore: SessionStore,
+        gate: TestAsyncGate
+    ) async {
+        let sink = await sessionStore.apiClient.refresher.eventSink
+        sink.setHandler { [weak sessionStore] event in
+            await gate.enterAndWait()
+            await sessionStore?.applyRefreshEvent(event)
+        }
+    }
+}
+
+private final class HookedTokenStore: TokenStore, @unchecked Sendable {
+    private let underlying: any TokenStore
+    private let lock = NSLock()
+    private var _onRead: (@Sendable () -> Void)?
+
+    init(underlying: any TokenStore) {
+        self.underlying = underlying
+    }
+
+    var onRead: (@Sendable () -> Void)? {
+        get { lock.withLock { _onRead } }
+        set { lock.withLock { _onRead = newValue } }
+    }
+
+    func read() throws -> SessionTokens? {
+        let value = try underlying.read()
+        onRead?()
+        return value
+    }
+
+    func write(_ tokens: SessionTokens) throws {
+        try underlying.write(tokens)
+    }
+
+    func clear() throws {
+        try underlying.clear()
+    }
 }
 
 private struct GatedLogoutCleanupParticipant: SessionCleanupParticipant {

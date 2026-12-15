@@ -336,6 +336,64 @@ final class TokenRefreshTests: XCTestCase {
         XCTAssertEqual(followerTokens.accessToken, "new-access")
         XCTAssertEqual(persistedAccessAtFollowerResume, "new-access")
     }
+
+    func testUnrecoverableUnauthorizedIgnoresStaleRequestSnapshotEvenWhenAccessTokenMatches() async throws {
+        let tokensA = SessionTokens(
+            accessToken: "shared-access-token",
+            refreshToken: "rt-A",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.a",
+            accountId: "acc-A"
+        )
+        let (sessionStore, tokenStore, _, _) = SessionTestFactory.makeStack(initialTokens: tokensA) { _ in
+            MockClientTransport.emptyResponse(statusCode: 500)
+        }
+        let principalStore = sessionStore.apiClient.principalStore
+        let epochA = principalStore.bind("principal-A")
+        let staleSnapshotA = SessionAuthSnapshot(epoch: epochA, tokens: tokensA)
+
+        let tokensB = SessionTokens(
+            accessToken: "shared-access-token",
+            refreshToken: "rt-B",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.b",
+            accountId: "acc-B"
+        )
+        _ = principalStore.atomicResetAndMutateTokens {
+            try? tokenStore.write(tokensB)
+        }
+        let epochB = principalStore.bind("principal-B")
+        XCTAssertNotEqual(epochA, epochB)
+
+        await PrincipalRequestContext.$snapshot.withValue(staleSnapshotA) {
+            await sessionStore.apiClient.refresher.handleUnrecoverableUnauthorized(accessToken: "shared-access-token")
+        }
+
+        XCTAssertEqual(
+            sessionStore.state,
+            .active,
+            "Late unrecoverable 401 carrying stale PrincipalRequestContext.snapshot must not sign out newer session"
+        )
+        XCTAssertEqual(
+            try tokenStore.read()?.refreshToken,
+            "rt-B",
+            "Late unrecoverable 401 carrying stale snapshot must not clear newer session tokens even when accessToken matches"
+        )
+        XCTAssertEqual(
+            principalStore.epoch(),
+            epochB,
+            "Late unrecoverable 401 carrying stale snapshot must not bump newer session epoch"
+        )
+        XCTAssertEqual(
+            principalStore.current(),
+            "principal-B",
+            "Late unrecoverable 401 carrying stale snapshot must not clear newer bound principal"
+        )
+    }
 }
 
 private actor RefreshBarrier {
