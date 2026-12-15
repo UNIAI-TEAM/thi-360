@@ -15,6 +15,7 @@ final class ResultViewModel {
 
     @ObservationIgnored private let repository: ResultRepository
     @ObservationIgnored private let poller: GradingPoller
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
     @ObservationIgnored private let connectivityMonitor: ConnectivityMonitor?
     @ObservationIgnored private var connectivityObserverId: UUID?
     @ObservationIgnored private var isSceneActive: Bool = true
@@ -27,11 +28,13 @@ final class ResultViewModel {
         attemptId: String,
         repository: ResultRepository,
         poller: GradingPoller = GradingPoller(),
-        connectivityMonitor: ConnectivityMonitor? = nil
+        connectivityMonitor: ConnectivityMonitor? = nil,
+        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub
     ) {
         self.attemptId = attemptId
         self.repository = repository
         self.poller = poller
+        self.realtimeHub = realtimeHub
         self.connectivityMonitor = connectivityMonitor
     }
 
@@ -207,6 +210,7 @@ final class ResultViewModel {
             if fetched.state == .grading {
                 isGradingTimedOut = false
                 loadState = .loaded(value: fetched, stale: false)
+                await poller.configureRealtime(hub: realtimeHub, attemptId: attemptId)
                 await poller.restartWindowAfterReload(
                     isSceneActive: isSceneActive,
                     onPoll: { [weak self] in
@@ -277,9 +281,11 @@ final class ResultViewModel {
 
     private func startPollingIfNeeded(schedule: ResultPollSchedule) async {
         guard isVisible else { return }
+        await poller.configureRealtime(hub: realtimeHub, attemptId: attemptId)
         await poller.startOrUpdate(
             schedule: schedule,
             isSceneActive: isSceneActive,
+            alreadyFreshlyFetched: true,
             onPoll: { [weak self] in
                 await self?.executeScheduledPoll()
             },

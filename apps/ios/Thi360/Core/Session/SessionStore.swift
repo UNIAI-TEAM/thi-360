@@ -12,6 +12,7 @@ final class SessionStore {
 
     let tokenStore: any TokenStore
     let apiClient: MobileAPIClient
+    let realtimeHub: RealtimeHub
     let biometricManager: BiometricManager?
     let storeProvider: AccountScopedStoreProvider
     let sessionCleanup: SessionCleanup
@@ -24,6 +25,7 @@ final class SessionStore {
     private var hasTriggeredLaunchValidation = false
     @ObservationIgnored private var isSigningOut = false
     @ObservationIgnored private var supportBinding: SupportServices?
+    @ObservationIgnored private var principalMismatchObserverId: UUID?
 
     func currentSupportServices() -> SupportServices? {
         guard state == .active, let owner = currentAccountId, let store = currentAccountStore() else {
@@ -39,6 +41,7 @@ final class SessionStore {
     init(
         tokenStore: any TokenStore,
         apiClient: MobileAPIClient,
+        realtimeHub: RealtimeHub? = nil,
         firstRunCleaner: FirstRunKeychainCleaner? = nil,
         biometricManager: BiometricManager? = nil,
         storeProvider: AccountScopedStoreProvider = AccountScopedStoreProvider(),
@@ -50,6 +53,9 @@ final class SessionStore {
     ) {
         self.tokenStore = tokenStore
         self.apiClient = apiClient
+        self.realtimeHub = realtimeHub ?? RealtimeHub(
+            openStream: SSEClient.makeOpener(apiClient: apiClient)
+        )
         self.biometricManager = biometricManager
         self.storeProvider = storeProvider
         self.sessionCleanup = sessionCleanup ?? SessionCleanup(storeProvider: storeProvider, logger: logger)
@@ -88,6 +94,45 @@ final class SessionStore {
                 self?.applyRefreshEvent(event)
             }
         }
+
+        self.principalMismatchObserverId = apiClient.principalStore.addMismatchListener { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.handlePrincipalMismatch()
+            }
+        }
+    }
+
+    func setRealtimeForeground(_ active: Bool) async {
+        await realtimeHub.setForeground(active)
+    }
+
+    func syncRealtimeSessionNow() async {
+        let context = makeRealtimeSessionContext()
+        await realtimeHub.setSession(context)
+    }
+
+    private func makeRealtimeSessionContext() -> RealtimeSessionContext? {
+        guard state == .active,
+              let rawAccountId = currentAccountId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawAccountId.isEmpty,
+              let principal = apiClient.principalStore.current(),
+              !principal.isEmpty
+        else {
+            return nil
+        }
+        return RealtimeSessionContext(
+            accountId: rawAccountId,
+            principal: principal,
+            epoch: apiClient.principalStore.epoch()
+        )
+    }
+
+    private func handlePrincipalMismatch() async {
+        await realtimeHub.setSession(nil)
+        supportBinding = nil
+        onSessionReplaced?()
+        guard state.isAuthenticated else { return }
+        await fetchAndPersistAccountIdIfMissing()
     }
 
     func validateSessionOnLaunch() async {
@@ -113,22 +158,30 @@ final class SessionStore {
     func lockSession() {
         guard state == .active else { return }
         state = .locked
+        Task { [realtimeHub] in
+            await realtimeHub.setSession(nil)
+        }
     }
 
     func unlockSession() {
         guard state == .locked else { return }
         state = .active
+        Task { [weak self] in
+            await self?.syncRealtimeSessionNow()
+        }
     }
 
     func login(identifier: String, password: String) async throws {
         let trimmedIdentifier = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let tokens = try await apiClient.login(identifier: trimmedIdentifier, password: password)
+            await realtimeHub.setSession(nil)
+            apiClient.principalStore.reset()
             await apiClient.refresher.invalidate()
             try tokenStore.write(tokens)
-            await fetchAndPersistAccountIdIfMissing()
             connectivityState = .online
             state = tokens.mustChangePassword ? .mustChangePassword : .active
+            await fetchAndPersistAccountIdIfMissing()
             if !tokens.mustChangePassword {
                 biometricManager?.presentEnablePromptIfEligible()
             }
@@ -136,6 +189,8 @@ final class SessionStore {
         } catch {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
+                await realtimeHub.setSession(nil)
+                apiClient.principalStore.reset()
                 await apiClient.refresher.invalidate()
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
@@ -162,14 +217,16 @@ final class SessionStore {
 
         do {
             let newTokens = try await apiClient.login(identifier: trimmedIdentifier, password: password)
+            await realtimeHub.setSession(nil)
+            apiClient.principalStore.reset()
             await apiClient.refresher.invalidate()
             try tokenStore.write(newTokens)
-            await fetchAndPersistAccountIdIfMissing()
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
             onSessionReplaced?()
             connectivityState = .online
             state = newTokens.mustChangePassword ? .mustChangePassword : .active
+            await fetchAndPersistAccountIdIfMissing()
 
             if let previousRefreshToken,
                !previousRefreshToken.isEmpty,
@@ -185,6 +242,8 @@ final class SessionStore {
         } catch {
             let apiError = MobileApiError.classify(error)
             if apiError.statusCode == 403, apiError.apiCode == "APP_STUDENT_ONLY" {
+                await realtimeHub.setSession(nil)
+                apiClient.principalStore.reset()
                 try? tokenStore.clear()
                 biometricManager?.clearForSessionEnd()
                 supportBinding = nil
@@ -255,11 +314,13 @@ final class SessionStore {
     }
 
     func adoptSession(_ tokens: SessionTokens) async throws {
+        await realtimeHub.setSession(nil)
+        apiClient.principalStore.reset()
         await apiClient.refresher.invalidate()
         try tokenStore.write(tokens)
-        await fetchAndPersistAccountIdIfMissing()
         connectivityState = .online
         state = tokens.mustChangePassword ? .mustChangePassword : .active
+        await fetchAndPersistAccountIdIfMissing()
         logger.log(.info, category: "session", message: "Mobile session established")
     }
 
@@ -281,11 +342,14 @@ final class SessionStore {
         if state == .mustChangePassword {
             state = .active
             biometricManager?.presentEnablePromptIfEligible()
+            await syncRealtimeSessionNow()
         }
         logger.log(.info, category: "session", message: "Forced password change completed")
     }
 
     func clearLocalSession(reason: SignedOutReason = .none) async {
+        await realtimeHub.setSession(nil)
+        apiClient.principalStore.reset()
         try? tokenStore.clear()
         biometricManager?.clearForSessionEnd()
         supportBinding = nil
@@ -313,6 +377,9 @@ final class SessionStore {
 
         isSigningOut = true
         defer { isSigningOut = false }
+
+        await realtimeHub.setSession(nil)
+        apiClient.principalStore.reset()
 
         if reason != .accountDeleted {
             let pushSession = storedTokens.map(Self.pushSessionContext(from:))
@@ -347,12 +414,20 @@ final class SessionStore {
                 state = .active
             }
         case .expired:
+            apiClient.principalStore.reset()
+            Task { [realtimeHub] in
+                await realtimeHub.setSession(nil)
+            }
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
             connectivityState = .online
             state = .signedOut(reason: .expired)
             onSessionCleared?()
         case let .studentOnly(username):
+            apiClient.principalStore.reset()
+            Task { [realtimeHub] in
+                await realtimeHub.setSession(nil)
+            }
             biometricManager?.clearForSessionEnd()
             supportBinding = nil
             connectivityState = .online
@@ -380,33 +455,64 @@ final class SessionStore {
     }
 
     func fetchAndPersistAccountIdIfMissing() async {
-        guard let stored = try? tokenStore.read(),
-              stored.accountId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
-        else {
+        guard let stored = try? tokenStore.read() else {
             return
         }
+        let storedAccountId = stored.accountId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasAccountId = storedAccountId?.isEmpty == false
+        let hasPrincipal = apiClient.principalStore.current()?.isEmpty == false
+
+        if hasAccountId && hasPrincipal {
+            await syncRealtimeSessionNow()
+            return
+        }
+
+        let startEpoch = apiClient.principalStore.epoch()
         do {
-            let me = try await apiClient.me()
+            let (me, capturedPrincipal) = try await apiClient.meWithPrincipal()
             let trimmedId = me.id.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedId.isEmpty,
+                  apiClient.principalStore.epoch() == startEpoch,
                   let current = try? tokenStore.read(),
                   current.refreshToken == stored.refreshToken
             else {
                 return
             }
-            let updated = SessionTokens(
-                accessToken: current.accessToken,
-                refreshToken: current.refreshToken,
-                accessExpiresIn: current.accessExpiresIn,
-                refreshExpiresIn: current.refreshExpiresIn,
-                mustChangePassword: current.mustChangePassword,
-                username: current.username ?? me.username,
-                accountId: trimmedId,
-                issuedAt: current.issuedAt
-            )
-            try? tokenStore.write(updated)
+
+            if let storedAccountId, !storedAccountId.isEmpty, storedAccountId != trimmedId {
+                await realtimeHub.setSession(nil)
+                apiClient.principalStore.reset()
+                supportBinding = nil
+                onSessionReplaced?()
+                return
+            }
+
+            if !hasAccountId {
+                let updated = SessionTokens(
+                    accessToken: current.accessToken,
+                    refreshToken: current.refreshToken,
+                    accessExpiresIn: current.accessExpiresIn,
+                    refreshExpiresIn: current.refreshExpiresIn,
+                    mustChangePassword: current.mustChangePassword,
+                    username: current.username ?? me.username,
+                    accountId: trimmedId,
+                    issuedAt: current.issuedAt
+                )
+                try? tokenStore.write(updated)
+            }
+
+            if let capturedPrincipal, !capturedPrincipal.isEmpty {
+                _ = apiClient.principalStore.bindIfUnbound(capturedPrincipal)
+            }
+
+            await syncRealtimeSessionNow()
+        } catch is PrincipalError {
+            return
         } catch {
-            logger.log(.info, category: "session", message: "Deferred accountId fetch; will retry when online")
+            if MobileApiError.classify(error).isOfflineOrConnectivity {
+                connectivityState = .offline
+            }
+            logger.log(.info, category: "session", message: "Deferred accountId/principal fetch; will retry when online")
         }
     }
 
@@ -489,7 +595,7 @@ final class SessionStore {
             }
         )
 
-        return SessionStore(
+        let store = SessionStore(
             tokenStore: tokenStore,
             apiClient: client,
             firstRunCleaner: cleaner,
@@ -500,6 +606,8 @@ final class SessionStore {
             initialStateOverride: initialStateOverride,
             skipsLaunchValidation: initialStateOverride != nil
         )
+        RealtimeHubRegistry.shared.registerLiveHub(store.realtimeHub)
+        return store
     }
 
     private static func argumentValue(after flag: String, in arguments: [String]) -> String? {

@@ -69,12 +69,14 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
     let publicClient: Client
     let authenticatedClient: Client
     let refresher: TokenRefresher
+    let principalStore: PrincipalStore
 
     private let configuration: Configuration
     private let transport: any ClientTransport
     private let acceptLanguage: AcceptLanguageMiddleware
     private let platformHeader: PlatformHeaderMiddleware
     private let retryAfter: RetryAfterMiddleware
+    private let principalMiddleware: PrincipalMiddleware
     private let bearer: AuthBearerMiddleware
     private let logging: NetworkLoggingMiddleware
 
@@ -83,14 +85,17 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         tokenStore: any TokenStore,
         transport: any ClientTransport = NativeRedirectPolicy.transport,
         logger: RedactingAppLogger = RedactingAppLogger(),
+        principalStore: PrincipalStore = PrincipalStore(),
         localeProvider: @escaping @Sendable () async -> AppLocale
     ) {
         self.serverURL = serverURL
+        self.principalStore = principalStore
 
         let configuration = Configuration(dateTranscoder: FlexibleISO8601DateTranscoder())
         let acceptLanguage = AcceptLanguageMiddleware(localeProvider: localeProvider)
         let platformHeader = PlatformHeaderMiddleware()
         let retryAfter = RetryAfterMiddleware()
+        let principalMiddleware = PrincipalMiddleware(store: principalStore)
         let logging = NetworkLoggingMiddleware(logger: logger)
 
         let publicClient = Client(
@@ -115,13 +120,14 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
         self.acceptLanguage = acceptLanguage
         self.platformHeader = platformHeader
         self.retryAfter = retryAfter
+        self.principalMiddleware = principalMiddleware
         self.bearer = bearer
         self.logging = logging
         self.authenticatedClient = Client(
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader, retryAfter, bearer, logging]
+            middlewares: [acceptLanguage, platformHeader, retryAfter, principalMiddleware, bearer, logging]
         )
     }
 
@@ -130,13 +136,22 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             serverURL: serverURL,
             configuration: configuration,
             transport: transport,
-            middlewares: [acceptLanguage, platformHeader] + leadingMiddlewares + [retryAfter, bearer, logging]
+            middlewares: [acceptLanguage, platformHeader] + leadingMiddlewares + [retryAfter, principalMiddleware, bearer, logging]
         )
     }
 
     func makeSupportClient(account: String) -> Client {
         Client(serverURL: serverURL, configuration: configuration, transport: transport,
-               middlewares: [acceptLanguage, platformHeader, retryAfter, bearer.bound(to: account), logging])
+               middlewares: [acceptLanguage, platformHeader, retryAfter, principalMiddleware, bearer.bound(to: account), logging])
+    }
+
+    func makeRealtimeClient(account: String) -> Client {
+        Client(
+            serverURL: serverURL,
+            configuration: configuration,
+            transport: transport,
+            middlewares: [acceptLanguage, platformHeader, principalMiddleware, bearer.bound(to: account), logging]
+        )
     }
 
     static func makeJSONDecoder() -> JSONDecoder {
@@ -244,11 +259,18 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
     }
 
     func me() async throws -> Components.Schemas.MeResponse {
+        try await meWithPrincipal().me
+    }
+
+    func meWithPrincipal() async throws -> (me: Components.Schemas.MeResponse, principal: String?) {
+        let headerBox = PrincipalHeaderBox()
         do {
-            let output = try await authenticatedClient.me()
+            let output = try await PrincipalHeaderCapture.$box.withValue(headerBox) {
+                try await authenticatedClient.me()
+            }
             switch output {
             case let .ok(response):
-                return try response.body.json
+                return (try response.body.json, headerBox.value)
             case let .badRequest(response):
                 throw await Self.decodeAnyBody(statusCode: 400, body: try response.body.any)
             case let .unauthorized(response):
@@ -274,6 +296,13 @@ final class MobileAPIClient: MobileAuthClientProtocol, MobileRecoveryClientProto
             case let .undocumented(statusCode, payload):
                 throw await Self.decodeOptionalBody(statusCode: statusCode, body: payload.body)
             }
+        } catch let error as PrincipalError {
+            throw error
+        } catch let clientError as ClientError {
+            if let principalError = clientError.underlyingError as? PrincipalError {
+                throw principalError
+            }
+            throw MobileApiError.classify(clientError)
         } catch {
             throw MobileApiError.classify(error)
         }

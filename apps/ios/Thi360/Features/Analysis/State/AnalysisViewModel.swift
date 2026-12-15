@@ -28,6 +28,8 @@ final class AnalysisViewModel {
 
     @ObservationIgnored private let api: any AnalysisAPIClient
     @ObservationIgnored private let connectivityMonitor: ConnectivityMonitor?
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
+    @ObservationIgnored private let pollClock: (any RealtimeClock)?
     @ObservationIgnored private let pollInterval: Duration
     @ObservationIgnored private let pollSleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var pendingSubjectCode: String?
@@ -40,6 +42,13 @@ final class AnalysisViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var commentaryTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var pollRealtimeTask: Task<Void, Never>?
+    @ObservationIgnored private var pollHealthTask: Task<Void, Never>?
+    @ObservationIgnored private var pollSleepTask: Task<Void, Never>?
+    @ObservationIgnored private var pollCurrentHealth: Health = .idle
+    @ObservationIgnored private var pollWasDilated: Bool = false
+    @ObservationIgnored private var pollInFlight: Bool = false
+    @ObservationIgnored private var pollPendingSync: Bool = false
     @ObservationIgnored private var connectivityObserverId: UUID?
     @ObservationIgnored private var hasLoadedOnce: Bool = false
     @ObservationIgnored private var isVisible: Bool = false
@@ -49,10 +58,14 @@ final class AnalysisViewModel {
         initialTarget: AnalysisRouteTarget = AnalysisRouteTarget(),
         connectivityMonitor: ConnectivityMonitor? = nil,
         pollInterval: Duration = .seconds(2),
-        pollSleep: (@Sendable (Duration) async throws -> Void)? = nil
+        pollSleep: (@Sendable (Duration) async throws -> Void)? = nil,
+        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        pollClock: (any RealtimeClock)? = nil
     ) {
         self.api = api
         self.connectivityMonitor = connectivityMonitor
+        self.realtimeHub = realtimeHub
+        self.pollClock = pollClock
         self.pollInterval = pollInterval
         self.pollSleep = pollSleep ?? { duration in
             try await Task.sleep(for: duration)
@@ -70,6 +83,9 @@ final class AnalysisViewModel {
         loadTask?.cancel()
         commentaryTask?.cancel()
         pollTask?.cancel()
+        pollRealtimeTask?.cancel()
+        pollHealthTask?.cancel()
+        pollSleepTask?.cancel()
     }
 
     func onAppear() {
@@ -89,9 +105,7 @@ final class AnalysisViewModel {
 
     func onDisappear() {
         isVisible = false
-        pollGeneration += 1
-        pollTask?.cancel()
-        pollTask = nil
+        stopCommentaryPollTasks()
         removeConnectivityObserver()
     }
 
@@ -532,6 +546,30 @@ final class AnalysisViewModel {
         }
     }
 
+    private func stopCommentaryPollTasks() {
+        pollGeneration += 1
+        pollSleepTask?.cancel()
+        pollSleepTask = nil
+        pollTask?.cancel()
+        pollTask = nil
+        pollRealtimeTask?.cancel()
+        pollRealtimeTask = nil
+        pollHealthTask?.cancel()
+        pollHealthTask = nil
+        pollInFlight = false
+        pollPendingSync = false
+        pollWasDilated = false
+    }
+
+    private func requestCommentaryImmediateSync() {
+        guard pollTask != nil else { return }
+        pollPendingSync = true
+        if !pollInFlight {
+            pollSleepTask?.cancel()
+            pollSleepTask = nil
+        }
+    }
+
     private func startCommentaryPollingIfNeeded(
         expectedGeneration: Int,
         expectedCommentaryGeneration: Int
@@ -543,38 +581,139 @@ final class AnalysisViewModel {
         let scopeKey = Self.scopeKey(kind: kind, subjectItemId: subjectItemId, range: range)
         pollGeneration += 1
         let myPollGeneration = pollGeneration
+        pollWasDilated = false
+        pollInFlight = false
+        pollPendingSync = false
+
+        if let realtimeHub {
+            pollRealtimeTask = Task { @MainActor [weak self] in
+                let stream = await realtimeHub.subscribe(topic: .practiceCommentary, key: nil)
+                for await _ in stream {
+                    guard let self, !Task.isCancelled, self.pollGeneration == myPollGeneration else { return }
+                    self.requestCommentaryImmediateSync()
+                }
+            }
+            pollHealthTask = Task { @MainActor [weak self] in
+                let stream = await realtimeHub.healthStream()
+                for await nextHealth in stream {
+                    guard let self, !Task.isCancelled, self.pollGeneration == myPollGeneration else { return }
+                    let wasHealthy = self.pollCurrentHealth.isHealthy
+                    self.pollCurrentHealth = nextHealth
+                    if nextHealth.isHealthy {
+                        if effectiveInterval(self.pollInterval, nextHealth) > self.pollInterval {
+                            self.pollWasDilated = true
+                        }
+                    } else if wasHealthy && self.pollWasDilated {
+                        self.requestCommentaryImmediateSync()
+                    }
+                }
+            }
+        }
 
         pollTask = Task { [weak self] in
             defer {
                 if let self, self.pollGeneration == myPollGeneration {
+                    self.pollSleepTask?.cancel()
+                    self.pollSleepTask = nil
+                    self.pollRealtimeTask?.cancel()
+                    self.pollRealtimeTask = nil
+                    self.pollHealthTask?.cancel()
+                    self.pollHealthTask = nil
                     self.pollTask = nil
+                    self.pollInFlight = false
+                    self.pollPendingSync = false
                 }
             }
+            guard let self else { return }
+
+            let clock: (any RealtimeClock)? = self.pollClock ?? (self.realtimeHub != nil ? SystemRealtimeClock() : nil)
+            let jobStart = clock?.now ?? .zero
+            let dilatedDeadline = jobStart + .seconds(300)
+
+            if let realtimeHub = self.realtimeHub {
+                let initialHealth = await realtimeHub.health()
+                guard !Task.isCancelled, self.pollGeneration == myPollGeneration else { return }
+                self.pollCurrentHealth = initialHealth
+                if initialHealth.isHealthy && effectiveInterval(self.pollInterval, initialHealth) > self.pollInterval {
+                    self.pollWasDilated = true
+                }
+            } else {
+                self.pollCurrentHealth = .idle
+            }
+
             var consecutiveErrors = 0
-            for _ in 0..<150 {
-                guard let self,
-                      !Task.isCancelled,
-                      expectedGeneration == self.requestGeneration,
+            var undilatedIterations = 0
+            var deadlineMakeupCompleted = false
+
+            while !Task.isCancelled {
+                guard expectedGeneration == self.requestGeneration,
                       expectedCommentaryGeneration == self.commentaryGeneration,
                       myPollGeneration == self.pollGeneration
                 else { return }
                 guard self.state.commentaryState.isGenerating else { return }
-                do {
-                    try await self.pollSleep(self.pollInterval)
-                } catch {
+
+                if !self.pollWasDilated && undilatedIterations >= 150 {
+                    let previous = self.state.commentaryState.displayedOutput
+                    self.state.commentaryState = .failed(failure: .timeout, previous: previous)
                     return
                 }
+
+                var shouldPollNow = self.pollPendingSync
+                self.pollPendingSync = false
+
+                if self.pollWasDilated, let clock, clock.now >= dilatedDeadline {
+                    if deadlineMakeupCompleted {
+                        let previous = self.state.commentaryState.displayedOutput
+                        self.state.commentaryState = .failed(failure: .timeout, previous: previous)
+                        return
+                    }
+                    shouldPollNow = true
+                }
+
+                if !shouldPollNow {
+                    let baseDelay = effectiveInterval(self.pollInterval, self.pollCurrentHealth)
+                    if self.pollCurrentHealth.isHealthy && baseDelay > self.pollInterval {
+                        self.pollWasDilated = true
+                    }
+                    let sleepDuration: Duration
+                    if self.pollWasDilated, let clock {
+                        let remaining = dilatedDeadline - clock.now
+                        sleepDuration = remaining <= .zero ? .zero : min(baseDelay, remaining)
+                    } else {
+                        sleepDuration = baseDelay
+                    }
+                    if sleepDuration > .zero {
+                        await self.interruptibleCommentarySleep(
+                            for: sleepDuration,
+                            clock: clock,
+                            generation: myPollGeneration
+                        )
+                        guard !Task.isCancelled,
+                              expectedGeneration == self.requestGeneration,
+                              expectedCommentaryGeneration == self.commentaryGeneration,
+                              myPollGeneration == self.pollGeneration
+                        else { return }
+                    }
+                    self.pollPendingSync = false
+                }
+
                 guard !Task.isCancelled,
                       expectedGeneration == self.requestGeneration,
                       expectedCommentaryGeneration == self.commentaryGeneration,
-                      myPollGeneration == self.pollGeneration
+                      myPollGeneration == self.pollGeneration,
+                      self.state.commentaryState.isGenerating
                 else { return }
+
+                let pollStartedAt = clock?.now ?? .zero
+                let isPostDeadlineMakeup = self.pollWasDilated && clock != nil && pollStartedAt >= dilatedDeadline
+                self.pollInFlight = true
                 do {
                     let payload = try await self.api.getCommentary(
                         kind: kind,
                         subjectItemId: subjectItemId,
                         range: range
                     )
+                    self.pollInFlight = false
                     guard !Task.isCancelled,
                           expectedGeneration == self.requestGeneration,
                           expectedCommentaryGeneration == self.commentaryGeneration,
@@ -622,8 +761,15 @@ final class AnalysisViewModel {
                         return
                     }
                 } catch is CancellationError {
+                    self.pollInFlight = false
                     return
                 } catch {
+                    self.pollInFlight = false
+                    guard !Task.isCancelled,
+                          expectedGeneration == self.requestGeneration,
+                          expectedCommentaryGeneration == self.commentaryGeneration,
+                          myPollGeneration == self.pollGeneration
+                    else { return }
                     consecutiveErrors += 1
                     if consecutiveErrors >= 5 {
                         let previous = self.state.commentaryState.displayedOutput
@@ -631,28 +777,50 @@ final class AnalysisViewModel {
                         return
                     }
                 }
-            }
-            if let self,
-               !Task.isCancelled,
-               expectedGeneration == self.requestGeneration,
-               expectedCommentaryGeneration == self.commentaryGeneration,
-               myPollGeneration == self.pollGeneration,
-               self.state.commentaryState.isGenerating
-            {
-                let previous = self.state.commentaryState.displayedOutput
-                self.state.commentaryState = .failed(failure: .timeout, previous: previous)
+
+                if isPostDeadlineMakeup {
+                    deadlineMakeupCompleted = true
+                }
+                if !self.pollWasDilated {
+                    undilatedIterations += 1
+                }
+                if self.pollWasDilated && deadlineMakeupCompleted {
+                    if self.state.commentaryState.isGenerating {
+                        let previous = self.state.commentaryState.displayedOutput
+                        self.state.commentaryState = .failed(failure: .timeout, previous: previous)
+                    }
+                    return
+                }
             }
         }
     }
 
+    private func interruptibleCommentarySleep(
+        for duration: Duration,
+        clock: (any RealtimeClock)?,
+        generation myPollGeneration: Int
+    ) async {
+        let task = Task { [pollSleep] in
+            if let clock {
+                try? await clock.sleep(for: duration)
+            } else {
+                try? await pollSleep(duration)
+            }
+        }
+        pollSleepTask = task
+        await task.value
+        if pollSleepTask == task {
+            pollSleepTask = nil
+        }
+        guard !Task.isCancelled, pollGeneration == myPollGeneration else { return }
+    }
+
     private func cancelCommentaryTasks() {
         commentaryGeneration += 1
-        pollGeneration += 1
         isPostingCommentary = false
         commentaryTask?.cancel()
         commentaryTask = nil
-        pollTask?.cancel()
-        pollTask = nil
+        stopCommentaryPollTasks()
     }
 
     private func installConnectivityObserverIfNeeded() {

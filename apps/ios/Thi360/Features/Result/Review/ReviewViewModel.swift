@@ -20,10 +20,20 @@ final class ReviewViewModel {
 
     @ObservationIgnored private let repository: ResultRepository
     @ObservationIgnored private let connectivityMonitor: ConnectivityMonitor?
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
+    @ObservationIgnored private let aiPollClock: (any RealtimeClock)?
     @ObservationIgnored private var aiAPI: (any AiAPIClient)?
     @ObservationIgnored private let aiPollSleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let aiPollInterval: Duration
     @ObservationIgnored private var aiPollTask: Task<Void, Never>?
+    @ObservationIgnored private var aiRealtimeTask: Task<Void, Never>?
+    @ObservationIgnored private var aiHealthTask: Task<Void, Never>?
+    @ObservationIgnored private var aiSleepTask: Task<Void, Never>?
+    @ObservationIgnored private var aiPollGeneration: UInt64 = 0
+    @ObservationIgnored private var aiCurrentHealth: Health = .idle
+    @ObservationIgnored private var aiWasDilated: Bool = false
+    @ObservationIgnored private var aiPollInFlight: Bool = false
+    @ObservationIgnored private var aiPendingSync: Bool = false
     @ObservationIgnored private var recordedAiViewIds: Set<String> = []
     @ObservationIgnored private var connectivityObserverId: UUID?
     @ObservationIgnored private var hasLoadedOnce: Bool = false
@@ -37,12 +47,16 @@ final class ReviewViewModel {
         connectivityMonitor: ConnectivityMonitor? = nil,
         aiAPI: (any AiAPIClient)? = nil,
         aiPollInterval: Duration = .seconds(2),
-        aiPollSleep: (@Sendable (Duration) async throws -> Void)? = nil
+        aiPollSleep: (@Sendable (Duration) async throws -> Void)? = nil,
+        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        aiPollClock: (any RealtimeClock)? = nil
     ) {
         self.attemptId = attemptId
         self.repository = repository
         self.assetSource = assetSource
         self.connectivityMonitor = connectivityMonitor
+        self.realtimeHub = realtimeHub
+        self.aiPollClock = aiPollClock
         self.aiAPI = aiAPI
         self.aiPollInterval = aiPollInterval
         self.aiPollSleep = aiPollSleep ?? { duration in
@@ -52,6 +66,9 @@ final class ReviewViewModel {
 
     deinit {
         aiPollTask?.cancel()
+        aiRealtimeTask?.cancel()
+        aiHealthTask?.cancel()
+        aiSleepTask?.cancel()
         assetSource.purgeAll()
     }
 
@@ -117,8 +134,7 @@ final class ReviewViewModel {
 
     func onDisappear(shouldPurgeAssets: Bool = true) {
         isVisible = false
-        aiPollTask?.cancel()
-        aiPollTask = nil
+        stopAiPolling()
         removeConnectivityObserver()
         if shouldPurgeAssets {
             assetSource.purgeAll()
@@ -181,8 +197,7 @@ final class ReviewViewModel {
 
     func handleLocaleChanged() {
         guard hasLoadedOnce, aiAPI != nil else { return }
-        aiPollTask?.cancel()
-        aiPollTask = nil
+        stopAiPolling()
         aiStates = [:]
         expandedAiItemIds = []
         noBenefitErrorCodes = [:]
@@ -417,28 +432,153 @@ final class ReviewViewModel {
         aiStates = merged
     }
 
+    private func stopAiPolling() {
+        aiPollGeneration &+= 1
+        aiSleepTask?.cancel()
+        aiSleepTask = nil
+        aiPollTask?.cancel()
+        aiPollTask = nil
+        aiRealtimeTask?.cancel()
+        aiRealtimeTask = nil
+        aiHealthTask?.cancel()
+        aiHealthTask = nil
+        aiPollInFlight = false
+        aiPendingSync = false
+        aiWasDilated = false
+    }
+
+    private func requestAiImmediateSync() {
+        guard aiPollTask != nil else { return }
+        aiPendingSync = true
+        if !aiPollInFlight {
+            aiSleepTask?.cancel()
+            aiSleepTask = nil
+        }
+    }
+
     private func startAiPollingIfNeeded() {
         guard aiAPI != nil, aiPollTask == nil else { return }
+        aiPollGeneration &+= 1
+        let activeGen = aiPollGeneration
+        aiWasDilated = false
+        aiPollInFlight = false
+        aiPendingSync = false
+
+        if let realtimeHub {
+            let attemptId = self.attemptId
+            aiRealtimeTask = Task { @MainActor [weak self] in
+                let stream = await realtimeHub.subscribe(topic: .attempt, key: attemptId)
+                for await _ in stream {
+                    guard let self, !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
+                    self.requestAiImmediateSync()
+                }
+            }
+            aiHealthTask = Task { @MainActor [weak self] in
+                let stream = await realtimeHub.healthStream()
+                for await nextHealth in stream {
+                    guard let self, !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
+                    let wasHealthy = self.aiCurrentHealth.isHealthy
+                    self.aiCurrentHealth = nextHealth
+                    if nextHealth.isHealthy {
+                        if effectiveInterval(self.aiPollInterval, nextHealth) > self.aiPollInterval {
+                            self.aiWasDilated = true
+                        }
+                    } else if wasHealthy && self.aiWasDilated {
+                        self.requestAiImmediateSync()
+                    }
+                }
+            }
+        }
+
         aiPollTask = Task { [weak self] in
-            defer { self?.aiPollTask = nil }
+            defer {
+                if let self, self.aiPollGeneration == activeGen {
+                    self.aiSleepTask?.cancel()
+                    self.aiSleepTask = nil
+                    self.aiRealtimeTask?.cancel()
+                    self.aiRealtimeTask = nil
+                    self.aiHealthTask?.cancel()
+                    self.aiHealthTask = nil
+                    self.aiPollTask = nil
+                    self.aiPollInFlight = false
+                    self.aiPendingSync = false
+                }
+            }
+            guard let self else { return }
+
+            let clock: (any RealtimeClock)? = self.aiPollClock ?? (self.realtimeHub != nil ? SystemRealtimeClock() : nil)
+            let jobStart = clock?.now ?? .zero
+            let dilatedDeadline = jobStart + .seconds(300)
+
+            if let realtimeHub = self.realtimeHub {
+                let initialHealth = await realtimeHub.health()
+                guard !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
+                self.aiCurrentHealth = initialHealth
+                if initialHealth.isHealthy && effectiveInterval(self.aiPollInterval, initialHealth) > self.aiPollInterval {
+                    self.aiWasDilated = true
+                }
+            } else {
+                self.aiCurrentHealth = .idle
+            }
+
             var consecutiveErrors = 0
-            for _ in 0..<150 {
-                guard let self, !Task.isCancelled else { return }
+            var undilatedIterations = 0
+            var deadlineMakeupCompleted = false
+
+            while !Task.isCancelled && self.aiPollGeneration == activeGen {
                 guard self.aiStates.values.contains(where: \.isGenerating) else { return }
-                do {
-                    try await self.aiPollSleep(self.aiPollInterval)
-                } catch {
+
+                if !self.aiWasDilated && undilatedIterations >= 150 {
                     return
                 }
-                guard !Task.isCancelled, let api = self.aiAPI else { return }
+
+                var shouldPollNow = self.aiPendingSync
+                self.aiPendingSync = false
+
+                if self.aiWasDilated, let clock, clock.now >= dilatedDeadline {
+                    if deadlineMakeupCompleted {
+                        return
+                    }
+                    shouldPollNow = true
+                }
+
+                if !shouldPollNow {
+                    let baseDelay = effectiveInterval(self.aiPollInterval, self.aiCurrentHealth)
+                    if self.aiCurrentHealth.isHealthy && baseDelay > self.aiPollInterval {
+                        self.aiWasDilated = true
+                    }
+                    let sleepDuration: Duration
+                    if self.aiWasDilated, let clock {
+                        let remaining = dilatedDeadline - clock.now
+                        sleepDuration = remaining <= .zero ? .zero : min(baseDelay, remaining)
+                    } else {
+                        sleepDuration = baseDelay
+                    }
+                    if sleepDuration > .zero {
+                        await self.interruptibleAiSleep(for: sleepDuration, clock: clock, generation: activeGen)
+                        guard !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
+                    }
+                    self.aiPendingSync = false
+                }
+
+                guard !Task.isCancelled, self.aiPollGeneration == activeGen, let api = self.aiAPI else { return }
+                guard self.aiStates.values.contains(where: \.isGenerating) else { return }
+
+                let pollStartedAt = clock?.now ?? .zero
+                let isPostDeadlineMakeup = self.aiWasDilated && clock != nil && pollStartedAt >= dilatedDeadline
+                self.aiPollInFlight = true
                 do {
                     let payload = try await api.listAttemptExplanations(attemptId: self.attemptId)
-                    guard !Task.isCancelled else { return }
+                    self.aiPollInFlight = false
+                    guard !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
                     consecutiveErrors = 0
                     self.applyAiStates(payload.statesByItemId)
                 } catch is CancellationError {
+                    self.aiPollInFlight = false
                     return
                 } catch {
+                    self.aiPollInFlight = false
+                    guard !Task.isCancelled, self.aiPollGeneration == activeGen else { return }
                     consecutiveErrors += 1
                     if consecutiveErrors >= 5 {
                         for (itemId, state) in self.aiStates where state.isGenerating {
@@ -447,8 +587,38 @@ final class ReviewViewModel {
                         return
                     }
                 }
+
+                if isPostDeadlineMakeup {
+                    deadlineMakeupCompleted = true
+                }
+                if !self.aiWasDilated {
+                    undilatedIterations += 1
+                }
+                if self.aiWasDilated && deadlineMakeupCompleted {
+                    return
+                }
             }
         }
+    }
+
+    private func interruptibleAiSleep(
+        for duration: Duration,
+        clock: (any RealtimeClock)?,
+        generation activeGen: UInt64
+    ) async {
+        let task = Task { [aiPollSleep] in
+            if let clock {
+                try? await clock.sleep(for: duration)
+            } else {
+                try? await aiPollSleep(duration)
+            }
+        }
+        aiSleepTask = task
+        await task.value
+        if aiSleepTask == task {
+            aiSleepTask = nil
+        }
+        guard !Task.isCancelled, aiPollGeneration == activeGen else { return }
     }
 
     private func installConnectivityObserverIfNeeded() {
