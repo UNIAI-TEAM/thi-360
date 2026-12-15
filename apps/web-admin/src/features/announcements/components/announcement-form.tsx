@@ -565,56 +565,55 @@ export function AnnouncementForm({
             }
           }}
           title={t("confirmDialog.title")}
-          description={
-            dialogState.stage === "closed" ? (
-              ""
-            ) : dialogState.stage === "estimating" ? (
-              <span className="flex items-center justify-between gap-3 pt-1">
-                <span>{t("confirmDialog.estimating")}</span>
+          description={dialogState.stage === "closed" ? "" : t("confirmDialog.description")}
+          details={
+            dialogState.stage === "closed" ? undefined : dialogState.stage === "estimating" ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-body text-text-muted">{t("confirmDialog.estimating")}</span>
                 <span
                   aria-hidden
                   className="inline-block h-5 w-24 animate-pulse rounded-md bg-subtle motion-reduce:animate-none"
                 />
-              </span>
+              </div>
             ) : (
-              <span className="mt-2 flex flex-col gap-3 text-left">
-                <span className="flex flex-col gap-2 rounded-lg border border-border bg-subtle p-3.5 text-body">
-                  <span className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-text-muted">{t("confirmDialog.titleLabel")}</span>
-                    <span className="text-right font-semibold text-text">
+              <div className="flex flex-col gap-3">
+                <dl className="m-0 flex flex-col gap-2 rounded-lg border border-border bg-subtle p-3.5 text-body">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <dt className="text-text-muted">{t("confirmDialog.titleLabel")}</dt>
+                    <dd className="m-0 text-right font-semibold text-text wrap-anywhere">
                       {dialogState.payload.title}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-text-muted">{t("confirmDialog.audience")}</span>
-                    <span className="text-right font-semibold text-text">
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <dt className="text-text-muted">{t("confirmDialog.audience")}</dt>
+                    <dd className="m-0 text-right font-semibold text-text wrap-anywhere">
                       {dialogState.audienceSummary}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-text-muted">{t("confirmDialog.estimated")}</span>
-                    <span className="text-right text-title font-bold text-primary-text tabular-nums">
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <dt className="text-text-muted">{t("confirmDialog.estimated")}</dt>
+                    <dd className="m-0 text-right text-title font-bold text-primary-text tabular-nums">
                       {t("confirmDialog.estimatedValue", { count: dialogState.estimatedCount })}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-text-muted">{t("confirmDialog.time")}</span>
-                    <span className="text-right font-semibold text-text tabular-nums">
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <dt className="text-text-muted">{t("confirmDialog.time")}</dt>
+                    <dd className="m-0 text-right font-semibold text-text tabular-nums">
                       {formatConfirmTime(dialogState.payload)}
-                    </span>
-                  </span>
-                </span>
+                    </dd>
+                  </div>
+                </dl>
                 {dialogState.estimatedCount === 0 && (
-                  <span className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-bg px-3 py-2 text-caption text-warning">
+                  <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-bg px-3 py-2 text-caption text-warning">
                     <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-semibold">{t("confirmDialog.zeroTitle")}</span>
-                      <span className="text-text">{t("confirmDialog.zeroDescription")}</span>
-                    </span>
-                  </span>
+                    <div className="flex flex-col gap-0.5">
+                      <p className="m-0 font-semibold">{t("confirmDialog.zeroTitle")}</p>
+                      <p className="m-0 text-text">{t("confirmDialog.zeroDescription")}</p>
+                    </div>
+                  </div>
                 )}
-                <span className="text-caption text-text-muted">{t("confirmDialog.note")}</span>
-              </span>
+                <p className="m-0 text-caption text-text-muted">{t("confirmDialog.note")}</p>
+              </div>
             )
           }
           tone="primary"

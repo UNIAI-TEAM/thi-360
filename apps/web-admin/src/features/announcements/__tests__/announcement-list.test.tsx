@@ -342,10 +342,18 @@ describe("AnnouncementListView (AC-3: ĐT 45)", () => {
       (c) => c.method === "GET" && c.path === ANNOUNCEMENT_DETAIL_PATH,
     );
     expect(detailCallsBeforeConfirm).toHaveLength(1);
-    expect(within(dialog).getByText("Thông báo mở đề đợt 2")).toBeInTheDocument();
-    expect(within(dialog).getByText("20/12/2026 08:00 (giờ VN)")).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription("Học viên sẽ không nhận được thông báo này.");
+    const header = within(dialog).getByRole("heading", {
+      name: "Hủy lịch gửi thông báo này?",
+    }).parentElement;
+    const summary = dialog.querySelector("dl");
+    expect(summary).not.toBeNull();
+    expect(header).not.toContainElement(summary);
+    expect(summary!.closest("p")).toBeNull();
+    expect(within(summary!).getByText("Thông báo mở đề đợt 2")).toBeInTheDocument();
+    expect(within(summary!).getByText("20/12/2026 08:00 (giờ VN)")).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/Học viên đã mua sản phẩm · DE-0001 · Đề thi thử ĐGNL HSA số 1/),
+      within(summary!).getByText(/Học viên đã mua sản phẩm · DE-0001 · Đề thi thử ĐGNL HSA số 1/),
     ).toBeInTheDocument();
     expect(dialog.querySelector("p div")).toBeNull();
 
