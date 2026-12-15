@@ -5,7 +5,9 @@ enum AvatarSourcePath {
 
     static func extractSourceId(from rawURL: String) -> String? {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let components = URLComponents(string: trimmed) else {
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed, encodingInvalidCharacters: false)
+        else {
             return nil
         }
 
@@ -28,7 +30,12 @@ enum AvatarSourcePath {
 
         guard path.hasPrefix(prefix) else { return nil }
         let id = String(path.dropFirst(prefix.count))
-        guard !id.isEmpty, !id.contains("/") else { return nil }
+        guard !id.isEmpty,
+              !id.contains("/"),
+              id.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+        else {
+            return nil
+        }
         return id
     }
 }
