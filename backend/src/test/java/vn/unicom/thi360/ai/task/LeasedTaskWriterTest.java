@@ -27,6 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import vn.unicom.thi360.ai.application.task.AiSignals;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.CompleteResult;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.OutputDraft;
@@ -64,7 +65,7 @@ class LeasedTaskWriterTest {
             @Override
             public void rollback(TransactionStatus status) {}
         };
-        writer = new LeasedTaskWriter(jdbcTemplate, new ObjectMapper(), aiTaskRecorder, txManager);
+        writer = new LeasedTaskWriter(jdbcTemplate, new ObjectMapper(), aiTaskRecorder, txManager, AiSignals.noop());
     }
 
     @Test

@@ -92,6 +92,7 @@ public class AttemptAdminService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditRecorder auditRecorder;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public AttemptAdminService(
             AttemptRepository attemptRepository,
@@ -106,7 +107,8 @@ public class AttemptAdminService {
             IdempotentCommand idempotentCommand,
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
@@ -120,6 +122,7 @@ public class AttemptAdminService {
         this.currentUserProvider = Objects.requireNonNull(currentUserProvider);
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     @Transactional(readOnly = true)
@@ -345,6 +348,7 @@ public class AttemptAdminService {
         }
         attempt.markFault(SYSTEM_FAULT_FLAG, trimmedReason, request.evidenceId(), now);
         attemptRepository.saveAndFlush(attempt);
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("faultFlag", attempt.getFaultFlag());
@@ -408,6 +412,7 @@ public class AttemptAdminService {
                         "adminId", actor.id().toString(),
                         "faultEvidenceId", attempt.getFaultEvidenceId().toString(),
                         "reason", reason)));
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
 
         auditRecorder.record(AuditEvent.builder("attempt", "ATTEMPT_COMPENSATED")
                 .target("ATTEMPT", attemptId.toString(), attempt.getExamName())
@@ -457,6 +462,7 @@ public class AttemptAdminService {
         }
         if (!updated.isEmpty()) {
             attemptItemRepository.saveAllAndFlush(updated);
+            attemptSignals.gradingQueueChanged();
         }
     }
 

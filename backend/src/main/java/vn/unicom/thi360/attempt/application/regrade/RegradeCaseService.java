@@ -32,6 +32,7 @@ import vn.unicom.thi360.attempt.api.RegradeDecisionRequest;
 import vn.unicom.thi360.attempt.api.RegradeDecisionRequest.Decision;
 import vn.unicom.thi360.attempt.api.SubmitAppealRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.application.EssayGradingService;
 import vn.unicom.thi360.attempt.application.grading.GradingPolicySupport;
 import vn.unicom.thi360.attempt.application.grading.GradingSettingsService;
@@ -103,6 +104,7 @@ public class RegradeCaseService {
     private final EntityManager entityManager;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public RegradeCaseService(
             AttemptRepository attemptRepository,
@@ -121,7 +123,8 @@ public class RegradeCaseService {
             AuditRecorder auditRecorder,
             EntityManager entityManager,
             NamedParameterJdbcTemplate jdbc,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
         this.essayGradeRepository = Objects.requireNonNull(essayGradeRepository);
@@ -139,6 +142,7 @@ public class RegradeCaseService {
         this.entityManager = Objects.requireNonNull(entityManager);
         this.jdbc = Objects.requireNonNull(jdbc);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
     }
 
     @Transactional
@@ -193,6 +197,8 @@ public class RegradeCaseService {
             EssayGrade baseFinal = activeGrades.get(item.getId());
             regradeCaseItemRepository.saveAndFlush(new RegradeCaseItem(caseId, item.getId(), baseFinal.getId()));
         }
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
+        attemptSignals.gradingQueueChanged();
 
         auditRecorder.record(AuditEvent.builder("attempt", "ESSAY_REOPEN_REQUESTED")
                 .target("REGRADE_CASE", caseId.toString(), attempt.getExamName())
@@ -295,6 +301,8 @@ public class RegradeCaseService {
             EssayGrade baseFinal = activeGrades.get(item.getId());
             regradeCaseItemRepository.saveAndFlush(new RegradeCaseItem(caseId, item.getId(), baseFinal.getId()));
         }
+        attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
+        attemptSignals.gradingQueueChanged();
 
         auditRecorder.record(AuditEvent.builder("attempt", "APPEAL_SUBMITTED")
                 .target("REGRADE_CASE", caseId.toString(), attempt.getExamName())
@@ -476,6 +484,8 @@ public class RegradeCaseService {
         if (request.decision() == Decision.REJECT) {
             regradeCase.reject(actor.id(), selfApproved, rejectReason, now);
             RegradeCase saved = regradeCaseRepository.saveAndFlush(regradeCase);
+            attemptSignals.attemptChanged(attempt.getId(), attempt.getUserId());
+            attemptSignals.gradingQueueChanged();
 
             if (expectedSource == RegradeSource.APPEAL) {
                 Map<String, Object> payload = new LinkedHashMap<>();
@@ -605,6 +615,7 @@ public class RegradeCaseService {
 
         attempt.reopenForRegrading(now);
         attemptGradingService.reaggregateLockedAttempt(attempt, now);
+        attemptSignals.gradingQueueChanged();
 
         if (expectedSource == RegradeSource.APPEAL) {
             appealItemNumbers.sort(Integer::compareTo);

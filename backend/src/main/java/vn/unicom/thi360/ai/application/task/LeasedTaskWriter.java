@@ -74,17 +74,20 @@ public class LeasedTaskWriter {
     private final ObjectMapper objectMapper;
     private final AiTaskRecorder aiTaskRecorder;
     private final TransactionTemplate requiresNewTx;
+    private final AiSignals aiSignals;
 
     public LeasedTaskWriter(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             AiTaskRecorder aiTaskRecorder,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            AiSignals aiSignals) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
         this.objectMapper = Objects.requireNonNull(objectMapper);
         this.aiTaskRecorder = Objects.requireNonNull(aiTaskRecorder);
         this.requiresNewTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.aiSignals = Objects.requireNonNull(aiSignals);
     }
 
     public int renewLease(LeaseToken token, Instant newLeaseUntil) {
@@ -323,8 +326,11 @@ public class LeasedTaskWriter {
                 insertOutput(outputId, draft, null, now, false);
             }
 
-            if (published && onPublished != null) {
-                onPublished.accept(outputId);
+            if (published) {
+                if (onPublished != null) {
+                    onPublished.accept(outputId);
+                }
+                aiSignals.taskChanged(draft.task().feature(), draft.task().ownerId(), draft.task().subject());
             }
 
             if (draft.auditFeature() != null) {
@@ -393,7 +399,7 @@ public class LeasedTaskWriter {
     }
 
     public int failTask(LeaseToken token, TaskFeature feature, Failure failure, Instant now) {
-        return failTask(token, feature, null, null, failure, now, null);
+        return failTask(token, feature, null, null, null, failure, now, null);
     }
 
     public int failTask(
@@ -403,12 +409,14 @@ public class LeasedTaskWriter {
             Instant now,
             Consumer<FailedTask> onFailed) {
         Objects.requireNonNull(task, "task must not be null");
-        return failTask(token, task.feature(), task.resultKey(), task.subject(), failure, now, onFailed);
+        return failTask(
+                token, task.feature(), task.ownerId(), task.resultKey(), task.subject(), failure, now, onFailed);
     }
 
     private int failTask(
             LeaseToken token,
             TaskFeature feature,
+            UUID ownerId,
             String resultKey,
             Map<String, Object> subject,
             Failure failure,
@@ -454,11 +462,12 @@ public class LeasedTaskWriter {
                     && resultKey != null) {
                 onFailed.accept(new FailedTask(feature, resultKey, subject == null ? Map.of() : subject, failure));
             }
+            aiSignals.taskChanged(feature, ownerId, subject);
 
             if (feature == TaskFeature.IMAGE_DESCRIPTION || feature == TaskFeature.AUDIO_TRANSCRIPT) {
                 List<WaitingTask> waiters = jdbcTemplate.query(
                         """
-                        SELECT w.task_id, t.feature, t.lease_epoch, t.result_key, t.subject::text AS subject_json
+                        SELECT w.task_id, t.feature, t.owner_id, t.lease_epoch, t.result_key, t.subject::text AS subject_json
                         FROM ai.task_wait w
                         JOIN ai.task t ON t.id = w.task_id
                         WHERE w.step_id = ?
@@ -468,6 +477,7 @@ public class LeasedTaskWriter {
                         (rs, rowNum) -> new WaitingTask(
                                 rs.getObject("task_id", UUID.class),
                                 TaskFeature.valueOf(rs.getString("feature")),
+                                rs.getObject("owner_id", UUID.class),
                                 rs.getLong("lease_epoch"),
                                 rs.getString("result_key"),
                                 readJsonMap(rs.getString("subject_json"))),
@@ -503,6 +513,7 @@ public class LeasedTaskWriter {
                             onFailed.accept(new FailedTask(
                                     waiter.feature(), waiter.resultKey(), waiter.subject(), failure));
                         }
+                        aiSignals.taskChanged(waiter.feature(), waiter.ownerId(), waiter.subject());
                     }
                 }
             }
@@ -614,6 +625,7 @@ public class LeasedTaskWriter {
     private record WaitingTask(
             UUID taskId,
             TaskFeature feature,
+            UUID ownerId,
             long leaseEpoch,
             String resultKey,
             Map<String, Object> subject) {}
