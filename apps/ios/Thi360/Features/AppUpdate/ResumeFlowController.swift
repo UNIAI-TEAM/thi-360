@@ -102,6 +102,9 @@ final class ResumeFlowController {
 
     func selectAttempt(_ attemptId: String, accountKey: String?, sessionEpoch: UInt64? = nil) {
         guard isOpen else { return }
+        loadTask?.cancel()
+        loadTask = nil
+        loadGeneration &+= 1
         showClosedNotice = false
         activeAttemptOwnerKey = accountKey
         if let sessionEpoch {

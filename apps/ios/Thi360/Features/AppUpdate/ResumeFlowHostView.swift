@@ -66,38 +66,32 @@ struct ResumeFlowHostView: View {
         return sessionStore.apiClient.principalStore.epoch()
     }
 
+    private var authMode: ResumeAuthMode? {
+        switch sessionStore.state {
+        case .active:
+            nil
+        case let .signedOut(reason):
+            .signedOut(reason)
+        case .locked:
+            .locked
+        case .mustChangePassword:
+            .mustChangePassword
+        }
+    }
+
     var body: some View {
         Group {
-            switch sessionStore.state {
-            case .active:
+            if let authMode {
+                ResumeAuthStepView(
+                    router: router,
+                    preferences: preferences,
+                    sessionStore: sessionStore,
+                    biometricManager: biometricManager,
+                    mode: authMode,
+                    onCancel: onExitToRequired
+                )
+            } else {
                 activeContent
-            case let .signedOut(reason):
-                ResumeAuthStepView(
-                    router: router,
-                    preferences: preferences,
-                    sessionStore: sessionStore,
-                    biometricManager: biometricManager,
-                    mode: .signedOut(reason),
-                    onCancel: onExitToRequired
-                )
-            case .locked:
-                ResumeAuthStepView(
-                    router: router,
-                    preferences: preferences,
-                    sessionStore: sessionStore,
-                    biometricManager: biometricManager,
-                    mode: .locked,
-                    onCancel: onExitToRequired
-                )
-            case .mustChangePassword:
-                ResumeAuthStepView(
-                    router: router,
-                    preferences: preferences,
-                    sessionStore: sessionStore,
-                    biometricManager: biometricManager,
-                    mode: .mustChangePassword,
-                    onCancel: onExitToRequired
-                )
             }
         }
         .onChange(of: sessionStore.state) { _, newState in

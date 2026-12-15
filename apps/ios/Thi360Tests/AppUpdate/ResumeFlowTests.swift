@@ -908,8 +908,8 @@ final class ResumeFlowTests: XCTestCase {
         let biometricManager = BiometricManager(
             authenticator: biometricAuth,
             secretStore: secretStore,
-            enrollmentStore: UserDefaultsBiometricEnrollmentStore(userDefaults: defaults),
-            promptMemoryStore: UserDefaultsPromptMemoryStore(userDefaults: defaults)
+            enrollmentStore: InMemoryBiometricEnrollmentStore(),
+            promptMemoryStore: InMemoryPromptMemoryStore()
         )
         let enableResult = await biometricManager.enable(refreshToken: "fixture-refresh-token", reason: "test")
         XCTAssertEqual(enableResult, .succeeded)
@@ -1007,6 +1007,12 @@ final class ResumeFlowTests: XCTestCase {
         HostedViewInspector.settle(window: window)
         secretStore.nextReadOutcomeOverride = nil
         await lockVM.unlockWithBiometrics(locale: .vi)
+        XCTAssertEqual(
+            sessionStore.state,
+            .active,
+            "Biometric unlock must transition sessionStore to .active (error=\(String(describing: lockVM.errorMessageKey)), invalidated=\(lockVM.requiresPasswordAfterInvalidation), authenticating=\(lockVM.isAuthenticating), bioState=\(biometricManager.state), enrolled=\(biometricManager.hasActiveEnrollmentRecord))"
+        )
+        HostedViewInspector.settle(window: window)
         let loadedAfterUnlock = await HostedViewInspector.waitUntil {
             if case let .loaded(items) = router.resumeFlowController.listState {
                 return items.count == 3
