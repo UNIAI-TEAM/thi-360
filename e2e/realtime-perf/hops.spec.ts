@@ -192,7 +192,7 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       const f2 = await nextDeskFrame(6_000);
       expect(f2.receivedAt - f1.receivedAt).toBeGreaterThanOrEqual(1_500);
 
-      expect(readSlotCount("PLATFORM", me.id)).toBeGreaterThanOrEqual(1);
+      expect(readSlotCount("MASTER", me.id)).toBeGreaterThanOrEqual(1);
     } finally {
       sse.close();
     }
@@ -203,7 +203,7 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       250,
     );
     expect(upstreamClosed, "đóng kết nối phía admin phải hủy upstream tới :8081").toBe(true);
-    const released = await waitUntil(() => readSlotCount("PLATFORM", me.id) === 0, 32_000, 500);
+    const released = await waitUntil(() => readSlotCount("MASTER", me.id) === 0, 32_000, 500);
     expect(released, "backend phải thu hồi suất Redis admin sau khi upstream đóng").toBe(true);
   });
 
@@ -250,13 +250,15 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       const adminElapsed = lastAdminPing - startedAt;
       expect(studentElapsed).toBeGreaterThan(60_000);
       expect(adminElapsed).toBeGreaterThan(60_000);
+      expect(readSlotCount("APP", studentMe.id)).toBeGreaterThanOrEqual(1);
+      expect(readSlotCount("MASTER", adminMe.id)).toBeGreaterThanOrEqual(1);
     } finally {
       studentSse.close();
       adminSse.close();
     }
 
     expect(await waitUntil(() => readSlotCount("APP", studentMe.id) === 0, 32_000, 500)).toBe(true);
-    expect(await waitUntil(() => readSlotCount("PLATFORM", adminMe.id) === 0, 32_000, 500)).toBe(true);
+    expect(await waitUntil(() => readSlotCount("MASTER", adminMe.id) === 0, 32_000, 500)).toBe(true);
   });
 
   test("@hops-buffer chèn bộ gom đệm trước ready (dự phòng sau 10s) và sau ready (dự phòng sau 60s)", async ({ browser }) => {

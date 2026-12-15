@@ -256,7 +256,7 @@ export function readPerfMarks(): PerfMark[] {
   return marks;
 }
 
-export function readSlotCount(realm: "APP" | "PLATFORM", accountId: string): number {
+export function readSlotCount(realm: "APP" | "MASTER", accountId: string): number {
   const raw = redisCli(["ZCARD", `thi360:rt:slots:${realm}:${accountId}`]).trim();
   return Number(raw || "0");
 }
