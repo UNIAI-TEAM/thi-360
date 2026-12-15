@@ -1,6 +1,7 @@
 "use client";
 
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useRealtimeSync, type SyncReason } from "@thi360/web-kit/realtime";
 import {
   Button,
   Dialog,
@@ -21,7 +22,9 @@ import {
 import { ArrowRight, Bell, CheckCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useGatedInfiniteQuery } from "@/lib/realtime/gated-query";
+import { notificationsListSource } from "@/lib/realtime/sources";
 import {
   loadMyNotifications,
   loadUnreadNotificationCount,
@@ -111,17 +114,27 @@ function NotificationBellInner({
     () => new Map(),
   );
   const [serverUnreadEpoch, setServerUnreadEpoch] = useState(0);
+  const [serverListEpoch, setServerListEpoch] = useState(0);
+  const [markAllStartedUnreadEpoch, setMarkAllStartedUnreadEpoch] = useState<number | null>(null);
+  const [markAllStartedListEpoch, setMarkAllStartedListEpoch] = useState<number | null>(null);
 
   const mountedRef = useRef(true);
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const nextWriteTokenRef = useRef(0);
   const pendingReadsRef = useRef<Map<string, PendingReadEntry>>(new Map());
   const markingAllRef = useRef(false);
   const serverUnreadEpochRef = useRef(0);
+  const serverListEpochRef = useRef(0);
+  const syncSeqRef = useRef(0);
   const needsUnreadReconcileRef = useRef(false);
   const needsListReconcileRef = useRef(false);
 
   const unreadQueryKey = useMemo(() => NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY(userId), [userId]);
   const listQueryKey = useMemo(() => NOTIFICATIONS_LIST_QUERY_KEY(userId), [userId]);
+  const listSource = useMemo(() => (userId ? notificationsListSource(userId) : null), [userId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -134,13 +147,17 @@ function NotificationBellInner({
         if (mountedRef.current) {
           setServerUnreadEpoch(serverUnreadEpochRef.current);
         }
-        if (pendingReadsRef.current.size > 0 || markingAllRef.current) {
+        if (pendingReadsRef.current.size > 0) {
           needsUnreadReconcileRef.current = true;
         }
         return;
       }
       if (queryKeyMatches(event.query.queryKey, listQueryKey)) {
-        if (pendingReadsRef.current.size > 0 || markingAllRef.current) {
+        serverListEpochRef.current += 1;
+        if (mountedRef.current) {
+          setServerListEpoch(serverListEpochRef.current);
+        }
+        if (pendingReadsRef.current.size > 0) {
           needsListReconcileRef.current = true;
         }
       }
@@ -151,14 +168,49 @@ function NotificationBellInner({
     };
   }, [listQueryKey, queryClient, unreadQueryKey]);
 
+  const trimExtraPages = useCallback(() => {
+    const currentData =
+      queryClient.getQueryData<InfiniteData<PageResponseStudentNotificationView>>(listQueryKey);
+    if (currentData && currentData.pages.length > 1) {
+      queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(listQueryKey, {
+        pages: [currentData.pages[0]!],
+        pageParams: [currentData.pageParams[0] ?? 0],
+      });
+    }
+  }, [listQueryKey, queryClient]);
+
+  const syncListForBellState = useCallback(() => {
+    trimExtraPages();
+    if (openRef.current) {
+      void queryClient.refetchQueries({ queryKey: listQueryKey, exact: true });
+    } else {
+      void queryClient.invalidateQueries({ queryKey: listQueryKey, refetchType: "none" });
+    }
+  }, [listQueryKey, queryClient, trimExtraPages]);
+
+  const handleCountSynced = useCallback(() => {
+    syncSeqRef.current += 1;
+    syncListForBellState();
+  }, [syncListForBellState]);
+
   const hasPendingWrites = markingAll || pendingReads.size > 0;
 
-  const { count: serverCount } = useUnreadCount({
+  const { count: serverCount, isDenied: unreadDenied, requestSync } = useUnreadCount({
     userId,
     enabled: Boolean(userId),
     pauseRefetch: hasPendingWrites,
     loadUnreadCount,
+    onCountSynced: handleCountSynced,
   });
+
+  const handleRealtimeBellSync = useCallback(
+    (reasons: SyncReason[]) => {
+      requestSync(reasons);
+    },
+    [requestSync],
+  );
+
+  useRealtimeSync("learner.bell", null, handleRealtimeBellSync, Boolean(userId));
 
   const pendingUnreadDelta = useMemo(() => {
     let delta = 0;
@@ -170,9 +222,21 @@ function NotificationBellInner({
     return delta;
   }, [pendingReads, serverUnreadEpoch]);
 
-  const count = markingAll ? 0 : Math.max(0, serverCount - pendingUnreadDelta);
+  const hideCountForMarkAll =
+    markingAll &&
+    markAllStartedUnreadEpoch !== null &&
+    serverUnreadEpoch === markAllStartedUnreadEpoch;
+  const hideListUnreadForMarkAll =
+    markingAll &&
+    markAllStartedListEpoch !== null &&
+    serverListEpoch === markAllStartedListEpoch;
+  const count = unreadDenied
+    ? 0
+    : hideCountForMarkAll
+      ? 0
+      : Math.max(0, serverCount - pendingUnreadDelta);
 
-  const listQuery = useInfiniteQuery({
+  const listQuery = useGatedInfiniteQuery(listSource, {
     queryKey: listQueryKey,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => loadNotifications(pageParam, NOTIFICATIONS_PAGE_SIZE),
@@ -241,7 +305,7 @@ function NotificationBellInner({
 
   function handleSelectNotification(item: StudentNotificationView) {
     const alreadyRead =
-      markingAllRef.current || item.readAt != null || pendingReadsRef.current.has(item.id);
+      hideListUnreadForMarkAll || item.readAt != null || pendingReadsRef.current.has(item.id);
     if (!alreadyRead) {
       cancelActiveQueriesAndTrackReconcile();
 
@@ -299,6 +363,11 @@ function NotificationBellInner({
     markingAllRef.current = true;
     setMarkingAll(true);
     const markAllToken = ++nextWriteTokenRef.current;
+    const startedUnreadEpoch = serverUnreadEpochRef.current;
+    const startedListEpoch = serverListEpochRef.current;
+    const startedSyncSeq = syncSeqRef.current;
+    setMarkAllStartedUnreadEpoch(startedUnreadEpoch);
+    setMarkAllStartedListEpoch(startedListEpoch);
     cancelActiveQueriesAndTrackReconcile();
     let failed = false;
     try {
@@ -307,24 +376,37 @@ function NotificationBellInner({
         invalidateOwnerQueries();
         return;
       }
-      cancelActiveQueriesAndTrackReconcile();
-      const readTimestamp = new Date().toISOString();
-      queryClient.setQueryData<UnreadNotificationCountResponse>(unreadQueryKey, { count: 0 });
-      queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
-        listQueryKey,
-        (prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            pages: prev.pages.map((page) => ({
-              ...page,
-              items: page.items.map((entry) =>
-                entry.readAt == null ? { ...entry, readAt: readTimestamp } : entry,
-              ),
-            })),
-          };
-        },
-      );
+      const supersededByNewerSync =
+        serverUnreadEpochRef.current !== startedUnreadEpoch ||
+        serverListEpochRef.current !== startedListEpoch ||
+        syncSeqRef.current !== startedSyncSeq;
+      if (!supersededByNewerSync) {
+        cancelActiveQueriesAndTrackReconcile();
+        const readTimestamp = new Date().toISOString();
+        queryClient.setQueryData<UnreadNotificationCountResponse>(unreadQueryKey, { count: 0 });
+        queryClient.setQueryData<InfiniteData<PageResponseStudentNotificationView>>(
+          listQueryKey,
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              pages: prev.pages.map((page) => ({
+                ...page,
+                items: page.items.map((entry) =>
+                  entry.readAt == null ? { ...entry, readAt: readTimestamp } : entry,
+                ),
+              })),
+            };
+          },
+        );
+      } else {
+        if (serverUnreadEpochRef.current !== startedUnreadEpoch) {
+          needsUnreadReconcileRef.current = false;
+        }
+        if (serverListEpochRef.current !== startedListEpoch) {
+          needsListReconcileRef.current = false;
+        }
+      }
       for (const [id, entry] of pendingReadsRef.current.entries()) {
         if (entry.token < markAllToken) {
           pendingReadsRef.current.delete(id);
@@ -341,6 +423,8 @@ function NotificationBellInner({
       if (mountedRef.current) {
         markingAllRef.current = false;
         setMarkingAll(false);
+        setMarkAllStartedUnreadEpoch(null);
+        setMarkAllStartedListEpoch(null);
         reconcileIfIdle(failed, failed);
       }
     }
@@ -448,7 +532,7 @@ function NotificationBellInner({
           {!isLoading && !isError && items.length > 0 && (
             <>
               {items.map((item) => {
-                const unread = !markingAll && item.readAt == null && !pendingReads.has(item.id);
+                const unread = !hideListUnreadForMarkAll && item.readAt == null && !pendingReads.has(item.id);
                 const copy = formatNotificationCopy(item, locale, (key, values) =>
                   t(key as never, values as never),
                 );

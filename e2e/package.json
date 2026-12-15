@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:realtime-student": "playwright test --config playwright.realtime-student.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:nvda-unit": "node --test accessibility/nvda/spoken-role.test.mjs"

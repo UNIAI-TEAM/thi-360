@@ -31,12 +31,15 @@ const webEnv: Record<string, string> = {
   NEXT_PUBLIC_THI360_WEB_URL: webUrl,
   NEXT_PUBLIC_THI360_ADMIN_URL: adminUrl,
 };
+
 export default defineConfig({
   testDir: "./tests",
-  // orders-refund-decision runs only through its own Java-provisioned config. With isolated fixtures, CI runs
-  // the specs below in their own jobs (Java fixture first), so the shared stack skips them.
+  // orders-refund-decision runs through its Java-provisioned config; realtime-student needs support intake
+  // enabled and runs through playwright.realtime-student.config.ts so @legacy support specs stay unaffected.
+  // With isolated fixtures, CI also runs the specs below in their own jobs.
   testIgnore: [
     "**/orders-refund-decision.spec.ts",
+    "**/realtime-student.spec.ts",
     ...(process.env.E2E_ISOLATED_FIXTURES === "1" ? [
       "**/operations/web-native-receipt.spec.ts", "**/operations-reports.spec.ts",
       "**/operations/report-cuts.spec.ts", "**/operations/desk-journal-roundtrip.spec.ts",

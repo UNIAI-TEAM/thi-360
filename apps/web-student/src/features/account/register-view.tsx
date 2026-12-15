@@ -37,7 +37,8 @@ import { withCallbackUrl } from "@/features/account/account-links";
 import { cooldownAnnouncement, formatClock, LONG_COOLDOWN_SECONDS, useCooldown } from "@/features/account/cooldown";
 import { AUTH_BRAND_PANEL_CLASS, AuthBrandDecor, AuthPageStage } from "@/features/auth/auth-backdrop";
 import { TERMS_DOCUMENT_VERSION } from "@/features/legal/legal-documents";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { notifyStudentSessionOpened } from "@/lib/realtime/session-sync";
 import { coarseTextHitArea, touchFieldText } from "@/lib/styles";
 
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._@-]{3,29}$/i;
@@ -264,6 +265,10 @@ export function RegisterView({
     setOtpRemainingAttempts(null);
     try {
       await verifyRegisterApi(pendingSession.registrationId, values.code);
+      if (verifyRegisterApi !== verifyRegistration) {
+        studentPrincipalGuard.reset();
+        notifyStudentSessionOpened();
+      }
       navigate(continueUrl);
     } catch (error) {
       if (error instanceof EmailCodeStatusError && error.code === "EMAIL_CODE_INVALID") {

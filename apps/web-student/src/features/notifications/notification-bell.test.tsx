@@ -1,19 +1,24 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { createFakeRealtimeHub, createTestRealtimeHub } from "@/lib/realtime/test-hub";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import {
   loadMyNotifications,
   loadUnreadNotificationCount,
   markAllNotificationsRead,
+  NOTIFICATIONS_LIST_QUERY_KEY,
   NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY,
   UNREAD_COUNT_POLL_INTERVAL_MS,
   type AnnouncementNotificationView,
   type PageResponseStudentNotificationView,
   type StudentNotificationView,
+  type UnreadNotificationCountResponse,
 } from "./api";
 import { buildAnnouncementLinkHref, formatUnreadBadgeCount } from "./format";
 import { NotificationBell } from "./notification-bell";
@@ -1957,5 +1962,448 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
       />,
     );
     expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("3");
+  });
+
+  it("stale read-all 204 does not zero badge", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const stale204 = createDeferred<void>();
+
+    const oldItem: AnnouncementNotificationView = {
+      id: "ann-stale-old",
+      kind: "ANNOUNCEMENT",
+      title: "Tin cũ trước read-all",
+      body: "Nội dung tin cũ.",
+      link: null,
+      createdAt: "2026-12-15T01:00:00Z",
+      readAt: null,
+    };
+    const newItem: AnnouncementNotificationView = {
+      id: "ann-stale-new",
+      kind: "ANNOUNCEMENT",
+      title: "Tin mới đến khi read-all đang chạy",
+      body: "Nội dung tin mới.",
+      link: null,
+      createdAt: "2026-12-15T02:00:00Z",
+      readAt: null,
+    };
+
+    const pendingExtraFetch = createDeferred<UnreadNotificationCountResponse>();
+    let unreadCalls = 0;
+    let listCalls = 0;
+    const loadUnreadCount = vi.fn(async () => {
+      unreadCalls += 1;
+      if (unreadCalls <= 2) return { count: 1 };
+      return pendingExtraFetch.promise;
+    });
+    const loadNotifications = vi.fn(async () => {
+      listCalls += 1;
+      if (listCalls === 1) return makePage([oldItem]);
+      if (listCalls === 2) {
+        return makePage([newItem, { ...oldItem, readAt: "2026-12-15T01:30:00Z" }]);
+      }
+      return new Promise<PageResponseStudentNotificationView>(() => {});
+    });
+    const markAllRead = vi.fn(() => stale204.promise);
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-stale-204"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+        markAllRead={markAllRead}
+      />,
+      { client: queryClient },
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    await screen.findByRole("menuitem", { name: /Tin cũ trước read-all/ });
+
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+    expect(markAllRead).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: NOTIFICATIONS_UNREAD_COUNT_QUERY_KEY("u-stale-204"),
+      });
+      await queryClient.refetchQueries({
+        queryKey: NOTIFICATIONS_LIST_QUERY_KEY("u-stale-204"),
+      });
+    });
+
+    await act(async () => {
+      stale204.resolve();
+      await stale204.promise;
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("notification-unread-badge")?.textContent ?? "0").toBe("1");
+    const newRow = await screen.findByRole("menuitem", {
+      name: /Tin mới đến khi read-all đang chạy/,
+    });
+    expect(hasUnreadDot(newRow)).toBe(true);
+  });
+
+  it("AC-1 & AC-3 (#17): tín hiệu learner.bell lúc mở chuông tải trang 0 và bỏ trang 1 cũ; lúc đóng chuông không tải danh sách đến khi mở", async () => {
+    const user = userEvent.setup();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let phase: "initial" | "updated" = "initial";
+    const page0Initial = SAMPLE_ITEMS[0]!;
+    const page1Old: AnnouncementNotificationView = {
+      id: "ann-page-1-old",
+      kind: "ANNOUNCEMENT",
+      title: "Tin trang 1 cũ cần bỏ",
+      body: "Nội dung trang 1.",
+      link: null,
+      createdAt: "2026-12-10T00:00:00Z",
+      readAt: "2026-12-10T01:00:00Z",
+    };
+    const page0Fresh: AnnouncementNotificationView = {
+      id: "ann-page-0-fresh",
+      kind: "ANNOUNCEMENT",
+      title: "Tin mới từ tín hiệu SSE",
+      body: "Nội dung tin mới.",
+      link: null,
+      createdAt: "2026-12-15T05:00:00Z",
+      readAt: null,
+    };
+
+    const loadUnreadCount = vi.fn(async () => ({ count: phase === "initial" ? 1 : 2 }));
+    const loadNotifications = vi.fn(async (page = 0) => {
+      if (phase === "initial" && page === 0) {
+        return makePage([page0Initial], 0, 2, 2);
+      }
+      if (phase === "initial" && page === 1) {
+        return makePage([page1Old], 1, 2, 2);
+      }
+      return makePage([page0Fresh, page0Initial], 0, 1, 2);
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <NotificationBell
+          userId="u-sse-bell"
+          loadUnreadCount={loadUnreadCount}
+          loadNotifications={loadNotifications}
+        />
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    expect(await screen.findByRole("menuitem", { name: /Đã có kết quả phúc khảo/ })).toBeInTheDocument();
+
+    // Load page 1
+    await user.click(screen.getByRole("menuitem", { name: "Xem thêm" }));
+    expect(await screen.findByRole("menuitem", { name: /Tin trang 1 cũ cần bỏ/ })).toBeInTheDocument();
+
+    // Emit learner.bell while popover is open -> reloads page 0 only, drops stale page 1
+    phase = "updated";
+    act(() => {
+      hub.emit("learner.bell", "u-sse-bell");
+    });
+
+    expect(await screen.findByRole("menuitem", { name: /Tin mới từ tín hiệu SSE/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Tin trang 1 cũ cần bỏ/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    // Close popover, then emit learner.bell again -> reloads count only, does NOT fetch list while closed
+    await user.keyboard("{Escape}");
+    const listCallsWhileClosed = loadNotifications.mock.calls.length;
+    const unreadCallsBeforeSignal = loadUnreadCount.mock.calls.length;
+
+    act(() => {
+      hub.emit("learner.bell", "u-sse-bell");
+    });
+
+    await waitFor(() => {
+      expect(loadUnreadCount.mock.calls.length).toBeGreaterThan(unreadCallsBeforeSignal);
+    });
+    expect(loadNotifications).toHaveBeenCalledTimes(listCallsWhileClosed);
+
+    // Reopening popover fetches fresh list because closed signal invalidated it
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    await waitFor(() => {
+      expect(loadNotifications.mock.calls.length).toBeGreaterThan(listCallsWhileClosed);
+    });
+    view.unmount();
+  });
+
+  it("AC-3 (#17): nhịp 60s cả khi khỏe và dự phòng đều đồng bộ danh sách khi số chưa đọc không đổi; hết phiên dừng poll", async () => {
+    vi.useFakeTimers();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let listRevision = 1;
+    const loadUnreadCount = vi.fn(async () => ({ count: 2 }));
+    const loadNotifications = vi.fn(async () =>
+      makePage([
+        {
+          id: `ann-rev-${listRevision}`,
+          kind: "ANNOUNCEMENT",
+          title: listRevision === 1 ? "Tin ban đầu cùng số 2" : "Tin mới thay thế cùng số 2",
+          body: "Nội dung.",
+          link: null,
+          createdAt: "2026-12-15T06:00:00Z",
+          readAt: null,
+        },
+      ]),
+    );
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <NotificationBell
+          userId="u-sync-same-count"
+          loadUnreadCount={loadUnreadCount}
+          loadNotifications={loadNotifications}
+        />
+      </RealtimeProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    // Open popover using pointerDown (Radix DropdownMenu trigger)
+    const trigger = screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" });
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByRole("menuitem", { name: /Tin ban đầu cùng số 2/ })).toBeInTheDocument();
+
+    // Server replaces content while count stays 2 -> 60s safety net refreshes list anyway
+    listRevision = 2;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
+    });
+    expect(screen.getByRole("menuitem", { name: /Tin mới thay thế cùng số 2/ })).toBeInTheDocument();
+
+    // Unhealthy fallback at 60s also keeps syncing list even when count stays 2
+    act(() => {
+      hub.setHealth({ kind: "unhealthy", reason: "eof" });
+    });
+    const listCallsBeforeFallback60s = loadNotifications.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS);
+    });
+    expect(loadNotifications.mock.calls.length).toBeGreaterThan(listCallsBeforeFallback60s);
+
+    // Session loss (userId becomes undefined / bell unmounts on logout) stops further polling
+    const countBeforeUnmount = loadUnreadCount.mock.calls.length;
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNREAD_COUNT_POLL_INTERVAL_MS * 2);
+    });
+    expect(loadUnreadCount).toHaveBeenCalledTimes(countBeforeUnmount);
+  });
+
+  it("AC-3 (#17): markAllNotificationsRead gửi expectedPrincipal từ nguồn chủ đã gắn và giữ supports=ANNOUNCEMENT", async () => {
+    studentPrincipalGuard.reset();
+    studentPrincipalGuard.bind("principal-bell-1");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    try {
+      await markAllNotificationsRead();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const request = fetchSpy.mock.calls[0]![0];
+      const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
+      expect(url).toContain("/api/v1/me/notifications/read-all");
+      expect(url).toContain("supports=ANNOUNCEMENT");
+      expect(url).toContain("expectedPrincipal=principal-bell-1");
+    } finally {
+      fetchSpy.mockRestore();
+      studentPrincipalGuard.reset();
+    }
+  });
+
+  it("R1-8 (#17): chuyển tab hidden -> visible dưới createRealtimeHub thật chỉ bắn đúng 1 GET unread-count", async () => {
+    const prevVisibility = document.visibilityState;
+    const hub = createTestRealtimeHub({
+      principal: () => "principal-bell-r1-8",
+    });
+    const loadUnreadCount = vi.fn(async () => ({ count: 1 }));
+    const loadNotifications = vi.fn(async () => makePage([]));
+
+    try {
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <NotificationBell
+            userId="u-r1-8-bell"
+            loadUnreadCount={loadUnreadCount}
+            loadNotifications={loadNotifications}
+          />
+        </RealtimeProvider>,
+      );
+
+      expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+
+      await act(async () => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+      });
+      const beforeVisible = loadUnreadCount.mock.calls.length;
+
+      await act(async () => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+
+      expect(loadUnreadCount.mock.calls.length - beforeVisible).toBe(1);
+      view.unmount();
+    } finally {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: prevVisibility });
+      document.dispatchEvent(new Event("visibilitychange"));
+      hub.dispose();
+    }
+  });
+
+  it("R1-7 (#17): 403 tài nguyên ẩn huy hiệu và danh sách, 503 giữ ẩn, 200 muộn không mở lại, 200 mới hồi phục", async () => {
+    const user = userEvent.setup();
+    let resolveStaleUnread!: (v: UnreadNotificationCountResponse) => void;
+    let resolveStaleList!: (v: PageResponseStudentNotificationView) => void;
+    let unreadCall = 0;
+    let listCall = 0;
+
+    const loadUnreadCount = vi.fn((): Promise<UnreadNotificationCountResponse> => {
+      unreadCall += 1;
+      if (unreadCall === 1) return Promise.resolve({ count: 2 });
+      if (unreadCall === 2) return new Promise((r) => { resolveStaleUnread = r; });
+      if (unreadCall === 3) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "RESOURCE_DENIED" }));
+      if (unreadCall === 4) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve({ count: 4 });
+    });
+
+    const loadNotifications = vi.fn((): Promise<PageResponseStudentNotificationView> => {
+      listCall += 1;
+      if (listCall === 1) return Promise.resolve(makePage([SAMPLE_ITEMS[0]!]));
+      if (listCall === 2) return new Promise((r) => { resolveStaleList = r; });
+      if (listCall === 3) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "RESOURCE_DENIED" }));
+      if (listCall === 4) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve(makePage([SAMPLE_ITEMS[1]!]));
+    });
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="u-r1-7-bell"
+        loadUnreadCount={loadUnreadCount}
+        loadNotifications={loadNotifications}
+      />,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
+    expect(await screen.findByRole("menuitem", { name: /Đã có kết quả phúc khảo/ })).toBeVisible();
+
+    // Start overlapping stale GET #2 for both unread & list, then trigger 403 (#3)
+    void view.client.refetchQueries();
+    await waitFor(() => {
+      expect(unreadCall).toBe(2);
+      expect(listCall).toBe(2);
+    });
+
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(screen.queryByTestId("notification-unread-badge")).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Đã có kết quả phúc khảo/ })).toBeNull();
+
+    // 503 (#4) keeps both hidden
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(screen.queryByTestId("notification-unread-badge")).toBeNull();
+
+    // Stale 200 (#2) resolves -> must NOT reveal badge or item
+    await act(async () => {
+      resolveStaleUnread({ count: 9 });
+      resolveStaleList(makePage([SAMPLE_ITEMS[0]!]));
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId("notification-unread-badge")).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Đã có kết quả phúc khảo/ })).toBeNull();
+
+    // Fresh 200 (#5) restores badge and fresh item
+    await act(async () => {
+      await view.client.refetchQueries();
+    });
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("4");
+    expect(await screen.findByRole("menuitem", { name: /Phúc khảo được chấp nhận/ })).toBeVisible();
+    view.unmount();
+  });
+
+  it("R1-12 (#17): trong lúc markAllRead đang treo, tin mới đồng bộ về vẫn hiện chấm chưa đọc ngay trước khi 204 cũ kết thúc", async () => {
+    const user = userEvent.setup();
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let releaseMarkAll!: () => void;
+    const markAllRead = vi.fn(() => new Promise<void>((r) => { releaseMarkAll = r; }));
+    let phase: "old" | "new" = "old";
+    const loadUnreadCount = vi.fn(async () => ({ count: 1 }));
+    const loadNotifications = vi.fn(async () =>
+      makePage([
+        phase === "old"
+          ? {
+              id: "n-old-r1-12",
+              kind: "ANNOUNCEMENT",
+              title: "Tin cũ trước mark-all",
+              body: "Cũ",
+              link: null,
+              createdAt: "2026-12-15T01:00:00Z",
+              readAt: null,
+            }
+          : {
+              id: "n-new-r1-12",
+              kind: "ANNOUNCEMENT",
+              title: "Tin mới giữa lúc mark-all treo",
+              body: "Mới",
+              link: null,
+              createdAt: "2026-12-15T02:00:00Z",
+              readAt: null,
+            },
+      ]),
+    );
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <NotificationBell
+          userId="u-r1-12"
+          loadUnreadCount={loadUnreadCount}
+          loadNotifications={loadNotifications}
+          markAllRead={markAllRead}
+        />
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
+    expect(await screen.findByRole("menuitem", { name: /Tin cũ trước mark-all/ })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" }));
+
+    // While markAllRead is STILL pending (204 not returned yet), newer signal delivers a brand new unread item
+    phase = "new";
+    act(() => {
+      hub.emit("learner.bell", "u-r1-12");
+    });
+
+    const newItem = await screen.findByRole("menuitem", { name: /Tin mới giữa lúc mark-all treo/ });
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    // Unread dot & highlight class must be visible IMMEDIATELY while markAllRead is still in flight
+    expect(newItem.className).toContain("bg-primary-50/70");
+    expect(newItem.querySelector("span.rounded-full.bg-primary-fill")).not.toBeNull();
+
+    await act(async () => {
+      releaseMarkAll();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("1");
+    view.unmount();
   });
 });

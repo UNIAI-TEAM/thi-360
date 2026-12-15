@@ -1,12 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Button, EmptyState, formatDateTime, randomUuid, Skeleton, StatusChip } from "@thi360/ui";
-import { CheckCircle2, Clock, RefreshCw, TriangleAlert, XCircle } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, EmptyState, formatDateTime, randomUuid, Skeleton, StatusChip, StatusPage } from "@thi360/ui";
+import { createSyncGate, useRealtimeHealth, useRealtimeSync, type SyncGate } from "@thi360/web-kit/realtime";
+import { CheckCircle2, Clock, Lock, RefreshCw, TriangleAlert, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import {
@@ -31,6 +32,8 @@ import { loadOptionalSession, type OptionalSessionLoader } from "@/features/sess
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
+import { useGatedQuery } from "@/lib/realtime/gated-query";
+import { checkoutOrderSource } from "@/lib/realtime/sources";
 import { VNPAY_RETURN_QUERY_KEY, verifyVnpayReturn, type VnpayReturnVerifier } from "./api";
 import { settleCheckout } from "./checkout-session";
 
@@ -146,14 +149,36 @@ export function CheckoutResultView({
       (!hasVnpParams || (verifyQuery.isSuccess && !isInvalidSignature && !isVerifyNotFound)),
   );
 
-  const orderQuery = useQuery({
-    queryKey: MY_ORDER_DETAIL_QUERY_KEY(verifiedOrderCode, session?.id ?? null),
+  const queryClient = useQueryClient();
+  const realtimeHealth = useRealtimeHealth();
+  const orderQueryKey = useMemo(
+    () => MY_ORDER_DETAIL_QUERY_KEY(verifiedOrderCode, session?.id ?? null),
+    [session?.id, verifiedOrderCode],
+  );
+  const cachedOrderKeyRef = useRef<string | null>(null);
+  const hadCachedOrderOnMountRef = useRef(false);
+  const orderCacheIdentity = `${verifiedOrderCode}:${session?.id ?? ""}`;
+  useEffect(() => {
+    if (cachedOrderKeyRef.current === orderCacheIdentity) return;
+    cachedOrderKeyRef.current = orderCacheIdentity;
+    hadCachedOrderOnMountRef.current = Boolean(
+      verifiedOrderCode && queryClient.getQueryData<OrderDetail>(orderQueryKey) !== undefined,
+    );
+  }, [orderCacheIdentity, orderQueryKey, queryClient, verifiedOrderCode]);
+
+  const orderSource = useMemo(
+    () => (verifiedOrderCode ? checkoutOrderSource(verifiedOrderCode) : null),
+    [verifiedOrderCode],
+  );
+
+  const orderQuery = useGatedQuery(orderSource, {
+    queryKey: orderQueryKey,
     queryFn: () => loadOrderDetail(verifiedOrderCode),
     enabled: canLoadOrder,
     retry: false,
   });
 
-  const order = orderQuery.data;
+  const order = orderQuery.isDenied ? undefined : orderQuery.data;
   const settledRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -166,10 +191,13 @@ export function CheckoutResultView({
   }, [isStudent, order, session?.id]);
 
   const latestPayment = order ? getLatestPayment(order) : undefined;
+  const isOrderForbidden = orderQuery.isDenied && orderQuery.denial?.status === 403;
   const isOrderNotFound =
-    orderQuery.isError &&
-    orderQuery.error instanceof ApiStatusError &&
-    (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND");
+    (orderQuery.isDenied && orderQuery.denial?.status === 404) ||
+    (!isOrderForbidden &&
+      orderQuery.isError &&
+      orderQuery.error instanceof ApiStatusError &&
+      (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND"));
 
   const verifiedFailedTxnRef =
     hasVnpParams && verifyQuery.data?.paymentState === "FAILED"
@@ -186,6 +214,7 @@ export function CheckoutResultView({
     Boolean(order) &&
     !timedOut &&
     !isOrderNotFound &&
+    !isOrderForbidden &&
     (order!.state === "PAID" || (order!.state === "PENDING_PAYMENT" && !isFailedAttempt));
 
   const {
@@ -195,9 +224,63 @@ export function CheckoutResultView({
     refetch: refetchOrder,
   } = orderQuery;
 
+  const subscribeOrderWatch =
+    canLoadOrder &&
+    !timedOut &&
+    !isOrderNotFound &&
+    !isOrderForbidden &&
+    (order === undefined || shouldPoll);
+
+  const isOrderFetchingRef = useRef(isOrderFetching);
+  const shouldPollRef = useRef(shouldPoll);
+  const orderLoadedRef = useRef(order !== undefined);
+  const refetchOrderRef = useRef(refetchOrder);
+  const pendingSignalCatchUpRef = useRef(false);
+  const syncGateRef = useRef<SyncGate | null>(null);
+
+  useEffect(() => {
+    isOrderFetchingRef.current = isOrderFetching;
+    shouldPollRef.current = shouldPoll;
+    orderLoadedRef.current = order !== undefined;
+    refetchOrderRef.current = refetchOrder;
+  }, [isOrderFetching, order, refetchOrder, shouldPoll]);
+
+  useEffect(() => {
+    const gate = createSyncGate(
+      async () => {
+        if (orderLoadedRef.current && !shouldPollRef.current) return;
+        await refetchOrderRef.current();
+      },
+      { isStopped: () => orderLoadedRef.current && !shouldPollRef.current },
+    );
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [orderCacheIdentity]);
+
+  useEffect(() => {
+    if (realtimeHealth.kind === "healthy" && shouldPoll && hadCachedOrderOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [orderCacheIdentity, realtimeHealth.kind, shouldPoll]);
+
+  const handleOrderSignal = useCallback(() => {
+    if (orderLoadedRef.current && !shouldPollRef.current) return;
+    if (isOrderFetchingRef.current) {
+      pendingSignalCatchUpRef.current = true;
+      return;
+    }
+    syncGateRef.current?.request("signal");
+  }, []);
+
+  useRealtimeSync("order.status", verifiedOrderCode || null, handleOrderSignal, subscribeOrderWatch);
+
   useEffect(() => {
     if (!shouldPoll) {
       pollStartedAtRef.current = null;
+      pendingSignalCatchUpRef.current = false;
       return;
     }
 
@@ -208,8 +291,25 @@ export function CheckoutResultView({
       return;
     }
 
-    const remaining = Math.min(POLL_INTERVAL_MS, Math.max(0, POLL_TIMEOUT_MS - (Date.now() - startedAt)));
+    if (pendingSignalCatchUpRef.current) {
+      pendingSignalCatchUpRef.current = false;
+      syncGateRef.current?.request("signal");
+      return;
+    }
+
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= POLL_TIMEOUT_MS) {
+      setTimedOut(true);
+      return;
+    }
+
+    const remaining = Math.min(POLL_INTERVAL_MS, Math.max(0, POLL_TIMEOUT_MS - elapsed));
     const timer = window.setTimeout(() => {
+      if (pendingSignalCatchUpRef.current) {
+        pendingSignalCatchUpRef.current = false;
+        syncGateRef.current?.request("signal");
+        return;
+      }
       if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
         setTimedOut(true);
       } else {
@@ -518,6 +618,28 @@ export function CheckoutResultView({
 
     if (orderQuery.isLoading && !order) {
       return renderLoadingCard();
+    }
+
+    if (isOrderForbidden) {
+      return (
+        <StatusPage
+          embedded
+          icon={Lock}
+          eyebrow={t("inlineDenied.eyebrow")}
+          title={t("inlineDenied.title")}
+          description={t("inlineDenied.description")}
+          actions={
+            <>
+              <Button asChild size="lg">
+                <Link href="/account/orders">{t("viewOrders")}</Link>
+              </Button>
+              <Button asChild variant="secondary" size="lg">
+                <Link href="/home">{t("viewMyExams")}</Link>
+              </Button>
+            </>
+          }
+        />
+      );
     }
 
     if (isOrderNotFound) {
