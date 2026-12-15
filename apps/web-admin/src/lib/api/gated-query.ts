@@ -263,25 +263,25 @@ export function useFallbackRefetch(
 ): void {
   const health = useRealtimeHealth();
   const onRefetchRef = useRef(onRefetch);
-  onRefetchRef.current = onRefetch;
-
   const trackerRef = useRef<FallbackTracker | null>(null);
-  if (!trackerRef.current) {
-    trackerRef.current = createFallbackTracker({
-      baseInterval: enabled ? baseInterval : false,
-      isVisible: () =>
-        typeof document === "undefined" || document.visibilityState !== "hidden",
-      onImmediateFallback: () => onRefetchRef.current(),
-    });
-  }
 
   useEffect(() => {
-    trackerRef.current?.setBaseInterval(enabled ? baseInterval : false);
-  }, [baseInterval, enabled]);
+    onRefetchRef.current = onRefetch;
+  }, [onRefetch]);
 
   useEffect(() => {
-    trackerRef.current?.onHealth(health);
-  }, [health]);
+    if (trackerRef.current === null) {
+      trackerRef.current = createFallbackTracker({
+        baseInterval: enabled ? baseInterval : false,
+        isVisible: () =>
+          typeof document === "undefined" || document.visibilityState !== "hidden",
+        onImmediateFallback: () => onRefetchRef.current(),
+      });
+    } else {
+      trackerRef.current.setBaseInterval(enabled ? baseInterval : false);
+    }
+    trackerRef.current.onHealth(health);
+  }, [baseInterval, enabled, health]);
 }
 
 export function useGatedQuery<
@@ -306,13 +306,11 @@ export function useGatedQuery<
 
   const store = useGatedStore();
   const health = useRealtimeHealth();
-  const healthRef = useRef(health);
-  healthRef.current = health;
 
   const refetchInterval =
     typeof baseIntervalMs === "function"
       ? (query: { state: { data: TQueryFnData | undefined; status: string } }) =>
-          effectiveInterval(baseIntervalMs(query.state.data, query.state.status), healthRef.current)
+          effectiveInterval(baseIntervalMs(query.state.data, query.state.status), health)
       : effectiveInterval(baseIntervalMs, health);
 
   const query = useQuery<TQueryFnData, TError, TData, TQueryKey>({
@@ -324,7 +322,9 @@ export function useGatedQuery<
   });
 
   const refetchRef = useRef(query.refetch);
-  refetchRef.current = query.refetch;
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+  }, [query.refetch]);
 
   const isEnabled =
     typeof queryOptions.enabled === "boolean" ? queryOptions.enabled : true;

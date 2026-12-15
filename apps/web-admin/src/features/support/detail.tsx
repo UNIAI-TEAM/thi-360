@@ -329,7 +329,9 @@ export function Detail({ id }: { id: string }) {
   });
 
   const refetchRef = useRef(query.refetch);
-  refetchRef.current = query.refetch;
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+  }, [query.refetch]);
   const handleSync = useCallback(() => {
     void refetchRef.current();
   }, []);

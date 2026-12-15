@@ -663,25 +663,22 @@ export function Incidents() {
       }),
   });
 
-  useEffect(() => {
-    if (
-      cursor &&
-      query.isError &&
-      getErrorStatus(query.error) === 400 &&
-      attemptedCursorRef.current !== resourceKey
-    ) {
-      attemptedCursorRef.current = resourceKey;
-      setCursorRecoveryTarget(firstPageKey);
-      updateUrlState({ cursor: null });
-    }
-  }, [cursor, firstPageKey, query.error, query.isError, resourceKey, updateUrlState]);
+  const shouldRecoverCursor =
+    Boolean(cursor) && query.isError && getErrorStatus(query.error) === 400;
+  if (shouldRecoverCursor && cursorRecoveryTarget !== firstPageKey) {
+    setCursorRecoveryTarget(firstPageKey);
+  } else if (!cursor && query.isSuccess && cursorRecoveryTarget === resourceKey) {
+    setCursorRecoveryTarget(null);
+  }
 
   useEffect(() => {
-    if (!cursor && query.isSuccess && cursorRecoveryTarget === resourceKey) {
-      setCursorRecoveryTarget(null);
+    if (shouldRecoverCursor && attemptedCursorRef.current !== resourceKey) {
+      attemptedCursorRef.current = resourceKey;
+      updateUrlState({ cursor: null });
+    } else if (!cursor && query.isSuccess) {
       attemptedCursorRef.current = null;
     }
-  }, [cursor, cursorRecoveryTarget, query.isSuccess, resourceKey]);
+  }, [cursor, query.isSuccess, resourceKey, shouldRecoverCursor, updateUrlState]);
 
   const handleCreated = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });

@@ -1627,17 +1627,19 @@ describe("Bước 2 cấp hàng loạt: hiển thị/ẩn mật khẩu trong b�
       .getQueryCache()
       .findAll({ queryKey: ["bulk-import", "detail", BATCH_ID] })
       .find((q) => q.observers.length > 0);
-    const intervalFn = query?.observers[0]?.options.refetchInterval as
-      | ((q: unknown) => number | false)
-      | undefined;
-    expect(typeof intervalFn).toBe("function");
-    expect(intervalFn?.(query)).toBe(60_000);
+    const readInterval = () => {
+      const fn = query?.observers[0]?.options.refetchInterval as
+        | ((q: unknown) => number | false)
+        | undefined;
+      return fn?.(query);
+    };
+    expect(readInterval()).toBe(60_000);
 
     // Mất kênh -> chuyển về 2s
     act(() => {
       hub.setHealth("unhealthy");
     });
-    expect(intervalFn?.(query)).toBe(2_000);
+    expect(readInterval()).toBe(2_000);
     act(() => {
       hub.setHealth("healthy");
     });

@@ -352,16 +352,19 @@ describe("Kiểm tra kỹ", () => {
       .getQueryCache()
       .findAll()
       .find((q) => q.queryKey.includes("run-rt-1") && q.observers.length > 0);
-    const intervalFn = runQuery?.observers[0]?.options.refetchInterval as
-      | ((q: unknown) => number | false)
-      | undefined;
-    expect(intervalFn?.(runQuery)).toBe(60_000);
+    const readInterval = () => {
+      const fn = runQuery?.observers[0]?.options.refetchInterval as
+        | ((q: unknown) => number | false)
+        | undefined;
+      return fn?.(runQuery);
+    };
+    expect(readInterval()).toBe(60_000);
 
     // Mất kênh -> về 2s
     act(() => {
       hub.setHealth("unhealthy");
     });
-    expect(intervalFn?.(runQuery)).toBe(2_000);
+    expect(readInterval()).toBe(2_000);
     act(() => {
       hub.setHealth("healthy");
     });

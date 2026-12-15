@@ -164,7 +164,7 @@ it("AC-1: ProfileSupportEntry dùng 60s khi hub healthy + refetch theo desk.tick
  const hub = createControllableRealtimeHub("healthy");
  const searchSpy = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
   total: 2,
-  items: [{ ticket: { ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" } }],
+  items: [{ ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" }],
  });
 
  const { client } = renderWithProviders(
@@ -183,7 +183,7 @@ it("AC-1: ProfileSupportEntry dùng 60s khi hub healthy + refetch theo desk.tick
 
  searchSpy.mockResolvedValue({
   total: 5,
-  items: [{ ticket: { ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" } }],
+  items: [{ ticketId: id, state: "NEW", category: "OTHER", receivedAt: "2026-12-14T00:00:00Z" }],
  });
  act(() => {
   hub.emit("desk.tickets");

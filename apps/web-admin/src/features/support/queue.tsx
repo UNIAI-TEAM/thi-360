@@ -686,26 +686,23 @@ export function Queue() {
     queryFn: () => searchSupportQueue(client(), queueQuery(params)),
   });
 
-  useEffect(() => {
-    if (
-      currentCursor &&
-      query.isError &&
-      getErrorStatus(query.error) === 400 &&
-      attemptedCursorRef.current !== filters
-    ) {
-      attemptedCursorRef.current = filters;
-      setCursorRecoveryTarget(filtersWithoutCursor);
-      filtersRef.current = filtersWithoutCursor;
-      replaceFilters(filtersWithoutCursor);
-    }
-  }, [currentCursor, filters, filtersWithoutCursor, query.error, query.isError, replaceFilters]);
+  const shouldRecoverCursor =
+    Boolean(currentCursor) && query.isError && getErrorStatus(query.error) === 400;
+  if (shouldRecoverCursor && cursorRecoveryTarget !== filtersWithoutCursor) {
+    setCursorRecoveryTarget(filtersWithoutCursor);
+  } else if (!currentCursor && query.isSuccess && cursorRecoveryTarget === filters) {
+    setCursorRecoveryTarget(null);
+  }
 
   useEffect(() => {
-    if (!currentCursor && query.isSuccess && cursorRecoveryTarget === filters) {
-      setCursorRecoveryTarget(null);
+    if (shouldRecoverCursor && attemptedCursorRef.current !== filters) {
+      attemptedCursorRef.current = filters;
+      filtersRef.current = filtersWithoutCursor;
+      replaceFilters(filtersWithoutCursor);
+    } else if (!currentCursor && query.isSuccess) {
       attemptedCursorRef.current = null;
     }
-  }, [currentCursor, cursorRecoveryTarget, filters, query.isSuccess]);
+  }, [currentCursor, filters, filtersWithoutCursor, query.isSuccess, replaceFilters, shouldRecoverCursor]);
 
   const patchFilters = useCallback(
     (patch: Record<string, string | null>) => {

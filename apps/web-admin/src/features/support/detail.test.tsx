@@ -244,7 +244,7 @@ it("AC-3: /history 404 ẩn thao tác sửa (chỉ đọc) và lịch sử cũ q
     items: [
       {
         transitionId: "tr-hist-1",
-        action: "ASSIGNED",
+        action: "ASSIGN",
         occurredAt: "2026-12-14T02:10:00Z",
         reason: "Điều phối ban đầu",
       },
@@ -294,7 +294,7 @@ it("AC-3: /history 404 ẩn thao tác sửa (chỉ đọc) và lịch sử cũ q
     items: [
       {
         transitionId: "tr-hist-2",
-        action: "ASSIGNED",
+        action: "ASSIGN",
         occurredAt: "2026-12-14T02:20:00Z",
         reason: "Điều phối mới",
       },

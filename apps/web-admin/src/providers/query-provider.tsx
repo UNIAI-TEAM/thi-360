@@ -100,22 +100,18 @@ export function QueryProvider({
     }),
   );
   const [client] = useState(() => createQueryClient());
-  const [managedHub, setManagedHub] = useState<RealtimeHub | null>(null);
+  const [managedHub] = useState<RealtimeHub | null>(() =>
+    hubProp === undefined && typeof window !== "undefined" ? createAdminRealtimeHub() : null,
+  );
   const [principalMismatch, setPrincipalMismatch] = useState(false);
   const activeHub = hubProp !== undefined ? hubProp : managedHub;
   const activeHubRef = useRef<RealtimeHub | null>(activeHub);
-  activeHubRef.current = activeHub;
   const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
 
   useEffect(() => {
-    if (hubProp !== undefined) return;
-    const nextHub = createAdminRealtimeHub();
-    setManagedHub(nextHub);
-    return () => {
-      nextHub.dispose();
-    };
-  }, [hubProp]);
+    activeHubRef.current = activeHub;
+    navigateRef.current = navigate;
+  }, [activeHub, navigate]);
 
   useEffect(() => {
     const principalGuard = getPrincipalGuard();

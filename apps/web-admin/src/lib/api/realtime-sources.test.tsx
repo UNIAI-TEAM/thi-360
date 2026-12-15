@@ -149,7 +149,7 @@ describe("REALTIME_SOURCES gating", () => {
     const sourceA = REALTIME_SOURCES.deskQueue.source("state=NEW");
     const sourceB = REALTIME_SOURCES.deskQueue.source("state=IN_PROGRESS");
     let failA: number | null = null;
-    let failB: number | null = null;
+    const failB: number | null = null;
 
     function TwoFilters() {
       const qA = useGatedQuery({
