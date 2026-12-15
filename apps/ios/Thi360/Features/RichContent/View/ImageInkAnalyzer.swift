@@ -133,23 +133,37 @@ final class ImageInkToneCache: @unchecked Sendable {
         guard let cgImage = image.cgImage else {
             return .opaque
         }
-        let task: Task<ImageInkTone, Never> = lock.withLock {
+        enum Lookup {
+            case cached(ImageInkTone)
+            case pending(Task<ImageInkTone, Never>)
+        }
+        let lookup: Lookup = lock.withLock {
+            if let cached = cachedTone(forKey: cacheKey) {
+                return .cached(cached)
+            }
             if let existing = inFlight[cacheKey] {
-                return existing
+                return .pending(existing)
             }
             let analyze = self.analyzer
             let created = Task.detached(priority: .userInitiated) {
                 analyze(cgImage)
             }
             inFlight[cacheKey] = created
-            return created
+            return .pending(created)
+        }
+        let task: Task<ImageInkTone, Never>
+        switch lookup {
+        case let .cached(cached):
+            return cached
+        case let .pending(pendingTask):
+            task = pendingTask
         }
         let result = await task.value
         lock.withLock {
             if inFlight[cacheKey] == task {
+                cache.setObject(NSNumber(value: result.rawValue), forKey: cacheKey as NSString)
                 inFlight.removeValue(forKey: cacheKey)
             }
-            cache.setObject(NSNumber(value: result.rawValue), forKey: cacheKey as NSString)
         }
         return result
     }
