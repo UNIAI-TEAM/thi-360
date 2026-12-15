@@ -321,7 +321,7 @@ final class ResumeFlowTests: XCTestCase {
         }
 
         let postCreateRequests = transport.recordedRequests.filter {
-            $0.method == "POST" && $0.path.contains("/api/v1/me/attempts")
+            $0.method == .post && $0.path.contains("/api/v1/me/attempts")
         }
         XCTAssertTrue(postCreateRequests.isEmpty, "Resume flow must never send POST /api/v1/me/attempts")
 
