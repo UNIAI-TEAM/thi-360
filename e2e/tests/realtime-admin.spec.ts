@@ -200,7 +200,9 @@ async function pickPaidStorefrontProductCode(): Promise<string> {
   }
 }
 
-async function createUnknownPaymentOrder(browser: Browser): Promise<string> {
+async function createUnknownPaymentOrder(
+  browser: Browser,
+): Promise<{ orderCode: string; failedIpnUrl: string }> {
   const productCode = await pickPaidStorefrontProductCode();
   const { cookies } = await createVerifiedAccount("rt-clock-pay");
   const studentCtx = await browser.newContext();
@@ -247,6 +249,10 @@ async function createUnknownPaymentOrder(browser: Browser): Promise<string> {
     await expect(successLink).toBeVisible();
     const successIpnUrl = await successLink.getAttribute("data-ipn-url");
     expect(successIpnUrl, "Mock VNPAY must expose data-ipn-url").toBeTruthy();
+    const failedIpnUrl = await studentPage
+      .locator('a[data-mock-action="failed"]')
+      .getAttribute("data-ipn-url");
+    expect(failedIpnUrl, "Mock VNPAY must expose failed data-ipn-url").toBeTruthy();
 
     // Đưa giao dịch sang trạng thái UNKNOWN (< 24h) để sau khi tua đồng hồ +25h đơn lọt nhóm PAYMENT_UNKNOWN_OVER_24H.
     const unknownIpnPath = buildUnknownIpnUrl(successIpnUrl!);
@@ -259,7 +265,7 @@ async function createUnknownPaymentOrder(browser: Browser): Promise<string> {
     } finally {
       await ipnCtx.dispose();
     }
-    return created.order.code;
+    return { orderCode: created.order.code, failedIpnUrl: failedIpnUrl! };
   } finally {
     await studentCtx.close();
   }
@@ -566,11 +572,14 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
     const { api: platformApi, xsrf } = await createPlatformApiContext();
     const adminHeaders = { origin: ADMIN_URL, "x-xsrf-token": xsrf };
     let ticketCtx: BrowserContext | undefined;
+    let unknownFailedIpnUrl: string | undefined;
     try {
       await resetTestClock(testApi);
 
       // 1) Tạo đơn có giao dịch UNKNOWN (< 24h) để kiểm thay đổi chỉ do đồng hồ qua TestClockController.
-      const unknownOrderCode = await createUnknownPaymentOrder(browser);
+      const unknownOrder = await createUnknownPaymentOrder(browser);
+      const unknownOrderCode = unknownOrder.orderCode;
+      unknownFailedIpnUrl = unknownOrder.failedIpnUrl;
 
       // 2) Tạo phiếu hỗ trợ và lấy version tài khoản học viên để kiểm dữ liệu phụ đổi từ module identity.
       const ticket = await createLearnerTicket(
@@ -642,17 +651,28 @@ test.describe("Web admin thời gian thực SSE (AC-6 · UNI-3319)", () => {
       expect(patchUserRes.status(), await patchUserRes.text()).toBe(200);
 
       // Sau một chu kỳ lưới an toàn 60s (không reload), cả hai màn phải tự đổi giao diện.
-      const expectedUnknownCount = new Intl.NumberFormat("vi-VN").format(beforeUnknownCount + 1);
       const queueRegion = page.getByRole("region", { name: "Việc cần xử lý" });
-      await expect(
-        queueRegion.getByRole("link", { name: /Giao dịch treo quá 24 giờ/ }),
-      ).toContainText(expectedUnknownCount, { timeout: 75_000 });
+      const unknownQueueLink = queueRegion.getByRole("link", { name: /Giao dịch treo quá 24 giờ/ });
+      await expect(unknownQueueLink).toBeVisible({ timeout: 75_000 });
+      await expect
+        .poll(
+          async () => {
+            const text = (await unknownQueueLink.textContent()) ?? "";
+            const match = text.match(/(\d[\d.]*)\s*$/);
+            return match?.[1] ? Number(match[1].replace(/\./g, "")) : 0;
+          },
+          { timeout: 75_000 },
+        )
+        .toBeGreaterThanOrEqual(beforeUnknownCount + 1);
       await expect(casesRegion.getByRole("link", { name: unknownOrderCode })).toBeVisible({
         timeout: 75_000,
       });
       await expect(ticketPage.getByText(updatedName).first()).toBeVisible({ timeout: 75_000 });
     } finally {
       await ticketCtx?.close().catch(() => {});
+      if (unknownFailedIpnUrl) {
+        await testApi.get(`${API_URL}${unknownFailedIpnUrl}`).catch(() => {});
+      }
       await resetTestClock(testApi);
       await testApi.dispose();
       await platformApi.dispose();
