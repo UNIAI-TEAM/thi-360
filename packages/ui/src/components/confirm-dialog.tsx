@@ -32,6 +32,8 @@ export type ConfirmDialogProps = ReasonProps & {
   title: string;
   /** Nêu rõ đối tượng và số bản ghi bị ảnh hưởng. */
   description: ReactNode;
+  /** Nội dung chi tiết hiển thị rộng hết phần thân hộp thoại, giữa tiêu đề và ô lý do/nút. */
+  details?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   closeLabel?: string;
