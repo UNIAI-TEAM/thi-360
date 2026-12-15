@@ -124,7 +124,7 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
         <span>{t(full ? "filesFull" : "pickFile")}</span>
         {input}
       </label>
-      <span id="support-file-hint" className="min-w-0 flex-1 text-caption text-text-muted">{t("fileHint")}</span>
+      <span id="support-file-hint" className="min-w-[min(100%,14rem)] flex-1 text-caption text-text-muted">{t("fileHint")}</span>
       <span className="text-caption text-text-muted tabular-nums">{files.length}/{MAX_FILES}</span>
     </div>
     {errorNote}
