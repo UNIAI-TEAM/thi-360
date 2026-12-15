@@ -358,6 +358,7 @@ object ReviewMapper {
                 ItemOutcome.PENDING_REVIEW,
                 null,
                 -> blank += 1
+                ItemOutcome.UNKNOWN -> Unit
             }
         }
 
@@ -388,6 +389,7 @@ object ReviewMapper {
             outcomes.all { it == ItemOutcome.BLANK } -> ItemOutcome.BLANK
             outcomes.all { it == ItemOutcome.WRONG } -> ItemOutcome.WRONG
             outcomes.all { it == ItemOutcome.PENDING_REVIEW } -> ItemOutcome.PENDING_REVIEW
+            outcomes.all { it == ItemOutcome.UNKNOWN } -> ItemOutcome.UNKNOWN
             else -> ItemOutcome.PARTIAL
         }
     }
@@ -493,9 +495,8 @@ object ReviewMapper {
         AttemptReviewItem.Outcome.WRONG -> ItemOutcome.WRONG
         AttemptReviewItem.Outcome.BLANK -> ItemOutcome.BLANK
         AttemptReviewItem.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
-        AttemptReviewItem.Outcome.UNKNOWN_DEFAULT_OPEN_API,
-        null,
-        -> ItemOutcome.BLANK
+        AttemptReviewItem.Outcome.UNKNOWN_DEFAULT_OPEN_API -> ItemOutcome.UNKNOWN
+        null -> ItemOutcome.BLANK
     }
 
     private fun mapBlankOutcome(outcome: ReviewClozeBlankResult.Outcome?): ItemOutcome = when (outcome) {
@@ -504,9 +505,8 @@ object ReviewMapper {
         ReviewClozeBlankResult.Outcome.WRONG -> ItemOutcome.WRONG
         ReviewClozeBlankResult.Outcome.BLANK -> ItemOutcome.BLANK
         ReviewClozeBlankResult.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
-        ReviewClozeBlankResult.Outcome.UNKNOWN_DEFAULT_OPEN_API,
-        null,
-        -> ItemOutcome.BLANK
+        ReviewClozeBlankResult.Outcome.UNKNOWN_DEFAULT_OPEN_API -> ItemOutcome.UNKNOWN
+        null -> ItemOutcome.BLANK
     }
 
     private fun mapExpectedKey(item: AttemptReviewItem): ItemReviewKey? {

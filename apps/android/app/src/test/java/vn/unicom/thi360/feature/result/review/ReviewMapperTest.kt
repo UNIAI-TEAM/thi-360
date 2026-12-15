@@ -511,11 +511,13 @@ class ReviewMapperTest {
             ItemOutcome.BLANK,
             group.outcome,
         )
+        assertEquals(ItemOutcome.UNKNOWN, group.outcome)
         assertNotEquals(
             "Unknown cloze blank outcome must not be mapped to BLANK",
             ItemOutcome.BLANK,
             group.mode.review.detail["b1"]?.outcome,
         )
+        assertEquals(ItemOutcome.UNKNOWN, group.mode.review.detail["b1"]?.outcome)
         val summary = ReviewMapper.computePaletteSummary(mapped.parts.single().groups)
         assertEquals(
             "Unknown item outcome must not increment blank count in palette summary",

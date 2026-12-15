@@ -246,8 +246,6 @@ class OpenApiProfileGateway(
             )
         }
 
-        private const val HTTP_NOT_FOUND = 404
-
         internal fun mapAvatarFocusError(failure: ApiResult.HttpFailure): AvatarFocusUpdateResult {
             val code = failure.error?.code.orEmpty()
             return when {

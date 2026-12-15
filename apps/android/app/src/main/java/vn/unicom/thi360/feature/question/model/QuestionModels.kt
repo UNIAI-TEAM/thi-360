@@ -213,6 +213,7 @@ enum class ItemOutcome {
     WRONG,
     BLANK,
     PENDING_REVIEW,
+    UNKNOWN,
 }
 
 @Immutable

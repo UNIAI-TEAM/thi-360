@@ -267,8 +267,7 @@ object PaymentFormatters {
         "REPLACED" -> resources.getString(R.string.orders_states_REPLACED)
         "CANCELLED" -> resources.getString(R.string.orders_states_CANCELLED)
         "REFUNDED" -> resources.getString(R.string.orders_states_REFUNDED)
-        "unknown_default_open_api" -> resources.getString(R.string.unknown_update_app_to_view)
-        else -> rawState
+        else -> resources.getString(R.string.unknown_update_app_to_view)
     }
 
     fun orderStateTone(state: OrderDetail.State): PaymentStatusTone = when (state) {

@@ -393,4 +393,15 @@ class ImageLoaderTest {
             stack.realtimeHub.close()
         }
     }
+
+    @Test
+    fun binaryImageFetchResultSuccessUsesByteArrayContentEquality() {
+        val first = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 4))
+        val second = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 4))
+        val different = BinaryImageFetchResult.Success(byteArrayOf(1, 2, 3, 5))
+
+        assertEquals(first, second)
+        assertEquals(first.hashCode(), second.hashCode())
+        assertTrue(first != different)
+    }
 }

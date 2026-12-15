@@ -314,7 +314,9 @@ fun OutcomeChip(
             borderColor = brand.dangerText
             isDashed = true
         }
-        ItemOutcome.BLANK -> {
+        ItemOutcome.BLANK,
+        ItemOutcome.UNKNOWN,
+        -> {
             bgColor = brand.bgSubtle
             fgColor = brand.textSecondary
             borderColor = brand.borderStrong
@@ -369,14 +371,18 @@ fun OutcomeGlyph(
         ItemOutcome.CORRECT -> status.success
         ItemOutcome.PARTIAL -> status.warning
         ItemOutcome.WRONG -> brand.dangerText
-        ItemOutcome.BLANK -> brand.textSecondary
+        ItemOutcome.BLANK,
+        ItemOutcome.UNKNOWN,
+        -> brand.textSecondary
         ItemOutcome.PENDING_REVIEW -> status.info
     }
     val vector: ImageVector = when (outcome) {
         ItemOutcome.CORRECT -> QuestionIcons.Check
         ItemOutcome.PARTIAL -> QuestionIcons.Partial
         ItemOutcome.WRONG -> QuestionIcons.Close
-        ItemOutcome.BLANK -> QuestionIcons.Dash
+        ItemOutcome.BLANK,
+        ItemOutcome.UNKNOWN,
+        -> QuestionIcons.Dash
         ItemOutcome.PENDING_REVIEW -> QuestionIcons.Clock
     }
     val desc = if (withAccessibilityLabel) stringResource(outcomeLabelRes(outcome)) else null
@@ -469,4 +475,5 @@ internal fun outcomeLabelRes(outcome: ItemOutcome): Int = when (outcome) {
     ItemOutcome.WRONG -> R.string.question_outcome_wrong
     ItemOutcome.BLANK -> R.string.question_outcome_blank
     ItemOutcome.PENDING_REVIEW -> R.string.question_outcome_pendingReview
+    ItemOutcome.UNKNOWN -> R.string.unknown_update_app_to_view
 }

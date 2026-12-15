@@ -99,7 +99,13 @@ internal class HostScopedTokenAuthenticator(
 }
 
 sealed interface BinaryImageFetchResult {
-    data class Success(val bytes: ByteArray) : BinaryImageFetchResult
+    data class Success(val bytes: ByteArray) : BinaryImageFetchResult {
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is Success && bytes.contentEquals(other.bytes))
+
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+
     data object NotFound : BinaryImageFetchResult
     data object Failed : BinaryImageFetchResult
 }

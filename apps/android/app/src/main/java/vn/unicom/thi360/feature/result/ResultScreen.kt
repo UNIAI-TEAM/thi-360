@@ -346,6 +346,17 @@ fun ResultScreen(
                                         }
                                     }
 
+                                    AttemptResultResponse.State.UNKNOWN_DEFAULT_OPEN_API -> {
+                                        item(key = "unknown_state") {
+                                            Box(modifier = thi360AnimateItem()) {
+                                                ResultUnknownStateSection(
+                                                    onGoToHistory = { clickGuard.tryRun(onGoToHistory) },
+                                                    onGoToMyExams = { clickGuard.tryRun(onGoToMyExams) },
+                                                )
+                                            }
+                                        }
+                                    }
+
                                     else -> Unit
                                 }
 
@@ -757,6 +768,60 @@ private fun ResultGradingErrorSection(
             Text(
                 text = stringResource(R.string.result_gradingError_message),
                 style = MaterialTheme.typography.bodyMedium,
+                color = colors.text,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Thi360Button(
+                    onClick = onGoToHistory,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryFill,
+                        contentColor = colors.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(ResultTestTags.HISTORY_BUTTON),
+                ) {
+                    Text(text = stringResource(R.string.result_backToHistory))
+                }
+                Thi360OutlinedButton(
+                    onClick = onGoToMyExams,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(ResultTestTags.MY_EXAMS_BUTTON),
+                ) {
+                    Text(text = stringResource(R.string.result_actions_myExams))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ResultUnknownStateSection(
+    onGoToHistory: () -> Unit,
+    onGoToMyExams: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.bgSurface,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.unknown_update_app_to_view),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = colors.text,
             )
             FlowRow(
@@ -1472,6 +1537,8 @@ private fun statusDisplayLabel(
         AttemptResultResponse.State.PENDING_REVIEW -> stringResource(R.string.result_states_PENDING_REVIEW)
         AttemptResultResponse.State.GRADING -> stringResource(R.string.result_states_GRADING)
         AttemptResultResponse.State.GRADING_ERROR -> stringResource(R.string.result_states_GRADING_ERROR)
+        AttemptResultResponse.State.UNKNOWN_DEFAULT_OPEN_API ->
+            stringResource(R.string.unknown_update_app_to_view)
         else -> ""
     }
 }

@@ -1,5 +1,8 @@
 package vn.unicom.thi360.feature.attemptengine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -242,8 +245,9 @@ class UnknownAttemptDataTest {
             points = null,
             rawType = "AUDIO_SPEAKING",
         )
+        var locale by mutableStateOf(AppLocale.VI)
         composeRule.setContent {
-            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+            Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = ThemeMode.LIGHT)) {
                 QuestionView(
                     item = unsupported,
                     answer = UnsupportedAnswerValue("AUDIO_RECORDING"),
@@ -253,6 +257,11 @@ class UnknownAttemptDataTest {
         }
         composeRule.onNodeWithText(
             "Bạn cần cập nhật app để xem câu này. Bạn cũng có thể làm câu này trên web nhé.",
+        ).assertIsDisplayed()
+
+        composeRule.runOnIdle { locale = AppLocale.EN }
+        composeRule.onNodeWithText(
+            "Update the app to see this question. You can also answer it on the web.",
         ).assertIsDisplayed()
     }
 
