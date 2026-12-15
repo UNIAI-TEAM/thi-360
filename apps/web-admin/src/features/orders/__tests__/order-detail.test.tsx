@@ -45,23 +45,38 @@ describe("OrderDetailView (AC-4, AC-9, AC-10, AC-15, AC-17)", () => {
   it.each(["matching", "forbidden", "other refund"] as const)(
     "reads the original reversed command without enabling another payout: %s", async (variant) => {
       const user = userEvent.setup();
-      const original = makeRefund({ kind: "API", state: "FAILED", decisionId: "original-decision",
+      const decisionUuid = "019a0000-0000-7000-8000-000000000901";
+      const original = makeRefund({ kind: "API", state: "FAILED", decisionId: decisionUuid,
         vnpRequestId: "original-command", requiresReconciliation: true, amountVnd: 50000 });
-      const refund = { ...original, reversal: { id: "reversal", correctsId: "recorded",
+      const refund = { ...original, reversal: { id: "019a0000-0000-7000-8000-000000000902",
+        correctsId: "019a0000-0000-7000-8000-000000000903",
         originalRefundId: original.id, amountVnd: 50000 } };
       fakeApi.get("/api/v1/admin/orders/{code}", ok(makeOrderDetail({payments: [
         makePayment({ id: refund.paymentId, refunds: [refund], refundableAmountVnd: 0 }),
       ]})));
       const read = vi.fn(() => variant === "forbidden" ? fail(403, { code: "FORBIDDEN" }) :
-        ok(variant === "matching" ? refund : { ...refund, id: "another-refund" }));
+        ok(variant === "matching" ? refund : { ...refund, id: "019a0000-0000-7000-8000-000000000999" }));
       fakeApi.get("/api/v1/admin/refunds/{id}", read);
+      fakeApi.get("/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions", () =>
+        ok({
+          paymentId: refund.paymentId,
+          collectedAmountVnd: 299000,
+          availableAmountVnd: 0,
+          heldAmountVnd: 0,
+          refundedAmountVnd: 0,
+          requiresReconciliation: true,
+          claims: [],
+          decisions: [{ id: decisionUuid, verifiedClaimId: "019a0000-0000-7000-8000-000000000904", amountVnd: 50000 }],
+        }),
+      );
       renderOrdersUi(<OrderDetailView code="DH-261121-0001" />, { locale: "en" });
       const summary = (await screen.findAllByText("Read original refund"))[0]!;
       expect(read).not.toHaveBeenCalled();
       await user.click(summary);
       if (variant === "matching") {
         const row = await screen.findByText(/Command original-command/);
-        expect(row).toHaveTextContent("original-decision");
+        expect(row).toHaveTextContent("Decision #1");
+        expect(row.textContent).not.toContain(decisionUuid);
         expect(row).toHaveTextContent(/50[,.\s]000/);
         expect(row).toHaveTextContent("does not confirm bank credit");
       } else {

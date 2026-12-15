@@ -27,11 +27,20 @@ vi.mock("next/navigation", async () => {
 withRealApi();
 
 const decisionPath = "/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions";
-const source = { id: "claim-1", sourceCaseId: "source-1", ceilingVnd: 299000 };
-const recorded = { id: "decision-1", verifiedClaimId: source.id, amountVnd: 299000 };
+const source = {
+  id: "019a0000-0000-7000-8000-000000000801",
+  sourceType: "VERIFIED_SYSTEM_FAULT",
+  sourceCaseId: "019a0000-0000-7000-8000-000000000802",
+  ceilingVnd: 299000,
+};
+const recorded = {
+  id: "019a0000-0000-7000-8000-000000000803",
+  verifiedClaimId: source.id,
+  amountVnd: 299000,
+};
 async function chooseClaim(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
   await user.click(trigger);
-  await user.click(await screen.findByRole("option", { name: new RegExp(source.sourceCaseId) }));
+  await user.click(await screen.findByRole("option", { name: /#1 · Lỗi hệ thống đã xác minh/ }));
 }
 function verifiedSources(withDecision = false) {
   fakeApi.get(decisionPath, () => ok({
@@ -630,9 +639,23 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
 
   it("hiển thị số đang giữ 30.000 và khả dụng 0 khi đã duyệt quyết định chưa gửi lệnh nhưng vẫn cho gửi lệnh cho quyết định đó", async () => {
     const user = userEvent.setup();
-    const claim30k = { id: "claim-30k", sourceCaseId: "source-30k", ceilingVnd: 30000 };
-    const claim20k = { id: "claim-20k", sourceCaseId: "source-20k", ceilingVnd: 20000 };
-    const decision30k = { id: "decision-30k", verifiedClaimId: claim30k.id, amountVnd: 30000 };
+    const claim30k = {
+      id: "019a0000-0000-7000-8000-000000000831",
+      sourceType: "EXCESS_COLLECTION",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000832",
+      ceilingVnd: 30000,
+    };
+    const claim20k = {
+      id: "019a0000-0000-7000-8000-000000000833",
+      sourceType: "VERIFIED_SYSTEM_FAULT",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000834",
+      ceilingVnd: 20000,
+    };
+    const decision30k = {
+      id: "019a0000-0000-7000-8000-000000000835",
+      verifiedClaimId: claim30k.id,
+      amountVnd: 30000,
+    };
     let createdPayload: Record<string, unknown> | undefined;
 
     fakeApi.get(decisionPath, () =>
@@ -667,7 +690,7 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
 
     // Chọn đúng căn cứ đã duyệt 30.000 -> vẫn cho qua bước 2 và gửi lệnh hoàn cho quyết định đã duyệt.
     await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
-    await user.click(await screen.findByRole("option", { name: /source-30k/ }));
+    await user.click(await screen.findByRole("option", { name: /#1 · Thu thừa · 30\.000 đ/ }));
     expect(screen.getByLabelText(/Số tiền hoàn/)).toHaveValue("30000");
     await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Gui lenh cho quyet dinh da duyet");
     await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
@@ -912,7 +935,12 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
     expect(unknownDialog.textContent).toContain("TXN-UNK-01");
     unmount();
 
-    const claim = { id: "019a0000-0000-7000-8000-000000000444", sourceCaseId: "CASE-2026-01", ceilingVnd: 299000 };
+    const claim = {
+      id: "019a0000-0000-7000-8000-000000000444",
+      sourceType: "VERIFIED_SYSTEM_FAULT",
+      sourceCaseId: "019a0000-0000-7000-8000-000000000445",
+      ceilingVnd: 299000,
+    };
     const decision = { id: decisionUuid, verifiedClaimId: claim.id, amountVnd: 299000 };
     const failedRefund = Object.assign(
       makeRefund({ id: refundUuid, kind: "API", state: "FAILED", decisionId: decisionUuid }),
@@ -950,11 +978,12 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
     expect(dialog.textContent).not.toMatch(uuidPattern);
 
     await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
-    await user.click(await screen.findByRole("option", { name: /CASE-2026-01/ }));
+    await user.click(await screen.findByRole("option", { name: /#1 · Lỗi hệ thống đã xác minh/ }));
     await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Hoan tien kiem thu");
     await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
 
     expect(await screen.findByRole("button", { name: "Gửi yêu cầu hoàn tiền" })).toBeInTheDocument();
+    expect(dialog.textContent).toContain("Quyết định #1");
     expect(dialog.textContent).not.toMatch(uuidPattern);
   });
 

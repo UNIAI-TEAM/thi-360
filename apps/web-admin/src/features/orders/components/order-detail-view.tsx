@@ -39,6 +39,7 @@ import {
   formatVnpayPayDate,
 } from "../format";
 import { useAdminOrderDetailQuery } from "../queries";
+import { formatCreditRefundLabel, sortByRequestedAtAsc } from "../refund-labels";
 import type {
   AdminOrderDetailResponse,
   AdminOrderLineView,
@@ -933,6 +934,13 @@ export function OrderDetailView({ code }: { code: string }) {
   const allRefunds: RefundRowItem[] = order.payments.flatMap((payment) =>
     payment.refunds.map((refund) => ({ refund, payment })),
   );
+  const creditConfirmationRefunds = sortByRequestedAtAsc(
+    allRefunds.filter(
+      (item): item is RefundRowItem & { refund: RefundResponse & { decisionId: string } } =>
+        Boolean(item.refund.decisionId),
+    ),
+    (item) => item.refund,
+  );
 
   let reviewReasonFormatted: string | null | undefined = order.reviewReason;
   let reviewReasonIsRaw = false;
@@ -1631,9 +1639,9 @@ export function OrderDetailView({ code }: { code: string }) {
                           variant="outline"
                           size="sm"
                           aria-label={t("detail.actions.queryRefundAria", {
-                  seq: formatAttemptSeq(payment.attemptSeq),
-                  txnRef: payment.txnRef,
-                })}
+                            seq: formatAttemptSeq(payment.attemptSeq),
+                            txnRef: payment.txnRef,
+                          })}
                           onClick={() =>
                             setRefundModal({ mode: "AMOUNT", paymentId: payment.id })
                           }
@@ -1674,20 +1682,21 @@ export function OrderDetailView({ code }: { code: string }) {
         }}
       />
 
-      {canRefund && allRefunds.map(({ refund, payment }, index) => refund.decisionId ? (
+      {canRefund && creditConfirmationRefunds.map(({ refund, payment }, index) => (
         <RefundCreditConfirmation
           key={refund.id}
           orderId={refund.orderId}
           paymentId={payment.id}
           decisionId={refund.decisionId}
           refundId={refund.id}
-          refundLabel={
-            allRefunds.length > 1
-              ? `#${index + 1} · ${formatVnd(refund.amountVnd, locale)}`
-              : formatVnd(refund.amountVnd, locale)
-          }
+          refundLabel={formatCreditRefundLabel({
+            refund,
+            index: index + 1,
+            total: creditConfirmationRefunds.length,
+            locale,
+          })}
         />
-      ) : null)}
+      ))}
 
       {/* Block 4: Order History & Audit Log Timeline */}
       <Card className="p-5">
