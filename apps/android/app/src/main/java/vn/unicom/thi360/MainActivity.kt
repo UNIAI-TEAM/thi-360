@@ -64,6 +64,9 @@ class MainActivity : FragmentActivity() {
             lifecycleScope.launch {
                 app.pushRuntime.onColdStartOrForeground()
             }
+            lifecycleScope.launch {
+                app.appUpdateController.checkForUpdates()
+            }
         }
 
         setContent {
@@ -101,6 +104,7 @@ class MainActivity : FragmentActivity() {
                 inboundLinkRouter = app.inboundLinkRouter,
                 legalRepository = app.legalRepository,
                 pushRuntime = app.pushRuntime,
+                appUpdateController = app.appUpdateController,
             )
         }
     }
@@ -130,6 +134,9 @@ class MainActivity : FragmentActivity() {
         if (hasCompletedInitialStart || hadSavedInstanceState) {
             lifecycleScope.launch {
                 app.appearanceRepository.refreshOnResume()
+            }
+            lifecycleScope.launch {
+                app.appUpdateController.checkForUpdates()
             }
         }
         hasCompletedInitialStart = true

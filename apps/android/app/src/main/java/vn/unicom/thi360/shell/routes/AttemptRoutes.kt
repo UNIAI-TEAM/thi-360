@@ -7,11 +7,16 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -26,6 +31,7 @@ import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.api.AttemptsApi
 import vn.unicom.thi360.core.network.generated.api.MyExamsApi
+import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.AccountScopedStore
@@ -44,6 +50,7 @@ import vn.unicom.thi360.feature.attemptengine.EngineClock
 import vn.unicom.thi360.feature.attemptengine.EngineLifecycle
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.OpenApiAttemptApi
+import vn.unicom.thi360.feature.attemptengine.PartSelection
 import vn.unicom.thi360.feature.attemptengine.SystemEngineClock
 import vn.unicom.thi360.feature.player.GENERATION_BUSY_NOTICE_DELAY_MS
 import vn.unicom.thi360.feature.player.LocalPlayerAttachmentHost
@@ -113,10 +120,70 @@ fun NavGraphBuilder.attemptGraph(
 }
 
 @Composable
+fun ResumePlayerContent(
+    attemptId: String,
+    onExitToRequired: () -> Unit,
+    onAttemptAlreadyClosed: () -> Unit,
+) {
+    val storeOwner = remember(attemptId) {
+        val store = ViewModelStore()
+        object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+    }
+    DisposableEffect(storeOwner) {
+        onDispose {
+            storeOwner.viewModelStore.clear()
+        }
+    }
+    PlayerRouteContent(
+        viewModelStoreOwner = storeOwner,
+        attemptId = attemptId,
+        onCloseAttempt = onExitToRequired,
+        onBackToMyExams = onExitToRequired,
+        onViewResult = onExitToRequired,
+        onReplaceAttempt = { onExitToRequired() },
+        onOpenPrepare = { onExitToRequired() },
+        autoRetryChain = null,
+        onAttemptAlreadyClosedOnInitialLoad = onAttemptAlreadyClosed,
+    )
+}
+
+@Composable
 private fun PlayerRoute(
     backStackEntry: NavBackStackEntry,
     attemptId: String,
     navigator: AppNavigator,
+) {
+    val autoRetryChain = rememberHandedOffAutoRetry(backStackEntry)
+    val hostActivity = LocalActivity.current
+    PlayerRouteContent(
+        viewModelStoreOwner = backStackEntry,
+        attemptId = attemptId,
+        onCloseAttempt = { navigator.closeAttempt() },
+        onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
+        onViewResult = { navigator.openResultFromAttempt(attemptId) },
+        onReplaceAttempt = { restart ->
+            navigator.replaceAttempt(restart.attemptId)
+            navigator.navController.currentBackStackEntry?.let { handOffAutoRetry(it, restart.chain, hostActivity) }
+        },
+        onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
+        autoRetryChain = autoRetryChain,
+        onAttemptAlreadyClosedOnInitialLoad = null,
+    )
+}
+
+@Composable
+private fun PlayerRouteContent(
+    viewModelStoreOwner: ViewModelStoreOwner,
+    attemptId: String,
+    onCloseAttempt: () -> Unit,
+    onBackToMyExams: () -> Unit,
+    onViewResult: () -> Unit,
+    onReplaceAttempt: (vn.unicom.thi360.feature.prepare.waiting.AttemptRestart) -> Unit,
+    onOpenPrepare: (String) -> Unit,
+    autoRetryChain: vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain?,
+    onAttemptAlreadyClosedOnInitialLoad: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -149,8 +216,8 @@ private fun PlayerRoute(
                 ),
             ),
             localUi = PlayerLocalUi(),
-            onCloseAttempt = { navigator.closeAttempt() },
-            onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
+            onCloseAttempt = onCloseAttempt,
+            onBackToMyExams = onBackToMyExams,
         )
         return
     }
@@ -184,9 +251,9 @@ private fun PlayerRoute(
         )
     }
 
-    val viewModel = remember(backStackEntry, parsedAttemptUuid, resolvedAccountId) {
+    val viewModel = remember(viewModelStoreOwner, parsedAttemptUuid, resolvedAccountId) {
         ViewModelProvider(
-            backStackEntry,
+            viewModelStoreOwner,
             AttemptEngineViewModel.Factory(
                 attemptId = parsedAttemptUuid,
                 accountId = resolvedAccountId,
@@ -201,9 +268,36 @@ private fun PlayerRoute(
     }
     val engine = viewModel.engine
 
-    val attachmentHostViewModel = remember(backStackEntry, parsedAttemptUuid, resolvedAccountId) {
+    if (onAttemptAlreadyClosedOnInitialLoad != null) {
+        var sawOpenState by remember(attemptId) { mutableStateOf(false) }
+        var notifiedClosed by remember(attemptId) { mutableStateOf(false) }
+        LaunchedEffect(engine, attemptId) {
+            engine.state.collect { state ->
+                val attempt = state.attempt
+                val attemptState = attempt?.state
+                if (attemptState == AttemptStateResponse.State.STARTING ||
+                    attemptState == AttemptStateResponse.State.IN_PROGRESS
+                ) {
+                    sawOpenState = true
+                    return@collect
+                }
+                if (!sawOpenState && !notifiedClosed) {
+                    val alreadyClosed = (attemptState != null &&
+                        (PartSelection.isClosedState(attemptState) || attemptState == AttemptStateResponse.State.ABORTED)) ||
+                        state.closed != null ||
+                        (state.load as? LoadState.Failed)?.kind == LoadFailureKind.NotFound
+                    if (alreadyClosed) {
+                        notifiedClosed = true
+                        onAttemptAlreadyClosedOnInitialLoad()
+                    }
+                }
+            }
+        }
+    }
+
+    val attachmentHostViewModel = remember(viewModelStoreOwner, parsedAttemptUuid, resolvedAccountId) {
         ViewModelProvider(
-            backStackEntry,
+            viewModelStoreOwner,
             PlayerAttachmentHostViewModel.Factory(
                 attemptId = parsedAttemptUuid,
                 engine = engine,
@@ -233,8 +327,6 @@ private fun PlayerRoute(
             ),
         )[PlayerAttachmentHostViewModel::class.java]
     }
-    val autoRetryChain = rememberHandedOffAutoRetry(backStackEntry)
-    val hostActivity = LocalActivity.current
     val liveAttachmentHost = attachmentHostViewModel.attachmentHost
     val assetSource = attachmentHostViewModel.assetSource
     val effectiveAttachmentHost = existingAttachmentHost ?: overrides?.attachmentHost ?: liveAttachmentHost
@@ -279,14 +371,11 @@ private fun PlayerRoute(
         PlayerHost(
             attemptId = attemptId,
             engine = engine,
-            onCloseAttempt = { navigator.closeAttempt() },
-            onBackToMyExams = { navigator.switchTab(Destination.MyExams, reload = true) },
-            onViewResult = { navigator.openResultFromAttempt(attemptId) },
-            onReplaceAttempt = { restart ->
-                navigator.replaceAttempt(restart.attemptId)
-                navigator.navController.currentBackStackEntry?.let { handOffAutoRetry(it, restart.chain, hostActivity) }
-            },
-            onOpenPrepare = { entitlementId -> navigator.openPrepare(entitlementId) },
+            onCloseAttempt = onCloseAttempt,
+            onBackToMyExams = onBackToMyExams,
+            onViewResult = onViewResult,
+            onReplaceAttempt = onReplaceAttempt,
+            onOpenPrepare = onOpenPrepare,
             autoRetryChain = autoRetryChain,
             partChoiceLoader = partChoiceLoader,
             prepareApi = prepareApi,

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -40,6 +41,8 @@ enum class ThemeMode(val wireValue: String) {
 data class AppPreferences(
     val locale: AppLocale? = null,
     val themeMode: ThemeMode? = null,
+    val snoozedRecommendedBuild: Long? = null,
+    val snoozedRecommendedAtMillis: Long? = null,
 ) {
     val effectiveLocale: AppLocale
         get() = locale ?: AppLocale.Default
@@ -52,6 +55,8 @@ interface AppPreferencesRepository {
     val preferences: Flow<AppPreferences>
     suspend fun setLocale(locale: AppLocale)
     suspend fun setThemeMode(themeMode: ThemeMode?)
+    suspend fun setUpdateReminderSnooze(recommendedBuild: Long, snoozedAtMillis: Long)
+    suspend fun clearUpdateReminderSnooze()
 }
 
 private val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -74,6 +79,8 @@ class DataStoreAppPreferencesRepository(
             AppPreferences(
                 locale = AppLocale.fromTag(prefs[KEY_LOCALE]),
                 themeMode = ThemeMode.fromWireValue(prefs[KEY_THEME_MODE]),
+                snoozedRecommendedBuild = prefs[KEY_UPDATE_SNOOZED_BUILD],
+                snoozedRecommendedAtMillis = prefs[KEY_UPDATE_SNOOZED_AT_MILLIS],
             )
         }
 
@@ -93,9 +100,25 @@ class DataStoreAppPreferencesRepository(
         }
     }
 
+    override suspend fun setUpdateReminderSnooze(recommendedBuild: Long, snoozedAtMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[KEY_UPDATE_SNOOZED_BUILD] = recommendedBuild
+            prefs[KEY_UPDATE_SNOOZED_AT_MILLIS] = snoozedAtMillis
+        }
+    }
+
+    override suspend fun clearUpdateReminderSnooze() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_UPDATE_SNOOZED_BUILD)
+            prefs.remove(KEY_UPDATE_SNOOZED_AT_MILLIS)
+        }
+    }
+
     companion object {
         private val KEY_LOCALE = stringPreferencesKey("locale")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_UPDATE_SNOOZED_BUILD = longPreferencesKey("update_snoozed_build")
+        private val KEY_UPDATE_SNOOZED_AT_MILLIS = longPreferencesKey("update_snoozed_at_millis")
 
         fun create(context: Context): DataStoreAppPreferencesRepository =
             DataStoreAppPreferencesRepository(context.applicationContext.appPreferencesDataStore)
