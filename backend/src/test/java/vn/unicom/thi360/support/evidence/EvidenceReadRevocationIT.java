@@ -717,7 +717,6 @@ class EvidenceReadRevocationIT extends EvidenceHttpFixture {
         mockMvc.perform(outOfGroupStaff.authorize(delete(holds + "/" + caseId)).header("Origin", adminOrigin))
                 .andExpect(status().isForbidden());
 
-        // Platform admin bypasses group scope for held evidence read and release.
         var platformLogin = mockMvc.perform(post("/api/v1/auth/login")
                         .header(vn.unicom.thi360.shared.security.ClientIpResolver.X_FORWARDED_FOR,
                                 SelfRegistrationSupport.freshIp())

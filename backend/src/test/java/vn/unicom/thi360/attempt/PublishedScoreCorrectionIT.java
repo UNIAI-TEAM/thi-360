@@ -214,7 +214,6 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         call(reviewer, entry + "/approval", approval).andExpect(status().isOk());
         call(reviewer, entry + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
 
-        // Revoke GRADING.MANAGE between approval and publication -> AC-3 must block publish.
         db.update("""
                 DELETE FROM identity.role_permission
                 WHERE role_id IN (SELECT role_id FROM identity.user_role WHERE user_id = ?)
@@ -223,7 +222,6 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         call(maker, entry + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
         assertThat(publications(caseId)).isZero();
 
-        // Re-grant GRADING.MANAGE on a new case, then kill reviewer session -> AC-3 must block publish.
         Actor secondReviewer = actor("GRADING.MANAGE");
         UUID case2 = UUID.fromString(response(call(maker, "", Map.of(
                 "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))
@@ -236,7 +234,6 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
         call(maker, "/" + case2 + "/publication", Map.of("version", 2)).andExpect(status().isForbidden());
         assertThat(publications(case2)).isZero();
 
-        // Platform admin cannot self-approve, but can approve another maker's case without delegation.
         Actor platform = platformActor();
         UUID platformCase = UUID.fromString(response(call(platform, "", Map.of(
                 "questionId", question, "issuedVersion", 1, "ruleVersion", 2, "evidenceId", UUID.randomUUID()))

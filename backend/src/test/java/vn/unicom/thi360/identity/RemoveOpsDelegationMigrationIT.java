@@ -101,7 +101,6 @@ class RemoveOpsDelegationMigrationIT {
         assertThat(((java.sql.Date) verification.get("effective_date")).toLocalDate())
                 .isEqualTo(LocalDate.of(2020, 12, 16));
 
-        // Same-day Vietnam date with verified_at earlier in the same VN day is allowed by DB check.
         var src2 = RefundCreditFixture.recordedRefund(db, makerId);
         db.update("""
                 INSERT INTO commerce.refund_credit_verification(
@@ -110,7 +109,6 @@ class RemoveOpsDelegationMigrationIT {
                 VALUES (?, ?, ?, ?, 1, 'VCB-SAME-DAY/01', DATE '2020-12-16', '2020-12-15 17:05:00+00', ?, 'APP')
                 """, src2.refund(), src2.decision(), src2.payment(), src2.order(), reviewerId);
 
-        // Blank document_id and future effective_date (relative to verified_at in VN) are rejected by DB constraints.
         var src3 = RefundCreditFixture.recordedRefund(db, makerId);
         assertThatThrownBy(() -> db.update("""
                 INSERT INTO commerce.refund_credit_verification(

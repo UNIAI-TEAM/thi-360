@@ -63,7 +63,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
         assertThat(delivered.get(0).required("after").required("documentId").asText()).isEqualTo("VCB-20201215/001");
         assertThat(delivered.get(0).required("after").required("effectiveDate").asText()).isEqualTo("2020-12-15");
 
-        // Missing ORDER.REFUND returns 403.
         newAccount();
         staff(QUEUE, "ORDER.VIEW");
         var viewer = login(true, null);
@@ -71,7 +70,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
         send(viewer, null, src.path(), Map.of("documentId", "VCB-999", "effectiveDate", "2020-12-15"))
                 .andExpect(status().isForbidden());
 
-        // Platform admin bypasses permission gate and can confirm directly.
         var platformSrc = recordedRefund(actorId);
         var platformLogin = mockMvc.perform(post("/api/v1/auth/login")
                         .header(ClientIpResolver.X_FORWARDED_FOR, SelfRegistrationSupport.freshIp())
@@ -128,7 +126,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
         staff(QUEUE, "ORDER.VIEW", "ORDER.REFUND");
         var accountant = login(true, null);
 
-        // Non-succeeded refund cannot be confirmed.
         var pending = recordedRefund(account.getId());
         jdbc.update("UPDATE commerce.refund SET state = 'PROCESSING', finished_at = NULL WHERE id = ?", pending.refund());
         JsonNode pendingView = ok(read(accountant, pending.path()));
@@ -138,7 +135,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
                 .andReturn().getResponse().getStatus();
         assertThat(pendingStatus).isIn(409, 422);
 
-        // Reopened refund (requires reconciliation) cannot be confirmed.
         var reopened = recordedRefund(account.getId());
         UUID originalTransition = jdbc.queryForObject(
                 "SELECT id FROM commerce.money_transition WHERE refund_id = ? AND kind = 'REFUND'",
@@ -153,7 +149,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
         send(accountant, null, reopened.path(), Map.of("documentId", "VCB-REV", "effectiveDate", "2020-12-15"))
                 .andExpect(status().isConflict());
 
-        // Concurrent confirmation with same content creates exactly one verification and one audit event.
         var src = recordedRefund(account.getId());
         var body = Map.of("documentId", "VCB-CONCURRENT-1", "effectiveDate", "2020-12-16");
         var pool = Executors.newFixedThreadPool(2);
@@ -173,7 +168,6 @@ class RefundCreditManualVerificationIT extends RefundCreditFixture {
                 "SELECT count(*) FROM shared.outbox_event WHERE payload->>'action'='REFUND_CREDIT_VERIFIED' AND payload->>'targetId'=?",
                 Integer.class, src.refund().toString())).isOne();
 
-        // Replay with identical content returns 200 and same record; different document or date returns 409.
         JsonNode replay = ok(send(accountant, null, src.path(), body));
         assertThat(replay.required("verification").required("documentId").asText()).isEqualTo("VCB-CONCURRENT-1");
         send(accountant, null, src.path(), Map.of("documentId", "VCB-OTHER", "effectiveDate", "2020-12-16"))
