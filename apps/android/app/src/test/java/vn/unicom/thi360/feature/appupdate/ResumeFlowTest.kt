@@ -49,7 +49,9 @@ import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.attemptengine.FakeAttemptServer
 import vn.unicom.thi360.feature.lock.LockTestTags
 import vn.unicom.thi360.feature.login.LoginTestTags
+import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.feature.player.FakePlayerPrepareApi
 import vn.unicom.thi360.feature.player.PlayerTestFixtures
 import vn.unicom.thi360.feature.player.PlayerTestTags
@@ -88,6 +90,8 @@ class ResumeFlowTest {
 
     @After
     fun tearDown() {
+        NotificationSessionMemory.clearAllForTesting()
+        MyExamsSessionMemory.clearAllForTesting()
         AppSessionContainer.setTestStack(app, null)
         app.setTestOverrides()
         attemptServer.shutdown()
@@ -156,7 +160,6 @@ class ResumeFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_FLOW_HOST).assertIsDisplayed()
 
-        // 1. Password reset deep link cannot escape ResumeFlow.
         val resetIntent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse("https://10.0.2.2/reset-password?token=valid-reset-token-123456"),
@@ -168,11 +171,9 @@ class ResumeFlowTest {
             router.activeResetOverlay.value,
         )
 
-        // 2. Custom deep link cannot escape ResumeFlow.
         assertFalse(router.handleIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://10.0.2.2/orders"))))
         assertFalse("Custom deep link must not execute while update is required", customDeepLinkRan.get())
 
-        // 3. Push notification tap cannot escape ResumeFlow.
         val notifId = UUID.randomUUID()
         val notifIntent = Intent("${PushNotificationChannel.ACTION_OPEN_NOTIFICATION_PREFIX}$notifId").apply {
             putExtra(PushNotificationChannel.EXTRA_NOTIFICATION_ID, notifId.toString())
@@ -499,7 +500,6 @@ class ResumeFlowTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Locked session -> Resume shows LockHost; cancelling returns to Required screen.
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LockTestTags.LOCK_SCREEN).assertIsDisplayed()
@@ -508,7 +508,6 @@ class ResumeFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
-        // 2. Re-enter Resume, unlock -> goes straight to Account A's unfinished list.
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
         composeRule.waitForIdle()
         runBlocking { stack.sessionManager.unlockAndRefresh() }
@@ -517,8 +516,6 @@ class ResumeFlowTest {
         }
         composeRule.onNodeWithText("Bài của tài khoản A - 1").assertIsDisplayed()
 
-        // 3. Session expires -> shows LoginScreen inside ResumeFlow; login as Account B with mustChangePassword=true
-        // shows forced password change, then completing it loads ONLY Account B's attempts.
         runBlocking { stack.sessionManager.clearSession(SignOutReason.Expired) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LoginTestTags.SCREEN_PHONE).assertIsDisplayed()
@@ -595,7 +592,6 @@ class ResumeFlowTest {
 
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
 
-        // First load auto-enters Player -> Player sees SUBMITTED on initial load -> bounces to List with notice & refreshes.
         composeRule.waitUntil(10_000L) {
             composeRule.onAllNodes(hasTestTag(AppUpdateTestTags.RESUME_LIST_CLOSED_NOTICE))
                 .fetchSemanticsNodes().isNotEmpty() &&

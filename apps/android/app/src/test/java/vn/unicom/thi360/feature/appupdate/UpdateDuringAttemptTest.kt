@@ -40,7 +40,9 @@ import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.storage.Tokens
+import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.testing.ContractFakeServer
 
@@ -66,6 +68,8 @@ class UpdateDuringAttemptTest {
 
     @After
     fun tearDown() {
+        NotificationSessionMemory.clearAllForTesting()
+        MyExamsSessionMemory.clearAllForTesting()
         AppSessionContainer.setTestStack(app, null)
         app.setTestOverrides()
         server.shutdown()
@@ -176,7 +180,6 @@ class UpdateDuringAttemptTest {
         }
         composeRule.waitForIdle()
 
-        // HTTP 410 with another error code must NOT trigger update required screen.
         server.respondJson(
             "GET",
             "/api/v1/public/other-gone",
@@ -190,7 +193,6 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.None, controller.state.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        // 1. Public client returns 410 APP_UPDATE_REQUIRED while taking an exam.
         controller.setInAttemptScreen(true)
         server.respondJson(
             "GET",
@@ -207,19 +209,16 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.None, controller.visibleState.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        // Leaving attempt immediately reveals the required update screen.
         controller.setInAttemptScreen(false)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
-        // Empty policy clears Required on the same build.
         server.respondApiFixture("GET", "/api/v1/public/app-versions/ANDROID", 200, "app-versions-200-empty.json")
         runBlocking { controller.checkForUpdates() }
         composeRule.waitForIdle()
         assertEquals(UpdateState.None, controller.visibleState.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-        // 2. Authenticated client returns 410 APP_UPDATE_REQUIRED.
         server.respondJson(
             "GET",
             "/api/v1/me/exams",
@@ -233,7 +232,6 @@ class UpdateDuringAttemptTest {
         assertEquals(UpdateState.Required, controller.visibleState.value)
         composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
 
-        // Clear via empty policy, then verify 3. Image client triggers Required.
         runBlocking { controller.checkForUpdates() }
         composeRule.waitForIdle()
         assertEquals(UpdateState.None, controller.visibleState.value)
@@ -280,7 +278,6 @@ class UpdateDuringAttemptTest {
         runBlocking { oldBuildController.checkForUpdates() }
         assertEquals(UpdateState.Required, oldBuildController.visibleState.value)
 
-        // Simulate app upgrade to build >= minimumBuild keeping the exact same token & draft storage.
         val stackNew = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,

@@ -47,7 +47,9 @@ import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.feature.myexams.MyExamsSessionMemory
 import vn.unicom.thi360.feature.myexams.MyExamsTestFixtures
+import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 import vn.unicom.thi360.shell.AppRoot
 import vn.unicom.thi360.shell.ShellTestTags
 import vn.unicom.thi360.testing.ContractFakeServer
@@ -72,6 +74,8 @@ class UpdateRequiredScreenTest {
 
     @After
     fun tearDown() {
+        NotificationSessionMemory.clearAllForTesting()
+        MyExamsSessionMemory.clearAllForTesting()
         AppSessionContainer.setTestStack(app, null)
         app.setTestOverrides()
         server.shutdown()

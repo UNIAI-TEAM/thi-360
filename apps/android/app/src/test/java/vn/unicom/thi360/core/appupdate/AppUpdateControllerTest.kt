@@ -76,7 +76,6 @@ class AppUpdateControllerTest {
 
     @Test
     fun belowMinimumBuildBecomesRequiredUsing64BitComparison() = runBlocking {
-        // Fixture app-versions-200-configured.json: minimumBuild = 202612141332, recommendedBuild = 202612151500
         server.respondApiFixture("GET", "/api/v1/public/app-versions/ANDROID", 200, "app-versions-200-configured.json")
 
         val controller = AppUpdateController(
@@ -175,7 +174,6 @@ class AppUpdateControllerTest {
             withContext(NonCancellable) { job1.cancelAndJoin() }
         }
 
-        // Reopen DataStore to verify snooze persists across app restarts.
         val job2 = SupervisorJob()
         val scope2 = CoroutineScope(job2 + Dispatchers.IO)
         try {
@@ -273,18 +271,15 @@ class AppUpdateControllerTest {
         nextResult = { ApiResult.HttpFailure(statusCode = 503, error = null) }
         assertEquals(UpdateState.None, controller.checkForUpdates())
 
-        // Timeout > 5s must not block and must keep None.
         nextResult = {
             delay(10_000L)
             ApiResult.Success(AppUpdatePolicy(minimumBuild = 999L, recommendedBuild = 1000L))
         }
         assertEquals(UpdateState.None, controller.checkForUpdates())
 
-        // Trigger Required via APP_UPDATE_REQUIRED error code.
         controller.onApiErrorCode(ApiErrorCodes.APP_UPDATE_REQUIRED)
         assertEquals(UpdateState.Required, controller.visibleState.value)
 
-        // Subsequent errors and invalid/partial policies keep Required open.
         nextResult = { ApiResult.HttpFailure(statusCode = 500, error = null) }
         assertEquals(UpdateState.Required, controller.checkForUpdates())
 
@@ -294,12 +289,10 @@ class AppUpdateControllerTest {
         nextResult = { ApiResult.Success(AppUpdatePolicy(minimumBuild = 300L, recommendedBuild = null)) }
         assertEquals(UpdateState.Required, controller.checkForUpdates())
 
-        // Passing policy on the same build closes Required (even when opened via APP_UPDATE_REQUIRED).
         nextResult = { ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 200L)) }
         assertEquals(UpdateState.None, controller.checkForUpdates())
         assertEquals(UpdateState.None, controller.visibleState.value)
 
-        // Re-trigger via APP_UPDATE_REQUIRED and verify empty (null, null) policy also closes it.
         controller.onApiErrorCode(ApiErrorCodes.APP_UPDATE_REQUIRED)
         assertEquals(UpdateState.Required, controller.visibleState.value)
         nextResult = { ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)) }
