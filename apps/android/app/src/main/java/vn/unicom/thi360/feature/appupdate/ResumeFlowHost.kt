@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +22,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -237,6 +241,8 @@ private fun ResumeAuthStep(
                                 }
                             },
                             clockMillis = clockMillis,
+                            showForgotPasswordLink = false,
+                            onBackOverride = onCancel,
                         )
                     }
                 }
@@ -246,6 +252,7 @@ private fun ResumeAuthStep(
                         mode = NewPasswordMode.Forced(username = sessionState.username),
                         recoveryGateway = recoveryGateway,
                         sessionManager = sessionManager,
+                        onForcedBack = onCancel,
                     )
                 }
 
@@ -263,8 +270,9 @@ private fun ResumeAuthStep(
                             onSelectLocale = onSelectLocale,
                             onForgotPasswordClick = {},
                             onRegisterClick = {},
-                            onBack = onCancel,
+                            onBack = null,
                             showRegisterLink = false,
+                            showForgotPasswordLink = false,
                             onLoginAuthenticated = { mustChangePassword ->
                                 scope.launch {
                                     biometricController?.onPasswordLoginCompleted(mustChangePassword)
@@ -380,12 +388,15 @@ fun ResumeAttemptListScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
                         .testTag(AppUpdateTestTags.RESUME_LIST_EMPTY),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier.widthIn(max = 420.dp),
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -411,12 +422,15 @@ fun ResumeAttemptListScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
                         .testTag(AppUpdateTestTags.RESUME_LIST_ERROR),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier.widthIn(max = 420.dp),
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -466,6 +480,7 @@ fun ResumeAttemptListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ResumableAttemptCard(
     item: ResumableAttemptItem,
@@ -477,6 +492,10 @@ private fun ResumableAttemptCard(
     } else {
         stringResource(R.string.app_update_resume_status_in_progress)
     }
+    val subtitle = listOf(item.examCode, item.examKindName)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
 
     Surface(
         onClick = onClick,
@@ -500,18 +519,21 @@ private fun ResumableAttemptCard(
                 color = colors.text,
             )
 
-            Text(
-                text = "${item.examCode} · ${item.examKindName}",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     color = colors.primaryContainer,

@@ -61,8 +61,8 @@ fun UpdateRequiredScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
                 .widthIn(max = 420.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -103,8 +103,8 @@ fun UpdateRequiredScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp),
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Thi360Button(

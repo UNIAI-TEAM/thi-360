@@ -92,6 +92,8 @@ class AppUpdateScreenshotTest {
         locale: AppLocale,
         themeMode: ThemeMode,
         fontScale: Float = 1.0f,
+        listState: ResumeListState = ResumeListState.Loaded(sampleItems),
+        showClosedNotice: Boolean = false,
     ) {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -100,8 +102,8 @@ class AppUpdateScreenshotTest {
             ) {
                 Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
                     ResumeAttemptListScreen(
-                        listState = ResumeListState.Loaded(sampleItems),
-                        showClosedNotice = false,
+                        listState = listState,
+                        showClosedNotice = showClosedNotice,
                         onBack = {},
                         onRetry = {},
                         onSelectAttempt = {},
@@ -152,4 +154,21 @@ class AppUpdateScreenshotTest {
     @Config(qualifiers = "w390dp-h844dp-xhdpi")
     fun app_update_resume_list_390x844_dark_en() =
         captureResumeList("app_update_resume_list_390x844_dark_en", AppLocale.EN, ThemeMode.DARK)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun app_update_resume_list_360x640_fs200_light_vi() =
+        captureResumeList("app_update_resume_list_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT, fontScale = 2.0f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun app_update_resume_empty_closed_360x640_fs200_light_vi() =
+        captureResumeList(
+            name = "app_update_resume_empty_closed_360x640_fs200_light_vi",
+            locale = AppLocale.VI,
+            themeMode = ThemeMode.LIGHT,
+            fontScale = 2.0f,
+            listState = ResumeListState.Empty,
+            showClosedNotice = true,
+        )
 }

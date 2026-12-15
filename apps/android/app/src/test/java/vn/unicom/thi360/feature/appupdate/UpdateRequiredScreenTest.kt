@@ -11,13 +11,16 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -293,5 +296,87 @@ class UpdateRequiredScreenTest {
             "https://play.google.com/store/apps/details?id=vn.unicom.thi360",
             fallbackLaunched.single().dataString,
         )
+    }
+
+    @Test
+    fun resumeListEmptyAndErrorRemainReachableAt200PercentFontScaleAndOmitDanglingSeparator() {
+        var retried = 0
+        var selectedId: String? = null
+        val stateHolder = androidx.compose.runtime.mutableStateOf<ResumeListState>(
+            ResumeListState.Loaded(
+                listOf(
+                    ResumableAttemptItem(
+                        attemptId = "a-1",
+                        examCode = "HSA-2026-01",
+                        examName = "Đề luyện thi ĐGNL HSA số 1",
+                        examKindName = "",
+                        isStarting = false,
+                    ),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    ResumeAttemptListScreen(
+                        listState = stateHolder.value,
+                        showClosedNotice = true,
+                        onBack = {},
+                        onRetry = { retried += 1 },
+                        onSelectAttempt = { selectedId = it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("HSA-2026-01").assertIsDisplayed()
+        composeRule.onNodeWithText("HSA-2026-01 · ", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Làm tiếp").assertIsDisplayed()
+        composeRule.onNodeWithTag(AppUpdateTestTags.resumeAttemptCard("a-1")).performClick()
+        assertEquals("a-1", selectedId)
+
+        composeRule.runOnIdle { stateHolder.value = ResumeListState.Error }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AppUpdateTestTags.RESUME_LIST_RETRY)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, retried)
+
+        composeRule.runOnIdle { stateHolder.value = ResumeListState.Empty }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Bạn không có bài nào đang làm dở")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1024dp-xhdpi")
+    fun requiredScreenCapsContentWidthTo420dpOnTablet() {
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                UpdateRequiredScreen(
+                    onUpdateClick = {},
+                    onResumeClick = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val updateWidth = composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_UPDATE_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        val resumeWidth = composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue("Update button width ($updateWidth) must be capped at 420.dp", updateWidth <= 420.dp)
+        assertTrue("Resume button width ($resumeWidth) must be capped at 420.dp", resumeWidth <= 420.dp)
     }
 }
