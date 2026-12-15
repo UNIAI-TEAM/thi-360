@@ -50,7 +50,7 @@ final class ClosedGradingViewModel {
 
     init(
         pollerFactory: @escaping @Sendable () -> GradingPoller = { GradingPoller() },
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub
+        realtimeHub: RealtimeHub? = nil
     ) {
         self.pollerFactory = pollerFactory
         self.realtimeHub = realtimeHub

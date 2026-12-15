@@ -1,5 +1,115 @@
 import Foundation
 
+private final class SubscriptionToken: @unchecked Sendable {
+    private let onDeinit: @Sendable () -> Void
+
+    init(onDeinit: @escaping @Sendable () -> Void) {
+        self.onDeinit = onDeinit
+    }
+
+    deinit {
+        onDeinit()
+    }
+}
+
+private final class SubscriptionChannel: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [[SyncReason]] = []
+    private var waiter: CheckedContinuation<[SyncReason]?, Never>?
+    private var terminated = false
+    private var notifiedTermination = false
+    private let onTerminate: (@Sendable () -> Void)?
+
+    init(onTerminate: (@Sendable () -> Void)? = nil) {
+        self.onTerminate = onTerminate
+    }
+
+    func yield(_ reasons: [SyncReason]) {
+        let cont: CheckedContinuation<[SyncReason]?, Never>? = lock.withLock {
+            guard !terminated else { return nil }
+            if let existing = waiter {
+                waiter = nil
+                return existing
+            }
+            pending.append(reasons)
+            return nil
+        }
+        cont?.resume(returning: reasons)
+    }
+
+    func finish(clearBuffer: Bool, notify: Bool = false) {
+        let (cont, callback): (CheckedContinuation<[SyncReason]?, Never>?, (@Sendable () -> Void)?) = lock.withLock {
+            terminated = true
+            if clearBuffer {
+                pending.removeAll()
+            }
+            let existing = waiter
+            waiter = nil
+            var cb: (@Sendable () -> Void)?
+            if notify && !notifiedTermination {
+                notifiedTermination = true
+                cb = onTerminate
+            }
+            return (existing, cb)
+        }
+        cont?.resume(returning: nil)
+        callback?()
+    }
+
+    func next() async -> [SyncReason]? {
+        enum Immediate {
+            case value([SyncReason]?)
+            case suspend
+        }
+        let immediate: Immediate = lock.withLock {
+            if Task.isCancelled {
+                terminated = true
+                pending.removeAll()
+                return .value(nil)
+            }
+            if !pending.isEmpty {
+                return .value(pending.removeFirst())
+            }
+            if terminated {
+                return .value(nil)
+            }
+            return .suspend
+        }
+        if case let .value(val) = immediate {
+            return val
+        }
+
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                enum Action {
+                    case resume([SyncReason]?)
+                    case wait
+                }
+                let action: Action = lock.withLock {
+                    if Task.isCancelled {
+                        terminated = true
+                        pending.removeAll()
+                        return .resume(nil)
+                    }
+                    if !pending.isEmpty {
+                        return .resume(pending.removeFirst())
+                    }
+                    if terminated {
+                        return .resume(nil)
+                    }
+                    waiter = continuation
+                    return .wait
+                }
+                if case let .resume(val) = action {
+                    continuation.resume(returning: val)
+                }
+            }
+        } onCancel: {
+            self.finish(clearBuffer: true, notify: true)
+        }
+    }
+}
+
 actor RealtimeHub {
     static let readyTimeout: Duration = .seconds(10)
     static let silenceTimeout: Duration = .seconds(60)
@@ -8,7 +118,7 @@ actor RealtimeHub {
     private struct Subscription {
         let topic: RealtimeTopic
         let key: String?
-        let continuation: AsyncStream<[SyncReason]>.Continuation
+        let channel: SubscriptionChannel
     }
 
     private let openStream: RealtimeStreamOpener
@@ -100,6 +210,9 @@ actor RealtimeHub {
             if evictedAwaitingForegroundCycle {
                 sawBackgroundSinceEvicted = true
             }
+            // Cancel any sleeping reconnect timer while backgrounded without resetting the backoff step.
+            reconnectTask?.cancel()
+            reconnectTask = nil
             teardownConnection(resetReconnect: false)
             setHealth(.idle)
             return
@@ -118,15 +231,22 @@ actor RealtimeHub {
 
     func subscribe(topic: RealtimeTopic, key: String? = nil) -> AsyncStream<[SyncReason]> {
         let id = UUID()
-        return AsyncStream { continuation in
-            self.subscriptions[id] = Subscription(topic: topic, key: key, continuation: continuation)
-            continuation.onTermination = { [weak self] _ in
-                Task {
-                    await self?.removeSubscription(id)
-                }
+        let channel = SubscriptionChannel(onTerminate: { [weak self] in
+            Task {
+                await self?.removeSubscription(id)
             }
-            self.evaluateConnection()
+        })
+        let token = SubscriptionToken {
+            channel.finish(clearBuffer: true, notify: true)
         }
+        subscriptions[id] = Subscription(topic: topic, key: key, channel: channel)
+        evaluateConnection()
+        return AsyncStream(unfolding: {
+            _ = token
+            return await channel.next()
+        }, onCancel: {
+            channel.finish(clearBuffer: true, notify: true)
+        })
     }
 
     func healthStream() -> AsyncStream<Health> {
@@ -138,14 +258,6 @@ actor RealtimeHub {
                 Task {
                     await self?.removeHealthContinuation(id)
                 }
-            }
-        }
-    }
-
-    func notifyExternalSync(topic: RealtimeTopic, key: String? = nil, reason: SyncReason) {
-        for sub in subscriptions.values where sub.topic == topic {
-            if sub.key == nil || key == nil || sub.key == key {
-                sub.continuation.yield([reason])
             }
         }
     }
@@ -165,12 +277,13 @@ actor RealtimeHub {
         let active = subscriptions.values
         subscriptions.removeAll()
         for sub in active {
-            sub.continuation.finish()
+            // Discard buffered signals from the ending account/session so stale subscribers never wake after switch.
+            sub.channel.finish(clearBuffer: true)
         }
     }
 
     private func removeSubscription(_ id: UUID) {
-        subscriptions.removeValue(forKey: id)
+        guard subscriptions.removeValue(forKey: id) != nil else { return }
         if subscriptions.isEmpty {
             teardownConnection(resetReconnect: true)
             setHealth(.idle)
@@ -230,6 +343,8 @@ actor RealtimeHub {
     }
 
     private func runConnection(generation gen: UInt64, expectedSession: RealtimeSessionContext) async {
+        // Start the 10s ready timeout before openStream so proxies buffering response headers still fall back at 10s.
+        startReadyTimer(generation: gen)
         do {
             let result = try await openStream(expectedSession)
             guard !Task.isCancelled,
@@ -252,7 +367,6 @@ actor RealtimeHub {
                     return
                 }
                 activeClose = close
-                startReadyTimer(generation: gen)
 
                 do {
                     for try await frame in frames {
@@ -284,11 +398,7 @@ actor RealtimeHub {
                     forbiddenEpoch = expectedSession.epoch
                     setHealth(.unhealthy(.forbidden))
                 } else if statusCode == 401 {
-                    teardownConnection(resetReconnect: true)
-                    setHealth(.unhealthy(.closed))
-                    if canConnect {
-                        scheduleReconnect()
-                    }
+                    handleStreamEnded(generation: gen, reason: .closed)
                 } else {
                     handleStreamEnded(generation: gen, reason: .error)
                 }
@@ -355,7 +465,7 @@ actor RealtimeHub {
             if let topic = RealtimeTopic(rawValue: frame.event) {
                 for sub in subscriptions.values where sub.topic == topic {
                     if sub.key == nil || frame.key == nil || sub.key == frame.key {
-                        sub.continuation.yield([.signal])
+                        sub.channel.yield([.signal])
                     }
                 }
             }
@@ -365,7 +475,7 @@ actor RealtimeHub {
 
     private func broadcastToAll(_ reasons: [SyncReason]) {
         for sub in subscriptions.values {
-            sub.continuation.yield(reasons)
+            sub.channel.yield(reasons)
         }
     }
 

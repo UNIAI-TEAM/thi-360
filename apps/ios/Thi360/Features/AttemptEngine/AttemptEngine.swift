@@ -53,7 +53,7 @@ final class AttemptEngine {
         connectivity: ConnectivityMonitor,
         sessionIdGenerator: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
         idempotencyKeyGenerator: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        realtimeHub: RealtimeHub? = nil,
         autoStart: Bool = true
     ) {
         self.attemptId = attemptId

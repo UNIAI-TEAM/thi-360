@@ -538,7 +538,7 @@ struct SupportEditor: View {
 
         let poller = SupportUploadPoller(
             messageKey: key,
-            realtimeHub: session?.realtimeHub ?? RealtimeHubRegistry.shared.defaultHub
+            realtimeHub: session?.realtimeHub
         )
         await poller.run(
             initialPending: initialPending,
@@ -615,87 +615,49 @@ final class SupportUploadPoller {
         guard !initialPending.isEmpty else { return }
 
         var remaining = initialPending
-        var isCheckInFlight = false
-        var pendingSignalMakeup = false
-        var scheduleFinished = false
         var finished = false
-        var checkWaiters: [CheckedContinuation<Void, Never>] = []
-        var scheduleTask: Task<Void, Never>?
+        var scheduleFinished = false
+        var scheduleTaskRef: Task<Void, Never>?
 
-        func notifyCheckFinished() {
-            let waiters = checkWaiters
-            checkWaiters.removeAll()
-            for waiter in waiters {
-                waiter.resume()
-            }
-        }
-
-        func runSerializedCheck(allowMakeupAfterwards: Bool) async {
-            if isCheckInFlight {
-                if allowMakeupAfterwards {
-                    pendingSignalMakeup = true
-                }
-                await withCheckedContinuation { continuation in
-                    if !isCheckInFlight {
-                        continuation.resume()
-                    } else {
-                        checkWaiters.append(continuation)
-                    }
-                }
+        let checkGate = RealtimeSyncGate { _, _ in
+            guard !finished, !Task.isCancelled, isStillActive(), !remaining.isEmpty else {
+                finished = true
                 return
             }
+            let currentBatch = remaining
+            var stillPending: [SupportAttachment] = []
 
-            while !finished && !Task.isCancelled && isStillActive() && !remaining.isEmpty {
-                isCheckInFlight = true
-                let currentBatch = remaining
-                var stillPending: [SupportAttachment] = []
-
-                for file in currentBatch {
-                    guard !Task.isCancelled, isStillActive() else {
-                        isCheckInFlight = false
-                        finished = true
-                        notifyCheckFinished()
-                        return
-                    }
-                    do {
-                        if let remote = try await checkStatus(file) {
-                            try await onUpdate(remote)
-                            if remote.state == "PENDING" {
-                                stillPending.append(remote)
-                            }
-                        } else {
-                            // 404 keeps the file queued for the next scheduled check.
-                            stillPending.append(file)
-                        }
-                    } catch is CancellationError {
-                        isCheckInFlight = false
-                        finished = true
-                        notifyCheckFinished()
-                        return
-                    } catch {
-                        stillPending.append(file)
-                    }
-                }
-
-                remaining = stillPending
-                isCheckInFlight = false
-                notifyCheckFinished()
-
-                if remaining.isEmpty {
+            for file in currentBatch {
+                guard !Task.isCancelled, !finished, isStillActive() else {
                     finished = true
-                    scheduleTask?.cancel()
                     return
                 }
-
-                if pendingSignalMakeup {
-                    pendingSignalMakeup = false
-                    continue
+                do {
+                    if let remote = try await checkStatus(file) {
+                        try await onUpdate(remote)
+                        if remote.state == "PENDING" {
+                            stillPending.append(remote)
+                        }
+                    } else {
+                        // 404 keeps the file queued for the next scheduled check.
+                        stillPending.append(file)
+                    }
+                } catch is CancellationError {
+                    finished = true
+                    return
+                } catch {
+                    stillPending.append(file)
                 }
-                break
+            }
+
+            remaining = stillPending
+            if remaining.isEmpty {
+                finished = true
+                scheduleTaskRef?.cancel()
             }
         }
 
-        var realtimeTask: Task<Void, Never>?
+        let realtimeTask: Task<Void, Never>?
         if let realtimeHub {
             let key = messageKey
             realtimeTask = Task { @MainActor in
@@ -707,21 +669,16 @@ final class SupportUploadPoller {
                     guard reasons.contains(.signal) || reasons.contains(.resync) else {
                         continue
                     }
-                    if isCheckInFlight {
-                        pendingSignalMakeup = true
-                    } else if !scheduleFinished {
-                        await runSerializedCheck(allowMakeupAfterwards: false)
+                    if !scheduleFinished || checkGate.isBusy {
+                        checkGate.request(reasons)
                     }
                 }
             }
-        }
-        defer {
-            finished = true
-            scheduleTask?.cancel()
-            realtimeTask?.cancel()
+        } else {
+            realtimeTask = nil
         }
 
-        let task = Task { @MainActor in
+        let scheduleTask = Task { @MainActor in
             for seconds in delaysSeconds {
                 let duration = Duration.milliseconds(Int64((seconds * 1000.0).rounded()))
                 do {
@@ -732,18 +689,30 @@ final class SupportUploadPoller {
                 guard !Task.isCancelled, !finished, isStillActive(), !remaining.isEmpty else {
                     return
                 }
-                await runSerializedCheck(allowMakeupAfterwards: false)
+                await checkGate.requestAndWait([.foreground])
                 if remaining.isEmpty || finished {
                     return
                 }
             }
             scheduleFinished = true
-            if pendingSignalMakeup && !remaining.isEmpty && !Task.isCancelled && isStillActive() {
-                pendingSignalMakeup = false
-                await runSerializedCheck(allowMakeupAfterwards: false)
+        }
+        scheduleTaskRef = scheduleTask
+
+        defer {
+            finished = true
+            scheduleTask.cancel()
+            realtimeTask?.cancel()
+            checkGate.dispose()
+        }
+
+        await withTaskCancellationHandler {
+            await scheduleTask.value
+        } onCancel: {
+            scheduleTask.cancel()
+            realtimeTask?.cancel()
+            Task { @MainActor in
+                checkGate.dispose()
             }
         }
-        scheduleTask = task
-        await task.value
     }
 }

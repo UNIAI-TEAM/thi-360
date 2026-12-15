@@ -78,9 +78,11 @@ final class RealtimeHubTests: XCTestCase {
         let opened5 = await waitUntilCondition { driver.openCalls.count == 5 }
         XCTAssertTrue(opened5, "Fourth reconnect fires at 60s")
 
-        // Background defers reconnects completely.
+        // Background cancels sleeping reconnect timer immediately without resetting backoff step.
         await clock.waitForWaiter()
         await hub.setForeground(false)
+        let waitersCleared = await waitUntilCondition { clock.activeWaiterCount == 0 }
+        XCTAssertTrue(waitersCleared, "Entering background must cancel pending reconnectTask immediately")
         await clock.advance(by: .seconds(600))
         XCTAssertEqual(driver.openCalls.count, 5, "No reconnect allowed while in background")
 
@@ -304,21 +306,140 @@ final class RealtimeHubTests: XCTestCase {
         XCTAssertEqual(batches[0], [.signal])
         XCTAssertEqual(batches[1], [.signal, .push, .resync])
     }
-}
 
-private final class LockedBox<T>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: T
+    @MainActor
+    func testSyncGateResetDuringInFlightLoadDoesNotCorruptNewLoop() async {
+        let gate1 = TestAsyncGate()
+        let gate2 = TestAsyncGate()
+        let gate3 = TestAsyncGate()
 
-    init(_ value: T) {
-        self.value = value
+        var startedCount = 0
+        var postResetActive = 0
+        var postResetMaxConcurrent = 0
+
+        let syncGate = RealtimeSyncGate { _, _ in
+            startedCount += 1
+            let callIndex = startedCount
+            if callIndex >= 2 {
+                postResetActive += 1
+                postResetMaxConcurrent = max(postResetMaxConcurrent, postResetActive)
+            }
+            defer {
+                if callIndex >= 2 {
+                    postResetActive -= 1
+                }
+            }
+
+            switch callIndex {
+            case 1:
+                // Simulate a load that finishes cleanly after cancellation (like executeUnreadRefresh swallowing errors).
+                await gate1.enterAndWait()
+            case 2:
+                await gate2.enterAndWait()
+            default:
+                await gate3.enterAndWait()
+            }
+        }
+
+        syncGate.request(.signal)
+        await gate1.waitUntilEntered()
+        XCTAssertEqual(startedCount, 1)
+
+        // Reset while load #1 is in flight, then start load #2.
+        syncGate.reset()
+        syncGate.request(.signal)
+        await gate2.waitUntilEntered()
+        XCTAssertEqual(startedCount, 2)
+
+        // When load #1 exits after reset, it must NOT overwrite isRunning of load #2.
+        await gate1.release()
+        for _ in 0..<15 { await Task.yield() }
+
+        syncGate.request(.push)
+        for _ in 0..<15 { await Task.yield() }
+        XCTAssertEqual(startedCount, 2, "Stale drainLoop exit after reset must not allow a concurrent load #3 while load #2 is running")
+        XCTAssertEqual(postResetMaxConcurrent, 1)
+
+        await gate2.release()
+        await gate3.waitUntilEntered()
+        XCTAssertEqual(startedCount, 3)
+        XCTAssertEqual(postResetMaxConcurrent, 1)
+        await gate3.release()
     }
 
-    func snapshot() -> T {
-        lock.withLock { value }
-    }
+    func testOpenStreamHangingPastReadyTimeoutMarksUnhealthyAndConsecutive401BacksOff() async {
+        // Part A: openStream hanging before response headers times out at 10s into .unhealthy(.readyTimeout).
+        do {
+            let clock = FakeRealtimeClock()
+            let driver = MockSseHubDriver()
+            let openCancelled = LockedBox<Bool>(false)
+            driver.enqueue { _ in
+                do {
+                    try await Task.sleep(for: .seconds(120))
+                } catch is CancellationError {
+                    openCancelled.set(true)
+                    throw CancellationError()
+                }
+                return .rejected(statusCode: 503, code: nil)
+            }
 
-    func append<E>(contentsOf elements: [E]) where T == [E] {
-        lock.withLock { value.append(contentsOf: elements) }
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+            await hub.setSession(sessionA)
+            let subTask = Task {
+                let s = await hub.subscribe(topic: .attempt, key: "att-hang")
+                for await _ in s {}
+            }
+            defer { subTask.cancel() }
+
+            let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+            XCTAssertTrue(opened)
+            await clock.waitForWaiter()
+            await clock.advance(by: .seconds(10))
+
+            let timedOut = await waitUntilCondition { await hub.health() == .unhealthy(.readyTimeout) }
+            XCTAssertTrue(timedOut, "Hanging openStream past 10s must enter .unhealthy(.readyTimeout)")
+            let cancelled = await waitUntilCondition { openCancelled.snapshot() }
+            XCTAssertTrue(cancelled, "Ready timeout must cancel the hung openStream task")
+        }
+
+        // Part B: Consecutive 401 rejections back off 5s -> 10s instead of looping every 5s.
+        do {
+            let clock = FakeRealtimeClock()
+            let driver = MockSseHubDriver()
+            driver.enqueue { _ in .rejected(statusCode: 401, code: "UNAUTHENTICATED") }
+            driver.enqueue { _ in .rejected(statusCode: 401, code: "UNAUTHENTICATED") }
+            let stream3 = driver.enqueueOpen()
+
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+            await hub.setSession(sessionA)
+            let subTask = Task {
+                let s = await hub.subscribe(topic: .learnerBell, key: nil)
+                for await _ in s {}
+            }
+            defer { subTask.cancel() }
+
+            let first401 = await waitUntilCondition {
+                let h = await hub.health()
+                return driver.openCalls.count == 1 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(5)
+            }
+            XCTAssertTrue(first401)
+            await clock.advance(by: .seconds(5))
+
+            let second401 = await waitUntilCondition {
+                let h = await hub.health()
+                return driver.openCalls.count == 2 && h == .unhealthy(.closed) && clock.recordedSleepDurations.last == .seconds(10)
+            }
+            XCTAssertTrue(second401, "First 401 reconnect fires at 5s and schedules 10s backoff")
+            await clock.advance(by: .seconds(5))
+            await clock.settle()
+            XCTAssertEqual(driver.openCalls.count, 2, "Second 401 must back off to 10s, not retry at 5s")
+
+            await clock.advance(by: .seconds(5))
+            let thirdOpen = await waitUntilCondition { driver.openCalls.count == 3 }
+            XCTAssertTrue(thirdOpen, "Second 401 reconnect fires at 10s")
+            stream3.send(SseFrame(event: "ready"))
+            let healthy = await waitUntilCondition { await hub.health().isHealthy }
+            XCTAssertTrue(healthy)
+        }
     }
 }

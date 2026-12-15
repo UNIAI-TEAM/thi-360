@@ -90,8 +90,7 @@ final class SupportFilePreviewTests: XCTestCase {
         // Case 1: Keeps 5s HEAD even when healthy + immediate HEAD on matching signal -> revoked when HEAD returns false.
         do {
             let clock = FakeRealtimeClock()
-            let countLock = NSLock()
-            var headCalls = 0
+            let headCalls = LockedBox<Int>(0)
             var revoked = false
 
             let monitorTask = Task {
@@ -102,9 +101,9 @@ final class SupportFilePreviewTests: XCTestCase {
                     clock: clock,
                     realtimeHub: hub,
                     headCheck: {
-                        let call = countLock.withLock { () -> Int in
-                            headCalls += 1
-                            return headCalls
+                        let call = headCalls.modify { value in
+                            value += 1
+                            return value
                         }
                         return call < 2 // 1st (5s) ok, 2nd (signal) revoked!
                     },
@@ -116,19 +115,19 @@ final class SupportFilePreviewTests: XCTestCase {
 
             await clock.waitForWaiter()
             await clock.advance(by: .seconds(5))
-            let got5sHead = await waitUntilCondition { countLock.withLock { headCalls } == 1 }
+            let got5sHead = await waitUntilCondition { headCalls.snapshot() == 1 }
             XCTAssertTrue(got5sHead, "D-6: HEAD must still run every 5s when SSE channel is healthy")
             XCTAssertFalse(revoked)
 
             // Non-matching ticketId ignored.
             sseStream.send(SseFrame(event: "support.upload", key: ticketB.uuidString.lowercased()))
             await clock.settle()
-            XCTAssertEqual(countLock.withLock { headCalls }, 1)
+            XCTAssertEqual(headCalls.snapshot(), 1)
 
             // Matching ticketId triggers immediate HEAD -> returns false -> revokes preview!
             sseStream.send(SseFrame(event: "support.upload", key: ticketA.uuidString.lowercased()))
             await monitorTask.value
-            XCTAssertEqual(countLock.withLock { headCalls }, 2)
+            XCTAssertEqual(headCalls.snapshot(), 2)
             XCTAssertTrue(revoked, "Rejected HEAD after support.upload signal must close preview")
         }
 
@@ -156,5 +155,53 @@ final class SupportFilePreviewTests: XCTestCase {
             await monitorTask.value
             XCTAssertTrue(revoked, "Network error on HEAD must close preview")
         }
+    }
+
+    @MainActor func testPreviewMonitorCancelsImmediatelyWithoutAdvancingClock() async {
+        let ticketA = UUID()
+        let fileId = UUID()
+
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        let clock = FakeRealtimeClock()
+        let finished = LockedBox<Bool>(false)
+        let monitorTask = Task {
+            await SupportFilePreviewMonitor.monitor(
+                ticketId: ticketA,
+                fileId: fileId,
+                interval: .seconds(5),
+                clock: clock,
+                realtimeHub: hub,
+                headCheck: { true },
+                onRevoked: {}
+            )
+            finished.set(true)
+        }
+        defer {
+            monitorTask.cancel()
+            Task { await clock.advance(by: .seconds(10)) }
+        }
+
+        await clock.waitForWaiter()
+        let subAttached = await waitUntilCondition { await hub.subscriberCount() == 2 }
+        XCTAssertTrue(subAttached)
+
+        monitorTask.cancel()
+        let exitedPromptly = await waitUntilCondition(timeoutSeconds: 0.4) { finished.snapshot() }
+        XCTAssertTrue(exitedPromptly, "Cancelling SupportFilePreviewMonitor.monitor must exit immediately without advancing clock")
+        XCTAssertEqual(clock.activeWaiterCount, 0, "Cancelled preview monitor must cancel pending 5s sleep immediately")
+        let unsubscribed = await waitUntilCondition(timeoutSeconds: 0.4) { await hub.subscriberCount() == 1 }
+        XCTAssertTrue(unsubscribed, "Cancelled preview monitor must release its RealtimeHub subscriber immediately")
     }
 }

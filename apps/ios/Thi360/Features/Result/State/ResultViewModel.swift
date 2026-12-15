@@ -29,7 +29,7 @@ final class ResultViewModel {
         repository: ResultRepository,
         poller: GradingPoller = GradingPoller(),
         connectivityMonitor: ConnectivityMonitor? = nil,
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub
+        realtimeHub: RealtimeHub? = nil
     ) {
         self.attemptId = attemptId
         self.repository = repository

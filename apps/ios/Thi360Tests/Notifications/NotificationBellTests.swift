@@ -583,10 +583,12 @@ final class NotificationBellTests: XCTestCase {
 
         // While GET #1 is in flight, both foreground push AND SSE learner.bell arrive -> coalesce to ONE follow-up GET!
         sseStream.send(SseFrame(event: "learner.bell"))
-        bell.requestSync(reason: .push)
-        await hub.notifyExternalSync(topic: .learnerBell, reason: .push)
+        let pushRefreshTask = Task {
+            await bell.refreshUnreadCountNow()
+        }
 
         await inFlightGate.release()
+        await pushRefreshTask.value
         let updated = await waitUntilCondition { await MainActor.run { bell.unreadCount == 4 } }
         XCTAssertTrue(updated)
         XCTAssertEqual(
@@ -602,5 +604,73 @@ final class NotificationBellTests: XCTestCase {
         )
         XCTAssertTrue(readAllReq.path.contains("supports=ANNOUNCEMENT"), "Read-all must send supports=ANNOUNCEMENT: \(readAllReq.path)")
         XCTAssertTrue(readAllReq.path.contains("expectedPrincipal=\(principal)"), "Read-all must send expectedPrincipal: \(readAllReq.path)")
+    }
+
+    func testStopAndBackgroundCancelInFlightAndQueuedFollowUpGet() async throws {
+        let principal = "principal-bell-stop-1"
+
+        for mode in ["stop", "background"] {
+            let inFlightGate = TestAsyncGate()
+            let driver = MockSseHubDriver()
+            let sseStream = driver.enqueueOpen()
+            let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+            await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: principal, epoch: 1))
+
+            let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+                initialTokens: AccountTestFactory.sampleTokens()
+            ) { transport in
+                transport.enqueue(method: .get, path: "/api/v1/me/notifications/unread-count", handlers: [
+                    { _ in
+                        await inFlightGate.enterAndWait()
+                        return ContractFakeTransport.jsonResponse(
+                            statusCode: 200,
+                            data: Data(#"{"count":2}"#.utf8),
+                            headers: ["Thi360-Principal": principal]
+                        )
+                    },
+                    { _ in
+                        ContractFakeTransport.jsonResponse(
+                            statusCode: 200,
+                            data: Data(#"{"count":9}"#.utf8),
+                            headers: ["Thi360-Principal": principal]
+                        )
+                    }
+                ])
+            }
+            sessionStore.apiClient.principalStore.bind(principal)
+
+            let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+            let bell = NotificationBellModel(repository: repo, clock: FakePollClock(), realtimeHub: hub)
+            bell.start(isSceneActive: true)
+            defer { bell.stop() }
+
+            await inFlightGate.waitUntilEntered()
+            _ = await waitUntilCondition { driver.openCalls.count == 1 }
+            sseStream.send(SseFrame(event: "ready"))
+            _ = await waitUntilCondition { await hub.health().isHealthy }
+
+            // Queue both an SSE signal and a foreground push refresh while GET #1 is still in flight.
+            sseStream.send(SseFrame(event: "learner.bell"))
+            let queuedPushTask = Task {
+                await bell.refreshUnreadCountNow()
+            }
+            for _ in 0..<10 { await Task.yield() }
+
+            if mode == "stop" {
+                bell.stop()
+            } else {
+                bell.setSceneActive(false)
+            }
+
+            await inFlightGate.release()
+            await queuedPushTask.value
+            for _ in 0..<25 { await Task.yield() }
+
+            XCTAssertEqual(
+                transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+                1,
+                "NotificationBellModel.\(mode) must cancel queued follow-up GET in syncGate"
+            )
+        }
     }
 }

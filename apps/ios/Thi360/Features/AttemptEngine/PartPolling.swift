@@ -24,7 +24,6 @@ final class PartPolling {
     private var sleepTask: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var currentHealth: Health = .idle
-    private var wasDilated = false
     private var pendingFallbackFromHealthy = false
     private var isPollInFlight = false
     private var pendingSync = false
@@ -33,7 +32,7 @@ final class PartPolling {
     init(
         clock: any EngineClock,
         attemptId: String? = nil,
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        realtimeHub: RealtimeHub? = nil,
         onPoll: @escaping @MainActor () async -> Void
     ) {
         self.clock = clock
@@ -79,7 +78,6 @@ final class PartPolling {
         healthTask = nil
         isPollInFlight = false
         pendingSync = false
-        wasDilated = false
         pendingFallbackFromHealthy = false
         mode = .idle
     }
@@ -111,7 +109,6 @@ final class PartPolling {
                 self.currentHealth = nextHealth
                 switch nextHealth {
                 case .healthy:
-                    self.wasDilated = true
                     self.pendingFallbackFromHealthy = true
                 case .unhealthy:
                     if self.pendingFallbackFromHealthy {
@@ -139,7 +136,6 @@ final class PartPolling {
         let health = await realtimeHub.health()
         currentHealth = health
         if health.isHealthy {
-            wasDilated = true
             pendingFallbackFromHealthy = true
         }
     }
@@ -152,7 +148,6 @@ final class PartPolling {
             if !pendingSync {
                 let interval = effectiveInterval(Self.generatingInterval, currentHealth)
                 if currentHealth.isHealthy && interval > Self.generatingInterval {
-                    wasDilated = true
                     pendingFallbackFromHealthy = true
                 }
                 await interruptibleSleep(for: interval, generation: activeGen)
@@ -188,7 +183,6 @@ final class PartPolling {
             if !pendingSync {
                 let interval = effectiveInterval(Self.choiceTimeoutRepeatDelay, currentHealth)
                 if currentHealth.isHealthy && interval > Self.choiceTimeoutRepeatDelay {
-                    wasDilated = true
                     pendingFallbackFromHealthy = true
                 }
                 await interruptibleSleep(for: interval, generation: activeGen)

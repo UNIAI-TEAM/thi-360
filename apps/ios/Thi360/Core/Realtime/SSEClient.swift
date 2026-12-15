@@ -29,6 +29,11 @@ enum SSEClient {
                         return .rejected(statusCode: 502, code: "MISSING_SSE_PRINCIPAL")
                     }
                     if capturedPrincipal != session.principal {
+                        apiClient.principalStore.reportMismatch(
+                            expected: session.principal,
+                            received: capturedPrincipal,
+                            requestEpoch: session.epoch
+                        )
                         return .mismatch
                     }
                 }

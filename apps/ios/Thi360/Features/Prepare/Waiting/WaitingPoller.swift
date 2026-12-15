@@ -52,7 +52,6 @@ final class WaitingPoller {
     private var sleepTask: Task<Void, Never>?
     private var loopGeneration: UInt64 = 0
     private var currentHealth: Health = .idle
-    private var wasDilated = false
     private var pendingFallbackFromHealthy = false
     private var isPollInFlight = false
     private var pendingSync = false
@@ -62,7 +61,7 @@ final class WaitingPoller {
         clock: any PrepareClock = SystemPrepareClock(),
         api: any PrepareAPIClientProtocol,
         initialElapsedSeconds: TimeInterval = 0,
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        realtimeHub: RealtimeHub? = nil,
         onReady: @escaping @MainActor (String) -> Void = { _ in },
         onAborted: @escaping @MainActor (String?) -> Void = { _ in },
         onPhaseChanged: @escaping @MainActor (WaitingPhase) -> Void = { _ in }
@@ -178,7 +177,6 @@ final class WaitingPoller {
                     self.currentHealth = nextHealth
                     switch nextHealth {
                     case .healthy:
-                        self.wasDilated = true
                         self.pendingFallbackFromHealthy = true
                     case .unhealthy:
                         if self.pendingFallbackFromHealthy {
@@ -199,7 +197,6 @@ final class WaitingPoller {
                 guard !Task.isCancelled, self.loopGeneration == activeGen, !self.isTerminated, self.isForeground else { return }
                 self.currentHealth = initialHealth
                 if initialHealth.isHealthy {
-                    self.wasDilated = true
                     self.pendingFallbackFromHealthy = true
                 }
             }
@@ -213,7 +210,6 @@ final class WaitingPoller {
                     : Self.fastIntervalSeconds
                 nextDelay = effectiveIntervalSeconds(baseDelay, self.currentHealth)
                 if self.currentHealth.isHealthy && nextDelay > baseDelay {
-                    self.wasDilated = true
                     self.pendingFallbackFromHealthy = true
                 }
             }
@@ -271,7 +267,6 @@ final class WaitingPoller {
                 } else {
                     nextDelay = effectiveIntervalSeconds(baseDelay, self.currentHealth)
                     if self.currentHealth.isHealthy && nextDelay > baseDelay {
-                        self.wasDilated = true
                         self.pendingFallbackFromHealthy = true
                     }
                 }
@@ -292,11 +287,19 @@ final class WaitingPoller {
         guard !Task.isCancelled, loopGeneration == activeGen else {
             return false
         }
+        if realtimeHub == nil {
+            _ = try? await clock.sleep(seconds: seconds)
+            return false
+        }
         let task = Task<Void, Never> { [clock] in
             _ = try? await clock.sleep(seconds: seconds)
         }
         sleepTask = task
-        await task.value
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
         if loopGeneration == activeGen, sleepTask == task {
             sleepTask = nil
         }

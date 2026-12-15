@@ -80,7 +80,8 @@ private struct ResultRouteHostView: View {
                             viewModel = ResultViewModel(
                                 attemptId: attemptId,
                                 repository: repo,
-                                connectivityMonitor: connectivityMonitor
+                                connectivityMonitor: connectivityMonitor,
+                                realtimeHub: sessionStore.realtimeHub
                             )
                         }
                 }
@@ -160,7 +161,8 @@ private struct ReviewRouteHostView: View {
                                 attemptId: attemptId,
                                 repository: repo,
                                 assetSource: assetSource,
-                                connectivityMonitor: connectivityMonitor
+                                connectivityMonitor: connectivityMonitor,
+                                realtimeHub: sessionStore.realtimeHub
                             )
                         }
                 }

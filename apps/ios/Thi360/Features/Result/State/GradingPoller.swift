@@ -224,8 +224,10 @@ actor GradingPoller {
             pollTask?.cancel()
             pollTask = nil
             cancelRealtimeSubscriptions()
+            currentHealth = .idle
             isPollInFlight = false
             pendingSync = false
+            pendingFallbackFromHealthy = false
             phase = .paused(deadline: deadline)
             return
         }
@@ -428,6 +430,9 @@ actor GradingPoller {
         activeSchedule = schedule
         activeMode = schedule.mode
         activeDeadline = deadline
+        if pollImmediately {
+            pendingFallbackFromHealthy = false
+        }
         phase = .polling(deadline: deadline ?? .zero)
 
         pollTask = Task { [weak self] in
@@ -500,6 +505,7 @@ actor GradingPoller {
                     pendingSync = false
                 } else if let deadline = currentDeadline, driver.elapsed() >= deadline {
                     if let fallbackMode = currentSchedule.fallback {
+                        let hadDilated = wasDilated
                         if currentSchedule.mode == .pendingReviewAi {
                             aiFastWindowExhausted = true
                         }
@@ -509,9 +515,12 @@ actor GradingPoller {
                         activeMode = currentSchedule.mode
                         activeDeadline = currentDeadline
                         wasDilated = false
+                        pendingFallbackFromHealthy = false
                         deadlineMakeupCompleted = false
                         phase = .polling(deadline: currentDeadline ?? .zero)
-                        continue
+                        if !hadDilated {
+                            continue
+                        }
                     } else if wasDilated && !deadlineMakeupCompleted {
                         // Fall through to execute the single post-deadline makeup GET.
                     } else {

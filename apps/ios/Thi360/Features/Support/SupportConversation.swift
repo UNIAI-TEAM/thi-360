@@ -175,7 +175,7 @@ struct SupportConversation: View {
                     await SupportFilePreviewMonitor.monitor(
                         ticketId: id,
                         fileId: item.fileID,
-                        realtimeHub: session?.realtimeHub ?? RealtimeHubRegistry.shared.defaultHub,
+                        realtimeHub: session?.realtimeHub,
                         headCheck: {
                             guard case .ok = try await services.gateway.client.headMySupportFile(path: .init(id: item.fileID.uuidString)) else {
                                 return false
@@ -241,7 +241,7 @@ private struct SupportPDF: UIViewRepresentable {
 
 @MainActor
 enum SupportFilePreviewMonitor {
-    static let defaultInterval: Duration = .seconds(5)
+    nonisolated static let defaultInterval: Duration = .seconds(5)
 
     static func monitor(
         ticketId: UUID,
@@ -281,7 +281,7 @@ enum SupportFilePreviewMonitor {
             }
         }
 
-        var realtimeTask: Task<Void, Never>?
+        let realtimeTask: Task<Void, Never>?
         if let realtimeHub {
             let key = ticketId.uuidString.lowercased()
             realtimeTask = Task { @MainActor in
@@ -296,6 +296,8 @@ enum SupportFilePreviewMonitor {
                     }
                 }
             }
+        } else {
+            realtimeTask = nil
         }
 
         defer {
@@ -310,7 +312,12 @@ enum SupportFilePreviewMonitor {
                     _ = try? await clock.sleep(for: interval)
                 }
                 sleepTask = task
-                await task.value
+                await withTaskCancellationHandler {
+                    await task.value
+                } onCancel: {
+                    task.cancel()
+                    realtimeTask?.cancel()
+                }
                 if sleepTask == task {
                     sleepTask = nil
                 }

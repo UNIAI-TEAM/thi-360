@@ -60,7 +60,7 @@ final class AnalysisViewModel {
         connectivityMonitor: ConnectivityMonitor? = nil,
         pollInterval: Duration = .seconds(2),
         pollSleep: (@Sendable (Duration) async throws -> Void)? = nil,
-        realtimeHub: RealtimeHub? = RealtimeHubRegistry.shared.defaultHub,
+        realtimeHub: RealtimeHub? = nil,
         pollClock: (any RealtimeClock)? = nil
     ) {
         self.api = api
