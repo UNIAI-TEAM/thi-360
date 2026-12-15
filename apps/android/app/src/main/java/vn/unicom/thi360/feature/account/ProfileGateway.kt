@@ -186,8 +186,8 @@ class OpenApiProfileGateway(
                 client.newCall(request).execute().use { response ->
                     when {
                         response.isSuccessful -> {
-                            val bytes = response.body?.bytes()
-                            if (bytes != null && bytes.isNotEmpty()) {
+                            val bytes = response.body.bytes()
+                            if (bytes.isNotEmpty()) {
                                 AvatarSourceFetchResult.Success(bytes)
                             } else {
                                 AvatarSourceFetchResult.Failed

@@ -233,6 +233,8 @@ internal fun AvatarEditorScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryFill,
                         contentColor = colors.onPrimary,
+                        disabledContainerColor = if (isSaving) colors.primaryFill else colors.border,
+                        disabledContentColor = if (isSaving) colors.onPrimary else colors.textMuted,
                     ),
                     modifier = Modifier
                         .weight(1f)
