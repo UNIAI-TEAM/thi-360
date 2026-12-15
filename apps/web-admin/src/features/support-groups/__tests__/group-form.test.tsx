@@ -271,4 +271,48 @@ describe("GroupFormDialog (AC-1)", () => {
     expect(await screen.findByText("Tên nhóm tối đa 80 ký tự.")).toBeInTheDocument();
     await waitFor(() => expect(nameEn).toHaveFocus());
   });
+
+  it("R2-3: onVersionConflict trả về promise bị reject không che câu báo xung đột và không khóa nút Lưu thay đổi mãi", async () => {
+    const user = userEvent.setup();
+    let rejectRefetch: ((err: Error) => void) | null = null;
+    const onVersionConflict = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectRefetch = reject;
+        }),
+    );
+    const deps = makeDeps({
+      updateSupportGroup: vi.fn(async () => {
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      }),
+    });
+
+    renderWithProviders(
+      <GroupFormDialog
+        open
+        onOpenChange={vi.fn()}
+        editingGroup={makeGroup({ id: "grp-1", version: 4 })}
+        deps={deps}
+        onSaved={vi.fn()}
+        onVersionConflict={onVersionConflict}
+      />,
+    );
+
+    const saveBtn = screen.getByRole("button", { name: "Lưu thay đổi" });
+    await user.click(saveBtn);
+
+    await waitFor(() => expect(onVersionConflict).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(saveBtn).toHaveAttribute("aria-busy", "true");
+    expect(saveBtn).toHaveAttribute("aria-disabled", "true");
+
+    rejectRefetch!(new Error("refetch network error"));
+    await waitFor(() => expect(saveBtn).not.toHaveAttribute("aria-busy"));
+    expect(saveBtn).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+  });
 });

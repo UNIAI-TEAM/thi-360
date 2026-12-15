@@ -421,4 +421,150 @@ describe("SupportGroupsListView (AC-2 & AC-2a)", () => {
     const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
     expect(await within(table).findByRole("link", { name: "Tiếp nhận chung" })).toBeInTheDocument();
   });
+
+  it("R2-1: nhóm biến mất sau refetch 409 vẫn giữ hộp Sửa tên nhóm cùng chữ đang gõ, báo nhóm không còn và không gọi createSupportGroup", async () => {
+    const user = userEvent.setup();
+    let groups = sampleGroups();
+    const listMock = vi.fn(async () => groups);
+    const createMock = vi.fn<SupportGroupsApiDeps["createSupportGroup"]>();
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        groups = groups.filter((g) => g.id !== "22222222-2222-4222-8222-222222222222");
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      });
+
+    renderList(
+      makeDeps({
+        listSupportGroups: listMock,
+        createSupportGroup: createMock,
+        updateSupportGroup: updateMock,
+      }),
+    );
+
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    await user.click(
+      await within(table).findByRole("button", { name: "Sửa tên nhóm Hỗ trợ kỹ thuật" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    const nameVi = within(dialog).getByRole("textbox", { name: /Tên tiếng Việt/ });
+    await user.clear(nameVi);
+    await user.type(nameVi, "Hỗ trợ kỹ thuật bản nháp");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+
+    expect(within(dialog).getByRole("heading", { name: "Sửa tên nhóm" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("heading", { name: "Thêm nhóm hỗ trợ" })).toBeNull();
+    expect(within(dialog).getByRole("textbox", { name: /Tên tiếng Việt/ })).toHaveValue(
+      "Hỗ trợ kỹ thuật bản nháp",
+    );
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/không còn tồn tại/i);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it("R2-1: hộp lý do khi nhóm biến mất không biến mất đột ngột, báo nhóm không còn và đóng sẽ xóa thao tác đang chờ", async () => {
+    const user = userEvent.setup();
+    const initial = sampleGroups();
+    let groups = initial;
+    const listMock = vi.fn(async () => groups);
+    const suspendMock = vi
+      .fn<SupportGroupsApiDeps["suspendSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        groups = initial.filter((g) => g.id !== "22222222-2222-4222-8222-222222222222");
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      });
+
+    const { client } = renderList(
+      makeDeps({
+        listSupportGroups: listMock,
+        suspendSupportGroup: suspendMock,
+      }),
+    );
+
+    await openRowMenu(user, "Hỗ trợ kỹ thuật");
+    await user.click(await screen.findByRole("menuitem", { name: "Tạm ngưng nhóm" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Tạm ngưng nhóm" }));
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+
+    const stillOpenDialog = screen.getByRole("dialog");
+    expect(within(stillOpenDialog).getByRole("heading", { name: "Tạm ngưng nhóm?" })).toBeInTheDocument();
+    expect(within(stillOpenDialog).getByRole("alert")).toHaveTextContent(/không còn tồn tại/i);
+
+    await user.click(within(stillOpenDialog).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    groups = initial;
+    await client.invalidateQueries();
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("R2-3: sau 409 VERSION_CONFLICT nút Lưu thay đổi giữ đang chạy tới khi refetch xong rồi mới gửi version mới", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let groups = sampleGroups();
+    let resolveRefetch: ((next: SupportGroup[]) => void) | null = null;
+    const listMock = vi
+      .fn<() => Promise<SupportGroup[]>>()
+      .mockResolvedValueOnce(groups)
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup[]>((resolve) => {
+            resolveRefetch = resolve;
+          }),
+      )
+      .mockImplementation(async () => groups);
+
+    const updateMock = vi
+      .fn<SupportGroupsApiDeps["updateSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        groups = groups.map((g) =>
+          g.id === "22222222-2222-4222-8222-222222222222" ? { ...g, version: 3 } : g,
+        );
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (id, body) => ({
+        ...(groups.find((g) => g.id === id) ?? groups[1]!),
+        nameVi: body.nameVi,
+        nameEn: body.nameEn,
+        version: body.version + 1,
+      }));
+
+    renderList(makeDeps({ listSupportGroups: listMock, updateSupportGroup: updateMock }));
+
+    const table = await screen.findByRole("table", { name: "Nhóm hỗ trợ" });
+    await user.click(
+      await within(table).findByRole("button", { name: "Sửa tên nhóm Hỗ trợ kỹ thuật" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    const nameVi = within(dialog).getByRole("textbox", { name: /Tên tiếng Việt/ });
+    await user.clear(nameVi);
+    await user.type(nameVi, "Hỗ trợ kỹ thuật mới");
+    const saveBtn = within(dialog).getByRole("button", { name: "Lưu thay đổi" });
+    await user.click(saveBtn);
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(saveBtn).toHaveAttribute("aria-busy", "true");
+    expect(saveBtn).toHaveAttribute("aria-disabled", "true");
+
+    resolveRefetch!(groups);
+    await waitFor(() => expect(saveBtn).not.toHaveAttribute("aria-busy"));
+    expect(saveBtn).not.toHaveAttribute("aria-disabled");
+
+    await user.click(saveBtn);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock).toHaveBeenNthCalledWith(2, "22222222-2222-4222-8222-222222222222", {
+      nameVi: "Hỗ trợ kỹ thuật mới",
+      nameEn: "Technical Support",
+      version: 3,
+    });
+  });
 });

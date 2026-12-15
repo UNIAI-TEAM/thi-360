@@ -586,4 +586,116 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
       reason: "Chuyển tiếp nhận ca sáng",
     });
   });
+
+  it("R2-2: bấm nút Thử lại hoặc vùng danh sách/đệm bên trong MemberPicker không đóng hộp; Escape đóng và trả focus, Tab và bấm ra ngoài vẫn đóng", async () => {
+    const user = userEvent.setup();
+    const searchMock = vi
+      .fn<SupportGroupsApiDeps["searchSupportGroupMemberCandidates"]>()
+      .mockRejectedValueOnce(new SupportGroupsApiError(500, "boom"))
+      .mockResolvedValue(CANDIDATES);
+
+    renderDetail(makeDeps({ searchSupportGroupMemberCandidates: searchMock }));
+
+    const addBtn = await screen.findByRole("button", { name: "Thêm thành viên" });
+    await user.click(addBtn);
+
+    const retryBtn = await screen.findByRole("button", { name: "Thử lại" });
+    await user.click(retryBtn);
+    await waitFor(() => expect(searchMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("dialog", { name: "Chọn người để thêm" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Phạm Quốc Hưng/ })).toBeInTheDocument();
+
+    const searchInput = screen.getByRole("combobox", { name: "Chọn người để thêm" });
+    await user.type(searchInput, "quoc");
+    const listbox = screen.getByRole("listbox", { name: "Chọn người để thêm" });
+    await user.click(listbox);
+
+    expect(screen.getByRole("dialog", { name: "Chọn người để thêm" })).toBeInTheDocument();
+    expect(searchInput).toHaveValue("quoc");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Chọn người để thêm" })).toBeNull();
+      expect(addBtn).toHaveFocus();
+    });
+
+    await user.click(addBtn);
+    expect(await screen.findByRole("dialog", { name: "Chọn người để thêm" })).toBeInTheDocument();
+    await user.tab();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Chọn người để thêm" })).toBeNull();
+    });
+
+    await user.click(addBtn);
+    expect(await screen.findByRole("dialog", { name: "Chọn người để thêm" })).toBeInTheDocument();
+    await user.click(screen.getByRole("heading", { name: "Hỗ trợ kỹ thuật" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Chọn người để thêm" })).toBeNull();
+    });
+  });
+
+  it("R2-3: trên màn chi tiết nút xác nhận thao tác trạng thái giữ đang chạy tới khi refetch 409 xong; refetch lỗi không che câu báo xung đột", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(notify, "success").mockImplementation(() => "");
+    let current = activeGroup({ version: 2 });
+    let resolveRefetch: ((group: SupportGroup) => void) | null = null;
+    const getGroupMock = vi
+      .fn<() => Promise<SupportGroup>>()
+      .mockResolvedValueOnce(current)
+      .mockImplementationOnce(
+        () =>
+          new Promise<SupportGroup>((resolve) => {
+            resolveRefetch = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new SupportGroupsApiError(500, "refetch failed"))
+      .mockImplementation(async () => current);
+
+    const suspendMock = vi
+      .fn<SupportGroupsApiDeps["suspendSupportGroup"]>()
+      .mockImplementationOnce(async () => {
+        current = { ...current, version: 3 };
+        throw new SupportGroupsApiError(409, "stale", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async () => {
+        throw new SupportGroupsApiError(409, "stale again", "VERSION_CONFLICT");
+      })
+      .mockImplementationOnce(async (_id, input) => ({
+        ...current,
+        status: "INACTIVE",
+        version: input.version + 1,
+      }));
+
+    renderDetail(makeDeps({ getSupportGroup: getGroupMock, suspendSupportGroup: suspendMock }));
+
+    await user.click(await screen.findByRole("button", { name: "Tạm ngưng nhóm" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirmBtn = within(dialog).getByRole("button", { name: "Tạm ngưng nhóm" });
+
+    await user.click(confirmBtn);
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+    expect(confirmBtn).toHaveAttribute("aria-busy", "true");
+    expect(confirmBtn).toHaveAttribute("aria-disabled", "true");
+
+    resolveRefetch!(current);
+    await waitFor(() => expect(confirmBtn).not.toHaveAttribute("aria-busy"));
+    expect(confirmBtn).not.toHaveAttribute("aria-disabled");
+
+    // Lần 2: 409 và refetch lỗi 500 -> vẫn giữ câu báo xung đột và không khóa nút mãi
+    await user.click(confirmBtn);
+    await waitFor(() => expect(getGroupMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(confirmBtn).not.toHaveAttribute("aria-busy"));
+    expect(confirmBtn).not.toHaveAttribute("aria-disabled");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Dữ liệu nhóm đã thay đổi ở nơi khác. Danh sách đã được tải lại, vui lòng kiểm tra trước khi thực hiện lại.",
+    );
+
+    // Lần 3: gửi thành công với version 3 đã nạp từ lần refetch 1
+    await user.click(confirmBtn);
+    await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(3));
+    expect(suspendMock).toHaveBeenNthCalledWith(3, GROUP_ID, { version: 3 });
+  });
 });
