@@ -8,6 +8,7 @@ import {
   History,
   LayoutDashboard,
   List,
+  Megaphone,
   Package,
   Receipt,
   Shield,
@@ -137,6 +138,7 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: "attempts", href: "/attempts", icon: Timer, permission: "ATTEMPT.VIEW" },
       { id: "desk", scoped: true, href: "/support", icon: Headset, permission: "SUPPORT.VIEW" },
       { id: "reports", scoped: true, href: "/reports", icon: ChartColumn, permission: "REPORT.VIEW" },
+      { id: "announcements", href: "/announcements", icon: Megaphone, permission: "ANNOUNCEMENT.VIEW" },
     ],
   },
   {

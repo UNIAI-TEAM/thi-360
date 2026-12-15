@@ -1,12 +1,16 @@
 "use client";
 
+import { focusToObjectPosition } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { isBundleProduct } from "./format";
 import styles from "./product-cover.module.css";
-import type { ProductCard } from "./types";
+import type { FocusPoint, ProductCard } from "./types";
 
-type CoverProduct = Pick<ProductCard, "examKind" | "format" | "productType"> & { coverUrl?: string | null };
+type CoverProduct = Pick<ProductCard, "examKind" | "format" | "productType"> & {
+  coverUrl?: string | null;
+  coverFocus?: FocusPoint | null;
+};
 
 const inks = {
   deep: ["var(--art-deep)", "var(--art-paper)"],
@@ -88,15 +92,35 @@ function PrintedCover({ product }: { product: CoverProduct }) {
   );
 }
 
-function UploadedCover({ src, eager, fallback }: { src: string; eager: boolean; fallback: ReactNode }) {
+function UploadedCover({
+  src,
+  focus,
+  eager,
+  fallback,
+}: {
+  src: string;
+  focus?: FocusPoint | null;
+  eager: boolean;
+  fallback: ReactNode;
+}) {
   const [failed, setFailed] = useState(false);
   if (failed) return fallback;
   // The public same-origin asset proxy serves the admin upload; keep its original URL.
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(true); }}
-      src={src} alt="" width={640} height={360}
-      loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} />
+    <img
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) setFailed(true);
+      }}
+      src={src}
+      alt=""
+      width={640}
+      height={360}
+      style={{ objectPosition: focusToObjectPosition(focus) }}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
   );
 }
 
@@ -106,7 +130,7 @@ export function ProductCover({ product, detail = false }: { product: CoverProduc
   const print = <PrintedCover product={product} />;
   return (
     <div aria-hidden="true" className={detail ? styles.detailCover : styles.cardCover}>
-      {src ? <UploadedCover key={src} src={src} eager={detail} fallback={print} /> : print}
+      {src ? <UploadedCover key={src} src={src} focus={product.coverFocus} eager={detail} fallback={print} /> : print}
     </div>
   );
 }

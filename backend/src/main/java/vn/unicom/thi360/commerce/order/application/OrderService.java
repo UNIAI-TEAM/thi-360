@@ -85,6 +85,11 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.MailContact;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserSummary;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -93,6 +98,7 @@ import vn.unicom.thi360.shared.api.PageResponse;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.LoginChannel;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 @Service
@@ -130,6 +136,66 @@ public class OrderService {
     private final PublishedExamPort publishedExamPort;
     private final VoucherQuoteRateLimiter voucherQuoteRateLimiter;
     private final EntityManager entityManager;
+    private final RealtimePublisher realtimePublisher;
+
+    public OrderService(
+            ExamLearnerGate learnerGate,
+            StorefrontProductLockRepository storefrontLockRepository,
+            PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseOrderLineRepository purchaseOrderLineRepository,
+            PurchaseOrderUnitRepository purchaseOrderUnitRepository,
+            PurchaseOrderItemRepository purchaseOrderItemRepository,
+            OrderHistoryRepository orderHistoryRepository,
+            PaymentRepository paymentRepository,
+            PriceCalculator priceCalculator,
+            PendingPaymentOrderLookup pendingPaymentOrderLookup,
+            PromotionRedemptionService promotionRedemptionService,
+            FulfillmentService fulfillmentService,
+            VnpayGateway vnpayGateway,
+            OrderCodeGenerator codeGenerator,
+            UserDirectory userDirectory,
+            IdempotentCommand idempotentCommand,
+            AuditRecorder auditRecorder,
+            AppMessages messages,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            Duration orderExpireDuration,
+            String webUrl,
+            BundleVersionRepository bundleVersionRepository,
+            PublishedExamPort publishedExamPort,
+            VoucherQuoteRateLimiter voucherQuoteRateLimiter,
+            EntityManager entityManager) {
+        this(
+                learnerGate,
+                storefrontLockRepository,
+                purchaseOrderRepository,
+                purchaseOrderLineRepository,
+                purchaseOrderUnitRepository,
+                purchaseOrderItemRepository,
+                orderHistoryRepository,
+                paymentRepository,
+                priceCalculator,
+                pendingPaymentOrderLookup,
+                promotionRedemptionService,
+                fulfillmentService,
+                vnpayGateway,
+                codeGenerator,
+                userDirectory,
+                idempotentCommand,
+                auditRecorder,
+                messages,
+                objectMapper,
+                transactionManager,
+                clock,
+                orderExpireDuration,
+                webUrl,
+                bundleVersionRepository,
+                publishedExamPort,
+                voucherQuoteRateLimiter,
+                entityManager,
+                signal -> {});
+    }
 
     @Autowired
     public OrderService(
@@ -159,7 +225,8 @@ public class OrderService {
             BundleVersionRepository bundleVersionRepository,
             PublishedExamPort publishedExamPort,
             VoucherQuoteRateLimiter voucherQuoteRateLimiter,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            RealtimePublisher realtimePublisher) {
         this.learnerGate = Objects.requireNonNull(learnerGate);
         this.storefrontLockRepository = Objects.requireNonNull(storefrontLockRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
@@ -187,6 +254,7 @@ public class OrderService {
         this.publishedExamPort = publishedExamPort;
         this.voucherQuoteRateLimiter = voucherQuoteRateLimiter;
         this.entityManager = entityManager;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     public CreateOrderResponse createOrder(
@@ -405,6 +473,7 @@ public class OrderService {
         if (existingPending != null) {
             existingPending.beginReplace(now);
             purchaseOrderRepository.saveAndFlush(existingPending);
+            emitOrderAndOps(existingPending);
             promotionRedemptionService.releaseByOrder(existingPending.getId());
         }
 
@@ -434,10 +503,12 @@ public class OrderService {
                         totals, voucherInfo, now.plus(orderExpireDuration), now);
         newOrder.recordCreationChannel(channel);
         purchaseOrderRepository.saveAndFlush(newOrder);
+        emitOrderAndOps(newOrder);
 
         if (existingPending != null) {
             existingPending.linkReplacement(newOrderId, now);
             purchaseOrderRepository.saveAndFlush(existingPending);
+            emitOrderAndOps(existingPending);
             orderHistoryRepository.save(new OrderHistory(
                     Ids.newId(),
                     existingPending.getId(),
@@ -564,6 +635,7 @@ public class OrderService {
 
         order.markCancelled(now);
         purchaseOrderRepository.save(order);
+        emitOrderAndOps(order);
         orderHistoryRepository.save(new OrderHistory(
                 Ids.newId(),
                 order.getId(),
@@ -734,7 +806,20 @@ public class OrderService {
                 expireDate,
                 order.getAmountDueVnd(),
                 now);
-        return paymentRepository.saveAndFlush(payment);
+        Payment saved = paymentRepository.saveAndFlush(payment);
+        emitOrderAndOps(order);
+        return saved;
+    }
+
+    private void emitOrderAndOps(PurchaseOrder order) {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ORDER_STATUS,
+                order.getCode(),
+                new Audience.Owner(order.getUserId(), Realm.APP, null)));
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private String buildPaymentUrl(

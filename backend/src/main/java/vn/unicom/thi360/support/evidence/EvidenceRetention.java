@@ -56,13 +56,7 @@ RETURNING m.ticket_id, t.owner_id, m.kind, EXISTS (SELECT 1 FROM support.message
                                                     r.getBoolean("has_files")),
                                     now);
                     for (var row : hidden) {
-                        if ("NOTE".equals(row.kind())) {
-                            signals.deskTickets();
-                        } else if (row.hasFiles()) {
-                            signals.ticketThreadAndUpload(row.ticketId(), row.ownerId());
-                        } else {
-                            signals.ticketThread(row.ticketId(), row.ownerId());
-                        }
+                        signals.hiddenMessage(row.ticketId(), row.ownerId(), row.kind(), row.hasFiles());
                     }
                 });
         var due =

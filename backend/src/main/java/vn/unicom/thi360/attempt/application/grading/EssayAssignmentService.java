@@ -24,6 +24,7 @@ import vn.unicom.thi360.attempt.api.AssignGradingItemsResponse.AssignmentItemRes
 import vn.unicom.thi360.attempt.api.AssignGradingItemsResponse.Outcome;
 import vn.unicom.thi360.attempt.api.GraderOptionView;
 import vn.unicom.thi360.attempt.api.UpdateGradingDueResponse;
+import vn.unicom.thi360.attempt.application.AttemptSignals;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.EssayAssignment;
@@ -62,6 +63,7 @@ public class EssayAssignmentService {
     private final EntityManager entityManager;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final AttemptSignals attemptSignals;
 
     public EssayAssignmentService(
             AttemptRepository attemptRepository,
@@ -74,7 +76,8 @@ public class EssayAssignmentService {
             AuditRecorder auditRecorder,
             EntityManager entityManager,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            AttemptSignals attemptSignals) {
         this.attemptRepository = Objects.requireNonNull(attemptRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
         this.essayGradeRepository = Objects.requireNonNull(essayGradeRepository);
@@ -85,6 +88,7 @@ public class EssayAssignmentService {
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
         this.entityManager = Objects.requireNonNull(entityManager);
         this.clock = Objects.requireNonNull(clock);
+        this.attemptSignals = Objects.requireNonNull(attemptSignals);
         TransactionTemplate tt = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = tt;
@@ -146,6 +150,7 @@ public class EssayAssignmentService {
             entityManager.lock(assignment, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
         }
         EssayAssignment saved = essayAssignmentRepository.saveAndFlush(assignment);
+        attemptSignals.gradingQueueChanged();
 
         auditRecorder.record(AuditEvent.builder("attempt", "ESSAY_DUE_CHANGED")
                 .target("ATTEMPT_ITEM", itemId.toString(), attempt.getExamName())
@@ -187,13 +192,14 @@ public class EssayAssignmentService {
         }
 
         Instant now = clock.instant();
-        EssayAssignment assignment = essayAssignmentRepository.findByItemIdForUpdate(itemId)
-                .orElseGet(() -> {
-                    Instant slaStart = attempt.getFinishedAt() != null ? attempt.getFinishedAt() : now;
-                    int workingDays = gradingSettingsService.getDefaultWorkingDays();
-                    Instant defaultDue = WorkingDayDeadline.due(slaStart, workingDays, GradingPolicySupport.VN_ZONE);
-                    return EssayAssignment.openFirstRound(itemId, slaStart, defaultDue);
-                });
+        Optional<EssayAssignment> existingOpt = essayAssignmentRepository.findByItemIdForUpdate(itemId);
+        boolean createdRow = existingOpt.isEmpty();
+        EssayAssignment assignment = existingOpt.orElseGet(() -> {
+            Instant slaStart = attempt.getFinishedAt() != null ? attempt.getFinishedAt() : now;
+            int workingDays = gradingSettingsService.getDefaultWorkingDays();
+            Instant defaultDue = WorkingDayDeadline.due(slaStart, workingDays, GradingPolicySupport.VN_ZONE);
+            return EssayAssignment.openFirstRound(itemId, slaStart, defaultDue);
+        });
 
         UUID previousAssigneeId = assignment.getAssigneeId();
         Instant previousDueAt = assignment.getDueAt();
@@ -230,6 +236,7 @@ public class EssayAssignmentService {
                     .before(before)
                     .after(after)
                     .build());
+            attemptSignals.gradingQueueChanged();
 
             return Outcome.ASSIGNED;
         }
@@ -239,6 +246,9 @@ public class EssayAssignmentService {
             assignment.changeDue(dueAt);
         }
         essayAssignmentRepository.saveAndFlush(assignment);
+        boolean queueChanged = createdRow
+                || previousAssigneeId != null
+                || !Objects.equals(previousDueAt, assignment.getDueAt());
 
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("assigneeId", previousAssigneeId != null ? previousAssigneeId.toString() : null);
@@ -254,6 +264,9 @@ public class EssayAssignmentService {
                 .before(before)
                 .after(after)
                 .build());
+        if (queueChanged) {
+            attemptSignals.gradingQueueChanged();
+        }
 
         return Outcome.UNASSIGNED;
     }

@@ -2,6 +2,7 @@ package vn.unicom.thi360.ai.application.task;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,18 +39,21 @@ public class AiTaskService {
     private final AiConfigRepository configRepository;
     private final AiTaskRecorder aiTaskRecorder;
     private final Clock clock;
+    private final AiSignals aiSignals;
 
     public AiTaskService(
             AiTaskRepository taskRepository,
             AiOutputRepository outputRepository,
             AiConfigRepository configRepository,
             AiTaskRecorder aiTaskRecorder,
-            Clock clock) {
+            Clock clock,
+            AiSignals aiSignals) {
         this.taskRepository = Objects.requireNonNull(taskRepository);
         this.outputRepository = Objects.requireNonNull(outputRepository);
         this.configRepository = Objects.requireNonNull(configRepository);
         this.aiTaskRecorder = Objects.requireNonNull(aiTaskRecorder);
         this.clock = Objects.requireNonNull(clock);
+        this.aiSignals = Objects.requireNonNull(aiSignals);
     }
 
     @Transactional(readOnly = true)
@@ -129,12 +133,14 @@ public class AiTaskService {
 
         UUID taskId = UUID.randomUUID();
         Instant now = Instant.now(clock);
+        UUID ownerId = spec.ownerId(context);
+        Map<String, Object> subject = spec.subject(context);
         boolean inserted = taskRepository.insertRequestedIfAbsent(
                 taskId,
                 spec.feature(),
                 resultKey,
-                spec.ownerId(context),
-                spec.subject(context),
+                ownerId,
+                subject,
                 spec.locale(context),
                 spec.fingerprint(context),
                 now);
@@ -143,6 +149,7 @@ public class AiTaskService {
             if (auditFeature != null) {
                 aiTaskRecorder.record(taskId, UUID.randomUUID(), auditFeature, AiTask.State.REQUESTED, 1, null);
             }
+            aiSignals.taskChanged(spec.feature(), ownerId, subject);
             return new AiBlockState.Generating(previous);
         }
 

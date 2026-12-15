@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -313,4 +313,101 @@ it("UNI-3209: đồng bộ bộ lọc Bài của tôi lên URL, khôi phục khi
     "href",
     "/home?state=CAN_START&q=hsa",
   );
+});
+
+describe("MyExamsView · vị trí ảnh bìa (UNI-3351 AC-1)", () => {
+  it("đặt object-position theo coverFocus cho thẻ Bài thi của tôi và ảnh nhỏ nhóm bộ đề, mặc định căn giữa", async () => {
+    const bundleWithFocus = {
+      bundleId: "bnd-focus-1",
+      code: "BO-HSA-FOCUS",
+      name: "Bộ đề HSA có vị trí ảnh",
+      coverUrl: "/api/v1/public/storefront/covers/bundle-focus-1",
+      coverFocus: { x: 0.8, y: 0.15 },
+    };
+    const bundleWithoutFocus = {
+      bundleId: "bnd-center-1",
+      code: "BO-HSA-CENTER",
+      name: "Bộ đề HSA mặc định giữa",
+      coverUrl: "/api/v1/public/storefront/covers/bundle-center-1",
+      coverFocus: null,
+    };
+    const cardWithFocus: MyExamsResponse["items"][number] = {
+      ...OWNED_CARD,
+      entitlementId: "ent-focus-1",
+      code: "HSA-FOCUS-01",
+      name: "Đề HSA vị trí lệch",
+      coverUrl: "/api/v1/public/storefront/covers/exam-focus-1",
+      coverFocus: { x: 0.25, y: 0 },
+      bundles: [bundleWithFocus],
+    };
+    const cardDefaultCenter: MyExamsResponse["items"][number] = {
+      ...OWNED_CARD,
+      entitlementId: "ent-center-1",
+      code: "HSA-CENTER-01",
+      name: "Đề HSA mặc định giữa",
+      coverUrl: "/api/v1/public/storefront/covers/exam-center-1",
+      coverFocus: null,
+      bundles: [bundleWithoutFocus],
+    };
+    const cardUndefinedFocus: MyExamsResponse["items"][number] = {
+      ...OWNED_CARD,
+      entitlementId: "ent-undef-1",
+      code: "HSA-UNDEF-01",
+      name: "Đề HSA không trường vị trí",
+      coverUrl: "/api/v1/public/storefront/covers/exam-undef-1",
+    };
+
+    renderWithProviders(
+      <MyExamsView
+        session={STUDENT_SESSION}
+        loadExams={async () => ({ items: [cardWithFocus, cardDefaultCenter, cardUndefinedFocus] })}
+      />,
+    );
+
+    const focusedGroupHeading = await screen.findByRole("heading", { level: 3, name: "Bộ đề HSA có vị trí ảnh" });
+    const focusedGroup = focusedGroupHeading.closest("section")!;
+    const focusedBundleImg = focusedGroup.querySelector<HTMLImageElement>(
+      'img[src="/api/v1/public/storefront/covers/bundle-focus-1"]',
+    );
+    expect(focusedBundleImg).not.toBeNull();
+    expect(focusedBundleImg!.style.objectPosition).toBe("80% 15%");
+
+    const focusedExamImg = focusedGroup.querySelector<HTMLImageElement>(
+      'img[src="/api/v1/public/storefront/covers/exam-focus-1"]',
+    );
+    expect(focusedExamImg).not.toBeNull();
+    expect(focusedExamImg!.style.objectPosition).toBe("25% 0%");
+
+    const centerGroup = screen
+      .getByRole("heading", { level: 3, name: "Bộ đề HSA mặc định giữa" })
+      .closest("section")!;
+    const centerBundleImg = centerGroup.querySelector<HTMLImageElement>(
+      'img[src="/api/v1/public/storefront/covers/bundle-center-1"]',
+    );
+    expect(centerBundleImg).not.toBeNull();
+    expect(centerBundleImg!.style.objectPosition).toBe("50% 50%");
+
+    const centerExamImg = centerGroup.querySelector<HTMLImageElement>(
+      'img[src="/api/v1/public/storefront/covers/exam-center-1"]',
+    );
+    expect(centerExamImg).not.toBeNull();
+    expect(centerExamImg!.style.objectPosition).toBe("50% 50%");
+
+    const undefExamHeading = screen.getByRole("heading", { level: 3, name: "Đề HSA không trường vị trí" });
+    const undefExamImg = undefExamHeading
+      .closest("article")!
+      .querySelector<HTMLImageElement>('img[src="/api/v1/public/storefront/covers/exam-undef-1"]');
+    expect(undefExamImg).not.toBeNull();
+    expect(undefExamImg!.style.objectPosition).toBe("50% 50%");
+
+    fireEvent.error(focusedBundleImg!);
+    expect(
+      focusedGroup.querySelector('img[src="/api/v1/public/storefront/covers/bundle-focus-1"]'),
+    ).toBeNull();
+    fireEvent.error(focusedExamImg!);
+    expect(
+      focusedGroup.querySelector('img[src="/api/v1/public/storefront/covers/exam-focus-1"]'),
+    ).toBeNull();
+    expect(focusedGroup.querySelector(".workspace-cover svg")).not.toBeNull();
+  });
 });

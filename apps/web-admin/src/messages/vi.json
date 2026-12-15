@@ -187,6 +187,238 @@
       "periodChangedLive": "Đang xem thống kê kỳ {period}."
     }
   },
+  "announcements": {
+    "actions": {
+      "backToDetail": "Chi tiết thông báo",
+      "backToList": "Danh sách thông báo",
+      "cancel": "Hủy",
+      "cancelSchedule": "Hủy lịch gửi",
+      "clearFilter": "Xóa bộ lọc",
+      "clearSearch": "Xóa từ khóa",
+      "close": "Đóng",
+      "create": "Tạo thông báo",
+      "edit": "Sửa",
+      "keepScheduled": "Giữ lại",
+      "reload": "Tải lại",
+      "remove": "Bỏ chọn",
+      "retry": "Thử lại",
+      "saveChanges": "Lưu thay đổi",
+      "view": "Xem chi tiết"
+    },
+    "audienceTypes": {
+      "ALL_STUDENTS": "Tất cả học viên",
+      "ALL_STUDENTS_DESC": "Mọi tài khoản học viên đang hoạt động",
+      "BUYERS": "Học viên đã mua sản phẩm",
+      "BUYERS_DESC": "Chọn một đề hoặc bộ đề (tính cả bộ chứa đề)",
+      "SELECTED": "Chọn tài khoản",
+      "SELECTED_DESC": "1–200 học viên"
+    },
+    "cancelDialog": {
+      "confirm": "Xác nhận hủy",
+      "description": "Học viên sẽ không nhận được thông báo này.",
+      "success": "Đã hủy lịch gửi thông báo.",
+      "title": "Hủy lịch gửi thông báo này?"
+    },
+    "confirmDialog": {
+      "audience": "Nhóm người nhận",
+      "back": "Quay lại",
+      "confirm": "Xác nhận gửi",
+      "description": "Kiểm tra số người nhận dự kiến và thời điểm gửi trước khi xác nhận.",
+      "estimated": "Người nhận dự kiến",
+      "estimatedValue": "{count, number} học viên",
+      "estimating": "Đang tính số người nhận dự kiến…",
+      "note": "Số người nhận được chốt khi gửi. Học viên không dùng ứng dụng vẫn nhận tin trên web.",
+      "retryDescription": "Thử lại sẽ không gửi trùng thông báo.",
+      "retryTitle": "Không rõ kết quả gửi",
+      "time": "Thời điểm gửi",
+      "timeNow": "Gửi ngay",
+      "timeScheduled": "{time} (giờ VN)",
+      "title": "Xác nhận tạo thông báo",
+      "titleLabel": "Tiêu đề",
+      "zeroDescription": "Bạn vẫn có thể hẹn giờ. Danh sách người nhận sẽ được chốt khi gửi.",
+      "zeroTitle": "Dự kiến 0 học viên khớp điều kiện hiện tại"
+    },
+    "create": {
+      "breadcrumb": "Tạo thông báo",
+      "metaTitle": "Tạo thông báo mới",
+      "success": "Đã tạo thông báo.",
+      "title": "Tạo thông báo mới"
+    },
+    "detail": {
+      "audienceSelectedBadge": "Chọn tài khoản ({count, number})",
+      "bodyHeading": "Nội dung thông báo",
+      "errorDescription": "Không thể tải chi tiết thông báo. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được chi tiết thông báo",
+      "headerMeta": "Tạo bởi {author} · Phiên bản #{version, number}",
+      "linkedProductLabel": "Liên kết bài thi",
+      "loadingLabel": "Đang tải chi tiết thông báo",
+      "meta": {
+        "author": "Người tạo",
+        "heading": "Thông tin lịch gửi",
+        "mode": "Chế độ",
+        "scheduledAt": "Giờ hẹn (VN)",
+        "startedAt": "Bắt đầu gửi",
+        "version": "Phiên bản"
+      },
+      "metrics": {
+        "accepted": "Nhà cung cấp đã nhận",
+        "bellCreated": "Thông báo đã tạo ở chuông",
+        "estimatedRecipients": "Người nhận dự kiến",
+        "failed": "Thất bại cuối",
+        "finalRecipients": "Người nhận đã chốt",
+        "heading": "Kết quả gửi",
+        "noDevice": "Không có thiết bị",
+        "pending": "Đang chờ gửi",
+        "unitItems": "tin",
+        "unitJobs": "việc",
+        "unitUsers": "người"
+      },
+      "moreUsers": "và {count, number} học viên khác",
+      "noEmail": "Chưa có email",
+      "notFoundDescription": "Thông báo không tồn tại hoặc đường dẫn không hợp lệ.",
+      "notFoundTitle": "Không tìm thấy thông báo",
+      "notes": {
+        "CANCELLED": "Lịch gửi đã bị hủy trước khi chạy.",
+        "FAILED": "Quá trình gửi bị gián đoạn.",
+        "SENDING": "Đã tạo thông báo cho {created, number}/{total, number} học viên."
+      },
+      "productUnknown": "Sản phẩm không còn khả dụng",
+      "sectionAudience": "Người nhận",
+      "showAllUsers": "Xem tất cả ({count, number})",
+      "showLessUsers": "Thu gọn",
+      "title": "Chi tiết thông báo",
+      "unknownAuthor": "Hệ thống",
+      "unknownStudent": "Học viên"
+    },
+    "edit": {
+      "breadcrumb": "Sửa thông báo",
+      "errorDescription": "Không thể tải dữ liệu thông báo để chỉnh sửa. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được dữ liệu thông báo",
+      "metaTitle": "Sửa thông báo",
+      "notEditable": "Chỉ có thể sửa thông báo đang ở trạng thái Đã hẹn.",
+      "success": "Đã cập nhật thông báo.",
+      "title": "Sửa thông báo"
+    },
+    "errors": {
+      "ANNOUNCEMENT_ALREADY_STARTED": "Thông báo đã bắt đầu gửi",
+      "ANNOUNCEMENT_AUDIENCE_CONFLICT": "Chỉ được chọn đúng một kiểu người nhận.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_NOT_ON_SALE": "Sản phẩm lọc người mua không tồn tại hoặc đã ngừng bán.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_REQUIRED": "Vui lòng chọn một đề thi hoặc bộ đề.",
+      "ANNOUNCEMENT_AUDIENCE_PRODUCT_TYPE_REQUIRED": "Vui lòng chọn loại sản phẩm.",
+      "ANNOUNCEMENT_AUDIENCE_TYPE_REQUIRED": "Vui lòng chọn nhóm người nhận.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_DUPLICATE": "Danh sách tài khoản được chọn không được trùng lặp.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_INVALID": "Danh sách chỉ được chứa tài khoản học viên đang hoạt động.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_REQUIRED": "Vui lòng chọn ít nhất một tài khoản học viên.",
+      "ANNOUNCEMENT_AUDIENCE_USERS_TOO_MANY": "Chỉ được chọn tối đa 200 tài khoản học viên.",
+      "ANNOUNCEMENT_BODY_REQUIRED": "Nội dung cần 1–500 ký tự, không chỉ gồm khoảng trắng.",
+      "ANNOUNCEMENT_BODY_TOO_LONG": "Nội dung tối đa 500 ký tự.",
+      "ANNOUNCEMENT_LINK_PRODUCT_NOT_ON_SALE": "Sản phẩm liên kết không tồn tại hoặc đã ngừng bán.",
+      "ANNOUNCEMENT_LINK_PRODUCT_REQUIRED": "Vui lòng chọn sản phẩm liên kết.",
+      "ANNOUNCEMENT_LINK_TYPE_REQUIRED": "Vui lòng chọn loại sản phẩm liên kết.",
+      "ANNOUNCEMENT_SCHEDULED_AT_PAST": "Thời điểm hẹn gửi phải ở tương lai.",
+      "ANNOUNCEMENT_SCHEDULED_AT_REQUIRED": "Vui lòng nhập ngày và giờ hẹn hợp lệ.",
+      "ANNOUNCEMENT_SCHEDULED_AT_TOO_FAR": "Chọn thời điểm trong 30 ngày tới.",
+      "ANNOUNCEMENT_STALE": "Thông báo đã thay đổi, tải lại",
+      "ANNOUNCEMENT_TIMING_MODE_REQUIRED": "Vui lòng chọn thời điểm gửi.",
+      "ANNOUNCEMENT_TITLE_REQUIRED": "Tiêu đề cần 1–80 ký tự, không chỉ gồm khoảng trắng.",
+      "ANNOUNCEMENT_TITLE_TOO_LONG": "Tiêu đề tối đa 80 ký tự.",
+      "ANNOUNCEMENT_VERSION_REQUIRED": "Thiếu phiên bản thông báo. Hãy tải lại trang.",
+      "FORBIDDEN": "Tài khoản của bạn không có quyền thực hiện thao tác này.",
+      "GENERIC": "Đã có lỗi xảy ra. Vui lòng thử lại.",
+      "IDEMPOTENCY_KEY_REUSED": "Khóa gửi đã được dùng cho yêu cầu khác. Hãy bấm tạo lại.",
+      "INTERNAL_ERROR": "Máy chủ gặp sự cố. Vui lòng thử lại.",
+      "NETWORK": "Không kết nối được tới máy chủ. Kiểm tra mạng và thử lại.",
+      "NOT_FOUND": "Không tìm thấy thông báo.",
+      "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ. Hãy kiểm tra lại các trường báo lỗi."
+    },
+    "form": {
+      "audienceLegend": "Chọn nhóm người nhận",
+      "bodyLabel": "Nội dung",
+      "bodyPlaceholder": "Nhập nội dung thông báo cho học viên…",
+      "buyerProductLabel": "Sản phẩm học viên đã mua",
+      "buyerProductPlaceholder": "Tìm đề thi hoặc bộ đề theo mã hoặc tên…",
+      "counter": "{current, number} / {max, number}",
+      "linkLabel": "Liên kết bài thi hoặc bộ đề",
+      "linkPlaceholder": "Tìm theo mã hoặc tên đề / bộ đề đang bán…",
+      "lockScreenWarning": "Nội dung này hiện trên màn hình khóa điện thoại. Không ghi điểm hay thông tin cá nhân",
+      "optional": "Không bắt buộc",
+      "picker": {
+        "emptyProducts": "Không tìm thấy sản phẩm đang bán phù hợp.",
+        "emptyStudents": "Không tìm thấy học viên đang hoạt động phù hợp.",
+        "error": "Không tải được danh sách gợi ý.",
+        "loading": "Đang tìm kiếm…",
+        "maxSelectedReached": "Đã đạt giới hạn tối đa 200 học viên.",
+        "removeItem": "Bỏ chọn {label}",
+        "selectedUsersCount": "{count, number} / 200",
+        "selectedUsersGroup": "Học viên đã chọn ({count, number})"
+      },
+      "scheduledAtHint": "Giờ Việt Nam (UTC+7) · dd/MM/yyyy HH:mm",
+      "scheduledAtLabel": "Ngày và giờ hẹn",
+      "sectionAudience": "2. Người nhận",
+      "sectionContent": "1. Nội dung và liên kết",
+      "sectionTiming": "3. Thời điểm gửi",
+      "selectedUsersLabel": "Danh sách tài khoản học viên",
+      "selectedUsersPlaceholder": "Tìm học viên theo tên hoặc email…",
+      "timingLegend": "Chọn thời điểm gửi",
+      "titleLabel": "Tiêu đề",
+      "titlePlaceholder": "Nhập tiêu đề ngắn gọn (tối đa 80 ký tự)",
+      "validation": {
+        "bodyRequired": "Nội dung cần 1–500 ký tự, không chỉ gồm khoảng trắng.",
+        "bodyTooLong": "Nội dung tối đa 500 ký tự.",
+        "buyerProductRequired": "Vui lòng chọn một đề thi hoặc bộ đề.",
+        "scheduledAtInvalid": "Nhập ngày và giờ theo định dạng dd/MM/yyyy HH:mm.",
+        "scheduledAtRequired": "Vui lòng chọn ngày và giờ hẹn.",
+        "selectedUsersRequired": "Vui lòng chọn ít nhất 1 tài khoản học viên.",
+        "selectedUsersTooMany": "Chỉ được chọn tối đa 200 tài khoản học viên.",
+        "titleRequired": "Tiêu đề cần 1–80 ký tự, không chỉ gồm khoảng trắng.",
+        "titleTooLong": "Tiêu đề tối đa 80 ký tự."
+      }
+    },
+    "list": {
+      "columns": {
+        "actions": "Thao tác",
+        "audience": "Người nhận",
+        "author": "Người tạo",
+        "recipients": "Số người nhận",
+        "status": "Trạng thái",
+        "time": "Giờ hẹn / giờ gửi",
+        "title": "Tiêu đề"
+      },
+      "emptyDescription": "Tạo thông báo đầu tiên cho học viên.",
+      "emptyFilteredDescription": "Không có thông báo nào ở trạng thái đã chọn.",
+      "emptyTitle": "Chưa có thông báo nào",
+      "errorDescription": "Không thể tải danh sách thông báo. Kiểm tra kết nối mạng và thử lại.",
+      "errorTitle": "Không tải được danh sách thông báo",
+      "estimatedSuffix": "{count, number} (dự kiến)",
+      "filterAll": "Tất cả",
+      "filterLegend": "Lọc theo trạng thái thông báo",
+      "rowActionCancel": "Hủy lịch gửi {title}",
+      "rowActionEdit": "Sửa thông báo {title}",
+      "rowActionView": "Xem chi tiết {title}",
+      "sortNote": "Mới nhất trước",
+      "tableLabel": "Danh sách thông báo",
+      "timeScheduledLabel": "Giờ hẹn (giờ VN)",
+      "timeStartedLabel": "Bắt đầu gửi",
+      "title": "Gửi thông báo",
+      "totalCount": "{count, number} thông báo"
+    },
+    "productTypes": {
+      "BUNDLE": "Bộ đề",
+      "EXAM": "Đề thi"
+    },
+    "statuses": {
+      "CANCELLED": "Đã hủy",
+      "FAILED": "Thất bại",
+      "SCHEDULED": "Đã hẹn",
+      "SENDING": "Đang gửi",
+      "SENT": "Đã gửi"
+    },
+    "timingModes": {
+      "NOW": "Gửi ngay",
+      "SCHEDULED": "Hẹn giờ",
+      "SCHEDULED_DESC": "Trong 30 ngày tới"
+    }
+  },
   "appearance": {
     "accentHelper": "Dùng cho nút hành động nổi bật (Vào thi ngay).",
     "accentInvalid": "Mã màu phải có dạng #RRGGBB, ví dụ #795832.",
@@ -2113,6 +2345,10 @@
       "aiConfig": {
         "label": "Cấu hình AI",
         "description": "Kết nối nhà cung cấp, model chính, model phụ và thống kê token."
+      },
+      "announcements": {
+        "label": "Gửi thông báo",
+        "description": "Soạn, hẹn giờ và theo dõi thông báo gửi tới học viên"
       }
     }
   },
@@ -2924,7 +3160,8 @@
       "PERMISSION": "Quyền",
       "ROLE": "Vai trò",
       "USER": "Tài khoản",
-      "GRADING": "Chấm tự luận"
+      "GRADING": "Chấm tự luận",
+      "ANNOUNCEMENT": "Thông báo"
     },
     "permissionUsers": {
       "assignMany": "Gán quyền này cho nhiều người",
@@ -3049,6 +3286,14 @@
       "GRADING_MANAGE": {
         "name": "Quản lý chấm tự luận",
         "shortName": "Quản lý chấm tự luận"
+      },
+      "ANNOUNCEMENT_VIEW": {
+        "name": "Xem thông báo đã gửi",
+        "shortName": "Xem thông báo đã gửi"
+      },
+      "ANNOUNCEMENT_MODIFY": {
+        "name": "Gửi thông báo",
+        "shortName": "Gửi thông báo"
       }
     },
     "permissionsTab": {

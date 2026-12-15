@@ -1,2 +1,7 @@
 # class	method	table	kind	count	topic_or_no_emit	reason
-pending
+ExamCheckJobStore	startOrGet	exam.exam_check_job	SQL_INSERT	1	admin.exam-check	tạo job kiểm tra kỹ mới
+ExamCheckJobStore	complete	exam.exam_check_job	SQL_UPDATE	1	admin.exam-check	job kiểm tra kỹ hoàn tất khi đổi 1 dòng
+ExamCheckJobStore	fail	exam.exam_check_job	SQL_UPDATE	1	admin.exam-check	job kiểm tra kỹ thất bại khi đổi 1 dòng
+ExamCheckJobStore	abandonRunning	exam.exam_check_job	SQL_UPDATE	1	admin.exam-check	hủy các job đang chạy của đề theo RETURNING id
+ExamCheckJobStore	abandon	exam.exam_check_job	SQL_UPDATE	1	admin.exam-check	hủy các job quá hạn theo RETURNING id
+ExamCheckRetentionJob	deleteExpiredJobs	exam.exam_check_job	SQL_DELETE	1	không phát	job đã kết thúc, #31 đã dừng

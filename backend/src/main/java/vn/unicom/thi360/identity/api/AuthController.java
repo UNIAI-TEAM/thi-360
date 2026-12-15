@@ -181,6 +181,7 @@ public class AuthController {
     @Operation(summary = "Lấy thông tin tài khoản hiện tại")
     public MeResponse me() {
         AuthService.MeResult result = authService.me();
+        ProfileService.AvatarView avatar = profileService.avatarViewOf(result.id());
         return new MeResponse(
                 result.id(),
                 result.username(),
@@ -189,6 +190,8 @@ public class AuthController {
                 result.access(),
                 result.permissions(),
                 result.homeUrl(),
-                profileService.avatarUrlOf(result.id()));
+                avatar.url(),
+                avatar.sourceUrl(),
+                avatar.focus());
     }
 }

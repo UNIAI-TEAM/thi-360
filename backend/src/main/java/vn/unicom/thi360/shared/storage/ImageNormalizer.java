@@ -104,7 +104,7 @@ public final class ImageNormalizer {
     }
 
     private static boolean isAnimatedWebp(byte[] content) {
-        if (content == null || content.length < 20) {
+        if (content.length < 20) {
             return false;
         }
         int pos = 12;
@@ -198,7 +198,7 @@ public final class ImageNormalizer {
                 return false;
             }
             long next = (long) pos + 12L + chunkLen;
-            if (next <= pos || next > content.length) {
+            if (next > content.length) {
                 return false;
             }
             if (matchesFourCc(content, pos + 4, c0, c1, c2, c3)) {

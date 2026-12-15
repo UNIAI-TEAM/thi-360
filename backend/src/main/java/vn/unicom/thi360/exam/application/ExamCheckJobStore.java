@@ -5,12 +5,21 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.unicom.thi360.exam.realtime.ExamCheckKeyAccess;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.ResourceRef;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -21,10 +30,12 @@ public class ExamCheckJobStore {
     static final Duration ABANDONED_AFTER = Duration.ofSeconds(150);
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
-    public ExamCheckJobStore(JdbcTemplate jdbc, Clock clock) {
+    public ExamCheckJobStore(JdbcTemplate jdbc, Clock clock, RealtimePublisher realtimePublisher) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher, "realtimePublisher must not be null");
     }
 
     public record Start(UUID runId, boolean created, List<UUID> abandonedRunIds) {
@@ -55,6 +66,7 @@ public class ExamCheckJobStore {
         jdbc.update("INSERT INTO exam.exam_check_job (id, exam_id, state, started_by, started_at, check_scope, target_id) "
                 + "VALUES (?, ?, 'RUNNING', ?, ?, ?, ?)", id, examId, actorId, Timestamp.from(now),
                 scope.kind().name(), scope.targetId());
+        emitExamCheck(id);
         return new Start(id, true, abandoned);
     }
 
@@ -76,33 +88,56 @@ public class ExamCheckJobStore {
 
     @Transactional
     public boolean complete(UUID runId, String resultJson) {
-        return jdbc.update("UPDATE exam.exam_check_job SET state = 'DONE', finished_at = ?, result = ?::jsonb "
+        int updated = jdbc.update("UPDATE exam.exam_check_job SET state = 'DONE', finished_at = ?, result = ?::jsonb "
                         + "WHERE id = ? AND state = 'RUNNING'",
-                Timestamp.from(clock.instant()), resultJson, runId) == 1;
+                Timestamp.from(clock.instant()), resultJson, runId);
+        if (updated == 1) {
+            emitExamCheck(runId);
+            return true;
+        }
+        return false;
     }
 
     @Transactional
     public boolean fail(UUID runId, String errorCode) {
-        return jdbc.update("UPDATE exam.exam_check_job SET state = 'FAILED', finished_at = ?, error_code = ? "
+        int updated = jdbc.update("UPDATE exam.exam_check_job SET state = 'FAILED', finished_at = ?, error_code = ? "
                         + "WHERE id = ? AND state = 'RUNNING'",
-                Timestamp.from(clock.instant()), errorCode, runId) == 1;
+                Timestamp.from(clock.instant()), errorCode, runId);
+        if (updated == 1) {
+            emitExamCheck(runId);
+            return true;
+        }
+        return false;
     }
 
     /** Ends every running check of the exam, whatever its age: its input belongs to a Step 1 setup that is gone. */
     @Transactional
     public void abandonRunning(UUID examId, Instant now) {
-        jdbc.update("UPDATE exam.exam_check_job SET state = 'FAILED', finished_at = ?, "
-                + "error_code = 'CHECK_RUN_ABANDONED' WHERE exam_id = ? AND state = 'RUNNING'", Timestamp.from(now), examId);
+        List<UUID> abandoned = jdbc.queryForList("UPDATE exam.exam_check_job SET state = 'FAILED', finished_at = ?, "
+                        + "error_code = 'CHECK_RUN_ABANDONED' WHERE exam_id = ? AND state = 'RUNNING' RETURNING id",
+                UUID.class, Timestamp.from(now), examId);
+        abandoned.forEach(this::emitExamCheck);
     }
 
     private List<UUID> abandon(UUID examId, UUID runId, Instant now) {
         String sql = "UPDATE exam.exam_check_job SET state = 'FAILED', finished_at = ?, "
                 + "error_code = 'CHECK_RUN_ABANDONED' WHERE exam_id = ? AND state = 'RUNNING' AND started_at <= ?";
-        if (runId == null) {
-            return jdbc.queryForList(sql + " RETURNING id", UUID.class, Timestamp.from(now), examId,
-                    Timestamp.from(now.minus(ABANDONED_AFTER)));
-        }
-        return jdbc.queryForList(sql + " AND id = ? RETURNING id", UUID.class, Timestamp.from(now), examId,
-                Timestamp.from(now.minus(ABANDONED_AFTER)), runId);
+        List<UUID> abandoned = runId == null
+                ? jdbc.queryForList(sql + " RETURNING id", UUID.class, Timestamp.from(now), examId,
+                        Timestamp.from(now.minus(ABANDONED_AFTER)))
+                : jdbc.queryForList(sql + " AND id = ? RETURNING id", UUID.class, Timestamp.from(now), examId,
+                        Timestamp.from(now.minus(ABANDONED_AFTER)), runId);
+        abandoned.forEach(this::emitExamCheck);
+        return abandoned;
+    }
+
+    private void emitExamCheck(UUID jobId) {
+        String key = jobId.toString();
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ADMIN_EXAM_CHECK,
+                key,
+                new Audience.Staff(
+                        Set.of(StaffPermissionCodes.EXAM_VIEW),
+                        new ResourceRef(ExamCheckKeyAccess.KIND, key))));
     }
 }

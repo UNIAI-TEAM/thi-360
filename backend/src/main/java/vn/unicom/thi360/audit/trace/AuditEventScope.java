@@ -105,7 +105,13 @@ class AuditEventScope {
         }
 
         boolean seesQueue(UUID queue) {
-            return queue != null && queues != null && queues.contains(queue);
+            if (queue == null) {
+                return false;
+            }
+            if (queues == null && has(Permission.SUPPORT_VIEW)) {
+                queues = access.queues(session(), OperationsAccess.QueueAction.VIEW);
+            }
+            return queues != null && queues.contains(queue);
         }
 
         boolean mayReadOrders() {

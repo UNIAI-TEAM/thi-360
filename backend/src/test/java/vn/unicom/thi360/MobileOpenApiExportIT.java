@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
 import vn.unicom.thi360.mobilecontract.MobileFixtureCertifier;
+import vn.unicom.thi360.shared.security.PrincipalTag;
 
 @ActiveProfiles({"api", "openapi", "test"})
 class MobileOpenApiExportIT extends AbstractIntegrationTest {
@@ -99,6 +100,9 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 .as("full OpenAPI GET /api/v1/admin/events operationId")
                 .isEqualTo("streamAdminEvents");
         assertRealtimeEventStreamOperation(fullAdminEventsOp, "full GET /api/v1/admin/events");
+        assertReadAllNotificationsContract(
+                fullPaths.path("/api/v1/me/notifications/read-all").path("post"),
+                "full POST /api/v1/me/notifications/read-all");
         assertThat(fullPaths.has("/api/v1/test/realtime/drop"))
                 .as("test realtime drop endpoint must not appear in full OpenAPI")
                 .isFalse();
@@ -111,7 +115,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(70);
+        assertThat(MOBILE_OPERATIONS).hasSize(72);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -150,6 +154,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.path("/api/v1/me/profile").has("patch")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("put")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("delete")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/focus").has("put")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/avatar/source/{sourceId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/avatars/{assetId}").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verification").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/email/verify").has("post")).isTrue();
@@ -182,6 +188,9 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.path("/api/v1/me/notifications/unread-count").has("get")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/{id}/read").has("post")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/notifications/read-all").has("post")).isTrue();
+        assertReadAllNotificationsContract(
+                exportedPaths.path("/api/v1/me/notifications/read-all").path("post"),
+                "mobile POST /api/v1/me/notifications/read-all");
         JsonNode putPushDeviceOp = exportedPaths.path("/api/v1/me/push-devices/{installationId}").path("put");
         assertThat(putPushDeviceOp.isObject()).isTrue();
         for (String code : List.of("200", "400", "401", "403", "409")) {
@@ -202,6 +211,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "MobileTokenResponse",
                 "ProfileResponse",
                 "ProfileUpdateRequest",
+                "FocusPoint",
+                "UpdateAvatarFocusRequest",
                 "EmailCodeChangeRequest",
                 "EmailCodeVerifyRequest",
                 "EmailCodeErrorResponse",
@@ -977,11 +988,57 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(okResponse.path("headers").has("X-Accel-Buffering"))
                 .as("%s 200 X-Accel-Buffering header", label)
                 .isTrue();
+        assertStringResponseHeader(okResponse, PrincipalTag.HEADER_NAME, label + " 200");
         for (String code : List.of("401", "403")) {
             assertThat(operation.at("/responses/" + code + "/content/application~1json/schema/$ref").asText())
                     .as("%s %s ApiError schema", label, code)
                     .isEqualTo(SCHEMA_REF_PREFIX + "ApiError");
         }
+    }
+
+    private static void assertReadAllNotificationsContract(JsonNode operation, String label) {
+        assertThat(operation.isObject()).as("%s must exist", label).isTrue();
+        assertThat(operation.path("operationId").asText())
+                .as("%s operationId", label)
+                .isEqualTo("markAllMyNotificationsRead");
+        JsonNode params = operation.path("parameters");
+        assertThat(params.isArray()).as("%s parameters must be an array", label).isTrue();
+        JsonNode expectedPrincipalParam = null;
+        for (JsonNode param : params) {
+            if ("query".equals(param.path("in").asText())
+                    && "expectedPrincipal".equals(param.path("name").asText())) {
+                expectedPrincipalParam = param;
+                break;
+            }
+        }
+        assertThat(expectedPrincipalParam)
+                .as("%s must declare optional query parameter expectedPrincipal", label)
+                .isNotNull();
+        assertThat(expectedPrincipalParam.path("required").asBoolean(false))
+                .as("%s expectedPrincipal must be optional", label)
+                .isFalse();
+        assertThat(expectedPrincipalParam.at("/schema/type").asText())
+                .as("%s expectedPrincipal schema type", label)
+                .isEqualTo("string");
+
+        JsonNode responses = operation.path("responses");
+        assertStringResponseHeader(responses.path("204"), PrincipalTag.HEADER_NAME, label + " 204");
+        JsonNode conflictResponse = responses.path("409");
+        assertThat(conflictResponse.isObject()).as("%s must declare 409 response", label).isTrue();
+        assertStringResponseHeader(conflictResponse, PrincipalTag.HEADER_NAME, label + " 409");
+        assertThat(conflictResponse.at("/content/application~1json/schema/$ref").asText())
+                .as("%s 409 ApiError schema", label)
+                .isEqualTo(SCHEMA_REF_PREFIX + "ApiError");
+    }
+
+    private static void assertStringResponseHeader(JsonNode response, String headerName, String label) {
+        JsonNode header = response.path("headers").path(headerName);
+        assertThat(header.isObject())
+                .as("%s must declare %s header", label, headerName)
+                .isTrue();
+        assertThat(header.at("/schema/type").asText())
+                .as("%s %s header schema type", label, headerName)
+                .isEqualTo("string");
     }
 
     private static Map<String, List<String>> orderedMobileOperations() {
@@ -1008,6 +1065,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/support/uploads/{messageKey}/{fileKey}", List.of("put", "get", "delete"));
         ops.put("/api/v1/me/support/files/{id}/content", List.of("get", "head"));
         ops.put("/api/v1/me/avatar", List.of("put", "delete"));
+        ops.put("/api/v1/me/avatar/focus", List.of("put"));
+        ops.put("/api/v1/me/avatar/source/{sourceId}", List.of("get"));
         ops.put("/api/v1/avatars/{assetId}", List.of("get"));
         ops.put("/api/v1/me/email/verification", List.of("post"));
         ops.put("/api/v1/me/email/verify", List.of("post"));

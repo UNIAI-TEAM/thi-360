@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -63,6 +64,11 @@ import vn.unicom.thi360.commerce.refund.infrastructure.RefundRepository;
 import vn.unicom.thi360.commerce.refund.infrastructure.UnitRefundAllocationRepository;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.MailContact;
+import vn.unicom.thi360.realtime.spi.Audience;
+import vn.unicom.thi360.realtime.spi.RealtimePublisher;
+import vn.unicom.thi360.realtime.spi.Signal;
+import vn.unicom.thi360.realtime.spi.StaffPermissionCodes;
+import vn.unicom.thi360.realtime.spi.Topic;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.FieldError;
@@ -73,6 +79,7 @@ import vn.unicom.thi360.shared.mail.MailKind;
 import vn.unicom.thi360.shared.mail.MailQueue;
 import vn.unicom.thi360.shared.security.CurrentUser;
 import vn.unicom.thi360.shared.security.CurrentUserProvider;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
@@ -115,6 +122,7 @@ public class RefundService {
     private final TransactionTemplate readOnlyTx;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
+    private final RealtimePublisher realtimePublisher;
 
     public RefundService(
             RefundRepository refundRepository,
@@ -140,7 +148,8 @@ public class RefundService {
             AuditRecorder auditRecorder,
             AppMessages messages,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            RealtimePublisher realtimePublisher) {
         this.refundRepository = Objects.requireNonNull(refundRepository);
         this.decisions = Objects.requireNonNull(decisions);
         this.lineReturnRepository = Objects.requireNonNull(lineReturnRepository);
@@ -172,6 +181,7 @@ public class RefundService {
         rn.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTx = rn;
         this.clock = Objects.requireNonNull(clock);
+        this.realtimePublisher = Objects.requireNonNull(realtimePublisher);
     }
 
     public RefundResponse createRefund(
@@ -379,6 +389,7 @@ public class RefundService {
             Instant now = clock.instant();
             refund.markFailedManually(request.reason(), request.evidenceRef(), now);
             refundRepository.saveAndFlush(refund);
+            emitOpsQueues();
             syncLineReturnOnFailure(refund);
 
             auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
@@ -478,6 +489,7 @@ public class RefundService {
                     scopedColumnKey);
             refund.bindDecision(decision.id());
             refundRepository.saveAndFlush(refund);
+            emitOpsQueues();
 
             auditRecorder.record(AuditEvent.builder("commerce", "REFUND_RECORDED_MANUALLY")
                     .target("REFUND", refund.getId().toString(), order.getCode())
@@ -523,6 +535,7 @@ public class RefundService {
                 scopedColumnKey);
         refund.bindDecision(decision.id());
         refundRepository.saveAndFlush(refund);
+        emitOpsQueues();
 
         MoneyAudit.refund(auditRecorder, AuditEvent.Operation.REFUND_REQUESTED, refund, refundId);
 
@@ -577,6 +590,7 @@ public class RefundService {
                         refund.getId(), order.getCode(), refund.getState());
                 order.flagNeedsReview(reviewReason, now);
                 purchaseOrderRepository.save(order);
+                emitOrderAndOps(order);
                 orderHistoryRepository.save(new OrderHistory(
                         Ids.newId(),
                         order.getId(),
@@ -598,6 +612,7 @@ public class RefundService {
                         decision.message(),
                         now);
                 refundRepository.saveAndFlush(refund);
+                emitOpsQueues();
                 auditRecorder.record(AuditEvent.builder("commerce", "REFUND_SUCCEEDED")
                         .target("REFUND", refund.getId().toString(), order.getCode())
                         .reason(refund.getReason())
@@ -614,6 +629,7 @@ public class RefundService {
                         now);
                 if (verifiedDecline) refund.confirmGatewayDecline();
                 refundRepository.saveAndFlush(refund);
+                emitOpsQueues();
                 syncLineReturnOnFailure(refund);
                 auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                         .target("REFUND", refund.getId().toString(), order.getCode())
@@ -629,6 +645,7 @@ public class RefundService {
                         decision.message(),
                         now);
                 refundRepository.saveAndFlush(refund);
+                emitOpsQueues();
             }
             case UNKNOWN -> {
                 refund.markUnknown(
@@ -638,6 +655,7 @@ public class RefundService {
                         decision.message(),
                         now);
                 refundRepository.saveAndFlush(refund);
+                emitOpsQueues();
             }
         }
         return response(refund, order, payment);
@@ -685,6 +703,7 @@ public class RefundService {
                         decision.transactionStatus(), refund.getId(), order.getCode());
                 order.flagNeedsReview(reviewReason, now);
                 purchaseOrderRepository.save(order);
+                emitOrderAndOps(order);
                 orderHistoryRepository.save(new OrderHistory(
                         Ids.newId(),
                         order.getId(),
@@ -708,6 +727,7 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    emitOpsQueues();
                     auditRecorder.record(AuditEvent.builder("commerce", "REFUND_SUCCEEDED")
                             .target("REFUND", refund.getId().toString(), order.getCode())
                             .reason(refund.getReason())
@@ -722,6 +742,7 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    emitOpsQueues();
                 }
             }
             case FAILED_REJECTED_09 -> {
@@ -734,6 +755,7 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    emitOpsQueues();
                     var reversal = refundRepository.reversal(refundId);
                     if (!payment.isDuplicate() && reversal.isPresent()) {
                         recordReversalAllocations(refund.getId(), now);
@@ -751,6 +773,7 @@ public class RefundService {
                     String reviewReason = "REFUND_REJECTED_09:" + refund.getId();
                     order.flagNeedsReview(reviewReason, now);
                     purchaseOrderRepository.save(order);
+                    emitOrderAndOps(order);
                     orderHistoryRepository.save(new OrderHistory(
                             Ids.newId(),
                             order.getId(),
@@ -775,6 +798,7 @@ public class RefundService {
                             decision.responseCode(), decision.transactionStatus(), refund.getId(), order.getCode());
                     order.flagNeedsReview(reviewReason, now);
                     purchaseOrderRepository.save(order);
+                    emitOrderAndOps(order);
                     orderHistoryRepository.save(new OrderHistory(
                             Ids.newId(),
                             order.getId(),
@@ -791,6 +815,7 @@ public class RefundService {
                             decision.message(),
                             now);
                     refundRepository.saveAndFlush(refund);
+                    emitOpsQueues();
                     syncLineReturnOnFailure(refund);
                     auditRecorder.record(AuditEvent.builder("commerce", "REFUND_FAILED")
                             .target("REFUND", refund.getId().toString(), order.getCode())
@@ -856,6 +881,7 @@ public class RefundService {
                     OrderState prevState = order.getState();
                     order.markRefunded(now);
                     purchaseOrderRepository.save(order);
+                    emitOrderAndOps(order);
                     orderHistoryRepository.save(new OrderHistory(
                             Ids.newId(),
                             order.getId(),
@@ -868,6 +894,21 @@ public class RefundService {
             }
         }
         enqueueVerifiedRefundDoneMail(order, refund);
+    }
+
+    private void emitOrderAndOps(PurchaseOrder order) {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.ORDER_STATUS,
+                order.getCode(),
+                new Audience.Owner(order.getUserId(), Realm.APP, null)));
+        emitOpsQueues();
+    }
+
+    private void emitOpsQueues() {
+        realtimePublisher.afterCommit(new Signal(
+                Topic.OPS_QUEUES,
+                null,
+                new Audience.Staff(Set.of(StaffPermissionCodes.ORDER_VIEW), null)));
     }
 
     private void recordSucceededAllocationsAndSyncLineReturn(PurchaseOrder order, Refund refund, Instant now) {

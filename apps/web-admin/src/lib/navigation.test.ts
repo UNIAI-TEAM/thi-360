@@ -378,4 +378,41 @@ describe("operations entry points", () => {
     expect(filterNavigation(NAVIGATION, new Set(), [], available.entries)
       .flatMap((section) => section.items)).not.toContain(entry);
   });
+
+  it("mục Gửi thông báo nằm trong nhóm Vận hành với quyền ANNOUNCEMENT.VIEW (ĐT 49)", () => {
+    const operations = NAVIGATION.find((group) => group.id === "operations");
+    expect(operations?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "announcements",
+          href: "/announcements",
+          permission: "ANNOUNCEMENT.VIEW",
+        }),
+      ]),
+    );
+
+    const withView = new Set(["ANNOUNCEMENT.VIEW"]);
+    expect(
+      filterNavigation(NAVIGATION, withView)
+        .find((group) => group.id === "operations")
+        ?.items.map((item) => item.id),
+    ).toEqual(["announcements"]);
+    expect(shortcutItems(NAVIGATION, withView).map((item) => item.id)).toEqual(["announcements"]);
+
+    const withoutView = new Set(["USER.VIEW", "ATTEMPT.VIEW"]);
+    expect(
+      filterNavigation(NAVIGATION, withoutView)
+        .find((group) => group.id === "operations")
+        ?.items.map((item) => item.id),
+    ).toEqual(["attempts"]);
+    expect(shortcutItems(NAVIGATION, withoutView).map((item) => item.id)).not.toContain(
+      "announcements",
+    );
+
+    for (const path of ["/announcements", "/announcements/new", "/announcements/abc", "/announcements/abc/edit"]) {
+      const trail = resolveBreadcrumb(NAVIGATION, path);
+      expect(trail?.group.id, path).toBe("operations");
+      expect(trail?.item.id, path).toBe("announcements");
+    }
+  });
 });
