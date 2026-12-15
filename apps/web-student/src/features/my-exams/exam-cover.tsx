@@ -1,5 +1,6 @@
 "use client";
 
+import { focusToObjectPosition } from "@thi360/ui";
 import { useState } from "react";
 import type { MyExamCardData } from "./api";
 
@@ -39,6 +40,7 @@ export function ExamCover({ card }: { card: MyExamCardData }) {
           alt=""
           width={640}
           height={360}
+          style={{ objectPosition: focusToObjectPosition(card.coverFocus) }}
           loading="lazy"
           decoding="async"
           src={src}

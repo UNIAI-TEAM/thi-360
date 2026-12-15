@@ -1,6 +1,7 @@
 import type { components } from "@thi360/api-client";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
+export type FocusPoint = components["schemas"]["FocusPoint"];
 export type MyExamCardData = components["schemas"]["MyExamCard"];
 export type MyExamsResponse = components["schemas"]["MyExamsResponse"];
 export type MyExamAction = MyExamCardData["actions"][number];
