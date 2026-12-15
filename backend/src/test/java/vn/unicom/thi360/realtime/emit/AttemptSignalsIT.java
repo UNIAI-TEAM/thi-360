@@ -12,6 +12,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -360,6 +361,86 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         essay.attemptId().toString(),
                         new Audience.Owner(learner.userId(), Realm.APP, null)))
                 .contains(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+    }
+
+    @Test
+    void repeatedUnassignDoesNotEmitOpsQueuesAndDueChangeStillEmits() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.unassign.learner");
+        LiveSession grader = provisionStaffAndLogin("rt.unassign.grader", StaffPermissionCodes.GRADING_MODIFY);
+        LiveSession manager = provisionStaffAndLogin("rt.unassign.mgr", StaffPermissionCodes.GRADING_MANAGE);
+
+        UUID essayQuestionId = insertEssayQuestionWithRubric();
+        EssayFixture essay = insertGradingEssayAttempt(learner.userId(), essayQuestionId);
+        attemptGradingService.gradeFinishedAttempt(essay.attemptId());
+        drainWithBarrier();
+
+        JsonNode assigned = putAdmin(
+                manager,
+                "/api/v1/admin/grading/assignments",
+                Map.of("itemIds", List.of(essay.itemId()), "assigneeId", grader.userId()));
+        assertThat(assigned.path("results").get(0).path("outcome").asText()).isEqualTo("ASSIGNED");
+        assertThat(drainWithBarrier())
+                .filteredOn(s -> s.topic() == Topic.OPS_QUEUES)
+                .containsExactly(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+        long versionAfterAssign = jdbcTemplate.queryForObject(
+                "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
+
+        Map<String, Object> unassignBody = new LinkedHashMap<>();
+        unassignBody.put("itemIds", List.of(essay.itemId()));
+        unassignBody.put("assigneeId", null);
+        unassignBody.put("dueAt", null);
+
+        JsonNode firstUnassign = putAdmin(manager, "/api/v1/admin/grading/assignments", unassignBody);
+        assertThat(firstUnassign.path("results").get(0).path("outcome").asText()).isEqualTo("UNASSIGNED");
+        assertThat(drainWithBarrier())
+                .filteredOn(s -> s.topic() == Topic.OPS_QUEUES)
+                .containsExactly(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
+        long versionAfterFirstUnassign = jdbcTemplate.queryForObject(
+                "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
+        assertThat(versionAfterFirstUnassign).isGreaterThan(versionAfterAssign);
+        Instant dueAfterFirstUnassign = jdbcTemplate.queryForObject(
+                "SELECT due_at FROM attempt.essay_assignment WHERE item_id = ?", Timestamp.class, essay.itemId())
+                .toInstant();
+        Integer unassignAuditsBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shared.outbox_event WHERE topic = 'audit' "
+                        + "AND payload->>'action' = 'ESSAY_UNASSIGNED' AND payload->>'targetId' = ?",
+                Integer.class,
+                essay.itemId().toString());
+        assertThat(unassignAuditsBefore).isEqualTo(1);
+
+        JsonNode repeatedUnassign = putAdmin(manager, "/api/v1/admin/grading/assignments", unassignBody);
+        assertThat(repeatedUnassign.path("results").get(0).path("outcome").asText()).isEqualTo("UNASSIGNED");
+        long versionAfterRepeatUnassign = jdbcTemplate.queryForObject(
+                "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
+        assertThat(versionAfterRepeatUnassign).isEqualTo(versionAfterFirstUnassign);
+        Integer unassignAuditsAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shared.outbox_event WHERE topic = 'audit' "
+                        + "AND payload->>'action' = 'ESSAY_UNASSIGNED' AND payload->>'targetId' = ?",
+                Integer.class,
+                essay.itemId().toString());
+        assertThat(unassignAuditsAfter).isEqualTo(2);
+        List<Signal> repeatSignals = drainWithBarrier();
+        assertThat(repeatSignals)
+                .as("repeated unassign without state change must not emit ops.queues")
+                .filteredOn(s -> s.topic() == Topic.OPS_QUEUES)
+                .isEmpty();
+
+        Instant newDueAt = dueAfterFirstUnassign.plus(Duration.ofDays(2));
+        Map<String, Object> dueOnlyBody = new LinkedHashMap<>();
+        dueOnlyBody.put("itemIds", List.of(essay.itemId()));
+        dueOnlyBody.put("assigneeId", null);
+        dueOnlyBody.put("dueAt", newDueAt.toString());
+
+        JsonNode dueChanged = putAdmin(manager, "/api/v1/admin/grading/assignments", dueOnlyBody);
+        assertThat(dueChanged.path("results").get(0).path("outcome").asText()).isEqualTo("UNASSIGNED");
+        long versionAfterDueChange = jdbcTemplate.queryForObject(
+                "SELECT version FROM attempt.essay_assignment WHERE item_id = ?", Long.class, essay.itemId());
+        assertThat(versionAfterDueChange).isGreaterThan(versionAfterRepeatUnassign);
+        List<Signal> dueChangeSignals = drainWithBarrier();
+        assertThat(dueChangeSignals)
+                .as("changing dueAt on unassigned item must still emit ops.queues")
+                .filteredOn(s -> s.topic() == Topic.OPS_QUEUES)
+                .containsExactly(new Signal(Topic.OPS_QUEUES, null, new Audience.Staff(GRADING_PERMISSIONS, null)));
     }
 
     @Test
