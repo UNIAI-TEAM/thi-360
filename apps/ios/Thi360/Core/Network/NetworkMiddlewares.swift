@@ -102,28 +102,16 @@ struct AuthBearerMiddleware: ClientMiddleware {
 
     private let tokenStore: any TokenStore
     private let refresher: TokenRefresher
-    private let principalStore: PrincipalStore?
     private let requiredAccount: String?
 
-    init(
-        tokenStore: any TokenStore,
-        refresher: TokenRefresher,
-        principalStore: PrincipalStore? = nil,
-        requiredAccount: String? = nil
-    ) {
+    init(tokenStore: any TokenStore, refresher: TokenRefresher, requiredAccount: String? = nil) {
         self.tokenStore = tokenStore
         self.refresher = refresher
-        self.principalStore = principalStore
         self.requiredAccount = requiredAccount
     }
 
     func bound(to account: String) -> Self {
-        Self(
-            tokenStore: tokenStore,
-            refresher: refresher,
-            principalStore: principalStore,
-            requiredAccount: account
-        )
+        Self(tokenStore: tokenStore, refresher: refresher, requiredAccount: account)
     }
 
     func intercept(
@@ -152,10 +140,8 @@ struct AuthBearerMiddleware: ClientMiddleware {
         let snapshot: SessionAuthSnapshot?
         if let existingSnapshot = PrincipalRequestContext.snapshot {
             snapshot = existingSnapshot
-        } else if let principalStore {
-            snapshot = try principalStore.atomicReadSnapshot { try tokenStore.read() }
         } else {
-            snapshot = nil
+            snapshot = try refresher.captureAuthSnapshot(using: tokenStore)
         }
 
         let initialTokens: SessionTokens?
@@ -185,7 +171,7 @@ struct AuthBearerMiddleware: ClientMiddleware {
             return (response, responseBody)
         }
 
-        if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
             throw CancellationError()
         }
 
@@ -198,7 +184,7 @@ struct AuthBearerMiddleware: ClientMiddleware {
             throw CancellationError()
         }
 
-        if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
             throw CancellationError()
         }
         if let requiredAccount, refreshedTokens.accountId != requiredAccount {
@@ -209,7 +195,7 @@ struct AuthBearerMiddleware: ClientMiddleware {
         retryRequest.headerFields[.authorization] = "Bearer \(refreshedTokens.accessToken)"
         let (retryResponse, retryBody) = try await next(retryRequest, makeBody(), baseURL)
         if retryResponse.status.code == 401 {
-            if let snapshot, let principalStore, principalStore.epoch() != snapshot.epoch {
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
                 throw CancellationError()
             }
             await PrincipalRequestContext.$snapshot.withValue(snapshot) {
