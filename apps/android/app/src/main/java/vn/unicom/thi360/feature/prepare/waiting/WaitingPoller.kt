@@ -248,6 +248,10 @@ class WaitingPoller(
     }
 
     private suspend fun awaitDelayOrWake(delayMs: Long, wake: Channel<Unit>): Boolean {
+        if (realtimeHub == null) {
+            delay(delayMs)
+            return false
+        }
         val activeScope = scope ?: return false
         val timer = activeScope.launch { delay(delayMs) }
         return try {

@@ -23,6 +23,9 @@ class PrincipalInterceptor(
         val response = chain.proceed(request)
 
         if (principalStore.epoch() != sentEpoch) {
+            if (response.code == HTTP_UNAUTHORIZED && principalStore.current() == null) {
+                return response
+            }
             response.close()
             throw PrincipalMismatchException(staleEpoch = true)
         }
@@ -39,6 +42,8 @@ class PrincipalInterceptor(
     }
 
     companion object {
+        private const val HTTP_UNAUTHORIZED = 401
+
         internal fun isPublicCacheableRead(method: String, encodedPath: String): Boolean {
             if (!method.equals("GET", ignoreCase = true) && !method.equals("HEAD", ignoreCase = true)) {
                 return false

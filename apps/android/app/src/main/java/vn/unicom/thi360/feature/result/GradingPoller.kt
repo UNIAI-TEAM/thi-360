@@ -627,6 +627,10 @@ class GradingPoller(
         delayMs: Long,
         wake: Channel<Unit>,
     ): Boolean {
+        if (realtimeHub == null) {
+            delay(delayMs)
+            return false
+        }
         val timer = scope.launch { delay(delayMs) }
         return try {
             select {

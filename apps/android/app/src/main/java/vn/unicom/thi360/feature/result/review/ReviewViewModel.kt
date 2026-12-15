@@ -473,6 +473,10 @@ internal class ReviewAiController(
         _state.value.explanations.values.any { it is AiBlockState.Generating }
 
     private suspend fun awaitDelayOrWake(delayMs: Long, wake: Channel<Unit>): Boolean {
+        if (realtimeHub == null) {
+            delay(delayMs)
+            return false
+        }
         val timer = scope.launch { delay(delayMs) }
         return try {
             select {
