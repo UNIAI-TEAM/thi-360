@@ -97,4 +97,41 @@ describe("Desk empty scope for operations user without support teams (AC-5)", ()
     ).toBeVisible();
     expect(screen.queryByText("Bạn chưa thuộc nhóm hỗ trợ nào")).toBeNull();
   });
+
+  it("shows error notice and does not misclassify queue network failure as empty support scope", async () => {
+    vi.spyOn(api, "searchSupportQueue").mockRejectedValue(new TypeError("Failed to fetch"));
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    renderWithProviders(<Queue />);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Bạn chưa thuộc nhóm hỗ trợ nào")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not show no-support-team empty state when /operations/entries fails with 500 or network error", async () => {
+    vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+      items: [],
+      total: 0,
+      stateCounts: { all: 0, newTickets: 0, inProgress: 0, resolved: 0 },
+    });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("server error", { status: 500 }))
+      .mockRejectedValueOnce(new TypeError("Network error"));
+
+    const { unmount } = renderWithProviders(<Queue />);
+    expect(
+      await screen.findByText("Phiếu mới sẽ xuất hiện tại đây khi có yêu cầu hỗ trợ."),
+    ).toBeVisible();
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Bạn chưa thuộc nhóm hỗ trợ nào")).toBeNull();
+    unmount();
+
+    renderWithProviders(<Queue />);
+    expect(
+      await screen.findByText("Phiếu mới sẽ xuất hiện tại đây khi có yêu cầu hỗ trợ."),
+    ).toBeVisible();
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Bạn chưa thuộc nhóm hỗ trợ nào")).toBeNull();
+  });
 });

@@ -528,7 +528,8 @@ function BoardContent({
               {showingRows && selected === "totals" &&
                 <Button type="button" variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t("print")}</Button>}
               <ExportDialog key={snapshot + ":" + selected} client={client}
-                saved={saved.isFetching || busy ? undefined : result} mode={selected} t={t} onFailure={denied} />
+                saved={saved.isFetching || busy ? undefined : result} mode={selected} t={t}
+                onFailure={denied} resolvedLabels={resolvedFilterLabels} />
             </div>}
         </header>
         <div className="space-y-5 p-5 @2xl:p-7">

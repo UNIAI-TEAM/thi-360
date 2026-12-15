@@ -12555,9 +12555,6 @@
     "inlineDeniedDesc": "This record no longer exists or is outside your current access scope. The action label and previously shown details have been hidden."
   },
   "support": {
-    "groupLabel": {
-      "unknown": "Unspecified"
-    },
     "question": {
       "category": "Question issue",
       "noOwner": "—",

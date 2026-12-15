@@ -12555,9 +12555,6 @@
     "inlineDeniedDesc": "Bản ghi không còn tồn tại hoặc nằm ngoài phạm vi quyền hiện tại. Nhãn hành động và chi tiết trước đó đã được ẩn."
   },
   "support": {
-    "groupLabel": {
-      "unknown": "Chưa xác định"
-    },
     "question": {
       "category": "Lỗi câu hỏi",
       "noOwner": "—",

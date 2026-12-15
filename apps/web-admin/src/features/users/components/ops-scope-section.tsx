@@ -276,8 +276,10 @@ export function OpsScopeSection({
             textValue: groupSearchText(group) || primary,
             label: (
               <span className="flex min-w-0 flex-col">
-                <span className="font-medium text-text">{primary}</span>
-                {secondary && <span className="text-caption text-text-muted">{secondary}</span>}
+                <span className="font-medium break-words text-text">{primary}</span>
+                {secondary && (
+                  <span className="text-caption break-words text-text-muted">{secondary}</span>
+                )}
               </span>
             ),
           };
@@ -516,15 +518,15 @@ export function OpsScopeSection({
                 return (
                   <li
                     key={group.id}
-                    className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface p-3"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-border bg-surface p-3"
                   >
-                    <div className="min-w-0">
-                      <div className="font-semibold wrap-anywhere text-text">{primary}</div>
+                    <div className="min-w-0 flex-[1_1_11rem]">
+                      <div className="font-semibold break-words text-text">{primary}</div>
                       {secondary && (
-                        <div className="text-caption wrap-anywhere text-text-muted">{secondary}</div>
+                        <div className="text-caption break-words text-text-muted">{secondary}</div>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
                       {group.intake && <StatusChip tone="info">{t("intakeBadge")}</StatusChip>}
                       {group.active === false && (
                         <StatusChip tone="neutral">{t("suspendedBadge")}</StatusChip>
@@ -571,13 +573,13 @@ export function OpsScopeSection({
               return (
                 <li
                   key={metric}
-                  className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface p-3"
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-border bg-surface p-3"
                 >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-text">{name}</div>
-                    <div className="text-caption text-text-muted">{description}</div>
+                  <div className="min-w-0 flex-[1_1_11rem]">
+                    <div className="font-semibold break-words text-text">{name}</div>
+                    <div className="text-caption break-words text-text-muted">{description}</div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
                     {canManage ? (
                       <>
                         <span className="text-caption text-text-muted">

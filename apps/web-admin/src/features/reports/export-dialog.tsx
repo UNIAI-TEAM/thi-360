@@ -29,12 +29,14 @@ export function ExportDialog({
   mode,
   t,
   onFailure,
+  resolvedLabels,
 }: {
   client: api.ApiClient;
   saved: Saved | undefined;
   mode: Mode;
   t: T;
   onFailure: (e: unknown) => void;
+  resolvedLabels?: Readonly<Record<string, string>>;
 }) {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false);
@@ -133,7 +135,7 @@ export function ExportDialog({
           <DialogTitle>{t("save")}</DialogTitle>
           <DialogDescription>{t("scope")}</DialogDescription>
         </DialogHeader>
-        <AppliedScope saved={saved} mode={mode} t={t} />
+        <AppliedScope saved={saved} mode={mode} t={t} resolvedLabels={resolvedLabels} />
         <p>
           {t("columns")}: {fields.map(t).join(", ")}
         </p>
