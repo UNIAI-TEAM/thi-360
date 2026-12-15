@@ -365,6 +365,8 @@ actor RealtimeHub {
         connectionGeneration &+= 1
         let gen = connectionGeneration
         setHealth(.connecting)
+        // Start the 10s ready timeout before openStream so proxies buffering response headers still fall back at 10s.
+        startReadyTimer(generation: gen)
 
         streamTask = Self.makeConnectionTask(
             weakHub: WeakRealtimeHub(self),
@@ -372,6 +374,10 @@ actor RealtimeHub {
             generation: gen,
             expectedSession: activeSession
         )
+    }
+
+    private func isGenerationCurrent(_ gen: UInt64) -> Bool {
+        gen == connectionGeneration
     }
 
     private static func makeConnectionTask(
@@ -396,8 +402,9 @@ actor RealtimeHub {
         generation gen: UInt64,
         expectedSession: RealtimeSessionContext
     ) async {
-        // Start the 10s ready timeout before openStream so proxies buffering response headers still fall back at 10s.
-        await weakHub.value?.startReadyTimer(generation: gen)
+        guard !Task.isCancelled, await weakHub.value?.isGenerationCurrent(gen) == true else {
+            return
+        }
         do {
             let result = try await openStream(expectedSession)
             guard let decision = await weakHub.value?.acceptOpenedStream(
@@ -573,6 +580,7 @@ actor RealtimeHub {
     }
 
     private func startReadyTimer(generation gen: UInt64) {
+        guard gen == connectionGeneration else { return }
         readyTimerTask?.cancel()
         let clock = self.clock
         readyTimerTask = Task { [weak self] in

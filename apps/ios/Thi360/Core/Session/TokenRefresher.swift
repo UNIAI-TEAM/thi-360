@@ -169,11 +169,13 @@ actor TokenRefresher {
         storedUsername: String?,
         storedAccountId: String?
     ) async throws -> SessionTokens {
-        do {
-            let newTokens = try await refreshExecutor(refreshToken)
+        defer {
             if sessionEpoch == startEpoch {
                 inFlightTask = nil
             }
+        }
+        do {
+            let newTokens = try await refreshExecutor(refreshToken)
 
             guard sessionEpoch == startEpoch else {
                 throw MobileApiError.api(statusCode: 401, error: ApiError(code: "SESSION_REVOKED"))
@@ -207,10 +209,6 @@ actor TokenRefresher {
             await eventSink.emit(.refreshed(mergedTokens), expectedEpoch: principalEpochAtStart)
             return mergedTokens
         } catch {
-            if sessionEpoch == startEpoch {
-                inFlightTask = nil
-            }
-
             let classified = MobileApiError.classify(error)
 
             guard sessionEpoch == startEpoch else {
