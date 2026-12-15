@@ -48,7 +48,7 @@ final class SSEClientTests: XCTestCase {
 
         let refreshCalls = LockedBox<Int>(0)
         let streamCalls = LockedBox<Int>(0)
-        let activeProtocol = LockedBox<MockSSEURLProtocol?>(nil)
+        let activeProtocol = LockedBox<UncheckedSendableRef<MockSSEURLProtocol>?>(nil)
 
         MockSSEURLProtocol.configure { request, proto in
             let path = request.url?.path ?? ""
@@ -66,7 +66,7 @@ final class SSEClientTests: XCTestCase {
                     proto.finish()
                 } else {
                     XCTAssertEqual(auth, "Bearer fixture-access-token")
-                    activeProtocol.set(proto)
+                    activeProtocol.set(UncheckedSendableRef(value: proto))
                     proto.sendResponse(
                         statusCode: 200,
                         headers: [
@@ -95,7 +95,7 @@ final class SSEClientTests: XCTestCase {
         }
         defer {
             subTask.cancel()
-            activeProtocol.snapshot()?.finish()
+            activeProtocol.snapshot()?.value.finish()
         }
 
         let healthy = await waitUntilCondition { await hub.health().isHealthy }
@@ -280,12 +280,12 @@ final class SSEClientTests: XCTestCase {
         apiClient.principalStore.bind(principal)
 
         let resultCallCount = LockedBox<Int>(0)
-        let streamProto = LockedBox<MockSSEURLProtocol?>(nil)
+        let streamProto = LockedBox<UncheckedSendableRef<MockSSEURLProtocol>?>(nil)
 
         MockSSEURLProtocol.configure { request, proto in
             let path = request.url?.path ?? ""
             if path == "/api/v1/me/events" {
-                streamProto.set(proto)
+                streamProto.set(UncheckedSendableRef(value: proto))
                 proto.sendResponse(
                     statusCode: 200,
                     headers: [
@@ -345,13 +345,13 @@ final class SSEClientTests: XCTestCase {
         XCTAssertTrue(syncedOnReady, "Ready frame must trigger immediate sync while still grading")
 
         // Push real SSE frame through URLProtocol -> ResultViewModel fetches GET /result and updates to .scored.
-        streamProto.snapshot()?.sendChunk("event: attempt\ndata: {\"key\":\"\(attemptId)\"}\n\n")
+        streamProto.snapshot()?.value.sendChunk("event: attempt\ndata: {\"key\":\"\(attemptId)\"}\n\n")
         let becameScored = await waitUntilCondition { await MainActor.run { vm.currentResult?.state == .scored } }
         XCTAssertTrue(becameScored, "Real SSE attempt frame must trigger GET /result and update ResultViewModel state")
         XCTAssertEqual(resultCallCount.snapshot(), 3)
 
         vm.onDisappear()
-        streamProto.snapshot()?.finish()
+        streamProto.snapshot()?.value.finish()
     }
 
     func testMissedSignalWhileHealthyResolvesOn60SecondSafetyNet() async throws {
@@ -430,7 +430,7 @@ final class SSEClientTests: XCTestCase {
         apiClient.principalStore.bind(principal)
 
         let attemptCount = LockedBox<Int>(0)
-        let activeProto = LockedBox<MockSSEURLProtocol?>(nil)
+        let activeProto = LockedBox<UncheckedSendableRef<MockSSEURLProtocol>?>(nil)
         let mismatchTriggered = LockedBox<Bool>(false)
 
         MockSSEURLProtocol.configure { _, proto in
@@ -450,7 +450,7 @@ final class SSEClientTests: XCTestCase {
                 proto.sendChunk("event: ready\ndata: {}\n\n")
                 proto.finish()
             default:
-                activeProto.set(proto)
+                activeProto.set(UncheckedSendableRef(value: proto))
                 proto.sendResponse(
                     statusCode: 200,
                     headers: [
@@ -482,7 +482,7 @@ final class SSEClientTests: XCTestCase {
         }
         defer {
             subTask.cancel()
-            activeProto.snapshot()?.finish()
+            activeProto.snapshot()?.value.finish()
         }
 
         // Attempt 1 (200 text/html) -> unhealthy(.error), schedules 5s backoff, NO mismatch.

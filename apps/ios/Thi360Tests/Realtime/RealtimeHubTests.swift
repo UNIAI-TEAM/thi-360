@@ -412,7 +412,10 @@ final class RealtimeHubTests: XCTestCase {
             }
             defer { subTask.cancel() }
 
-            let first401 = await waitUntilCondition { driver.openCalls.count == 1 && (await hub.health() == .unhealthy(.closed)) }
+            let first401 = await waitUntilCondition {
+                let h = await hub.health()
+                return driver.openCalls.count == 1 && h == .unhealthy(.closed)
+            }
             XCTAssertTrue(first401)
             await clock.waitForWaiter()
             await clock.advance(by: .seconds(5))

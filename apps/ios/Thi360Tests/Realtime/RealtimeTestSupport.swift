@@ -198,7 +198,7 @@ final class MockSseHubDriver: @unchecked Sendable {
     }
 }
 
-final class MockSSEURLProtocol: URLProtocol, @unchecked Sendable {
+final class MockSSEURLProtocol: URLProtocol {
     typealias Handler = @Sendable (URLRequest, MockSSEURLProtocol) -> Void
 
     private static let lock = NSLock()
@@ -282,6 +282,10 @@ func waitUntilCondition(
         try? await Task.sleep(for: .milliseconds(10))
     }
     return await condition()
+}
+
+struct UncheckedSendableRef<Value>: @unchecked Sendable {
+    let value: Value
 }
 
 final class LockedBox<T>: @unchecked Sendable {
