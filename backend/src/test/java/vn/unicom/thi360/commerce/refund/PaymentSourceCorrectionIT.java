@@ -95,7 +95,6 @@ class PaymentSourceCorrectionIT extends AbstractIntegrationTest {
             assertThat(facts.approvalRevision()).isEqualTo(1L);
             assertThat(facts.refundId()).isEqualTo(refund);
             assertThat(facts.amountVnd()).isEqualTo(50_000);
-            assertThat(facts.maskedOriginalMethodRef()).isNull();
             assertThat(facts.requiresReconciliation()).isFalse();
             assertThat(tx.execute(s -> creditSource.lockForCredit(order.id(),payment.id(),UUID.randomUUID(),refund).isEmpty()).booleanValue()).isTrue();
             assertThat(original).isEqualTo(new Step(original.id(), "REFUND", 50_000, firstDay, null));

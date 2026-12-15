@@ -47,25 +47,36 @@
     },
     "profile": {
       "avatar": {
+        "adjust": "Adjust",
+        "adjusted": "Profile picture position updated.",
         "cancel": "Cancel",
+        "changedElsewhere": "Your profile picture was just changed elsewhere.",
+        "changedElsewhereInEditor": "Your profile picture was just changed elsewhere. Close this dialog to view the current picture.",
         "confirmRemoveDescription": "Your current picture will be removed and replaced with your initials.",
         "confirmRemoveTitle": "Remove profile picture?",
         "current": "Current profile picture",
         "currentEmpty": "No profile picture, showing name initials",
         "errors": {
-          "DIMENSIONS_EXCEEDED": "The image is larger than 4,096 × 4,096 px. Please choose a smaller image.",
-          "INVALID_IMAGE": "The image cannot be read. Please choose a valid JPG, PNG or WEBP file.",
-          "TOO_LARGE": "The image is larger than 5 MB. Please choose a smaller image.",
-          "TOO_LARGE_FILE": "The image {name} is {size} MB, larger than 5 MB. Please choose a smaller image.",
-          "generic": "Unable to update the profile picture. Your current picture is unchanged."
+          "DIMENSIONS_EXCEEDED": "The image exceeds 50 million pixels. Please choose a smaller image.",
+          "INVALID_IMAGE": "Unable to read this image. Please choose a valid static JPG, PNG, or WEBP file.",
+          "TOO_LARGE": "Image exceeds the 20 MB limit. Please choose a smaller file.",
+          "TOO_LARGE_FILE": "Image {name} is {size} MB, over the 20 MB limit. Please choose a smaller file.",
+          "generic": "Unable to update the profile picture. Your current picture has been kept."
         },
-        "hint": "JPG, PNG or WEBP; up to 5 MB and 4,096 × 4,096 px. The image is cropped to a square.",
+        "hint": "Image displays in a circular frame. Accepts JPG, PNG, or WEBP, up to 20 MB. After uploading, click Adjust to choose which part to show.",
+        "loadSourceFailed": "Unable to load the image for adjustment.",
+        "oldPhotoNote": "To adjust the position, please upload your picture again.",
+        "reloadPage": "Reload page",
         "remove": "Remove picture",
         "removed": "Profile picture removed.",
+        "saveFocusFailed": "Unable to save the picture position.",
+        "studentCard": "Student card",
         "title": "Profile picture",
+        "uncertainTitle": "Uncertain whether the picture was saved.",
+        "unknownCurrent": "Current profile picture is uncertain",
         "upload": "Upload picture",
-        "uploaded": "Profile picture updated.",
-        "studentCard": "Student card"
+        "uploadReconciled": "No response received while uploading. Showing the current picture from your profile.",
+        "uploaded": "Profile picture updated."
       },
       "email": {
         "cancel": "Cancel",
@@ -393,6 +404,11 @@
       "stateSaved": "saved",
       "stateUnsaved": "unsaved"
     },
+    "inlineDenied": {
+      "description": "This attempt is no longer accessible with your current account. Previously shown attempt data has been hidden.",
+      "eyebrow": "No access",
+      "title": "You cannot view this attempt"
+    },
     "partChoice": {
       "busyNotice": "Your section is still being prepared. This page checks automatically.",
       "confirmCta": "Confirm section 3 choice",
@@ -711,6 +727,11 @@
       "guestSignInView": "Sign in to view exam",
       "guestSuccessBody": "Payment for order {code} succeeded. Sign in with the purchasing account to view and start your exam.",
       "guestSuccessHeading": "Payment successful",
+      "inlineDenied": {
+        "description": "This order is no longer accessible with your current account. Previously shown order details have been hidden.",
+        "eyebrow": "No access",
+        "title": "You cannot view this order"
+      },
       "invalidSignatureBody": "The VNPAY response signature is invalid or corrupted. Please check My orders before retrying payment.",
       "invalidSignatureHeading": "Could not verify payment response",
       "loadErrorBody": "Could not load order details right now. Please try again.",
@@ -832,6 +853,11 @@
     "logoutFailed": "Unable to sign out. Please try again.",
     "notFound": "Not found.",
     "proxyNotConfigured": "Web server API address is not configured.",
+    "sessionUnavailable": {
+      "body": "We could not verify your session right now. Please reload the page in a moment.",
+      "heading": "Service temporarily unavailable",
+      "title": "Service temporarily unavailable — Thi 360"
+    },
     "upstreamTimeout": "The server took too long to respond. Please try again later.",
     "upstreamUnavailable": "Unable to connect to the server. Please try again later."
   },
@@ -1817,6 +1843,11 @@
       "subject": "Subject",
       "title": "Attempt details"
     },
+    "inlineDenied": {
+      "description": "This attempt result is no longer accessible with your current account. Previously shown result data has been hidden.",
+      "eyebrow": "No access",
+      "title": "You cannot view this attempt result"
+    },
     "loading": "Loading attempt result",
     "notFinished": {
       "continueAttempt": "Continue attempt",
@@ -2318,7 +2349,15 @@
     "recorded": "Recorded",
     "copyCode": "Copy request code {code}",
     "copiedCode": "Request code copied",
-    "copyFailed": "Couldn’t copy request code"
+    "copyFailed": "Couldn’t copy request code",
+    "inlineDenied": {
+      "backList": "Back to support requests",
+      "eyebrow": "No access",
+      "messagesDescription": "Message history and the reply composer remain hidden until read access to messages is confirmed again.",
+      "messagesTitle": "Conversation messages unavailable",
+      "ticketDescription": "This request does not exist or does not belong to the signed-in account. Previously shown details, messages, and the reply box have been hidden.",
+      "ticketTitle": "This support request is unavailable"
+    }
   },
   "ai": {
     "status": {

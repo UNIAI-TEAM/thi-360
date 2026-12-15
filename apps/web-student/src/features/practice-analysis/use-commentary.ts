@@ -1,6 +1,14 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  createSyncGate,
+  effectiveInterval,
+  useRealtimeHealth,
+  useRealtimeSync,
+  type SyncGate,
+  type SyncReason,
+} from "@thi360/web-kit/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AiBlockState,
@@ -9,6 +17,8 @@ import {
   recordAiOutputView,
 } from "@/features/ai";
 import { ApiStatusError } from "@/lib/api/client";
+import { useGatedQuery, useRealtimeFallbackRefetch } from "@/lib/realtime/gated-query";
+import { practiceCommentarySource } from "@/lib/realtime/sources";
 import {
   type CommentaryLoader,
   type CommentaryOutput,
@@ -103,18 +113,88 @@ export function useCommentary(
     recordViewRef.current = recordView;
   }, [recordView]);
 
-  const query = useQuery({
+  const source = useMemo(
+    () => (scopeKey ? practiceCommentarySource(scopeKey) : null),
+    [scopeKey],
+  );
+  const health = useRealtimeHealth();
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+
+  const cachedOnMountKeyRef = useRef<string | null>(null);
+  const hadCachedDataOnMountRef = useRef(false);
+  const cacheIdentity = `${scopeKey ?? ""}:${userId ?? ""}`;
+  useEffect(() => {
+    if (cachedOnMountKeyRef.current === cacheIdentity) return;
+    cachedOnMountKeyRef.current = cacheIdentity;
+    hadCachedDataOnMountRef.current = Boolean(
+      activeScope && queryClient.getQueryData<CommentaryResponse>(queryKey) !== undefined,
+    );
+  }, [activeScope, cacheIdentity, queryClient, queryKey]);
+
+  const query = useGatedQuery(source, {
     queryKey,
     queryFn: () => loadRef.current(activeScope!),
     enabled: Boolean(activeScope),
     retry: false,
     refetchInterval: (q) => {
-      return q.state.data?.state?.kind === "Generating" ? pollIntervalMs : false;
+      const base = q.state.data?.state?.kind === "Generating" ? pollIntervalMs : false;
+      return effectiveInterval(base, healthRef.current);
     },
   });
 
+  const isGenerating = Boolean(!query.isDenied && query.data?.state?.kind === "Generating");
+  const subscribeWatch =
+    Boolean(activeScope) && !query.isDenied && (query.data === undefined || isGenerating);
+
+  const refetchRef = useRef(query.refetch);
+  const isGeneratingRef = useRef(isGenerating);
+  const hasDataRef = useRef(query.data !== undefined);
+  useEffect(() => {
+    refetchRef.current = query.refetch;
+    isGeneratingRef.current = isGenerating;
+    hasDataRef.current = query.data !== undefined;
+  }, [isGenerating, query.data, query.refetch]);
+
+  const syncGateRef = useRef<SyncGate | null>(null);
+  useEffect(() => {
+    const gate = createSyncGate(async () => {
+      if (hasDataRef.current && !isGeneratingRef.current) return;
+      await refetchRef.current();
+    });
+    syncGateRef.current = gate;
+    return () => {
+      gate.dispose();
+      syncGateRef.current = null;
+    };
+  }, [cacheIdentity]);
+
+  useEffect(() => {
+    if (health.kind === "healthy" && Boolean(activeScope) && isGenerating && hadCachedDataOnMountRef.current) {
+      syncGateRef.current?.attachToHealthy(true);
+    }
+  }, [activeScope, cacheIdentity, health.kind, isGenerating]);
+
+  const syncCommentary = useCallback((reasons: SyncReason[]) => {
+    syncGateRef.current?.request(reasons);
+  }, []);
+  const syncFallback = useCallback(() => {
+    syncGateRef.current?.request("resync");
+  }, []);
+
+  useRealtimeSync("practice.commentary", null, syncCommentary, subscribeWatch);
+  useRealtimeFallbackRefetch(Boolean(activeScope) && isGenerating, syncFallback);
+
   const serverState = useMemo<AiBlockState<CommentaryOutput>>(() => {
     if (!activeScope) return { kind: "Hidden" };
+    if (query.isDenied) {
+      if (query.denial?.status === 403) {
+        return { kind: "NoBenefit" };
+      }
+      return { kind: "Failed", failure: "PROVIDER_UNAVAILABLE" };
+    }
     if (query.data) {
       return mapCommentaryBlockState(query.data.state);
     }
@@ -125,7 +205,7 @@ export function useCommentary(
       return { kind: "Failed", failure: "PROVIDER_UNAVAILABLE" };
     }
     return { kind: "Hidden" };
-  }, [activeScope, query.data, query.isError, query.error]);
+  }, [activeScope, query.data, query.denial, query.isDenied, query.isError, query.error]);
 
   const sendPost = useCallback(
     (targetScope: CommentaryScopeParams, targetScopeKey: string, targetQueryKey: readonly unknown[]) => {
@@ -213,12 +293,15 @@ export function useCommentary(
   }, []);
 
   const effectiveState = useMemo<AiBlockState<CommentaryOutput>>(() => {
+    if (query.isDenied) {
+      return serverState;
+    }
     if (scopeKey && inFlightScopeKeys.includes(scopeKey)) {
       const previous = displayedAiOutput(serverState);
       return previous ? { kind: "Generating", previous } : { kind: "Generating" };
     }
     return serverState;
-  }, [inFlightScopeKeys, scopeKey, serverState]);
+  }, [inFlightScopeKeys, query.isDenied, scopeKey, serverState]);
 
   return {
     state: effectiveState,

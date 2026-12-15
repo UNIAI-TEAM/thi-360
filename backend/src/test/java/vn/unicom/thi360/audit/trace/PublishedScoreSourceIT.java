@@ -87,9 +87,9 @@ class PublishedScoreSourceIT extends AbstractIntegrationTest {
         assertThat(scores.next(attempt, 4)).isEmpty();
         db.sql("""
                 UPDATE attempt.score_correction SET state='APPROVED',rule_digest=repeat('0',64),decided_at=now(),
-                  reviewer_id=?,reviewer_realm='APP',delegation_id=?,delegation_version=1,reviewer_session='fixture'
+                  reviewer_id=?,reviewer_realm='APP',reviewer_session='fixture'
                 WHERE id=?
-                """).params(reviewer, id(), correction).update();
+                """).params(reviewer, correction).update();
         assertThat(scores.next(attempt, 4)).isEmpty(); // Approval alone is not publication.
         tx.executeWithoutResult(t -> {
             db.sql("""

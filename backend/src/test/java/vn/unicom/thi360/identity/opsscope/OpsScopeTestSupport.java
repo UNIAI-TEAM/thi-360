@@ -37,7 +37,7 @@ abstract class OpsScopeTestSupport extends AbstractKeycloakIntegrationTest {
     protected SupportGroupRecord createSupportGroupRecord(String nameVi, String nameEn, boolean active) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         SupportGroupRecord created = supportGroups.create(nameVi + " " + suffix, nameEn + " " + suffix);
-        return active ? created : supportGroups.suspend(created.id(), created.version());
+        return active ? created : supportGroups.suspend(created.id(), created.version(), null);
     }
 
     protected UUID createSupportGroup(String nameVi, String nameEn, boolean active) {

@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { readCookieValue } from "./client";
 import { CTX_COOKIE_NAME, type CtxClaims, verifyCtxCookie } from "./ctx";
-import { LOCALE_COOKIE_NAME, parseLocaleCookie } from "./preferences";
+import { LOCALE_COOKIE_NAME, parseLocaleCookie, type AppLocale } from "./preferences";
 import { resolveApiBase, resolveIncomingClientIp } from "./proxy";
 import { REFRESH_TOKEN_COOKIE_NAME, refreshSessionOnServer } from "./session-refresh";
 
@@ -49,28 +49,32 @@ export async function resolveNavigationSession(request: NextRequest): Promise<Na
   return { claims, setCookies: result.setCookies, cookieHeader: result.cookieHeader, unavailable: false };
 }
 
-const UNAVAILABLE_COPY = {
-  vi: {
-    lang: "vi",
-    title: "Tạm gián đoạn dịch vụ — Thi 360",
-    heading: "Hệ thống đang tạm gián đoạn",
-    body: "Không thể xác minh phiên đăng nhập lúc này. Vui lòng tải lại trang sau ít phút.",
-  },
-  en: {
-    lang: "en",
-    title: "Service temporarily unavailable — Thi 360",
-    heading: "Service temporarily unavailable",
-    body: "We could not verify your session right now. Please reload the page in a moment.",
-  },
-} as const;
+export interface SessionUnavailableCopy {
+  readonly title: string;
+  readonly heading: string;
+  readonly body: string;
+}
 
-export function sessionUnavailableResponse(request?: NextRequest): NextResponse {
+export type SessionUnavailableCatalog = Readonly<Record<AppLocale, SessionUnavailableCopy>>;
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function sessionUnavailableResponse(
+  catalog: SessionUnavailableCatalog,
+  request?: NextRequest,
+): NextResponse {
   const cookieHeader = request?.headers.get("cookie") ?? "";
   const rawLocale =
     request?.cookies.get(LOCALE_COOKIE_NAME)?.value ?? readCookieValue(cookieHeader, LOCALE_COOKIE_NAME);
   const locale = parseLocaleCookie(rawLocale);
-  const copy = UNAVAILABLE_COPY[locale];
-  const html = `<!doctype html><html lang="${copy.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${copy.title}</title></head><body><main><h1>${copy.heading}</h1><p>${copy.body}</p></main></body></html>`;
+  const copy = catalog[locale];
+  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(copy.title)}</title></head><body><main><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.body)}</p></main></body></html>`;
   return new NextResponse(html, {
     status: 503,
     headers: {

@@ -66,6 +66,16 @@ sealed interface NotificationItem {
     ) : NotificationItem {
         override fun withReadAt(readAt: OffsetDateTime?): Announcement = copy(readAt = readAt)
     }
+
+    @Immutable
+    data class Unknown(
+        override val id: UUID,
+        override val createdAt: OffsetDateTime,
+        override val readAt: OffsetDateTime? = null,
+        val rawKind: String? = null,
+    ) : NotificationItem {
+        override fun withReadAt(readAt: OffsetDateTime?): Unknown = copy(readAt = readAt)
+    }
 }
 
 object NotificationItemSerializer : KSerializer<NotificationItem> {
@@ -76,7 +86,7 @@ object NotificationItemSerializer : KSerializer<NotificationItem> {
         val jsonDecoder = decoder as? JsonDecoder
             ?: throw SerializationException("NotificationItemSerializer requires JsonDecoder")
         val obj = jsonDecoder.decodeJsonElement().jsonObject
-        val kind = obj.requiredString("kind")
+        val kind = obj.optionalString("kind")
         val id = UUID.fromString(obj.requiredString("id"))
         val createdAt = OffsetDateTime.parse(obj.requiredString("createdAt"))
         val readAt = obj.optionalString("readAt")?.let(OffsetDateTime::parse)
@@ -96,8 +106,13 @@ object NotificationItemSerializer : KSerializer<NotificationItem> {
                 readAt = readAt,
             )
         } else {
-            val systemKind = NotificationItem.SystemKind.fromWireValue(kind)
-                ?: throw SerializationException("Unknown StudentNotificationView kind: $kind")
+            val systemKind = kind?.let(NotificationItem.SystemKind::fromWireValue)
+                ?: return NotificationItem.Unknown(
+                    id = id,
+                    createdAt = createdAt,
+                    readAt = readAt,
+                    rawKind = kind,
+                )
             val attemptId = UUID.fromString(obj.requiredString("attemptId"))
             val payload = obj["payload"]
                 ?.takeUnless { it is JsonNull }
@@ -139,6 +154,9 @@ object NotificationItemSerializer : KSerializer<NotificationItem> {
                 put("createdAt", JsonPrimitive(value.createdAt.toString()))
                 value.readAt?.let { put("readAt", JsonPrimitive(it.toString())) }
             }
+
+            is NotificationItem.Unknown ->
+                throw SerializationException("Refusing to serialize unknown NotificationItem (${value.rawKind})")
         }
         jsonEncoder.encodeJsonElement(jsonObject)
     }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unknown_update_app_to_view">Update the app to view</string>
+    <string name="unknown_notification_message">You have a new notification. Update the app to view it.</string>
+    <string name="unknown_question_message">Update the app to see this question. You can also answer it on the web.</string>
+    <string name="unknown_question_heading">Question %1$s</string>
+    <string name="unknown_attempt_state_title">Update the app to view</string>
+    <string name="unknown_attempt_state_body">This app version does not support the current exam state yet. Your local work is still kept.</string>
+    <string name="unknown_attempt_state_reload">Reload</string>
+</resources>

@@ -15,7 +15,7 @@ Lượt chạy tạo một thư mục mới `backend/target/eligible-grant-*` ch
 
 ## Duyệt và công bố hiệu chỉnh điểm
 
-Từ gốc repo, chạy `pnpm --filter @thi360/e2e test tests/published-score-correction.spec.ts --project=chromium`. Mặc định `ScoreCorrectionApprovalBrowserIT` dựng realm và PostgreSQL dùng riêng, tạo tài khoản cấp quyền, người lập, người duyệt, học viên và ba lượt đã có điểm. Chỉ ứng dụng trong fixture bật tính năng hiệu chỉnh. Khi người lập gửi bản xem trước, host dùng phiên riêng của người cấp quyền để cấp ủy quyền 10 phút. Máy chủ đối chiếu hồ sơ, hai lượt và phiên bản điểm với dữ liệu đã chuẩn bị trước. Người duyệt sử dụng giao diện như bình thường; host đối chiếu quyết định, mã ủy quyền, hai mã công bố và điểm đã lưu sau khi Chromium thoát. Không cần cung cấp tài khoản hoặc tệp phiên.
+Từ gốc repo, chạy `pnpm --filter @thi360/e2e test tests/published-score-correction.spec.ts --project=chromium`. Mặc định `ScoreCorrectionApprovalBrowserIT` dựng realm và PostgreSQL dùng riêng, tạo người lập (`GRADING.MODIFY`), người duyệt (`GRADING.MANAGE`), học viên và ba lượt đã có điểm. Chỉ ứng dụng trong fixture bật tính năng hiệu chỉnh. Người lập tạo và gửi bản xem trước; người duyệt độc lập sử dụng giao diện như bình thường để duyệt hoặc từ chối; host đối chiếu quyết định, hai mã công bố và điểm đã lưu sau khi Chromium thoát. Không cần cung cấp tài khoản hoặc tệp phiên.
 
 Nếu đã có môi trường thử riêng, đặt `EXAM_CORRECTION_HANDOFF_DIR` để chạy trên ba phiên có sẵn thay cho fixture tự dựng. Web quản trị cần `NEXT_PUBLIC_SCORE_CORRECTIONS_ENABLED=true` và backend cần `thi360.attempt.score-corrections.enabled=true`. Chỉ dùng hai web trên loopback. Khai báo các biến sau với tiền tố `EXAM_CORRECTION_`:
 
@@ -25,11 +25,10 @@ Nếu đã có môi trường thử riêng, đặt `EXAM_CORRECTION_HANDOFF_DIR`
 | `QUESTION`, `EVIDENCE`, `ISSUED_VERSION`, `RULE_VERSION` | Mã câu, mã căn cứ, phiên bản câu đã phát và phiên bản quy tắc của dữ liệu thử. |
 | `ISSUED_ATTEMPT`, `SECOND_ISSUED_ATTEMPT`, `OTHER_VERSION_ATTEMPT` | Hai lượt phải đổi điểm và một lượt dùng phiên bản khác, phải giữ nguyên. |
 | `HANDOFF_DIR` | Đường dẫn tuyệt đối tới thư mục riêng, trống, tạo mới cho mỗi lần chạy. |
-| `WAIT_MS` | Thời gian chờ biên nhận sau khi mở hồ sơ để duyệt: mặc định 90.000 ms; nhận số nguyên từ 1 đến 300.000. |
 
-Sau khi máy chủ lưu bản xem trước, ca thử ghi `preview.json` vào `EXAM_CORRECTION_HANDOFF_DIR`. Bên có thẩm quyền của realm đối chiếu người duyệt và phạm vi với hồ sơ đã lưu, rồi cấp ủy quyền có thời hạn bằng thao tác đã xác thực. Sau khi cấp thành công, bên đó đặt nguyên tử tệp `scope-ready.json` chứa `{"scope": <nguyên đối tượng preview.json>, "delegationId": "<UUID ủy quyền đã cấp>"}`. Biên nhận báo cho trình duyệt tiếp tục; quyền duyệt vẫn do máy chủ kiểm tra. Thiếu biên nhận khi hết hạn chờ thì ca thử dừng trước bước duyệt.
+Sau khi máy chủ lưu bản xem trước, ca thử ghi `preview.json` vào `EXAM_CORRECTION_HANDOFF_DIR` để đối chiếu phạm vi lượt thi, rồi người duyệt có quyền `GRADING.MANAGE` thực hiện duyệt hoặc từ chối trực tiếp trên giao diện.
 
-Sau khi công bố và kiểm điểm/lịch sử của cả ba lượt, ca thử ghi `publication-observed.json`. Để nghiệm thu, đối chiếu `issuerReceiptId` với mã ủy quyền máy chủ đã lưu cho quyết định duyệt, đồng thời kiểm người duyệt và hai mã công bố. Ca `ScoreCorrectionDenialBrowserIT` kiểm riêng nhánh không có ủy quyền (403); kết quả đó không xác nhận nhánh công bố thành công.
+Sau khi công bố và kiểm điểm/lịch sử của cả ba lượt, ca thử ghi `publication-observed.json` chứa người duyệt và hai mã công bố để đối chiếu với cơ sở dữ liệu. Ca `ScoreCorrectionDenialBrowserIT` kiểm riêng nhánh người không có `GRADING.MANAGE` bị từ chối (403); kết quả đó không xác nhận nhánh công bố thành công.
 
 ## Biên nhận web để hai app đọc
 

@@ -20,6 +20,7 @@ final class AttemptWaitingController {
     @ObservationIgnored private let startContextStore: StartContextStore
     @ObservationIgnored private let waitingRetry: WaitingRetry
     @ObservationIgnored private let clock: any PrepareClock
+    @ObservationIgnored private let realtimeHub: RealtimeHub?
     @ObservationIgnored private var context: StartContext?
     @ObservationIgnored private var onReady: (String) -> Void
     @ObservationIgnored private var onRestarted: (String) -> Void
@@ -43,6 +44,7 @@ final class AttemptWaitingController {
         api: any PrepareAPIClientProtocol,
         startContextStore: StartContextStore,
         clock: any PrepareClock = SystemPrepareClock(),
+        realtimeHub: RealtimeHub? = nil,
         onReady: @escaping (String) -> Void,
         onRestarted: @escaping (String) -> Void,
         onOpenPrepare: @escaping (String) -> Void,
@@ -63,6 +65,7 @@ final class AttemptWaitingController {
             startContextStore: startContextStore
         )
         self.clock = clock
+        self.realtimeHub = realtimeHub
         self.onReady = onReady
         self.onRestarted = onRestarted
         self.onOpenPrepare = onOpenPrepare
@@ -247,6 +250,7 @@ final class AttemptWaitingController {
             clock: clock,
             api: api,
             initialElapsedSeconds: initialElapsed,
+            realtimeHub: realtimeHub,
             onReady: { [weak self] readyId in
                 self?.stop()
                 self?.onReady(readyId)
@@ -1062,6 +1066,7 @@ struct AttemptWaitingView: View {
             api: api,
             startContextStore: store,
             clock: clock,
+            realtimeHub: sessionStore?.realtimeHub,
             onReady: onReady,
             onRestarted: onRestarted,
             onOpenPrepare: onOpenPrepare,

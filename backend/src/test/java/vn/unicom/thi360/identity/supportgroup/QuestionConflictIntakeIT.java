@@ -53,7 +53,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
             if (!directory.intakeGroupId().equals(originalIntakeId)) {
                 setPlatformActor();
                 int v = versionOf(originalIntakeId);
-                administration.makeIntake(originalIntakeId, v);
+                administration.makeIntake(originalIntakeId, v, null);
             }
         } finally {
             SecurityContextHolder.clearContext();
@@ -74,7 +74,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
         setPlatformActor();
         String suffix = shortSuffix();
         SupportGroupRecord newIntake = administration.create("Nhóm học thuật " + suffix, "Academic team " + suffix);
-        administration.makeIntake(newIntake.id(), newIntake.version());
+        administration.makeIntake(newIntake.id(), newIntake.version(), null);
         SecurityContextHolder.clearContext();
 
         UUID replayed = conflictIntake.report(new QuestionConflict(question1, 1, "Sai đáp án câu 1", output1));
@@ -98,7 +98,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
         String suffix = shortSuffix();
         SupportGroupRecord groupA = administration.create("Nhóm đóng A " + suffix, "Close race A " + suffix);
         SupportGroupRecord groupB = administration.create("Nhóm đóng B " + suffix, "Close race B " + suffix);
-        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        groupA = administration.makeIntake(groupA.id(), groupA.version(), null);
         SecurityContextHolder.clearContext();
 
         UUID questionId = Ids.newId();
@@ -134,8 +134,8 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
                     CompletableFuture.runAsync(() -> {
                         setPlatformActor();
                         try {
-                            administration.makeIntake(groupBId, groupBVersion);
-                            administration.suspend(groupAId, versionOf(groupAId));
+                            administration.makeIntake(groupBId, groupBVersion, null);
+                            administration.suspend(groupAId, versionOf(groupAId), null);
                         } finally {
                             SecurityContextHolder.clearContext();
                         }
@@ -161,7 +161,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
         SupportGroupRecord groupA = administration.create("Nhóm xung đột A " + suffix, "QC race A " + suffix);
         SupportGroupRecord groupB = administration.create("Nhóm xung đột B " + suffix, "QC race B " + suffix);
         SupportGroupRecord groupC = administration.create("Nhóm xung đột C " + suffix, "QC race C " + suffix);
-        groupA = administration.makeIntake(groupA.id(), groupA.version());
+        groupA = administration.makeIntake(groupA.id(), groupA.version(), null);
         SecurityContextHolder.clearContext();
 
         UUID existingQuestion = Ids.newId();
@@ -179,7 +179,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
                 int leaderPid = pid();
                 setPlatformActor();
                 try {
-                    administration.makeIntake(groupBId, groupBVersion);
+                    administration.makeIntake(groupBId, groupBVersion, null);
                 } finally {
                     SecurityContextHolder.clearContext();
                 }
@@ -256,7 +256,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
                     try {
                         tx.executeWithoutResult(other -> {
                             switchPid.complete(pid());
-                            administration.makeIntake(groupC.id(), groupC.version());
+                            administration.makeIntake(groupC.id(), groupC.version(), null);
                         });
                     } finally {
                         SecurityContextHolder.clearContext();
@@ -279,7 +279,7 @@ class QuestionConflictIntakeIT extends AbstractIntegrationTest {
         }
 
         setPlatformActor();
-        administration.suspend(groupB.id(), versionOf(groupB.id()));
+        administration.suspend(groupB.id(), versionOf(groupB.id()), null);
         SecurityContextHolder.clearContext();
         assertThat(directory.intakeGroupId()).isEqualTo(groupC.id());
         assertThat(directory.find(groupB.id()).orElseThrow().active()).isFalse();

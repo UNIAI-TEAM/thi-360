@@ -31,6 +31,7 @@ import {
   PROFILE_QUERY_KEY,
   type ProfileResponse,
   removeAvatar,
+  updateAvatarFocus,
   updateProfile,
   uploadAvatar,
 } from "@/features/profile/api";
@@ -123,6 +124,18 @@ function AdminProfileContent({
   const t = useTranslations("profile");
   const avatarT = useTranslations("profile.avatar");
 
+  const avatarSource = useMemo(
+    () =>
+      profile.avatarSourceUrl && profile.avatarAssetId
+        ? {
+            url: profile.avatarSourceUrl,
+            focus: profile.avatarFocus ?? null,
+            assetId: profile.avatarAssetId,
+          }
+        : null,
+    [profile.avatarAssetId, profile.avatarFocus, profile.avatarSourceUrl],
+  );
+
   return (
     <div className="motion-safe:animate-content-in flex flex-col gap-6">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
@@ -131,6 +144,7 @@ function AdminProfileContent({
           fullName={profile.fullName}
           username={profile.username}
           avatarUrl={profile.avatarUrl}
+          source={avatarSource}
           initials={initialsOf(profile.fullName, profile.username)}
           header={
             <div className="flex w-full items-center justify-between text-overline font-semibold tracking-overline text-text-muted uppercase">
@@ -142,9 +156,26 @@ function AdminProfileContent({
             onProfileChange(await uploadAvatar(file));
             notify.success(avatarT("uploaded"));
           }}
+          onSaveFocus={async (point, assetId) => {
+            const next = await updateAvatarFocus({ assetId, x: point.x, y: point.y });
+            onProfileChange(next);
+            notify.success(avatarT("adjusted"));
+            return next;
+          }}
+          reloadProfile={async () => {
+            const fresh = await loadProfile();
+            onProfileChange(fresh);
+            return fresh;
+          }}
           onRemove={async () => {
             await removeAvatar();
-            onProfileChange({ ...profile, avatarAssetId: null, avatarUrl: null });
+            onProfileChange({
+              ...profile,
+              avatarAssetId: null,
+              avatarUrl: null,
+              avatarSourceUrl: null,
+              avatarFocus: null,
+            });
             notify.success(avatarT("removed"));
           }}
           labels={{
@@ -152,8 +183,18 @@ function AdminProfileContent({
             current: avatarT("current"),
             currentEmpty: avatarT("currentEmpty"),
             upload: avatarT("upload"),
+            adjust: avatarT("adjust"),
             remove: avatarT("remove"),
             hint: avatarT("hint"),
+            oldPhotoNote: avatarT("oldPhotoNote"),
+            saveFocusFailed: avatarT("saveFocusFailed"),
+            changedElsewhere: avatarT("changedElsewhere"),
+            changedElsewhereInEditor: avatarT("changedElsewhereInEditor"),
+            loadSourceFailed: avatarT("loadSourceFailed"),
+            uploadReconciled: avatarT("uploadReconciled"),
+            uncertainTitle: avatarT("uncertainTitle"),
+            reloadPage: avatarT("reloadPage"),
+            unknownCurrent: avatarT("unknownCurrent"),
             confirmRemoveTitle: avatarT("confirmRemoveTitle"),
             confirmRemoveDescription: avatarT("confirmRemoveDescription"),
             confirmRemoveAction: avatarT("remove"),

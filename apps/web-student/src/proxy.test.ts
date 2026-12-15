@@ -2,6 +2,8 @@
 import { CTX_COOKIE_NAME, signCtxCookie } from "@thi360/web-kit/ctx";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import enMessages from "./messages/en.json";
+import viMessages from "./messages/vi.json";
 import { config, proxy } from "./proxy";
 
 const SECRET = "ctx-dev-only-change-me-32-bytes!!";
@@ -401,6 +403,7 @@ describe("web-student proxy.ts tự làm mới phiên khi thi360_ctx hết hạn
       expect(unavailable.status).toBe(503);
       expect(unavailable.headers.get("location")).toBeNull();
       expect(unavailable.headers.getSetCookie()).toEqual([]);
+      expect(await unavailable.text()).toContain(viMessages.errors.sessionUnavailable.heading);
 
       fetchMock.mockResolvedValueOnce(await refreshedResponse("EXAM"));
       const recovered = await proxy(
@@ -446,4 +449,19 @@ describe("web-student proxy.ts tự làm mới phiên khi thi360_ctx hết hạn
       expect(response.headers.getSetCookie()).toEqual([]);
     },
   );
+
+  it("trang 503 đọc chuỗi tiếng Anh từ catalog khi có cookie thi360_locale=en", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }));
+
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/home", {
+        headers: { cookie: `thi360_rt=${rt}; thi360_xsrf=x1; thi360_locale=en` },
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.text()).toContain(enMessages.errors.sessionUnavailable.heading);
+  });
 });

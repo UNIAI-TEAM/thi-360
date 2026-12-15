@@ -104,6 +104,22 @@
     "variant": ""
   },
   {
+    "file": "api/app-versions-200-configured.json",
+    "operationId": "getAppVersionPolicy",
+    "method": "GET",
+    "path": "/api/v1/public/app-versions/{platform}",
+    "status": 200,
+    "variant": "configured"
+  },
+  {
+    "file": "api/app-versions-200-empty.json",
+    "operationId": "getAppVersionPolicy",
+    "method": "GET",
+    "path": "/api/v1/public/app-versions/{platform}",
+    "status": 200,
+    "variant": "empty"
+  },
+  {
     "file": "api/attempts-answers-200-rejected-invalid-answer.json",
     "operationId": "saveAnswers",
     "method": "PUT",

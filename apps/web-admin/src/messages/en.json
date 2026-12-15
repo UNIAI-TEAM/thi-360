@@ -2252,6 +2252,11 @@
     "logoutFailed": "Unable to sign out. Please try again.",
     "notFound": "Not found.",
     "proxyNotConfigured": "Web server API address is not configured.",
+    "sessionUnavailable": {
+      "body": "We could not verify your session right now. Please reload the page in a moment.",
+      "heading": "Service temporarily unavailable",
+      "title": "Service temporarily unavailable — Thi 360"
+    },
     "upstreamTimeout": "The server took too long to respond. Please try again later.",
     "upstreamUnavailable": "Unable to connect to the server. Please try again later."
   },
@@ -2334,6 +2339,14 @@
         "label": "Support",
         "description": "View the support queue and cases."
       },
+      "supportGroups": {
+        "label": "Support teams",
+        "description": "Manage support teams, intake team, and members."
+      },
+      "supportHolidays": {
+        "label": "Public holidays",
+        "description": "Manage annual public holidays used to calculate support and refund deadlines."
+      },
       "reports": {
         "label": "Reports",
         "description": "View reports for your assigned groups."
@@ -2359,30 +2372,41 @@
   },
   "orders": {
     "credit": {
-      "title": "Credit to the original payment method · {refund}",
-      "loading": "Checking credit evidence…",
-      "unavailable": "Credit confirmation is unavailable for this refund.",
-      "loadError": "Could not load the credit status.",
+      "title": "Refund receipt confirmation · {label}",
+      "titleSimple": "Refund receipt confirmation",
+      "loading": "Loading refund receipt details…",
+      "unavailable": "Refund receipt confirmation is unavailable for this refund.",
+      "loadError": "Could not load refund receipt status.",
       "reload": "Reload",
       "unknown": "Not yet known",
       "approvedAt": "Refund approved",
-      "dueAt": "Credit due",
-      "recordedAt": "Recorded in the ledger",
-      "effectiveAt": "Credited to the original payment method",
-      "verifiedAt": "Evidence verified",
-      "document": "Reconciliation document ID",
-      "verifier": "Verifier ID",
-      "hint": "Enter the UUID of the bank or gateway document confirming receipt.",
-      "invalid": "Enter a 36-character document UUID, including hyphens.",
-      "confirm": "Confirm credit",
-      "mismatch": "The document does not match this refund. Check the document ID.",
-      "saveError": "Credit could not be confirmed. Check the status and evidence before retrying.",
-      "noEvidence": "There is not enough evidence to confirm receipt on the original payment method.",
+      "dueAt": "Expected receipt deadline",
+      "recordedAt": "Recorded in ledger",
+      "effectiveDate": "Receipt date",
+      "verifiedAt": "Confirmed at",
+      "document": "Bank reference code",
+      "documentPlaceholder": "e.g. VCB-20261215/001",
+      "documentHint": "Enter the reference code from the bank or payment gateway (letters, digits, and - _ / .).",
+      "documentRequired": "Please enter the bank reference code.",
+      "documentInvalid": "Reference code may use letters, digits, and - _ / ., up to 128 characters.",
+      "dateHint": "Vietnam calendar date, from the approval date through today.",
+      "dateRequired": "Please choose the receipt date.",
+      "dateOutOfRange": "Receipt date must be between the approval date and today.",
+      "verifier": "Confirmed by",
+      "verifierFallback": "Operations staff",
+      "confirm": "Confirm receipt",
+      "confirmTitle": "Confirm refund receipt?",
+      "confirmDescription": "Each refund can only be confirmed once and cannot be edited after saving.",
+      "confirmButton": "Save confirmation",
+      "alreadyVerified": "This refund was already confirmed with different details. Reload to see the latest record.",
+      "alreadyVerifiedSynced": "This refund was already confirmed with different details. The latest confirmation is shown below.",
+      "saveError": "Could not save confirmation. Check the details and try again.",
+      "notReady": "Confirmation is available once the refund has succeeded and does not require reconciliation.",
       "states": {
-        "AWAITING_CREDIT": "Awaiting credit confirmation",
-        "DUE_UNCONFIRMED": "Due, with no credit confirmation",
-        "DEADLINE_UNAVAILABLE": "Credit deadline not yet known",
-        "VERIFIED": "Credit verified",
+        "AWAITING_CREDIT": "Awaiting receipt confirmation",
+        "DUE_UNCONFIRMED": "Past due, receipt unconfirmed",
+        "DEADLINE_UNAVAILABLE": "Expected deadline unavailable",
+        "VERIFIED": "Receipt confirmed",
         "RECONCILIATION_REQUIRED": "Refund reopened for reconciliation"
       }
     },
@@ -3161,7 +3185,9 @@
       "ROLE": "Roles",
       "USER": "Accounts",
       "GRADING": "Essay grading",
-      "ANNOUNCEMENT": "Announcements"
+      "ANNOUNCEMENT": "Announcements",
+      "SUPPORT": "Support",
+      "REPORT": "Reports"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3294,6 +3320,36 @@
       "ANNOUNCEMENT_MODIFY": {
         "name": "Send announcements",
         "shortName": "Send announcements"
+      },
+      "SUPPORT_VIEW": {
+        "description": "View support tickets in assigned teams",
+        "name": "View support tickets",
+        "shortName": "View support tickets"
+      },
+      "SUPPORT_MODIFY": {
+        "description": "Update support tickets in assigned teams",
+        "name": "Handle support tickets",
+        "shortName": "Handle support tickets"
+      },
+      "SUPPORT_MANAGE": {
+        "description": "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams",
+        "name": "Manage support teams",
+        "shortName": "Manage support teams"
+      },
+      "REPORT_VIEW": {
+        "description": "View reports for assigned metric groups",
+        "name": "View reports",
+        "shortName": "View reports"
+      },
+      "REPORT_EXPORT": {
+        "description": "Export reports for assigned metric groups",
+        "name": "Export reports",
+        "shortName": "Export reports"
+      },
+      "REPORT_MANAGE": {
+        "description": "Grant and revoke all report groups for other users without granting access to report metrics",
+        "name": "Manage report groups",
+        "shortName": "Manage report groups"
       }
     },
     "permissionsTab": {
@@ -3574,23 +3630,34 @@
     },
     "avatar": {
       "accountCard": "Administrator account",
+      "adjust": "Adjust",
+      "adjusted": "Profile picture position updated.",
       "cancel": "Cancel",
+      "changedElsewhere": "Your profile picture was just changed elsewhere.",
+      "changedElsewhereInEditor": "Your profile picture was just changed elsewhere. Close this dialog to view the current picture.",
       "confirmRemoveDescription": "Your current picture will be removed and replaced with your initials.",
       "confirmRemoveTitle": "Remove profile picture?",
       "current": "Current profile picture",
       "currentEmpty": "No profile picture, showing name initials",
       "errors": {
-        "DIMENSIONS_EXCEEDED": "The image is larger than 4,096 × 4,096 px. Please choose a smaller image.",
-        "INVALID_IMAGE": "The image cannot be read. Please choose a valid JPG, PNG or WEBP file.",
-        "TOO_LARGE": "The image is larger than 5 MB. Please choose a smaller image.",
-        "TOO_LARGE_FILE": "The image {name} is {size} MB, larger than 5 MB. Please choose a smaller image.",
-        "generic": "Unable to update the profile picture. Your current picture is unchanged."
+        "DIMENSIONS_EXCEEDED": "The image exceeds 50 million pixels. Please choose a smaller image.",
+        "INVALID_IMAGE": "Unable to read this image. Please choose a valid static JPG, PNG, or WEBP file.",
+        "TOO_LARGE": "Image exceeds the 20 MB limit. Please choose a smaller file.",
+        "TOO_LARGE_FILE": "Image {name} is {size} MB, over the 20 MB limit. Please choose a smaller file.",
+        "generic": "Unable to update the profile picture. Your current picture has been kept."
       },
-      "hint": "JPG, PNG or WEBP; up to 5 MB and 4,096 × 4,096 px. The image is cropped to a square.",
+      "hint": "Image displays in a circular frame. Accepts JPG, PNG, or WEBP, up to 20 MB. After uploading, click Adjust to choose which part to show.",
+      "loadSourceFailed": "Unable to load the image for adjustment.",
+      "oldPhotoNote": "To adjust the position, please upload your picture again.",
+      "reloadPage": "Reload page",
       "remove": "Remove picture",
       "removed": "Profile picture removed.",
+      "saveFocusFailed": "Unable to save the picture position.",
       "title": "Profile picture",
+      "uncertainTitle": "Uncertain whether the picture was saved.",
+      "unknownCurrent": "Current profile picture is uncertain",
       "upload": "Upload picture",
+      "uploadReconciled": "No response received while uploading. Showing the current picture from your profile.",
       "uploaded": "Profile picture updated."
     },
     "errorDescription": "An error occurred while loading your profile. Please try again.",
@@ -5549,7 +5616,7 @@
         "check": "Last check",
         "updated": "Updated",
         "actions": "Actions",
-        "choice": "Options"
+        "choice": "Subject / section"
       },
       "actions": {
         "create": "Create exam",
@@ -5594,9 +5661,21 @@
       "structureValueNoDuration": "{questions, plural, one {# question} other {# questions}} · —",
       "essay": "Has essay",
       "choice": {
-        "english": "English",
+        "elective": "Elective: {options}",
+        "partElective": "Part {order, number}: {options}",
         "combinations": "{count, plural, one {# combination} other {# combinations}}",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, plural, one {# branch} other {# branches}}",
+        "subjectChoiceFallback": "{count, plural, one {Choose # subject} other {Choose # subjects}}",
+        "known": {
+          "ANH": "English",
+          "CS": "Computer science",
+          "ENGLISH": "English",
+          "ICT": "Applied informatics",
+          "KH": "Science",
+          "SCIENCE": "Science",
+          "TA": "English"
+        },
         "none": "No elective part"
       }
     },
@@ -5628,13 +5707,9 @@
         "structure": "Structure",
         "structureValue": "{parts, plural, one {# part} other {# parts}} · {questions, plural, one {# question} other {# questions}} · {minutes, number} min",
         "paths": "Learner paths",
-        "pathsEnglishOnly": "English",
-        "pathsCombinationsOnly": "{count, plural, one {# combination} other {# combinations}}",
-        "pathsFixed": "No elective part",
         "attempts": "Attempts",
         "attemptsValue": "{count, plural, one {# attempt} other {# attempts}}",
         "updated": "Last updated",
-        "pathsBranches": "{count, plural, one {# branch} other {# branches}}",
         "years": "Structure {structureYear} · matrix {matrixYear}",
         "yearsConfirmed": "Matrix targets",
         "yearsConfirmedYes": "Confirmed by an expert",
@@ -6417,23 +6492,16 @@
       "cover": {
         "label": "Cover image",
         "alt": "Exam cover image",
-        "uploading": "Uploading the image",
-        "current": "Selected cover image",
-        "none": "No cover image",
-        "choose": "Choose image",
-        "replace": "Replace image",
-        "remove": "Remove image",
-        "hint": "JPG, PNG or WEBP · up to {max, number} MB · short side at least 480 px, at most 4,096 × 4,096 px. Without an image the card uses a default one (only a warning when publishing).",
-        "keep": "The current image is kept.",
+        "publishNote": "Without an image the card uses a default one (only a warning when publishing).",
+        "keep": "Your current image has been kept.",
         "errors": {
-          "type": "File {name} is not a supported format. Choose a JPG, PNG or WEBP image.",
-          "tooLarge": "The image is larger than {max, number} MB. Choose a smaller image.",
-          "empty": "File {name} is empty. Choose another file.",
-          "dimensionsSmall": "The short side of the image is below 480 px. Choose a larger image.",
-          "dimensionsLarge": "The image is wider or taller than 4,096 px. Choose a smaller image.",
-          "corrupt": "File {name} is damaged or cannot be read completely. Choose another file.",
+          "type": "File {name} is not a JPG, PNG, or WEBP image. Please choose another file.",
+          "tooLarge": "Image exceeds the {max, number} MB limit. Please choose a smaller file.",
+          "empty": "File {name} is empty. Please choose another file.",
+          "dimensionsLarge": "Image {name} exceeds 50 megapixels, over the allowed limit. Please choose a smaller image.",
+          "corrupt": "File {name} is damaged or cannot be read completely. Please choose another file.",
           "forbidden": "You do not have permission to change the cover image.",
-          "generic": "Could not upload the image. Try again."
+          "generic": "Could not upload the image. Please try again."
         }
       },
       "benefit": {
@@ -11216,7 +11284,7 @@
       "cover": {
         "alt": "Bundle cover image",
         "fallbackLabel": "Bundle",
-        "hint": "JPG, PNG or WEBP · up to {max, number} MB · short side at least 480 px, at most 4,096 × 4,096 px. Without an image the card uses a default one."
+        "hintNote": "Without an image the card uses a default one."
       },
       "currency": "VND",
       "examKindsError": "Could not load exam kinds.",
@@ -11556,7 +11624,14 @@
     "prevPage": "‹ Previous",
     "nextPage": "Next ›",
     "gradeOverdue": "{count} overdue",
-    "gradeOverdueHint": "Overdue essay items need grading"
+    "gradeOverdueHint": "Overdue essay items need grading",
+    "ordersDeniedTitle": "Order queue is outside your access scope",
+    "ordersDeniedDesc": "Order counts and links have been hidden. Other work queues continue updating normally.",
+    "gradingDeniedTitle": "Essay grading queue is outside your access scope",
+    "gradingDeniedDesc": "Grading counts and links have been hidden. Other work queues continue updating normally.",
+    "casesDeniedTitle": "This work list is outside your access scope",
+    "casesDeniedDesc": "Previously shown items have been hidden because your access is no longer active.",
+    "reloadAction": "Reload"
   },
   "desk": {
     "supportTabsLabel": "Support navigation",
@@ -11948,7 +12023,27 @@
     "AI": "AI",
     "OTHER": "Other",
     "APP": "App",
-    "MASTER": "Platform"
+    "MASTER": "Platform",
+    "inlineDeniedTicketDesc": "You no longer have access to read this ticket or it is outside your assigned support queues. Previously shown details and actions have been hidden.",
+    "inlineDeniedReload": "Reload",
+    "inlineDeniedBackDashboard": "Back to dashboard",
+    "inlineReadonlyChip": "Read-only",
+    "inlineReadonlyBannerTitle": "Ticket is in read-only mode",
+    "inlineReadonlyBannerDesc": "Your account currently cannot update this ticket. Action buttons and reply composers have been hidden.",
+    "inlineReadonlyFoot": "Reply and internal note composers are unavailable in read-only mode.",
+    "inlineHistoryDeniedTitle": "Workflow history unavailable",
+    "inlineHistoryDeniedDesc": "Workflow updates for this ticket are outside your current edit access scope. Previously shown history has been hidden.",
+    "inlineMessagesDeniedTitle": "Conversation unavailable",
+    "inlineMessagesDeniedDesc": "Messages for this ticket are currently outside your read access scope. Previously shown messages have been hidden.",
+    "inlineQueueDeniedTitle": "Support queue unavailable",
+    "inlineQueueDeniedDesc": "Read access to the support queue is no longer active. Previously shown tickets and counts have been hidden.",
+    "inlineIncidentsDeniedTitle": "Incident list unavailable",
+    "inlineIncidentsDeniedDesc": "Read access to the incident list is no longer active. Previously shown incidents and counts have been hidden.",
+    "cursorErrorEyebrow": "Pagination error",
+    "cursorErrorTitle": "Could not load the first page",
+    "cursorErrorDesc": "The previous page cursor is no longer valid. Your filters were kept and reloading from the first page also failed; stale rows have been hidden.",
+    "cursorErrorReloadFirst": "Reload first page",
+    "cursorErrorClearFilters": "Clear filters"
   },
   "reports": {
     "WEB": "Website",
@@ -12346,6 +12441,7 @@
       "ATTEMPT_STARTED": "Attempt started",
       "ATTEMPT_SUBMITTED": "Attempt submitted",
       "ATTEMPT_TIME_UP": "Attempt time up",
+      "BUSINESS_CALENDAR_UPDATED": "Update public holiday calendar",
       "CLASS_EXAM_ASSIGNED": "Class exam assigned",
       "CLASS_GRANT_CREATED": "Class entitlement granted",
       "CLASS_GRANT_REVOKED": "Class entitlement revoked",
@@ -12374,8 +12470,6 @@
       "GRANT_REVOKED": "Entitlement revoked",
       "INCIDENT_CREATED": "Support incident created",
       "LATE_PAYMENT_DECIDED": "Late payment decided",
-      "OPS_DELEGATION_GRANTED": "Operations delegation granted",
-      "OPS_DELEGATION_REVOKED": "Operations delegation revoked",
       "OPS_SCOPE_GRANT": "Operations scope granted",
       "OPS_SCOPE_REVOKE": "Operations scope revoked",
       "ORDER_FULFILLMENT_SKIPPED_ACCOUNT_DELETED": "Fulfillment skipped (account deleted)",
@@ -12383,7 +12477,7 @@
       "ORDER_PAID": "Order paid",
       "PAYMENT_CONFIRMED": "Payment confirmed",
       "REFUND_CONFIRMED": "Refund confirmed",
-      "REFUND_CREDIT_VERIFIED": "Refund credit verified",
+      "REFUND_CREDIT_VERIFIED": "Refund receipt confirmed",
       "REFUND_DECISION_APPROVED": "Refund decision approved",
       "REFUND_DECISION_CLOSED": "Refund decision closed",
       "REFUND_DECISION_TICKET_LINKED": "Linked support ticket to refund",
@@ -12421,6 +12515,7 @@
       "AUDIT_EVENT": "Audit event",
       "AUDIT_PARTITION": "Audit partition",
       "AUTHZ_BULK": "Bulk authorization",
+      "BUSINESS_CALENDAR": "Public holiday calendar",
       "COMPENSATION": "Attempt compensation",
       "DECISION": "Refund decision",
       "EXAM_SNAPSHOT": "Exam version snapshot",
@@ -12432,7 +12527,6 @@
       "LEDGER_ENTRY": "Ledger entry",
       "LINE_RETURN": "Order line return",
       "MAPID": "Knowledge tag (MapID)",
-      "OPS_DELEGATION": "Operations delegation",
       "OPTIONAL_PART_SNAPSHOT": "Optional exam part",
       "ORDER": "Order",
       "PART": "Exam part",
@@ -12452,7 +12546,9 @@
       "STUDENT_NOTIFICATION": "Student notification",
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
-    }
+    },
+    "inlineDeniedTitle": "This audit record is unavailable",
+    "inlineDeniedDesc": "This record no longer exists or is outside your current access scope. The action label and previously shown details have been hidden."
   },
   "support": {
     "question": {
@@ -12532,6 +12628,245 @@
         "booleanYes": "Yes",
         "booleanNo": "No"
       }
+    }
+  },
+  "supportGroups": {
+    "status": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Suspended"
+    },
+    "accountStatus": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "intakeBadge": "Intake team",
+    "list": {
+      "title": "Support teams",
+      "description": "Teams handling support tickets and incidents. New student tickets go to the intake team.",
+      "addButton": "Add team",
+      "statusLegend": "Team status",
+      "filterAll": "All",
+      "filterActive": "Active",
+      "filterInactive": "Suspended",
+      "searchLabel": "Search",
+      "searchPlaceholder": "Search by team name",
+      "clearFilters": "Clear filters",
+      "count": "{count, plural, one {# team} other {# teams}}",
+      "tableAriaLabel": "Support teams",
+      "columns": {
+        "group": "Team",
+        "status": "Status",
+        "members": "Members",
+        "actions": "Actions"
+      },
+      "membersNone": "No active members",
+      "membersActive": "{count, plural, one {# active member} other {# active members}}",
+      "emptyTitle": "No matching teams",
+      "emptyDescription": "Try a different search term or clear filters to see all teams.",
+      "errorTitle": "Could not load support teams",
+      "errorDescription": "Please check your network connection and try again.",
+      "retry": "Retry",
+      "footnote": "Suspended teams do not receive new tickets, incidents, or members; existing tickets can still be handled normally."
+    },
+    "actions": {
+      "rename": "Rename",
+      "renameAria": "Rename team {name}",
+      "moreAria": "More actions for team {name}",
+      "makeIntake": "Set as intake team",
+      "suspend": "Suspend team",
+      "reopen": "Reopen team",
+      "suspendIntakeHint": "Choose another intake team before suspending this team."
+    },
+    "form": {
+      "createTitle": "Add support team",
+      "createDescription": "The new team is active right away. You can add members after creating it.",
+      "createSubmit": "Add team",
+      "editTitle": "Rename support team",
+      "editDescription": "Renaming does not affect tickets, members, or team history. Existing audit entries keep the previous name.",
+      "editSubmit": "Save changes",
+      "cancel": "Cancel",
+      "close": "Close",
+      "nameViLabel": "Vietnamese name",
+      "nameEnLabel": "English name",
+      "nameHint": "Up to {max} characters, unique across teams.",
+      "nameRequired": "Please enter a team name.",
+      "nameTooLong": "Team name must be at most {max} characters.",
+      "nameTaken": "This name is already used by another team. Please choose a different name.",
+      "createSuccess": "Added team “{name}”.",
+      "editSuccess": "Renamed team to “{name}”."
+    },
+    "confirm": {
+      "suspendTitle": "Suspend team?",
+      "suspendDescription": "Team “{name}” will no longer receive new tickets, incidents, or members. Members with ticket handling permission can still work on existing tickets.",
+      "suspendConfirm": "Suspend team",
+      "suspendSuccess": "Suspended team “{name}”.",
+      "reopenTitle": "Reopen team?",
+      "reopenDescription": "Team “{name}” will resume receiving tickets, incidents, and new members.",
+      "reopenConfirm": "Reopen team",
+      "reopenSuccess": "Reopened team “{name}”.",
+      "makeIntakeTitle": "Change intake team?",
+      "makeIntakeDescription": "From now on, new student tickets and question conflict tickets will go to “{name}” instead of “{current}”. Existing tickets stay in their current team.",
+      "makeIntakeDescriptionFallback": "From now on, new student tickets and question conflict tickets will go to “{name}”. Existing tickets stay in their current team.",
+      "makeIntakeConfirm": "Change intake team",
+      "makeIntakeSuccess": "Set “{name}” as the intake team."
+    },
+    "detail": {
+      "title": "Support team details",
+      "documentTitle": "{name} · Support teams",
+      "backToList": "Back to support teams",
+      "otherNameVi": "Vietnamese name: {name}",
+      "otherNameEn": "English name: {name}",
+      "metaNoMembers": "no members yet",
+      "metaMembers": "{total, plural, one {# member} other {# members}} · {active} active",
+      "suspendedBanner": "This team is suspended and does not accept new tickets or members. You can still remove members from the team.",
+      "membersTitle": "Members",
+      "membersCount": "{count, plural, one {# member} other {# members}}",
+      "addMember": "Add member",
+      "addMemberSuspendedHint": "Suspended teams cannot add new members.",
+      "membersTableAriaLabel": "Members",
+      "columns": {
+        "member": "Member",
+        "email": "Email",
+        "account": "Account",
+        "actions": "Actions"
+      },
+      "removeAria": "Remove {username} from team",
+      "removeTooltip": "Remove from team",
+      "emptyMembersTitle": "No members yet",
+      "emptyMembersDescription": "You can add members using the Add member button.",
+      "emptyMembersReadOnlyDescription": "This team currently has no members.",
+      "errorTitle": "Could not load team details",
+      "errorDescription": "Please check your network connection and try again.",
+      "notFoundTitle": "Support team not found",
+      "notFoundDescription": "This team does not exist or the link is invalid.",
+      "membersErrorTitle": "Could not load team members",
+      "membersErrorDescription": "Please check your network connection and try again.",
+      "footerManage": "Adding or removing members here also updates the support teams on their profile (Roles & permissions tab).",
+      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles and View support tickets permissions.",
+      "addConfirmTitle": "Add member?",
+      "addConfirmDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have View support tickets permission.",
+      "addConfirmButton": "Add to team",
+      "addSuccess": "Added {person} to “{name}”.",
+      "alreadyMember": "{person} is already a member of this team.",
+      "removeConfirmTitle": "Remove from team?",
+      "removeConfirmDescription": "From the next data load, {person} will no longer see tickets in “{name}”, including on open pages. Their roles and permissions remain unchanged.",
+      "removeConfirmButton": "Remove from team",
+      "removeSuccess": "Removed {person} from “{name}”.",
+      "alreadyRemoved": "{person} is no longer in this team."
+    },
+    "picker": {
+      "ariaLabel": "Choose person to add",
+      "placeholder": "Name, username, or email",
+      "loading": "Searching for matching users…",
+      "empty": "No matching users found",
+      "error": "Could not load user list.",
+      "retry": "Retry"
+    },
+    "errors": {
+      "versionConflict": "This team was modified elsewhere. The data has been refreshed—please review before trying again.",
+      "intakeConflict": "Could not complete this action because the intake team status just changed. The data has been refreshed.",
+      "groupNotFound": "This team no longer exists. You can close this dialog.",
+      "groupInactive": "This team was just suspended and cannot accept new members. The data has been updated.",
+      "targetInactive": "This account is no longer active and cannot be added to the team. The picker list has been updated.",
+      "forbidden": "You do not have permission to perform this action.",
+      "validation": "Submitted data is invalid. Please review the fields.",
+      "generic": "Could not complete the action. Please try again."
+    },
+    "reasonDialog": {
+      "label": "Reason",
+      "optionalLabel": "Reason (optional)",
+      "hint": "Up to {max} characters. The reason will be recorded in the audit log.",
+      "required": "Please enter a reason.",
+      "tooLong": "Reason must be at most {max} characters.",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
+  },
+  "supportHolidays": {
+    "title": "Public holidays",
+    "description": "Manage annual public holiday dates used to calculate support and refund deadlines.",
+    "yearLabel": "Calendar year",
+    "yearQuickLabel": "Quick year switcher",
+    "status": {
+      "configured": "Configured",
+      "unconfigured": "Not configured",
+      "dirty": "Unsaved changes"
+    },
+    "warning": {
+      "title": "Holiday calendar missing",
+      "bothMissing": "Public holidays for {currentYear} and {nextYear} are not configured yet. Deadlines falling in unconfigured years cannot be calculated.",
+      "currentMissing": "The current year ({year}) does not have a holiday calendar yet. Deadlines falling in this year cannot be calculated.",
+      "nextMissing": "Next year ({year}) does not have a holiday calendar yet. Configure it once the official notice is published to avoid deadline gaps.",
+      "openYear": "Open {year}"
+    },
+    "readOnlyNotice": "You are in view-only mode. To edit public holidays, you need Manage support teams permission.",
+    "unconfiguredBanner": "Year {year} has not been configured yet. Enter the official reference number and holiday dates, then save to apply immediately.",
+    "unconfiguredReadOnly": "Year {year} has not been configured yet.",
+    "source": {
+      "label": "Official reference",
+      "placeholder": "Example: Notice No. .../TB-...",
+      "hint": "Reference number of the official notice or decision (up to {max} characters).",
+      "required": "Please enter the official reference number.",
+      "tooLong": "Official reference must be at most {max} characters.",
+      "emptyReadOnly": "Not configured"
+    },
+    "picker": {
+      "label": "Add public holiday",
+      "placeholder": "dd/mm/yyyy",
+      "addButton": "Add date",
+      "required": "Please select or enter a valid date.",
+      "outOfYear": "Holiday date must belong to year {year}.",
+      "duplicate": "Date {date} is already in the list."
+    },
+    "list": {
+      "heading": "Public holidays in {year}",
+      "count": "{count, plural, one {# holiday} other {# holidays}}",
+      "emptyTitle": "No holidays added yet",
+      "emptyDescription": "Add official holiday dates for {year} above, or save an empty list if this year has no additional holidays.",
+      "emptyReadOnlyDescription": "No public holidays have been recorded for {year}.",
+      "removeButton": "Remove {date}",
+      "tableDate": "Date",
+      "tableWeekday": "Day of week",
+      "tableAction": "Action"
+    },
+    "meta": {
+      "version": "Version v{version}",
+      "updatedAt": "Updated {time}",
+      "updatedBy": "by {actor}",
+      "footnote": "Changes apply immediately to future deadline calculations. Previously stored deadlines are not recalculated."
+    },
+    "actions": {
+      "save": "Save {year} calendar",
+      "discard": "Discard changes",
+      "reload": "Reload latest",
+      "retry": "Retry"
+    },
+    "configuredYears": {
+      "heading": "Configured years",
+      "daysCount": "{count, plural, one {# day} other {# days}}"
+    },
+    "errors": {
+      "loadTitle": "Could not load public holidays",
+      "loadDescription": "A connection error occurred. Please try again.",
+      "versionConflict": "The {year} calendar was updated by someone else before you saved. Your edits are still preserved here—reload the latest version and review before saving again.",
+      "forbidden": "You do not have permission to edit public holidays.",
+      "validation": "Submitted data is invalid. Please check the reference number and holiday dates.",
+      "generic": "Could not save the holiday calendar. Please try again."
+    },
+    "toast": {
+      "saved": "Saved {year} public holiday calendar."
+    },
+    "unsavedDialog": {
+      "switchTitle": "Discard unsaved changes?",
+      "switchDescription": "You have unsaved changes for {currentYear}. Switching to {targetYear} will discard them.",
+      "switchConfirm": "Switch to {targetYear}",
+      "leaveTitle": "Leave this page?",
+      "leaveDescription": "You have unsaved changes for {currentYear}. Leaving this page will discard them.",
+      "leaveConfirm": "Leave page",
+      "reloadTitle": "Reload latest version?",
+      "reloadDescription": "Reloading will replace your unsaved edits for {currentYear} with the latest version from the server.",
+      "reloadConfirm": "Reload latest",
+      "stay": "Stay"
     }
   }
 }

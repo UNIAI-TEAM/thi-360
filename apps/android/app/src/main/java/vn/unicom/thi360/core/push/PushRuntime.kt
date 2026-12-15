@@ -41,12 +41,18 @@ class PushRuntime(
     val installationIdStore: InstallationIdStore,
     val permissionController: PushPermissionController,
     val registrationCoordinator: PushRegistrationCoordinator,
+    private val onForegroundPushToHub: (() -> Unit)? = null,
 ) {
     private val _foregroundPushEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
     val foregroundPushEvents: SharedFlow<Unit> = _foregroundPushEvents.asSharedFlow()
 
     fun notifyForegroundPushReceived() {
-        _foregroundPushEvents.tryEmit(Unit)
+        val hubNotifier = onForegroundPushToHub
+        if (hubNotifier != null) {
+            hubNotifier()
+        } else {
+            _foregroundPushEvents.tryEmit(Unit)
+        }
     }
 
     suspend fun onNewToken(token: String) {
@@ -122,6 +128,7 @@ class PushRuntime(
                 installationIdStore = store,
                 permissionController = permissionController,
                 registrationCoordinator = coordinator,
+                onForegroundPushToHub = { AppSessionContainer.get(appContext).realtimeHub.notifyPush() },
             )
         }
     }

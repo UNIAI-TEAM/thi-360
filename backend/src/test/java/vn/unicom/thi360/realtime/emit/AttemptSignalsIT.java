@@ -154,7 +154,7 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
     @Test
     void correctionPublishEmitsAfterCommitToOwner() throws Exception {
         LiveSession maker = provisionStaffAndLogin("rt.corr.maker", StaffPermissionCodes.GRADING_MODIFY);
-        LiveSession reviewer = provisionStaffAndLogin("rt.corr.rev", StaffPermissionCodes.GRADING_MODIFY);
+        LiveSession reviewer = provisionStaffAndLogin("rt.corr.rev", StaffPermissionCodes.GRADING_MANAGE);
         LiveSession learner = provisionLearnerAndLogin("rt.corr.learner");
 
         UUID questionId = insertSingleChoiceQuestionTwoVersions();
@@ -173,28 +173,6 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         UUID correctionId = UUID.fromString(created.required("id").asText());
 
         postAdmin(maker, "/api/v1/admin/grading/corrections/" + correctionId + "/preview", Map.of("version", 0));
-
-        UUID delegationId = Ids.newId();
-        jdbcTemplate.update(
-                """
-                INSERT INTO identity.ops_delegation(
-                    id, owner_realm, owner_id, action, case_id, source_id, source_revision,
-                    item_ids, maker_realm, maker_id, valid_from, valid_until,
-                    grantor_realm, grantor_id, basis_id
-                ) VALUES (
-                    ?, 'APP', ?, 'APPROVE_SCORE_CORRECTION', ?, ?, 1,
-                    ?, 'APP', ?, clock_timestamp() - interval '1 minute',
-                    clock_timestamp() + interval '1 hour', 'MASTER', ?, ?
-                )
-                """,
-                delegationId,
-                reviewer.userId(),
-                correctionId,
-                questionId,
-                new SqlArrayValue("uuid", new UUID[] {attemptId}),
-                maker.userId(),
-                Ids.newId(),
-                Ids.newId());
 
         postAdmin(
                 reviewer,

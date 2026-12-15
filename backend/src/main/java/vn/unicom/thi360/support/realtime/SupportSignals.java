@@ -58,6 +58,16 @@ public class SupportSignals {
         ticketUpload(ticketId, ownerId);
     }
 
+    public void hiddenMessage(UUID ticketId, @Nullable UUID ownerId, @Nullable String kind, boolean hasFiles) {
+        if ("NOTE".equals(kind)) {
+            deskTickets();
+        } else if (hasFiles) {
+            ticketThreadAndUpload(ticketId, ownerId);
+        } else {
+            ticketThread(ticketId, ownerId);
+        }
+    }
+
     public void draftUpload(String messageKey, @Nullable UUID uploaderId) {
         deskTickets();
         if (uploaderId != null && messageKey != null && !messageKey.isBlank()) {

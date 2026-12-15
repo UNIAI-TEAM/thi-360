@@ -6,6 +6,13 @@ import {
   withSessionCookies,
 } from "@thi360/web-kit/session";
 import { type NextRequest, NextResponse } from "next/server";
+import enMessages from "./messages/en.json";
+import viMessages from "./messages/vi.json";
+
+const SESSION_UNAVAILABLE_CATALOG = {
+  vi: viMessages.errors.sessionUnavailable,
+  en: enMessages.errors.sessionUnavailable,
+} as const;
 
 // Đường công khai của cả đợt 3 (TM 11.1, plan B8) và trang danh mục riêng `/exams` (UNI-3163): khớp đúng từng đường dẫn...
 const PUBLIC_PATHS: Record<string, true> = {
@@ -59,7 +66,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (session.unavailable) {
-    return sessionUnavailableResponse(request);
+    return sessionUnavailableResponse(SESSION_UNAVAILABLE_CATALOG, request);
   }
 
   if (!claims) {

@@ -1,24 +1,31 @@
 package vn.unicom.thi360.support.workflow;
 
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
 import org.springframework.stereotype.Service;
-
+import vn.unicom.thi360.support.workflow.BusinessCalendarReader.CalendarYear;
 import vn.unicom.thi360.support.workflow.spi.BusinessDeadlines;
-
-import java.time.*;
-import java.util.*;
 
 @Service
 class ConfiguredBusinessDeadlines implements BusinessDeadlines {
-    private final BusinessCalendarSettings settings;
 
-    ConfiguredBusinessDeadlines(BusinessCalendarSettings settings) {
-        this.settings = settings;
+    private final BusinessCalendarReader reader;
+
+    ConfiguredBusinessDeadlines(BusinessCalendarReader reader) {
+        this.reader = reader;
     }
 
+    @Override
     public Result calculate(Rule rule, Milestone origin) {
         Objects.requireNonNull(origin);
         var start = origin.effectiveAt();
         var calendars = new TreeMap<Integer, CalendarRef>();
+        // Read fresh from DB per calculate() invocation; only memoize within this single call.
+        var loadedYears = new HashMap<Integer, Optional<CalendarYear>>();
         boolean hours = rule == Rule.VERIFIED_PAYMENT_48H_V1;
         int days =
                 switch (rule) {
@@ -32,9 +39,10 @@ class ConfiguredBusinessDeadlines implements BusinessDeadlines {
         for (LocalDate day = first; ; day = day.plusDays(1)) {
             var window = SupportSlaCalendar.window(start, day);
             if (window == null) continue;
-            var year = settings.years().get(day.getYear());
-            if (year == null) return new MissingYear(rule, origin, day.getYear());
-            calendars.putIfAbsent(day.getYear(), new CalendarRef(year.version(), year.source()));
+            var yearOpt = loadedYears.computeIfAbsent(day.getYear(), reader::findYear);
+            if (yearOpt.isEmpty()) return new MissingYear(rule, origin, day.getYear());
+            var year = yearOpt.get();
+            calendars.putIfAbsent(day.getYear(), new CalendarRef(year.versionRef(), year.source()));
             if (year.holidays().contains(day)) continue;
             if (!hours) {
                 if (--days == 0) return new Known(rule, origin, window.close(), calendars);

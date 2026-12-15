@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CTX_COOKIE_NAME, signCtxCookie } from "./ctx";
-import { resolveNavigationSession, sessionUnavailableResponse } from "./navigation-session";
+import {
+  resolveNavigationSession,
+  sessionUnavailableResponse,
+  type SessionUnavailableCatalog,
+} from "./navigation-session";
 import { resetSessionRefreshRegistry } from "./session-refresh";
 
 const API = "http://api.internal:8080";
@@ -98,9 +102,25 @@ describe("resolveNavigationSession", () => {
   });
 });
 
+const TEST_UNAVAILABLE_CATALOG: SessionUnavailableCatalog = {
+  vi: {
+    title: "Tạm gián đoạn — Thi 360",
+    heading: "Hệ thống đang tạm gián đoạn",
+    body: "Không thể xác minh phiên đăng nhập lúc này.",
+  },
+  en: {
+    title: "Temporarily unavailable — Thi 360",
+    heading: "Service temporarily unavailable",
+    body: "We could not verify your session right now.",
+  },
+};
+
 describe("sessionUnavailableResponse", () => {
   it("returns static 503 page in vi by default and en for thi360_locale=en without set-cookie", async () => {
-    const viRes = sessionUnavailableResponse(new NextRequest("http://localhost:3000/home"));
+    const viRes = sessionUnavailableResponse(
+      TEST_UNAVAILABLE_CATALOG,
+      new NextRequest("http://localhost:3000/home"),
+    );
     expect(viRes.status).toBe(503);
     expect(viRes.headers.get("location")).toBeNull();
     expect(viRes.headers.getSetCookie()).toEqual([]);
@@ -108,9 +128,11 @@ describe("sessionUnavailableResponse", () => {
     expect(viRes.headers.get("cache-control")).toBe("private, no-store");
     const viHtml = await viRes.text();
     expect(viHtml).toContain('lang="vi"');
-    expect(viHtml).toContain("Hệ thống đang tạm gián đoạn");
+    expect(viHtml).toContain(TEST_UNAVAILABLE_CATALOG.vi.heading);
+    expect(viHtml).toContain(TEST_UNAVAILABLE_CATALOG.vi.body);
 
     const enRes = sessionUnavailableResponse(
+      TEST_UNAVAILABLE_CATALOG,
       new NextRequest("http://localhost:3000/home", {
         headers: { cookie: "thi360_locale=en" },
       }),
@@ -118,6 +140,18 @@ describe("sessionUnavailableResponse", () => {
     expect(enRes.status).toBe(503);
     const enHtml = await enRes.text();
     expect(enHtml).toContain('lang="en"');
-    expect(enHtml).toContain("Service temporarily unavailable");
+    expect(enHtml).toContain(TEST_UNAVAILABLE_CATALOG.en.heading);
+    expect(enHtml).toContain(TEST_UNAVAILABLE_CATALOG.en.body);
+  });
+
+  it("escapes HTML special characters in supplied copy", async () => {
+    const res = sessionUnavailableResponse({
+      vi: { title: "A <B>", heading: "H & 1", body: 'Try "again"' },
+      en: { title: "A <B>", heading: "H & 1", body: 'Try "again"' },
+    });
+    const html = await res.text();
+    expect(html).toContain("<title>A &lt;B&gt;</title>");
+    expect(html).toContain("<h1>H &amp; 1</h1>");
+    expect(html).toContain("<p>Try &quot;again&quot;</p>");
   });
 });

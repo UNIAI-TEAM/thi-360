@@ -307,6 +307,23 @@
         }
       }
     },
+    "account.profile.avatar.adjust": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều chỉnh"
+          }
+        }
+      }
+    },
     "account.profile.avatar.cameraDenied": {
       "extractionState": "manual",
       "localizations": {
@@ -358,19 +375,393 @@
         }
       }
     },
+    "account.profile.avatar.editor.a11yValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal {x}%, vertical {y}%"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngang {x}%, dọc {y}%"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.avatarChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your profile picture was changed elsewhere, so the position wasn't saved. Please adjust the current picture."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh đại diện vừa được đổi ở nơi khác nên vị trí chưa được lưu. Bạn hãy chỉnh lại trên ảnh hiện tại."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hủy"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.center": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Center"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Căn giữa"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.changedElsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your profile picture was changed elsewhere."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh đại diện vừa được đổi ở nơi khác."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the image to choose what appears in the circular frame."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kéo ảnh để chọn phần muốn hiện trong khung tròn."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.dragHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to reposition"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kéo để đổi vị trí"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.fitDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image already fits the circular frame."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh đã vừa khung tròn."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.loadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the image to adjust."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa tải được ảnh để chỉnh."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.moveDown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move image down"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dời ảnh xuống"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.moveLeft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move image left"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dời ảnh sang trái"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.moveRight": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move image right"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dời ảnh sang phải"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.moveUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move image up"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dời ảnh lên"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem trước"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the image position."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa lưu được vị trí ảnh."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.saveUncertain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sure if the image was saved."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa rõ ảnh đã được lưu chưa."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.savingDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving image position…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang lưu vị trí ảnh…"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.sourceMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original image is no longer available to adjust. Please upload it again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn ảnh gốc để chỉnh. Bạn hãy tải ảnh lên lại."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.stageLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar positioning frame"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung chỉnh ảnh đại diện"
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.stageSavingLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avatar positioning frame. Saving image position."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung chỉnh ảnh đại diện. Đang lưu vị trí ảnh."
+          }
+        }
+      }
+    },
+    "account.profile.avatar.editor.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều chỉnh ảnh"
+          }
+        }
+      }
+    },
     "account.profile.avatar.errors.DIMENSIONS_EXCEEDED": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The image is larger than 4,096 × 4,096 px. Please choose a smaller image."
+            "value": "The image dimensions are too large. Please choose a smaller image."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn."
+            "value": "Ảnh có kích thước quá lớn. Bạn hãy chọn ảnh nhỏ hơn."
           }
         }
       }
@@ -398,13 +789,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The image is larger than 5 MB. Please choose a smaller image."
+            "value": "The image is too large. Please choose a smaller file."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn."
+            "value": "Ảnh quá lớn. Bạn hãy chọn ảnh nhẹ hơn."
           }
         }
       }
@@ -432,13 +823,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JPG, PNG or WEBP; up to 5 MB and 4,096 × 4,096 px. The image is cropped to a square."
+            "value": "Shown in a circular frame. Accepts JPG, PNG, or WEBP. After uploading, tap Adjust to choose what is visible."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông."
+            "value": "Ảnh hiện trong khung tròn. Nhận JPG, PNG hoặc WEBP. Tải lên xong, bạn bấm Điều chỉnh để chọn phần muốn hiện."
           }
         }
       }

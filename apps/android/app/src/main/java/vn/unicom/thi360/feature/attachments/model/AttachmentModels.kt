@@ -159,11 +159,14 @@ data class AudioPlaySnapshot(
                 AttemptAudioPlayResponse.State.IDLE -> ServerAudioPlayState.IDLE
                 AttemptAudioPlayResponse.State.PLAYING -> ServerAudioPlayState.PLAYING
                 AttemptAudioPlayResponse.State.ENDED -> ServerAudioPlayState.ENDED
+                AttemptAudioPlayResponse.State.UNKNOWN_DEFAULT_OPEN_API -> ServerAudioPlayState.IDLE
             },
             endReason = when (response.endReason) {
                 AttemptAudioPlayResponse.EndReason.FINISHED -> AudioEndReason.FINISHED
                 AttemptAudioPlayResponse.EndReason.CLOSED -> AudioEndReason.CLOSED
-                null -> null
+                AttemptAudioPlayResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+                null,
+                -> null
             },
         )
 
@@ -180,12 +183,17 @@ data class AudioPlaySnapshot(
                 state = when (view.state) {
                     AttemptAudioPlayView.State.PLAYING -> ServerAudioPlayState.PLAYING
                     AttemptAudioPlayView.State.ENDED -> ServerAudioPlayState.ENDED
-                    AttemptAudioPlayView.State.IDLE, null -> ServerAudioPlayState.IDLE
+                    AttemptAudioPlayView.State.IDLE,
+                    AttemptAudioPlayView.State.UNKNOWN_DEFAULT_OPEN_API,
+                    null,
+                    -> ServerAudioPlayState.IDLE
                 },
                 endReason = when (view.endReason) {
                     AttemptAudioPlayView.EndReason.FINISHED -> AudioEndReason.FINISHED
                     AttemptAudioPlayView.EndReason.CLOSED -> AudioEndReason.CLOSED
-                    null -> null
+                    AttemptAudioPlayView.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+                    null,
+                    -> null
                 },
             )
         }

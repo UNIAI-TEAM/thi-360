@@ -244,6 +244,71 @@ class OpsScopeGrantRulesIT extends OpsScopeTestSupport {
         assertThat(auditCountForTarget(target)).isEqualTo(2);
     }
 
+    @Test
+    void managePermissionsAllowGrantingAndRevokingAnyGroupWithoutOwningIt() throws Exception {
+        UUID freshGroup = createSupportGroup("Nhóm mới chưa có ai", "Brand new empty team", true);
+        UUID suspendedGroup = createSupportGroup("Nhóm đang tạm ngưng", "Suspended team", false);
+        UUID targetB = insertAppUser(2, false);
+
+        StaffUser supportManager = createStaff(
+                Permissions.USER_ASSIGN, Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MANAGE);
+        assertThat(scopeAdmin.grant(supportManager.actorRef(), targetB, new QueueScope(freshGroup), "Cấp nhóm mới"))
+                .isEqualTo(ScopeChange.CHANGED);
+        assertThat(hasGrant(targetB, "QUEUE", freshGroup.toString())).isTrue();
+        assertThat(scopeAdmin.revoke(supportManager.actorRef(), targetB, new QueueScope(freshGroup), "Gỡ nhóm mới"))
+                .isEqualTo(ScopeChange.CHANGED);
+        assertThat(hasGrant(targetB, "QUEUE", freshGroup.toString())).isFalse();
+
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                supportManager.actorRef(), targetB, new QueueScope(suspendedGroup), "Nhóm tạm ngưng"))
+                .isInstanceOf(SupportGroupInactiveException.class);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                supportManager.actorRef(), supportManager.id(), new QueueScope(freshGroup), "Tự gán nhóm hỗ trợ"))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                supportManager.actorRef(), targetB, new MetricScope(MetricGroup.COMMERCE), "Không có quyền báo cáo"))
+                .isInstanceOf(ForbiddenException.class);
+
+        StaffUser supportManageNoView = createStaff(Permissions.USER_ASSIGN, Permissions.SUPPORT_MANAGE);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                supportManageNoView.actorRef(), targetB, new QueueScope(freshGroup), "Thiếu SUPPORT.VIEW"))
+                .isInstanceOf(ForbiddenException.class);
+
+        StaffUser supportManageNoAssign = createStaff(Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MANAGE);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                supportManageNoAssign.actorRef(), targetB, new QueueScope(freshGroup), "Thiếu USER.ASSIGN"))
+                .isInstanceOf(ForbiddenException.class);
+
+        StaffUser reportManager = createStaff(
+                Permissions.USER_ASSIGN, Permissions.REPORT_VIEW, Permissions.REPORT_MANAGE);
+        for (MetricGroup metric : MetricGroup.values()) {
+            assertThat(scopeAdmin.grant(
+                    reportManager.actorRef(), targetB, new MetricScope(metric), "Cấp báo cáo " + metric))
+                    .isEqualTo(ScopeChange.CHANGED);
+            assertThat(hasGrant(targetB, "METRIC", metric.name())).isTrue();
+            assertThat(scopeAdmin.revoke(
+                    reportManager.actorRef(), targetB, new MetricScope(metric), "Gỡ báo cáo " + metric))
+                    .isEqualTo(ScopeChange.CHANGED);
+            assertThat(hasGrant(targetB, "METRIC", metric.name())).isFalse();
+        }
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                reportManager.actorRef(), reportManager.id(), new MetricScope(MetricGroup.COMMERCE), "Tự gán báo cáo"))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                reportManager.actorRef(), targetB, new QueueScope(freshGroup), "Không có quyền nhóm hỗ trợ"))
+                .isInstanceOf(ForbiddenException.class);
+
+        StaffUser reportManageNoView = createStaff(Permissions.USER_ASSIGN, Permissions.REPORT_MANAGE);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                reportManageNoView.actorRef(), targetB, new MetricScope(MetricGroup.AI), "Thiếu REPORT.VIEW"))
+                .isInstanceOf(ForbiddenException.class);
+
+        StaffUser reportManageNoAssign = createStaff(Permissions.REPORT_VIEW, Permissions.REPORT_MANAGE);
+        assertThatThrownBy(() -> scopeAdmin.grant(
+                reportManageNoAssign.actorRef(), targetB, new MetricScope(MetricGroup.AI), "Thiếu USER.ASSIGN"))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
     private boolean hasGrant(UUID principalId, String kind, String groupKey) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM identity.ops_group_grant

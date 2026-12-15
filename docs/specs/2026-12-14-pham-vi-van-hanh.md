@@ -1,6 +1,6 @@
 # Spec: Quản lý phạm vi vận hành — nhóm hỗ trợ và phạm vi báo cáo
 
-> Trạng thái: đã duyệt G1 (bản 0.4); bản 0.5 sửa câu chữ giao diện (D-8) và AC-23 theo D-7 · Phiên bản: 0.5 · Tác giả: agent (Opus 5.5, zone17-builder spec) · Reviewer: omp gptrelay/gpt-6.2-astra (high)
+> Trạng thái: đã duyệt G1 (bản 0.4); bản 0.5 sửa câu chữ giao diện (D-8) và AC-23 theo D-7; bản 0.6 thêm lý do không bắt buộc cho thao tác trên nhóm (D-9); bản 0.7 cho người có quyền quản lý gán mọi nhóm (D-10, UNI-3375) · Phiên bản: 0.7 · Tác giả: agent (Opus 5.5, zone17-builder spec) · Reviewer: omp gptrelay/gpt-6.2-astra (high)
 > Theo dõi: UNI-3336 (nguồn: UNI-3326 mục 8 và 20, 14/12/2026)
 
 ## 1. Tóm tắt
@@ -155,7 +155,7 @@ Web-admin có màn “Nhóm hỗ trợ” trong khu Vận hành › Hỗ trợ.
   - trạng thái bằng chip có chữ;
   - nhãn tiếp nhận;
   - số thành viên đang hoạt động.
-- **Thao tác:** Thêm nhóm, Sửa tên, Tạm ngưng nhóm / Mở lại nhóm, Đặt làm nhóm tiếp nhận. Mỗi thao tác đổi trạng thái đi qua `ConfirmDialog`.
+- **Thao tác:** Thêm nhóm, Sửa tên, Tạm ngưng nhóm / Mở lại nhóm, Đặt làm nhóm tiếp nhận. Mỗi thao tác đổi trạng thái đi qua `ConfirmDialog`. Hộp tạm ngưng, mở lại và đặt tiếp nhận có ô lý do **không bắt buộc** (D-9): bỏ trống vẫn xác nhận được; quá 500 ký tự sau khi bỏ khoảng trắng hai đầu thì báo lỗi tại ô và không gửi.
 - **Xem một nhóm:** danh sách thành viên, gồm tên, tên đăng nhập và liên kết tới chi tiết người dùng. Thêm/gỡ thành viên theo R-11.
 - Màn có đủ bốn trạng thái, dùng được từ 360 px, sáng/tối, vi/en.
 
@@ -216,16 +216,20 @@ Mọi chỗ web-admin đang hiện mã `NH-xxxxxx` hoặc “nhóm tiếp nhận
   - **AC-14** Người có nhóm “Tiếp nhận chung” và “Hỗ trợ thanh toán” mở một phiếu ở nhóm tiếp nhận, bấm chuyển nhóm, gõ “thanh”: ô chọn chỉ còn “Hỗ trợ thanh toán”. Chọn và xác nhận thì chi tiết phiếu hiện “Hỗ trợ thanh toán”; giao diện en hiện “Payment support”.
   - **AC-15** Trên dữ liệu có ít nhất hai nhóm, không trang nào trong `/support`, `/support/incidents`, `/support/groups`, `/reports`, tab Lịch sử và màn Nhật ký hiện chuỗi `NH-` hay UUID của nhóm.
 
-### R-6 Ai được gán phạm vi (D-2)
+### R-6 Ai được gán phạm vi (D-2, D-10)
 
 Bỏ danh sách `thi360.identity.operations.scope-administrators` cùng `ScopeGrantAuthorities`. Người gán là người dùng APP (không phải platform admin) phải thỏa đủ:
 
 1. có `USER.ASSIGN`;
 2. có `SUPPORT.VIEW` khi cấp/thu hồi nhóm hỗ trợ, hoặc `REPORT.VIEW` khi cấp/thu hồi nhóm báo cáo;
-3. nhóm được cấp/thu hồi nằm trong phạm vi của chính mình: chỉ cấp cái mình có;
+3. thỏa một trong hai:
+   - có quyền quản lý tương ứng: `SUPPORT.MANAGE` với nhóm hỗ trợ, `REPORT.MANAGE` với nhóm báo cáo. Khi đó cấp và thu hồi được **mọi** nhóm loại đó, kể cả nhóm mình không ở trong và nhóm vừa tạo chưa có ai;
+   - nhóm được cấp/thu hồi nằm trong phạm vi của chính mình;
 4. người được gán không phải chính mình.
 
-Các điều kiện được kiểm ngay lúc ghi, trong cùng transaction với lệnh. Nếu việc thu hồi quyền hay phạm vi của người gán commit trước, lệnh cấp/thu hồi của họ thất bại: không tạo hay xóa dòng phạm vi, không tăng phiên bản, không ghi audit. Platform admin vượt mọi điều kiện này và cấp được mọi nhóm hỗ trợ Đang hoạt động, mọi nhóm báo cáo.
+Các điều kiện được kiểm ngay lúc ghi, trong cùng transaction với lệnh. Quyền quản lý chỉ mở việc gán cho người khác: `SUPPORT.MANAGE` không cho xem yêu cầu của nhóm mình không thuộc về, `REPORT.MANAGE` không cho xem số liệu của nhóm báo cáo mình chưa có.
+
+Nếu việc thu hồi quyền hay phạm vi của người gán commit trước, lệnh cấp/thu hồi của họ thất bại: không tạo hay xóa dòng phạm vi, không tăng phiên bản, không ghi audit. Platform admin vượt mọi điều kiện này và cấp được mọi nhóm hỗ trợ Đang hoạt động, mọi nhóm báo cáo.
 
 **Quy tắc chung của mọi lệnh cấp/thu hồi.** Áp dụng cho cả hai luồng gán: chi tiết người dùng (R-7) và màn nhóm (R-11).
 
@@ -235,18 +239,22 @@ Các điều kiện được kiểm ngay lúc ghi, trong cùng transaction với
 - **Người được gán:** chỉ người dùng APP. Platform admin không phải người được gán, không xuất hiện trong ô chọn người hay trong danh sách thành viên.
 - **Nhóm Tạm ngưng:** không cấp mới (R-4); thu hồi được.
 
-- Nguồn: D-2; quy tắc platform admin vượt mọi cổng.
+- Nguồn: D-2, D-10; quy tắc platform admin vượt mọi cổng.
 - Tiêu chí:
   - **AC-16** Platform admin không có trong cấu hình nào cấp nhóm hỗ trợ và nhóm báo cáo cho B: thành công, có audit với tác nhân loại PLATFORM.
-  - **AC-17** *(Từ chối)* D có `USER.ASSIGN` và `SUPPORT.VIEW`, có nhóm “Tiếp nhận chung” nhưng không có “Hỗ trợ thanh toán”:
+  - **AC-17** *(Từ chối)* D có `USER.ASSIGN` và `SUPPORT.VIEW`, không có `SUPPORT.MANAGE`, có nhóm “Tiếp nhận chung” nhưng không có “Hỗ trợ thanh toán”:
     - D cấp “Tiếp nhận chung” cho B thành công;
     - D cấp hoặc thu hồi “Hỗ trợ thanh toán” bị 403;
     - ô chọn của D chỉ chào “Tiếp nhận chung”.
 
     Thiếu `USER.ASSIGN`: mọi API ghi phạm vi trả 403, giao diện chỉ đọc. Tự gán cho mình: 403.
-  - **AC-18** *(Thứ tự commit)* Lệnh cấp của D cho B chạy song song với lệnh thu hồi của người khác, xét hai trường hợp: thu hồi `USER.ASSIGN` của D, hoặc thu hồi nhóm (hoặc nhóm báo cáo) của D. Mỗi trường hợp thử cả nhóm hỗ trợ lẫn nhóm báo cáo.
+  - **AC-18** *(Thứ tự commit)* Lệnh cấp của D cho B chạy song song với lệnh thu hồi của người khác, xét hai trường hợp: thu hồi `USER.ASSIGN` của D, hoặc thu hồi nhóm (hoặc nhóm báo cáo) của D. Mỗi trường hợp thử cả nhóm hỗ trợ lẫn nhóm báo cáo. Người gán nhờ quyền quản lý (D-10) cũng theo đúng thứ tự này khi bị thu hồi `SUPPORT.MANAGE` hoặc `REPORT.MANAGE`.
     - Thu hồi commit trước: lệnh của D trả 403, không có dòng phạm vi, phiên bản hay audit mới cho B.
     - Lệnh của D commit trước: phạm vi của B được giữ (không thu hồi dây chuyền).
+  - **AC-41** S thuộc vai trò `system_admin`, chưa ở nhóm hỗ trợ nào: tạo nhóm mới, thêm B rồi gỡ B ra, mỗi lần một lý do, đều thành công và có audit. S làm được như vậy ở cả màn nhóm lẫn hồ sơ B; ô chọn nhóm chào mọi nhóm Đang hoạt động B chưa có.
+  - **AC-42** S chưa có nhóm báo cáo nào: cấp và thu hồi được cả bốn nhóm báo cáo cho B.
+  - **AC-43** *(Từ chối)* S tự gán cho mình nhóm hỗ trợ hoặc nhóm báo cáo: 403, giao diện không có nút. Người có `USER.ASSIGN`, `REPORT.VIEW` nhưng không có `REPORT.MANAGE` và không có nhóm báo cáo đó: 403.
+  - **AC-44** *(Không mở dữ liệu)* S chưa ở nhóm nào: không xem được yêu cầu hỗ trợ của nhóm nào và không xem được số liệu của nhóm báo cáo nào, trước và sau khi gán cho người khác.
 
 ### R-7 Gán và thu hồi ở chi tiết người dùng
 
@@ -294,11 +302,11 @@ API mới nằm dưới `/api/v1/admin/**`, có `@RequirePermission`, dùng lạ
 
 ### R-8 Quyền mặc định của vai trò hệ thống (D-1, D-3)
 
-Thêm quyền mới `SUPPORT.MANAGE` “Quản lý nhóm hỗ trợ” ở bit kế tiếp. Vai trò hệ thống được **thêm** các quyền dưới đây; mọi quyền vai trò đang có và mọi tùy chỉnh khác giữ nguyên:
+Thêm quyền mới `SUPPORT.MANAGE` “Quản lý nhóm hỗ trợ” và `REPORT.MANAGE` “Quản lý nhóm báo cáo” (D-10) ở các bit kế tiếp. Vai trò hệ thống được **thêm** các quyền dưới đây; mọi quyền vai trò đang có và mọi tùy chỉnh khác giữ nguyên:
 
 | Vai trò hệ thống | Thêm quyền |
 |---|---|
-| `system_admin` | `SUPPORT.VIEW`, `SUPPORT.MODIFY`, `SUPPORT.MANAGE`, `REPORT.VIEW`, `REPORT.EXPORT` |
+| `system_admin` | `SUPPORT.VIEW`, `SUPPORT.MODIFY`, `SUPPORT.MANAGE`, `REPORT.VIEW`, `REPORT.EXPORT`, `REPORT.MANAGE` |
 | `operations` | `SUPPORT.VIEW`, `SUPPORT.MODIFY`, `REPORT.VIEW` |
 | `content_admin`, `grader`, `student` | không đổi |
 
@@ -321,8 +329,8 @@ Thêm quyền mới `SUPPORT.MANAGE` “Quản lý nhóm hỗ trợ” ở bit k
 |---|---|---|
 | Phạm vi vận hành của B (chi tiết người dùng) | `USER.VIEW` (ngoại lệ hẹp, chỉ trên hồ sơ B) | Tên các nhóm hỗ trợ và nhóm báo cáo B đang có. Không mở danh mục nhóm |
 | Danh mục quản lý nhóm, thành viên nhóm | `SUPPORT.MANAGE` | Mọi nhóm kể cả Tạm ngưng; thành viên |
-| Ô chọn nhóm để cấp | `USER.ASSIGN` + `SUPPORT.VIEW` | Nhóm Đang hoạt động trong phạm vi người gán (platform admin: mọi nhóm Đang hoạt động) |
-| Ô chọn người để thêm vào nhóm (R-11) | `USER.ASSIGN` + `SUPPORT.VIEW` + nhóm trong phạm vi người gán | Người dùng APP đang hoạt động, tìm theo tên, tên đăng nhập, email (email che như desk hiện nay). Loại chính người gán và người đã là thành viên |
+| Ô chọn nhóm để cấp | `USER.ASSIGN` + `SUPPORT.VIEW` | Nhóm Đang hoạt động trong phạm vi người gán (platform admin và người có `SUPPORT.MANAGE`: mọi nhóm Đang hoạt động) |
+| Ô chọn người để thêm vào nhóm (R-11) | `USER.ASSIGN` + `SUPPORT.VIEW` + (nhóm trong phạm vi người gán hoặc `SUPPORT.MANAGE`) | Người dùng APP đang hoạt động, tìm theo tên, tên đăng nhập, email (email che như desk hiện nay). Loại chính người gán và người đã là thành viên |
 | Đích chuyển một phiếu | Luật desk hiện hành (`SUPPORT.VIEW` + `SUPPORT.MODIFY`, phiếu trong phạm vi) | Nhóm Đang hoạt động trong phạm vi người dùng, trừ nhóm hiện tại của phiếu. Có thể rỗng |
 | Đích tạo sự cố (không gắn phiếu) | Luật desk hiện hành (`SUPPORT.VIEW` + `SUPPORT.MODIFY`) | Mọi nhóm Đang hoạt động trong phạm vi người dùng. Có thể rỗng |
 | Bộ lọc nhóm của báo cáo hỗ trợ | `REPORT.VIEW` + nhóm báo cáo Hỗ trợ + nhóm hỗ trợ | Chỉ tên các nhóm hỗ trợ người đó có (platform admin: mọi nhóm). Không đòi `SUPPORT.VIEW` |
@@ -371,7 +379,7 @@ Thao tác này chính là cấp/thu hồi phạm vi hỗ trợ cho người đó
 - Tiêu chí:
   - **AC-32** Platform admin mở “Hỗ trợ thanh toán”, thêm B kèm lý do: B có nhóm này ở phần Phạm vi vận hành trên hồ sơ, và nhật ký có một sự kiện giống hệt sự kiện cấp ở R-7. Gỡ B ở màn nhóm: B mất nhóm đó.
   - **AC-33** *(Từ chối)* H có `SUPPORT.MANAGE` nhưng không có `USER.ASSIGN`: thấy danh sách thành viên, không có nút thêm/gỡ; gọi thẳng API ghi bị 403. D (AC-17) thêm người vào “Hỗ trợ thanh toán” qua API: 403.
-  - **AC-38** *(Người dùng APP)* K là người dùng APP có `SUPPORT.MANAGE`, `USER.ASSIGN`, `SUPPORT.VIEW` và nhóm “Hỗ trợ thanh toán”. Từ màn nhóm, K thêm rồi gỡ người dùng APP B, mỗi lần một lý do:
+  - **AC-38** *(Người dùng APP)* K là người dùng APP có `SUPPORT.MANAGE`, `USER.ASSIGN`, `SUPPORT.VIEW`, không cần ở trong nhóm “Hỗ trợ thanh toán”. Từ màn nhóm đó, K thêm rồi gỡ người dùng APP B, mỗi lần một lý do:
     - sau mỗi bước, danh sách thành viên và phần Phạm vi vận hành trên hồ sơ B đổi cùng nhau;
     - mỗi bước có đúng một sự kiện audit mang lý do K đã nhập.
 
@@ -384,7 +392,8 @@ Thao tác này chính là cấp/thu hồi phạm vi hỗ trợ cho người đó
 
 Mỗi lần cấp/thu hồi phạm vi, và mỗi thao tác trên nhóm (tạo, đổi tên, tạm ngưng, mở lại, đặt tiếp nhận), ghi một sự kiện audit trong cùng transaction.
 
-- Sự kiện gồm tác nhân, đối tượng, giá trị trước/sau cần thiết và lý do; lý do bắt buộc với cấp/thu hồi.
+- Sự kiện gồm tác nhân, đối tượng, giá trị trước/sau cần thiết và lý do; lý do bắt buộc với cấp/thu hồi, không bắt buộc với tạm ngưng, mở lại và đặt tiếp nhận (D-9). Có lý do thì sự kiện ghi đúng lý do đó; bỏ trống hoặc toàn khoảng trắng thì sự kiện không có lý do.
+  - **AC-40** Tạm ngưng, mở lại, đặt tiếp nhận: có lý do “Gộp nhóm từ 16/12” thì sự kiện audit mang đúng lý do đã bỏ khoảng trắng hai đầu; chỉ gửi `version`, hoặc lý do trống, thì thao tác vẫn chạy và sự kiện không có lý do; lý do 501 ký tự thì bị từ chối, nhóm không đổi, không có sự kiện.
 - Sự kiện phạm vi ghi đích là **người dùng được gán** (loại `USER`, id người dùng), để hiện ở tab Lịch sử của họ.
 - Sự kiện lưu kèm tên nhóm vi/en tại thời điểm ghi, cùng thông tin hiển thị tác nhân.
 - Tab Lịch sử hiện nhãn vi/en (“Thêm vào nhóm hỗ trợ”, “Gỡ khỏi nhóm hỗ trợ”, “Bật nhóm báo cáo”, “Tắt nhóm báo cáo”; en: “Added to support team”, “Removed from support team”, “Report group turned on”, “Report group turned off”) kèm tên nhóm, tác nhân và lý do, không UUID.
@@ -459,6 +468,8 @@ Không đổi đường dẫn, trường, kiểu, mã trạng thái, mã lỗi h
 | D-6 | Không viết plan riêng; UNI-3336 và UNI-3337 gom một plan chung do phiên chính điều phối | Người dùng, 2026-12-14 (qua main session) | “hai spec gom vào MỘT plan chung” | — |
 | D-7 | AC-23 theo `DESIGN.md` dòng 314: nút xác nhận luôn bấm được, lỗi lý do hiện tại ô lý do, không gửi | Phiên chính, 2026-12-14 (msg_79536c35c038) | “Nút xác nhận luôn bấm được; nếu thiếu lý do hoặc lý do quá 500 ký tự thì báo lỗi ngay tại ô lý do và không gửi.” | AC-23 bản 0.4 (“nút xác nhận không bật”) |
 | D-8 | Nhãn trạng thái và thao tác nhóm: Đang hoạt động / Tạm ngưng; nút Tạm ngưng nhóm / Mở lại nhóm (en: Active / Suspended, Suspend team / Reopen team) | Người dùng, 2026-12-14 (qua main session) | “đổi ‘Dùng lại nhóm’ và ‘Ngừng dùng nhóm’ đi” | Đang dùng / Ngừng dùng, Ngừng dùng nhóm / Dùng lại nhóm |
+| D-9 | Ô lý do không bắt buộc cho tạm ngưng, mở lại, đặt nhóm tiếp nhận, làm ngay trong đợt tổng hợp | Người dùng, 2026-12-15 (qua main session) | “thêm và k bắt buộc” | plan B1.4 chỉ nhận `{version}` |
+| D-10 | Người có `USER.ASSIGN`, quyền xem và quyền quản lý tương ứng gán được mọi nhóm, không cần ở trong nhóm; thêm quyền `REPORT.MANAGE`, mặc định chỉ `system_admin` | Người dùng, 2026-12-15 (qua main session, UNI-3375) | “chỗ này k ổn. sys admin đúng ra thì phải có quyền CRUD nhóm chứ nhỉ?”; phần nhóm báo cáo: người dùng đồng ý 15/12 | Phần “chỉ cấp nhóm mình có” của D-2, D-4 với người có quyền quản lý |
 
 Bản ghi đầy đủ: `.thi360-dev/ops-scope/decisions.md`.
 

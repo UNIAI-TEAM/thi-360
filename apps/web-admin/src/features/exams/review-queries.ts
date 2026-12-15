@@ -2,7 +2,9 @@
 
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useGatedQuery } from "@/lib/api/gated-query";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { markCheckRan } from "./check-session";
 import { EXAM_REVIEW_QUERY_KEYS, EXAMS_QUERY_KEYS } from "./keys";
 import {
@@ -148,17 +150,22 @@ export function useDeepCheck(
     mutationFn: () => startDeepCheck(examId),
     onSuccess: (started) => setRunId(started.runId),
   });
-  const run = useQuery({
+  const [watchRun, setWatchRun] = useState(true);
+  const run = useGatedQuery({
+    source: REALTIME_SOURCES.examCheckRun.source(`${examId}:${runId ?? ""}`),
+    spec: REALTIME_SOURCES.examCheckRun,
+    topicKey: runId,
+    subscribe: runId !== null && active && watchRun,
+    baseIntervalMs: (data, status) =>
+      status === "error"
+        ? false
+        : data === undefined || data.state === "RUNNING"
+          ? DEEP_CHECK_POLL_MS
+          : false,
     queryKey: EXAM_REVIEW_QUERY_KEYS.checkRun(examId, runId ?? ""),
     queryFn: () => getCheckRun(examId, runId!),
     enabled: (query) =>
       runId !== null && active && query.state.data?.state !== "DONE" && query.state.data?.state !== "FAILED",
-    refetchInterval: (query) =>
-      query.state.status === "error"
-        ? false
-        : query.state.data === undefined || query.state.data.state === "RUNNING"
-          ? DEEP_CHECK_POLL_MS
-          : false,
     retry: (failureCount, error) => getErrorStatus(error) !== 404 && failureCount < 2,
     retryDelay: DEEP_CHECK_POLL_MS,
   });
@@ -173,14 +180,18 @@ export function useDeepCheck(
   useEffect(() => {
     if (finished) finish(finished);
   }, [finished]);
-  const settled = run.data?.state === "DONE" || run.data?.state === "FAILED" || run.isError;
+  const settled = run.data?.state === "DONE" || run.data?.state === "FAILED" || run.isError || run.denied !== null;
+  const nextWatch = !settled;
+  if (nextWatch !== watchRun) {
+    setWatchRun(nextWatch);
+  }
   useEffect(() => {
     if (settled) trackedRuns.delete(examId);
   }, [settled, examId, trackedRuns]);
 
   const { mutate, reset } = starter;
   const phase: DeepCheckPhase =
-    starter.isError || run.isError || run.data?.state === "FAILED"
+    starter.isError || run.isError || run.denied !== null || run.data?.state === "FAILED"
       ? "failed"
       : run.data?.state !== "DONE" && (starter.isPending || runId !== null)
         ? "running"

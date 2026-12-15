@@ -273,8 +273,9 @@ export function AttemptSubmittedView({
     userId,
     enabled: Boolean(attemptId),
     loadResult,
+    watchEssayAiPending: false,
   });
-  const result = resultQuery.data;
+  const result = resultQuery.isDenied ? undefined : resultQuery.data;
   const liveState = result?.state ?? attemptState.state;
   // Hiệu ứng chỉ chạy khi chính màn này thấy "đang chấm" chuyển sang trạng thái khác, không chạy khi mở lại màn.
   const [openedWhileGrading] = useState(() => attemptState.state === "GRADING");

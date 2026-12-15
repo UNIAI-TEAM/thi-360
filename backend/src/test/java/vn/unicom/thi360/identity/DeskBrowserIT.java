@@ -8,12 +8,18 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Date;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,20 +71,35 @@ class DeskBrowserIT extends SupportHttpFixture {
         r.add("spring.datasource.hikari.maximum-pool-size",()->10);
         // The test drives fulfillment itself; polling the pending fixture must never race a retry worker.
         r.add("thi360.commerce.scheduling.enabled",()->"false");
-        int currentYear=java.time.Year.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).getValue();
-        for (int year : List.of(currentYear,currentYear+1)) {
-            String prefix="thi360.operations.business-calendar.years["+year+"]";
-            r.add(prefix+".version",()->"desk-live-"+year);
-            r.add(prefix+".source",()->"fixture");
-            r.add(prefix+".holidays[0]",()->year+"-01-01");
-        }
         r.add("thi360.security.admin-origins[0]",()->ORIGIN);
-        r.add("thi360.operations.business-calendar.years[2020].version",()->"desk-clock-v1");
-        r.add("thi360.operations.business-calendar.years[2020].source",()->"fixture");
-        r.add("thi360.operations.business-calendar.years[2020].holidays[0]",()->"2020-01-01");
-        r.add("thi360.operations.business-calendar.years[2021].version",()->"desk-clock-v2");
-        r.add("thi360.operations.business-calendar.years[2021].source",()->"fixture");
-        r.add("thi360.operations.business-calendar.years[2021].holidays[0]",()->"2021-01-01");
+    }
+
+    private static Set<Integer> deskCalendarYears() {
+        int currentYear = java.time.Year.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).getValue();
+        return new LinkedHashSet<>(List.of(2020, 2021, currentYear, currentYear + 1));
+    }
+
+    @BeforeEach
+    void seedDeskBusinessCalendars() {
+        for (int year : deskCalendarYears()) {
+            jdbc.update("DELETE FROM support.business_calendar_year WHERE year = ?", year);
+            jdbc.update(
+                    "INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, ?, 'fixture', 1)",
+                    UUID.randomUUID(),
+                    year);
+            jdbc.update(
+                    "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, ?, ?)",
+                    UUID.randomUUID(),
+                    year,
+                    Date.valueOf(LocalDate.of(year, 1, 1)));
+        }
+    }
+
+    @AfterEach
+    void cleanupDeskBusinessCalendars() {
+        for (int year : deskCalendarYears()) {
+            jdbc.update("DELETE FROM support.business_calendar_year WHERE year = ?", year);
+        }
     }
 
     record Purchase(CommerceTestFixtures.StubOrder order, UUID payment) {}

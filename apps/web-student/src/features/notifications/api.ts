@@ -1,5 +1,5 @@
 import type { components } from "@thi360/api-client";
-import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import { createBrowserApiClient, studentPrincipalGuard, toApiStatusError } from "@/lib/api/client";
 
 type RawSystemNotificationView = components["schemas"]["SystemNotificationView"];
 type RawAnnouncementNotificationView = components["schemas"]["AnnouncementNotificationView"];
@@ -44,7 +44,7 @@ export type NotificationsListLoader = (
   size: number,
 ) => Promise<PageResponseStudentNotificationView>;
 export type MarkNotificationReadFn = (id: string) => Promise<void>;
-export type MarkAllNotificationsReadFn = () => Promise<void>;
+export type MarkAllNotificationsReadFn = (expectedPrincipal?: string) => Promise<void>;
 
 function normalizeNotification(
   item: RawNotificationPageResponse["items"][number],
@@ -101,10 +101,16 @@ export async function markNotificationRead(id: string): Promise<void> {
   }
 }
 
-export async function markAllNotificationsRead(): Promise<void> {
+export async function markAllNotificationsRead(expectedPrincipal?: string): Promise<void> {
   const client = createBrowserApiClient();
+  const principal = expectedPrincipal ?? studentPrincipalGuard.current() ?? undefined;
   const { error, response } = await client.POST("/api/v1/me/notifications/read-all", {
-    params: { query: { supports: [...SUPPORTED_NOTIFICATION_KINDS] } },
+    params: {
+      query: {
+        supports: [...SUPPORTED_NOTIFICATION_KINDS],
+        ...(principal ? { expectedPrincipal: principal } : {}),
+      },
+    },
   });
   if (!response.ok) {
     throw toApiStatusError(response.status, error as never);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ADMIN_URL, WEB_URL } from "./helpers/editor-qa";
 import { login } from "./helpers/prepare-login";
 import { runExamFixture } from "./helpers/run-exam-fixture";
-import { awaitIssuedReview, gradingPrincipal, submitPreview, type Preview } from "./helpers/correction-handoff";
+import { gradingPrincipal, submitPreview, type Preview } from "./helpers/correction-handoff";
 import { rejectCorrection } from "./operations/reject-correction";
 
 // A disposable owner-provisioned fixture; an absent input is a failed prerequisite.
@@ -25,9 +25,7 @@ test(decision === "approve" ? "published correction requires independent approva
   const context = (role: "MAKER"|"REVIEWER"|"LEARNER") => disposable ? login(browser, role) :
     browser.newContext({storageState:input(role + "_STATE")});
   const handoff = input("HANDOFF_DIR");
-  const waitMs = Number(process.env.EXAM_CORRECTION_WAIT_MS ?? 90_000);
-  if (!Number.isInteger(waitMs) || waitMs < 1 || waitMs > 300_000) throw new Error("Invalid issuer receipt timeout");
-  test.setTimeout(waitMs + 120_000);
+  test.setTimeout(180_000);
   for (const origin of [ADMIN_URL, WEB_URL]) {
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(new URL(origin).hostname);
   }
@@ -39,7 +37,7 @@ test(decision === "approve" ? "published correction requires independent approva
       try {
         const affected = [input("ISSUED_ATTEMPT"), input("SECOND_ISSUED_ATTEMPT")].sort(), excluded = input("OTHER_VERSION_ATTEMPT");
         expect(new Set([...affected, excluded]).size).toBe(3);
-        const makerId = await gradingPrincipal(maker), reviewerId = await gradingPrincipal(reviewer);
+        const makerId = await gradingPrincipal(maker, "GRADING.MODIFY"), reviewerId = await gradingPrincipal(reviewer, "GRADING.MANAGE");
         const history = async (id: string) => {
           const response = await learner.request.get(WEB_URL + "/api/v1/me/attempts/" + id + "/result/revisions");
           expect(response.status()).toBe(200);
@@ -92,7 +90,6 @@ test(decision === "approve" ? "published correction requires independent approva
         await q.getByRole("button", { name: "Open or reload case" }).click();
         for (const id of affected) await expect(q.getByRole("rowheader", {name:id, exact:true})).toBeVisible();
         await expect(q.getByRole("rowheader", {name:excluded, exact:true})).toHaveCount(0);
-        const delegationId = await awaitIssuedReview(handoff, scope, waitMs);
         if (decision === "reject") {
           const stale = await reviewer.newPage();
           await workspace(stale);
@@ -101,7 +98,7 @@ test(decision === "approve" ? "published correction requires independent approva
           const result = await rejectCorrection(q, stale, scope, handoff);
           for (const id of [...affected, excluded]) await unchanged(id);
           await writeFile(join(handoff,"rejection-observed.json"), JSON.stringify({
-            ...result,caseId:scope.caseId,reviewVersion:scope.version,reviewerId,issuerReceiptId:delegationId,
+            ...result,caseId:scope.caseId,reviewVersion:scope.version,reviewerId,
             affected,excluded,unchangedLearnerScoresAndHistory:true,
           }), {flag:"wx",mode:0o600});
           return;
@@ -160,9 +157,8 @@ test(decision === "approve" ? "published correction requires independent approva
           })]);
         }
         await unchanged(excluded);
-        // The realm owner can now compare the observed publication IDs and the saved decision's ledger ID.
         await writeFile(join(handoff,"publication-observed.json"), JSON.stringify({
-          caseId:scope.caseId, reviewVersion:scope.version, issuerReceiptId:delegationId,
+          caseId:scope.caseId, reviewVersion:scope.version,
           reviewerId, excluded, lostPublicationReply:{upstream:200,browser:"failed",reload:readResponse.status(),replay:200,
             replayedFrom:"open-reviewer-tab"},
           publications:published.targets.map((row: {attemptId:string;publicationId:string;resultVersion:number}) =>

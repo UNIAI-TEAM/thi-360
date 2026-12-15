@@ -336,6 +336,136 @@ final class TokenRefreshTests: XCTestCase {
         XCTAssertEqual(followerTokens.accessToken, "new-access")
         XCTAssertEqual(persistedAccessAtFollowerResume, "new-access")
     }
+
+    func testUnrecoverableUnauthorizedIgnoresStaleRequestSnapshotEvenWhenAccessTokenMatches() async throws {
+        let tokensA = SessionTokens(
+            accessToken: "shared-access-token",
+            refreshToken: "rt-A",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.a",
+            accountId: "acc-A"
+        )
+        let (sessionStore, tokenStore, _, _) = SessionTestFactory.makeStack(initialTokens: tokensA) { _ in
+            MockClientTransport.emptyResponse(statusCode: 500)
+        }
+        let principalStore = sessionStore.apiClient.principalStore
+        let epochA = principalStore.bind("principal-A")
+        let staleSnapshotA = SessionAuthSnapshot(epoch: epochA, tokens: tokensA)
+
+        let tokensB = SessionTokens(
+            accessToken: "shared-access-token",
+            refreshToken: "rt-B",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.b",
+            accountId: "acc-B"
+        )
+        _ = principalStore.atomicResetAndMutateTokens {
+            try? tokenStore.write(tokensB)
+        }
+        let epochB = principalStore.bind("principal-B")
+        XCTAssertNotEqual(epochA, epochB)
+
+        await PrincipalRequestContext.$snapshot.withValue(staleSnapshotA) {
+            await sessionStore.apiClient.refresher.handleUnrecoverableUnauthorized(accessToken: "shared-access-token")
+        }
+
+        XCTAssertEqual(
+            sessionStore.state,
+            .active,
+            "Late unrecoverable 401 carrying stale PrincipalRequestContext.snapshot must not sign out newer session"
+        )
+        XCTAssertEqual(
+            try tokenStore.read()?.refreshToken,
+            "rt-B",
+            "Late unrecoverable 401 carrying stale snapshot must not clear newer session tokens even when accessToken matches"
+        )
+        XCTAssertEqual(
+            principalStore.epoch(),
+            epochB,
+            "Late unrecoverable 401 carrying stale snapshot must not bump newer session epoch"
+        )
+        XCTAssertEqual(
+            principalStore.current(),
+            "principal-B",
+            "Late unrecoverable 401 carrying stale snapshot must not clear newer bound principal"
+        )
+    }
+
+    func testCaptureAuthSnapshotAndIsAuthSnapshotCurrentTrackPrincipalEpoch() throws {
+        let tokensA = SessionTokens(
+            accessToken: "primary-access",
+            refreshToken: "primary-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.a",
+            accountId: "acc-A"
+        )
+        let fallbackTokens = SessionTokens(
+            accessToken: "fallback-access",
+            refreshToken: "fallback-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.fallback",
+            accountId: "acc-fallback"
+        )
+
+        let primaryStore = InMemoryTokenStore(initialTokens: tokensA)
+        let fallbackStore = InMemoryTokenStore(initialTokens: fallbackTokens)
+        let principalStore = PrincipalStore()
+        let epochA = principalStore.bind("principal-A")
+
+        let refresher = TokenRefresher(
+            tokenStore: primaryStore,
+            principalStore: principalStore,
+            refreshExecutor: { _ in tokensA }
+        )
+
+        let defaultSnapshot = try XCTUnwrap(refresher.captureAuthSnapshot())
+        XCTAssertEqual(defaultSnapshot.epoch, epochA)
+        XCTAssertEqual(defaultSnapshot.tokens?.accessToken, "primary-access")
+        XCTAssertTrue(refresher.isAuthSnapshotCurrent(defaultSnapshot))
+
+        let fallbackSnapshot = try XCTUnwrap(refresher.captureAuthSnapshot(using: fallbackStore))
+        XCTAssertEqual(fallbackSnapshot.epoch, epochA)
+        XCTAssertEqual(fallbackSnapshot.tokens?.accessToken, "fallback-access")
+        XCTAssertTrue(refresher.isAuthSnapshotCurrent(fallbackSnapshot))
+
+        let epochB = principalStore.reset()
+        XCTAssertNotEqual(epochA, epochB)
+        XCTAssertFalse(refresher.isAuthSnapshotCurrent(defaultSnapshot))
+        XCTAssertFalse(refresher.isAuthSnapshotCurrent(fallbackSnapshot))
+
+        let nextSnapshot = try XCTUnwrap(refresher.captureAuthSnapshot())
+        XCTAssertEqual(nextSnapshot.epoch, epochB)
+        XCTAssertTrue(refresher.isAuthSnapshotCurrent(nextSnapshot))
+
+        let failingStore = FailingReadTokenStore()
+        XCTAssertThrowsError(try refresher.captureAuthSnapshot(using: failingStore))
+
+        let refresherWithoutPrincipal = TokenRefresher(
+            tokenStore: primaryStore,
+            principalStore: nil,
+            refreshExecutor: { _ in tokensA }
+        )
+        XCTAssertNil(try refresherWithoutPrincipal.captureAuthSnapshot())
+        XCTAssertTrue(refresherWithoutPrincipal.isAuthSnapshotCurrent(defaultSnapshot))
+    }
+}
+
+private final class FailingReadTokenStore: TokenStore, @unchecked Sendable {
+    func read() throws -> SessionTokens? {
+        throw KeychainTokenStoreError.unexpectedStatus(-1)
+    }
+
+    func write(_ tokens: SessionTokens) throws {}
+
+    func clear() throws {}
 }
 
 private actor RefreshBarrier {

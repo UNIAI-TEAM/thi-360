@@ -5,6 +5,7 @@ import viMessages from "@/messages/vi.json";
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
+import { GatedStoreProvider } from "@/lib/api/gated-query";
 import { Search } from "./search";
 import { clearReturnSource, rememberReturnSource, useReturnPath } from "./return-link";
 import { Back, clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
@@ -54,17 +55,21 @@ function render(view: ReactElement, locale: "en" | "vi" = "en") {
   });
 }
 
+function withQueryProviders(client: QueryClient, view: ReactElement) {
+  return (
+    <QueryClientProvider client={client}>
+      <GatedStoreProvider>{view}</GatedStoreProvider>
+    </QueryClientProvider>
+  );
+}
+
 it("keeps a rejected account filter editable", async () => {
   mocks.session.mockResolvedValue({
     id: "viewer",
     permissions: ["AUDIT.VIEW"],
   });
   mocks.list.mockRejectedValue({ status: 400 });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <Search search="actorId=typo" />
-    </QueryClientProvider>,
-  );
+  render(withQueryProviders(new QueryClient(), <Search search="actorId=typo" />));
   await screen.findByRole("alert");
   const field = screen.getByLabelText("Actor ID");
   expect(field).toHaveValue("typo");
@@ -94,11 +99,7 @@ it("carries a verified source through pagination and GET form submission", async
     page: 0,
   });
   const draw = (s: string) =>
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Search search={s} />
-      </QueryClientProvider>,
-    );
+    render(withQueryProviders(new QueryClient(), <Search search={s} />));
   const first = draw(search.toString());
   const next = new URL(
     (await screen.findByRole("link", { name: "Next page" })).getAttribute("href")!,
@@ -139,11 +140,7 @@ it("opens exact DESK filters and discards visible rows and total on live permiss
     size: 20,
     totalItems: 1,
   });
-  render(
-    <QueryClientProvider client={client}>
-      <Search search="targetType=ATTEMPT&targetId=attempt" />
-    </QueryClientProvider>,
-  );
+  render(withQueryProviders(client, <Search search="targetType=ATTEMPT&targetId=attempt" />));
   const link = await screen.findByRole("link", { name: "Request sent" });
   expect(link.getAttribute("href")).toContain("targetId=attempt");
   expect(mocks.list.mock.calls[0]?.[1]).toMatchObject({
@@ -259,9 +256,7 @@ it.each([
     try {
       // Direct open without a recorded client navigation or referrer must not show the Back link.
       const direct = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={search.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={search.toString()} />),
         locale,
       );
       await screen.findByRole("link", { name: nextLabel });
@@ -272,9 +267,7 @@ it.each([
       rememberReturnSource(source);
       history.replaceState(null, "", `/audit?${search}`);
       const first = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={search.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={search.toString()} />),
         locale,
       );
       expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
@@ -288,9 +281,7 @@ it.each([
 
       history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
       const second = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={nextUrl.searchParams.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={nextUrl.searchParams.toString()} />),
         locale,
       );
       expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
@@ -305,9 +296,7 @@ it.each([
 
       history.replaceState(null, "", pushed.pathname + pushed.search);
       const third = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={pushed.searchParams.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={pushed.searchParams.toString()} />),
         locale,
       );
       expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
@@ -319,9 +308,7 @@ it.each([
         permissions: ["AUDIT.VIEW"],
       });
       const otherViewer = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={pushed.searchParams.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={pushed.searchParams.toString()} />),
         locale,
       );
       await screen.findByRole("link", { name: nextLabel });
@@ -368,12 +355,7 @@ it("preserves filtered order and attempt return sources across Link clicks, inte
       rememberReturnSource(source);
 
       const client = new QueryClient();
-      const first = render(
-        <QueryClientProvider client={client}>
-          <Search search={query.toString()} />
-        </QueryClientProvider>,
-        "vi",
-      );
+      const first = render(withQueryProviders(client, <Search search={query.toString()} />), "vi");
       expect(await screen.findByRole("link", { name: "Quay lại" })).toHaveAttribute("href", source);
 
       // Arm pendingSource via Next page click, then trigger a re-render before the new history entry commits.
@@ -387,9 +369,7 @@ it("preserves filtered order and attempt return sources across Link clicks, inte
       // New history entry after client-side navigation must still show the exact filtered return link.
       history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
       const second = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Search search={nextUrl.searchParams.toString()} />
-        </QueryClientProvider>,
+        withQueryProviders(new QueryClient(), <Search search={nextUrl.searchParams.toString()} />),
         "vi",
       );
       expect(await screen.findByRole("link", { name: "Quay lại" })).toHaveAttribute("href", source);

@@ -20,7 +20,8 @@ import { AUTH_BRAND_PANEL_CLASS, AuthBrandDecor, AuthPageStage } from "@/feature
 import { loginWithPassword } from "@/features/session/api";
 import { validateCallbackUrl } from "@thi360/web-kit/redirect";
 import { webUrl } from "@/lib/env";
-import { ApiStatusError } from "@/lib/api/client";
+import { ApiStatusError, studentPrincipalGuard } from "@/lib/api/client";
+import { notifyStudentSessionOpened } from "@/lib/realtime/session-sync";
 import { coarseTextHitArea, touchFieldText } from "@/lib/styles";
 
 type LoginFormValues = {
@@ -92,6 +93,8 @@ export function LoginView({
         password: values.password,
         ...(callbackUrl ? { callbackUrl } : {}),
       });
+      studentPrincipalGuard.reset();
+      notifyStudentSessionOpened();
       navigate(result.redirectTo);
     } catch (error) {
       setServerErrorCode(toLoginErrorCode(error));

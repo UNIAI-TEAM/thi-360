@@ -14,12 +14,11 @@ class RefundCreditUnavailableIT extends RefundCreditFixture {
         staff(QUEUE, "ORDER.VIEW", "ORDER.REFUND");
         var session = login(true, null);
         var src = recordedRefund(account.getId());
-        delegate(account.getId(), src);
         var before = ok(read(session, src.path()));
         assertThat(before.required("status").asText()).isEqualTo("DEADLINE_UNAVAILABLE");
         assertThat(before.required("dueAt").isNull()).isTrue();
         assertThat(before.required("recordedAt").isNull()).isFalse();
-        send(session, null, src.path(), Map.of("documentId", UUID.randomUUID()))
+        send(session, null, src.path(), Map.of("documentId", "VCB-INVALID-DATE", "effectiveDate", "2020-12-14"))
                 .andExpect(status().isUnprocessableEntity());
         assertThat(ok(read(session, src.path()))).isEqualTo(before);
         assertThat(

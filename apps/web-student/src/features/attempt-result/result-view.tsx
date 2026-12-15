@@ -27,6 +27,7 @@ import {
   FileCheck2,
   Info,
   LoaderCircle,
+  Lock,
   PenLine,
   RefreshCw,
   SearchX,
@@ -595,13 +596,22 @@ export function AttemptResultView({
       : { kind: "none" };
 
   const error = resultQuery.error;
-  const isNotFound = !validAttemptId || (error instanceof ApiStatusError && error.status === 404);
+  const isInlineForbidden = resultQuery.isDenied && resultQuery.denial?.status === 403;
+  const isNotFound =
+    !validAttemptId ||
+    (resultQuery.isDenied && resultQuery.denial?.status === 404) ||
+    (!isInlineForbidden && error instanceof ApiStatusError && error.status === 404);
   const isNotFinished =
-    error instanceof ApiStatusError && error.status === 409 && error.code === "ATTEMPT_NOT_FINISHED";
+    !resultQuery.isDenied &&
+    error instanceof ApiStatusError &&
+    error.status === 409 &&
+    error.code === "ATTEMPT_NOT_FINISHED";
 
-  const result = resultQuery.data;
+  const result = resultQuery.isDenied ? undefined : resultQuery.data;
   const isSessionOffline = sessionQuery.isPaused && !sessionQuery.data;
-  const isOffline = isSessionOffline || (isStudent && validAttemptId && resultQuery.isPaused && !result);
+  const isOffline =
+    isSessionOffline ||
+    (isStudent && validAttemptId && !resultQuery.isDenied && resultQuery.isPaused && !result);
 
   return (
     <div className="min-h-screen bg-page text-text">
@@ -659,7 +669,7 @@ export function AttemptResultView({
           </div>
         )}
 
-        {isOffline && (!isStudent || (!isNotFound && !isNotFinished)) && (
+        {isOffline && (!isStudent || (!isNotFound && !isInlineForbidden && !isNotFinished)) && (
           <div className="rounded-2xl border border-border bg-surface p-6">
             <EmptyState
               headingLevel={1}
@@ -686,6 +696,26 @@ export function AttemptResultView({
             <Skeleton className="h-64 w-full rounded-2xl" />
             <Skeleton className="h-48 w-full rounded-2xl" />
           </div>
+        )}
+
+        {isStudent && isInlineForbidden && (
+          <StatusPage
+            embedded
+            icon={Lock}
+            eyebrow={t("inlineDenied.eyebrow")}
+            title={t("inlineDenied.title")}
+            description={t("inlineDenied.description")}
+            actions={
+              <>
+                <Button asChild size="lg">
+                  <ListReturnLink listPath="/history">{t("notFound.toHistory")}</ListReturnLink>
+                </Button>
+                <Button asChild variant="secondary" size="lg">
+                  <ListReturnLink listPath="/home">{t("notFound.toHome")}</ListReturnLink>
+                </Button>
+              </>
+            }
+          />
         )}
 
         {isStudent && isNotFound && (
@@ -729,7 +759,7 @@ export function AttemptResultView({
           </div>
         )}
 
-        {isStudent && resultQuery.isError && !isNotFound && !isNotFinished && !result && !resultQuery.isPaused && (
+        {isStudent && resultQuery.isError && !isInlineForbidden && !isNotFound && !isNotFinished && !result && !resultQuery.isPaused && (
           <div
             role="alert"
             className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface px-6 py-12 text-center"
@@ -748,7 +778,7 @@ export function AttemptResultView({
           </div>
         )}
 
-        {isStudent && resultQuery.isError && !isNotFound && !isNotFinished && Boolean(result) && (
+        {isStudent && resultQuery.isError && !isInlineForbidden && !isNotFound && !isNotFinished && Boolean(result) && (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning bg-warning-bg px-4 py-3 text-body"
@@ -768,7 +798,7 @@ export function AttemptResultView({
           </div>
         )}
 
-        {isStudent && result && !isNotFound && !isNotFinished && (
+        {isStudent && result && !isInlineForbidden && !isNotFound && !isNotFinished && (
           <LoadedResultContent
             attemptId={normalizedAttemptId}
             userId={userId}

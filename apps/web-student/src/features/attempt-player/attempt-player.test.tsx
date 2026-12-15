@@ -1,9 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createDenialStore, RealtimeProvider } from "@thi360/web-kit/realtime";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as attemptDraft from "@/features/attempt-draft";
 import { ApiStatusError } from "@/lib/api/client";
+import { DenialStoreProvider } from "@/lib/realtime/gated-query";
+import { attemptStateSource } from "@/lib/realtime/sources";
+import { createFakeRealtimeHub } from "@/lib/realtime/test-hub";
 import viMessages from "@/messages/vi.json";
 import { QueryProvider } from "@/providers/query-provider";
 import { renderWithProviders } from "@/test/render";
@@ -3502,5 +3506,380 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
 
     await user.click(within(navAside).getByRole("button", { name: /^20,/ }));
     expect(screen.getByRole("button", { name: "Danh sách câu 5/5" })).toBeInTheDocument();
+  });
+
+  it("AC-1 (#4 & #5): phần GENERATING giãn 1.5s sang 60s khi khỏe và tải ngay khi có tín hiệu; mốc chọn phần giữ 0.5s đầu và giãn lặp 2s sang 60s", async () => {
+    vi.useFakeTimers();
+    try {
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      let generated = false;
+      const genState: AttemptStateResponse = {
+        attemptId: "att-sse-gen",
+        state: "IN_PROGRESS",
+        navigationMode: "SEQUENTIAL",
+        timing: "PER_PART",
+        examName: "Đề phần GENERATING SSE",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          { ord: 1, partId: "p1", state: "CLOSED", items: [] },
+          { ord: 2, partId: "p2", partName: "Phần 2", state: "GENERATING", items: [] },
+        ],
+      };
+      const openState: AttemptStateResponse = {
+        ...genState,
+        parts: [
+          { ord: 1, partId: "p1", state: "CLOSED", items: [] },
+          {
+            ord: 2,
+            partId: "p2",
+            partName: "Phần 2",
+            state: "OPEN",
+            items: [makeOpenMcqItem("q-gen-done", 1, "Câu phần 2 vừa sinh xong")],
+          },
+        ],
+      };
+
+      const loadGen = vi.fn(async () => (generated ? openState : genState));
+      const vGen = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <AttemptPlayer
+            attemptId="att-sse-gen"
+            userId="user-1"
+            deps={makeBaseDeps({ loadAttemptStateFn: loadGen })}
+          />
+        </RealtimeProvider>,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadGen).toHaveBeenCalledTimes(1);
+
+      // Healthy channel stretches 1.5s -> 60s: 10s passes without polling
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadGen).toHaveBeenCalledTimes(1);
+
+      // Matching attempt signal triggers immediate reload
+      generated = true;
+      await act(async () => {
+        hub.emit("attempt", "att-sse-gen");
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadGen).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Câu phần 2 vừa sinh xong")).toBeInTheDocument();
+      vGen.unmount();
+
+      // #5 choice deadline: keep 0.5s first client milestone after deadline, stretch repeat 2s -> 60s when healthy,
+      // and do NOT fire early on attempt signal before choiceDeadlineAt
+      vi.setSystemTime(new Date("2026-11-21T10:00:00Z"));
+      const deadlineState: AttemptStateResponse = {
+        attemptId: "att-sse-choice",
+        state: "IN_PROGRESS",
+        navigationMode: "SEQUENTIAL",
+        timing: "PER_PART",
+        examName: "Đề hết hạn chọn phần",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          { ord: 1, partId: "p1", state: "CLOSED", items: [] },
+          {
+            ord: 3,
+            partId: "p3",
+            state: "AWAITING_CHOICE",
+            choiceDeadlineAt: "2026-11-21T10:00:05Z",
+            items: [],
+          },
+        ],
+      };
+      const loadChoice = vi.fn(async () => deadlineState);
+      const vChoice = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <AttemptPlayer
+            attemptId="att-sse-choice"
+            userId="user-1"
+            deps={makeBaseDeps({ loadAttemptStateFn: loadChoice })}
+          />
+        </RealtimeProvider>,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(1);
+
+      // Before deadline (t = 2s): signal does NOT fire deadline-expiry refetch early
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+        hub.emit("attempt", "att-sse-choice");
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(1);
+
+      // Reach choiceDeadlineAt (5s) + 0.5s first milestone -> fires first post-deadline GET
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_600);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(2);
+
+      // Repeat poll is stretched from 2s -> 60s while healthy: 10s passes with no extra call
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(2);
+
+      // Signal AFTER deadline triggers immediate reload
+      await act(async () => {
+        hub.emit("attempt", "att-sse-choice");
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(3);
+      vChoice.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AC-8 (#4/#5 QC-2): 403 tài nguyên chặn 200 cũ không ghi đè; 401 + refresh 503 không đẩy login và hồi phục; 403 ATTEMPT_ACCESS_FORBIDDEN chuyển /forbidden", async () => {
+    const store = createDenialStore();
+    let resolveStale!: (value: AttemptStateResponse) => void;
+    const baseState: AttemptStateResponse = {
+      attemptId: "att-qc2-player",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      deadlineAt: "2026-11-21T11:00:00Z",
+      examName: "Đề QC-2 Player",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "p1",
+          state: "OPEN",
+          items: [makeOpenMcqItem("q-qc2", 1, "Câu hỏi ban đầu QC-2")],
+        },
+      ],
+    };
+    const updatedStaleState: AttemptStateResponse = {
+      ...baseState,
+      parts: [
+        {
+          ord: 1,
+          partId: "p1",
+          state: "OPEN",
+          items: [makeOpenMcqItem("q-qc2-stale", 1, "Câu hỏi cũ không được phép hiện")],
+        },
+      ],
+    };
+
+    let call = 0;
+    const loadAttemptStateFn = vi.fn(() => {
+      call += 1;
+      if (call === 1) {
+        return new Promise<AttemptStateResponse>((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      return Promise.resolve(baseState);
+    });
+
+    const vStale = renderWithProviders(
+      <DenialStoreProvider store={store}>
+        <AttemptPlayer
+          attemptId="att-qc2-player"
+          userId="user-1"
+          deps={makeBaseDeps({ loadAttemptStateFn })}
+        />
+      </DenialStoreProvider>,
+    );
+
+    await waitFor(() => expect(call).toBe(1));
+    // Record a newer 403 denial for the same source while call #1 is in flight
+    act(() => {
+      const src = attemptStateSource("att-qc2-player");
+      const gen403 = store.begin(src);
+      store.recordError(src, gen403, new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_NOT_OWNER" }));
+    });
+
+    await act(async () => {
+      resolveStale(updatedStaleState);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Câu hỏi cũ không được phép hiện")).toBeNull();
+    vStale.unmount();
+
+    // 401 + refresh 503 does NOT redirect to /login
+    const nav503 = vi.fn();
+    const refresh503 = vi.fn(async () => {
+      throw new ApiStatusError(503, "Unavailable");
+    });
+    const load401 = vi
+      .fn<() => Promise<AttemptStateResponse>>()
+      .mockRejectedValueOnce(new ApiStatusError(401, "Unauthorized"))
+      .mockResolvedValueOnce(baseState);
+    const v503 = renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-401-503"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn: load401,
+          refreshSessionFn: refresh503,
+          navigateFn: nav503,
+        })}
+      />,
+    );
+    await waitFor(() => expect(refresh503).toHaveBeenCalledTimes(1));
+    expect(nav503).not.toHaveBeenCalled();
+    v503.unmount();
+
+    // 403 ATTEMPT_ACCESS_FORBIDDEN redirects to /forbidden
+    const navForb = vi.fn();
+    const vForb = renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-forb"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn: vi.fn(async () => {
+            throw new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_ACCESS_FORBIDDEN" });
+          }),
+          navigateFn: navForb,
+        })}
+      />,
+    );
+    await waitFor(() => expect(navForb).toHaveBeenCalledWith("/forbidden"));
+    vForb.unmount();
+  });
+
+  it("R1-4 (#5): rớt kênh healthy -> unhealthy hủy hẹn giờ 60s và quay về nhịp 2s ngay", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-21T10:00:00Z"));
+      const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+      const deadlineState: AttemptStateResponse = {
+        attemptId: "att-r1-4-choice",
+        state: "IN_PROGRESS",
+        navigationMode: "SEQUENTIAL",
+        timing: "PER_PART",
+        examName: "Đề R1-4 choice",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          { ord: 1, partId: "p1", state: "CLOSED", items: [] },
+          {
+            ord: 3,
+            partId: "p3",
+            state: "AWAITING_CHOICE",
+            choiceDeadlineAt: "2026-11-21T10:00:05Z",
+            items: [],
+          },
+        ],
+      };
+      const loadChoice = vi.fn(async () => deadlineState);
+      const view = renderWithProviders(
+        <RealtimeProvider hub={hub}>
+          <AttemptPlayer
+            attemptId="att-r1-4-choice"
+            userId="user-1"
+            deps={makeBaseDeps({ loadAttemptStateFn: loadChoice })}
+          />
+        </RealtimeProvider>,
+      );
+
+      // Wait for initial load to mount serverClock, then cross deadline (5s) + 0.5s + 1s so 60s timer is armed
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(loadChoice).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7_000);
+      });
+      const beforeDrop = loadChoice.mock.calls.length;
+      expect(beforeDrop).toBe(2);
+
+      // Drop SSE to unhealthy -> immediate fallback + 2s cadence resumes immediately (NOT stuck for 60s)
+      await act(async () => {
+        hub.setHealth({ kind: "unhealthy", reason: "eof" });
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      const afterDrop = loadChoice.mock.calls.length;
+      expect(afterDrop).toBeGreaterThanOrEqual(beforeDrop + 1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(loadChoice.mock.calls.length).toBeGreaterThanOrEqual(afterDrop + 3);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("R1-7 (#4/#5): 200 đã hiện -> 403 ẩn đề -> 503 giữ ẩn -> 200 muộn đang bay bị bỏ -> 200 mới mở lại", async () => {
+    const hub = createFakeRealtimeHub({ kind: "healthy", lastFrameAt: 1 });
+    let resolveStale!: (value: AttemptStateResponse) => void;
+    const makeState = (stem: string): AttemptStateResponse => ({
+      attemptId: "att-r1-7-player",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      deadlineAt: "2026-11-21T11:00:00Z",
+      examName: "Đề R1-7 Player",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "p1",
+          state: "OPEN",
+          items: [makeOpenMcqItem("q-r1-7", 1, stem)],
+        },
+        {
+          ord: 2,
+          partId: "p2",
+          state: "GENERATING",
+          items: [],
+        },
+      ],
+    });
+    let call = 0;
+    const loadAttemptStateFn = vi.fn((): Promise<AttemptStateResponse> => {
+      call += 1;
+      if (call === 1) return Promise.resolve(makeState("Câu ban đầu R1-7"));
+      if (call === 2) return new Promise((r) => { resolveStale = r; });
+      if (call === 3) return Promise.reject(new ApiStatusError(403, "Forbidden", { code: "ATTEMPT_NOT_OWNER" }));
+      if (call === 4) return Promise.reject(new ApiStatusError(503, "Unavailable"));
+      return Promise.resolve(makeState("Câu mở lại R1-7"));
+    });
+
+    const view = renderWithProviders(
+      <RealtimeProvider hub={hub}>
+        <AttemptPlayer
+          attemptId="att-r1-7-player"
+          userId="user-1"
+          deps={makeBaseDeps({ loadAttemptStateFn })}
+        />
+      </RealtimeProvider>,
+    );
+
+    expect(await screen.findByText("Câu ban đầu R1-7")).toBeVisible();
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(call).toBe(2));
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(screen.queryByText("Câu ban đầu R1-7")).toBeNull());
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    await waitFor(() => expect(call).toBe(4));
+    expect(screen.queryByText("Câu ban đầu R1-7")).toBeNull();
+
+    await act(async () => {
+      resolveStale(makeState("Câu cũ R1-7 bị bỏ"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Câu cũ R1-7 bị bỏ")).toBeNull();
+
+    act(() => hub.emit("attempt", "att-r1-7-player"));
+    expect(await screen.findByText("Câu mở lại R1-7")).toBeVisible();
+    view.unmount();
   });
 });

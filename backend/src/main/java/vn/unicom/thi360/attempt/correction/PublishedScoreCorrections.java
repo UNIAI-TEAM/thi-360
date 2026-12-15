@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,13 +26,9 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.Action;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.Principal;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.Receipt;
-import vn.unicom.thi360.identity.spi.OperationsDelegationReader.Scope;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.shared.api.ConflictException;
+import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
@@ -44,14 +41,14 @@ public class PublishedScoreCorrections {
                          UUID publicationId, Long resultVersion) {}
     public record View(UUID id, UUID questionId, int issuedVersion, int ruleVersion, UUID evidenceId,
                        UUID makerId, String state, long version, List<Target> targets) {}
+    private record Principal(Realm realm, UUID id) {}
     private record Case(UUID id, UUID question, int issued, int rule, UUID evidence, Principal maker,
-                        State state, long version, String ruleDigest, Receipt approval) {}
+                        State state, long version, String ruleDigest, Session reviewer) {}
 
     private final JdbcTemplate db;
     private final AttemptRepository attempts;
     private final AttemptGradingService grading;
     private final OperationsAccess access;
-    private final OperationsDelegationReader delegations;
     private final AuditRecorder audit;
     private final ObjectMapper json;
     private final Clock clock;
@@ -59,13 +56,12 @@ public class PublishedScoreCorrections {
     private final AttemptSignals attemptSignals;
 
     public PublishedScoreCorrections(JdbcTemplate db, AttemptRepository attempts, AttemptGradingService grading,
-            OperationsAccess access, OperationsDelegationReader delegations, AuditRecorder audit,
-            ObjectMapper json, Clock clock, PlatformTransactionManager manager, AttemptSignals attemptSignals) {
+            OperationsAccess access, AuditRecorder audit, ObjectMapper json, Clock clock,
+            PlatformTransactionManager manager, AttemptSignals attemptSignals) {
         this.db = db;
         this.attempts = attempts;
         this.grading = grading;
         this.access = access;
-        this.delegations = delegations;
         this.audit = audit;
         this.json = json;
         this.clock = clock;
@@ -90,7 +86,12 @@ public class PublishedScoreCorrections {
 
     @Transactional(readOnly = true)
     public View get(UUID id) {
-        operator();
+        Session actor = access.currentSession();
+        try {
+            access.requirePermission(actor, Permission.GRADING_MODIFY);
+        } catch (ForbiddenException ignored) {
+            access.requirePermission(actor, Permission.GRADING_MANAGE);
+        }
         return view(find(id, false));
     }
 
@@ -99,22 +100,31 @@ public class PublishedScoreCorrections {
         Session actor = operator();
         Case entry = find(id, true);
         require(entry, expectedVersion, State.DRAFT);
-        if (!entry.maker().equals(new Principal(actor.realm(), actor.principalId()))) {
-            throw new vn.unicom.thi360.shared.api.ForbiddenException();
+        if (!entry.maker().equals(principal(actor))) {
+            throw new ForbiddenException();
         }
         List<UUID> ids = affected(entry);
         if (ids.isEmpty()) throw conflict("CORRECTION_EMPTY_SCOPE");
+        List<AttemptGradingService.CorrectionProjection> proposals = new ArrayList<>(ids.size());
+        List<Attempt> lockedAttempts = new ArrayList<>(ids.size());
         String pinnedRule = null;
         for (UUID attemptId : ids) {
             Attempt attempt = locked(attemptId);
             var proposal = grading.projectCorrection(attempt, entry.question(), entry.issued(), entry.rule());
             if (pinnedRule != null && !pinnedRule.equals(proposal.ruleDigest())) throw conflict("CORRECTION_RULE_MISMATCH");
             pinnedRule = proposal.ruleDigest();
+            lockedAttempts.add(attempt);
+            proposals.add(proposal);
+        }
+        access.requirePermission(actor, Permission.GRADING_MODIFY);
+        for (int i = 0; i < lockedAttempts.size(); i++) {
+            Attempt attempt = lockedAttempts.get(i);
+            var proposal = proposals.get(i);
             db.update("""
                     INSERT INTO attempt.score_correction_target
                       (correction_id, attempt_id, base_version, before_score, preview_score)
                     VALUES (?, ?, ?, ?, ?)
-                    """, id, attemptId, attempt.getVersion(), attempt.getDisplayScore(), proposal.score().displayScore());
+                    """, id, attempt.getId(), attempt.getVersion(), attempt.getDisplayScore(), proposal.score().displayScore());
         }
         db.update("UPDATE attempt.score_correction SET state = 'IN_REVIEW', version = version + 1, rule_digest = ? WHERE id = ?", pinnedRule, id);
         recordCase("SCORE_CORRECTION_PREVIEWED", id, expectedVersion + 1);
@@ -123,24 +133,26 @@ public class PublishedScoreCorrections {
 
     @Transactional
     public View decide(UUID id, long expectedVersion, Set<UUID> expectedAttempts, Decision decision) {
-        operator();
+        Session reviewer = reviewerOperator();
         Case entry = find(id, true);
         require(entry, expectedVersion, State.IN_REVIEW);
+        if (entry.maker().equals(principal(reviewer))) {
+            throw new ForbiddenException();
+        }
         List<Target> rows = targets(id);
         Set<UUID> pinned = ids(rows);
-        if (!pinned.equals(expectedAttempts)) throw conflict("CORRECTION_SCOPE_CHANGED");
-        Receipt receipt = delegations.requireCurrent(scope(entry, pinned));
+        if (pinned.isEmpty() || !pinned.equals(expectedAttempts)) throw conflict("CORRECTION_SCOPE_CHANGED");
         if (decision == Decision.APPROVE) {
             if (!pinned.equals(Set.copyOf(affected(entry)))) throw conflict("CORRECTION_SCOPE_CHANGED");
             for (Target row : rows) confirmedProjection(entry, locked(row.attemptId()), row);
         }
+        access.requirePermission(reviewer, Permission.GRADING_MANAGE);
         db.update("""
                 UPDATE attempt.score_correction SET state = ?, version = version + 1, decided_at = ?,
-                    reviewer_id = ?, reviewer_realm = ?, reviewer_session = ?, delegation_id = ?, delegation_version = ?
+                    reviewer_id = ?, reviewer_realm = ?, reviewer_session = ?
                 WHERE id = ?
                 """, decision == Decision.APPROVE ? "APPROVED" : "REJECTED", Timestamp.from(clock.instant()),
-                receipt.owner().principalId(), receipt.owner().realm().name(), receipt.owner().sessionId(),
-                receipt.delegationId(), receipt.version(), id);
+                reviewer.principalId(), reviewer.realm().name(), reviewer.sessionId(), id);
         recordCase(decision == Decision.APPROVE ? "SCORE_CORRECTION_APPROVED" : "SCORE_CORRECTION_REJECTED", id, expectedVersion + 1);
         return view(find(id, false));
     }
@@ -152,11 +164,12 @@ public class PublishedScoreCorrections {
 
     public View publish(UUID id, long expectedVersion) {
         List<Target> work = tx.execute(status -> {
-            operator();
+            Session actor = operator();
             Case entry = find(id, true);
             require(entry, expectedVersion, State.APPROVED);
             var rows = targets(id);
-            delegations.recheck(entry.approval(), scope(entry, ids(rows)));
+            access.requirePermission(actor, Permission.GRADING_MODIFY);
+            recheckReviewer(entry);
             return rows;
         });
         for (Target target : work) {
@@ -170,13 +183,15 @@ public class PublishedScoreCorrections {
         Case entry = find(id, true);
         require(entry, version, State.APPROVED);
         var targets = targets(id);
-        delegations.recheck(entry.approval(), scope(entry, ids(targets)));
+        recheckReviewer(entry);
         Target target = targets.stream().filter(t -> t.attemptId().equals(attemptId)).findFirst().orElseThrow();
         if (target.publicationId() != null) return;
         Attempt attempt = locked(attemptId);
         var proposal = confirmedProjection(entry, attempt, target);
         String before = snapshot(attempt);
         var now = clock.instant();
+        access.requirePermission(actor, Permission.GRADING_MODIFY);
+        recheckReviewer(entry);
         grading.publishCorrection(attempt, proposal, now);
         long resultVersion = attempt.getVersion();
         if (resultVersion == target.baseVersion()) {
@@ -224,9 +239,16 @@ public class PublishedScoreCorrections {
                 """, UUID.class, entry.question(), entry.issued());
     }
 
-    private static Scope scope(Case entry, Set<UUID> ids) {
-        return new Scope(Action.APPROVE_SCORE_CORRECTION, entry.id(), entry.question(),
-                entry.state() == State.IN_REVIEW ? entry.version() : entry.version() - 1, ids, entry.maker());
+    private void recheckReviewer(Case entry) {
+        Session reviewer = entry.reviewer();
+        if (reviewer == null || entry.maker().equals(principal(reviewer))) {
+            throw new ForbiddenException();
+        }
+        access.requirePermission(reviewer, Permission.GRADING_MANAGE);
+    }
+
+    private static Principal principal(Session session) {
+        return new Principal(session.realm(), session.principalId());
     }
 
     private static Set<UUID> ids(List<Target> targets) {
@@ -254,19 +276,24 @@ public class PublishedScoreCorrections {
     }
 
     private static Case readCase(ResultSet rs) throws SQLException {
-        UUID delegation = rs.getObject("delegation_id", UUID.class);
-        Receipt receipt = delegation == null ? null : new Receipt(delegation, rs.getLong("delegation_version"),
-                new Session(rs.getObject("reviewer_id", UUID.class), Realm.valueOf(rs.getString("reviewer_realm")),
-                        rs.getString("reviewer_session")));
+        UUID reviewerId = rs.getObject("reviewer_id", UUID.class);
+        Session reviewer = reviewerId == null ? null : new Session(
+                reviewerId, Realm.valueOf(rs.getString("reviewer_realm")), rs.getString("reviewer_session"));
         return new Case(rs.getObject("id", UUID.class), rs.getObject("question_id", UUID.class),
                 rs.getInt("issued_question_version"), rs.getInt("rule_version"), rs.getObject("evidence_id", UUID.class),
                 new Principal(Realm.valueOf(rs.getString("maker_realm")), rs.getObject("maker_id", UUID.class)),
-                State.valueOf(rs.getString("state")), rs.getLong("version"), rs.getString("rule_digest"), receipt);
+                State.valueOf(rs.getString("state")), rs.getLong("version"), rs.getString("rule_digest"), reviewer);
     }
 
     private Session operator() {
         Session actor = access.currentSession();
         access.requirePermission(actor, Permission.GRADING_MODIFY);
+        return actor;
+    }
+
+    private Session reviewerOperator() {
+        Session actor = access.currentSession();
+        access.requirePermission(actor, Permission.GRADING_MANAGE);
         return actor;
     }
 

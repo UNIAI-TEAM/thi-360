@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.reconciliation.credit;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import org.springframework.web.bind.annotation.*;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
@@ -23,7 +25,7 @@ class RefundCreditController {
     }
 
     @Schema(name = "ConfirmRefundCreditRequest")
-    record Confirmation(@NotNull UUID documentId) {}
+    record Confirmation(@NotBlank String documentId, @NotNull LocalDate effectiveDate) {}
 
     @GetMapping
     @Operation(operationId = "getRefundCreditEvidence")
@@ -45,6 +47,7 @@ class RefundCreditController {
             @PathVariable UUID decision,
             @PathVariable UUID refund,
             @Valid @RequestBody Confirmation request) {
-        return evidence.confirm(order, payment, decision, refund, request.documentId());
+        return evidence.confirm(
+                order, payment, decision, refund, request.documentId(), request.effectiveDate());
     }
 }

@@ -9,7 +9,14 @@ import {
   updateMyProfile,
   uploadMyAvatar,
 } from "@thi360/api-client";
-import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
+import {
+  ApiStatusError,
+  createBrowserApiClient,
+  createUnboundApiClient,
+  studentPrincipalGuard,
+  toApiStatusError,
+} from "@/lib/api/client";
+import { notifyStudentSessionOpened } from "@/lib/realtime/session-sync";
 
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
 export type RegisterStartResponse = components["schemas"]["RegisterStartResponse"];
@@ -17,6 +24,7 @@ export type RegisterResendRequest = components["schemas"]["RegisterResendRequest
 export type RegisterVerifyRequest = components["schemas"]["RegisterVerifyRequest"];
 export type RegisterResponse = components["schemas"]["RegisterResponse"];
 export { PROFILE_QUERY_KEY, type ProfileResponse, type ProfileUpdateRequest };
+export type UpdateAvatarFocusRequest = components["schemas"]["UpdateAvatarFocusRequest"];
 export type AccountDeletionCheckResponse = components["schemas"]["AccountDeletionCheckResponse"];
 export type AccountDeletionRequest = components["schemas"]["AccountDeletionRequest"];
 export type AccountDeletionBlocker = AccountDeletionCheckResponse["blockers"][number];
@@ -107,13 +115,15 @@ export async function resendRegistrationCode(registrationId: string): Promise<Re
 }
 
 export async function verifyRegistration(registrationId: string, code: string): Promise<RegisterResponse> {
-  const client = createBrowserApiClient();
+  const client = createUnboundApiClient();
   const { data, error, response } = await client.POST("/api/v1/auth/register/verify", {
     body: { registrationId, code },
   });
   if (!response.ok || !data) {
     throw toEmailCodeStatusError(response.status, error);
   }
+  studentPrincipalGuard.reset();
+  notifyStudentSessionOpened();
   return data;
 }
 
@@ -194,6 +204,15 @@ export async function confirmEmailChange(code: string): Promise<void> {
 
 export async function uploadAvatar(file: File): Promise<ProfileResponse> {
   return uploadMyAvatar(createBrowserApiClient(), file);
+}
+
+export async function updateAvatarFocus(body: UpdateAvatarFocusRequest): Promise<ProfileResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PUT("/api/v1/me/avatar/focus", { body });
+  if (!response.ok || !data) {
+    throw toApiStatusError(response.status, error);
+  }
+  return data;
 }
 
 export async function removeAvatar(): Promise<void> {

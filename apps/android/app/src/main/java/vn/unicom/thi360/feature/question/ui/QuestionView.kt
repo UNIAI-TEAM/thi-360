@@ -1,7 +1,20 @@
 package vn.unicom.thi360.feature.question.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.ClozeAnswer
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
@@ -10,6 +23,9 @@ import vn.unicom.thi360.core.network.generated.model.MultipleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.ShortAnswerValue
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.TrueFalseAnswer
+import vn.unicom.thi360.core.theme.LocalAppLocale
+import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.feature.question.logic.OptionOrdering
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
@@ -127,5 +143,48 @@ fun QuestionView(
             attachments = attachments,
             modifier = modifier,
         )
+        is QuestionItem.Unsupported -> UnsupportedQuestionView(
+            item = item,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun UnsupportedQuestionView(
+    item: QuestionItem.Unsupported,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Thi360Theme.colors
+    val locale = LocalAppLocale.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.primaryContainer,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (item.displayNo > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.unknown_question_heading,
+                        OptionOrdering.formatInteger(item.displayNo, locale),
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                )
+            }
+            Text(
+                text = stringResource(R.string.unknown_question_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 }

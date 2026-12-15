@@ -48,12 +48,17 @@ class StartCommand(
             StartAttemptResponse.State.STARTING -> StartOutcome.OpenedState.Starting
             StartAttemptResponse.State.IN_PROGRESS -> StartOutcome.OpenedState.InProgress
             StartAttemptResponse.State.ABORTED ->
-                StartOutcome.OpenedState.Aborted(response.abortReason?.value)
+                StartOutcome.OpenedState.Aborted(
+                    response.abortReason
+                        ?.takeUnless { it == StartAttemptResponse.AbortReason.UNKNOWN_DEFAULT_OPEN_API }
+                        ?.value,
+                )
             StartAttemptResponse.State.GRADING,
             StartAttemptResponse.State.PENDING_REVIEW,
             StartAttemptResponse.State.SCORED,
             StartAttemptResponse.State.GRADING_ERROR,
             -> StartOutcome.OpenedState.Closed
+            StartAttemptResponse.State.UNKNOWN_DEFAULT_OPEN_API -> StartOutcome.OpenedState.InProgress
         }
         return StartOutcome.Opened(attemptId = response.attemptId, state = openedState)
     }

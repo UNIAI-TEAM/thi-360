@@ -10,7 +10,7 @@ import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.AppLogger
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.InMemoryTokenStore
-import vn.unicom.thi360.core.network.PlatformHeaderInterceptor
+import vn.unicom.thi360.core.network.Thi360RequestInterceptor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
@@ -54,9 +54,9 @@ class SupportSessionTest {
             assertEquals(listOf("Bearer old-access", "Bearer new-access", "Bearer new-access"),
                 server.requests("GET", tickets).map { it.getHeader("Authorization") })
             assertEquals(listOf("ANDROID"),
-                server.requests("POST", "/api/v1/auth/mobile/refresh").map { it.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER) })
+                server.requests("POST", "/api/v1/auth/mobile/refresh").map { it.getHeader(Thi360RequestInterceptor.HEADER_PLATFORM) })
             assertEquals(listOf("ANDROID", "ANDROID", "ANDROID"),
-                server.requests("GET", tickets).map { it.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER) })
+                server.requests("GET", tickets).map { it.getHeader(Thi360RequestInterceptor.HEADER_PLATFORM) })
         } finally { server.shutdown() }
     }
 
@@ -79,7 +79,7 @@ class SupportSessionTest {
             assertNull(SupportRepository.openForCurrentSession(stack, stores))
             assertEquals(
                 "ANDROID",
-                server.lastRequest("GET", "/api/v1/me/support/intake-state")?.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER),
+                server.lastRequest("GET", "/api/v1/me/support/intake-state")?.getHeader(Thi360RequestInterceptor.HEADER_PLATFORM),
             )
 
             server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":true}""")
