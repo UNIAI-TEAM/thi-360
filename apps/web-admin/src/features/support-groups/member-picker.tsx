@@ -39,6 +39,7 @@ export function MemberPicker({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const pointerInsideRef = useRef(false);
   const listId = useId();
 
   const measureAlign = useCallback(() => {
@@ -72,6 +73,7 @@ export function MemberPicker({
   const clampedActive = candidates.length > 0 ? Math.min(activeIndex, candidates.length - 1) : -1;
 
   const close = (restoreFocus = false) => {
+    pointerInsideRef.current = false;
     setOpen(false);
     setSearchText("");
     setDebouncedQuery("");
@@ -87,11 +89,27 @@ export function MemberPicker({
         close(false);
       }
     };
+    const handleMouseUp = () => {
+      pointerInsideRef.current = false;
+    };
     document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("mouseup", handleMouseUp);
     window.addEventListener("resize", measureAlign);
+    window.addEventListener("orientationchange", measureAlign);
+
+    let observer: ResizeObserver | null = null;
+    const parent = rootRef.current?.parentElement;
+    if (parent && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(measureAlign);
+      observer.observe(parent);
+    }
+
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("resize", measureAlign);
+      window.removeEventListener("orientationchange", measureAlign);
+      observer?.disconnect();
     };
   }, [measureAlign, open]);
 
@@ -107,10 +125,7 @@ export function MemberPicker({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       if (candidates.length > 0) setActiveIndex((prev) => (prev + 1) % candidates.length);
     } else if (event.key === "ArrowUp") {
@@ -129,12 +144,22 @@ export function MemberPicker({
     <div
       ref={rootRef}
       className="relative inline-flex"
+      onMouseDownCapture={() => {
+        pointerInsideRef.current = true;
+      }}
+      onKeyDown={(event) => {
+        pointerInsideRef.current = false;
+        if (open && event.key === "Escape") {
+          event.preventDefault();
+          close(true);
+        }
+      }}
       onBlur={(event) => {
         if (!open) return;
         const nextTarget = event.relatedTarget as Node | null;
-        if (!nextTarget || !rootRef.current?.contains(nextTarget)) {
-          close(false);
-        }
+        if (nextTarget && rootRef.current?.contains(nextTarget)) return;
+        if (pointerInsideRef.current) return;
+        close(false);
       }}
     >
       <Button
@@ -162,9 +187,10 @@ export function MemberPicker({
       {open ? (
         <div
           role="dialog"
+          tabIndex={-1}
           aria-label={t("picker.ariaLabel")}
           className={cn(
-            "absolute top-full z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+            "absolute top-full z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md focus:outline-none",
             panelAlign === "start"
               ? "left-0"
               : panelAlign === "end"
@@ -221,7 +247,10 @@ export function MemberPicker({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => void candidatesQuery.refetch()}
+                  onClick={() => {
+                    inputRef.current?.focus();
+                    void candidatesQuery.refetch();
+                  }}
                 >
                   {t("picker.retry")}
                 </Button>

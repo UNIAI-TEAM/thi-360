@@ -698,4 +698,62 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
     await waitFor(() => expect(suspendMock).toHaveBeenCalledTimes(3));
     expect(suspendMock).toHaveBeenNthCalledWith(3, GROUP_ID, { version: 3 });
   });
+
+  it("R2-4: MemberPicker đo lại căn lề khi orientationchange hoặc phần tử cha đổi kích thước (ResizeObserver)", async () => {
+    const user = userEvent.setup();
+    const callbacks: Array<() => void> = [];
+    const disconnect = vi.fn();
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(() => cb([], this as unknown as ResizeObserver));
+      }
+      observe() {}
+      unobserve() {}
+      disconnect = disconnect;
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    try {
+      renderDetail(makeDeps());
+      const addBtn = await screen.findByRole("button", { name: "Thêm thành viên" });
+      let currentRight = 344;
+      vi.spyOn(addBtn, "getBoundingClientRect").mockImplementation(
+        () =>
+          ({
+            left: currentRight - 164,
+            right: currentRight,
+            top: 120,
+            bottom: 156,
+            width: 164,
+            height: 36,
+            x: currentRight - 164,
+            y: 120,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      );
+
+      await user.click(addBtn);
+      const pickerDialog = await screen.findByRole("dialog", { name: "Chọn người để thêm" });
+      expect(pickerDialog).toHaveClass("right-0");
+      expect(pickerDialog).not.toHaveClass("left-0");
+
+      currentRight = 196;
+      for (const cb of callbacks) cb();
+      await waitFor(() => {
+        expect(pickerDialog).toHaveClass("left-0");
+        expect(pickerDialog).not.toHaveClass("right-0");
+      });
+
+      currentRight = 344;
+      fireEvent(window, new Event("orientationchange"));
+      await waitFor(() => {
+        expect(pickerDialog).toHaveClass("right-0");
+        expect(pickerDialog).not.toHaveClass("left-0");
+      });
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
 });
