@@ -120,13 +120,14 @@ function defaultLoadSourceImage(url: string): Promise<Response> {
   return fetch(url, { credentials: "same-origin", cache: "no-store" });
 }
 
+type AvatarCertainty = "known" | "uncertain" | "reloading";
+
 type CardAlert =
   | { kind: "none" }
   | { kind: "uploadError"; code: ProfileAvatarErrorCode; file?: { name: string; size: number } }
   | { kind: "changedElsewhere" }
   | { kind: "loadSourceFailed" }
-  | { kind: "uploadReconciled" }
-  | { kind: "uncertain"; reloading: boolean };
+  | { kind: "uploadReconciled" };
 
 type EditorSaveState =
   | { status: "idle" }
@@ -218,6 +219,7 @@ export function ProfileAvatarCard({
   const avatarFrame = useMemo(() => getAvatarFrameSpec(imagePositionMessages), [imagePositionMessages]);
   const avatarPreviews = useMemo(() => getAvatarPreviewSpecs(imagePositionMessages), [imagePositionMessages]);
 
+  const [avatarCertainty, setAvatarCertainty] = useState<AvatarCertainty>("known");
   const [cardAlert, setCardAlert] = useState<CardAlert>({ kind: "none" });
   const [uploading, setUploading] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -261,8 +263,8 @@ export function ProfileAvatarCard({
     setEditorSession((prev) => (prev.kind === "open" ? { ...prev, saveState: next } : prev));
   }
 
-  const uncertain = cardAlert.kind === "uncertain";
-  const reloadingUncertain = cardAlert.kind === "uncertain" && cardAlert.reloading;
+  const uncertain = avatarCertainty !== "known";
+  const reloadingUncertain = avatarCertainty === "reloading";
   const busy = uploading || removing || reloadingUncertain;
   const canAdjust = Boolean(!uncertain && avatarUrl && source?.url && onSaveFocus && labels.adjust);
   const showOldPhotoNote = Boolean(!uncertain && avatarUrl && !source?.url && labels.oldPhotoNote);
@@ -283,6 +285,7 @@ export function ProfileAvatarCard({
     try {
       await onUpload(file);
       if (mountedRef.current && opSeqRef.current === seq) {
+        setAvatarCertainty("known");
         setCardAlert({ kind: "none" });
       }
     } catch (uploadError) {
@@ -294,11 +297,13 @@ export function ProfileAvatarCard({
         try {
           await reloadProfile();
           if (mountedRef.current && opSeqRef.current === seq) {
+            setAvatarCertainty("known");
             setCardAlert({ kind: "uploadReconciled" });
           }
         } catch {
           if (mountedRef.current && opSeqRef.current === seq) {
-            setCardAlert({ kind: "uncertain", reloading: false });
+            setAvatarCertainty("uncertain");
+            setCardAlert({ kind: "none" });
           }
         }
       }
@@ -309,7 +314,15 @@ export function ProfileAvatarCard({
   }
 
   async function handleOpenAdjust() {
-    if (busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current || !source?.url || !onSaveFocus) {
+    if (
+      uncertain ||
+      busy ||
+      loadingSource ||
+      cardOpInFlightRef.current ||
+      saveInFlightRef.current ||
+      !source?.url ||
+      !onSaveFocus
+    ) {
       return;
     }
     const targetSource = source;
@@ -339,7 +352,8 @@ export function ProfileAvatarCard({
           }
         } catch {
           if (mountedRef.current && opSeqRef.current === seq) {
-            setCardAlert({ kind: "uncertain", reloading: false });
+            setAvatarCertainty("uncertain");
+            setCardAlert({ kind: "none" });
           }
         }
         return;
@@ -396,7 +410,8 @@ export function ProfileAvatarCard({
               setEditorSaveState({ status: "changedElsewhere" });
             } catch {
               closeEditor();
-              setCardAlert({ kind: "uncertain", reloading: false });
+              setAvatarCertainty("uncertain");
+              setCardAlert({ kind: "none" });
             }
           }
         } else if (outcome.status === 409 && outcome.code === "AVATAR_SOURCE_MISSING") {
@@ -421,7 +436,8 @@ export function ProfileAvatarCard({
             } catch {
               if (!mountedRef.current) return;
               closeEditor();
-              setCardAlert({ kind: "uncertain", reloading: false });
+              setAvatarCertainty("uncertain");
+              setCardAlert({ kind: "none" });
             }
           }
         } else {
@@ -444,7 +460,8 @@ export function ProfileAvatarCard({
           }
         } catch {
           closeEditor();
-          setCardAlert({ kind: "uncertain", reloading: false });
+          setAvatarCertainty("uncertain");
+          setCardAlert({ kind: "none" });
         }
       }
     } finally {
@@ -456,15 +473,17 @@ export function ProfileAvatarCard({
     if (!reloadProfile || busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
     cardOpInFlightRef.current = true;
     const seq = ++opSeqRef.current;
-    setCardAlert({ kind: "uncertain", reloading: true });
+    setCardAlert({ kind: "none" });
+    setAvatarCertainty("reloading");
     try {
       await reloadProfile();
       if (mountedRef.current && opSeqRef.current === seq) {
+        setAvatarCertainty("known");
         setCardAlert({ kind: "none" });
       }
     } catch {
       if (mountedRef.current && opSeqRef.current === seq) {
-        setCardAlert({ kind: "uncertain", reloading: false });
+        setAvatarCertainty("uncertain");
       }
     } finally {
       cardOpInFlightRef.current = false;
@@ -472,7 +491,7 @@ export function ProfileAvatarCard({
   }
 
   async function handleConfirmRemove() {
-    if (busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
+    if (uncertain || busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
     opSeqRef.current += 1;
     cardOpInFlightRef.current = true;
     setCardAlert({ kind: "none" });
@@ -488,6 +507,16 @@ export function ProfileAvatarCard({
       if (mountedRef.current) setRemoving(false);
     }
   }
+
+  const uploadErrorMessage =
+    cardAlert.kind === "uploadError"
+      ? cardAlert.code === "TOO_LARGE" && cardAlert.file
+        ? labels.errors.tooLargeFile(
+            cardAlert.file.name,
+            formatOverLimitMb(cardAlert.file.size, sizeFormatter),
+          )
+        : labels.errors[cardAlert.code]
+      : null;
 
   const editorSaving =
     editorSession.kind === "open" &&
@@ -609,53 +638,23 @@ export function ProfileAvatarCard({
 
       <p className={cn("text-caption", onPrimary ? "text-on-primary" : "text-text-muted")}>{labels.hint}</p>
 
-      {cardAlert.kind === "uploadError" && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
-        >
-          <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span>
-            {cardAlert.code === "TOO_LARGE" && cardAlert.file
-              ? labels.errors.tooLargeFile(
-                  cardAlert.file.name,
-                  formatOverLimitMb(cardAlert.file.size, sizeFormatter),
-                )
-              : labels.errors[cardAlert.code]}
-          </span>
-        </div>
-      )}
-
-      {cardAlert.kind === "loadSourceFailed" && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
-        >
-          <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span>{labels.loadSourceFailed ?? labels.errors.generic}</span>
-        </div>
-      )}
-
-      {(cardAlert.kind === "changedElsewhere" || cardAlert.kind === "uploadReconciled") && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 self-stretch rounded-lg border border-info/30 bg-info-bg px-3.5 py-3 text-left text-body text-info"
-        >
-          <Info aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span>
-            {cardAlert.kind === "changedElsewhere"
-              ? (labels.changedElsewhere ?? labels.errors.generic)
-              : (labels.uploadReconciled ?? labels.errors.generic)}
-          </span>
-        </div>
-      )}
-
-      {cardAlert.kind === "uncertain" && (
+      {uncertain ? (
         <div
           role="alert"
           className="flex flex-col items-start gap-2 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
         >
-          <div className="flex items-start gap-2.5">
+          {uploadErrorMessage && (
+            <div className="flex items-start gap-2.5">
+              <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+              <span>{uploadErrorMessage}</span>
+            </div>
+          )}
+          <div
+            className={cn(
+              "flex items-start gap-2.5",
+              uploadErrorMessage && "w-full border-t border-danger/20 pt-2",
+            )}
+          >
             <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
             <span>{labels.uncertainTitle ?? labels.errors.generic}</span>
           </div>
@@ -664,7 +663,8 @@ export function ProfileAvatarCard({
               type="button"
               variant="secondary"
               size="sm"
-              loading={cardAlert.reloading}
+              disabled={uploading || removing || loadingSource}
+              loading={reloadingUncertain}
               onClick={() => void handleReloadFromUncertain()}
               className="pointer-coarse:min-h-11"
             >
@@ -673,6 +673,42 @@ export function ProfileAvatarCard({
             </Button>
           )}
         </div>
+      ) : (
+        <>
+          {uploadErrorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
+            >
+              <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+              <span>{uploadErrorMessage}</span>
+            </div>
+          )}
+
+          {cardAlert.kind === "loadSourceFailed" && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
+            >
+              <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+              <span>{labels.loadSourceFailed ?? labels.errors.generic}</span>
+            </div>
+          )}
+
+          {(cardAlert.kind === "changedElsewhere" || cardAlert.kind === "uploadReconciled") && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 self-stretch rounded-lg border border-info/30 bg-info-bg px-3.5 py-3 text-left text-body text-info"
+            >
+              <Info aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+              <span>
+                {cardAlert.kind === "changedElsewhere"
+                  ? (labels.changedElsewhere ?? labels.errors.generic)
+                  : (labels.uploadReconciled ?? labels.errors.generic)}
+              </span>
+            </div>
+          )}
+        </>
       )}
 
       <ConfirmDialog
