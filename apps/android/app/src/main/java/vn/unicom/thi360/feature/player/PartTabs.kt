@@ -152,7 +152,9 @@ private fun PartTabCard(
                         )
                     }
 
-                    AttemptPartStateView.State.PENDING -> {
+                    AttemptPartStateView.State.PENDING,
+                    AttemptPartStateView.State.UNKNOWN_DEFAULT_OPEN_API,
+                    -> {
                         Icon(
                             imageVector = PlayerIcons.Lock,
                             contentDescription = null,
@@ -274,4 +276,5 @@ internal fun partStateLabel(state: AttemptPartStateView.State): String = when (s
     AttemptPartStateView.State.OPEN -> stringResource(R.string.attempt_parts_states_OPEN)
     AttemptPartStateView.State.CLOSED -> stringResource(R.string.attempt_parts_states_CLOSED)
     AttemptPartStateView.State.SKIPPED -> stringResource(R.string.attempt_parts_states_SKIPPED)
+    AttemptPartStateView.State.UNKNOWN_DEFAULT_OPEN_API -> stringResource(R.string.unknown_update_app_to_view)
 }

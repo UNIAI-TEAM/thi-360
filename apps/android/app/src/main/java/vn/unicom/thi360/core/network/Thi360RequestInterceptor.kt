@@ -2,11 +2,14 @@ package vn.unicom.thi360.core.network
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.zip.GZIPInputStream
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
+import okio.Buffer
 
 class Thi360RequestInterceptor(
     allowedBaseUrl: String,
@@ -22,6 +25,9 @@ class Thi360RequestInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         val isAllowedOrigin = allowedOrigin?.matches(original.url) == true
+        if (isAllowedOrigin) {
+            rejectUnknownPlaceholderPayload(original)
+        }
         val builder = original.newBuilder()
         if (isAllowedOrigin) {
             builder
@@ -55,6 +61,32 @@ class Thi360RequestInterceptor(
         null
     }
 
+    private fun rejectUnknownPlaceholderPayload(request: Request) {
+        val url = request.url
+        if (url.pathSegments.any { it.equals(UNKNOWN_OPENAPI_SENTINEL, ignoreCase = true) }) {
+            throw IOException("Refusing to send unknown OpenAPI placeholder in request path")
+        }
+        for (i in 0 until url.querySize) {
+            val value = url.queryParameterValue(i) ?: continue
+            if (value.equals(UNKNOWN_OPENAPI_SENTINEL, ignoreCase = true)) {
+                throw IOException("Refusing to send unknown OpenAPI placeholder in query parameter")
+            }
+        }
+        val body = request.body ?: return
+        val mediaType = body.contentType()
+        val isJson = mediaType == null ||
+            mediaType.subtype.contains("json", ignoreCase = true)
+        if (!isJson || body.isOneShot()) return
+        val contentLength = runCatching { body.contentLength() }.getOrDefault(-1L)
+        if (contentLength > MAX_REQUEST_INSPECT_BYTES) return
+        val buffer = Buffer()
+        body.writeTo(buffer)
+        val raw = buffer.readUtf8()
+        if (raw.contains(UNKNOWN_OPENAPI_JSON_LITERAL, ignoreCase = true)) {
+            throw IOException("Refusing to send unknown OpenAPI placeholder in request body")
+        }
+    }
+
     private data class Origin(
         val scheme: String,
         val host: String,
@@ -71,6 +103,9 @@ class Thi360RequestInterceptor(
         const val HEADER_APP_BUILD = "Thi360-App-Build"
         const val HEADER_APP_VERSION = "Thi360-App-Version"
         const val PLATFORM_ANDROID = "ANDROID"
+        private const val UNKNOWN_OPENAPI_SENTINEL = "unknown_default_open_api"
+        private const val UNKNOWN_OPENAPI_JSON_LITERAL = "\"unknown_default_open_api\""
+        private const val MAX_REQUEST_INSPECT_BYTES = 1024L * 1024L
         private const val MAX_ERROR_PEEK_BYTES = 64L * 1024L
 
         private fun decompressGzipBounded(compressed: ByteArray, maxBytes: Int): String? {

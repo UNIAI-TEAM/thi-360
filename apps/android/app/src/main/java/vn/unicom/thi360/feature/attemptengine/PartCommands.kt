@@ -445,7 +445,9 @@ internal class PartCommands(
             FinishPartResponse.EndReason.TIME_UP -> AttemptClosedReason.TimeUp
             FinishPartResponse.EndReason.CHOICE_TIMEOUT -> AttemptClosedReason.ChoiceTimeout
             FinishPartResponse.EndReason.FAULT_CLOSED -> AttemptClosedReason.NotOpen
-            null -> null
+            FinishPartResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> null
         }
 
     private fun mapSubmitEndReason(reason: SubmitAttemptResponse.EndReason?): AttemptClosedReason? =
@@ -454,7 +456,9 @@ internal class PartCommands(
             SubmitAttemptResponse.EndReason.TIME_UP -> AttemptClosedReason.TimeUp
             SubmitAttemptResponse.EndReason.CHOICE_TIMEOUT -> AttemptClosedReason.ChoiceTimeout
             SubmitAttemptResponse.EndReason.FAULT_CLOSED -> AttemptClosedReason.NotOpen
-            null -> null
+            SubmitAttemptResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API,
+            null,
+            -> null
         }
 
     companion object {

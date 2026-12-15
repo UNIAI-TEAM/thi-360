@@ -412,6 +412,10 @@ private fun NotificationItemCard(
                 }
             }
         }
+        is NotificationItem.Unknown -> {
+            title = stringResource(R.string.unknown_notification_message)
+            body = ""
+        }
     }
 
     val timestampText = ResultFormat.formatDateTime(notification.createdAt)
@@ -466,11 +470,13 @@ private fun NotificationItemCard(
                     fontWeight = if (isUnread) FontWeight.Bold else FontWeight.SemiBold,
                     color = colors.text,
                 )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
+                if (body.isNotEmpty()) {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
                 if (!timestampText.isNullOrBlank()) {
                     Text(
                         text = timestampText,

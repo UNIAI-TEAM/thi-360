@@ -268,6 +268,7 @@ private fun computeUnitContentType(item: QuestionItem): String {
         is QuestionItem.Matching -> "unit:matching:${item.left.size}$blockTag"
         is QuestionItem.Essay -> "unit:essay$blockTag"
         is QuestionItem.QuestionSet -> "unit:set$blockTag"
+        is QuestionItem.Unsupported -> "unit:unsupported$blockTag"
     }
 }
 
@@ -811,6 +812,7 @@ private suspend fun prewarmQuestionItem(
         }
         is QuestionItem.ShortAnswer,
         is QuestionItem.Essay,
+        is QuestionItem.Unsupported,
         -> Unit
     }
 }

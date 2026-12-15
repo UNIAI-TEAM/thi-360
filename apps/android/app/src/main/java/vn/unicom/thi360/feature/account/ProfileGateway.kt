@@ -96,12 +96,14 @@ internal fun AccountDeletionCheckResponse.Blockers.toDomain(): DeletionBlocker =
     AccountDeletionCheckResponse.Blockers.ATTEMPT_IN_PROGRESS -> DeletionBlocker.ATTEMPT_IN_PROGRESS
     AccountDeletionCheckResponse.Blockers.ORDER_BEING_CHECKED -> DeletionBlocker.ORDER_BEING_CHECKED
     AccountDeletionCheckResponse.Blockers.ORDER_PENDING_PAYMENT -> DeletionBlocker.ORDER_PENDING_PAYMENT
+    AccountDeletionCheckResponse.Blockers.UNKNOWN_DEFAULT_OPEN_API -> DeletionBlocker.UNKNOWN
 }
 
 internal fun AccountDeletionBlockedResponse.Blockers.toDomain(): DeletionBlocker = when (this) {
     AccountDeletionBlockedResponse.Blockers.ATTEMPT_IN_PROGRESS -> DeletionBlocker.ATTEMPT_IN_PROGRESS
     AccountDeletionBlockedResponse.Blockers.ORDER_BEING_CHECKED -> DeletionBlocker.ORDER_BEING_CHECKED
     AccountDeletionBlockedResponse.Blockers.ORDER_PENDING_PAYMENT -> DeletionBlocker.ORDER_PENDING_PAYMENT
+    AccountDeletionBlockedResponse.Blockers.UNKNOWN_DEFAULT_OPEN_API -> DeletionBlocker.UNKNOWN
 }
 
 @OptIn(ExperimentalSerializationApi::class)

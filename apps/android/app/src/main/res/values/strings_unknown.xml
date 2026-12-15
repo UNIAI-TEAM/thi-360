@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unknown_update_app_to_view">Cập nhật app để xem</string>
+    <string name="unknown_notification_message">Bạn có thông báo mới. Cập nhật app để xem.</string>
+    <string name="unknown_question_message">Bạn cần cập nhật app để xem câu này. Bạn cũng có thể làm câu này trên web nhé.</string>
+    <string name="unknown_question_heading">Câu %1$s</string>
+    <string name="unknown_attempt_state_title">Cập nhật app để xem</string>
+    <string name="unknown_attempt_state_body">Phiên bản app hiện tại chưa hỗ trợ trạng thái bài làm này. Bài làm trên máy của bạn vẫn được giữ nguyên.</string>
+    <string name="unknown_attempt_state_reload">Tải lại</string>
+</resources>

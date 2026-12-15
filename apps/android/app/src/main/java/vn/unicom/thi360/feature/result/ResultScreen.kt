@@ -1495,6 +1495,7 @@ private fun endReasonLabel(reason: AttemptResultResponse.EndReason): String = wh
     AttemptResultResponse.EndReason.TIME_UP -> stringResource(R.string.result_endReasons_TIME_UP)
     AttemptResultResponse.EndReason.CHOICE_TIMEOUT -> stringResource(R.string.result_endReasons_CHOICE_TIMEOUT)
     AttemptResultResponse.EndReason.FAULT_CLOSED -> stringResource(R.string.result_endReasons_FAULT_CLOSED)
+    AttemptResultResponse.EndReason.UNKNOWN_DEFAULT_OPEN_API -> stringResource(R.string.unknown_update_app_to_view)
 }
 
 @Composable

@@ -1226,6 +1226,7 @@ private fun ReviewAiSlot(
         state is AiBlockState.NotEnoughData ||
         state is AiBlockState.Grading ||
         state is AiBlockState.Analyzing ||
+        state is AiBlockState.Unknown ||
         (state is AiBlockState.NoBenefit && state.showNotice)
     ) {
         AiBlock(

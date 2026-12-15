@@ -92,7 +92,9 @@ object ItemReviewMapper {
         AttemptReviewItem.Outcome.WRONG -> ItemOutcome.WRONG
         AttemptReviewItem.Outcome.BLANK -> ItemOutcome.BLANK
         AttemptReviewItem.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
-        null -> null
+        AttemptReviewItem.Outcome.UNKNOWN_DEFAULT_OPEN_API,
+        null,
+        -> null
     }
 
     private fun mapBlankOutcome(outcome: ReviewClozeBlankResult.Outcome?): ItemOutcome = when (outcome) {
@@ -101,7 +103,9 @@ object ItemReviewMapper {
         ReviewClozeBlankResult.Outcome.WRONG -> ItemOutcome.WRONG
         ReviewClozeBlankResult.Outcome.BLANK -> ItemOutcome.BLANK
         ReviewClozeBlankResult.Outcome.PENDING_REVIEW -> ItemOutcome.PENDING_REVIEW
-        null -> ItemOutcome.BLANK
+        ReviewClozeBlankResult.Outcome.UNKNOWN_DEFAULT_OPEN_API,
+        null,
+        -> ItemOutcome.BLANK
     }
 
     private fun mapExpectedKey(item: AttemptReviewItem): ItemReviewKey? {

@@ -11,6 +11,7 @@ import vn.unicom.thi360.core.network.generated.model.QuestionSet
 import vn.unicom.thi360.core.network.generated.model.ShortAnswer
 import vn.unicom.thi360.core.network.generated.model.SingleChoice
 import vn.unicom.thi360.core.network.generated.model.TrueFalse
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
 import vn.unicom.thi360.feature.question.model.AnswerFormat
 import vn.unicom.thi360.feature.question.model.ChoiceOptionItem
 import vn.unicom.thi360.feature.question.model.ClozeBlankItem
@@ -144,7 +145,26 @@ object QuestionItemMapper {
                 passage = body.passage.orEmpty(),
                 children = children,
             )
-            null -> null
+            is UnsupportedQuestionBody -> QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = body.rawType,
+            )
+            null -> if (item.questionType == AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API) {
+                QuestionItem.Unsupported(
+                    id = id,
+                    displayNo = displayNo,
+                    stem = stem,
+                    optionOrder = optionOrder,
+                    points = points,
+                    rawType = item.questionType?.value,
+                )
+            } else {
+                null
+            }
         }
     }
 
@@ -276,6 +296,14 @@ object QuestionItemMapper {
                 points = points,
                 passage = body?.passage.orEmpty(),
                 children = children,
+            )
+            AttemptReviewItem.QuestionType.UNKNOWN_DEFAULT_OPEN_API -> QuestionItem.Unsupported(
+                id = id,
+                displayNo = displayNo,
+                stem = stem,
+                optionOrder = optionOrder,
+                points = points,
+                rawType = item.questionType?.value,
             )
             null -> null
         }

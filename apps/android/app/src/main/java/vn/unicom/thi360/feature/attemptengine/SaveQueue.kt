@@ -16,6 +16,7 @@ import vn.unicom.thi360.core.network.generated.model.FinalAnswerChange
 import vn.unicom.thi360.core.network.generated.model.FinalAnswerResult
 import vn.unicom.thi360.core.network.generated.model.FlagChange
 import vn.unicom.thi360.core.network.generated.model.SaveAnswersRequest
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
 
 internal interface SaveQueueCallbacks {
     fun activeSessionId(): UUID?
@@ -98,8 +99,9 @@ internal class SaveQueue(
 
     fun recordAnswer(itemId: ItemId, value: AnswerValue): Boolean {
         if (destroyed || !callbacks.isEditable()) return false
+        if (value is UnsupportedAnswerValue) return false
         val existing = items[itemId] ?: return false
-        if (existing.partClosed) return false
+        if (existing.partClosed || existing.unsupported) return false
 
         existing.localSeq += 1L
         existing.answer = value
@@ -259,9 +261,9 @@ internal class SaveQueue(
         val changes = ArrayList<FinalAnswerChange>()
         for (itemId in dirtyAnswerOrder) {
             val item = items[itemId] ?: continue
-            if (item.partClosed) continue
+            if (item.partClosed || item.unsupported) continue
             if (partId != null && item.partId != partId) continue
-            val answer = item.answer ?: continue
+            val answer = item.answer?.takeUnless { it is UnsupportedAnswerValue } ?: continue
             if (item.hasUnresolvedAnswer()) {
                 changes.add(
                     FinalAnswerChange(
@@ -323,6 +325,8 @@ internal class SaveQueue(
                     }
                     syncDraftForItem(item)
                 }
+
+                FinalAnswerResult.Status.UNKNOWN_DEFAULT_OPEN_API -> Unit
             }
         }
         reconcileErrorState()
@@ -408,7 +412,9 @@ internal class SaveQueue(
                 val sentFlags = LinkedHashMap<ItemId, Boolean>()
 
                 val answerChanges = changesChunk.mapNotNull { item ->
-                    val nonNullAnswer = item.answer ?: return@mapNotNull null
+                    if (item.unsupported) return@mapNotNull null
+                    val nonNullAnswer = item.answer?.takeUnless { it is UnsupportedAnswerValue }
+                        ?: return@mapNotNull null
                     sentSeqs[item.itemId] = item.localSeq
                     AnswerChange(
                         itemId = item.itemId,
@@ -506,6 +512,8 @@ internal class SaveQueue(
                                     }
                                     syncDraftForItem(item)
                                 }
+
+                                FinalAnswerResult.Status.UNKNOWN_DEFAULT_OPEN_API -> Unit
                             }
                         }
 

@@ -460,6 +460,7 @@ private fun typeLabelRes(type: QuestionType): Int = when (type) {
     QuestionType.TRUE_FALSE -> R.string.question_type_trueFalse
     QuestionType.MATCHING -> R.string.question_type_matching
     QuestionType.ESSAY -> R.string.question_type_essay
+    QuestionType.UNSUPPORTED -> R.string.unknown_update_app_to_view
 }
 
 internal fun outcomeLabelRes(outcome: ItemOutcome): Int = when (outcome) {

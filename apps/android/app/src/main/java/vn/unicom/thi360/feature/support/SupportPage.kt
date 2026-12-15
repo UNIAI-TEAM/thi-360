@@ -743,21 +743,32 @@ internal fun TicketDetail(repo: SupportRepository, id: UUID, navigator: AppNavig
                         }
                     }
 
-                    if (ticket.state == TicketView.State.RESOLVED) {
-                        SupportAction(R.string.support_follow) {
-                            navigator.openSupport(AppRoute.SupportForm(ticket.category.name, ticket.source?.id, id))
+                    when (ticket.state) {
+                        TicketView.State.RESOLVED -> {
+                            SupportAction(R.string.support_follow) {
+                                val categoryName = if (ticket.category == TicketView.Category.UNKNOWN_DEFAULT_OPEN_API) {
+                                    "OTHER"
+                                } else {
+                                    ticket.category.name
+                                }
+                                navigator.openSupport(AppRoute.SupportForm(categoryName, ticket.source?.id, id))
+                            }
                         }
-                    } else {
-                        SupportEditor(
-                            repo = repo,
-                            route = AppRoute.SupportForm(),
-                            ticket = id,
-                            navigator = navigator,
-                            afterReply = {
-                                replied = true
-                                reload()
-                            },
-                        )
+                        TicketView.State.NEW,
+                        TicketView.State.IN_PROGRESS,
+                        -> {
+                            SupportEditor(
+                                repo = repo,
+                                route = AppRoute.SupportForm(),
+                                ticket = id,
+                                navigator = navigator,
+                                afterReply = {
+                                    replied = true
+                                    reload()
+                                },
+                            )
+                        }
+                        TicketView.State.UNKNOWN_DEFAULT_OPEN_API -> Unit
                     }
                 }
             }
@@ -775,6 +786,7 @@ internal fun stateLabel(state: TicketView.State): Int = when (state) {
     TicketView.State.NEW -> R.string.support_state_new
     TicketView.State.IN_PROGRESS -> R.string.support_state_progress
     TicketView.State.RESOLVED -> R.string.support_state_resolved
+    TicketView.State.UNKNOWN_DEFAULT_OPEN_API -> R.string.unknown_update_app_to_view
 }
 
 internal fun categoryLabel(name: String): Int = when (name) {

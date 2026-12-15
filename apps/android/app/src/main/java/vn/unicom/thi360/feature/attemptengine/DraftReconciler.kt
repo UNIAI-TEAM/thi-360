@@ -4,6 +4,8 @@ import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
+import vn.unicom.thi360.core.network.generated.model.UnsupportedQuestionBody
 
 internal data class MutableItemEntry(
     val itemId: ItemId,
@@ -18,9 +20,12 @@ internal data class MutableItemEntry(
     var dirtyFlag: Boolean,
     var rejectedReason: String? = null,
     var rejectedSeq: Long? = null,
+    val unsupported: Boolean = false,
 ) {
     fun hasUnresolvedAnswer(): Boolean {
-        if (partClosed || localSeq <= 0L || answer == null) return false
+        if (partClosed || unsupported || localSeq <= 0L || answer == null || answer is UnsupportedAnswerValue) {
+            return false
+        }
         if (rejectedReason != null &&
             !dirtyAnswer &&
             (rejectedSeq == null || localSeq <= rejectedSeq!!)
@@ -81,6 +86,9 @@ internal object DraftReconciler {
 
                 val serverSeq = item.answerSeq ?: 0L
                 val serverFlagged = item.flagged ?: false
+                val isUnsupported = item.questionType == AttemptItemView.QuestionType.UNKNOWN_DEFAULT_OPEN_API ||
+                    item.questionBody is UnsupportedQuestionBody ||
+                    item.answer is UnsupportedAnswerValue
                 val existing = existingItems[itemId]
                 val draft = storedDrafts[itemId]
 
@@ -100,6 +108,24 @@ internal object DraftReconciler {
                         serverFlagged = serverFlagged,
                         dirtyAnswer = false,
                         dirtyFlag = false,
+                        unsupported = isUnsupported,
+                    )
+                    continue
+                }
+
+                if (isUnsupported) {
+                    entries[itemId] = MutableItemEntry(
+                        itemId = itemId,
+                        partId = partId,
+                        partClosed = false,
+                        localSeq = serverSeq,
+                        serverConfirmedSeq = maxOf(existing?.serverConfirmedSeq ?: 0L, serverSeq),
+                        answer = item.answer,
+                        flagged = serverFlagged,
+                        serverFlagged = serverFlagged,
+                        dirtyAnswer = false,
+                        dirtyFlag = false,
+                        unsupported = true,
                     )
                     continue
                 }
