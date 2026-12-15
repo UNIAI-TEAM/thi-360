@@ -572,7 +572,7 @@ class MobileFixtureInventoryTest {
                 "api/attempts-appeals-200.json",
                 "api/attempts-appeals-409-regrade-already-open.json",
                 "api/attempts-appeals-422-appeal-window-closed.json",
-                // UNI-3259 + UNI-3295 Student Notifications (11)
+                // UNI-3259 + UNI-3295 + UNI-3312 Student Notifications (12)
                 "api/me-notifications-list-200.json",
                 "api/me-notifications-list-200-empty.json",
                 "api/me-notifications-list-200-with-announcement.json",
@@ -584,6 +584,7 @@ class MobileFixtureInventoryTest {
                 "api/me-notifications-read-204.json",
                 "api/me-notifications-read-404-not-found.json",
                 "api/me-notifications-read-all-204.json",
+                "api/me-notifications-read-all-409.json",
                 // UNI-3296 Push Device Registration (6)
                 "api/me-push-devices-delete-204.json",
                 "api/me-push-devices-put-200.json",
