@@ -1,5 +1,8 @@
 package vn.unicom.thi360.feature.appupdate
 
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +16,7 @@ import java.nio.file.Files
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
@@ -696,6 +700,156 @@ class UpdateRealtimeInteractionTest {
             destroyed = true
         } finally {
             if (!destroyed) runCatching { activityController.pause().stop().destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun topMainActivityRotationDuringNoneToRequiredWithStoppedBackstackActivityBackgroundsRealtimeHub() {
+        val principal = "principal-rotate-backstack"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-rot", "refresh-rot", 300, 604800, false, "student.rot", accountId = "acc-rot"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val currentPolicy = AtomicReference<ApiResult<AppUpdatePolicy>>(
+            ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)),
+        )
+        val updateController = AppUpdateController(
+            currentBuild = 100L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> = currentPolicy.get()
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val backController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var backDestroyed = false
+        var topController: org.robolectric.android.controller.ActivityController<MainActivity>? = null
+        var topDestroyed = false
+        var registeredCallback: Application.ActivityLifecycleCallbacks? = null
+        try {
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            backController.pause().stop()
+            drainMainLooper()
+            assertEquals(Health.Idle, stack.realtimeHub.health.value)
+
+            topController = Robolectric.buildActivity(MainActivity::class.java).setup()
+            drainMainLooper()
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+            val originalTop = topController.get()
+            val opensBeforeRotation = sseOpenAttempts.get()
+            val flippedDuringRotation = AtomicBoolean(false)
+            val destroyedWithChangingConfig = AtomicBoolean(false)
+            val hubHealthyAtConfigChangeDestroy = AtomicBoolean(false)
+
+            val callback = object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) {
+                    if (activity === originalTop) {
+                        destroyedWithChangingConfig.set(activity.isChangingConfigurations)
+                        hubHealthyAtConfigChangeDestroy.set(stack.realtimeHub.health.value is Health.Healthy)
+                        currentPolicy.set(
+                            ApiResult.Success(AppUpdatePolicy(minimumBuild = 200L, recommendedBuild = 300L)),
+                        )
+                        runBlocking { updateController.checkForUpdates() }
+                        flippedDuringRotation.set(true)
+                    }
+                }
+            }
+            registeredCallback = callback
+            app.registerActivityLifecycleCallbacks(callback)
+
+            topController.recreate()
+            drainMainLooper()
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertTrue("Rotation destroy callback must run for original top MainActivity", flippedDuringRotation.get())
+            assertTrue(
+                "Original top MainActivity must report isChangingConfigurations=true during rotation",
+                destroyedWithChangingConfig.get(),
+            )
+            assertTrue(
+                "RealtimeHub must stay Healthy right after config-change detach while policy is still None",
+                hubHealthyAtConfigChangeDestroy.get(),
+            )
+            assertEquals(UpdateState.Required, updateController.visibleState.value)
+            assertEquals(
+                "RealtimeHub must transition to Idle when top MainActivity rotates into Required while another MainActivity is stopped in backstack",
+                Health.Idle,
+                stack.realtimeHub.health.value,
+            )
+            assertEquals(
+                "No new SSE stream must open after rotating into Required",
+                opensBeforeRotation,
+                sseOpenAttempts.get(),
+            )
+
+            currentPolicy.set(ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null)))
+            runBlocking { updateController.checkForUpdates() }
+            waitUntil {
+                updateController.visibleState.value == UpdateState.None &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+
+            topController.pause().stop().destroy()
+            topDestroyed = true
+            backController.destroy()
+            backDestroyed = true
+        } finally {
+            registeredCallback?.let { app.unregisterActivityLifecycleCallbacks(it) }
+            if (!topDestroyed) runCatching { topController?.pause()?.stop()?.destroy() }
+            if (!backDestroyed) runCatching { backController.destroy() }
             sub.close()
             stack.realtimeHub.close()
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()
