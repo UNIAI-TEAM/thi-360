@@ -541,7 +541,7 @@ class ResumeFlowTest {
     @Test
     fun attemptAlreadyClosedElsewhereShowsNoticeAndRefreshesList() {
         val base = PlayerTestFixtures.attemptState("in-progress-per-part")
-        val submittedOnOtherDevice = base.copy(state = AttemptStateResponse.State.SUBMITTED)
+        val submittedOnOtherDevice = base.copy(state = AttemptStateResponse.State.SCORED)
         attemptServer.setAttemptState(submittedOnOtherDevice)
 
         val staleCard = MyExamsTestFixtures.makeCard(
