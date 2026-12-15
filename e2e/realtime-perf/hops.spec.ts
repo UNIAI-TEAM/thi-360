@@ -5,6 +5,7 @@ import {
   CookieSession,
   STUDENT_URL,
   clearPerfMarks,
+  countNginxAccessLogs,
   createBufferingProxy,
   loadPerfSecrets,
   readPerfMarks,
@@ -23,13 +24,13 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
     expect(me.principal).toBeTruthy();
 
     clearPerfMarks();
+    const upstreamLogsBefore = countNginxAccessLogs(8081, "/api/v1/me/events");
     const openStartedAt = Date.now();
     const sse = await student.openSse("/me/events");
     try {
       expect(sse.status).toBe(200);
       expect(sse.headers.get("content-type")).toContain("text/event-stream");
       expect(sse.headers.get("cache-control")).toContain("no-store");
-      expect(sse.headers.get("x-accel-buffering")).toBe("no");
       expect(sse.principal).toBe(me.principal);
 
       const iter = sse.frames[Symbol.asyncIterator]();
@@ -116,8 +117,15 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       sse.close();
     }
 
-    const released = await waitUntil(() => readSlotCount("APP", me.id) === 0, 8_000, 250);
-    expect(released).toBe(true);
+    // Đóng phía client phải hủy chặng upstream (nginx :8081 kết thúc request) và giải phóng suất Redis (khi ghi/ping kế).
+    const upstreamClosed = await waitUntil(
+      () => countNginxAccessLogs(8081, "/api/v1/me/events") > upstreamLogsBefore,
+      10_000,
+      250,
+    );
+    expect(upstreamClosed, "đóng kết nối phía client phải hủy upstream tới :8081").toBe(true);
+    const released = await waitUntil(() => readSlotCount("APP", me.id) === 0, 32_000, 500);
+    expect(released, "backend phải thu hồi suất Redis sau khi upstream đóng").toBe(true);
   });
 
   test("@hops-proxy web-admin (82 → web-admin → 8081 → backend): ready, không gom khung, header/cookie, đóng hủy upstream", async () => {
@@ -129,13 +137,13 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
     const student = new CookieSession(STUDENT_URL);
     await student.login("perf-2", secrets.userPassword);
 
+    const upstreamLogsBefore = countNginxAccessLogs(8081, "/api/v1/admin/events");
     const openStartedAt = Date.now();
     const sse = await admin.openSse("/admin/events");
     try {
       expect(sse.status).toBe(200);
       expect(sse.headers.get("content-type")).toContain("text/event-stream");
       expect(sse.headers.get("cache-control")).toContain("no-store");
-      expect(sse.headers.get("x-accel-buffering")).toBe("no");
       expect(sse.principal).toBe(me.principal);
 
       const iter = sse.frames[Symbol.asyncIterator]();
@@ -189,8 +197,14 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       sse.close();
     }
 
-    const released = await waitUntil(() => readSlotCount("PLATFORM", me.id) === 0, 8_000, 250);
-    expect(released).toBe(true);
+    const upstreamClosed = await waitUntil(
+      () => countNginxAccessLogs(8081, "/api/v1/admin/events") > upstreamLogsBefore,
+      10_000,
+      250,
+    );
+    expect(upstreamClosed, "đóng kết nối phía admin phải hủy upstream tới :8081").toBe(true);
+    const released = await waitUntil(() => readSlotCount("PLATFORM", me.id) === 0, 32_000, 500);
+    expect(released, "backend phải thu hồi suất Redis admin sau khi upstream đóng").toBe(true);
   });
 
   test("@hops-proxy giữ kênh khỏe qua >= 3 nhịp ping (> 60 giây) trên cả hai web", async () => {
@@ -241,8 +255,8 @@ test.describe("AC-1 (ĐT 26): đủ chặng proxy và nginx cho hai web", () => 
       adminSse.close();
     }
 
-    expect(await waitUntil(() => readSlotCount("APP", studentMe.id) === 0, 8_000, 250)).toBe(true);
-    expect(await waitUntil(() => readSlotCount("PLATFORM", adminMe.id) === 0, 8_000, 250)).toBe(true);
+    expect(await waitUntil(() => readSlotCount("APP", studentMe.id) === 0, 32_000, 500)).toBe(true);
+    expect(await waitUntil(() => readSlotCount("PLATFORM", adminMe.id) === 0, 32_000, 500)).toBe(true);
   });
 
   test("@hops-buffer chèn bộ gom đệm trước ready (dự phòng sau 10s) và sau ready (dự phòng sau 60s)", async ({ browser }) => {

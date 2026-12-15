@@ -261,6 +261,25 @@ export function readSlotCount(realm: "APP" | "PLATFORM", accountId: string): num
   return Number(raw || "0");
 }
 
+export function countNginxAccessLogs(port: number, uri: string): number {
+  const container = execFileSync("docker", ["compose", "-p", "thi360-perf", "ps", "-q", "nginx"], {
+    encoding: "utf8",
+  }).trim();
+  if (!container) return 0;
+  const logs = execFileSync("docker", ["logs", container], { encoding: "utf8" });
+  let count = 0;
+  for (const line of logs.split(/\r?\n/)) {
+    if (!line.startsWith("{")) continue;
+    try {
+      const entry = JSON.parse(line) as { port?: number; uri?: string };
+      if (entry.port === port && entry.uri === uri) count += 1;
+    } catch {
+      // ignore non-JSON lines
+    }
+  }
+  return count;
+}
+
 export async function waitUntil(
   predicate: () => Promise<boolean> | boolean,
   timeoutMs: number,
