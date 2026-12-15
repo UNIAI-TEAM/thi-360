@@ -429,20 +429,30 @@ describe("operations entry points", () => {
       permission: "SUPPORT.MANAGE",
     });
 
-    // Người chỉ có SUPPORT.MANAGE (không có nhóm hay quyền desk) thấy Nhóm hỗ trợ, không thấy Hỗ trợ.
+    // Người chỉ có SUPPORT.MANAGE (không có nhóm hay quyền desk) thấy Nhóm hỗ trợ và Ngày nghỉ lễ, không thấy Hỗ trợ.
     const onlyManage = new Set(["SUPPORT.MANAGE"]);
     const manageVisible = filterNavigation(NAVIGATION, onlyManage);
     expect(manageVisible.find((group) => group.id === "operations")?.items.map((item) => item.id)).toEqual([
       "supportGroups",
+      "supportHolidays",
     ]);
-    expect(shortcutItems(NAVIGATION, onlyManage).map((item) => item.id)).toEqual(["supportGroups"]);
+    expect(shortcutItems(NAVIGATION, onlyManage).map((item) => item.id)).toEqual([
+      "supportGroups",
+      "supportHolidays",
+    ]);
 
-    // Người chỉ có quyền desk + nhóm thấy Hỗ trợ, không thấy Nhóm hỗ trợ.
+    // Người chỉ có quyền desk + nhóm thấy Hỗ trợ và Ngày nghỉ lễ, không thấy Nhóm hỗ trợ.
     const onlyDesk = new Set(["SUPPORT.VIEW", "SUPPORT.MODIFY"]);
     const deskEntries = new Set(["desk"] as const);
     const deskVisible = filterNavigation(NAVIGATION, onlyDesk, [], deskEntries);
-    expect(deskVisible.find((group) => group.id === "operations")?.items.map((item) => item.id)).toEqual(["desk"]);
-    expect(shortcutItems(NAVIGATION, onlyDesk, deskEntries).map((item) => item.id)).toEqual(["desk"]);
+    expect(deskVisible.find((group) => group.id === "operations")?.items.map((item) => item.id)).toEqual([
+      "desk",
+      "supportHolidays",
+    ]);
+    expect(shortcutItems(NAVIGATION, onlyDesk, deskEntries).map((item) => item.id)).toEqual([
+      "desk",
+      "supportHolidays",
+    ]);
 
     // Khi ở /support/groups hoặc /support/groups/[id]: chỉ Nhóm hỗ trợ sáng, không sáng nhầm Hỗ trợ.
     for (const path of ["/support/groups", "/support/groups/g-1"]) {
@@ -455,5 +465,39 @@ describe("operations entry points", () => {
     expect(isActivePath(deskItem, "/support")).toBe(true);
     expect(isActivePath(deskItem, "/support/incidents")).toBe(true);
     expect(isActivePath(groupsItem, "/support")).toBe(false);
+  });
+
+  it("mục Ngày nghỉ lễ hiện với SUPPORT.VIEW hoặc SUPPORT.MANAGE, không sáng nhầm Hỗ trợ (UNI-3372)", () => {
+    const operations = NAVIGATION.find((group) => group.id === "operations");
+    const deskItem = operations?.items.find((item) => item.id === "desk");
+    const holidaysItem = operations?.items.find((item) => item.id === "supportHolidays");
+    if (!deskItem || !holidaysItem) throw new Error("Thiếu mục desk hoặc supportHolidays trong NAVIGATION");
+
+    expect(holidaysItem).toMatchObject({
+      id: "supportHolidays",
+      href: "/support/holidays",
+      permission: ["SUPPORT.VIEW", "SUPPORT.MANAGE"],
+    });
+
+    expect(
+      filterNavigation(NAVIGATION, new Set(["SUPPORT.VIEW"]))
+        .find((group) => group.id === "operations")
+        ?.items.map((item) => item.id),
+    ).toEqual(["supportHolidays"]);
+    expect(
+      filterNavigation(NAVIGATION, new Set(["SUPPORT.MANAGE"]))
+        .find((group) => group.id === "operations")
+        ?.items.map((item) => item.id),
+    ).toEqual(["supportGroups", "supportHolidays"]);
+    expect(
+      filterNavigation(NAVIGATION, new Set(["ORDER.VIEW"]))
+        .find((group) => group.id === "operations"),
+    ).toBeUndefined();
+
+    expect(isActivePath(holidaysItem, "/support/holidays")).toBe(true);
+    expect(isActivePath(deskItem, "/support/holidays")).toBe(false);
+    const trail = resolveBreadcrumb(NAVIGATION, "/support/holidays");
+    expect(trail?.group.id).toBe("operations");
+    expect(trail?.item.id).toBe("supportHolidays");
   });
 });

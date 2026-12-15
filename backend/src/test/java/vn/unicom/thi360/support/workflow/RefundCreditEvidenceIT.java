@@ -3,21 +3,21 @@ package vn.unicom.thi360.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-@TestPropertySource(
-        properties = {
-            "thi360.operations.business-calendar.years[2020].version=synthetic-2020",
-            "thi360.operations.business-calendar.years[2020].source=FLOW test",
-            "thi360.operations.business-calendar.years[2020].holidays[0]=2020-01-01"
-        })
 class RefundCreditEvidenceIT extends RefundCreditFixture {
+    @BeforeEach
+    void seedYear2020() {
+        seedCalendarYear2020();
+    }
+
     @Test
     void ledgerSuccessWithoutBankEvidenceRemainsDue() throws Exception {
         staff(QUEUE, "ORDER.VIEW", "ORDER.REFUND");
@@ -66,8 +66,25 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
         return source;
     }
 
+    @BeforeEach
+    void clearCalendarYear2020() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year = 2020");
+    }
+
+    protected void seedCalendarYear2020() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year = 2020");
+        jdbc.update(
+                "INSERT INTO support.business_calendar_year(id, year, source, version) VALUES (?, 2020, 'FLOW test', 1)",
+                UUID.randomUUID());
+        jdbc.update(
+                "INSERT INTO support.business_calendar_holiday(id, calendar_year, holiday_date) VALUES (?, 2020, ?)",
+                UUID.randomUUID(),
+                LocalDate.of(2020, 6, 15));
+    }
+
     @AfterEach
     void cleanupRefundCreditFixture() {
+        jdbc.update("DELETE FROM support.business_calendar_year WHERE year = 2020");
         CommerceTestFixtures.deleteStubOrders(
                 jdbc, createdRefunds.stream().map(Source::order).toList());
         createdRefunds.clear();

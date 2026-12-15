@@ -2338,6 +2338,10 @@
         "label": "Support teams",
         "description": "Manage support teams, intake team, and members."
       },
+      "supportHolidays": {
+        "label": "Public holidays",
+        "description": "Manage annual public holidays used to calculate support and refund deadlines."
+      },
       "reports": {
         "label": "Reports",
         "description": "View reports for your assigned groups."
@@ -3177,7 +3181,8 @@
       "USER": "Accounts",
       "GRADING": "Essay grading",
       "ANNOUNCEMENT": "Announcements",
-      "SUPPORT": "Support"
+      "SUPPORT": "Support",
+      "REPORT": "Reports"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -3322,9 +3327,24 @@
         "shortName": "Handle support tickets"
       },
       "SUPPORT_MANAGE": {
-        "description": "Create, rename, suspend, reopen, set intake team, and view support team members",
+        "description": "Create, rename, suspend, reopen, set intake team, and view, add, or remove members across all support teams",
         "name": "Manage support teams",
         "shortName": "Manage support teams"
+      },
+      "REPORT_VIEW": {
+        "description": "View reports for assigned metric groups",
+        "name": "View reports",
+        "shortName": "View reports"
+      },
+      "REPORT_EXPORT": {
+        "description": "Export reports for assigned metric groups",
+        "name": "Export reports",
+        "shortName": "Export reports"
+      },
+      "REPORT_MANAGE": {
+        "description": "Grant and revoke all report groups for other users without granting access to report metrics",
+        "name": "Manage report groups",
+        "shortName": "Manage report groups"
       }
     },
     "permissionsTab": {
@@ -5591,7 +5611,7 @@
         "check": "Last check",
         "updated": "Updated",
         "actions": "Actions",
-        "choice": "Options"
+        "choice": "Subject / section"
       },
       "actions": {
         "create": "Create exam",
@@ -5636,9 +5656,21 @@
       "structureValueNoDuration": "{questions, plural, one {# question} other {# questions}} · —",
       "essay": "Has essay",
       "choice": {
-        "english": "English",
+        "elective": "Elective: {options}",
+        "partElective": "Part {order, number}: {options}",
         "combinations": "{count, plural, one {# combination} other {# combinations}}",
+        "namedCombinations": "{name} ({combinations})",
         "branches": "{count, plural, one {# branch} other {# branches}}",
+        "subjectChoiceFallback": "{count, plural, one {Choose # subject} other {Choose # subjects}}",
+        "known": {
+          "ANH": "English",
+          "CS": "Computer science",
+          "ENGLISH": "English",
+          "ICT": "Applied informatics",
+          "KH": "Science",
+          "SCIENCE": "Science",
+          "TA": "English"
+        },
         "none": "No elective part"
       }
     },
@@ -5670,13 +5702,9 @@
         "structure": "Structure",
         "structureValue": "{parts, plural, one {# part} other {# parts}} · {questions, plural, one {# question} other {# questions}} · {minutes, number} min",
         "paths": "Learner paths",
-        "pathsEnglishOnly": "English",
-        "pathsCombinationsOnly": "{count, plural, one {# combination} other {# combinations}}",
-        "pathsFixed": "No elective part",
         "attempts": "Attempts",
         "attemptsValue": "{count, plural, one {# attempt} other {# attempts}}",
         "updated": "Last updated",
-        "pathsBranches": "{count, plural, one {# branch} other {# branches}}",
         "years": "Structure {structureYear} · matrix {matrixYear}",
         "yearsConfirmed": "Matrix targets",
         "yearsConfirmedYes": "Confirmed by an expert",
@@ -12381,6 +12409,7 @@
       "ATTEMPT_STARTED": "Attempt started",
       "ATTEMPT_SUBMITTED": "Attempt submitted",
       "ATTEMPT_TIME_UP": "Attempt time up",
+      "BUSINESS_CALENDAR_UPDATED": "Update public holiday calendar",
       "CLASS_EXAM_ASSIGNED": "Class exam assigned",
       "CLASS_GRANT_CREATED": "Class entitlement granted",
       "CLASS_GRANT_REVOKED": "Class entitlement revoked",
@@ -12454,6 +12483,7 @@
       "AUDIT_EVENT": "Audit event",
       "AUDIT_PARTITION": "Audit partition",
       "AUTHZ_BULK": "Bulk authorization",
+      "BUSINESS_CALENDAR": "Public holiday calendar",
       "COMPENSATION": "Attempt compensation",
       "DECISION": "Refund decision",
       "EXAM_SNAPSHOT": "Exam version snapshot",
@@ -12678,7 +12708,7 @@
       "membersErrorTitle": "Could not load team members",
       "membersErrorDescription": "Please check your network connection and try again.",
       "footerManage": "Adding or removing members here also updates the support teams on their profile (Roles & permissions tab).",
-      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles, View support tickets, and access to this team.",
+      "footerReadOnly": "You are in view-only mode. To add or remove members, you need Assign roles and View support tickets permissions.",
       "addConfirmTitle": "Add member?",
       "addConfirmDescription": "{person} will be added to “{name}”. They can view tickets in this team when they have View support tickets permission.",
       "addConfirmButton": "Add to team",
@@ -12716,6 +12746,93 @@
       "tooLong": "Reason must be at most {max} characters.",
       "cancel": "Cancel",
       "close": "Close"
+    }
+  },
+  "supportHolidays": {
+    "title": "Public holidays",
+    "description": "Manage annual public holiday dates used to calculate support and refund deadlines.",
+    "yearLabel": "Calendar year",
+    "yearQuickLabel": "Quick year switcher",
+    "status": {
+      "configured": "Configured",
+      "unconfigured": "Not configured",
+      "dirty": "Unsaved changes"
+    },
+    "warning": {
+      "title": "Holiday calendar missing",
+      "bothMissing": "Public holidays for {currentYear} and {nextYear} are not configured yet. Deadlines falling in unconfigured years cannot be calculated.",
+      "currentMissing": "The current year ({year}) does not have a holiday calendar yet. Deadlines falling in this year cannot be calculated.",
+      "nextMissing": "Next year ({year}) does not have a holiday calendar yet. Configure it once the official notice is published to avoid deadline gaps.",
+      "openYear": "Open {year}"
+    },
+    "readOnlyNotice": "You are in view-only mode. To edit public holidays, you need Manage support teams permission.",
+    "unconfiguredBanner": "Year {year} has not been configured yet. Enter the official reference number and holiday dates, then save to apply immediately.",
+    "unconfiguredReadOnly": "Year {year} has not been configured yet.",
+    "source": {
+      "label": "Official reference",
+      "placeholder": "Example: Notice No. .../TB-...",
+      "hint": "Reference number of the official notice or decision (up to {max} characters).",
+      "required": "Please enter the official reference number.",
+      "tooLong": "Official reference must be at most {max} characters.",
+      "emptyReadOnly": "Not configured"
+    },
+    "picker": {
+      "label": "Add public holiday",
+      "placeholder": "dd/mm/yyyy",
+      "addButton": "Add date",
+      "required": "Please select or enter a valid date.",
+      "outOfYear": "Holiday date must belong to year {year}.",
+      "duplicate": "Date {date} is already in the list."
+    },
+    "list": {
+      "heading": "Public holidays in {year}",
+      "count": "{count, plural, one {# holiday} other {# holidays}}",
+      "emptyTitle": "No holidays added yet",
+      "emptyDescription": "Add official holiday dates for {year} above, or save an empty list if this year has no additional holidays.",
+      "emptyReadOnlyDescription": "No public holidays have been recorded for {year}.",
+      "removeButton": "Remove {date}",
+      "tableDate": "Date",
+      "tableWeekday": "Day of week",
+      "tableAction": "Action"
+    },
+    "meta": {
+      "version": "Version v{version}",
+      "updatedAt": "Updated {time}",
+      "updatedBy": "by {actor}",
+      "footnote": "Changes apply immediately to future deadline calculations. Previously stored deadlines are not recalculated."
+    },
+    "actions": {
+      "save": "Save {year} calendar",
+      "discard": "Discard changes",
+      "reload": "Reload latest",
+      "retry": "Retry"
+    },
+    "configuredYears": {
+      "heading": "Configured years",
+      "daysCount": "{count, plural, one {# day} other {# days}}"
+    },
+    "errors": {
+      "loadTitle": "Could not load public holidays",
+      "loadDescription": "A connection error occurred. Please try again.",
+      "versionConflict": "The {year} calendar was updated by someone else before you saved. Your edits are still preserved here—reload the latest version and review before saving again.",
+      "forbidden": "You do not have permission to edit public holidays.",
+      "validation": "Submitted data is invalid. Please check the reference number and holiday dates.",
+      "generic": "Could not save the holiday calendar. Please try again."
+    },
+    "toast": {
+      "saved": "Saved {year} public holiday calendar."
+    },
+    "unsavedDialog": {
+      "switchTitle": "Discard unsaved changes?",
+      "switchDescription": "You have unsaved changes for {currentYear}. Switching to {targetYear} will discard them.",
+      "switchConfirm": "Switch to {targetYear}",
+      "leaveTitle": "Leave this page?",
+      "leaveDescription": "You have unsaved changes for {currentYear}. Leaving this page will discard them.",
+      "leaveConfirm": "Leave page",
+      "reloadTitle": "Reload latest version?",
+      "reloadDescription": "Reloading will replace your unsaved edits for {currentYear} with the latest version from the server.",
+      "reloadConfirm": "Reload latest",
+      "stay": "Stay"
     }
   }
 }

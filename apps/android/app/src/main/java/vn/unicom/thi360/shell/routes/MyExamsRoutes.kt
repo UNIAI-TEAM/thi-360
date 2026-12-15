@@ -322,6 +322,7 @@ private fun NotificationsRoute(
                     notificationsMemory?.cacheAnnouncement(notification)
                     navigator.openAnnouncementDetail(notification.id.toString())
                 }
+                is NotificationItem.Unknown -> Unit
             }
         },
         unavailableMessage = unavailableMessage,
@@ -383,6 +384,9 @@ private fun AnnouncementDetailRoute(
                     }
                     is NotificationItem.System -> {
                         navigator.openResult(item.attemptId.toString())
+                    }
+                    is NotificationItem.Unknown -> {
+                        navigator.openNotifications()
                     }
                 }
             }

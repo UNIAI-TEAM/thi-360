@@ -158,6 +158,64 @@ class DirectAuditScopeTests {
         org.mockito.Mockito.verifyNoInteractions(money);
     }
 
+    @Test
+    void red_businessCalendarAuditEventIsVisibleToAuditViewer() {
+        var calendarEvent = new AuditEventSummary(
+                UUID.randomUUID(),
+                Instant.EPOCH,
+                account,
+                "holiday.admin",
+                AuditActorType.USER,
+                "support",
+                "BUSINESS_CALENDAR_UPDATED",
+                "BUSINESS_CALENDAR",
+                "2026",
+                "2026",
+                AuditOutcome.SUCCESS,
+                null);
+        var noAccountFilter = new DirectAuditReader.Filters(
+                new AuditQueryCriteria("BUSINESS_CALENDAR", "2026", null, "BUSINESS_CALENDAR_UPDATED", null, null),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(store.scopeCounts(any(), eq(false), org.mockito.ArgumentMatchers.isNull())).thenAnswer(inv ->
+                List.of(new DirectAuditStore.ScopeCount(
+                        calendarEvent.module(),
+                        calendarEvent.action(),
+                        calendarEvent.targetType(),
+                        calendarEvent.targetId(),
+                        "cal-key",
+                        1)).stream());
+        when(store.scopedPage(any(), eq(false), org.mockito.ArgumentMatchers.isNull(), any(),
+                eq(List.of()), eq(true))).thenReturn(List.of(calendarEvent));
+        when(store.publishedFields(List.of(calendarEvent.id()), false)).thenReturn(Map.of(
+                calendarEvent.id(),
+                new DirectAuditStore.PublishedFields(
+                        "holiday.admin",
+                        List.of(),
+                        "2026",
+                        null,
+                        Map.of("year", 2026, "addedDates", List.of("2026-06-14")),
+                        null,
+                        null,
+                        null)));
+
+        var page = reader.list(noAccountFilter, new PageQuery(0, 10, Sort.unsorted()));
+
+        assertThat(page.totalItems()).isOne();
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(calendarEvent.id());
+            assertThat(item.actorUsername()).isEqualTo("holiday.admin");
+            assertThat(item.targetLabel()).isEqualTo("2026");
+            assertThat(item.after()).containsEntry("year", 2026);
+        });
+    }
+
     private AuditEventSummary ticket() {
         // All four have the same actor and timestamp; neither is evidence of the related account.
         return new AuditEventSummary(UUID.randomUUID(), Instant.EPOCH, account, AuditActorType.USER,

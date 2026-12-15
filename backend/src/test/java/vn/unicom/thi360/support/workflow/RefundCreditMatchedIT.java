@@ -6,10 +6,10 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import vn.unicom.thi360.commerce.payment.gateway.MockVnpayGateway;
@@ -19,16 +19,15 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-@TestPropertySource(
-        properties = {
-            "thi360.operations.business-calendar.years[2020].version=synthetic-2020",
-            "thi360.operations.business-calendar.years[2020].source=FLOW test",
-            "thi360.operations.business-calendar.years[2020].holidays[0]=2020-01-01"
-        })
 class RefundCreditMatchedIT extends RefundCreditFixture {
     @Autowired vn.unicom.thi360.shared.outbox.OutboxRelay relay;
     @MockitoBean MockVnpayGateway gateway;
     final String effectiveDate = "2020-12-17";
+
+    @BeforeEach
+    void seedYear2020() {
+        seedCalendarYear2020();
+    }
 
     @Test
     void confirmsManuallyAndRetainsEffectiveDateAndVerificationTimeSeparately() throws Exception {

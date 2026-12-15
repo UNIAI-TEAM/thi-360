@@ -300,13 +300,15 @@ internal fun OrderDetailPaneContent(
                             tone = PaymentFormatters.orderStateTone(order.state),
                             modifier = Modifier.testTag(PaymentTestTags.ORDER_DETAIL_STATE_CHIP),
                         )
-                        val methodLabel = when {
-                            order.paymentMethod == OrderDetail.PaymentMethod.FREE &&
-                                order.voucherDiscountVnd > 0 ->
+                        val methodLabel = when (order.paymentMethod) {
+                            OrderDetail.PaymentMethod.FREE -> if (order.voucherDiscountVnd > 0) {
                                 stringResource(R.string.orders_amount_freeVoucherNote)
-                            order.paymentMethod == OrderDetail.PaymentMethod.FREE ->
+                            } else {
                                 stringResource(R.string.orders_amount_free)
-                            else -> stringResource(R.string.orders_amount_vnpay)
+                            }
+                            OrderDetail.PaymentMethod.VNPAY -> stringResource(R.string.orders_amount_vnpay)
+                            OrderDetail.PaymentMethod.UNKNOWN_DEFAULT_OPEN_API ->
+                                stringResource(R.string.unknown_update_app_to_view)
                         }
                         PaymentStatusChip(label = methodLabel, tone = PaymentStatusTone.Neutral)
                         if (order.productType == OrderDetail.ProductType.BUNDLE) {
@@ -637,10 +639,10 @@ private fun OrderPaymentsSection(
         if (order.payments.isEmpty()) {
             Text(
                 text = stringResource(
-                    if (order.paymentMethod == OrderDetail.PaymentMethod.FREE) {
-                        R.string.orders_detail_payments_empty
-                    } else {
+                    if (order.paymentMethod == OrderDetail.PaymentMethod.VNPAY) {
                         R.string.orders_detail_payments_emptyVnpay
+                    } else {
+                        R.string.orders_detail_payments_empty
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,

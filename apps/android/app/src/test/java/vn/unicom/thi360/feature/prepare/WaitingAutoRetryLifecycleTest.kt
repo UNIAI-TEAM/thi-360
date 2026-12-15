@@ -431,7 +431,7 @@ class WaitingAutoRetryLifecycleTest {
                         accessExpiresIn = 3600,
                         refreshExpiresIn = 86400,
                         mustChangePassword = false,
-                        accountId = "acc-auto-retry",
+                        accountId = ContractFakeServer.DEFAULT_ME_ACCOUNT_ID,
                         username = "hv01",
                     ),
                 ),

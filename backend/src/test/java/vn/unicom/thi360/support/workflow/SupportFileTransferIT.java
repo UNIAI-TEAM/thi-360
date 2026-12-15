@@ -3,15 +3,29 @@ package vn.unicom.thi360.identity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 class SupportFileTransferIT extends EvidenceHttpFixture {
     @Value("${thi360.security.admin-origins[0]}")
     String adminOrigin;
+
+    private final List<UUID> createdGroups = new ArrayList<>();
+
+    @AfterEach
+    void cleanupCreatedGroups() {
+        for (UUID groupId : createdGroups) {
+            jdbc.update("DELETE FROM identity.support_group WHERE id = ? AND NOT intake", groupId);
+        }
+        createdGroups.clear();
+    }
 
     @Test
     void boundFileFollowsCommittedTicketQueue() throws Exception {
@@ -80,6 +94,23 @@ class SupportFileTransferIT extends EvidenceHttpFixture {
                 "INSERT INTO identity.role_permission(role_id,permission_id) SELECT ?,id FROM"
                         + " identity.permission WHERE code IN ('SUPPORT.VIEW','SUPPORT.MODIFY')",
                 role);
+        String shortId = group.toString().substring(0, 8);
+        String nameVi = "Nhóm fixture " + shortId;
+        String nameEn = "Fixture team " + shortId;
+        int inserted =
+                jdbc.update(
+                        """
+INSERT INTO identity.support_group(id,name_vi,name_en,name_vi_norm,name_en_norm,status,intake)
+VALUES (?,?,?,?,?,'ACTIVE',false) ON CONFLICT (id) DO NOTHING
+""",
+                        group,
+                        nameVi,
+                        nameEn,
+                        nameVi.toLowerCase(Locale.ROOT),
+                        nameEn.toLowerCase(Locale.ROOT));
+        if (inserted > 0) {
+            createdGroups.add(group);
+        }
         jdbc.update(
                 "INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key)"
                         + " VALUES('APP',?,'QUEUE',?)",

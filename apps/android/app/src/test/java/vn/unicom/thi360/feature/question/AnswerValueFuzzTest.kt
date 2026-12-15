@@ -19,6 +19,7 @@ import vn.unicom.thi360.core.network.generated.model.MultipleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.ShortAnswerValue
 import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.core.network.generated.model.TrueFalseAnswer
+import vn.unicom.thi360.core.network.generated.model.UnsupportedAnswerValue
 import vn.unicom.thi360.feature.question.logic.AnswerValues
 import vn.unicom.thi360.feature.question.logic.WordCounter
 import vn.unicom.thi360.feature.question.model.ChoiceOptionItem
@@ -232,6 +233,9 @@ class AnswerValueFuzzTest {
                 val html = value.html.orEmpty()
                 assertFalse(html.contains('\u0000'))
                 assertEquals(WordCounter.count(html), value.wordCount)
+            }
+            is UnsupportedAnswerValue -> {
+                throw AssertionError("Fuzz builder must not emit UnsupportedAnswerValue")
             }
         }
     }

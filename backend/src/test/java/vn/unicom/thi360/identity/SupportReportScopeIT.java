@@ -183,6 +183,58 @@ class SupportReportScopeIT extends OperationsAccessFixture {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void reportManageAndSupportManageDoNotOpenReportMetricsOrSupportTickets() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        SupportGroupRecord team = groupAdmin.create("Nhóm không mở dữ liệu " + suffix, "No data leak team " + suffix);
+        insertSupportTicket(team.id(), Instant.parse("2025-11-11T04:00:00Z"));
+        Actor target = actor("SUPPORT.VIEW", "REPORT.VIEW");
+        Actor manager = actor(
+                "USER.ASSIGN",
+                "SUPPORT.VIEW", "SUPPORT.MODIFY", "SUPPORT.MANAGE",
+                "REPORT.VIEW", "REPORT.EXPORT", "REPORT.MANAGE");
+
+        String applySupportBody = mapper.writeValueAsString(Map.of(
+                "filterVersion", 1,
+                "filter", Map.of(
+                        "group", "SUPPORT",
+                        "fromDate", "2025-11-10",
+                        "toDate", "2025-11-12",
+                        "zone", "Asia/Ho_Chi_Minh",
+                        "teamId", team.id().toString())));
+
+        assertThat(access.queues(manager.session(), vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction.VIEW)).isEmpty();
+        assertThat(access.reportGroups(manager.session())).isEmpty();
+        request(manager, "/aggregate/" + team.id()).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/support/tickets").cookie(manager.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(manager.cookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", manager, applySupportBody))
+                .andExpect(status().isForbidden());
+
+        ActorRef managerRef = ActorRef.from(manager.session(), "manager");
+        scopeAdmin.grant(managerRef, target.id(), new QueueScope(team.id()), "Cấp cho B");
+        scopeAdmin.grant(
+                managerRef,
+                target.id(),
+                new vn.unicom.thi360.identity.application.scope.OperationsScopeAdministration.MetricScope(
+                        vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup.SUPPORT),
+                "Cấp báo cáo cho B");
+
+        assertThat(access.queues(manager.session(), vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction.VIEW)).isEmpty();
+        assertThat(access.reportGroups(manager.session())).isEmpty();
+        request(manager, "/aggregate/" + team.id()).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/support/tickets").cookie(manager.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        mockMvc.perform(get("/api/v1/admin/reports/support-teams").cookie(manager.cookie()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(postWithCsrf("/api/v1/admin/reports/snapshots", manager, applySupportBody))
+                .andExpect(status().isForbidden());
+    }
+
     private void insertSupportTicket(UUID queueId, Instant receivedAt) {
         UUID id = UUID.randomUUID();
         jdbc.update("""

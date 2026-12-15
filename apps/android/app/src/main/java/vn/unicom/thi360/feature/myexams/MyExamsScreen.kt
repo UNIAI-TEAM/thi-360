@@ -1230,6 +1230,7 @@ private fun MyExamCardItem(
         MyExamCard.State.CHECKING,
         MyExamCard.State.NONE,
         -> card.state.value
+        MyExamCard.State.UNKNOWN_DEFAULT_OPEN_API -> stringResource(R.string.unknown_update_app_to_view)
     }
     val (statusBg, statusFg) = when (card.state) {
         MyExamCard.State.IN_PROGRESS -> statusColors.infoBg to statusColors.info
@@ -1237,6 +1238,7 @@ private fun MyExamCardItem(
         MyExamCard.State.EXHAUSTED,
         MyExamCard.State.CHECKING,
         MyExamCard.State.NONE,
+        MyExamCard.State.UNKNOWN_DEFAULT_OPEN_API,
         -> colors.bgSubtle to colors.textSecondary
     }
     val formatLabel = when (card.format) {

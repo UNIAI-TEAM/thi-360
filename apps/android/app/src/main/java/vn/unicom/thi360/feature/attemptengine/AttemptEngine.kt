@@ -172,6 +172,12 @@ class AttemptEngine(
                 }
             }
 
+            override fun onAttemptReloadNeededFromHeartbeat() {
+                scope.launch {
+                    reloadServerState()
+                }
+            }
+
             override fun onSessionRevokedFromHeartbeat() {
                 editSession.markEvicted(fromSave = false)
             }
@@ -623,10 +629,23 @@ class AttemptEngine(
                 )
             }
 
-            else -> {
+            AttemptStateResponse.State.GRADING,
+            AttemptStateResponse.State.PENDING_REVIEW,
+            AttemptStateResponse.State.SCORED,
+            AttemptStateResponse.State.GRADING_ERROR,
+            -> {
                 val inferred = PartSelection.inferClosedReason(fresh, closedHint)
                     ?: AttemptClosedReason.Submitted
                 finalizeClosed(reason = inferred, keepStartContext = false)
+            }
+
+            AttemptStateResponse.State.UNKNOWN_DEFAULT_OPEN_API -> {
+                currentClosedReason = null
+                closedFinishedAt = null
+                stopActiveLoops()
+                saveQueue.lockScope(partId = null)
+                currentCommandState = CommandState.Idle
+                editSession.markReadOnly(ReadOnlyReason.UnsupportedAttemptState, cancelTakeover = true)
             }
         }
     }
