@@ -39,6 +39,7 @@ afterEach(() => {
 describe("Announcement create & idempotent retry flow (AC-2: ĐT 35, ĐT 38)", () => {
   it("mở ConfirmDialog với số ước tính & thời điểm, gửi POST kèm Idempotency-Key và điều hướng khi 201, không gọi window.confirm", async () => {
     const confirmSpy = vi.spyOn(window, "confirm");
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     fakeApi.post(ANNOUNCEMENT_ESTIMATE_PATH, ok({ count: 1240 }));
     fakeApi.post(ANNOUNCEMENTS_PATH, ok(announcementDetailFixture({ id: ANN_ID_1 }), { status: 201 }));
 
@@ -57,6 +58,7 @@ describe("Announcement create & idempotent retry flow (AC-2: ĐT 35, ĐT 38)", (
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("1.240 học viên")).toBeInTheDocument();
     expect(within(dialog).getByText("Gửi ngay")).toBeInTheDocument();
+    expect(dialog.querySelector("p div")).toBeNull();
     expect(confirmSpy).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "Xác nhận gửi" }));
@@ -74,6 +76,38 @@ describe("Announcement create & idempotent retry flow (AC-2: ĐT 35, ĐT 38)", (
     ];
     expect(key).toBeTruthy();
     expect(confirmSpy).not.toHaveBeenCalled();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("trạng thái đang tính ước tính trong ConfirmDialog không lồng div trong p và không phát console.error", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let resolveEstimate!: (value: ReturnType<typeof ok>) => void;
+    const pendingEstimate = new Promise<ReturnType<typeof ok>>((resolve) => {
+      resolveEstimate = resolve;
+    });
+    fakeApi.post(ANNOUNCEMENT_ESTIMATE_PATH, () => pendingEstimate);
+
+    const user = userEvent.setup();
+    renderWithAnnouncementSession(<AnnouncementForm mode="create" cancelHref="/announcements" />);
+
+    fireEvent.change(screen.getByLabelText(/Tiêu đề/), {
+      target: { value: "Kiểm tra ước tính hộp xác nhận" },
+    });
+    fireEvent.change(screen.getByLabelText(/Nội dung/), {
+      target: { value: "Đảm bảo không có lỗi validateDOMNesting khi đang tính ước tính." },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Tạo thông báo" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Đang tính số người nhận dự kiến…")).toBeInTheDocument();
+    expect(dialog.querySelector("p div")).toBeNull();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    resolveEstimate(ok({ count: 512 }));
+    expect(await within(dialog).findByText("512 học viên")).toBeInTheDocument();
+    expect(dialog.querySelector("p div")).toBeNull();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
   it("lỗi mạng rồi bấm Thử lại: giữ nguyên Idempotency-Key và thân đã xác nhận, không gọi estimate lần hai, 200 là thành công", async () => {

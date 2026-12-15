@@ -9,7 +9,6 @@ import {
   FormField,
   Input,
   Label,
-  Skeleton,
   Textarea,
   cn,
   focusRing,
@@ -572,7 +571,10 @@ export function AnnouncementForm({
             ) : dialogState.stage === "estimating" ? (
               <span className="flex items-center justify-between gap-3 pt-1">
                 <span>{t("confirmDialog.estimating")}</span>
-                <Skeleton className="h-5 w-24" />
+                <span
+                  aria-hidden
+                  className="inline-block h-5 w-24 animate-pulse rounded-md bg-subtle motion-reduce:animate-none"
+                />
               </span>
             ) : (
               <span className="mt-2 flex flex-col gap-3 text-left">

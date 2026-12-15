@@ -26,6 +26,8 @@ import {
 } from "../errors";
 import { useAnnouncementAccess } from "../permissions";
 import { useAnnouncementDetailQuery, useCancelAnnouncementMutation } from "../queries";
+import type { AnnouncementDetail } from "../types";
+import { AnnouncementCancelSummary } from "./announcement-cancel-summary";
 import { formatProductOptionLabel } from "./announcement-pickers";
 import { AnnouncementStatusChip } from "./announcement-status-chip";
 
@@ -41,7 +43,7 @@ export function AnnouncementDetailView({ announcementId }: { announcementId: str
   const query = useAnnouncementDetailQuery(announcementId);
   const cancelMutation = useCancelAnnouncementMutation();
 
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<AnnouncementDetail | null>(null);
   const [cancelDialogError, setCancelDialogError] = useState<string | null>(null);
   const [conflictCode, setConflictCode] = useState<
     "ANNOUNCEMENT_ALREADY_STARTED" | "ANNOUNCEMENT_STALE" | null
@@ -51,20 +53,20 @@ export function AnnouncementDetailView({ announcementId }: { announcementId: str
   useSetBreadcrumbLeaf(query.data ? query.data.title : t("detail.title"));
 
   const handleConfirmCancel = async () => {
-    if (!query.data) return;
+    if (!cancelTarget) return;
     setCancelDialogError(null);
     try {
       await cancelMutation.mutateAsync({
-        id: query.data.id,
-        version: query.data.version,
+        id: cancelTarget.id,
+        version: cancelTarget.version,
       });
-      setCancelOpen(false);
+      setCancelTarget(null);
       setConflictCode(null);
       notify.success(t("cancelDialog.success"));
     } catch (error) {
       const code = announcementErrorCode(error);
       if (code === "ANNOUNCEMENT_ALREADY_STARTED" || code === "ANNOUNCEMENT_STALE") {
-        setCancelOpen(false);
+        setCancelTarget(null);
         setConflictCode(code);
         return;
       }
@@ -158,7 +160,7 @@ export function AnnouncementDetailView({ announcementId }: { announcementId: str
                 variant="danger"
                 onClick={() => {
                   setCancelDialogError(null);
-                  setCancelOpen(true);
+                  setCancelTarget(detail);
                 }}
               >
                 <Ban aria-hidden className="size-4" />
@@ -421,15 +423,15 @@ export function AnnouncementDetailView({ announcementId }: { announcementId: str
       </div>
 
       <ConfirmDialog
-        open={cancelOpen}
+        open={Boolean(cancelTarget)}
         onOpenChange={(open) => {
           if (!open) {
-            setCancelOpen(false);
+            setCancelTarget(null);
             setCancelDialogError(null);
           }
         }}
         title={t("cancelDialog.title")}
-        description={t("cancelDialog.description")}
+        description={cancelTarget ? <AnnouncementCancelSummary detail={cancelTarget} /> : ""}
         confirmLabel={t("cancelDialog.confirm")}
         cancelLabel={t("actions.keepScheduled")}
         tone="danger"

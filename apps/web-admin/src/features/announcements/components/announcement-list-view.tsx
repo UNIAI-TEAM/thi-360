@@ -22,16 +22,22 @@ import { AlertTriangle, Ban, Eye, Megaphone, Pencil, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
+import { ApiStatusError } from "@/lib/api/query-client";
 import { useListUrlState } from "@/lib/list-url-state";
 
 import { getAnnouncement } from "../api";
-import { resolveAnnouncementErrorMessage } from "../errors";
+import { announcementErrorCode, resolveAnnouncementErrorMessage } from "../errors";
 import { useAnnouncementAccess } from "../permissions";
 import { useAnnouncementsListQuery, useCancelAnnouncementMutation } from "../queries";
-import type { AnnouncementStatusFilter, AnnouncementSummary } from "../types";
+import type {
+  AnnouncementDetail,
+  AnnouncementStatusFilter,
+  AnnouncementSummary,
+} from "../types";
+import { AnnouncementCancelSummary } from "./announcement-cancel-summary";
 import { AnnouncementStatusChip } from "./announcement-status-chip";
 
 const PAGE_SIZE = 20;
@@ -53,6 +59,27 @@ const DEFAULT_FILTERS: AnnouncementListFilters = {
   status: "ALL",
   page: 1,
 };
+
+type CancelDialogState =
+  | { stage: "closed" }
+  | {
+      stage: "confirming";
+      detail: AnnouncementDetail;
+      submitting: boolean;
+      error: string | null;
+    }
+  | {
+      stage: "conflict";
+      detail: AnnouncementDetail;
+      code: "ANNOUNCEMENT_STALE" | "ANNOUNCEMENT_ALREADY_STARTED";
+      reloading: boolean;
+      reloadError: string | null;
+    }
+  | {
+      stage: "unavailable";
+      detail: AnnouncementDetail;
+      message: string;
+    };
 
 function parseStatusFilter(raw: string | null): AnnouncementStatusFilter {
   if (
@@ -123,6 +150,7 @@ export function AnnouncementListView() {
     page: page - 1,
     size: PAGE_SIZE,
   });
+  const refetchList = listQuery.refetch;
 
   const maxPage =
     listQuery.data && !listQuery.isPlaceholderData
@@ -136,29 +164,129 @@ export function AnnouncementListView() {
   }, [maxPage, page, updateFilters]);
 
   const cancelMutation = useCancelAnnouncementMutation();
-  const [cancelTarget, setCancelTarget] = useState<AnnouncementSummary | null>(null);
-  const [cancelError, setCancelError] = useState<string | null>(null);
-  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelState, setCancelState] = useState<CancelDialogState>({ stage: "closed" });
+  const [loadingCancelId, setLoadingCancelId] = useState<string | null>(null);
+  const cancelFetchControllerRef = useRef<AbortController | null>(null);
 
-  const handleOpenCancel = useCallback((item: AnnouncementSummary) => {
-    setCancelError(null);
-    setCancelTarget(item);
+  useEffect(() => {
+    return () => {
+      cancelFetchControllerRef.current?.abort();
+    };
   }, []);
 
+  const toOpenedCancelState = useCallback(
+    (detail: AnnouncementDetail): CancelDialogState => {
+      if (detail.status === "SCHEDULED") {
+        return { stage: "confirming", detail, submitting: false, error: null };
+      }
+      return {
+        stage: "unavailable",
+        detail,
+        message:
+          detail.status === "CANCELLED"
+            ? t("detail.notes.CANCELLED")
+            : tErrors("ANNOUNCEMENT_ALREADY_STARTED"),
+      };
+    },
+    [t, tErrors],
+  );
+
+  const handleOpenCancel = useCallback(
+    async (item: AnnouncementSummary) => {
+      if (loadingCancelId !== null) return;
+      cancelFetchControllerRef.current?.abort();
+      const controller = new AbortController();
+      cancelFetchControllerRef.current = controller;
+      setLoadingCancelId(item.id);
+      try {
+        const detail = await getAnnouncement(item.id, controller.signal);
+        if (controller.signal.aborted) return;
+        if (detail.status !== "SCHEDULED") {
+          void refetchList();
+        }
+        setCancelState(toOpenedCancelState(detail));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        notify.error(resolveAnnouncementErrorMessage(error, tErrors));
+        void refetchList();
+      } finally {
+        if (cancelFetchControllerRef.current === controller) {
+          cancelFetchControllerRef.current = null;
+          setLoadingCancelId(null);
+        }
+      }
+    },
+    [loadingCancelId, refetchList, tErrors, toOpenedCancelState],
+  );
+
   const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    setCancelBusy(true);
-    setCancelError(null);
-    try {
-      const latest = await getAnnouncement(cancelTarget.id);
-      await cancelMutation.mutateAsync({ id: latest.id, version: latest.version });
-      setCancelTarget(null);
-      notify.success(t("cancelDialog.success"));
-    } catch (error) {
-      setCancelError(resolveAnnouncementErrorMessage(error, tErrors));
-      void listQuery.refetch();
-    } finally {
-      setCancelBusy(false);
+    if (cancelState.stage === "confirming") {
+      const target = cancelState.detail;
+      setCancelState({ stage: "confirming", detail: target, submitting: true, error: null });
+      try {
+        await cancelMutation.mutateAsync({ id: target.id, version: target.version });
+        setCancelState({ stage: "closed" });
+        notify.success(t("cancelDialog.success"));
+      } catch (error) {
+        const code = announcementErrorCode(error);
+        const isConflict =
+          code === "ANNOUNCEMENT_STALE" ||
+          code === "ANNOUNCEMENT_ALREADY_STARTED" ||
+          (error instanceof ApiStatusError && error.status === 409);
+        if (isConflict) {
+          setCancelState({
+            stage: "conflict",
+            detail: target,
+            code:
+              code === "ANNOUNCEMENT_ALREADY_STARTED"
+                ? "ANNOUNCEMENT_ALREADY_STARTED"
+                : "ANNOUNCEMENT_STALE",
+            reloading: false,
+            reloadError: null,
+          });
+          void refetchList();
+          return;
+        }
+        setCancelState({
+          stage: "confirming",
+          detail: target,
+          submitting: false,
+          error: resolveAnnouncementErrorMessage(error, tErrors),
+        });
+      }
+      return;
+    }
+
+    if (cancelState.stage === "conflict") {
+      const target = cancelState.detail;
+      cancelFetchControllerRef.current?.abort();
+      const controller = new AbortController();
+      cancelFetchControllerRef.current = controller;
+      setCancelState({ ...cancelState, reloading: true, reloadError: null });
+      try {
+        const fresh = await getAnnouncement(target.id, controller.signal);
+        if (controller.signal.aborted) return;
+        void refetchList();
+        setCancelState(toOpenedCancelState(fresh));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setCancelState({
+          ...cancelState,
+          reloading: false,
+          reloadError: resolveAnnouncementErrorMessage(error, tErrors),
+        });
+      } finally {
+        if (cancelFetchControllerRef.current === controller) {
+          cancelFetchControllerRef.current = null;
+        }
+      }
+      return;
+    }
+
+    if (cancelState.stage === "unavailable") {
+      const targetId = cancelState.detail.id;
+      setCancelState({ stage: "closed" });
+      router.push(`/announcements/${targetId}`);
     }
   };
 
@@ -192,16 +320,17 @@ export function AnnouncementListView() {
               <IconButton
                 icon={<Ban />}
                 tone="danger"
+                disabled={loadingCancelId !== null}
                 tooltip={t("actions.cancelSchedule")}
                 aria-label={t("list.rowActionCancel", { title: item.title })}
-                onClick={() => handleOpenCancel(item)}
+                onClick={() => void handleOpenCancel(item)}
               />
             </>
           )}
         </div>
       );
     },
-    [canModify, handleOpenCancel, router, t],
+    [canModify, handleOpenCancel, loadingCancelId, router, t],
   );
 
   const columns = useMemo<ColumnDef<AnnouncementSummary>[]>(
@@ -330,6 +459,28 @@ export function AnnouncementListView() {
   const isInitialLoading = listQuery.isLoading && !listQuery.data;
   const isRefreshing = listQuery.isFetching && Boolean(listQuery.data);
 
+  const cancelDialogOpen = cancelState.stage !== "closed";
+  const cancelBusy =
+    (cancelState.stage === "confirming" && cancelState.submitting) ||
+    (cancelState.stage === "conflict" && cancelState.reloading);
+  const cancelDialogTone = cancelState.stage === "confirming" ? "danger" : "primary";
+  const cancelDialogConfirmLabel =
+    cancelState.stage === "conflict"
+      ? t("actions.reload")
+      : cancelState.stage === "unavailable"
+        ? t("actions.view")
+        : t("cancelDialog.confirm");
+  const cancelDialogCancelLabel =
+    cancelState.stage === "confirming" ? t("actions.keepScheduled") : t("actions.close");
+  const cancelDialogError =
+    cancelState.stage === "confirming"
+      ? cancelState.error
+      : cancelState.stage === "conflict"
+        ? (cancelState.reloadError ?? tErrors(cancelState.code))
+        : cancelState.stage === "unavailable"
+          ? cancelState.message
+          : null;
+
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -427,20 +578,28 @@ export function AnnouncementListView() {
       )}
 
       <ConfirmDialog
-        open={Boolean(cancelTarget)}
+        open={cancelDialogOpen}
         onOpenChange={(open) => {
-          if (!open) {
-            setCancelTarget(null);
-            setCancelError(null);
+          if (!open && !cancelBusy) {
+            setCancelState({ stage: "closed" });
           }
         }}
         title={t("cancelDialog.title")}
-        description={t("cancelDialog.description")}
-        confirmLabel={t("cancelDialog.confirm")}
-        cancelLabel={t("actions.keepScheduled")}
-        tone="danger"
+        description={
+          cancelState.stage === "closed" ? (
+            ""
+          ) : (
+            <AnnouncementCancelSummary
+              detail={cancelState.detail}
+              showHint={cancelState.stage === "confirming"}
+            />
+          )
+        }
+        confirmLabel={cancelDialogConfirmLabel}
+        cancelLabel={cancelDialogCancelLabel}
+        tone={cancelDialogTone}
         loading={cancelBusy}
-        error={cancelError}
+        error={cancelDialogError}
         onConfirm={() => void handleConfirmCancel()}
       />
     </div>

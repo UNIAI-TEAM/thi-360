@@ -236,9 +236,8 @@ export function AnnouncementStudentPicker({
   const inputId = useId();
   const errorId = useId();
   const search = useLocalDebouncedQuery();
-  const [open, setOpen] = useState(true);
 
-  const query = useAnnouncementStudentOptionsQuery(search.debouncedQ, open && !disabled);
+  const query = useAnnouncementStudentOptionsQuery(search.debouncedQ, !disabled);
 
   const selectedIds = new Set(selectedUsers.map((user) => user.userId));
   const atLimit = selectedUsers.length >= MAX_SELECTED_USERS;
@@ -280,11 +279,7 @@ export function AnnouncementStudentPicker({
           aria-describedby={error ? errorId : undefined}
           placeholder={t("form.selectedUsersPlaceholder")}
           autoComplete="off"
-          onFocus={() => setOpen(true)}
-          onChange={(event) => {
-            setOpen(true);
-            search.onChange(event.target.value);
-          }}
+          onChange={(event) => search.onChange(event.target.value)}
           className={cn("pl-9", search.searchText && "pr-9")}
         />
         {search.searchText && !disabled && (
