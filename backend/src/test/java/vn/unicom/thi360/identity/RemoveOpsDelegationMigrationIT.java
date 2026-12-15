@@ -48,9 +48,11 @@ class RemoveOpsDelegationMigrationIT {
                 PG.getPassword());
         var db = new JdbcTemplate(ds);
 
-        var pre = configure(ds).target("202612150320").load();
+        var pre = configure(ds).target("202612150340").load();
         pre.migrate();
 
+        assertThat(db.queryForObject("SELECT to_regclass('support.business_calendar_year') IS NOT NULL", Boolean.class))
+                .isTrue();
         assertThat(db.queryForObject("SELECT to_regclass('identity.ops_delegation') IS NOT NULL", Boolean.class))
                 .isTrue();
 
@@ -129,6 +131,8 @@ class RemoveOpsDelegationMigrationIT {
     }
 
     private static void assertPostMigrationSchema(JdbcTemplate db) {
+        assertThat(db.queryForObject("SELECT to_regclass('support.business_calendar_year') IS NOT NULL", Boolean.class))
+                .isTrue();
         assertThat(db.queryForObject("SELECT to_regclass('identity.ops_delegation') IS NULL", Boolean.class))
                 .isTrue();
         assertThat(db.queryForObject("""

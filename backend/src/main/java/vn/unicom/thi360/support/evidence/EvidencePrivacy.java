@@ -151,10 +151,11 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
             @jakarta.validation.constraints.NotNull Instant reviewAt) {}
 
     void hold(UUID file, Hold cmd) {
-        access.queues(access.currentSession(), QueueAction.MODIFY);
+        Session actor = access.currentSession();
+        access.queues(actor, QueueAction.MODIFY);
         var item = files.lock(file);
         if (item.ticket() == null) throw EvidenceService.missing();
-        var actor = authorize(item, QueueAction.MODIFY);
+        reauthorize(actor, item, QueueAction.MODIFY);
         if (item.held()
                 || item.state() != EvidenceService.State.READY
                 || !files.alive(item)
@@ -202,10 +203,11 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
     private record Held(EvidenceService.Item item, Session actor) {}
 
     private Held held(UUID file, UUID caseId, QueueAction action) {
-        access.queues(access.currentSession(), action);
+        Session actor = access.currentSession();
+        access.queues(actor, action);
         var item = files.lock(file);
         if (item.ticket() == null) throw EvidenceService.missing();
-        var actor = authorize(item, action);
+        reauthorize(actor, item, action);
         if (!item.held()
                 || !db.queryForList(
                                 "SELECT case_id FROM support.evidence_hold WHERE file_id=?",
@@ -213,12 +215,6 @@ LEFT JOIN support.ticket t ON t.id=m.ticket_id WHERE e.owner_id=? OR t.owner_id=
                                 file)
                         .contains(caseId)) throw EvidenceService.missing();
         return new Held(item, actor);
-    }
-
-    private Session authorize(EvidenceService.Item item, QueueAction action) {
-        Session session = access.currentSession();
-        reauthorize(session, item, action);
-        return session;
     }
 
     private void reauthorize(Session session, EvidenceService.Item item, QueueAction action) {
