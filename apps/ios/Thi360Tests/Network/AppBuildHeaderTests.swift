@@ -252,9 +252,24 @@ final class AppBuildHeaderTests: XCTestCase {
 
     func testAttemptAssetSourceAndMobileAPIClientAttachThreeHeaders() async throws {
         let transport = ContractFakeTransport()
-        var capturedMobileRequest: HTTPRequest?
+        final class RequestCapture: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: RecordedHTTPRequest?
+            func set(_ req: RecordedHTTPRequest) {
+                lock.lock()
+                value = req
+                lock.unlock()
+            }
+            func get() -> RecordedHTTPRequest? {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+        }
+
+        let capturedMobile = RequestCapture()
         transport.register(method: .get, path: "/api/v1/me/events") { req in
-            capturedMobileRequest = req
+            capturedMobile.set(req)
             return (HTTPResponse(status: .unauthorized), HTTPBody(Data(#"{"code":"UNAUTHORIZED"}"#.utf8)))
         }
         let tokenStore = InMemoryTokenStore()
@@ -267,13 +282,13 @@ final class AppBuildHeaderTests: XCTestCase {
             localeProvider: { .vi }
         )
         _ = try? await apiClient.makeRealtimeClient(account: "acc-1").streamMyEvents()
-        XCTAssertEqual(capturedMobileRequest?.headerFields[Thi360RequestHeaders.platformField], "IOS")
-        XCTAssertEqual(capturedMobileRequest?.headerFields[Thi360RequestHeaders.appBuildField], "202612141332")
-        XCTAssertEqual(capturedMobileRequest?.headerFields[Thi360RequestHeaders.appVersionField], "1.0.2")
+        XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.platformField), "IOS")
+        XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.appBuildField), "202612141332")
+        XCTAssertEqual(capturedMobile.get()?.header(Thi360RequestHeaders.appVersionField), "1.0.2")
 
-        var capturedAssetRequest: HTTPRequest?
-        transport.register(method: .get, path: "/api/v1/attempts/att-1/assets/asset-1") { req in
-            capturedAssetRequest = req
+        let capturedAsset = RequestCapture()
+        transport.register(method: .get, path: "/api/v1/me/attempts/att-1/assets/asset-1") { req in
+            capturedAsset.set(req)
             return (HTTPResponse(status: .notFound), HTTPBody(Data(#"{"code":"ASSET_NOT_FOUND"}"#.utf8)))
         }
         let assetSource = AttemptAssetSource(
@@ -285,10 +300,10 @@ final class AppBuildHeaderTests: XCTestCase {
             buildInfo: buildInfo,
             apiErrorCodes: ApiErrorCodes()
         )
-        _ = try? await assetSource.data(for: .attempt(assetId: "asset-1"))
-        XCTAssertEqual(capturedAssetRequest?.headerFields[Thi360RequestHeaders.platformField], "IOS")
-        XCTAssertEqual(capturedAssetRequest?.headerFields[Thi360RequestHeaders.appBuildField], "202612141332")
-        XCTAssertEqual(capturedAssetRequest?.headerFields[Thi360RequestHeaders.appVersionField], "1.0.2")
+        _ = try? await assetSource.load(.attempt(assetId: "asset-1"))
+        XCTAssertEqual(capturedAsset.get()?.header(Thi360RequestHeaders.platformField), "IOS")
+        XCTAssertEqual(capturedAsset.get()?.header(Thi360RequestHeaders.appBuildField), "202612141332")
+        XCTAssertEqual(capturedAsset.get()?.header(Thi360RequestHeaders.appVersionField), "1.0.2")
     }
 
     func testOutboundEnumGuardListsCoverAllRequestEnumParamsAndBodyFieldsInMobileOpenApi() throws {
