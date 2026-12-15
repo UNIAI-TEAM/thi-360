@@ -1,0 +1,316 @@
+import Foundation
+import XCTest
+@testable import Thi360
+
+final class RealtimeHubTests: XCTestCase {
+    private let sessionA = RealtimeSessionContext(accountId: "acc-A", principal: "principal-A", epoch: 1)
+    private let sessionA2 = RealtimeSessionContext(accountId: "acc-A", principal: "principal-A", epoch: 2)
+
+    func testLifecycleReadySilenceBackoffAndBackgroundDeferredReconnect() async {
+        let clock = FakeRealtimeClock()
+        let driver = MockSseHubDriver()
+        let stream1 = driver.enqueueOpen()
+        let stream2 = driver.enqueueOpen()
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        driver.enqueue { _ in .rejected(statusCode: 503, code: nil) }
+        let stream7 = driver.enqueueOpen()
+
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+        await hub.setSession(sessionA)
+        await clock.settle()
+        XCTAssertEqual(driver.openCalls.count, 0, "Must not open stream with zero subscribers")
+
+        let received = LockedBox<[SyncReason]>([])
+        let subTask = Task {
+            let stream = await hub.subscribe(topic: .attempt, key: "att-1")
+            for await reasons in stream {
+                received.append(contentsOf: reasons)
+            }
+        }
+        defer { subTask.cancel() }
+
+        let opened1 = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened1)
+        let healthBeforeReady = await hub.health()
+        XCTAssertEqual(healthBeforeReady, .connecting)
+
+        stream1.send(SseFrame(event: "ready"))
+        let becameHealthy = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(becameHealthy)
+        let gotReady = await waitUntilCondition { received.snapshot().contains(.ready) }
+        XCTAssertTrue(gotReady)
+
+        // Silence 60s marks channel unhealthy and triggers 5s -> 10s -> 30s -> 60s backoff without emitting GETs.
+        await clock.advance(by: .seconds(60))
+        let becameSilent = await waitUntilCondition { await hub.health() == .unhealthy(.silent) }
+        XCTAssertTrue(becameSilent)
+        XCTAssertTrue(stream1.isClosed)
+
+        let countBeforeReconnects = received.snapshot().count
+        await clock.advance(by: .seconds(5))
+        let opened2 = await waitUntilCondition { driver.openCalls.count == 2 }
+        XCTAssertTrue(opened2, "First reconnect fires at 5s")
+        XCTAssertEqual(received.snapshot().count, countBeforeReconnects, "Reconnect must not trigger GETs")
+
+        // Ready timeout (10s without ready) -> unhealthy(.readyTimeout), next reconnect at 10s.
+        await clock.advance(by: .seconds(10))
+        let readyTimedOut = await waitUntilCondition { await hub.health() == .unhealthy(.readyTimeout) }
+        XCTAssertTrue(readyTimedOut)
+        XCTAssertTrue(stream2.isClosed)
+
+        await clock.advance(by: .seconds(10))
+        let opened3 = await waitUntilCondition { driver.openCalls.count == 3 }
+        XCTAssertTrue(opened3, "Second reconnect fires at 10s")
+
+        await clock.advance(by: .seconds(30))
+        let opened4 = await waitUntilCondition { driver.openCalls.count == 4 }
+        XCTAssertTrue(opened4, "Third reconnect fires at 30s")
+
+        await clock.advance(by: .seconds(60))
+        let opened5 = await waitUntilCondition { driver.openCalls.count == 5 }
+        XCTAssertTrue(opened5, "Fourth reconnect fires at 60s")
+
+        // Background defers reconnects completely.
+        await hub.setForeground(false)
+        await clock.advance(by: .seconds(600))
+        XCTAssertEqual(driver.openCalls.count, 5, "No reconnect allowed while in background")
+
+        // Returning to foreground retries immediately and resets backoff on ready.
+        await hub.setForeground(true)
+        let opened6 = await waitUntilCondition { driver.openCalls.count == 6 }
+        XCTAssertTrue(opened6)
+        await clock.advance(by: .seconds(60))
+        let opened7 = await waitUntilCondition { driver.openCalls.count == 7 }
+        XCTAssertTrue(opened7)
+        stream7.send(SseFrame(event: "ready"))
+        let healthyAgain = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthyAgain)
+        XCTAssertEqual(effectiveInterval(.seconds(3), .healthy(lastFrameAt: .zero)), .seconds(60))
+        XCTAssertEqual(effectiveInterval(.seconds(90), .healthy(lastFrameAt: .zero)), .seconds(90))
+        XCTAssertEqual(effectiveInterval(.seconds(3), .unhealthy(.error)), .seconds(3))
+
+        subTask.cancel()
+        let closedOnLastUnsub = await waitUntilCondition { stream7.isClosed }
+        XCTAssertTrue(closedOnLastUnsub, "Stream must close when last subscriber leaves")
+    }
+
+    func testEvictedRequiresBackgroundThenActiveCycleAfterEvent() async {
+        let clock = FakeRealtimeClock()
+        let driver = MockSseHubDriver()
+        let stream1 = driver.enqueueOpen()
+        let stream2 = driver.enqueueOpen()
+
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+        await hub.setSession(sessionA)
+
+        let subTask = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { subTask.cancel() }
+
+        let opened1 = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened1)
+        stream1.send(SseFrame(event: "ready"))
+        let healthy1 = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthy1)
+
+        stream1.send(SseFrame(event: "evicted"))
+        let evicted = await waitUntilCondition { await hub.health() == .unhealthy(.evicted) }
+        XCTAssertTrue(evicted)
+        XCTAssertTrue(stream1.isClosed)
+
+        await clock.advance(by: .seconds(300))
+        XCTAssertEqual(driver.openCalls.count, 1, "Evicted must not auto-reconnect on timer")
+
+        await hub.setForeground(true)
+        await clock.advance(by: .seconds(60))
+        XCTAssertEqual(driver.openCalls.count, 1, "Already-active foreground without background cycle must not reconnect after evicted")
+
+        await hub.setForeground(false)
+        await clock.settle()
+        await hub.setForeground(true)
+        let opened2 = await waitUntilCondition { driver.openCalls.count == 2 }
+        XCTAssertTrue(opened2, "Background -> active cycle after evicted must reopen stream")
+        stream2.send(SseFrame(event: "ready"))
+        let healthy2 = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthy2)
+    }
+
+    func testForbidden403BlocksUntilSessionEpochChanges() async {
+        let clock = FakeRealtimeClock()
+        let driver = MockSseHubDriver()
+        driver.enqueue { _ in .rejected(statusCode: 403, code: "FORBIDDEN") }
+        let stream2 = driver.enqueueOpen()
+
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+        await hub.setSession(sessionA)
+
+        let subTask = Task {
+            let stream = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in stream {}
+        }
+        defer { subTask.cancel() }
+
+        let forbidden = await waitUntilCondition { await hub.health() == .unhealthy(.forbidden) }
+        XCTAssertTrue(forbidden)
+
+        await clock.advance(by: .seconds(300))
+        await hub.setForeground(false)
+        await hub.setForeground(true)
+        await hub.setSession(sessionA)
+        await clock.advance(by: .seconds(60))
+        XCTAssertEqual(driver.openCalls.count, 1, "403 must block reconnects while session epoch is unchanged")
+
+        await hub.setSession(sessionA2)
+        let reopened = await waitUntilCondition { driver.openCalls.count == 2 }
+        XCTAssertTrue(reopened, "New session epoch must clear 403 block and open stream")
+        stream2.send(SseFrame(event: "ready"))
+        let healthy = await waitUntilCondition { await hub.health().isHealthy }
+        XCTAssertTrue(healthy)
+    }
+
+    func testTopicKeyFilteringResyncAndStoppedSubscriberNeverRestarts() async {
+        let clock = FakeRealtimeClock()
+        let driver = MockSseHubDriver()
+        let stream1 = driver.enqueueOpen()
+
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+        await hub.setSession(sessionA)
+
+        let subA = LockedBox<[SyncReason]>([])
+        let subB = LockedBox<[SyncReason]>([])
+
+        let taskA = Task {
+            let stream = await hub.subscribe(topic: .attempt, key: "att-A")
+            for await reasons in stream {
+                subA.append(contentsOf: reasons)
+            }
+        }
+        let taskB = Task {
+            let stream = await hub.subscribe(topic: .attempt, key: "att-B")
+            for await reasons in stream {
+                subB.append(contentsOf: reasons)
+            }
+        }
+        defer {
+            taskA.cancel()
+            taskB.cancel()
+        }
+
+        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened)
+        stream1.send(SseFrame(event: "ready"))
+        let gotReady = await waitUntilCondition { subA.snapshot().count == 1 && subB.snapshot().count == 1 }
+        XCTAssertTrue(gotReady)
+
+        // Frame for key B must not trigger key A.
+        stream1.send(SseFrame(event: "attempt", key: "att-B"))
+        let gotB = await waitUntilCondition { subB.snapshot().count == 2 }
+        XCTAssertTrue(gotB)
+        await clock.settle()
+        XCTAssertEqual(subA.snapshot().count, 1, "Wrong key frame must not trigger subscriber A")
+
+        // resync triggers all active subscribers once.
+        stream1.send(SseFrame(event: "resync"))
+        let gotResync = await waitUntilCondition {
+            subA.snapshot().last == .resync && subB.snapshot().last == .resync
+        }
+        XCTAssertTrue(gotResync)
+
+        // Unsubscribing B prevents further frames from reaching B.
+        taskB.cancel()
+        await clock.settle()
+        let bCountAfterStop = subB.snapshot().count
+        stream1.send(SseFrame(event: "attempt", key: "att-B"))
+        stream1.send(SseFrame(event: "attempt", key: "att-A"))
+        let gotA = await waitUntilCondition { subA.snapshot().count == 3 }
+        XCTAssertTrue(gotA)
+        XCTAssertEqual(subB.snapshot().count, bCountAfterStop, "Stopped subscriber must not receive frames")
+    }
+
+    func testBackgroundDuringConnectingPreventsStreamAndLogoutStopsBackoff() async {
+        let clock = FakeRealtimeClock()
+        let driver = MockSseHubDriver()
+        let openGate = TestAsyncGate()
+        let lateStream = MockSseStreamController()
+
+        driver.enqueue { session in
+            await openGate.enterAndWait()
+            return .open(principal: session.principal, frames: lateStream.stream, close: { lateStream.markClosed() })
+        }
+
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: clock, initiallyForeground: true)
+        await hub.setSession(sessionA)
+
+        let subTask = Task {
+            let stream = await hub.subscribe(topic: .attempt, key: "att-1")
+            for await _ in stream {}
+        }
+        defer { subTask.cancel() }
+
+        await openGate.waitUntilEntered()
+        await hub.setForeground(false)
+        await openGate.release()
+        await clock.settle()
+
+        XCTAssertTrue(lateStream.isClosed, "Stream completing after backgrounding must be closed immediately")
+        let healthAfterBg = await hub.health()
+        XCTAssertEqual(healthAfterBg, .idle)
+
+        // Logout clears session and prevents backoff from ever reconnecting.
+        await hub.setSession(nil)
+        await hub.setForeground(true)
+        await clock.advance(by: .seconds(600))
+        XCTAssertEqual(driver.openCalls.count, 1, "Signed-out hub must never open stream after backoff")
+    }
+
+    @MainActor
+    func testSyncGateCoalescesMultipleInFlightReasonsIntoSingleFollowUp() async {
+        let gate = TestAsyncGate()
+        var runCount = 0
+        var batches: [[SyncReason]] = []
+
+        let syncGate = RealtimeSyncGate { _, reasons in
+            runCount += 1
+            batches.append(reasons)
+            if runCount == 1 {
+                await gate.enterAndWait()
+            }
+        }
+
+        syncGate.request(.signal)
+        await gate.waitUntilEntered()
+
+        syncGate.request(.signal)
+        syncGate.request(.push)
+        syncGate.request(.resync)
+        syncGate.request(.signal)
+
+        await gate.release()
+        let finished = await waitUntilCondition { await MainActor.run { runCount == 2 } }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(runCount, 2, "Multiple reasons during in-flight GET must produce exactly one follow-up GET")
+        XCTAssertEqual(batches[0], [.signal])
+        XCTAssertEqual(batches[1], [.signal, .push, .resync])
+    }
+}
+
+private final class LockedBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+
+    init(_ value: T) {
+        self.value = value
+    }
+
+    func snapshot() -> T {
+        lock.withLock { value }
+    }
+
+    func append<E>(contentsOf elements: [E]) where T == [E] {
+        lock.withLock { value.append(contentsOf: elements) }
+    }
+}

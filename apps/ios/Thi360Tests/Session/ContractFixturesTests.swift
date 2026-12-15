@@ -85,7 +85,10 @@ final class ContractFixturesTests: XCTestCase {
         Operations.getMyNotification.id,
         Operations.markMyNotificationRead.id,
         Operations.registerMyPushDevice.id,
-        Operations.unregisterMyPushDevice.id
+        Operations.unregisterMyPushDevice.id,
+        Operations.streamMyEvents.id,
+        Operations.getMyAvatarSource.id,
+        Operations.updateMyAvatarFocus.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
@@ -621,7 +624,8 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.MeResponse.self, from: data, decoder: decoder)
             case (Operations.getMyProfile.id, 200),
                  (Operations.updateMyProfile.id, 200),
-                 (Operations.replaceMyAvatar.id, 200):
+                 (Operations.replaceMyAvatar.id, 200),
+                 (Operations.updateMyAvatarFocus.id, 200):
                 try verifyDecodes(Components.Schemas.ProfileResponse.self, from: data, decoder: decoder)
             case (Operations.startRegistration.id, 200),
                  (Operations.resendRegistrationCode.id, 200):
@@ -726,6 +730,10 @@ final class ContractFixturesTests: XCTestCase {
                  (Operations.sendVerification.id, 429),
                  (Operations.verify.id, 422):
                 try verifyDecodes(Components.Schemas.EmailCodeErrorResponse.self, from: data, decoder: decoder)
+            case (Operations.streamMyEvents.id, 401),
+                 (Operations.streamMyEvents.id, 403),
+                 (Operations.markAllMyNotificationsRead.id, 409):
+                try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
             case (_, let status) where status >= 400:
                 try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
             default:

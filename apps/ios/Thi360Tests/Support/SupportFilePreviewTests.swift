@@ -68,4 +68,93 @@ final class SupportFilePreviewTests: XCTestCase {
         XCTAssertNil(preview.item)
         XCTAssertTrue(preview.failed)
     }
+
+    @MainActor func testPreviewMonitorKeeps5SecondHeadAndRunsImmediateHeadOnMatchingUploadSignal() async {
+        let ticketA = UUID()
+        let ticketB = UUID()
+        let fileId = UUID()
+
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: "p1", epoch: 1))
+        let preSub = Task {
+            let s = await hub.subscribe(topic: .learnerBell, key: nil)
+            for await _ in s {}
+        }
+        defer { preSub.cancel() }
+        _ = await waitUntilCondition { driver.openCalls.count == 1 }
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // Case 1: Keeps 5s HEAD even when healthy + immediate HEAD on matching signal -> revoked when HEAD returns false.
+        do {
+            let clock = FakeRealtimeClock()
+            let countLock = NSLock()
+            var headCalls = 0
+            var revoked = false
+
+            let monitorTask = Task {
+                await SupportFilePreviewMonitor.monitor(
+                    ticketId: ticketA,
+                    fileId: fileId,
+                    interval: .seconds(5),
+                    clock: clock,
+                    realtimeHub: hub,
+                    headCheck: {
+                        let call = countLock.withLock { () -> Int in
+                            headCalls += 1
+                            return headCalls
+                        }
+                        return call < 2 // 1st (5s) ok, 2nd (signal) revoked!
+                    },
+                    onRevoked: {
+                        revoked = true
+                    }
+                )
+            }
+
+            await clock.waitForWaiter()
+            await clock.advance(by: .seconds(5))
+            let got5sHead = await waitUntilCondition { countLock.withLock { headCalls } == 1 }
+            XCTAssertTrue(got5sHead, "D-6: HEAD must still run every 5s when SSE channel is healthy")
+            XCTAssertFalse(revoked)
+
+            // Non-matching ticketId ignored.
+            sseStream.send(SseFrame(event: "support.upload", key: ticketB.uuidString.lowercased()))
+            await clock.settle()
+            XCTAssertEqual(countLock.withLock { headCalls }, 1)
+
+            // Matching ticketId triggers immediate HEAD -> returns false -> revokes preview!
+            sseStream.send(SseFrame(event: "support.upload", key: ticketA.uuidString.lowercased()))
+            await monitorTask.value
+            XCTAssertEqual(countLock.withLock { headCalls }, 2)
+            XCTAssertTrue(revoked, "Rejected HEAD after support.upload signal must close preview")
+        }
+
+        // Case 2: Network error on HEAD closes preview immediately.
+        do {
+            let clock = FakeRealtimeClock()
+            var revoked = false
+            let monitorTask = Task {
+                await SupportFilePreviewMonitor.monitor(
+                    ticketId: ticketA,
+                    fileId: fileId,
+                    interval: .seconds(5),
+                    clock: clock,
+                    realtimeHub: hub,
+                    headCheck: {
+                        throw URLError(.networkConnectionLost)
+                    },
+                    onRevoked: {
+                        revoked = true
+                    }
+                )
+            }
+            await clock.waitForWaiter()
+            await clock.advance(by: .seconds(5))
+            await monitorTask.value
+            XCTAssertTrue(revoked, "Network error on HEAD must close preview")
+        }
+    }
 }

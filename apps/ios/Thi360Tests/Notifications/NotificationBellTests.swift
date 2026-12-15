@@ -17,6 +17,7 @@ final class NotificationBellTests: XCTestCase {
             transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/00000000-0000-7000-8000-000000000001/read", statusCode: 204)
             transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/read-all", statusCode: 204)
         }
+        sessionStore.apiClient.principalStore.bind("principal-test-bell")
 
         let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
         let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
@@ -229,6 +230,7 @@ final class NotificationBellTests: XCTestCase {
             transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/00000000-0000-4000-8000-000000000001/read", statusCode: 204)
             transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/read-all", statusCode: 204)
         }
+        sessionStore.apiClient.principalStore.bind("principal-test-ann")
 
         XCTAssertEqual(NotificationBellModel.pollInterval, .seconds(60))
 
@@ -529,5 +531,76 @@ final class NotificationBellTests: XCTestCase {
         }
         XCTAssertTrue(arrivedItem.isUnread, "Stale 204 from read-all must leave newly arrived notification unread")
         XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/read-all"), 1)
+    }
+
+    func testForegroundPushCoalescesWithSseSignalAndReadAllSendsExpectedPrincipal() async throws {
+        let principal = "principal-bell-sync-1"
+        let inFlightGate = TestAsyncGate()
+        let driver = MockSseHubDriver()
+        let sseStream = driver.enqueueOpen()
+        let hub = RealtimeHub(openStream: driver.makeOpener(), clock: FakeRealtimeClock())
+        await hub.setSession(RealtimeSessionContext(accountId: "acc-1", principal: principal, epoch: 1))
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.enqueue(method: .get, path: "/api/v1/me/notifications/unread-count", handlers: [
+                { _ in
+                    await inFlightGate.enterAndWait()
+                    return ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: Data(#"{"count":1}"#.utf8),
+                        headers: ["Thi360-Principal": principal]
+                    )
+                },
+                { _ in
+                    ContractFakeTransport.jsonResponse(
+                        statusCode: 200,
+                        data: Data(#"{"count":4}"#.utf8),
+                        headers: ["Thi360-Principal": principal]
+                    )
+                }
+            ])
+            transport.registerEmpty(
+                method: .post,
+                path: "/api/v1/me/notifications/read-all",
+                statusCode: 204,
+                headers: ["Thi360-Principal": principal]
+            )
+        }
+        sessionStore.apiClient.principalStore.bind(principal)
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock(), realtimeHub: hub)
+        bell.start(isSceneActive: true)
+        defer { bell.stop() }
+
+        await inFlightGate.waitUntilEntered()
+        let opened = await waitUntilCondition { driver.openCalls.count == 1 }
+        XCTAssertTrue(opened)
+        sseStream.send(SseFrame(event: "ready"))
+        _ = await waitUntilCondition { await hub.health().isHealthy }
+
+        // While GET #1 is in flight, both foreground push AND SSE learner.bell arrive -> coalesce to ONE follow-up GET!
+        sseStream.send(SseFrame(event: "learner.bell"))
+        bell.requestSync(reason: .push)
+        await hub.notifyExternalSync(topic: .learnerBell, reason: .push)
+
+        await inFlightGate.release()
+        let updated = await waitUntilCondition { await MainActor.run { bell.unreadCount == 4 } }
+        XCTAssertTrue(updated)
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"),
+            2,
+            "Foreground push and SSE signal during an in-flight GET must coalesce into exactly one follow-up GET"
+        )
+
+        let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+        await listVM.markAllRead()
+        let readAllReq = try XCTUnwrap(
+            transport.recordedRequests.first { $0.method == .post && $0.path.hasPrefix("/api/v1/me/notifications/read-all") }
+        )
+        XCTAssertTrue(readAllReq.path.contains("supports=ANNOUNCEMENT"), "Read-all must send supports=ANNOUNCEMENT: \(readAllReq.path)")
+        XCTAssertTrue(readAllReq.path.contains("expectedPrincipal=\(principal)"), "Read-all must send expectedPrincipal: \(readAllReq.path)")
     }
 }
