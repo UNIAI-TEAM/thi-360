@@ -151,7 +151,7 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     ).toBeNull();
     expect(
       within(detailContainer).getByText(
-        "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò, quyền Xem phiếu hỗ trợ và được giao nhóm này.",
+        "Bạn đang ở chế độ chỉ xem. Để thêm hoặc gỡ thành viên, bạn cần quyền Gán vai trò và quyền Xem phiếu hỗ trợ.",
       ),
     ).toBeInTheDocument();
     expect(detailContainer.textContent).not.toContain(GROUP_UUID);
@@ -504,5 +504,42 @@ describe("Phân quyền màn Nhóm hỗ trợ và nhãn RBAC (AC-3)", () => {
     expect(fallbackUpdatePerms.mock.calls[0]?.[1].permissionCodes).toEqual(
       expect.arrayContaining(["REPORT.VIEW", "REPORT.EXPORT", "REPORT.MANAGE", "AUDIT.VIEW"]),
     );
+  });
+
+  it("UNI-3375: quản trị hệ thống (APP) ở nhóm mới tạo chưa có thành viên vẫn hiện nút Thêm thành viên theo cờ máy chủ", async () => {
+    const sysAdminSession: Session = {
+      id: "sys-admin-1",
+      username: "sys_admin",
+      fullName: "Quản trị hệ thống",
+      realm: "APP",
+      access: "MANAGE",
+      homeUrl: "http://localhost:3001",
+      permissions: ["USER.ASSIGN", "SUPPORT.VIEW", "SUPPORT.MANAGE", "REPORT.VIEW", "REPORT.MANAGE"],
+    };
+    const emptyNewGroup: SupportGroup = {
+      id: GROUP_UUID,
+      nameVi: "Nhóm mới tạo",
+      nameEn: "Newly created team",
+      status: "ACTIVE",
+      intake: false,
+      activeMemberCount: 0,
+      version: 0,
+      canManageMembers: true,
+    };
+    const deps = makeDeps({
+      getSupportGroup: vi.fn(async () => emptyNewGroup),
+      listSupportGroupMembers: vi.fn(async () => []),
+    });
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => sysAdminSession}>
+        <SupportGroupDetailView groupId={GROUP_UUID} deps={deps} />
+      </SessionProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Thêm thành viên" })).toBeEnabled();
+    expect(
+      await screen.findByText("Bạn có thể thêm thành viên bằng nút Thêm thành viên."),
+    ).toBeInTheDocument();
   });
 });
