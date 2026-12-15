@@ -312,7 +312,7 @@ fun ProfileScreen(
             loadedUsername = loadedProfile?.username,
         ) == true
         if (shouldRefresh) {
-            deps.profileStore.refresh()
+            scope.launch { deps.profileStore.refresh() }
         }
     }
 
