@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
@@ -120,6 +120,11 @@ export function SupportGroupDetailView({
   const primaryName = group ? primaryGroupName(group, locale) : null;
   useSetBreadcrumbLeaf(primaryName);
 
+  useEffect(() => {
+    if (!primaryName) return;
+    document.title = `${t("detail.documentTitle", { name: primaryName })} · thi360.vn`;
+  }, [primaryName, t]);
+
   const canManageMembers =
     Boolean(group) &&
     ((session.status === "ready" && session.session.realm === "MASTER") ||
@@ -198,14 +203,13 @@ export function SupportGroupDetailView({
           const member = row.original;
           return (
             <div className="flex justify-end">
-              <Tooltip content={t("detail.removeTooltip")}>
-                <IconButton
-                  tone="danger"
-                  icon={<UserMinus />}
-                  aria-label={t("detail.removeAria", { username: member.username })}
-                  onClick={() => openRemoveMember(member)}
-                />
-              </Tooltip>
+              <IconButton
+                tone="danger"
+                icon={<UserMinus />}
+                aria-label={t("detail.removeAria", { username: member.username })}
+                tooltip={t("detail.removeTooltip")}
+                onClick={() => openRemoveMember(member)}
+              />
             </div>
           );
         },
@@ -236,14 +240,13 @@ export function SupportGroupDetailView({
           }
           actions={
             canManageMembers ? (
-              <Tooltip content={t("detail.removeTooltip")}>
-                <IconButton
-                  tone="danger"
-                  icon={<UserMinus />}
-                  aria-label={t("detail.removeAria", { username: member.username })}
-                  onClick={() => openRemoveMember(member)}
-                />
-              </Tooltip>
+              <IconButton
+                tone="danger"
+                icon={<UserMinus />}
+                aria-label={t("detail.removeAria", { username: member.username })}
+                tooltip={t("detail.removeTooltip")}
+                onClick={() => openRemoveMember(member)}
+              />
             ) : undefined
           }
         />

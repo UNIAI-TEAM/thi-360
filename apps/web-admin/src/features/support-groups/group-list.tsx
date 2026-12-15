@@ -8,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
@@ -20,7 +21,6 @@ import {
   Skeleton,
   StatusChip,
   Table,
-  Tooltip,
   type TableCards,
 } from "@thi360/ui";
 import {
@@ -192,13 +192,12 @@ export function SupportGroupsListView({
       const displayName = primaryGroupName(group, locale);
       return (
         <div className="flex items-center justify-end gap-0.5">
-          <Tooltip content={t("actions.rename")}>
-            <IconButton
-              icon={<Pencil />}
-              aria-label={t("actions.renameAria", { name: displayName })}
-              onClick={() => openRename(group)}
-            />
-          </Tooltip>
+          <IconButton
+            icon={<Pencil />}
+            aria-label={t("actions.renameAria", { name: displayName })}
+            tooltip={t("actions.rename")}
+            onClick={() => openRename(group)}
+          />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton
@@ -219,14 +218,13 @@ export function SupportGroupsListView({
                     <span>{t("actions.makeIntake")}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    destructive
-                    disabled
-                    title={t("actions.suspendIntakeHint")}
-                  >
+                  <DropdownMenuItem destructive disabled>
                     <PowerOff aria-hidden />
                     <span>{t("actions.suspend")}</span>
                   </DropdownMenuItem>
+                  <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal leading-snug">
+                    {t("actions.suspendIntakeHint")}
+                  </DropdownMenuLabel>
                 </>
               ) : (
                 <>

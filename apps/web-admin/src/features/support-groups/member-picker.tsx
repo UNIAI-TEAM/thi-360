@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, cn, Input } from "@thi360/ui";
 import { Search, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   SUPPORT_GROUPS_QUERY_KEYS,
   type SupportGroupMemberCandidate,
@@ -12,6 +12,9 @@ import {
 } from "./api";
 
 const SEARCH_DEBOUNCE_MS = 180;
+const PANEL_RIGHT_THRESHOLD_PX = 304;
+
+type PanelAlign = "auto" | "start" | "end";
 
 export interface MemberPickerProps {
   groupId: string;
@@ -31,10 +34,21 @@ export function MemberPicker({
   const [searchText, setSearchText] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [panelAlign, setPanelAlign] = useState<PanelAlign>("auto");
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+
+  const measureAlign = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) {
+      setPanelAlign("auto");
+      return;
+    }
+    setPanelAlign(rect.right >= PANEL_RIGHT_THRESHOLD_PX ? "end" : "start");
+  }, []);
 
   useEffect(() => {
     const trimmed = searchText.trim();
@@ -74,11 +88,21 @@ export function MemberPicker({
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [open]);
+    window.addEventListener("resize", measureAlign);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("resize", measureAlign);
+    };
+  }, [measureAlign, open]);
+
+  useEffect(() => {
+    if (!open || clampedActive < 0) return;
+    const activeEl = listRef.current?.querySelector<HTMLElement>("[data-highlighted]");
+    activeEl?.scrollIntoView?.({ block: "nearest" });
+  }, [clampedActive, open]);
 
   const handlePick = (candidate: SupportGroupMemberCandidate) => {
-    close(false);
+    close(true);
     onSelect(candidate);
   };
 
@@ -102,7 +126,17 @@ export function MemberPicker({
   };
 
   return (
-    <div ref={rootRef} className="relative inline-flex">
+    <div
+      ref={rootRef}
+      className="relative inline-flex"
+      onBlur={(event) => {
+        if (!open) return;
+        const nextTarget = event.relatedTarget as Node | null;
+        if (!nextTarget || !rootRef.current?.contains(nextTarget)) {
+          close(false);
+        }
+      }}
+    >
       <Button
         ref={triggerRef}
         type="button"
@@ -115,6 +149,7 @@ export function MemberPicker({
         onClick={() => {
           if (open) close(false);
           else {
+            measureAlign();
             setActiveIndex(0);
             setOpen(true);
           }
@@ -128,7 +163,14 @@ export function MemberPicker({
         <div
           role="dialog"
           aria-label={t("picker.ariaLabel")}
-          className="absolute top-full right-0 z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md"
+          className={cn(
+            "absolute top-full z-50 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+            panelAlign === "start"
+              ? "left-0"
+              : panelAlign === "end"
+                ? "right-0"
+                : "left-0 @md:left-auto @md:right-0",
+          )}
         >
           <div className="border-b border-border p-1.5">
             <Input
@@ -148,7 +190,9 @@ export function MemberPicker({
               spellCheck={false}
               value={searchText}
               onChange={(event) => {
-                setSearchText(event.target.value);
+                const nextValue = event.target.value;
+                setSearchText(nextValue);
+                if (!nextValue.trim()) setDebouncedQuery("");
                 setActiveIndex(0);
               }}
               onKeyDown={handleKeyDown}
@@ -157,10 +201,11 @@ export function MemberPicker({
           </div>
 
           <div
+            ref={listRef}
             id={listId}
             role="listbox"
             aria-label={t("picker.ariaLabel")}
-            className="max-h-80 min-h-0 overflow-y-auto p-1"
+            className="scroll-shadows-y max-h-80 min-h-0 overflow-y-auto p-1"
           >
             {candidatesQuery.isLoading || candidatesQuery.isFetching ? (
               <p role="status" className="px-3 py-2.5 text-caption text-text-muted">

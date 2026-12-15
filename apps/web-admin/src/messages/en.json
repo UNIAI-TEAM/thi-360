@@ -12629,6 +12629,7 @@
     },
     "detail": {
       "title": "Support team details",
+      "documentTitle": "{name} · Support teams",
       "backToList": "Back to support teams",
       "otherNameVi": "Vietnamese name: {name}",
       "otherNameEn": "English name: {name}",

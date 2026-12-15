@@ -12629,6 +12629,7 @@
     },
     "detail": {
       "title": "Chi tiết nhóm hỗ trợ",
+      "documentTitle": "{name} · Nhóm hỗ trợ",
       "backToList": "Quay lại danh sách nhóm",
       "otherNameVi": "Tên tiếng Việt: {name}",
       "otherNameEn": "Tên tiếng Anh: {name}",

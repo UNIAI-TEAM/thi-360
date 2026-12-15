@@ -458,4 +458,31 @@ describe("SupportGroupDetailView — Quản lý thành viên nhóm (AC-4)", () =
       expect(addBtn).toHaveFocus();
     });
   });
+
+  it("R1-5 & R1-12: hộp chọn MemberPicker căn trái khi nút ở sát mép trái (360px) và đặt tiêu đề tab theo tên nhóm", async () => {
+    const user = userEvent.setup();
+    renderDetail(makeDeps());
+
+    const addBtn = await screen.findByRole("button", { name: "Thêm thành viên" });
+    await waitFor(() => {
+      expect(document.title).toBe("Hỗ trợ kỹ thuật · Nhóm hỗ trợ · thi360.vn");
+    });
+
+    vi.spyOn(addBtn, "getBoundingClientRect").mockReturnValue({
+      left: 32,
+      right: 196,
+      top: 120,
+      bottom: 156,
+      width: 164,
+      height: 36,
+      x: 32,
+      y: 120,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    await user.click(addBtn);
+    const pickerDialog = await screen.findByRole("dialog", { name: "Chọn người để thêm" });
+    expect(pickerDialog).toHaveClass("left-0");
+    expect(pickerDialog).not.toHaveClass("right-0");
+  });
 });

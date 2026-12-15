@@ -180,12 +180,16 @@ describe("SupportGroupsListView (AC-2 & AC-2a)", () => {
     const user = userEvent.setup();
     renderList(makeDeps());
 
-    // Nhóm tiếp nhận: cả hai mục trong menu đều bị vô hiệu hóa
+    // Nhóm tiếp nhận: cả hai mục trong menu đều bị vô hiệu hóa và hiện câu giải thích rõ ràng (không dựa vào title)
     await openRowMenu(user, "Tiếp nhận chung");
     const makeIntakeItem = await screen.findByRole("menuitem", { name: "Đặt làm nhóm tiếp nhận" });
     const suspendItem = screen.getByRole("menuitem", { name: "Tạm ngưng nhóm" });
     expect(makeIntakeItem).toHaveAttribute("aria-disabled", "true");
     expect(suspendItem).toHaveAttribute("aria-disabled", "true");
+    expect(suspendItem).not.toHaveAttribute("title");
+    expect(
+      screen.getByText("Cần chọn nhóm tiếp nhận khác trước khi tạm ngưng nhóm này."),
+    ).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     // Nhóm đã tạm ngưng: chỉ mời Mở lại, không có Đặt làm nhóm tiếp nhận
