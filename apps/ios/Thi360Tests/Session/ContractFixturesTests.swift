@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -109,16 +110,15 @@ final class ContractFixturesTests: XCTestCase {
     func testOpenApiSpecLinkMatchesCommittedMobileOpenApiContract() throws {
         let canonicalSpecURL = ContractFixtureLoader.contractsMobileURL
             .appendingPathComponent("openapi-mobile.json")
-        let iosOpenApiURL = ContractFixtureLoader.repoRootURL
-            .appendingPathComponent("apps/ios/Thi360/Core/Network/OpenAPI/openapi.json")
-
         let canonicalData = try Data(contentsOf: canonicalSpecURL)
-        let iosLinkedData = try Data(contentsOf: iosOpenApiURL)
+        let digest = SHA256.hash(data: canonicalData)
+        let expectedSHA256 = digest.map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(
-            iosLinkedData,
-            canonicalData,
-            "iOS OpenAPI generator input must match contracts/mobile/openapi-mobile.json byte-for-byte"
+            WireEnum.sourceContractSHA256,
+            expectedSHA256,
+            "Generated WireEnums.swift input is stale compared to contracts/mobile/openapi-mobile.json; run xcodegen generate"
         )
+        XCTAssertGreaterThan(WireEnum.generatedEnumCount, 0)
     }
 
     func testGeneratedEvidenceClientTransfersRawBytesInBothDirections() async throws {

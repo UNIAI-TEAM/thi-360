@@ -73,8 +73,15 @@ final class UnknownVariantTests: XCTestCase {
             AiBlockState<AiExplanationContent>.self,
             from: Data(json.utf8)
         )
+        XCTAssertEqual(state, .unknown(rawKind: "FutureAiBlockState"))
         XCTAssertNil(state.displayedOutput)
         XCTAssertFalse(state.isGenerating)
+
+        let failedUnknown = try MobileAPIClient.makeJSONDecoder().decode(
+            AiBlockState<AiExplanationContent>.self,
+            from: Data(#"{"kind":"Failed","failure":"FUTURE_REASON"}"#.utf8)
+        )
+        XCTAssertEqual(failedUnknown, .failed(failure: .unknown, previous: nil))
     }
 
     func testAttemptQuestionBodyAndAnswerValueDecodeUnknownTypesWithoutFailing() throws {

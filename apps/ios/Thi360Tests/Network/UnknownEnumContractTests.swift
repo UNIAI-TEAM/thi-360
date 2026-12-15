@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import Thi360
@@ -95,6 +96,37 @@ final class UnknownEnumContractTests: XCTestCase {
             "Failed to decode \(failures.count)/\(slots.count) response enum slot(s) with unknown value:\n"
                 + failures.prefix(15).joined(separator: "\n")
         )
+    }
+
+    func testGeneratedWireEnumsMatchCommittedContractHashCountAndRejectEncodingUnknown() throws {
+        let contractURL = ContractFixtureLoader.contractsMobileURL
+            .appendingPathComponent("openapi-mobile.json")
+        let contractData = try Data(contentsOf: contractURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: contractData) as? [String: Any])
+        let components = try XCTUnwrap(root["components"] as? [String: Any])
+        let schemas = try XCTUnwrap(components["schemas"] as? [String: [String: Any]])
+
+        let digest = SHA256.hash(data: contractData)
+        let actualSHA256 = digest.map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(
+            WireEnum.sourceContractSHA256,
+            actualSHA256,
+            "WireEnums.swift is stale compared to contracts/mobile/openapi-mobile.json; re-run xcodegen generate"
+        )
+
+        let slots = try Self.discoverResponseEnumSlots(root: root, schemas: schemas)
+        XCTAssertEqual(WireEnum.generatedEnumCount, slots.count)
+
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        let unknown = Data(#""__UNKNOWN_CONTRACT_VALUE__""#.utf8)
+        let heartbeat = try decoder.decode(WireEnum.HeartbeatResponseState.self, from: unknown)
+        XCTAssertEqual(heartbeat, .UNKNOWN_DEFAULT)
+        XCTAssertThrowsError(try encoder.encode(heartbeat))
+
+        let sourceKind = try decoder.decode(WireEnum.SourceRefKind.self, from: unknown)
+        XCTAssertEqual(sourceKind, .UNKNOWN_DEFAULT)
+        XCTAssertThrowsError(try encoder.encode(sourceKind))
     }
 
     private static func generatedSchemaDecoders() -> [String: (Data) throws -> Void] {

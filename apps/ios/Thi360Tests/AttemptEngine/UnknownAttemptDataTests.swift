@@ -75,6 +75,7 @@ final class UnknownAttemptDataTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
 
         XCTAssertNil(engine.state.closed, "Unknown attempt state must NOT mark attempt as closed")
+        XCTAssertEqual(engine.state.session, .readOnly(.unsupportedAttemptState))
         XCTAssertEqual(server.callCount(for: .saveAnswers), 0, "Unknown attempt state must NOT send saveAnswers")
         XCTAssertEqual(server.callCount(for: .submit), 0, "Unknown attempt state must NOT submit attempt")
         XCTAssertEqual(server.callCount(for: .finishPart), 0, "Unknown attempt state must NOT finish part")
@@ -137,5 +138,247 @@ final class UnknownAttemptDataTests: XCTestCase {
         let persistedDrafts = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
         XCTAssertNotNil(persistedDrafts[itemId], "Local draft in unknown-state part must be preserved")
         XCTAssertEqual(persistedDrafts[itemId]?.seq, 9)
+    }
+
+    func testUnknownSaveResultStatusDoesNotLoopSaveAnswersAndPreservesDraft() async throws {
+        let clock = TestEngineClock()
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(initialStateVariant: "in-progress-per-part", clock: clock)
+        let itemId = try XCTUnwrap(server.leafItemIds().first)
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        server.enqueue(
+            .saveAnswers,
+            try .json(
+                statusCode: 200,
+                object: [
+                    "results": [
+                        [
+                            "itemId": itemId,
+                            "seq": 1,
+                            "status": "FUTURE_SAVE_STATUS",
+                            "reason": NSNull()
+                        ]
+                    ]
+                ]
+            )
+        )
+
+        engine.answer(itemId: itemId, value: .singleChoice(optionId: "a"))
+        let savedOnce = await clock.waitUntil {
+            server.callCount(for: .saveAnswers) == 1 && engine.state.answers[itemId]?.sync == .rejected
+        }
+        XCTAssertTrue(savedOnce)
+        await clock.advance(by: .seconds(15))
+        await clock.settle(yields: 10)
+
+        XCTAssertEqual(
+            server.callCount(for: .saveAnswers),
+            1,
+            "UNKNOWN_DEFAULT save status must not trigger an infinite saveAnswers retry loop"
+        )
+        let draftStore = DraftStore(store: store)
+        let preserved = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
+        XCTAssertEqual(preserved[itemId]?.answer, .singleChoice(optionId: "a"))
+
+        // Subsequent user edit still flushes normally when server returns SAVED.
+        engine.answer(itemId: itemId, value: .singleChoice(optionId: "b"))
+        let savedSecond = await clock.waitUntil {
+            server.callCount(for: .saveAnswers) == 2 && engine.state.answers[itemId]?.sync == .saved
+        }
+        XCTAssertTrue(savedSecond)
+    }
+
+    func testUnknownHeartbeatStateStopsHeartbeatWithoutClosingOrDeletingDraft() async throws {
+        let clock = TestEngineClock()
+        let baseNow = FlexibleISO8601DateTranscoder.parse("2026-11-20T10:00:00Z")!
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(
+            initialStateVariant: "in-progress-shared",
+            initialServerNow: baseNow,
+            clock: clock
+        )
+        let itemId = try XCTUnwrap(server.leafItemIds().first)
+        let partId = server.partId(at: 0)
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        let draftStore = DraftStore(store: store)
+        try await draftStore.saveDraft(
+            ItemDraftRecord(
+                itemId: itemId,
+                partId: partId,
+                seq: 3,
+                answer: .singleChoice(optionId: "a"),
+                flagged: false,
+                dirtyAnswer: true,
+                dirtyFlag: false
+            ),
+            attemptId: server.attemptId
+        )
+
+        server.enqueue(
+            .heartbeat,
+            try .fixture(operationId: Operations.heartbeat.id, status: 200, variant: "") { obj in
+                obj["serverNow"] = FakeAttemptServer.isoString(baseNow.addingTimeInterval(35))
+                obj["state"] = "FUTURE_HEARTBEAT_STATE"
+            }
+        )
+
+        await clock.advance(by: .seconds(30))
+        let heartbeatFired = await clock.waitUntil {
+            server.callCount(for: .heartbeat) == 1
+        }
+        XCTAssertTrue(heartbeatFired)
+        await clock.advance(by: .seconds(90))
+        await clock.settle(yields: 10)
+
+        XCTAssertEqual(server.callCount(for: .heartbeat), 1, "Unknown heartbeat state must stop heartbeat loop")
+        XCTAssertNil(engine.state.closed, "Unknown heartbeat state must NOT close attempt")
+        let drafts = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
+        XCTAssertNotNil(drafts[itemId], "Unknown heartbeat state must preserve local draft")
+    }
+
+    func testUnknownStateDuringReconcileAfterSubmitPreservesDraftAndDoesNotClose() async throws {
+        let clock = TestEngineClock()
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(initialStateVariant: "in-progress-shared", clock: clock)
+        let itemId = try XCTUnwrap(server.leafItemIds().first)
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        engine.answer(itemId: itemId, value: .shortAnswer(text: "draft-before-submit"))
+        await clock.settle(yields: 8)
+
+        // Submit fails with network timeout, then reconcile's GET /state sees an unknown attempt state.
+        server.enqueue(.submit, .networkError(.timedOut))
+        server.mutateState { json in
+            json["state"] = "FUTURE_ATTEMPT_STATE"
+        }
+
+        engine.submit()
+        let reconciled = await clock.waitUntil {
+            engine.state.attempt?.state == .UNKNOWN_DEFAULT && engine.state.command == .idle
+        }
+        XCTAssertTrue(reconciled)
+        await clock.settle(yields: 10)
+
+        XCTAssertNil(engine.state.closed, "Reconcile seeing UNKNOWN_DEFAULT must NOT mark attempt closed")
+        XCTAssertEqual(engine.state.session, .readOnly(.unsupportedAttemptState))
+        let draftStore = DraftStore(store: store)
+        let preserved = await draftStore.loadDrafts(attemptId: server.attemptId, knownItemIds: [itemId])
+        XCTAssertEqual(preserved[itemId]?.answer, .shortAnswer(text: "draft-before-submit"))
+    }
+
+    func testUnsupportedQuestionItemIsExcludedFromWritesWhileSiblingQuestionSavesNormally() async throws {
+        let clock = TestEngineClock()
+        let (_, store, dir) = try AttemptEngineTestHarness.makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (connectivity, _) = AttemptEngineTestHarness.makeConnectivity()
+
+        let server = try FakeAttemptServer(initialStateVariant: "in-progress-per-part", clock: clock)
+        let items = server.leafItemIds(inPartIndex: 0)
+        XCTAssertGreaterThanOrEqual(items.count, 2)
+        let unsupportedId = items[0]
+        let siblingId = items[1]
+
+        server.mutateState { json in
+            guard var parts = json["parts"] as? [[String: Any]],
+                  var partItems = parts[0]["items"] as? [[String: Any]]
+            else { return }
+            for idx in partItems.indices where partItems[idx]["itemId"] as? String == unsupportedId {
+                partItems[idx]["questionType"] = "FUTURE_QUESTION_TYPE"
+                partItems[idx]["body"] = ["type": "FUTURE_BODY_TYPE", "customField": 42]
+                partItems[idx]["answer"] = ["type": "FUTURE_ANSWER_TYPE", "blob": "abc"]
+            }
+            parts[0]["items"] = partItems
+            json["parts"] = parts
+        }
+
+        let engine = AttemptEngine(
+            attemptId: server.attemptId,
+            accountId: "account-A",
+            api: server.makeAttemptAPI(),
+            store: store,
+            clock: clock,
+            connectivity: connectivity
+        )
+        defer { engine.dispose() }
+
+        let claimed = await clock.waitUntil { engine.state.activeSessionId != nil }
+        XCTAssertTrue(claimed)
+
+        let loadedItem = try XCTUnwrap(
+            engine.state.attempt?.parts.first?.items.first(where: { $0.itemId == unsupportedId })
+        )
+        let mappedQuestion = QuestionItemMapper.map(attemptItem: loadedItem)
+        if case let .unsupported(base) = mappedQuestion {
+            XCTAssertEqual(base.id, unsupportedId)
+        } else {
+            XCTFail("Expected unsupported QuestionItem for future questionType, got \(mappedQuestion)")
+        }
+        XCTAssertEqual(engine.state.answers[unsupportedId]?.value?.isUnsupported, true)
+        XCTAssertThrowsError(try JSONEncoder().encode(AnswerValue.unsupported(rawType: "FUTURE_ANSWER_TYPE")))
+
+        // Attempting to write an unsupported answer is ignored; sibling question saves normally.
+        engine.answer(itemId: unsupportedId, value: .unsupported(rawType: "FUTURE_ANSWER_TYPE"))
+        engine.answer(itemId: siblingId, value: .singleChoice(optionId: "a"))
+
+        let siblingSaved = await clock.waitUntil {
+            engine.state.answers[siblingId]?.sync == .saved && server.callCount(for: .saveAnswers) >= 1
+        }
+        XCTAssertTrue(siblingSaved)
+
+        for call in server.calls(for: .saveAnswers) {
+            let body = try XCTUnwrap(call.decodedJSON())
+            let entries = body["answers"] as? [[String: Any]] ?? []
+            XCTAssertFalse(
+                entries.contains(where: { ($0["itemId"] as? String) == unsupportedId }),
+                "Unsupported item must never be included in saveAnswers"
+            )
+        }
     }
 }
