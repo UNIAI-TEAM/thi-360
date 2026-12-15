@@ -22,11 +22,11 @@ import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
@@ -63,7 +63,7 @@ class NotificationBellViewModel(
     private val scope: CoroutineScope,
     private val pollIntervalMillis: Long = DEFAULT_POLL_INTERVAL_MILLIS,
     private val nowProvider: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) : Closeable {
     private val _state = MutableStateFlow(NotificationBellState())
     val state: StateFlow<NotificationBellState> = _state.asStateFlow()

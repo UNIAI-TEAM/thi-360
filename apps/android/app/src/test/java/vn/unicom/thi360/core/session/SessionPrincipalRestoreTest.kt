@@ -121,8 +121,8 @@ class SessionPrincipalRestoreTest {
                 )
             },
             principalStore = principalStore,
-            ensurePrincipal = { sessionManager.ensurePrincipalResolved() },
-            isSessionActive = { sessionManager.state.value is SessionState.Active },
+            resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
+            sessionLifecycle = sessionManager.realtimeSessionSource,
             clockMillis = { testScheduler.currentTime },
         )
 
@@ -223,8 +223,8 @@ class SessionPrincipalRestoreTest {
                 }
             },
             principalStore = principalStore,
-            ensurePrincipal = { sessionManager.ensurePrincipalResolved() },
-            isSessionActive = { sessionManager.state.value is SessionState.Active },
+            resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
+            sessionLifecycle = sessionManager.realtimeSessionSource,
             clockMillis = { testScheduler.currentTime },
         )
 
@@ -310,7 +310,7 @@ class SessionPrincipalRestoreTest {
 
     private fun sseReadyPayload(): String = buildString {
         append("event: ready\ndata: {}\n\n")
-        repeat(10) { append("event: ping\ndata: {}\n\n") }
+        repeat(30) { append("event: ping\ndata: {}\n\n") }
     }
 
     @Test
@@ -372,7 +372,7 @@ class SessionPrincipalRestoreTest {
                             .setHeader("Content-Type", "text/event-stream")
                             .setHeader(PRINCIPAL_HEADER_NAME, principal)
                             .setBody(sseReadyPayload())
-                            .throttleBody(24, 100, TimeUnit.MILLISECONDS)
+                            .throttleBody(24, 150, TimeUnit.MILLISECONDS)
                     }
 
                     else -> MockResponse().setResponseCode(404)
@@ -507,7 +507,7 @@ class SessionPrincipalRestoreTest {
                             .setHeader("Content-Type", "text/event-stream")
                             .setHeader(PRINCIPAL_HEADER_NAME, principal)
                             .setBody(sseReadyPayload())
-                            .throttleBody(24, 100, TimeUnit.MILLISECONDS)
+                            .throttleBody(24, 150, TimeUnit.MILLISECONDS)
                     }
 
                     else -> MockResponse().setResponseCode(404)
@@ -612,7 +612,7 @@ class SessionPrincipalRestoreTest {
                             .setHeader("Content-Type", "text/event-stream")
                             .setHeader(PRINCIPAL_HEADER_NAME, principal)
                             .setBody(sseReadyPayload())
-                            .throttleBody(24, 100, TimeUnit.MILLISECONDS)
+                            .throttleBody(24, 150, TimeUnit.MILLISECONDS)
                     }
 
                     else -> MockResponse().setResponseCode(404)

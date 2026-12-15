@@ -30,7 +30,6 @@ import vn.unicom.thi360.core.session.MobileAuthGateway
 import vn.unicom.thi360.core.session.ResolvedIdentity
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.core.session.SessionManager
-import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.storage.TokenStore
 import vn.unicom.thi360.core.storage.Tokens
 
@@ -201,14 +200,20 @@ object Thi360ApiFactory {
                 } else {
                     try {
                         val response = api.me()
-                        if (response.isSuccessful) {
-                            val body = response.body()
-                            ResolvedIdentity(
-                                accountId = body?.id?.toString(),
-                                principal = response.headers()[PRINCIPAL_HEADER_NAME]?.trim()?.takeIf { it.isNotEmpty() },
-                            )
-                        } else {
-                            null
+                        when {
+                            response.isSuccessful -> {
+                                val body = response.body()
+                                ResolvedIdentity(
+                                    accountId = body?.id?.toString(),
+                                    principal = response.headers()[PRINCIPAL_HEADER_NAME]?.trim()?.takeIf { it.isNotEmpty() },
+                                )
+                            }
+
+                            response.code() == 401 || response.code() == 403 -> {
+                                ResolvedIdentity(accountId = null, principal = null)
+                            }
+
+                            else -> null
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -282,18 +287,9 @@ object Thi360ApiFactory {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
             streamOpener = sseStreamOpener,
             principalStore = principalStore,
-            ensurePrincipal = { sessionManager.ensurePrincipalResolved() },
-            isSessionActive = {
-                val current = sessionManager.state.value
-                current is SessionState.Active || current is SessionState.MustChangePassword
-            },
+            resolvePrincipal = { sessionManager.ensurePrincipalOutcome() },
+            sessionLifecycle = sessionManager.realtimeSessionSource,
         )
-        sessionManager.setOnSessionLostHook {
-            realtimeHub.notifySessionLost()
-        }
-        principalStore.addMismatchListener {
-            sessionManager.onPrincipalMismatch()
-        }
 
         return Thi360SessionStack(
             baseUrl = normalizedBaseUrl,

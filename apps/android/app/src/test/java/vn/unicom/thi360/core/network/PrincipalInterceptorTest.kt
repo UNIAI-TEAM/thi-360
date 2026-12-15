@@ -76,7 +76,7 @@ class PrincipalInterceptorTest {
             val slowDeferred = async(Dispatchers.IO) {
                 runCatching {
                     client.newCall(Request.Builder().url(server.url("/api/v1/me/slow")).build()).execute().use {
-                        it.body?.string()
+                        it.body.string()
                     }
                 }
             }
@@ -84,7 +84,7 @@ class PrincipalInterceptorTest {
 
             val mismatchResult = runCatching {
                 client.newCall(Request.Builder().url(server.url("/api/v1/me/mismatch")).build()).execute().use {
-                    it.body?.string()
+                    it.body.string()
                 }
             }
             assertTrue(
@@ -177,7 +177,7 @@ class PrincipalInterceptorTest {
             val call = async(Dispatchers.IO) {
                 runCatching {
                     client.newCall(Request.Builder().url(server.url("/api/v1/me/profile")).build()).execute().use {
-                        it.body?.string()
+                        it.body.string()
                     }
                 }
             }

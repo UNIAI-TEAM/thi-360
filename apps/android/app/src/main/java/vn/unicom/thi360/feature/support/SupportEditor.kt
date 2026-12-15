@@ -41,9 +41,9 @@ import vn.unicom.thi360.core.network.generated.model.CreateTicket
 import vn.unicom.thi360.core.network.generated.model.SourceRef
 import vn.unicom.thi360.core.network.generated.model.SupportUploadStatus
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncReason
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.Thi360Button
 import vn.unicom.thi360.core.ui.Thi360IconButton
@@ -63,7 +63,7 @@ internal fun SupportEditor(
     ticket: UUID?,
     navigator: AppNavigator,
     afterReply: () -> Unit = {},
-    realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) {
     val slot = ticket?.let { "reply:$it" } ?: "new:${route.category}:${route.source}:${route.related}"
     var draft by remember(repo, slot) { mutableStateOf<SupportDraft?>(null) }

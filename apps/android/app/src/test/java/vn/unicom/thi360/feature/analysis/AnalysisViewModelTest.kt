@@ -672,4 +672,91 @@ class AnalysisViewModelTest {
         assertEquals("#15 must stay stopped after error even on late signals or unhealthy fallback", 2, errCalls)
         errVm.close()
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun healthyToIdleToConnectingToUnhealthyFallsBackTo2sWithoutDisturbingNextReconnect() = runTest {
+        val analysisResp = Serializer.kotlinxSerializationJson.decodeFromString(
+            PracticeAnalysisResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-analysis-200-exam.json"),
+        )
+        val generatingResp = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryResponse.serializer(),
+            ContractFixtureLoader.readApiFixture("practice-commentary-200-generating.json"),
+        )
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var commentaryCalls = 0
+        val gateway = object : AnalysisGateway {
+            override suspend fun getPracticeAnalysis(
+                kind: String?,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<PracticeAnalysisResponse> = ApiResult.Success(analysisResp)
+
+            override suspend fun getCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<CommentaryResponse> {
+                commentaryCalls += 1
+                return ApiResult.Success(generatingResp)
+            }
+
+            override suspend fun requestCommentary(
+                kind: String,
+                subjectItemId: UUID?,
+                range: String?,
+            ): ApiResult<CommentaryResponse> = ApiResult.Success(generatingResp)
+
+            override suspend fun recordAiOutputView(outputId: UUID): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val vm = AnalysisViewModel(
+            savedStateHandle = SavedStateHandle(),
+            repository = AnalysisRepository(gateway),
+            connectivityMonitor = connectivity,
+            scope = this,
+            pollIntervalMillis = 2_000L,
+            realtimeHub = hub,
+        )
+        vm.onAppear()
+        runCurrent()
+        assertEquals(1, commentaryCalls)
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(1, commentaryCalls)
+
+        hub.setHealth(Health.Idle)
+        runCurrent()
+        hub.setHealth(Health.Connecting)
+        runCurrent()
+        hub.setHealth(Health.Unhealthy(UnhealthyReason.ERROR))
+        runCurrent()
+        assertEquals("Fallback from Healthy->Idle->Connecting->Unhealthy must trigger immediate sync", 2, commentaryCalls)
+
+        advanceTimeBy(1_999L)
+        runCurrent()
+        assertEquals(2, commentaryCalls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Next fallback poll must run after 2s (not 60s)", 3, commentaryCalls)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        hub.setHealth(Health.Connecting)
+        runCurrent()
+        hub.setHealth(Health.Unhealthy(UnhealthyReason.ERROR))
+        runCurrent()
+        assertEquals("Subsequent Connecting->Unhealthy must not trigger extra GET", 3, commentaryCalls)
+
+        advanceTimeBy(999L)
+        runCurrent()
+        assertEquals(3, commentaryCalls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Subsequent reconnect must not shift the 2s poll schedule", 4, commentaryCalls)
+
+        vm.close()
+    }
 }

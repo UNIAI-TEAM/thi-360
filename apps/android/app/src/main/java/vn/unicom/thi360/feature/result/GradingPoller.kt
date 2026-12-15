@@ -4,8 +4,10 @@ import androidx.compose.runtime.Immutable
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,11 +20,11 @@ import kotlinx.coroutines.sync.withLock
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 
 @Immutable
 sealed interface PollPhase {
@@ -63,7 +65,7 @@ class GradingPoller(
     private val aiDraftIntervalMillis: Long = DEFAULT_AI_DRAFT_INTERVAL_MILLIS,
     private val aiDraftWindowMillis: Long = DEFAULT_AI_DRAFT_WINDOW_MILLIS,
     private val slowIntervalMillis: Long = DEFAULT_SLOW_INTERVAL_MILLIS,
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
     private val defaultAttemptId: String? = null,
 ) {
     private val _phase = MutableStateFlow<PollPhase>(PollPhase.Idle)
@@ -270,13 +272,13 @@ class GradingPoller(
             }
             cancelPollJobAndHub()
             _phase.value = PollPhase.Polling(effectiveDeadline)
-            pollJob = scope.launch {
+            launchPollJob(scope) {
                 try {
                     val updated = executeSerializedPoll(pollAction)
-                    if (_phase.value !is PollPhase.Polling) return@launch
+                    if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) return@launchPollJob
                     if (updated == ResultPollPolicy.NONE) {
                         completeTerminal()
-                        return@launch
+                        return@launchPollJob
                     }
                     if (updated != null && updated != ResultPollPolicy.GRADING_FAST) {
                         activePolicy = updated
@@ -284,7 +286,7 @@ class GradingPoller(
                         resetWindowDebt(nextDeadline)
                         _phase.value = PollPhase.Polling(nextDeadline)
                         attachHubAndRunLoop(updated, nextDeadline, scope, pollAction, triggerCachedAttachSync = false)
-                        return@launch
+                        return@launchPollJob
                     }
                     postDeadlineFetchCompleted = true
                     cancelPollJobAndHub()
@@ -304,14 +306,14 @@ class GradingPoller(
         }
 
         cancelPollJobAndHub()
-        pollJob = scope.launch {
+        launchPollJob(scope) {
             try {
                 val updated = executeSerializedPoll(pollAction)
-                if (_phase.value !is PollPhase.Polling) return@launch
+                if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) return@launchPollJob
                 val nextPolicy = updated ?: effectivePolicy
                 if (nextPolicy == ResultPollPolicy.NONE) {
                     completeTerminal()
-                    return@launch
+                    return@launchPollJob
                 }
                 val nextDeadline = if (nextPolicy != effectivePolicy) {
                     activePolicy = nextPolicy
@@ -319,7 +321,7 @@ class GradingPoller(
                 } else {
                     effectiveDeadline
                 }
-                if (_phase.value is PollPhase.Polling) {
+                if (isCurrentPollJob() && _phase.value is PollPhase.Polling) {
                     _phase.value = PollPhase.Polling(nextDeadline)
                     attachHubAndRunLoop(nextPolicy, nextDeadline, scope, pollAction, triggerCachedAttachSync = false)
                 }
@@ -375,9 +377,23 @@ class GradingPoller(
         triggerCachedAttachSync: Boolean,
     ) {
         cancelPollJobAndHub()
-        pollJob = scope.launch {
+        launchPollJob(scope) {
             attachHubAndRunLoop(policy, deadlineMillis, scope, pollAction, triggerCachedAttachSync)
         }
+    }
+
+    private fun launchPollJob(
+        scope: CoroutineScope,
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
+        val job = scope.launch(start = CoroutineStart.LAZY, block = block)
+        pollJob = job
+        job.start()
+    }
+
+    private suspend fun isCurrentPollJob(): Boolean {
+        val job = currentCoroutineContext()[Job]
+        return currentCoroutineContext().isActive && job != null && pollJob === job
     }
 
     private suspend fun attachHubAndRunLoop(
@@ -387,18 +403,22 @@ class GradingPoller(
         pollAction: suspend () -> ResultPollPolicy?,
         triggerCachedAttachSync: Boolean,
     ) {
+        if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) return
+        teardownHubOnly()
+
         val wake = Channel<Unit>(Channel.CONFLATED)
         wakeChannel = wake
         currentDeadlineMillis = initialDeadlineMillis
 
         val hub = realtimeHub
         if (hub != null) {
-            val gate = SyncGate(
+            lateinit var gate: SyncGate
+            gate = SyncGate(
                 scope = scope,
-                isActive = { _phase.value is PollPhase.Polling && isForeground },
+                isActive = { syncGate === gate && _phase.value is PollPhase.Polling && isForeground },
                 onLoad = { _, _ ->
                     val updated = executeSerializedPoll(pollAction)
-                    if (_phase.value !is PollPhase.Polling) return@SyncGate
+                    if (syncGate !== gate || _phase.value !is PollPhase.Polling) return@SyncGate
                     if (updated == ResultPollPolicy.NONE) {
                         completeTerminal()
                     } else if (updated != null && updated != activePolicy) {
@@ -424,7 +444,7 @@ class GradingPoller(
                 topic = RealtimeTopic.ATTEMPT,
                 key = boundAttemptId,
             ) { reasons ->
-                if (_phase.value is PollPhase.Polling && isForeground) {
+                if (syncGate === gate && _phase.value is PollPhase.Polling && isForeground) {
                     gate.request(reasons)
                 }
             }
@@ -460,14 +480,12 @@ class GradingPoller(
                                 if (shouldFallback) {
                                     gate.request(SyncReason.FOREGROUND)
                                 }
-                                if (previous is Health.Healthy) {
+                                if (shouldFallback || previous is Health.Healthy) {
                                     wake.trySend(Unit)
                                 }
                             }
 
-                            Health.Idle, Health.Connecting -> {
-                                currentlyStretched = false
-                            }
+                            Health.Idle, Health.Connecting -> Unit
                         }
                     }
                 }
@@ -482,7 +500,7 @@ class GradingPoller(
         pollAction: suspend () -> ResultPollPolicy?,
         wake: Channel<Unit>,
     ) {
-        while (scope.isActive && _phase.value is PollPhase.Polling) {
+        while (isCurrentPollJob() && _phase.value is PollPhase.Polling) {
             val policy = activePolicy
             val deadlineMillis = currentDeadlineMillis
             val health = realtimeHub?.health?.value ?: Health.Idle
@@ -504,7 +522,7 @@ class GradingPoller(
             }
 
             val woke = awaitDelayOrWake(scope, sleepMs, wake)
-            if (_phase.value !is PollPhase.Polling) {
+            if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) {
                 return
             }
 
@@ -520,7 +538,7 @@ class GradingPoller(
             }
 
             val updated = executeSerializedPoll(pollAction)
-            if (_phase.value !is PollPhase.Polling) {
+            if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) {
                 return
             }
 
@@ -555,7 +573,7 @@ class GradingPoller(
         }
         if (wasStretchedInWindow && !postDeadlineFetchCompleted) {
             val updated = executeSerializedPoll(pollAction)
-            if (_phase.value !is PollPhase.Polling) {
+            if (!isCurrentPollJob() || _phase.value !is PollPhase.Polling) {
                 return true
             }
             if (updated == ResultPollPolicy.NONE) {

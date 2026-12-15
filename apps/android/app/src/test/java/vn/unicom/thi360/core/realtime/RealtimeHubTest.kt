@@ -351,4 +351,77 @@ class RealtimeHubTest {
         sub.close()
         hub.close()
     }
+
+    @Test
+    fun transientMeFailureRetriesWithBackoffWhileOldServer200WithoutPrincipalStaysIdle() = runTest {
+        // Case 1: Transient /me 503 retries on backoff schedule (5s) then opens healthy stream.
+        val store1 = PrincipalStore()
+        var resolveCalls1 = 0
+        var openCalls1 = 0
+        val streams1 = mutableListOf<FakeStreamHandle>()
+        val hub1 = DefaultRealtimeHub(
+            scope = backgroundScope,
+            streamOpener = SseStreamOpener {
+                openCalls1 += 1
+                FakeStreamHandle().also { streams1 += it }.toStreamOpen()
+            },
+            principalStore = store1,
+            resolvePrincipal = {
+                resolveCalls1 += 1
+                if (resolveCalls1 == 1) {
+                    PrincipalResolution.TransientFailure
+                } else {
+                    store1.bindRestoredIfUnset("p-recovered")
+                    PrincipalResolution.Resolved("p-recovered")
+                }
+            },
+            clockMillis = { testScheduler.currentTime },
+        )
+        val sub1 = hub1.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        runCurrent()
+        assertEquals(1, resolveCalls1)
+        assertEquals(0, openCalls1)
+
+        advanceTimeBy(4_999L)
+        runCurrent()
+        assertEquals(1, resolveCalls1)
+        assertEquals(0, openCalls1)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(2, resolveCalls1)
+        assertEquals(1, openCalls1)
+        streams1[0].send("ready")
+        runCurrent()
+        assertTrue(hub1.health.value is Health.Healthy)
+        sub1.close()
+        hub1.close()
+
+        // Case 2: Old server returning 200 without Thi360-Principal stays Idle without /me spam.
+        val store2 = PrincipalStore()
+        var resolveCalls2 = 0
+        var openCalls2 = 0
+        val hub2 = DefaultRealtimeHub(
+            scope = backgroundScope,
+            streamOpener = SseStreamOpener {
+                openCalls2 += 1
+                FakeStreamHandle().toStreamOpen()
+            },
+            principalStore = store2,
+            resolvePrincipal = {
+                resolveCalls2 += 1
+                PrincipalResolution.Unsupported
+            },
+            clockMillis = { testScheduler.currentTime },
+        )
+        val sub2 = hub2.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        runCurrent()
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals("Old server without SSE must not spam /me", 1, resolveCalls2)
+        assertEquals(0, openCalls2)
+        assertEquals(Health.Idle, hub2.health.value)
+        sub2.close()
+        hub2.close()
+    }
 }

@@ -290,5 +290,34 @@ class ClosedGradingControllerTest {
         runCurrent()
         assertEquals(2, calls)
         controller.close()
+
+        // Logout while GRADING must stop polling and ignore further signals/time advance.
+        val logoutHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        var logoutCalls = 0
+        val logoutController = ClosedGradingController(
+            attemptId = attemptId,
+            fetchResult = {
+                logoutCalls += 1
+                ApiResult.Success(resultResponse(AttemptResultResponse.State.GRADING))
+            },
+            scope = this,
+            poller = GradingPoller(
+                clockMillis = { testScheduler.currentTime },
+                realtimeHub = logoutHub,
+            ),
+        )
+        logoutController.onClosedAttemptState(AttemptStateResponse.State.GRADING)
+        runCurrent()
+        val callsBeforeLogout = logoutCalls
+        assertTrue(callsBeforeLogout >= 1)
+
+        logoutHub.notifySessionLost()
+        runCurrent()
+        assertEquals(PollPhase.Idle, logoutController.state.value.pollPhase)
+        logoutHub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
+        advanceTimeBy(180_000L)
+        runCurrent()
+        assertEquals("Logout must stop ClosedGradingController polling", callsBeforeLogout, logoutCalls)
+        logoutController.close()
     }
 }

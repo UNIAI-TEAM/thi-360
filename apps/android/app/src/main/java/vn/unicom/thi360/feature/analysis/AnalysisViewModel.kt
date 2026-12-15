@@ -24,11 +24,11 @@ import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.CommentaryOutput
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
@@ -48,7 +48,7 @@ class AnalysisViewModel(
     initialRange: AnalysisRange? = null,
     private val localeProvider: () -> String = { "vi" },
     private val pollIntervalMillis: Long = DEFAULT_COMMENTARY_POLL_INTERVAL_MILLIS,
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) : Closeable {
 
     private val hasSavedState = savedStateHandle.contains(KEY_RANGE) ||
@@ -527,7 +527,7 @@ class AnalysisViewModel(
                                 if (shouldFallback) {
                                     gate.request(SyncReason.FOREGROUND)
                                 }
-                                if (previous is Health.Healthy) {
+                                if (shouldFallback || previous is Health.Healthy) {
                                     wake.trySend(Unit)
                                 }
                             }

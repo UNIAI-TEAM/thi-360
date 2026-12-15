@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -270,6 +271,7 @@ class SseClientIntegrationTest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun droppedSignalWhileHealthyIsRecoveredBySafetyNetGridPoll() = runBlocking {
         val attemptId = ResultTestFixtures.ATTEMPT_UUID_2
@@ -365,6 +367,71 @@ class SseClientIntegrationTest {
             assertEquals(BigDecimal("9.0"), controller.state.value.result?.displayScore)
             assertEquals(PollPhase.Idle, controller.state.value.pollPhase)
             controller.close()
+        }
+    }
+
+    @Test
+    fun captivePortal200WithoutPrincipalHeaderBacksOffAndReconnectsWithoutMismatch() = runBlocking {
+        val principal = "principal-portal"
+        val attempts = AtomicInteger(0)
+        val mismatchCount = AtomicInteger(0)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/me/events" -> {
+                    val attempt = attempts.incrementAndGet()
+                    if (attempt == 1) {
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setHeader("Content-Type", "text/html")
+                            .setBody("<html>captive portal</html>")
+                    } else {
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setHeader("Content-Type", "text/event-stream")
+                            .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                            .setBody("event: ready\ndata: {}\n\nevent: ping\ndata: {}\n\n")
+                            .throttleBody(24, 50, TimeUnit.MILLISECONDS)
+                    }
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val principalStore = PrincipalStore().apply {
+            bind(principal)
+            addMismatchListener { mismatchCount.incrementAndGet() }
+        }
+        val client = OkHttpClient.Builder().build()
+        val opener = OkHttpSseStreamOpener(
+            callFactory = {
+                client.newCall(
+                    Request.Builder()
+                        .url(server.url("/api/v1/me/events"))
+                        .header("Accept", "text/event-stream")
+                        .build(),
+                )
+            },
+            principalStore = principalStore,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val hub = DefaultRealtimeHub(
+            scope = scope,
+            streamOpener = opener,
+            principalStore = principalStore,
+            backoffDelaysMillis = listOf(50L, 100L),
+        )
+        val sub = hub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        try {
+            waitUntil { hub.health.value is Health.Healthy }
+            assertEquals("Captive portal 200 without principal must not trigger mismatch", 0, mismatchCount.get())
+            assertEquals(principal, principalStore.current())
+            assertTrue("Hub must reconnect after captive portal 200", attempts.get() >= 2)
+        } finally {
+            sub.close()
+            hub.close()
+            scope.cancel()
         }
     }
 }

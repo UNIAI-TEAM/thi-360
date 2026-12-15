@@ -5,7 +5,9 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,13 +21,16 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 import vn.unicom.thi360.MainActivity
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.appearance.AppearanceCache
@@ -60,6 +65,36 @@ import vn.unicom.thi360.feature.notifications.NotificationRepository
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w390dp-h844dp")
 class MainActivityRealtimeLifecycleTest {
+
+    @get:Rule
+    val mainThreadTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     private lateinit var app: Thi360Application
     private lateinit var server: MockWebServer
@@ -99,7 +134,7 @@ class MainActivityRealtimeLifecycleTest {
     )
 
     private fun drainMainLooper() {
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
     }
 
     private fun waitUntil(timeoutMs: Long = 4_000L, predicate: () -> Boolean) {
@@ -113,7 +148,7 @@ class MainActivityRealtimeLifecycleTest {
 
     private fun ssePayload(): String = buildString {
         append("event: ready\ndata: {}\n\n")
-        repeat(10) { append("event: ping\ndata: {}\n\n") }
+        repeat(40) { append("event: ping\ndata: {}\n\n") }
     }
 
     @Test
@@ -131,7 +166,7 @@ class MainActivityRealtimeLifecycleTest {
                     .setHeader("Content-Type", "text/event-stream")
                     .setHeader(PRINCIPAL_HEADER_NAME, principal)
                     .setBody(ssePayload())
-                    .throttleBody(24, 50, TimeUnit.MILLISECONDS)
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
 
                 else -> MockResponse().setResponseCode(404)
             }
@@ -278,11 +313,10 @@ class MainActivityRealtimeLifecycleTest {
             drainMainLooper()
             assertEquals(Health.Idle, stack.realtimeHub.health.value)
 
-            ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+            biometricController.onAppBackgrounded(SystemClock.elapsedRealtime() - 6L * 60_000L)
             val opensBeforeForeground = sseOpenAttempts.get()
 
-            controller.start().resume()
-            drainMainLooper()
+            controller.start()
             Thread.sleep(200L)
 
             assertTrue(stack.sessionManager.state.value is SessionState.Locked)
@@ -291,10 +325,10 @@ class MainActivityRealtimeLifecycleTest {
                 opensBeforeForeground,
                 sseOpenAttempts.get(),
             )
-            controller.pause().stop().destroy()
+            controller.stop().destroy()
             destroyed = true
         } finally {
-            if (!destroyed) runCatching { controller.pause().stop().destroy() }
+            if (!destroyed) runCatching { controller.stop().destroy() }
             sub.close()
             stack.realtimeHub.close()
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()

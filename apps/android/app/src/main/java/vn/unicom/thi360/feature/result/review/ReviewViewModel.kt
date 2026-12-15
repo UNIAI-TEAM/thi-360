@@ -24,11 +24,11 @@ import vn.unicom.thi360.core.network.ConnectivityMonitor
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.toLoadFailed
@@ -65,7 +65,7 @@ class ReviewViewModel(
     private val scope: CoroutineScope,
     private val aiRepository: AiRepository? = null,
     private val aiPollIntervalMillis: Long = DEFAULT_AI_POLL_INTERVAL_MILLIS,
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) : Closeable {
     private val _state = MutableStateFlow(ReviewUiState(attemptId = attemptId))
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
@@ -440,7 +440,7 @@ internal class ReviewAiController(
                                 if (shouldFallback) {
                                     gate.request(SyncReason.FOREGROUND)
                                 }
-                                if (previous is Health.Healthy) {
+                                if (shouldFallback || previous is Health.Healthy) {
                                     wake.trySend(Unit)
                                 }
                             }

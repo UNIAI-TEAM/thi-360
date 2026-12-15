@@ -37,7 +37,9 @@ class DefaultRealtimeHub(
     private val streamOpener: SseStreamOpener,
     private val principalStore: PrincipalStore,
     private val ensurePrincipal: suspend () -> String? = { principalStore.current() },
+    private val resolvePrincipal: (suspend () -> PrincipalResolution)? = null,
     private val isSessionActive: () -> Boolean = { true },
+    private val sessionLifecycle: SessionLifecycleSource? = null,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     initiallyForeground: Boolean = true,
     private val readyTimeoutMillis: Long = READY_TIMEOUT_MILLIS,
@@ -56,14 +58,27 @@ class DefaultRealtimeHub(
     private val lock = Any()
     private val subscribers = CopyOnWriteArrayList<Subscriber>()
 
+    private val initialSessionSnapshot: RealtimeSessionSnapshot? = sessionLifecycle?.current
+
     private val _health = MutableStateFlow<Health>(Health.Idle)
     override val health: StateFlow<Health> = _health.asStateFlow()
 
-    private val _sessionStopped = MutableStateFlow(false)
+    private val _sessionStopped = MutableStateFlow(
+        initialSessionSnapshot?.status == RealtimeSessionStatus.SIGNED_OUT,
+    )
     override val sessionStopped: StateFlow<Boolean> = _sessionStopped.asStateFlow()
 
     private var closed = false
     private var isForeground = initiallyForeground
+    private var lastSessionStatus: RealtimeSessionStatus =
+        initialSessionSnapshot?.status ?: RealtimeSessionStatus.ACTIVE
+    private var lastActiveGeneration: Long? =
+        if (initialSessionSnapshot?.status == RealtimeSessionStatus.ACTIVE) {
+            initialSessionSnapshot.generation
+        } else {
+            null
+        }
+    private var lastActiveOffline: Boolean = initialSessionSnapshot?.isOffline ?: false
     private var evicted = false
     private var forbiddenEpoch: Long? = null
     private var sessionLostEpoch: Long? = null
@@ -83,6 +98,9 @@ class DefaultRealtimeHub(
     }
     private val principalReadySubscription: Closeable = principalStore.addPrincipalReadyListener {
         onPrincipalBecameAvailable()
+    }
+    private val sessionLifecycleSubscription: Closeable? = sessionLifecycle?.addListener { snapshot ->
+        onSessionLifecycleChanged(snapshot)
     }
 
     override fun subscribe(
@@ -148,7 +166,7 @@ class DefaultRealtimeHub(
 
     override fun notifyPush() {
         val allowed = synchronized(lock) {
-            !closed && !_sessionStopped.value && isSessionActive()
+            !closed && !_sessionStopped.value && isSessionActiveNow()
         }
         if (!allowed) return
         deliverToMatching(topic = RealtimeTopic.LEARNER_BELL, key = null, reason = SyncReason.PUSH)
@@ -200,8 +218,111 @@ class DefaultRealtimeHub(
         }
         epochSubscription.close()
         principalReadySubscription.close()
+        sessionLifecycleSubscription?.close()
         closeFn?.let { runCatching { it() } }
         jobsToCancel.forEach { it?.cancel() }
+    }
+
+    private fun onSessionLifecycleChanged(snapshot: RealtimeSessionSnapshot) {
+        var jobsToCancel: List<Job?> = emptyList()
+        var closeFn: (() -> Unit)? = null
+        var shouldEvaluate = false
+        synchronized(lock) {
+            if (closed) return
+            when (snapshot.status) {
+                RealtimeSessionStatus.SIGNED_OUT -> {
+                    streamSequence += 1L
+                    lastSessionStatus = RealtimeSessionStatus.SIGNED_OUT
+                    lastActiveOffline = false
+                    sessionLostEpoch = principalStore.epoch()
+                    backoffIndex = 0
+                    reconnectDueAtMillis = null
+                    evicted = false
+                    jobsToCancel = listOf(streamJob, readyTimerJob, silenceTimerJob, reconnectJob, principalResolveJob)
+                    streamJob = null
+                    readyTimerJob = null
+                    silenceTimerJob = null
+                    reconnectJob = null
+                    principalResolveJob = null
+                    closeFn = activeClose
+                    activeClose = null
+                    _sessionStopped.value = true
+                    _health.value = Health.Unhealthy(UnhealthyReason.CLOSED)
+                }
+
+                RealtimeSessionStatus.LOCKED -> {
+                    streamSequence += 1L
+                    lastSessionStatus = RealtimeSessionStatus.LOCKED
+                    lastActiveOffline = false
+                    backoffIndex = 0
+                    reconnectDueAtMillis = null
+                    jobsToCancel = listOf(streamJob, readyTimerJob, silenceTimerJob, reconnectJob, principalResolveJob)
+                    streamJob = null
+                    readyTimerJob = null
+                    silenceTimerJob = null
+                    reconnectJob = null
+                    principalResolveJob = null
+                    closeFn = activeClose
+                    activeClose = null
+                    _health.value = Health.Idle
+                }
+
+                RealtimeSessionStatus.ACTIVE -> {
+                    val previousStatus = lastSessionStatus
+                    val generationChanged = snapshot.generation != lastActiveGeneration
+                    val becameActive = previousStatus != RealtimeSessionStatus.ACTIVE
+                    val cameBackOnline = previousStatus == RealtimeSessionStatus.ACTIVE &&
+                        lastActiveOffline &&
+                        !snapshot.isOffline
+                    lastSessionStatus = RealtimeSessionStatus.ACTIVE
+                    lastActiveGeneration = snapshot.generation
+                    lastActiveOffline = snapshot.isOffline
+                    when {
+                        generationChanged || previousStatus == RealtimeSessionStatus.SIGNED_OUT -> {
+                            streamSequence += 1L
+                            sessionLostEpoch = null
+                            forbiddenEpoch = null
+                            evicted = false
+                            backoffIndex = 0
+                            reconnectDueAtMillis = null
+                            jobsToCancel = listOf(streamJob, readyTimerJob, silenceTimerJob, reconnectJob, principalResolveJob)
+                            streamJob = null
+                            readyTimerJob = null
+                            silenceTimerJob = null
+                            reconnectJob = null
+                            principalResolveJob = null
+                            closeFn = activeClose
+                            activeClose = null
+                            _sessionStopped.value = false
+                            _health.value = Health.Idle
+                            shouldEvaluate = true
+                        }
+
+                        becameActive -> {
+                            evicted = false
+                            backoffIndex = 0
+                            reconnectDueAtMillis = null
+                            jobsToCancel = listOf(reconnectJob)
+                            reconnectJob = null
+                            shouldEvaluate = true
+                        }
+
+                        cameBackOnline -> {
+                            backoffIndex = 0
+                            reconnectDueAtMillis = null
+                            jobsToCancel = listOf(reconnectJob)
+                            reconnectJob = null
+                            shouldEvaluate = true
+                        }
+                    }
+                }
+            }
+        }
+        closeFn?.let { runCatching { it() } }
+        jobsToCancel.forEach { it?.cancel() }
+        if (shouldEvaluate) {
+            evaluateConnection()
+        }
     }
 
     private fun onPrincipalEpochChanged() {
@@ -210,9 +331,13 @@ class DefaultRealtimeHub(
         val shouldEvaluate: Boolean
         synchronized(lock) {
             if (closed) return
+            val currentEpoch = principalStore.epoch()
             streamSequence += 1L
             evicted = false
             forbiddenEpoch = null
+            if (sessionLostEpoch != null && sessionLostEpoch != currentEpoch) {
+                sessionLostEpoch = null
+            }
             backoffIndex = 0
             reconnectDueAtMillis = null
             jobsToCancel = listOf(streamJob, readyTimerJob, silenceTimerJob, reconnectJob, principalResolveJob)
@@ -223,7 +348,7 @@ class DefaultRealtimeHub(
             principalResolveJob = null
             closeFn = activeClose
             activeClose = null
-            if (principalStore.current() != null && isSessionActive()) {
+            if (principalStore.current() != null && isSessionActiveNow()) {
                 sessionLostEpoch = null
                 _sessionStopped.value = false
                 _health.value = Health.Idle
@@ -243,7 +368,7 @@ class DefaultRealtimeHub(
     private fun onPrincipalBecameAvailable() {
         val shouldEvaluate = synchronized(lock) {
             if (closed) return
-            if (isSessionActive() && sessionLostEpoch == null) {
+            if (isSessionActiveNow() && sessionLostEpoch == null) {
                 _sessionStopped.value = false
             }
             true
@@ -292,9 +417,16 @@ class DefaultRealtimeHub(
         data class SCHEDULE_DELAY(val delayMillis: Long) : EvalAction
     }
 
+    private fun isSessionActiveNow(): Boolean =
+        if (sessionLifecycle != null) {
+            sessionLifecycle.current.status == RealtimeSessionStatus.ACTIVE
+        } else {
+            isSessionActive()
+        }
+
     private fun canOperateLocked(): Boolean {
         if (closed || !isForeground || subscribers.isEmpty()) return false
-        if (!isSessionActive() || _sessionStopped.value) return false
+        if (!isSessionActiveNow() || _sessionStopped.value) return false
         val epoch = principalStore.epoch()
         if (evicted || forbiddenEpoch == epoch || sessionLostEpoch == epoch) return false
         return true
@@ -303,24 +435,40 @@ class DefaultRealtimeHub(
     private fun launchPrincipalResolution() {
         val resolveEpoch = principalStore.epoch()
         val job = scope.launch {
-            val resolved = try {
-                ensurePrincipal()?.trim()?.takeIf { it.isNotEmpty() }
+            val outcome = try {
+                val resolver = resolvePrincipal
+                if (resolver != null) {
+                    resolver()
+                } else {
+                    val value = ensurePrincipal()?.trim()?.takeIf { it.isNotEmpty() }
+                    if (value != null) {
+                        PrincipalResolution.Resolved(value)
+                    } else {
+                        PrincipalResolution.Unsupported
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
-                null
+                PrincipalResolution.TransientFailure
             }
-            val shouldOpen = synchronized(lock) {
+            val nextAction = synchronized(lock) {
                 principalResolveJob = null
-                !closed &&
+                val stillValid = !closed &&
                     isForeground &&
                     principalStore.epoch() == resolveEpoch &&
-                    resolved != null &&
-                    principalStore.current() != null &&
                     canOperateLocked()
+                when {
+                    !stillValid -> EvalAction.NONE
+                    outcome is PrincipalResolution.Resolved && principalStore.current() != null -> EvalAction.OPEN_STREAM
+                    outcome is PrincipalResolution.TransientFailure -> EvalAction.RESOLVE_PRINCIPAL
+                    else -> EvalAction.NONE
+                }
             }
-            if (shouldOpen) {
-                launchStreamOpen()
+            when (nextAction) {
+                EvalAction.OPEN_STREAM -> launchStreamOpen()
+                EvalAction.RESOLVE_PRINCIPAL -> scheduleNextReconnect()
+                else -> Unit
             }
         }
         synchronized(lock) {
@@ -435,7 +583,12 @@ class DefaultRealtimeHub(
     }
 
     private fun isStreamCurrent(seq: Long, attemptEpoch: Long): Boolean = synchronized(lock) {
-        !closed && streamSequence == seq && isForeground && principalStore.epoch() == attemptEpoch
+        !closed &&
+            streamSequence == seq &&
+            isForeground &&
+            !_sessionStopped.value &&
+            isSessionActiveNow() &&
+            principalStore.epoch() == attemptEpoch
     }
 
     private fun armReadyTimer(seq: Long, attemptEpoch: Long) {
@@ -634,7 +787,7 @@ class DefaultRealtimeHub(
 
     private fun scheduleNextReconnect() {
         val delayMs: Long = synchronized(lock) {
-            if (closed || subscribers.isEmpty() || !isSessionActive() || _sessionStopped.value) return
+            if (closed || subscribers.isEmpty() || !isSessionActiveNow() || _sessionStopped.value) return
             val epoch = principalStore.epoch()
             if (evicted || forbiddenEpoch == epoch || sessionLostEpoch == epoch) return
             val delayVal = backoffDelaysMillis[backoffIndex.coerceAtMost(backoffDelaysMillis.lastIndex)]
@@ -698,6 +851,10 @@ class DefaultRealtimeHub(
     }
 
     private fun deliverAll(reason: SyncReason) {
+        val allowed = synchronized(lock) {
+            !closed && !_sessionStopped.value && isSessionActiveNow()
+        }
+        if (!allowed) return
         for (sub in subscribers) {
             if (sub.active.get()) {
                 sub.onSync(listOf(reason))
@@ -706,6 +863,10 @@ class DefaultRealtimeHub(
     }
 
     private fun deliverToMatching(topic: RealtimeTopic, key: String?, reason: SyncReason) {
+        val allowed = synchronized(lock) {
+            !closed && !_sessionStopped.value && isSessionActiveNow()
+        }
+        if (!allowed) return
         for (sub in subscribers) {
             if (!sub.active.get() || sub.topic != topic) continue
             if (key == null || sub.key == null || key == sub.key) {

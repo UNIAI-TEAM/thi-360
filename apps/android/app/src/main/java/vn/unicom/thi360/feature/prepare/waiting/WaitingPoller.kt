@@ -20,11 +20,11 @@ import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.WaitingPhase
 
@@ -40,7 +40,7 @@ class WaitingPoller(
     private val onReady: (UUID) -> Unit = {},
     private val onAborted: (String?) -> Unit = {},
     private val onPhaseChanged: (WaitingPhase) -> Unit = {},
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) {
     private val _phase = MutableStateFlow<WaitingPhase>(
         if (initialElapsedMs >= WAITING_BUSY_THRESHOLD_MS) {
@@ -198,7 +198,7 @@ class WaitingPoller(
                                 if (shouldFallback) {
                                     gate.request(SyncReason.FOREGROUND)
                                 }
-                                if (previous is Health.Healthy) {
+                                if (shouldFallback || previous is Health.Healthy) {
                                     wake.trySend(Unit)
                                 }
                             }

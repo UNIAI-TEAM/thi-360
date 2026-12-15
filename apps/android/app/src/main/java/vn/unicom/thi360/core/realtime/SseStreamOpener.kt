@@ -67,13 +67,9 @@ class OkHttpSseStreamOpener(
             return StreamOpen.Rejected(statusCode = response.code, errorCode = errorCode)
         }
 
-        if (receivedPrincipal == null) {
+        if (receivedPrincipal == null || !isEventStreamContentType(response.header("Content-Type"))) {
             response.close()
-            return if (expectedPrincipal != null) {
-                StreamOpen.Mismatch
-            } else {
-                StreamOpen.Rejected(statusCode = response.code, errorCode = null)
-            }
+            return StreamOpen.Rejected(statusCode = response.code, errorCode = null)
         }
 
         val body = response.body
@@ -109,5 +105,11 @@ class OkHttpSseStreamOpener(
 
     companion object {
         private const val HTTP_OK = 200
+        private const val EVENT_STREAM_MIME = "text/event-stream"
+
+        private fun isEventStreamContentType(rawHeader: String?): Boolean {
+            val mediaType = rawHeader?.substringBefore(';')?.trim() ?: return false
+            return mediaType.equals(EVENT_STREAM_MIME, ignoreCase = true)
+        }
     }
 }

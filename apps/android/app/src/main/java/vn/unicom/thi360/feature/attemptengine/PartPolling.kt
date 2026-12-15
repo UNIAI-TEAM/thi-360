@@ -15,18 +15,18 @@ import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.RealtimeHub
-import vn.unicom.thi360.core.realtime.RealtimeRuntime
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SyncGate
 import vn.unicom.thi360.core.realtime.SyncReason
 import vn.unicom.thi360.core.realtime.effectiveIntervalMillis
+import vn.unicom.thi360.core.session.AppSessionContainer
 
 internal class PartPolling(
     private val scope: CoroutineScope,
     private val serverClock: ServerClock,
     private val onReloadRequested: suspend () -> Unit,
     private val onChoiceDeadlineExpired: () -> Unit,
-    private val realtimeHub: RealtimeHub? = RealtimeRuntime.currentHub(),
+    private val realtimeHub: RealtimeHub? = AppSessionContainer.currentRealtimeHubOrNull(),
 ) {
     private val reloadMutex = Mutex()
     private var activeKey: String? = null
@@ -210,7 +210,7 @@ internal class PartPolling(
                             if (shouldFallback) {
                                 gate.request(SyncReason.FOREGROUND)
                             }
-                            if (previous is Health.Healthy) {
+                            if (shouldFallback || previous is Health.Healthy) {
                                 wake.trySend(Unit)
                             }
                         }

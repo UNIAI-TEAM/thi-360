@@ -1,5 +1,30 @@
 package vn.unicom.thi360.core.realtime
 
+import java.io.Closeable
+
+enum class RealtimeSessionStatus {
+    ACTIVE,
+    LOCKED,
+    SIGNED_OUT,
+}
+
+data class RealtimeSessionSnapshot(
+    val status: RealtimeSessionStatus,
+    val generation: Long,
+    val isOffline: Boolean = false,
+)
+
+interface SessionLifecycleSource {
+    val current: RealtimeSessionSnapshot
+    fun addListener(listener: (RealtimeSessionSnapshot) -> Unit): Closeable
+}
+
+sealed interface PrincipalResolution {
+    data class Resolved(val principal: String) : PrincipalResolution
+    data object Unsupported : PrincipalResolution
+    data object TransientFailure : PrincipalResolution
+}
+
 enum class RealtimeTopic(val wireName: String) {
     ATTEMPT("attempt"),
     PRACTICE_COMMENTARY("practice.commentary"),
