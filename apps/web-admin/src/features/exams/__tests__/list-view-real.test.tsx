@@ -207,3 +207,64 @@ describe("danh sách bài thi, nhánh thật", () => {
     );
   });
 });
+
+describe("red: UNI-3368 lỗi cột Môn / phần thi và tổng thời lượng", () => {
+  it("HSA toàn bài hiện đủ Khoa học hoặc Tiếng Anh, tiêu đề Môn / phần thi, và tổng thời lượng PER_PART", async () => {
+    const hsaFull = {
+      ...row(HSA_ID, "HSA-F-RED", "HSA FULL · Đề đỏ", 150),
+      hasEnglishOption: true,
+      totalDurationMinutes: 195,
+      choiceParts: [
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", chooseSubjects: 3, combinationCount: null },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English", chooseSubjects: null, combinationCount: null },
+          ],
+        },
+      ],
+    };
+    new FakeServer().on("GET", LIST_PATH, page([hsaFull])).install();
+    renderExamsUi(<ExamListView />);
+
+    const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
+    expect(within(table).getByRole("columnheader", { name: "Môn / phần thi" })).toBeInTheDocument();
+    const tr = (await within(table).findByRole("link", { name: "HSA FULL · Đề đỏ" })).closest("tr")!;
+    expect(within(tr).getByText("Tự chọn: Khoa học hoặc Tiếng Anh")).toBeInTheDocument();
+    expect(within(tr).getByText("150 câu · 195 phút")).toBeInTheDocument();
+  });
+
+  it("bài có Tiếng Anh bắt buộc (hasEnglishOption=true, choiceParts rỗng) không bị ghi là lựa chọn", async () => {
+    const vactFull = {
+      ...row(QDA_ID, "VACT-F-RED", "V-ACT FULL · Tiếng Anh bắt buộc", 120, 150),
+      kind: "VACT",
+      timing: "SHARED",
+      hasEnglishOption: true,
+      totalDurationMinutes: 150,
+      choiceParts: [],
+    };
+    new FakeServer().on("GET", LIST_PATH, page([vactFull])).install();
+    renderExamsUi(<ExamListView />);
+
+    const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
+    const tr = (await within(table).findByRole("link", { name: "V-ACT FULL · Tiếng Anh bắt buộc" })).closest("tr")!;
+    expect(within(tr).queryByText("Tiếng Anh")).not.toBeInTheDocument();
+    expect(within(tr).getByText("Không có phần tự chọn")).toBeInTheDocument();
+  });
+
+  it("bài PER_PART hiện tổng thời lượng từ totalDurationMinutes ở cột Cấu trúc (không ghi —)", async () => {
+    const perPartWithTotal = {
+      ...row("a3", "HSA-F-DUR", "HSA FULL · Có tổng thời lượng phần", 150),
+      timing: "PER_PART",
+      totalDurationMinutes: 195,
+      choiceParts: [],
+    };
+    new FakeServer().on("GET", LIST_PATH, page([perPartWithTotal])).install();
+    renderExamsUi(<ExamListView />);
+
+    const table = await screen.findByRole("table", { name: "Danh sách bài thi" });
+    const tr = (await within(table).findByRole("link", { name: "HSA FULL · Có tổng thời lượng phần" })).closest("tr")!;
+    expect(within(tr).getByText("150 câu · 195 phút")).toBeInTheDocument();
+  });
+});

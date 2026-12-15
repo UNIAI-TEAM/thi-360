@@ -9,6 +9,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.catalog.spi.CatalogCombinationView;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
+import vn.unicom.thi360.exam.api.ExamSummaryResponse;
 import vn.unicom.thi360.exam.domain.ExamBlockRef;
 import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
@@ -239,6 +242,21 @@ public class ExamBlockRefProjector {
             }
         }
         return new ExamStructureSummary(questionCount, hasEssay, hasEnglishOption, combinationCount);
+    }
+
+    public record ExamListSummary(Integer totalDurationMinutes, List<ExamSummaryResponse.ChoicePart> choiceParts) {
+        public ExamListSummary {
+            choiceParts = choiceParts == null ? List.of() : List.copyOf(choiceParts);
+        }
+    }
+
+    public ExamListSummary summarizeForList(
+            String timing,
+            Integer sharedDurationMinutes,
+            List<ExamPart> parts,
+            Map<String, CatalogItemView> subjectsByCode,
+            List<CatalogCombinationView> combinations) {
+        return new ExamListSummary(null, List.of());
     }
 
 

@@ -404,7 +404,9 @@ public class ExamService {
                 people.get(updatedBy),
                 ((Number) r.get("revision")).longValue(),
                 deleteBlockReason == null,
-                deleteBlockReason == null ? null : deleteBlockReason.code());
+                deleteBlockReason == null ? null : deleteBlockReason.code(),
+                null,
+                List.of());
     }
 
     private static Instant toInstant(Object value) {

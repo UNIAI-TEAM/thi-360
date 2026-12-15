@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createExam } from "../api";
 import { ExamGeneralForm } from "../components/exam-general-form";
 import { ExamsBackend } from "./fake-exams-backend";
+import { EXAM_ID, EXAM_PATH, examDetailWire, examKindsWire, FakeServer, FIXED_PART } from "./fake-exams-server";
 import { renderExamsUi } from "./render-exams-ui";
 
 // Danh mục là dữ liệu của lane Nội dung; ở nhánh thật chưa có client, dùng danh mục mẫu.
@@ -77,5 +78,64 @@ describe("Thông tin chung: trường mới của bảy kỳ thi", () => {
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Cấu trúc và ma trận" }));
     await waitFor(() => expect(backend.app(exam.id).yearsConfirmed).toBe(true));
     expect(await facts().findByText("Chuyên gia đã xác nhận")).toBeInTheDocument();
+  });
+});
+
+describe("red: D-56 ExamFactsCard Đường lựa chọn", () => {
+  function mountDetail(detail: ReturnType<typeof examDetailWire>) {
+    new FakeServer()
+      .on("GET", EXAM_PATH, { status: 200, body: detail })
+      .on("GET", `${EXAM_PATH}/structure`, { status: 200, body: { examId: detail.id, revision: detail.revision, parts: detail.parts, combinations: [] } })
+      .on("GET", "/api/v1/admin/exam-kinds", { status: 200, body: examKindsWire("vi") })
+      .on("GET", "/api/v1/admin/exam-templates", { status: 200, body: [] })
+      .install();
+    window.history.replaceState(null, "", `/exams/${detail.id}`);
+    renderExamsUi(<ExamGeneralForm mode="edit" examId={detail.id} />);
+  }
+
+  it("HSA toàn bài hiện đủ Tự chọn: Khoa học hoặc Tiếng Anh ở Tình trạng", async () => {
+    const part3 = {
+      id: "part-3",
+      order: 3,
+      name: "Khoa học hoặc Tiếng Anh",
+      durationMinutes: 60,
+      questionCount: 50,
+      participation: { mode: "CHOICE", choose: 1 },
+      sections: [],
+      options: [
+        { id: "opt-sci", kind: "SUBJECT_CHOICE", code: "SCIENCE", name: "Khoa học", chooseSubjects: 3, countsByPick: [17, 17, 16], sections: [], blocks: [] },
+        { id: "opt-en", kind: "SUBJECT", code: "ENGLISH", name: "Tiếng Anh", sections: [], blocks: [] },
+      ],
+    } as unknown as typeof FIXED_PART;
+    mountDetail(examDetailWire({ id: EXAM_ID, kind: "HSA", scope: "FULL", hasEnglishOption: true, parts: [FIXED_PART, part3] }));
+
+    await screen.findByRole("heading", { name: "Tình trạng" });
+    expect(facts().getByText("Tự chọn: Khoa học hoặc Tiếng Anh")).toBeInTheDocument();
+  });
+
+  it("V-ACT toàn bài có Tiếng Anh bắt buộc (hasEnglishOption=true) không hiện Tiếng Anh ở Đường lựa chọn", async () => {
+    const mandatoryEnglishPart = {
+      ...FIXED_PART,
+      sections: [
+        { id: "sec-en", subjectCode: "ENGLISH", questionCount: 30, blocks: [] },
+      ],
+    } as unknown as typeof FIXED_PART;
+    mountDetail(
+      examDetailWire({
+        id: EXAM_ID,
+        code: "VACT-F-RED",
+        name: "V-ACT Đỏ",
+        kind: "VACT",
+        scope: "FULL",
+        timing: "SHARED",
+        durationMinutes: 150,
+        hasEnglishOption: true,
+        parts: [mandatoryEnglishPart],
+      }),
+    );
+
+    await screen.findByRole("heading", { name: "Tình trạng" });
+    expect(facts().queryByText("Tiếng Anh")).not.toBeInTheDocument();
+    expect(facts().getByText("Không có phần tự chọn")).toBeInTheDocument();
   });
 });
