@@ -258,19 +258,31 @@ export class CookieSession {
   }
 }
 
+function runDocker(args: string[]): string {
+  const sshHost = process.env.PERF_DOCKER_HOST_SSH?.trim();
+  if (sshHost) {
+    return execFileSync(
+      "ssh",
+      ["-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", sshHost, "docker", ...args],
+      { encoding: "utf8" },
+    );
+  }
+  return execFileSync("docker", args, { encoding: "utf8" });
+}
+
+export function composeControl(args: string[]): string {
+  return runDocker(["compose", "-p", "thi360-perf", ...args]);
+}
+
 function redisContainerId(): string {
-  const id = execFileSync("docker", ["compose", "-p", "thi360-perf", "ps", "-q", "redis"], {
-    encoding: "utf8",
-  }).trim();
+  const id = runDocker(["compose", "-p", "thi360-perf", "ps", "-q", "redis"]).trim();
   if (!id) throw new Error("Không tìm thấy container redis của project thi360-perf");
   return id;
 }
 
 export function redisCli(args: string[]): string {
   const container = redisContainerId();
-  return execFileSync("docker", ["exec", container, "redis-cli", "--raw", ...args], {
-    encoding: "utf8",
-  });
+  return runDocker(["exec", container, "redis-cli", "--raw", ...args]);
 }
 
 export function clearPerfMarks(): void {
@@ -294,11 +306,9 @@ export function readSlotCount(realm: "APP" | "MASTER", accountId: string): numbe
 }
 
 export function countNginxAccessLogs(port: number, uri: string): number {
-  const container = execFileSync("docker", ["compose", "-p", "thi360-perf", "ps", "-q", "nginx"], {
-    encoding: "utf8",
-  }).trim();
+  const container = runDocker(["compose", "-p", "thi360-perf", "ps", "-q", "nginx"]).trim();
   if (!container) return 0;
-  const logs = execFileSync("docker", ["logs", container], { encoding: "utf8" });
+  const logs = runDocker(["logs", container]);
   let count = 0;
   for (const line of logs.split(/\r?\n/)) {
     if (!line.startsWith("{")) continue;
