@@ -412,7 +412,7 @@ class GradingPollerTest {
             pollStartTimes += startedAt
             when {
                 startedAt == 119_000L -> {
-                    delay(2_000L) // finishes at 121s still GRADING -> must NOT replace post-deadline catch-up
+                    delay(2_000L)
                     gradingResp
                 }
                 startedAt >= 120_000L -> scoredResp
@@ -421,20 +421,17 @@ class GradingPollerTest {
         }
         runCurrent()
 
-        // Hub becomes healthy at 1s -> stretches interval to 60s
         advanceTimeBy(1_000L)
         runCurrent()
         hub.emitReady(atMillis = testScheduler.currentTime)
         runCurrent()
         assertEquals(listOf(1_000L), pollStartTimes)
 
-        // Advance to 119s and trigger a signal whose GET starts at 119s and finishes at 121s
         advanceTimeBy(118_000L)
         runCurrent()
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
         runCurrent()
 
-        // Advance past 121s -> 119s GET returns GRADING, then post-deadline catch-up starts >= 120s and returns SCORED
         advanceTimeBy(3_000L)
         runCurrent()
 
@@ -449,7 +446,6 @@ class GradingPollerTest {
     @Test
     fun deadlineDebtPingOnlyPast120sAndBackgroundAt119sForegroundAt125sWhenReadySlow() = runTest {
         val attemptId = "00000000-0000-7000-8000-000000000092"
-        // Case A: channel only receives pings past 120s -> one catch-up GET at 120s before TimedOut
         val hubA = FakeRealtimeHub(initialHealth = Health.Connecting)
         val startsA = mutableListOf<Long>()
         val pollerA = GradingPoller(
@@ -465,14 +461,12 @@ class GradingPollerTest {
         hubA.emitReady(1_000L)
         runCurrent()
 
-        // Only pings until 120s
         advanceTimeBy(119_000L)
         runCurrent()
         assertTrue("Ping-only stretched window must run a catch-up GET at >= 120s; starts=$startsA", startsA.any { it >= 120_000L })
         assertEquals(PollPhase.TimedOut, pollerA.phase.value)
         pollerA.stop()
 
-        // Case B: background at 119s, foreground at 125s while ready is slow -> one catch-up GET returning SCORED
         val baseTime = testScheduler.currentTime
         val hubB = FakeRealtimeHub(initialHealth = Health.Connecting)
         val startsB = mutableListOf<Long>()
@@ -490,11 +484,11 @@ class GradingPollerTest {
         hubB.emitReady(testScheduler.currentTime)
         runCurrent()
 
-        advanceTimeBy(118_000L) // rel = 119s
+        advanceTimeBy(118_000L)
         runCurrent()
         pollerB.onBackground()
-        hubB.setHealth(Health.Connecting) // ready is slow on foreground return
-        advanceTimeBy(6_000L) // rel = 125s
+        hubB.setHealth(Health.Connecting)
+        advanceTimeBy(6_000L)
         runCurrent()
 
         pollerB.onForeground(this) {
@@ -524,7 +518,6 @@ class GradingPollerTest {
             realtimeHub = hub,
         )
 
-        // Cache read before subscribing to already-healthy hub -> exactly ONE catch-up GET
         poller.onResult(aiDraft, this) {
             polls++
             aiDraft
@@ -534,7 +527,6 @@ class GradingPollerTest {
         val originalDeadline = (poller.phase.value as PollPhase.Polling).deadlineMillis
         assertEquals(120_000L, originalDeadline)
 
-        // Drop to unhealthy at 40s: immediate fallback GET, keeps original 120s deadline (does NOT re-issue 120s)
         advanceTimeBy(40_000L)
         runCurrent()
         assertEquals(1, polls)
@@ -543,7 +535,6 @@ class GradingPollerTest {
         assertEquals(2, polls)
         assertEquals(originalDeadline, (poller.phase.value as PollPhase.Polling).deadlineMillis)
 
-        // Advance past 120s: #35 slows to 60s (Long.MAX_VALUE deadline), NEVER TimedOut
         advanceTimeBy(80_000L)
         runCurrent()
         assertTrue("AI draft past 120s must remain Polling (slow 60s), not TimedOut", poller.phase.value is PollPhase.Polling)
@@ -557,7 +548,6 @@ class GradingPollerTest {
         runCurrent()
         assertEquals(pollsAt120 + 1, polls)
 
-        // Logout stops polling completely
         hub.notifySessionLost()
         runCurrent()
         val pollsAtLogout = polls

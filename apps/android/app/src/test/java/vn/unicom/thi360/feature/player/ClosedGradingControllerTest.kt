@@ -275,12 +275,10 @@ class ClosedGradingControllerTest {
         runCurrent()
         assertEquals(1, calls)
 
-        // Wrong attempt key must not trigger GET
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = "00000000-0000-7000-8000-000000009999")
         runCurrent()
         assertEquals(1, calls)
 
-        // Matching signal triggers GET and transitions to SCORED
         scored = true
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
@@ -288,7 +286,6 @@ class ClosedGradingControllerTest {
         assertEquals(AttemptResultResponse.State.SCORED, controller.state.value.result?.state)
         assertEquals(PollPhase.Idle, controller.state.value.pollPhase)
 
-        // Late frame after SCORED must not trigger more GETs
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId)
         runCurrent()
         assertEquals(2, calls)

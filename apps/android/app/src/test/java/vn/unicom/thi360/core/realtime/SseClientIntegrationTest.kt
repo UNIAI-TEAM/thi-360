@@ -251,7 +251,6 @@ class SseClientIntegrationTest {
         assertEquals(5, frames.count { it.event == "ping" })
         assertEquals(SseFrame("attempt", "att-ping-ok"), frames.last())
 
-        // Contrast: without pings within readTimeout, OkHttp cuts with SocketTimeoutException
         val silentOpener = OkHttpSseStreamOpener(
             callFactory = {
                 client.newCall(
@@ -317,7 +316,6 @@ class SseClientIntegrationTest {
         )
         stack.principalStore.bind(principal)
 
-        // Verify 60s safety-net interval on real healthy stream, then verify recovery via test-scheduled grid poll
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sub = stack.realtimeHub.subscribe(RealtimeTopic.ATTEMPT, attemptId) {}
         try {

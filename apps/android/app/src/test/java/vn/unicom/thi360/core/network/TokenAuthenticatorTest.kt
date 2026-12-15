@@ -152,12 +152,10 @@ class TokenAuthenticatorTest {
             resolveAccountIdOnAuth = false,
         )
 
-        // 1. Offline refresh on GET -> IOException, not 401, session stays
         val offlineGet = runBlocking(Dispatchers.IO) { safeApiCall { stack.authenticatedAuthApi.me() } }
         assertTrue("Expected IOException on offline refresh GET, got $offlineGet", offlineGet is ApiResult.NetworkFailure && offlineGet.cause is IOException)
         assertNotNull(tokenStore.read())
 
-        // 2. Offline refresh on SSE stream open -> IOException, not 401, session stays
         val offlineStream = runCatching {
             stack.authenticatedOkHttpClient.newCall(
                 Request.Builder()
@@ -172,7 +170,6 @@ class TokenAuthenticatorTest {
         )
         assertNotNull(tokenStore.read())
 
-        // 3. Network returns -> refresh succeeds -> GET recovers with 200
         val recovered = runBlocking(Dispatchers.IO) { safeApiCall { stack.authenticatedAuthApi.me() } }
         assertTrue("Expected recovery after refresh succeeds, got $recovered", recovered is ApiResult.Success)
         assertEquals(freshToken, tokenStore.read()?.accessToken)

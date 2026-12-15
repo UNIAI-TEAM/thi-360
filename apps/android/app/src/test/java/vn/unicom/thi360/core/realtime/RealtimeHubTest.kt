@@ -121,13 +121,11 @@ class RealtimeHubTest {
         runCurrent()
         assertEquals(listOf(0L), openTimes)
 
-        // Ready timeout after 10s
         advanceTimeBy(10_000L)
         runCurrent()
         assertEquals(Health.Unhealthy(UnhealthyReason.READY_TIMEOUT), hub.health.value)
         assertTrue(streams[0].closed)
 
-        // Fail subsequent opens to verify 5s, 10s, 30s, 60s backoff
         failWithError = true
         advanceTimeBy(4_999L)
         runCurrent()
@@ -147,13 +145,11 @@ class RealtimeHubTest {
         assertEquals(4, openTimes.size)
         assertEquals(55_000L, openTimes[3])
 
-        // Defer 60s reconnect while backgrounded
         hub.onBackground()
         advanceTimeBy(120_000L)
         runCurrent()
         assertEquals("Background must defer reconnect", 4, openTimes.size)
 
-        // Return to foreground: reconnect due time already elapsed -> opens immediately
         failWithError = false
         hub.onForeground()
         runCurrent()
@@ -162,7 +158,6 @@ class RealtimeHubTest {
         runCurrent()
         assertTrue(hub.health.value is Health.Healthy)
 
-        // Ping at 50s resets 60s silence timer
         advanceTimeBy(50_000L)
         runCurrent()
         streams.last().send("ping")
@@ -208,17 +203,14 @@ class RealtimeHubTest {
         assertEquals(Health.Unhealthy(UnhealthyReason.EVICTED), hub.health.value)
         assertEquals(1, openCount)
 
-        // Already foregrounded: advancing past all backoff must NOT reconnect
         advanceTimeBy(180_000L)
         runCurrent()
         assertEquals("Evicted must not reconnect on backoff while staying foreground", 1, openCount)
 
-        // Calling onForeground without background transition does NOT reconnect
         hub.onForeground()
         runCurrent()
         assertEquals(1, openCount)
 
-        // Background -> foreground after evicted tries again
         hub.onBackground()
         runCurrent()
         nextRejectedStatus = 403
@@ -227,7 +219,6 @@ class RealtimeHubTest {
         assertEquals(2, openCount)
         assertEquals(Health.Unhealthy(UnhealthyReason.FORBIDDEN), hub.health.value)
 
-        // 403 must not retry on backoff or foreground toggle while epoch unchanged
         advanceTimeBy(180_000L)
         runCurrent()
         hub.onBackground()
@@ -235,7 +226,6 @@ class RealtimeHubTest {
         runCurrent()
         assertEquals("403 must not reconnect until session epoch changes", 2, openCount)
 
-        // Session change resets forbidden state and opens new stream
         nextRejectedStatus = null
         store.bind("principal-b")
         runCurrent()
@@ -264,13 +254,11 @@ class RealtimeHubTest {
         assertEquals(1, reasonsA.size)
         assertEquals(1, reasonsB.size)
 
-        // Wrong key for B, right key for A
         stream.send("attempt", key = "att-A")
         runCurrent()
         assertEquals(2, reasonsA.size)
         assertEquals(1, reasonsB.size)
 
-        // Resync notifies all subscribers once
         stream.send("resync")
         runCurrent()
         assertEquals(3, reasonsA.size)
@@ -278,14 +266,12 @@ class RealtimeHubTest {
         assertEquals(listOf(SyncReason.RESYNC), reasonsA.last())
         assertEquals(listOf(SyncReason.RESYNC), reasonsB.last())
 
-        // Stopped subscriber ignores late frames
         subB.close()
         stream.send("attempt", key = "att-B")
         stream.send("resync")
         runCurrent()
         assertEquals(2, reasonsB.size)
 
-        // SyncGate coalesces multiple reasons while GET is in flight into exactly ONE catch-up GET
         val firstGetGate = CompletableDeferred<Unit>()
         val getCalls = AtomicInteger(0)
         val syncGate = SyncGate(
@@ -303,7 +289,6 @@ class RealtimeHubTest {
         runCurrent()
         assertEquals(1, getCalls.get())
 
-        // Arrive 3 more reasons while GET #1 is in flight
         stream.send("learner.bell")
         hub.notifyPush()
         stream.send("resync")
@@ -340,7 +325,6 @@ class RealtimeHubTest {
         runCurrent()
         assertTrue(hub.health.value is Health.Healthy)
 
-        // Access expiry closes stream (EOF) -> reconnects after 5s and becomes healthy again
         streams[0].sendEof()
         runCurrent()
         assertEquals(Health.Unhealthy(UnhealthyReason.EOF), hub.health.value)
@@ -352,7 +336,6 @@ class RealtimeHubTest {
         runCurrent()
         assertTrue(hub.health.value is Health.Healthy)
 
-        // Real 401 rejection stops hub permanently for this session even after backoff
         reject401 = true
         streams[1].sendEof()
         runCurrent()

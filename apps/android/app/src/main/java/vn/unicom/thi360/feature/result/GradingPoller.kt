@@ -545,9 +545,6 @@ class GradingPoller(
         }
     }
 
-    /**
-     * Returns true when the polling loop should exit (terminal or TimedOut), false to continue.
-     */
     private suspend fun handleDeadlineReached(
         policy: ResultPollPolicy,
         pollAction: suspend () -> ResultPollPolicy?,

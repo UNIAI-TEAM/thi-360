@@ -840,7 +840,6 @@ class NotificationBellTest {
         assertEquals(1, unreadCalls)
         assertEquals(1L, vm.state.value.unreadCount)
 
-        // Foreground push + SSE signal arriving together coalesce into ONE GET
         serverUnread = 2L
         hub.notifyPush()
         hub.emitSignal(RealtimeTopic.LEARNER_BELL)
@@ -848,7 +847,6 @@ class NotificationBellTest {
         assertEquals("Simultaneous PUSH + SIGNAL must coalesce into 1 GET", 2, unreadCalls)
         assertEquals(2L, vm.state.value.unreadCount)
 
-        // Push + multiple signals while GET is in flight -> exactly ONE catch-up GET
         blockSync = true
         unreadCalls = 1
         serverUnread = 3L

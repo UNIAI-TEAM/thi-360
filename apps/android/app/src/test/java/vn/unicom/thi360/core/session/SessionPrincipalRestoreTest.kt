@@ -109,7 +109,6 @@ class SessionPrincipalRestoreTest {
         val sub = hub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
         runCurrent()
 
-        // Offline: /me attempted, principal missing -> stream must NOT open, session stays intact
         assertEquals(RefreshOutcome.Offline, sessionManager.validateSessionOnLaunch())
         runCurrent()
         assertNull(principalStore.current())
@@ -117,7 +116,6 @@ class SessionPrincipalRestoreTest {
         assertNotNull("Offline restore must preserve tokens", tokenStore.read())
         assertTrue(sessionManager.state.value is SessionState.Active)
 
-        // Back online: retryConnection calls /me even though accountId already existed -> binds principal -> opens stream
         online.set(true)
         assertTrue(sessionManager.retryConnection() is RefreshOutcome.Refreshed)
         runCurrent()
@@ -216,7 +214,6 @@ class SessionPrincipalRestoreTest {
         runCurrent()
         assertTrue(hub.health.value is Health.Healthy)
 
-        // Start read-all for Account A and hold 204
         val releaseReadAllA = CompletableDeferred<Unit>()
         var unreadFromServer = 2L
         val notifGateway = object : NotificationGateway {
@@ -246,7 +243,6 @@ class SessionPrincipalRestoreTest {
         bellVm.markAllRead()
         runCurrent()
 
-        // Switch account to B: closes channel A BEFORE opening channel B, resets bell VM
         assertEquals(LoginOutcome.Authenticated, sessionManager.login("userB", "PassB1!"))
         bellVm.resetForAccountChange()
         unreadFromServer = 5L
@@ -254,7 +250,6 @@ class SessionPrincipalRestoreTest {
         runCurrent()
         assertEquals(5L, bellVm.state.value.unreadCount)
 
-        // Release stale read-all 204 from account A -> must NOT zero account B's badge!
         releaseReadAllA.complete(Unit)
         runCurrent()
         assertEquals("Pending read-all of old account A must not apply to account B", 5L, bellVm.state.value.unreadCount)

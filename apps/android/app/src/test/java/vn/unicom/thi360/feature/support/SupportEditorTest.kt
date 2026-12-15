@@ -243,7 +243,6 @@ class SupportEditorTest {
                 )
             }
 
-            // Drop from healthy -> unhealthy mid-schedule must NOT add any extra GET for #22
             advanceTimeBy(1_000L)
             runCurrent()
             if (initialHealth is Health.Healthy) {
@@ -292,7 +291,7 @@ class SupportEditorTest {
                 pollFile = { fileKey ->
                     polledKeys += fileKey
                     if (fileKey == "file-404") {
-                        null // 404 returns null -> must NOT be re-queued
+                        null
                     } else {
                         file1Calls += 1
                         if (file1Calls == 4) {
@@ -308,14 +307,12 @@ class SupportEditorTest {
             )
         }
 
-        // Advance to 4th scheduled pass (17.5s)
         advanceTimeBy(17_500L)
         runCurrent()
         assertEquals(true, lastGetStarted.isCompleted)
         assertEquals("404 file must only be polled once and never put back into schedule", 1, polledKeys.count { it == "file-404" })
         assertEquals(4, file1Calls)
 
-        // Signal arrives while 4th (last) GET is in flight returning PENDING -> triggers EXACTLY ONE catch-up GET
         hub.emitSignal(RealtimeTopic.SUPPORT_UPLOAD, key = "draft-2")
         finalState = SupportUploadStatus.State.READY
         releaseLastGet.complete(Unit)

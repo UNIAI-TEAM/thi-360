@@ -221,12 +221,10 @@ class WaitingPollerTest {
         poller.start(this)
         runCurrent()
 
-        // Healthy stretches 1s -> 60s
         advanceTimeBy(59_999L)
         runCurrent()
         assertEquals(0, api.callCount.get())
 
-        // Signal triggers GET; multiple reasons while in flight coalesce into ONE catch-up
         hub.emitSignal(RealtimeTopic.ATTEMPT, key = attemptId.toString())
         runCurrent()
         assertEquals(1, api.callCount.get())
@@ -240,7 +238,6 @@ class WaitingPollerTest {
         runCurrent()
         assertEquals(2, api.callCount.get())
 
-        // Healthy -> Unhealthy triggers immediate fallback GET then resumes 1s cadence
         hub.setHealth(Health.Unhealthy(UnhealthyReason.EOF))
         runCurrent()
         assertEquals(3, api.callCount.get())
@@ -249,7 +246,6 @@ class WaitingPollerTest {
         runCurrent()
         assertEquals(4, api.callCount.get())
 
-        // Session loss stops poller completely
         hub.notifySessionLost()
         runCurrent()
         advanceTimeBy(120_000L)
@@ -257,7 +253,6 @@ class WaitingPollerTest {
         assertEquals(4, api.callCount.get())
         assertEquals(null, readyAttempt)
 
-        // Separate poller transitions cleanly to ready on signal and ignores late frames
         val readyHub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
         val readyApi = FakePollApi { ApiResult.Success(readyState) }
         val readyPoller = WaitingPoller(
