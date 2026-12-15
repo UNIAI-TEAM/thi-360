@@ -5,8 +5,14 @@ import coil3.ImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
+import okhttp3.CacheControl
 import okhttp3.Dispatcher
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -92,6 +98,12 @@ internal class HostScopedTokenAuthenticator(
     }
 }
 
+sealed interface BinaryImageFetchResult {
+    data class Success(val bytes: ByteArray) : BinaryImageFetchResult
+    data object NotFound : BinaryImageFetchResult
+    data object Failed : BinaryImageFetchResult
+}
+
 class Thi360ImageLoader(
     val imageLoader: ImageLoader,
     val okHttpClient: OkHttpClient,
@@ -108,6 +120,44 @@ class Thi360ImageLoader(
     }
 
     companion object {
+        private const val HTTP_NOT_FOUND = 404
+
+        suspend fun fetchBinaryBytes(
+            client: OkHttpClient,
+            url: HttpUrl,
+        ): BinaryImageFetchResult {
+            val request = Request.Builder()
+                .url(url)
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .get()
+                .build()
+            return withContext(Dispatchers.IO) {
+                try {
+                    client.newCall(request).execute().use { response ->
+                        when {
+                            response.isSuccessful -> {
+                                val bytes = response.body.bytes()
+                                if (bytes.isNotEmpty()) {
+                                    BinaryImageFetchResult.Success(bytes)
+                                } else {
+                                    BinaryImageFetchResult.Failed
+                                }
+                            }
+
+                            response.code == HTTP_NOT_FOUND -> BinaryImageFetchResult.NotFound
+                            else -> BinaryImageFetchResult.Failed
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: IOException) {
+                    BinaryImageFetchResult.Failed
+                } catch (_: Throwable) {
+                    BinaryImageFetchResult.Failed
+                }
+            }
+        }
+
         fun create(
             context: Context,
             apiBaseUrl: String,
