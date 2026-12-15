@@ -1,6 +1,11 @@
 package vn.unicom.thi360.core.realtime
 
+import java.io.Closeable
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,10 +18,44 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealtimeHubTest {
+
+    @get:Rule
+    val testTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     private class FakeStreamHandle(
         val principal: String = "principal-a",
@@ -423,5 +462,81 @@ class RealtimeHubTest {
         assertEquals(Health.Idle, hub2.health.value)
         sub2.close()
         hub2.close()
+    }
+
+    @Test
+    fun outOfOrderSessionLifecycleDeliveryNeverRevertsStoppedOrClosesHealthyStream() = runTest {
+        val listeners = CopyOnWriteArrayList<(RealtimeSessionSnapshot) -> Unit>()
+        var currentSnapshot = RealtimeSessionSnapshot(RealtimeSessionStatus.ACTIVE, generation = 1L)
+        val source = object : SessionLifecycleSource {
+            override val current: RealtimeSessionSnapshot
+                get() = currentSnapshot
+
+            override fun addListener(listener: (RealtimeSessionSnapshot) -> Unit): Closeable {
+                listeners.add(listener)
+                return Closeable { listeners.remove(listener) }
+            }
+        }
+
+        val store = PrincipalStore().apply { bind("principal-a") }
+        var openCount = 0
+        val streams = mutableListOf<FakeStreamHandle>()
+        val hub = DefaultRealtimeHub(
+            scope = backgroundScope,
+            streamOpener = SseStreamOpener {
+                openCount += 1
+                FakeStreamHandle().also { streams += it }.toStreamOpen()
+            },
+            principalStore = store,
+            sessionLifecycle = source,
+            clockMillis = { testScheduler.currentTime },
+        )
+        val sub = hub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        try {
+            runCurrent()
+            assertEquals(1, openCount)
+            streams[0].send("ready")
+            runCurrent()
+            assertTrue(hub.health.value is Health.Healthy)
+
+            // 1. Out-of-order SIGNED_OUT(gen=2) followed by stale ACTIVE(gen=1).
+            val signedOut = RealtimeSessionSnapshot(RealtimeSessionStatus.SIGNED_OUT, generation = 2L)
+            currentSnapshot = signedOut
+            listeners.forEach { it(signedOut) }
+            runCurrent()
+            assertTrue(hub.sessionStopped.value)
+            assertTrue(streams[0].closed)
+
+            val staleActive = RealtimeSessionSnapshot(RealtimeSessionStatus.ACTIVE, generation = 1L)
+            listeners.forEach { it(staleActive) }
+            runCurrent()
+            assertTrue(
+                "Stale ACTIVE(gen=1) after SIGNED_OUT(gen=2) must never clear sessionStopped",
+                hub.sessionStopped.value,
+            )
+            assertEquals("Stale ACTIVE(gen=1) must not reopen stream", 1, openCount)
+
+            // 2. Active gen=3 healthy, followed by stale LOCKED(gen=3) while current is ACTIVE(gen=3).
+            val activeGen3 = RealtimeSessionSnapshot(RealtimeSessionStatus.ACTIVE, generation = 3L)
+            currentSnapshot = activeGen3
+            listeners.forEach { it(activeGen3) }
+            runCurrent()
+            assertEquals(2, openCount)
+            streams[1].send("ready")
+            runCurrent()
+            assertTrue(hub.health.value is Health.Healthy)
+
+            val staleLocked = RealtimeSessionSnapshot(RealtimeSessionStatus.LOCKED, generation = 3L)
+            listeners.forEach { it(staleLocked) }
+            runCurrent()
+            assertTrue(
+                "Stale LOCKED(gen=3) while current is ACTIVE(gen=3) must not close healthy stream, was ${hub.health.value}",
+                hub.health.value is Health.Healthy,
+            )
+            assertFalse("Healthy stream must remain open after stale LOCKED callback", streams[1].closed)
+        } finally {
+            sub.close()
+            hub.close()
+        }
     }
 }

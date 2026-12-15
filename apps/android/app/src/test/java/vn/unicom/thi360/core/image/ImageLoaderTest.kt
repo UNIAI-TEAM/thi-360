@@ -7,26 +7,77 @@ import coil3.asImage
 import coil3.memory.MemoryCache
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.config.Environment
+import vn.unicom.thi360.core.network.AppLogger
+import vn.unicom.thi360.core.network.ContractFixtureLoader
+import vn.unicom.thi360.core.network.InMemoryTokenStore
+import vn.unicom.thi360.core.network.Thi360ApiFactory
+import vn.unicom.thi360.core.preferences.AppLocale
+import vn.unicom.thi360.core.session.LoginOutcome
 import vn.unicom.thi360.core.session.SessionCleanup
 import vn.unicom.thi360.testing.ContractFakeServer
 
 @RunWith(RobolectricTestRunner::class)
 class ImageLoaderTest {
+
+    @get:Rule
+    val testTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     private lateinit var apiServer: ContractFakeServer
     private lateinit var externalServer: ContractFakeServer
@@ -127,5 +178,92 @@ class ImageLoaderTest {
             app.imageLoader.imageLoader,
             SingletonImageLoader.get(app),
         )
+    }
+
+    @Test
+    fun unauthorizedImageRequestWithoutBearerNeverReplaysWithUserBTokenAfterAccountSwitch() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Thi360Application>()
+        val server = MockWebServer()
+        server.start()
+        val imageRequestSeen = CountDownLatch(1)
+        val allowImage401 = CountDownLatch(1)
+        val userBImageReplays = AtomicInteger(0)
+        val refreshCalls = AtomicInteger(0)
+
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B-img")
+            .replace("fixture-refresh-token", "refresh-B-img")
+        val refreshBBody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
+            .replace("fixture-access-token", "token-B-img-2")
+            .replace("fixture-refresh-token", "refresh-B-img-2")
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/login" -> ContractFixtureLoader.jsonResponse(200, loginBBody)
+
+                "/api/v1/auth/mobile/refresh" -> {
+                    refreshCalls.incrementAndGet()
+                    ContractFixtureLoader.jsonResponse(200, refreshBBody)
+                }
+
+                "/media/private-avatar.png" -> {
+                    if (request.getHeader("Authorization") == null) {
+                        imageRequestSeen.countDown()
+                        allowImage401.await(5, TimeUnit.SECONDS)
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    } else {
+                        userBImageReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200).setBody("leaked-image")
+                    }
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val noOpLogger = object : AppLogger {
+            override fun debug(tag: String, message: String) = Unit
+            override fun warn(tag: String, message: String) = Unit
+        }
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(initial = null),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        val loader = Thi360ImageLoader.create(
+            context = context,
+            apiBaseUrl = server.url("/").toString(),
+            sessionStack = stack,
+        )
+
+        try {
+            val imageCall = async(Dispatchers.IO) {
+                loader.okHttpClient.newCall(
+                    Request.Builder().url(server.url("/media/private-avatar.png")).build(),
+                ).execute().use { it.code }
+            }
+            assertTrue(imageRequestSeen.await(5, TimeUnit.SECONDS))
+            assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+            allowImage401.countDown()
+            assertEquals(401, imageCall.await())
+            assertEquals(
+                "Thi360ImageLoader must never replay an unauthenticated 401 image request with User B's token",
+                0,
+                userBImageReplays.get(),
+            )
+            assertEquals(
+                "Thi360ImageLoader must not trigger token refresh for an unauthenticated 401 image request",
+                0,
+                refreshCalls.get(),
+            )
+        } finally {
+            loader.close()
+            stack.realtimeHub.close()
+            server.shutdown()
+        }
     }
 }

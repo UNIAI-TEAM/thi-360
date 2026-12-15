@@ -3,20 +3,27 @@ package vn.unicom.thi360.core.session
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.LockSupport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -26,10 +33,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.AppLogger
+import vn.unicom.thi360.core.network.AuthHeaderInterceptor
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.InMemoryTokenStore
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
@@ -42,11 +54,14 @@ import vn.unicom.thi360.core.realtime.DefaultRealtimeHub
 import vn.unicom.thi360.core.realtime.Health
 import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
 import vn.unicom.thi360.core.realtime.PrincipalMismatchException
+import vn.unicom.thi360.core.realtime.PrincipalResolution
 import vn.unicom.thi360.core.realtime.PrincipalStore
+import vn.unicom.thi360.core.realtime.RealtimeSessionStatus
 import vn.unicom.thi360.core.realtime.RealtimeTopic
 import vn.unicom.thi360.core.realtime.SseFrame
 import vn.unicom.thi360.core.realtime.SseStreamOpener
 import vn.unicom.thi360.core.realtime.StreamOpen
+import vn.unicom.thi360.core.storage.TokenStore
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.feature.notifications.NotificationBellViewModel
 import vn.unicom.thi360.feature.notifications.NotificationGateway
@@ -55,6 +70,36 @@ import vn.unicom.thi360.feature.notifications.NotificationRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionPrincipalRestoreTest {
+
+    @get:Rule
+    val testTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     @Test
     fun restoredSessionWithAccountIdCallsMeBeforeOpeningStreamAndSurvivesOfflineUntilOnline() = runTest {
@@ -739,6 +784,380 @@ class SessionPrincipalRestoreTest {
             }
         } finally {
             server.shutdown()
+        }
+    }
+
+    @Test
+    fun requestAWithTokenABeforeLoginBCompletingAfterAuthHeaderDoesNotSignOutUserB() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val accA = "019320a0-0000-7000-8000-00000000004a"
+            val accB = "019320a0-0000-7000-8000-00000000004b"
+            val afterAuthHeader = CountDownLatch(1)
+            val allowPrincipalInterceptor = CountDownLatch(1)
+
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "/api/v1/auth/mobile/login" ->
+                        ContractFixtureLoader.jsonResponse(200, loginBody("token-B", "refresh-B"))
+
+                    "/api/v1/me" -> {
+                        val isB = request.getHeader("Authorization").orEmpty().contains("token-B")
+                        ContractFixtureLoader.jsonResponse(
+                            200,
+                            meBody(if (isB) accB else accA, if (isB) "userB" else "userA"),
+                        ).addHeader(PRINCIPAL_HEADER_NAME, if (isB) "principal-B" else "principal-A")
+                    }
+
+                    "/api/v1/me/profile" -> {
+                        val isB = request.getHeader("Authorization").orEmpty().contains("token-B")
+                        MockResponse()
+                            .setResponseCode(200)
+                            .addHeader(PRINCIPAL_HEADER_NAME, if (isB) "principal-B" else "principal-A")
+                            .setBody("""{"ok":true}""")
+                    }
+
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+
+            val tokenStore = InMemoryTokenStore(
+                Tokens("token-A", "refresh-A", 300, 604800, false, "userA", accountId = accA),
+            )
+            val stack = Thi360ApiFactory.createSessionStack(
+                baseUrl = server.url("/").toString(),
+                environment = Environment.DEV,
+                tokenStore = tokenStore,
+                localeProvider = { AppLocale.VI },
+                logger = noOpLogger,
+                resolveAccountIdOnAuth = true,
+            )
+            stack.principalStore.bind("principal-A")
+
+            val interceptors = stack.authenticatedOkHttpClient.interceptors
+            val authIdx = interceptors.indexOfFirst { it is AuthHeaderInterceptor }
+            assertTrue("Expected AuthHeaderInterceptor in authenticatedOkHttpClient", authIdx >= 0)
+            val gatedClient = OkHttpClient.Builder().apply {
+                interceptors.forEachIndexed { idx, interceptor ->
+                    addInterceptor(interceptor)
+                    if (idx == authIdx) {
+                        addInterceptor { chain ->
+                            if (chain.request().url.encodedPath == "/api/v1/me/profile") {
+                                afterAuthHeader.countDown()
+                                allowPrincipalInterceptor.await(5, TimeUnit.SECONDS)
+                            }
+                            chain.proceed(chain.request())
+                        }
+                    }
+                }
+                authenticator(stack.authenticatedOkHttpClient.authenticator)
+            }.build()
+
+            try {
+                val requestA = async(Dispatchers.IO) {
+                    runCatching {
+                        gatedClient.newCall(
+                            Request.Builder().url(server.url("/api/v1/me/profile")).build(),
+                        ).execute().use { it.body.string() }
+                    }
+                }
+
+                assertTrue(afterAuthHeader.await(5, TimeUnit.SECONDS))
+                assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+                assertEquals("principal-B", stack.principalStore.current())
+
+                allowPrincipalInterceptor.countDown()
+                val resultA = requestA.await()
+                val ex = resultA.exceptionOrNull() as? PrincipalMismatchException
+                assertTrue(
+                    "Stale request A must throw PrincipalMismatchException(staleEpoch=true), got $resultA",
+                    ex != null && ex.staleEpoch,
+                )
+                assertEquals(
+                    "User B must remain Active and never be signed out by User A's stale response",
+                    SessionState.Active(username = "userB", isOffline = false),
+                    stack.sessionManager.state.value,
+                )
+                assertEquals("token-B", tokenStore.read()?.accessToken)
+                assertEquals("principal-B", stack.principalStore.current())
+                assertFalse(stack.realtimeHub.sessionStopped.value)
+            } finally {
+                stack.realtimeHub.close()
+            }
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun principalMismatchDuringRefreshCommitNeverResurrectsClearedSession() = runBlocking {
+        val delegate = InMemoryTokenStore(
+            Tokens("token-A1", "refresh-A1", 300, 604800, false, "userA", accountId = "acc-A"),
+        )
+        val refreshInsideWrite = CountDownLatch(1)
+        val allowWriteContinue = CountDownLatch(1)
+        val mismatchDone = CountDownLatch(1)
+        val mismatchThreadRef = AtomicReference<Thread?>()
+
+        val gatedStore = object : TokenStore {
+            override fun read(): Tokens? = delegate.read()
+
+            override fun write(tokens: Tokens) {
+                if (tokens.accessToken == "token-A2") {
+                    refreshInsideWrite.countDown()
+                    allowWriteContinue.await(5, TimeUnit.SECONDS)
+                }
+                delegate.write(tokens)
+            }
+
+            override fun clear() {
+                delegate.clear()
+            }
+        }
+
+        val principalStore = PrincipalStore().apply { bind("principal-A") }
+        val gateway = object : MobileAuthGateway {
+            override suspend fun login(identifier: String, password: String): ApiResult<Tokens> = error("unused")
+            override suspend fun logout(refreshToken: String): ApiResult<Unit> = ApiResult.Success(Unit)
+            override suspend fun refresh(refreshToken: String): ApiResult<Tokens> = ApiResult.Success(
+                Tokens("token-A2", "refresh-A2", 300, 604800, false, "userA", accountId = "acc-A"),
+            )
+        }
+        val sessionManager = SessionManager(
+            tokenStore = gatedStore,
+            authGateway = gateway,
+            principalStore = principalStore,
+        )
+
+        val refreshJob = async(Dispatchers.IO) { sessionManager.refreshSession() }
+        assertTrue(refreshInsideWrite.await(5, TimeUnit.SECONDS))
+
+        val mismatchExecutor = Executors.newSingleThreadExecutor()
+        try {
+            val mismatchFuture = mismatchExecutor.submit {
+                mismatchThreadRef.set(Thread.currentThread())
+                principalStore.reportMismatch()
+                mismatchDone.countDown()
+            }
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (mismatchDone.count > 0L && System.nanoTime() < deadline) {
+                val t = mismatchThreadRef.get()
+                if (t != null && t.state == Thread.State.BLOCKED) {
+                    break
+                }
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(2))
+            }
+
+            allowWriteContinue.countDown()
+            refreshJob.await()
+            mismatchFuture.get(5, TimeUnit.SECONDS)
+
+            assertNull(
+                "Session cleared by principal mismatch must never be resurrected by concurrent refresh",
+                delegate.read(),
+            )
+            assertEquals(
+                "State must remain SignedOut(Expired) after principal mismatch",
+                SessionState.SignedOut(SignOutReason.Expired),
+                sessionManager.state.value,
+            )
+            assertNull(sessionManager.currentAccountIdOrNull())
+        } finally {
+            allowWriteContinue.countDown()
+            mismatchExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun coldStartExpiredTokenWithRotatingRefreshResolvesPrincipalOpensSseAndAllowsMarkAllRead() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val accA = "019320a0-0000-7000-8000-00000000005a"
+            val refreshCalls = AtomicInteger(0)
+            val readAllCalls = AtomicInteger(0)
+            val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+            val refreshBody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
+                .replace("fixture-access-token", "fresh-A2")
+                .replace("fixture-refresh-token", "refresh-A2")
+
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when {
+                    request.path == "/api/v1/auth/mobile/refresh" -> {
+                        refreshCalls.incrementAndGet()
+                        ContractFixtureLoader.jsonResponse(200, refreshBody)
+                    }
+
+                    request.path == "/api/v1/me" -> {
+                        if (request.getHeader("Authorization") == "Bearer fresh-A2") {
+                            ContractFixtureLoader.jsonResponse(200, meBody(accA, "userA"))
+                                .addHeader(PRINCIPAL_HEADER_NAME, "principal-A")
+                        } else {
+                            ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                        }
+                    }
+
+                    request.path == "/api/v1/me/events" -> {
+                        if (request.getHeader("Authorization") == "Bearer fresh-A2") {
+                            MockResponse()
+                                .setResponseCode(200)
+                                .setHeader("Content-Type", "text/event-stream")
+                                .setHeader(PRINCIPAL_HEADER_NAME, "principal-A")
+                                .setBody(sseReadyPayload())
+                                .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                        } else {
+                            ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                        }
+                    }
+
+                    request.path?.startsWith("/api/v1/me/notifications/read-all") == true -> {
+                        assertEquals("principal-A", request.requestUrl?.queryParameter("expectedPrincipal"))
+                        readAllCalls.incrementAndGet()
+                        MockResponse().setResponseCode(204).addHeader(PRINCIPAL_HEADER_NAME, "principal-A")
+                    }
+
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+
+            val tokenStore = InMemoryTokenStore(
+                Tokens("expired-A1", "refresh-A1", 300, 604800, false, "userA", accountId = accA),
+            )
+            val stack = Thi360ApiFactory.createSessionStack(
+                baseUrl = server.url("/").toString(),
+                environment = Environment.DEV,
+                tokenStore = tokenStore,
+                localeProvider = { AppLocale.VI },
+                logger = noOpLogger,
+                resolveAccountIdOnAuth = true,
+            )
+            val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+            try {
+                val outcome = stack.sessionManager.ensurePrincipalOutcome()
+                assertEquals(
+                    "Rotating refreshToken during cold-start /me 401 must keep same session and resolve principal",
+                    PrincipalResolution.Resolved("principal-A"),
+                    outcome,
+                )
+                assertEquals("principal-A", stack.principalStore.current())
+                assertEquals("refresh-A2", tokenStore.read()?.refreshToken)
+                assertEquals(1, refreshCalls.get())
+
+                waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+
+                val readAllResult = NotificationRepository.fromSessionStack(stack).markAllRead()
+                assertTrue(
+                    "markAllRead must succeed once principal is resolved after rotating refresh, got $readAllResult",
+                    readAllResult is ApiResult.Success,
+                )
+                assertEquals(1, readAllCalls.get())
+            } finally {
+                sub.close()
+                stack.realtimeHub.close()
+            }
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun cancellingLoginWhileLockIsContendedStillClearsSessionSwitchingAndActivatesSession() = runBlocking {
+        val delegate = InMemoryTokenStore(initial = null)
+        val armReadLatch = AtomicBoolean(false)
+        val lockHeld = CountDownLatch(1)
+        val releaseLock = CountDownLatch(1)
+        val identityEntered = CompletableDeferred<Unit>()
+        val releaseIdentity = CompletableDeferred<Unit>()
+        val loginThreadRef = AtomicReference<Thread?>()
+
+        val blockingStore = object : TokenStore {
+            override fun read(): Tokens? {
+                if (armReadLatch.compareAndSet(true, false)) {
+                    lockHeld.countDown()
+                    releaseLock.await(5, TimeUnit.SECONDS)
+                }
+                return delegate.read()
+            }
+
+            override fun write(tokens: Tokens) = delegate.write(tokens)
+            override fun clear() = delegate.clear()
+        }
+
+        val gateway = object : MobileAuthGateway {
+            override suspend fun login(identifier: String, password: String): ApiResult<Tokens> =
+                ApiResult.Success(
+                    Tokens("token-B", "refresh-B", 300, 604800, false, "userB", accountId = "acc-B"),
+                )
+
+            override suspend fun refresh(refreshToken: String): ApiResult<Tokens> =
+                ApiResult.Success(
+                    Tokens("token-B2", "refresh-B2", 300, 604800, false, "userB", accountId = "acc-B"),
+                )
+
+            override suspend fun logout(refreshToken: String): ApiResult<Unit> = ApiResult.Success(Unit)
+        }
+
+        val sessionManager = SessionManager(
+            tokenStore = blockingStore,
+            authGateway = gateway,
+            identityResolver = {
+                loginThreadRef.set(Thread.currentThread())
+                identityEntered.complete(Unit)
+                releaseIdentity.await()
+                ResolvedIdentity(accountId = "acc-B", principal = "principal-B")
+            },
+        )
+
+        val loginExecutor = Executors.newSingleThreadExecutor()
+        val loginDispatcher = loginExecutor.asCoroutineDispatcher()
+        try {
+            val loginJob = launch(loginDispatcher) {
+                sessionManager.login("userB", "PassB1!")
+            }
+            identityEntered.await()
+
+            armReadLatch.set(true)
+            val contenderJob = launch(Dispatchers.IO) {
+                sessionManager.ensureAccountIdResolved()
+            }
+            assertTrue("Contender must acquire session lock", lockHeld.await(5, TimeUnit.SECONDS))
+
+            loginJob.cancel()
+            releaseIdentity.complete(Unit)
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!loginJob.isCompleted && System.nanoTime() < deadline) {
+                val t = loginThreadRef.get()
+                if (t != null && t.state == Thread.State.BLOCKED) {
+                    break
+                }
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(2))
+            }
+
+            releaseLock.countDown()
+            contenderJob.join()
+            loginJob.join()
+
+            assertTrue(
+                "Cancelling login() while session lock is contended must still activate session, was ${sessionManager.state.value}",
+                sessionManager.state.value is SessionState.Active,
+            )
+            assertEquals(
+                "sessionSwitching must reset to false so realtimeSessionSource becomes ACTIVE",
+                RealtimeSessionStatus.ACTIVE,
+                sessionManager.realtimeSessionSource.current.status,
+            )
+            assertTrue(
+                "refreshSession() must not be stuck returning SignedOut after cancelled login",
+                sessionManager.refreshSession() is RefreshOutcome.Refreshed,
+            )
+        } finally {
+            releaseIdentity.complete(Unit)
+            releaseLock.countDown()
+            loginDispatcher.close()
+            loginExecutor.shutdownNow()
         }
     }
 }

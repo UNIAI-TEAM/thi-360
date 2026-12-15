@@ -3,6 +3,7 @@ package vn.unicom.thi360.core.network
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,7 +23,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.session.LoginOutcome
@@ -31,6 +36,36 @@ import vn.unicom.thi360.core.session.SignOutReason
 import vn.unicom.thi360.core.storage.Tokens
 
 class TokenAuthenticatorTest {
+
+    @get:Rule
+    val testTimeout: TestRule = TestRule { base: Statement, description: Description ->
+        object : Statement() {
+            override fun evaluate() {
+                val targetThread = Thread.currentThread()
+                val done = CountDownLatch(1)
+                val timedOut = AtomicBoolean(false)
+                val watchdog = Thread({
+                    if (!done.await(30, TimeUnit.SECONDS)) {
+                        timedOut.set(true)
+                        targetThread.interrupt()
+                    }
+                }, "test-watchdog-${description.methodName}").apply {
+                    isDaemon = true
+                    start()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    done.countDown()
+                    watchdog.interrupt()
+                    Thread.interrupted()
+                }
+                if (timedOut.get()) {
+                    throw AssertionError("${description.methodName} exceeded 30s timeout")
+                }
+            }
+        }
+    }
 
     private lateinit var server: MockWebServer
 
@@ -311,6 +346,162 @@ class TokenAuthenticatorTest {
                 0,
                 userBDownloadReplays.get(),
             )
+        } finally {
+            stack.realtimeHub.close()
+        }
+    }
+
+    @Test
+    fun unauthorizedRequestWithoutBearerNeverReplaysWithUserBTokenOnApiAndDirectAuthenticator() = runBlocking {
+        val directRequestSeen = CountDownLatch(1)
+        val allowDirect401 = CountDownLatch(1)
+        val apiAfterAuthHeader = CountDownLatch(1)
+        val allowApiPrincipal = CountDownLatch(1)
+        val refreshCalls = AtomicInteger(0)
+        val userBDirectReplays = AtomicInteger(0)
+        val userBApiReplays = AtomicInteger(0)
+        val basicReplays = AtomicInteger(0)
+
+        val loginBBody = ContractFixtureLoader.readAuthFixture("login-200.json")
+            .replace("fixture-access-token", "token-B")
+            .replace("fixture-refresh-token", "refresh-B")
+        val refreshBBody = ContractFixtureLoader.readAuthFixture("refresh-200.json")
+            .replace("fixture-access-token", "token-B-refreshed")
+            .replace("fixture-refresh-token", "refresh-B-2")
+        val unauthorizedBody = ContractFixtureLoader.readApiFixture("me-401-unauthenticated.json")
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/login" -> ContractFixtureLoader.jsonResponse(200, loginBBody)
+
+                "/api/v1/auth/mobile/refresh" -> {
+                    refreshCalls.incrementAndGet()
+                    ContractFixtureLoader.jsonResponse(200, refreshBBody)
+                }
+
+                "/api/v1/me/media/avatar-a" -> {
+                    if (request.getHeader("Authorization") == null) {
+                        directRequestSeen.countDown()
+                        allowDirect401.await(5, TimeUnit.SECONDS)
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    } else {
+                        userBDirectReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200).setBody("leaked-image")
+                    }
+                }
+
+                "/api/v1/me/support/drafts" -> {
+                    if (request.getHeader("Authorization") == null) {
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    } else {
+                        userBApiReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200).setBody("""{"id":"leaked"}""")
+                    }
+                }
+
+                "/api/v1/me/basic-check" -> {
+                    val auth = request.getHeader("Authorization")
+                    if (auth != null && auth.startsWith("Bearer ")) {
+                        basicReplays.incrementAndGet()
+                        MockResponse().setResponseCode(200)
+                    } else {
+                        ContractFixtureLoader.jsonResponse(401, unauthorizedBody)
+                    }
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val tokenStore = InMemoryTokenStore(initial = null)
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = tokenStore,
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+
+        try {
+            // 1. Direct 1-arg TokenAuthenticator path with no Authorization header while signed out.
+            val directClient = OkHttpClient.Builder()
+                .addInterceptor(AuthHeaderInterceptor { stack.sessionManager.currentAccessToken() })
+                .authenticator(TokenAuthenticator(stack.sessionManager))
+                .build()
+            val directCall = async(Dispatchers.IO) {
+                directClient.newCall(
+                    Request.Builder().url(server.url("/api/v1/me/media/avatar-a")).build(),
+                ).execute().use { it.code }
+            }
+            assertTrue(directRequestSeen.await(5, TimeUnit.SECONDS))
+
+            // 2. API client path: A passes AuthHeaderInterceptor while signed out (no token), paused before PrincipalInterceptor.
+            val interceptors = stack.authenticatedOkHttpClient.interceptors
+            val authIdx = interceptors.indexOfFirst { it is AuthHeaderInterceptor }
+            assertTrue("Expected AuthHeaderInterceptor in authenticatedOkHttpClient", authIdx >= 0)
+            val gatedApiClient = OkHttpClient.Builder().apply {
+                interceptors.forEachIndexed { idx, interceptor ->
+                    addInterceptor(interceptor)
+                    if (idx == authIdx) {
+                        addInterceptor { chain ->
+                            if (chain.request().url.encodedPath == "/api/v1/me/support/drafts") {
+                                apiAfterAuthHeader.countDown()
+                                allowApiPrincipal.await(5, TimeUnit.SECONDS)
+                            }
+                            chain.proceed(chain.request())
+                        }
+                    }
+                }
+                authenticator(stack.authenticatedOkHttpClient.authenticator)
+            }.build()
+            val apiCall = async(Dispatchers.IO) {
+                runCatching {
+                    gatedApiClient.newCall(
+                        Request.Builder()
+                            .url(server.url("/api/v1/me/support/drafts"))
+                            .post("""{"title":"A"}""".toRequestBody("application/json".toMediaType()))
+                            .build(),
+                    ).execute().use { it.code }
+                }
+            }
+            assertTrue(apiAfterAuthHeader.await(5, TimeUnit.SECONDS))
+
+            // User B logs in completely before either 401 arrives.
+            assertEquals(LoginOutcome.Authenticated, stack.sessionManager.login("userB", "PassB1!"))
+            stack.principalStore.bind("principal-B")
+
+            allowDirect401.countDown()
+            allowApiPrincipal.countDown()
+            assertEquals(401, directCall.await())
+            apiCall.await()
+
+            assertEquals(
+                "401 on request sent without Authorization must never replay with User B's token (direct path)",
+                0,
+                userBDirectReplays.get(),
+            )
+            assertEquals(
+                "401 on API request sent without Authorization must never replay with User B's token",
+                0,
+                userBApiReplays.get(),
+            )
+            assertEquals(
+                "401 on request sent without Authorization must not trigger refresh for User B",
+                0,
+                refreshCalls.get(),
+            )
+
+            // 3. Non-Bearer Authorization header must never be treated as a Bearer token for refresh.
+            val basicCode = directClient.newCall(
+                Request.Builder()
+                    .url(server.url("/api/v1/me/basic-check"))
+                    .header("Authorization", "Basic dXNlcjpwYXNz")
+                    .build(),
+            ).execute().use { it.code }
+            assertEquals(401, basicCode)
+            assertEquals(0, basicReplays.get())
+            assertEquals(0, refreshCalls.get())
         } finally {
             stack.realtimeHub.close()
         }
