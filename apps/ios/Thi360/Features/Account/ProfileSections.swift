@@ -263,7 +263,7 @@ struct ProfileAvatarSection: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
                         avatarUploadButton
-                        if profile.canAdjustAvatar {
+                        if viewModel.canShowAdjustAvatarButton(for: profile) {
                             avatarAdjustButton
                         }
                         if profile.hasAvatar {
@@ -274,7 +274,7 @@ struct ProfileAvatarSection: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         avatarUploadButton
-                        if profile.canAdjustAvatar {
+                        if viewModel.canShowAdjustAvatarButton(for: profile) {
                             avatarAdjustButton
                         }
                         if profile.hasAvatar {

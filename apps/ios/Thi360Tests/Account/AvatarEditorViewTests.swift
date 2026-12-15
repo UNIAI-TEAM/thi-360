@@ -241,4 +241,42 @@ final class AvatarEditorViewTests: XCTestCase {
         let squareLabels = ProfileFixtureHelper.collectAccessibilityLabels(in: squareController.view)
         XCTAssertTrue(squareLabels.contains("Ảnh đã vừa khung tròn."))
     }
+
+    func testProfileHidesAdjustButtonAndShowsSourceMissingNoticeWhenServerStillReturnsSameAvatarSourceUrl() async throws {
+        let withSource = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let notFoundData = try ContractFixtureLoader.loadApiFixture("me-avatar-source-404.json")
+
+        let stack = AccountTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/profile", statusCode: 200, data: withSource)
+            transport.registerJSON(method: .get, path: "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002", statusCode: 404, data: notFoundData)
+        }
+        defer { UserDefaults(suiteName: stack.defaultsSuiteName)?.removePersistentDomain(forName: stack.defaultsSuiteName) }
+
+        let accountVM = AccountViewModel(sessionStore: stack.sessionStore, biometricManager: stack.biometricManager)
+        await accountVM.loadProfile()
+        let profileVM = accountVM.ensureProfileViewModel()
+        await profileVM.beginAdjustAvatar(locale: .vi)
+
+        let view = NavigationStack {
+            ProfileView(viewModel: profileVM, preferences: stack.preferences)
+        }
+        .environment(\.brandPalette, .defaultLight)
+        .environment(\.statusPalette, .light)
+
+        let (window, controller) = ProfileFixtureHelper.host(
+            view,
+            size: CGSize(width: 390, height: 1000),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { ProfileFixtureHelper.teardown(window) }
+
+        let ids = ProfileFixtureHelper.collectAccessibilityIdentifiers(in: controller.view)
+        let labels = ProfileFixtureHelper.collectAccessibilityLabels(in: controller.view)
+        XCTAssertFalse(ids.contains("profile.avatar.adjustButton"))
+        XCTAssertTrue(ids.contains("profile.avatar.notice"))
+        XCTAssertTrue(labels.contains("Không còn ảnh gốc để chỉnh. Bạn hãy tải ảnh lên lại."))
+    }
 }

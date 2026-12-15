@@ -241,17 +241,21 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
                     }
                     return .failure(.rejected)
                 }
-                if (500...599).contains(statusCode) {
+                if Self.isAmbiguousFocusSaveStatus(statusCode) {
                     return .failure(.ambiguous)
                 }
                 return .failure(.rejected)
             }
         } catch {
             if let clientError = error as? ClientError,
-               let statusCode = clientError.response?.status.code,
-               (400...499).contains(statusCode)
+               let statusCode = clientError.response?.status.code
             {
-                return .failure(.rejected)
+                if Self.isAmbiguousFocusSaveStatus(statusCode) {
+                    return .failure(.ambiguous)
+                }
+                if (400...499).contains(statusCode) {
+                    return .failure(.rejected)
+                }
             }
             return .failure(.ambiguous)
         }
@@ -548,6 +552,10 @@ struct OpenAPIProfileService: ProfileServiceProtocol {
             return await MobileApiError.decodeErrorBody(statusCode: statusCode, body: body)
         }
         return .unexpectedResponse(statusCode: statusCode)
+    }
+
+    private static func isAmbiguousFocusSaveStatus(_ statusCode: Int) -> Bool {
+        statusCode == 408 || statusCode == 499 || (500...599).contains(statusCode)
     }
 
     private static func mapAvatarFocusConflictCode(_ code: String) -> AvatarFocusSaveError {

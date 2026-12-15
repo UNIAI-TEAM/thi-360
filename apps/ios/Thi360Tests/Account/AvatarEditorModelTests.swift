@@ -559,6 +559,173 @@ final class AvatarEditorModelTests: XCTestCase {
             }
         }
     }
+
+    func testSourceMissingWithSameAvatarSourceUrlInReloadedProfileShowsNoticeAndHidesAdjustOnOpenAndSave() async throws {
+        let profileWithSource = try ContractFixtureLoader.loadApiFixture("me-profile-200-with-avatar-source.json")
+        let notFoundData = try ContractFixtureLoader.loadApiFixture("me-avatar-source-404.json")
+        let missing409Data = try ContractFixtureLoader.loadApiFixture("me-avatar-focus-409-missing.json")
+        let sourcePNG = try ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)
+
+        do {
+            let probe = AvatarEditorURLProtocolHarness()
+            defer { probe.reset() }
+            probe.setHandler { request in
+                let path = request.url?.path ?? ""
+                if path == "/api/v1/me/profile" {
+                    return (200, ["Content-Type": "application/json"], profileWithSource)
+                }
+                if path.hasPrefix("/api/v1/me/avatar/source/") {
+                    return (404, ["Content-Type": "application/json"], notFoundData)
+                }
+                return (404, ["Content-Type": "application/json"], Data("{}".utf8))
+            }
+
+            let (accountVM, profileVM) = probe.makeViewModels()
+            await accountVM.loadProfile()
+            let initialProfile = try XCTUnwrap(profileVM.profile)
+            XCTAssertTrue(profileVM.canShowAdjustAvatarButton(for: initialProfile))
+
+            await profileVM.beginAdjustAvatar(locale: .vi)
+            XCTAssertNil(profileVM.activeAvatarEditor)
+            XCTAssertEqual(
+                profileVM.avatarNotice,
+                AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.sourceMissing",
+                    style: .info,
+                    action: nil
+                )
+            )
+            XCTAssertEqual(
+                ProfileStrings.text("account.profile.avatar.editor.sourceMissing", locale: .vi),
+                "Không còn ảnh gốc để chỉnh. Bạn hãy tải ảnh lên lại."
+            )
+            let reloaded = try XCTUnwrap(profileVM.profile)
+            XCTAssertEqual(reloaded.avatarSourceUrl, initialProfile.avatarSourceUrl)
+            XCTAssertFalse(profileVM.canShowAdjustAvatarButton(for: reloaded))
+        }
+
+        do {
+            let probe = AvatarEditorURLProtocolHarness()
+            defer { probe.reset() }
+            probe.setHandler { request in
+                let path = request.url?.path ?? ""
+                let method = request.httpMethod ?? "GET"
+                if method == "GET", path == "/api/v1/me/profile" {
+                    return (200, ["Content-Type": "application/json"], profileWithSource)
+                }
+                if method == "GET", path.hasPrefix("/api/v1/me/avatar/source/") {
+                    return (200, ["Content-Type": "image/png"], sourcePNG)
+                }
+                if method == "PUT", path == "/api/v1/me/avatar/focus" {
+                    return (409, ["Content-Type": "application/json"], missing409Data)
+                }
+                return (404, ["Content-Type": "application/json"], Data("{}".utf8))
+            }
+
+            let (accountVM, profileVM) = probe.makeViewModels()
+            await accountVM.loadProfile()
+            await profileVM.beginAdjustAvatar(locale: .vi)
+            let editor = try XCTUnwrap(profileVM.activeAvatarEditor)
+
+            await editor.save()
+            XCTAssertNil(profileVM.activeAvatarEditor)
+            XCTAssertEqual(
+                profileVM.avatarNotice,
+                AvatarNotice(
+                    messageKey: "account.profile.avatar.editor.sourceMissing",
+                    style: .info,
+                    action: nil
+                )
+            )
+            let reloaded = try XCTUnwrap(profileVM.profile)
+            XCTAssertEqual(reloaded.avatarSourceUrl, "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000002")
+            XCTAssertFalse(profileVM.canShowAdjustAvatarButton(for: reloaded))
+        }
+    }
+
+    func testHttp408And499ReconcileProfileBeforeReporting() async throws {
+        let sourceUrl = "/api/v1/me/avatar/source/00000000-0000-7000-8000-000000000010"
+        let baseProfile = AccountProfile(
+            username: "student.demo",
+            fullName: "Nguyễn Minh Anh",
+            email: "student.demo@thi360.vn",
+            emailVerified: false,
+            phone: "0912345678",
+            avatarAssetId: "00000000-0000-7000-8000-000000000001",
+            avatarUrl: "/api/v1/avatars/00000000-0000-7000-8000-000000000001",
+            avatarSourceUrl: sourceUrl,
+            avatarFocus: AvatarFocusPoint(x: 0.5, y: 0.5)
+        )
+        let savedProfileJSON = try ProfileFixtureHelper.mutateJSON("me-profile-200-with-avatar-source.json") { dict in
+            dict["avatarAssetId"] = "00000000-0000-7000-8000-000000000022"
+            dict["avatarUrl"] = "/api/v1/avatars/00000000-0000-7000-8000-000000000022"
+            dict["avatarSourceUrl"] = sourceUrl
+            dict["avatarFocus"] = ["x": 0.5, "y": 0.25]
+        }
+        let image = try XCTUnwrap(UIImage(data: ProfileFixtureHelper.makeSamplePNG(width: 200, height: 400)))
+
+        for statusCode in [408, 499] {
+            do {
+                let probe = AvatarEditorURLProtocolHarness()
+                defer { probe.reset() }
+                probe.setHandler { req in
+                    if req.httpMethod == "PUT" {
+                        return (statusCode, ["Content-Type": "text/plain"], Data("timeout".utf8))
+                    }
+                    return (200, ["Content-Type": "application/json"], savedProfileJSON)
+                }
+                var outcome: AvatarEditorOutcome?
+                let model = AvatarEditorModel(
+                    profile: baseProfile,
+                    sourceImage: image,
+                    sourceUrl: sourceUrl,
+                    assetId: "00000000-0000-7000-8000-000000000001",
+                    profileService: probe.makeProfileService()
+                ) { outcome = $0 }
+                model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.25))
+                await model.save()
+
+                XCTAssertEqual(
+                    probe.requestCount(method: "GET", path: "/api/v1/me/profile"),
+                    1,
+                    "HTTP \(statusCode) must reconcile via GET /api/v1/me/profile"
+                )
+                guard case let .saved(updated) = outcome else {
+                    return XCTFail("Expected .saved after reconciling HTTP \(statusCode), got \(String(describing: outcome))")
+                }
+                XCTAssertEqual(updated.avatarFocus, AvatarFocusPoint(x: 0.5, y: 0.25))
+            }
+
+            do {
+                let probe = AvatarEditorURLProtocolHarness()
+                defer { probe.reset() }
+                probe.setHandler { req in
+                    if req.httpMethod == "PUT" {
+                        return (statusCode, [:], Data())
+                    }
+                    throw URLError(.notConnectedToInternet)
+                }
+                var outcome: AvatarEditorOutcome?
+                let model = AvatarEditorModel(
+                    profile: baseProfile,
+                    sourceImage: image,
+                    sourceUrl: sourceUrl,
+                    assetId: "00000000-0000-7000-8000-000000000001",
+                    profileService: probe.makeProfileService()
+                ) { outcome = $0 }
+                model.updateFocus(AvatarFocusPoint(x: 0.5, y: 0.25))
+                await model.save()
+
+                XCTAssertEqual(
+                    probe.requestCount(method: "GET", path: "/api/v1/me/profile"),
+                    1,
+                    "HTTP \(statusCode) must attempt reconciliation via GET /api/v1/me/profile"
+                )
+                XCTAssertNil(outcome)
+                XCTAssertEqual(model.saveState, .uncertain)
+            }
+        }
+    }
 }
 
 private final class LockedFlag: @unchecked Sendable {

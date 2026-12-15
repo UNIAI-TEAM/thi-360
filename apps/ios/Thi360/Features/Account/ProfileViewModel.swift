@@ -38,6 +38,7 @@ final class ProfileViewModel {
     private(set) var isShowingCameraDeniedBanner: Bool = false
     private(set) var avatarErrorKey: String?
     private(set) var avatarNotice: AvatarNotice?
+    private(set) var missingAvatarSourceUrl: String?
     var activeAvatarEditor: AvatarEditorModel?
 
     var isShowingChangeEmailForm: Bool = false
@@ -100,6 +101,13 @@ final class ProfileViewModel {
 
     var isAvatarBusy: Bool {
         isUploadingAvatar || isRemovingAvatar || isLoadingAvatarSource
+    }
+
+    func canShowAdjustAvatarButton(for profile: AccountProfile) -> Bool {
+        guard profile.canAdjustAvatar, let sourceUrl = profile.trimmedAvatarSourceUrl else {
+            return false
+        }
+        return sourceUrl != missingAvatarSourceUrl
     }
 
     var hasCamera: Bool {
@@ -275,6 +283,7 @@ final class ProfileViewModel {
             let avatar = PreparedAvatar(data: data, mimeType: mime)
             switch await profileService.uploadAvatar(avatar) {
             case let .success(updated):
+                missingAvatarSourceUrl = nil
                 profileStore.replace(updated)
                 syncedProfile = updated
                 showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
@@ -293,6 +302,7 @@ final class ProfileViewModel {
 
         switch await profileService.removeAvatar() {
         case .success:
+            missingAvatarSourceUrl = nil
             if let current = profileStore.loadedProfile {
                 let updated = current.clearingAvatar()
                 profileStore.replace(updated)
@@ -308,6 +318,7 @@ final class ProfileViewModel {
         guard !isAvatarBusy,
               activeAvatarEditor == nil,
               let profile,
+              canShowAdjustAvatarButton(for: profile),
               let sourceUrl = profile.trimmedAvatarSourceUrl,
               let assetId = profile.avatarAssetId
         else { return }
@@ -354,6 +365,7 @@ final class ProfileViewModel {
         case .cancelled:
             break
         case let .saved(updated):
+            missingAvatarSourceUrl = nil
             profileStore.replace(updated)
             syncedProfile = updated
             avatarErrorKey = nil
@@ -361,6 +373,7 @@ final class ProfileViewModel {
             showToast(ProfileStrings.text("account.profile.avatar.uploaded", locale: locale))
         case let .changed(reloaded):
             if let reloaded {
+                clearMissingAvatarSourceIfChanged(reloaded)
                 profileStore.replace(reloaded)
                 syncedProfile = reloaded
             }
@@ -369,10 +382,15 @@ final class ProfileViewModel {
                 style: .info,
                 action: nil
             )
-        case let .sourceMissing(reloaded):
+        case let .sourceMissing(reloaded, missingSourceUrl):
             if let reloaded {
                 profileStore.replace(reloaded)
                 syncedProfile = reloaded
+            }
+            if reloaded == nil || reloaded?.trimmedAvatarSourceUrl == missingSourceUrl {
+                missingAvatarSourceUrl = missingSourceUrl
+            } else {
+                missingAvatarSourceUrl = nil
             }
             avatarNotice = AvatarNotice(
                 messageKey: "account.profile.avatar.editor.sourceMissing",
@@ -380,6 +398,7 @@ final class ProfileViewModel {
                 action: nil
             )
         case let .changedElsewhere(reloaded):
+            clearMissingAvatarSourceIfChanged(reloaded)
             profileStore.replace(reloaded)
             syncedProfile = reloaded
             avatarNotice = AvatarNotice(
@@ -388,6 +407,7 @@ final class ProfileViewModel {
                 action: nil
             )
         case let .removedElsewhere(reloaded):
+            missingAvatarSourceUrl = nil
             profileStore.replace(reloaded)
             syncedProfile = reloaded
             avatarNotice = nil
@@ -418,24 +438,29 @@ final class ProfileViewModel {
             profileStore.replace(fresh)
             syncedProfile = fresh
             if !fresh.hasAvatar {
+                missingAvatarSourceUrl = nil
                 avatarNotice = nil
             } else if fresh.trimmedAvatarSourceUrl == nil {
+                missingAvatarSourceUrl = attemptedSourceUrl
                 avatarNotice = AvatarNotice(
                     messageKey: "account.profile.avatar.editor.sourceMissing",
                     style: .info,
                     action: nil
                 )
             } else if fresh.trimmedAvatarSourceUrl != attemptedSourceUrl {
+                missingAvatarSourceUrl = nil
                 avatarNotice = AvatarNotice(
                     messageKey: "account.profile.avatar.editor.changedElsewhere",
                     style: .info,
                     action: nil
                 )
             } else {
+                // Backend A2 still returns the same avatarSourceUrl in profile when the source object is missing from storage.
+                missingAvatarSourceUrl = attemptedSourceUrl
                 avatarNotice = AvatarNotice(
-                    messageKey: "account.profile.avatar.editor.loadFailed",
-                    style: .error,
-                    action: .retryOpenEditor
+                    messageKey: "account.profile.avatar.editor.sourceMissing",
+                    style: .info,
+                    action: nil
                 )
             }
         } catch {
@@ -611,8 +636,15 @@ final class ProfileViewModel {
         toastDismissTask = nil
     }
 
+    private func clearMissingAvatarSourceIfChanged(_ profile: AccountProfile) {
+        if let missing = missingAvatarSourceUrl, profile.trimmedAvatarSourceUrl != missing {
+            missingAvatarSourceUrl = nil
+        }
+    }
+
     private func syncFields(from profile: AccountProfile, forceReset: Bool) {
         syncedProfile = profile
+        clearMissingAvatarSourceIfChanged(profile)
         let serverFullName = profile.fullName
         let serverPhone = profile.phone ?? ""
         let infoChangedOnServer = baselineUsername != profile.username

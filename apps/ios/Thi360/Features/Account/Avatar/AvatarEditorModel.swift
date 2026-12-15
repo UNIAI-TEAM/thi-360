@@ -35,7 +35,7 @@ enum AvatarEditorOutcome: Equatable, Sendable {
     case cancelled
     case saved(AccountProfile)
     case changed(reloadedProfile: AccountProfile?)
-    case sourceMissing(reloadedProfile: AccountProfile?)
+    case sourceMissing(reloadedProfile: AccountProfile?, missingSourceUrl: String)
     case changedElsewhere(reloadedProfile: AccountProfile)
     case removedElsewhere(reloadedProfile: AccountProfile)
     case uncertain
@@ -143,7 +143,7 @@ final class AvatarEditorModel: Identifiable {
         case .failure(.sourceMissing):
             let reloaded = try? await profileService.fetchProfile()
             saveState = .sourceMissing
-            onComplete(.sourceMissing(reloadedProfile: reloaded))
+            onComplete(.sourceMissing(reloadedProfile: reloaded, missingSourceUrl: sourceUrl))
         case .failure(.rejected):
             saveState = .retryableError
         case .failure(.ambiguous):
@@ -172,7 +172,7 @@ final class AvatarEditorModel: Identifiable {
                 onComplete(.removedElsewhere(reloadedProfile: fresh))
             } else if fresh.trimmedAvatarSourceUrl == nil {
                 saveState = .sourceMissing
-                onComplete(.sourceMissing(reloadedProfile: fresh))
+                onComplete(.sourceMissing(reloadedProfile: fresh, missingSourceUrl: sourceUrl))
             } else {
                 saveState = .changed
                 onComplete(.changedElsewhere(reloadedProfile: fresh))
