@@ -21,6 +21,7 @@ import {
   roundFocus,
   roundFocusValue,
 } from "./image-position/position-math";
+import { useUiLocale } from "./ui-strings";
 
 export const PROFILE_AVATAR_MAX_BYTES = MAX_UPLOAD_BYTES;
 export const PROFILE_AVATAR_ACCEPT = IMAGE_ACCEPT;
@@ -56,7 +57,13 @@ type ErrorOutcome =
 function classifyErrorOutcome(error: unknown): ErrorOutcome {
   if (typeof error === "object" && error !== null && "status" in error) {
     const candidate = error as { status?: unknown; code?: unknown };
-    if (typeof candidate.status === "number" && candidate.status >= 400 && candidate.status < 500) {
+    if (
+      typeof candidate.status === "number" &&
+      candidate.status >= 400 &&
+      candidate.status < 500 &&
+      candidate.status !== 408 &&
+      candidate.status !== 499
+    ) {
       return {
         kind: "clientRejection",
         status: candidate.status,
@@ -91,6 +98,17 @@ function reconcileFocusSnapshot(
     return "unchanged";
   }
   return "changedElsewhere";
+}
+
+type MissingSourceOutcome = "cleared" | "changedElsewhere" | "sourceMissing";
+
+function classifyMissingSourceReload(
+  expectedSourceUrl: string,
+  latest: ProfileAvatarSnapshot,
+): MissingSourceOutcome {
+  if (!latest.avatarSourceUrl) return "cleared";
+  if (latest.avatarSourceUrl !== expectedSourceUrl) return "changedElsewhere";
+  return "sourceMissing";
 }
 
 function formatOverLimitMb(bytes: number, formatter: Intl.NumberFormat): string {
@@ -209,9 +227,15 @@ export function ProfileAvatarCard({
   const [editorSession, setEditorSession] = useState<EditorSession>({ kind: "closed" });
 
   const saveInFlightRef = useRef(false);
+  const cardOpInFlightRef = useRef(false);
+  const opSeqRef = useRef(0);
   const revokeUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  const sizeFormatter = useMemo(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), []);
+  const locale = useUiLocale();
+  const sizeFormatter = useMemo(
+    () => new Intl.NumberFormat(locale === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 1 }),
+    [locale],
+  );
 
   function revokeActiveObjectUrl() {
     if (revokeUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -238,7 +262,8 @@ export function ProfileAvatarCard({
   }
 
   const uncertain = cardAlert.kind === "uncertain";
-  const busy = uploading || removing;
+  const reloadingUncertain = cardAlert.kind === "uncertain" && cardAlert.reloading;
+  const busy = uploading || removing || reloadingUncertain;
   const canAdjust = Boolean(!uncertain && avatarUrl && source?.url && onSaveFocus && labels.adjust);
   const showOldPhotoNote = Boolean(!uncertain && avatarUrl && !source?.url && labels.oldPhotoNote);
 
@@ -246,41 +271,56 @@ export function ProfileAvatarCard({
     const file = event.target.files?.[0];
     // Reset input value so selecting the same file again still triggers onChange.
     event.target.value = "";
-    if (!file) return;
+    if (!file || busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
+    const seq = ++opSeqRef.current;
     setCardAlert({ kind: "none" });
     if (file.size > PROFILE_AVATAR_MAX_BYTES) {
       setCardAlert({ kind: "uploadError", code: "TOO_LARGE", file: { name: file.name, size: file.size } });
       return;
     }
+    cardOpInFlightRef.current = true;
     setUploading(true);
     try {
       await onUpload(file);
-      setCardAlert({ kind: "none" });
+      if (mountedRef.current && opSeqRef.current === seq) {
+        setCardAlert({ kind: "none" });
+      }
     } catch (uploadError) {
+      if (!mountedRef.current || opSeqRef.current !== seq) return;
       const outcome = classifyErrorOutcome(uploadError);
       if (outcome.kind === "clientRejection" || !reloadProfile) {
         setCardAlert({ kind: "uploadError", code: classifyProfileAvatarError(uploadError) });
       } else {
         try {
           await reloadProfile();
-          setCardAlert({ kind: "uploadReconciled" });
+          if (mountedRef.current && opSeqRef.current === seq) {
+            setCardAlert({ kind: "uploadReconciled" });
+          }
         } catch {
-          setCardAlert({ kind: "uncertain", reloading: false });
+          if (mountedRef.current && opSeqRef.current === seq) {
+            setCardAlert({ kind: "uncertain", reloading: false });
+          }
         }
       }
     } finally {
-      setUploading(false);
+      cardOpInFlightRef.current = false;
+      if (mountedRef.current) setUploading(false);
     }
   }
 
   async function handleOpenAdjust() {
-    if (busy || loadingSource || !source?.url || !onSaveFocus) return;
+    if (busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current || !source?.url || !onSaveFocus) {
+      return;
+    }
     const targetSource = source;
+    const seq = ++opSeqRef.current;
+    cardOpInFlightRef.current = true;
     setCardAlert({ kind: "none" });
     setLoadingSource(true);
     const fetcher = loadSourceImage ?? defaultLoadSourceImage;
     try {
       const response = await fetcher(targetSource.url);
+      if (!mountedRef.current || opSeqRef.current !== seq) return;
       if (response.status === 404) {
         if (!reloadProfile) {
           setCardAlert({ kind: "loadSourceFailed" });
@@ -288,13 +328,19 @@ export function ProfileAvatarCard({
         }
         try {
           const latest = await reloadProfile();
-          if (latest.avatarSourceUrl && latest.avatarSourceUrl !== targetSource.url) {
+          if (!mountedRef.current || opSeqRef.current !== seq) return;
+          const missingOutcome = classifyMissingSourceReload(targetSource.url, latest);
+          if (missingOutcome === "changedElsewhere") {
             setCardAlert({ kind: "changedElsewhere" });
+          } else if (missingOutcome === "sourceMissing") {
+            setCardAlert({ kind: "loadSourceFailed" });
           } else {
             setCardAlert({ kind: "none" });
           }
         } catch {
-          setCardAlert({ kind: "uncertain", reloading: false });
+          if (mountedRef.current && opSeqRef.current === seq) {
+            setCardAlert({ kind: "uncertain", reloading: false });
+          }
         }
         return;
       }
@@ -303,7 +349,7 @@ export function ProfileAvatarCard({
         return;
       }
       const blob = await response.blob();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || opSeqRef.current !== seq) return;
       revokeActiveObjectUrl();
       let imageSrc = targetSource.url;
       if (blob.size > 0 && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
@@ -318,8 +364,9 @@ export function ProfileAvatarCard({
         saveState: { status: "idle" },
       });
     } catch {
-      if (mountedRef.current) setCardAlert({ kind: "loadSourceFailed" });
+      if (mountedRef.current && opSeqRef.current === seq) setCardAlert({ kind: "loadSourceFailed" });
     } finally {
+      cardOpInFlightRef.current = false;
       if (mountedRef.current) setLoadingSource(false);
     }
   }
@@ -355,14 +402,24 @@ export function ProfileAvatarCard({
         } else if (outcome.status === 409 && outcome.code === "AVATAR_SOURCE_MISSING") {
           if (!reloadProfile) {
             closeEditor();
-            setCardAlert({ kind: "none" });
+            setCardAlert({ kind: "loadSourceFailed" });
           } else {
             setEditorSaveState({ status: "reconciling" });
             try {
-              await reloadProfile();
-              closeEditor();
-              setCardAlert({ kind: "none" });
+              const latest = await reloadProfile();
+              if (!mountedRef.current) return;
+              const missingOutcome = classifyMissingSourceReload(sessionSource.url, latest);
+              if (missingOutcome === "cleared") {
+                closeEditor();
+                setCardAlert({ kind: "none" });
+              } else if (missingOutcome === "changedElsewhere") {
+                setEditorSaveState({ status: "changedElsewhere" });
+              } else {
+                closeEditor();
+                setCardAlert({ kind: "loadSourceFailed" });
+              }
             } catch {
+              if (!mountedRef.current) return;
               closeEditor();
               setCardAlert({ kind: "uncertain", reloading: false });
             }
@@ -396,27 +453,39 @@ export function ProfileAvatarCard({
   }
 
   async function handleReloadFromUncertain() {
-    if (!reloadProfile) return;
+    if (!reloadProfile || busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
+    cardOpInFlightRef.current = true;
+    const seq = ++opSeqRef.current;
     setCardAlert({ kind: "uncertain", reloading: true });
     try {
       await reloadProfile();
-      setCardAlert({ kind: "none" });
+      if (mountedRef.current && opSeqRef.current === seq) {
+        setCardAlert({ kind: "none" });
+      }
     } catch {
-      setCardAlert({ kind: "uncertain", reloading: false });
+      if (mountedRef.current && opSeqRef.current === seq) {
+        setCardAlert({ kind: "uncertain", reloading: false });
+      }
+    } finally {
+      cardOpInFlightRef.current = false;
     }
   }
 
   async function handleConfirmRemove() {
+    if (busy || loadingSource || cardOpInFlightRef.current || saveInFlightRef.current) return;
+    opSeqRef.current += 1;
+    cardOpInFlightRef.current = true;
     setCardAlert({ kind: "none" });
     setRemoveError(null);
     setRemoving(true);
     try {
       await onRemove();
-      setConfirmOpen(false);
+      if (mountedRef.current) setConfirmOpen(false);
     } catch {
-      setRemoveError(labels.errors.generic);
+      if (mountedRef.current) setRemoveError(labels.errors.generic);
     } finally {
-      setRemoving(false);
+      cardOpInFlightRef.current = false;
+      if (mountedRef.current) setRemoving(false);
     }
   }
 

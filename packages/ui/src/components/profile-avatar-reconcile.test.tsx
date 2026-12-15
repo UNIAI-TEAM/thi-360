@@ -385,4 +385,210 @@ describe("ProfileAvatarCard reconciliation (AC-29, AC-40a)", () => {
     expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
   });
+
+  it("treats HTTP 408 and 499 as unknown outcome and reconciles via reloadProfile for both focus save and upload", async () => {
+    const user = userEvent.setup();
+    const onSaveFocus = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 408 })
+      .mockRejectedValueOnce({ status: 499 });
+    const onUpload = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 408 })
+      .mockRejectedValueOnce({ status: 499 });
+    const reloadProfile = vi
+      .fn()
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-408",
+        avatarAssetId: "asset-408",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+        avatarFocus: { x: 0.5, y: 0.25 },
+      })
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-499",
+        avatarAssetId: "asset-499",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+        avatarFocus: { x: 0.5, y: 0.75 },
+      })
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-upload-408",
+        avatarAssetId: "asset-upload-408",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-408",
+        avatarFocus: { x: 0.5, y: 0.5 },
+      })
+      .mockResolvedValueOnce({
+        avatarUrl: "/api/v1/avatars/asset-upload-499",
+        avatarAssetId: "asset-upload-499",
+        avatarSourceUrl: "/api/v1/me/avatar/source/src-499",
+        avatarFocus: { x: 0.5, y: 0.5 },
+      });
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUpload={onUpload}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog1 = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog1);
+    fireEvent.change(screen.getByRole("slider", { name: "Vị trí dọc" }), { target: { value: "25" } });
+    await user.click(within(dialog1).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(reloadProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+      "src",
+      "/api/v1/avatars/asset-408",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog2 = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog2);
+    fireEvent.change(screen.getByRole("slider", { name: "Vị trí dọc" }), { target: { value: "35" } });
+    await user.click(within(dialog2).getByRole("button", { name: "Lưu" }));
+
+    expect(await within(dialog2).findByRole("alert")).toHaveTextContent(
+      "Ảnh đại diện vừa được đổi ở nơi khác. Bạn đóng hộp này để xem ảnh hiện tại.",
+    );
+    expect(reloadProfile).toHaveBeenCalledTimes(2);
+    const closeBtns = within(dialog2).getAllByRole("button", { name: "Đóng" });
+    await user.click(closeBtns[closeBtns.length - 1]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const file = new File([new Uint8Array(12)], "avatar.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Tải ảnh lên"), file);
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-upload-408",
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(labels.uploadReconciled!);
+    expect(reloadProfile).toHaveBeenCalledTimes(3);
+
+    await user.upload(screen.getByLabelText("Tải ảnh lên"), file);
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-upload-499",
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(labels.uploadReconciled!);
+    expect(reloadProfile).toHaveBeenCalledTimes(4);
+  });
+
+  it("locks upload while Reload page is running in uncertain state so stale reload cannot race or overwrite a new upload", async () => {
+    const user = userEvent.setup();
+    let rejectPendingReload!: (err: unknown) => void;
+    const onSaveFocus = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUpload = vi.fn().mockResolvedValue(undefined);
+    const reloadProfile = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ProfileAvatarSnapshot>((_resolve, reject) => {
+            rejectPendingReload = reject;
+          }),
+      );
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUpload={onUpload}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa rõ ảnh đã được lưu chưa.");
+
+    const reloadBtn = screen.getByRole("button", { name: "Tải lại trang" });
+    await user.click(reloadBtn);
+
+    const fileInput = screen.getByLabelText("Tải ảnh lên");
+    expect(reloadBtn).toHaveAttribute("aria-busy", "true");
+    expect(fileInput).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xóa ảnh" })).toBeNull();
+
+    const file = new File([new Uint8Array(12)], "new-avatar.png", { type: "image/png" });
+    await user.upload(fileInput, file);
+    fireEvent.click(reloadBtn);
+
+    expect(onUpload).not.toHaveBeenCalled();
+    expect(reloadProfile).toHaveBeenCalledTimes(2);
+
+    rejectPendingReload(new TypeError("Still offline"));
+    await waitFor(() => expect(reloadBtn).not.toHaveAttribute("aria-busy", "true"));
+    expect(fileInput).toBeEnabled();
+
+    await user.upload(fileInput, file);
+    expect(onUpload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("ignores programmatic file change events while Reload page is in flight so stale reload cannot overwrite a newer upload", async () => {
+    const user = userEvent.setup();
+    let resolvePendingReload!: (snapshot: ProfileAvatarSnapshot) => void;
+    const onSaveFocus = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUpload = vi.fn().mockResolvedValue(undefined);
+    const reloadProfile = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ProfileAvatarSnapshot>((resolve) => {
+            resolvePendingReload = resolve;
+          }),
+      );
+
+    render(
+      <ReconcileHarness
+        initialProfile={baseProfile}
+        onUpload={onUpload}
+        onSaveFocus={onSaveFocus}
+        reloadProfile={reloadProfile}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Điều chỉnh" }));
+    const dialog = await screen.findByRole("dialog", { name: "Điều chỉnh ảnh đại diện" });
+    mockAvatarFrame(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Tải lại trang" }));
+
+    const fileInput = screen.getByLabelText("Tải ảnh lên");
+    const file = new File([new Uint8Array(12)], "race-avatar.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(onUpload).not.toHaveBeenCalled();
+
+    resolvePendingReload({
+      avatarUrl: "/api/v1/avatars/asset-reloaded",
+      avatarAssetId: "asset-reloaded",
+      avatarSourceUrl: "/api/v1/me/avatar/source/src-1",
+      avatarFocus: { x: 0.5, y: 0.5 },
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveAttribute(
+        "src",
+        "/api/v1/avatars/asset-reloaded",
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

@@ -91,28 +91,50 @@ describe("ProfileAvatarCard", () => {
     expect(screen.queryByRole("button", { name: "Điều chỉnh" })).toBeNull();
   });
 
-  it("blocks files over 20 MB client-side without calling onUpload", async () => {
+  it("blocks files over 20 MB client-side without calling onUpload and formats size using UI locale", async () => {
     const onUpload = vi.fn();
     const user = userEvent.setup();
-    render(
-      <ProfileAvatarCard
-        fullName="Nguyễn Văn An"
-        username="ops.admin"
-        avatarUrl="/api/v1/avatars/1"
-        initials="NA"
-        onUpload={onUpload}
-        onRemove={vi.fn()}
-        labels={labels}
-      />,
+    const { rerender } = render(
+      <UiStringsProvider locale="vi">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="ops.admin"
+          avatarUrl="/api/v1/avatars/1"
+          initials="NA"
+          onUpload={onUpload}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
     );
 
     const big = new File([new ArrayBuffer(PROFILE_AVATAR_MAX_BYTES + 1)], "huge.png", { type: "image/png" });
     await user.upload(screen.getByLabelText("Tải ảnh lên"), big);
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("huge.png");
-    expect(alert.textContent).toContain("quá mức 20 MB");
-    expect(alert.textContent).not.toContain("nặng 20 MB");
+    const alertVi = await screen.findByRole("alert");
+    expect(alertVi.textContent).toContain("huge.png");
+    expect(alertVi.textContent).toContain("20,1 MB");
+    expect(alertVi.textContent).toContain("quá mức 20 MB");
+    expect(alertVi.textContent).not.toContain("nặng 20 MB");
+    expect(onUpload).not.toHaveBeenCalled();
+
+    rerender(
+      <UiStringsProvider locale="en">
+        <ProfileAvatarCard
+          fullName="Nguyễn Văn An"
+          username="ops.admin"
+          avatarUrl="/api/v1/avatars/1"
+          initials="NA"
+          onUpload={onUpload}
+          onRemove={vi.fn()}
+          labels={labels}
+        />
+      </UiStringsProvider>,
+    );
+
+    const alertEn = await screen.findByRole("alert");
+    expect(alertEn.textContent).toContain("20.1 MB");
+    expect(alertEn.textContent).not.toContain("20,1 MB");
     expect(onUpload).not.toHaveBeenCalled();
   });
 
