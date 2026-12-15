@@ -2,7 +2,11 @@ package vn.unicom.thi360.feature.result
 
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -655,6 +659,35 @@ class GradingPollerTest {
             poller.stop()
             runCurrent()
             assertEquals("stop() after post-120s transition must leave 0 hub subscribers", 0, hub.subscriberCount)
+        }
+    }
+
+    @Test
+    fun onBackgroundOnUnconfinedDispatcherStopsCleanlyWithoutSpinningClosedWakeChannel() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val hub = FakeRealtimeHub(initialHealth = Health.Healthy(0L))
+        try {
+            val poller = GradingPoller(
+                clockMillis = { 0L },
+                realtimeHub = hub,
+                defaultAttemptId = UUID.randomUUID().toString(),
+            )
+            poller.onResultState(AttemptResultResponse.State.GRADING, scope) {
+                AttemptResultResponse.State.GRADING
+            }
+            assertTrue(poller.phase.value is PollPhase.Polling)
+            assertEquals(1, hub.subscriberCount)
+
+            poller.onBackground()
+            assertTrue(poller.phase.value is PollPhase.Paused)
+            assertEquals(0, hub.subscriberCount)
+
+            poller.onForeground(scope) { AttemptResultResponse.State.SCORED }
+            assertEquals(PollPhase.Idle, poller.phase.value)
+            assertEquals(0, hub.subscriberCount)
+        } finally {
+            scope.cancel()
+            hub.close()
         }
     }
 }
