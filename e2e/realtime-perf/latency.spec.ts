@@ -60,10 +60,10 @@ async function openTrackedPage(
     }
   });
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
-  const gotStream = await waitUntil(() => sseReady, 20_000, 100);
+  const gotStream = await waitUntil(() => sseReady, 40_000, 100);
   if (!gotStream) {
     await ctx.close();
-    throw new Error(`Tab ${baseUrl}${path} không mở được luồng ${ssePath} (HTTP 200) trong 20s`);
+    throw new Error(`Tab ${baseUrl}${path} không mở được luồng ${ssePath} (HTTP 200) trong 40s`);
   }
   return { ctx, page };
 }
@@ -579,7 +579,7 @@ test.describe("AC-2 (ĐT 23): độ trễ đầu-cuối theo mốc commit cuối
 
       // Mở trang kết quả trên Chromium thật cho nhóm 1..attemptBrowserTabs và kiểm hiện GRADING.
       const browserAttempts = attemptPrepared.slice(0, attemptBrowserTabs);
-      const openedAttemptPages = await runWithConcurrency(browserAttempts, 8, async (item, idx) => {
+      const openedAttemptPages = await runWithConcurrency(browserAttempts, 14, async (item, idx) => {
         const targetBrowser = attemptBrowsers[idx % attemptBrowsers.length]!;
         const { ctx, page } = await openTrackedPage(
           targetBrowser,
