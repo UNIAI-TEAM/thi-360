@@ -126,9 +126,9 @@ export function SupportGroupsListView({
   }, [queryClient]);
 
   const {
-    busy: stateActionBusy,
+    phase: stateActionPhase,
     error: stateActionError,
-    clearError: clearStateActionError,
+    reset: resetStateAction,
     execute: executeStateAction,
   } = useSupportGroupStateAction({
     deps,
@@ -195,10 +195,10 @@ export function SupportGroupsListView({
 
   const openAction = useCallback(
     (kind: SupportGroupStateActionKind, group: SupportGroup) => {
-      clearStateActionError();
+      resetStateAction();
       setPendingAction({ kind, snapshot: group });
     },
-    [clearStateActionError],
+    [resetStateAction],
   );
 
   const formatMemberCount = useCallback(
@@ -514,7 +514,7 @@ export function SupportGroupsListView({
           onOpenChange={(next) => {
             if (!next) {
               setPendingAction(null);
-              clearStateActionError();
+              resetStateAction();
             }
           }}
           title={dialogConfig.title}
@@ -522,7 +522,8 @@ export function SupportGroupsListView({
           confirmLabel={dialogConfig.confirmLabel}
           requireReason={false}
           tone={dialogConfig.tone}
-          loading={stateActionBusy}
+          loading={stateActionPhase === "submitting"}
+          refreshing={stateActionPhase === "refreshing"}
           confirmDisabled={pendingGroupMissing}
           error={pendingGroupMissing ? t("errors.groupNotFound") : stateActionError}
           onConfirm={(reason) => void handleConfirmAction(reason)}

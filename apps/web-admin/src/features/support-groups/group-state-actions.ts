@@ -1,5 +1,5 @@
 import { notify } from "@thi360/ui";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   primaryGroupName,
   SupportGroupsApiError,
@@ -8,6 +8,7 @@ import {
 } from "./api";
 
 export type SupportGroupStateActionKind = "suspend" | "reopen" | "makeIntake";
+export type ActionPhase = "idle" | "submitting" | "refreshing";
 
 export interface StateDialogConfig {
   title: string;
@@ -70,10 +71,24 @@ export function useSupportGroupStateAction({
   t: SupportGroupsTranslator;
   onInvalidate: () => void | Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [error, setError] = useState<string | null>(null);
+  const runIdRef = useRef(0);
+  const phaseRef = useRef<ActionPhase>("idle");
 
-  const clearError = useCallback(() => setError(null), []);
+  useEffect(
+    () => () => {
+      runIdRef.current += 1;
+    },
+    [],
+  );
+
+  const reset = useCallback(() => {
+    runIdRef.current += 1;
+    phaseRef.current = "idle";
+    setPhase("idle");
+    setError(null);
+  }, []);
 
   const execute = useCallback(
     async (
@@ -81,20 +96,27 @@ export function useSupportGroupStateAction({
       group: SupportGroup,
       reason: string,
     ): Promise<boolean> => {
+      if (phaseRef.current !== "idle") return false;
+      const runId = ++runIdRef.current;
       const payload = reason ? { version: group.version, reason } : { version: group.version };
 
       setError(null);
-      setBusy(true);
+      phaseRef.current = "submitting";
+      setPhase("submitting");
+      let needsRefresh = false;
       try {
         let updated: SupportGroup;
         if (kind === "suspend") {
           updated = await deps.suspendSupportGroup(group.id, payload);
+          if (runIdRef.current !== runId) return false;
           notify.success(t("confirm.suspendSuccess", { name: primaryGroupName(updated, locale) }));
         } else if (kind === "reopen") {
           updated = await deps.reopenSupportGroup(group.id, payload);
+          if (runIdRef.current !== runId) return false;
           notify.success(t("confirm.reopenSuccess", { name: primaryGroupName(updated, locale) }));
         } else {
           updated = await deps.makeIntakeSupportGroup(group.id, payload);
+          if (runIdRef.current !== runId) return false;
           notify.success(
             t("confirm.makeIntakeSuccess", { name: primaryGroupName(updated, locale) }),
           );
@@ -102,23 +124,17 @@ export function useSupportGroupStateAction({
         void onInvalidate();
         return true;
       } catch (err) {
-        const refreshAfterConflict = async () => {
-          try {
-            await onInvalidate();
-          } catch {
-            // Keep the conflict alert visible when background refetch fails.
-          }
-        };
+        if (runIdRef.current !== runId) return false;
         if (err instanceof SupportGroupsApiError) {
           if (err.code === "VERSION_CONFLICT") {
             setError(t("errors.versionConflict"));
-            await refreshAfterConflict();
+            needsRefresh = true;
           } else if (err.code === "SUPPORT_GROUP_INTAKE_CONFLICT") {
             setError(t("errors.intakeConflict"));
-            await refreshAfterConflict();
+            needsRefresh = true;
           } else if (err.httpStatus === 404) {
             setError(t("errors.groupNotFound"));
-            await refreshAfterConflict();
+            needsRefresh = true;
           } else if (err.httpStatus === 403) {
             setError(t("errors.forbidden"));
           } else {
@@ -127,16 +143,34 @@ export function useSupportGroupStateAction({
         } else {
           setError(t("errors.generic"));
         }
-        return false;
       } finally {
-        setBusy(false);
+        if (runIdRef.current === runId && !needsRefresh) {
+          phaseRef.current = "idle";
+          setPhase("idle");
+        }
       }
+
+      if (needsRefresh && runIdRef.current === runId) {
+        phaseRef.current = "refreshing";
+        setPhase("refreshing");
+        try {
+          await onInvalidate();
+        } catch {
+          // Keep the conflict alert visible when background refetch fails.
+        } finally {
+          if (runIdRef.current === runId) {
+            phaseRef.current = "idle";
+            setPhase("idle");
+          }
+        }
+      }
+      return false;
     },
     [deps, locale, onInvalidate, t],
   );
 
   return useMemo(
-    () => ({ busy, error, clearError, execute }),
-    [busy, clearError, error, execute],
+    () => ({ phase, error, reset, execute }),
+    [error, execute, phase, reset],
   );
 }

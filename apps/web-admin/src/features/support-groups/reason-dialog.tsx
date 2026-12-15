@@ -31,6 +31,7 @@ export interface ReasonDialogProps {
   maxLength?: number;
   tone?: "danger" | "primary";
   loading?: boolean;
+  refreshing?: boolean;
   confirmDisabled?: boolean;
   error?: ReactNode;
   onConfirm: (reason: string) => void;
@@ -48,6 +49,7 @@ interface ReasonDialogBodyProps {
   maxLength: number;
   tone: "danger" | "primary";
   loading: boolean;
+  refreshing: boolean;
   confirmDisabled: boolean;
   error?: ReactNode;
   onCancel: () => void;
@@ -64,6 +66,7 @@ function ReasonDialogBody({
   maxLength,
   tone,
   loading,
+  refreshing,
   confirmDisabled,
   error,
   onCancel,
@@ -73,6 +76,7 @@ function ReasonDialogBody({
   const [reason, setReason] = useState("");
   const [validationError, setValidationError] = useState<ValidationError>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const confirmLoading = loading || refreshing;
 
   const fieldError =
     validationError === "required"
@@ -94,7 +98,7 @@ function ReasonDialogBody({
   // Không đặt maxLength HTML lên textarea và không khóa nút xác nhận (D-7 / AC-23)
   // để lý do trống hoặc vượt quá giới hạn luôn báo lỗi ngay tại ô và đưa focus về ô.
   const handleConfirm = () => {
-    if (confirmDisabled) return;
+    if (confirmDisabled || confirmLoading) return;
     const trimmed = reason.trim();
     if (requireReason && trimmed.length === 0) {
       setValidationError("required");
@@ -144,7 +148,7 @@ function ReasonDialogBody({
         <Button
           type="button"
           variant={tone}
-          loading={loading}
+          loading={confirmLoading}
           disabled={confirmDisabled}
           onClick={handleConfirm}
         >
@@ -170,6 +174,7 @@ export function ReasonDialog({
   maxLength = REASON_MAX_LENGTH,
   tone = "danger",
   loading = false,
+  refreshing = false,
   confirmDisabled = false,
   error,
   onConfirm,
@@ -200,6 +205,7 @@ export function ReasonDialog({
             maxLength={maxLength}
             tone={tone}
             loading={loading}
+            refreshing={refreshing}
             confirmDisabled={confirmDisabled}
             error={error}
             onCancel={() => onOpenChange(false)}

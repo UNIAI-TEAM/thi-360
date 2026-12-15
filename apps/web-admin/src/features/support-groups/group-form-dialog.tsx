@@ -40,6 +40,8 @@ interface FormValues {
   nameEn: string;
 }
 
+type SubmitPhase = "idle" | "submitting" | "refreshing";
+
 interface GroupFormBodyProps {
   editingGroup: SupportGroup | null;
   groupMissing: boolean;
@@ -47,7 +49,7 @@ interface GroupFormBodyProps {
   onClose: () => void;
   onSaved: (group: SupportGroup) => void;
   onVersionConflict: () => void | Promise<void>;
-  onBusyChange: (busy: boolean) => void;
+  onSubmittingChange: (submitting: boolean) => void;
 }
 
 function GroupFormBody({
@@ -57,12 +59,14 @@ function GroupFormBody({
   onClose,
   onSaved,
   onVersionConflict,
-  onBusyChange,
+  onSubmittingChange,
 }: GroupFormBodyProps) {
   const t = useTranslations("supportGroups");
   const locale = useLocale();
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [phase, setPhase] = useState<SubmitPhase>("idle");
+  const phaseRef = useRef<SubmitPhase>("idle");
+  const mountedRef = useRef(true);
   const pendingFocusRef = useRef<keyof FormValues | null>(null);
 
   const schema = useMemo(() => {
@@ -92,22 +96,34 @@ function GroupFormBody({
   });
 
   useEffect(() => {
-    if (!submitting && pendingFocusRef.current) {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      onSubmittingChange(false);
+    };
+  }, [onSubmittingChange]);
+
+  useEffect(() => {
+    if (phase === "idle" && pendingFocusRef.current) {
       const field = pendingFocusRef.current;
       pendingFocusRef.current = null;
       setFocus(field);
     }
-  }, [setFocus, submitting]);
+  }, [phase, setFocus]);
 
   const isEdit = editingGroup !== null;
+  const isSubmitting = phase === "submitting";
+  const isSaveBusy = phase !== "idle";
   const nameHint = t("form.nameHint", { max: SUPPORT_GROUP_NAME_MAX_LENGTH });
 
   const onSubmit = async (values: FormValues) => {
-    if (groupMissing) return;
+    if (groupMissing || phaseRef.current !== "idle") return;
     pendingFocusRef.current = null;
     setSubmitError(null);
-    setSubmitting(true);
-    onBusyChange(true);
+    phaseRef.current = "submitting";
+    setPhase("submitting");
+    onSubmittingChange(true);
+    let needsRefresh = false;
     try {
       const saved = isEdit
         ? await deps.updateSupportGroup(editingGroup.id, {
@@ -119,6 +135,7 @@ function GroupFormBody({
             nameVi: values.nameVi,
             nameEn: values.nameEn,
           });
+      if (!mountedRef.current) return;
       notify.success(
         t(isEdit ? "form.editSuccess" : "form.createSuccess", {
           name: primaryGroupName(saved, locale),
@@ -127,6 +144,7 @@ function GroupFormBody({
       onSaved(saved);
       onClose();
     } catch (error) {
+      if (!mountedRef.current) return;
       if (error instanceof SupportGroupsApiError) {
         if (error.code === "SUPPORT_GROUP_NAME_TAKEN") {
           let firstField: keyof FormValues | null = null;
@@ -147,11 +165,7 @@ function GroupFormBody({
           }
         } else if (error.code === "VERSION_CONFLICT") {
           setSubmitError(t("errors.versionConflict"));
-          try {
-            await onVersionConflict();
-          } catch {
-            // Keep the conflict alert visible when background refetch fails.
-          }
+          needsRefresh = true;
         } else if (error.httpStatus === 404) {
           setSubmitError(t("errors.groupNotFound"));
         } else if (error.httpStatus === 400 && error.fieldErrors.length > 0) {
@@ -186,8 +200,28 @@ function GroupFormBody({
         setSubmitError(t("errors.generic"));
       }
     } finally {
-      setSubmitting(false);
-      onBusyChange(false);
+      if (mountedRef.current) {
+        onSubmittingChange(false);
+        if (!needsRefresh) {
+          phaseRef.current = "idle";
+          setPhase("idle");
+        }
+      }
+    }
+
+    if (needsRefresh && mountedRef.current) {
+      phaseRef.current = "refreshing";
+      setPhase("refreshing");
+      try {
+        await onVersionConflict();
+      } catch {
+        // Keep the conflict alert visible when background refetch fails.
+      } finally {
+        if (mountedRef.current) {
+          phaseRef.current = "idle";
+          setPhase("idle");
+        }
+      }
     }
   };
 
@@ -206,7 +240,7 @@ function GroupFormBody({
         hint={errors.nameVi ? undefined : nameHint}
         error={errors.nameVi?.message}
       >
-        {(field) => <Input {...field} {...register("nameVi")} disabled={submitting} />}
+        {(field) => <Input {...field} {...register("nameVi")} disabled={isSubmitting} />}
       </FormField>
 
       <FormField
@@ -215,7 +249,7 @@ function GroupFormBody({
         hint={errors.nameEn ? undefined : nameHint}
         error={errors.nameEn?.message}
       >
-        {(field) => <Input {...field} {...register("nameEn")} disabled={submitting} />}
+        {(field) => <Input {...field} {...register("nameEn")} disabled={isSubmitting} />}
       </FormField>
 
       {groupMissing || submitError ? (
@@ -228,10 +262,10 @@ function GroupFormBody({
       ) : null}
 
       <DialogFooter>
-        <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
+        <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
           {t("form.cancel")}
         </Button>
-        <Button type="submit" variant="primary" loading={submitting} disabled={groupMissing}>
+        <Button type="submit" variant="primary" loading={isSaveBusy} disabled={groupMissing}>
           {t(isEdit ? "form.editSubmit" : "form.createSubmit")}
         </Button>
       </DialogFooter>
@@ -249,10 +283,13 @@ export function GroupFormDialog({
   onVersionConflict,
 }: GroupFormDialogProps) {
   const t = useTranslations("supportGroups.form");
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (busy && !next ? undefined : onOpenChange(next))}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (submitting && !next ? undefined : onOpenChange(next))}
+    >
       <DialogContent closeLabel={t("close")}>
         {open ? (
           <GroupFormBody
@@ -263,7 +300,7 @@ export function GroupFormDialog({
             onClose={() => onOpenChange(false)}
             onSaved={onSaved}
             onVersionConflict={onVersionConflict}
-            onBusyChange={setBusy}
+            onSubmittingChange={setSubmitting}
           />
         ) : null}
       </DialogContent>

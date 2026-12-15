@@ -210,4 +210,30 @@ describe("ReasonDialog", () => {
     setup({ requireReason: false }, { locale: "en" });
     expect(screen.getByRole("textbox", { name: "Reason (optional)" })).toBeInTheDocument();
   });
+
+  it("R3-1: khi đang nạp lại (refreshing) chỉ nút xác nhận bận; ô lý do, Hủy, nút đóng và Escape vẫn dùng được", async () => {
+    const user = userEvent.setup();
+    const { onConfirm, onOpenChange } = setup({ refreshing: true, requireReason: false });
+
+    const textarea = screen.getByRole("textbox", { name: "Lý do (không bắt buộc)" });
+    const cancelBtn = screen.getByRole("button", { name: "Hủy" });
+    const confirmBtn = screen.getByRole("button", { name: "Gỡ khỏi nhóm" });
+
+    expect(textarea).toBeEnabled();
+    expect(cancelBtn).toBeEnabled();
+    expect(confirmBtn).toHaveAttribute("aria-busy", "true");
+    expect(confirmBtn).toHaveAttribute("aria-disabled", "true");
+
+    await user.type(textarea, "Ghi chú thêm");
+    expect(textarea).toHaveValue("Ghi chú thêm");
+
+    await user.click(confirmBtn);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await user.click(cancelBtn);
+    await user.click(screen.getByRole("button", { name: "Đóng" }));
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenChange).toHaveBeenCalledTimes(3);
+  });
 });

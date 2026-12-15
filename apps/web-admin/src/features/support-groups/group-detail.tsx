@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
@@ -49,6 +49,7 @@ import { GroupFormDialog } from "./group-form-dialog";
 import {
   buildStateDialogConfig,
   useSupportGroupStateAction,
+  type ActionPhase,
   type SupportGroupStateActionKind,
 } from "./group-state-actions";
 import { MemberPicker } from "./member-picker";
@@ -94,8 +95,24 @@ export function SupportGroupDetailView({
   const [stateAction, setStateAction] = useState<SupportGroupStateActionKind | null>(null);
 
   const [memberAction, setMemberAction] = useState<MemberAction | null>(null);
-  const [memberBusy, setMemberBusy] = useState(false);
+  const [memberPhase, setMemberPhase] = useState<ActionPhase>("idle");
   const [memberError, setMemberError] = useState<string | null>(null);
+  const memberRunIdRef = useRef(0);
+  const memberPhaseRef = useRef<ActionPhase>("idle");
+
+  useEffect(
+    () => () => {
+      memberRunIdRef.current += 1;
+    },
+    [],
+  );
+
+  const resetMemberActionState = useCallback(() => {
+    memberRunIdRef.current += 1;
+    memberPhaseRef.current = "idle";
+    setMemberPhase("idle");
+    setMemberError(null);
+  }, []);
 
   const canManage =
     session.status === "ready" &&
@@ -130,30 +147,44 @@ export function SupportGroupDetailView({
     ((session.status === "ready" && session.session.realm === "MASTER") ||
       group?.canManageMembers === true);
 
-  const invalidateGroupData = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.detail(groupId) }),
-      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.members(groupId) }),
-      queryClient.invalidateQueries({
+  const invalidateGroupData = useCallback(
+    async (waitFor?: "detail" | "candidates") => {
+      const detail = queryClient.invalidateQueries({
+        queryKey: SUPPORT_GROUPS_QUERY_KEYS.detail(groupId),
+      });
+      void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.members(groupId) });
+      const candidates = queryClient.invalidateQueries({
         queryKey: SUPPORT_GROUPS_QUERY_KEYS.candidatesRoot(groupId),
-      }),
-      queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.list() }),
-    ]);
-  }, [groupId, queryClient]);
+      });
+      void queryClient.invalidateQueries({ queryKey: SUPPORT_GROUPS_QUERY_KEYS.list() });
+
+      if (waitFor === "detail") await detail;
+      else if (waitFor === "candidates") await candidates;
+    },
+    [groupId, queryClient],
+  );
+
+  const refreshGroupDetail = useCallback(
+    () => invalidateGroupData("detail"),
+    [invalidateGroupData],
+  );
 
   const stateActionHandler = useSupportGroupStateAction({
     deps,
     locale,
     t,
-    onInvalidate: invalidateGroupData,
+    onInvalidate: refreshGroupDetail,
   });
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
 
-  const openRemoveMember = useCallback((member: SupportGroupMember) => {
-    setMemberError(null);
-    setMemberAction({ kind: "remove", member });
-  }, []);
+  const openRemoveMember = useCallback(
+    (member: SupportGroupMember) => {
+      resetMemberActionState();
+      setMemberAction({ kind: "remove", member });
+    },
+    [resetMemberActionState],
+  );
 
   const columns = useMemo<ColumnDef<SupportGroupMember>[]>(() => {
     const base: ColumnDef<SupportGroupMember>[] = [
@@ -264,11 +295,14 @@ export function SupportGroupDetailView({
   };
 
   const handleConfirmMemberAction = async (reason: string) => {
-    if (!memberAction || !group) return;
+    if (!memberAction || !group || memberPhaseRef.current !== "idle") return;
+    const runId = ++memberRunIdRef.current;
     const groupName = primaryGroupName(group, locale);
 
     setMemberError(null);
-    setMemberBusy(true);
+    memberPhaseRef.current = "submitting";
+    setMemberPhase("submitting");
+    let refreshScope: "detail" | "candidates" | null = null;
     try {
       if (memberAction.kind === "add") {
         const person = formatPersonLabel(memberAction.candidate);
@@ -277,6 +311,7 @@ export function SupportGroupDetailView({
           memberAction.candidate.userId,
           reason,
         );
+        if (memberRunIdRef.current !== runId) return;
         if (result.changed) {
           notify.success(t("detail.addSuccess", { person, name: groupName }));
         } else {
@@ -289,6 +324,7 @@ export function SupportGroupDetailView({
           memberAction.member.userId,
           reason,
         );
+        if (memberRunIdRef.current !== runId) return;
         if (result.changed) {
           notify.success(t("detail.removeSuccess", { person, name: groupName }));
         } else {
@@ -298,20 +334,14 @@ export function SupportGroupDetailView({
       setMemberAction(null);
       void invalidateGroupData();
     } catch (error) {
-      const refreshAfterConflict = async () => {
-        try {
-          await invalidateGroupData();
-        } catch {
-          // Keep the conflict alert visible when background refetch fails.
-        }
-      };
+      if (memberRunIdRef.current !== runId) return;
       if (error instanceof SupportGroupsApiError) {
         if (error.code === "SUPPORT_GROUP_INACTIVE") {
           setMemberError(t("errors.groupInactive"));
-          await refreshAfterConflict();
+          refreshScope = "detail";
         } else if (error.code === "OPS_SCOPE_TARGET_INACTIVE") {
           setMemberError(t("errors.targetInactive"));
-          await refreshAfterConflict();
+          refreshScope = "candidates";
         } else if (error.httpStatus === 403) {
           setMemberError(t("errors.forbidden"));
         } else if (error.httpStatus === 400) {
@@ -323,7 +353,25 @@ export function SupportGroupDetailView({
         setMemberError(t("errors.generic"));
       }
     } finally {
-      setMemberBusy(false);
+      if (memberRunIdRef.current === runId && !refreshScope) {
+        memberPhaseRef.current = "idle";
+        setMemberPhase("idle");
+      }
+    }
+
+    if (refreshScope && memberRunIdRef.current === runId) {
+      memberPhaseRef.current = "refreshing";
+      setMemberPhase("refreshing");
+      try {
+        await invalidateGroupData(refreshScope);
+      } catch {
+        // Keep the conflict alert visible when background refetch fails.
+      } finally {
+        if (memberRunIdRef.current === runId) {
+          memberPhaseRef.current = "idle";
+          setMemberPhase("idle");
+        }
+      }
     }
   };
 
@@ -466,7 +514,7 @@ export function SupportGroupDetailView({
               <Button
                 variant="secondary"
                 onClick={() => {
-                  stateActionHandler.clearError();
+                  stateActionHandler.reset();
                   setStateAction("reopen");
                 }}
               >
@@ -487,7 +535,7 @@ export function SupportGroupDetailView({
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    stateActionHandler.clearError();
+                    stateActionHandler.reset();
                     setStateAction("makeIntake");
                   }}
                 >
@@ -497,7 +545,7 @@ export function SupportGroupDetailView({
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    stateActionHandler.clearError();
+                    stateActionHandler.reset();
                     setStateAction("suspend");
                   }}
                 >
@@ -545,7 +593,7 @@ export function SupportGroupDetailView({
                 groupId={group.id}
                 searchCandidates={deps.searchSupportGroupMemberCandidates}
                 onSelect={(candidate) => {
-                  setMemberError(null);
+                  resetMemberActionState();
                   setMemberAction({ kind: "add", candidate });
                 }}
               />
@@ -601,7 +649,7 @@ export function SupportGroupDetailView({
         onSaved={() => {
           void invalidateGroupData();
         }}
-        onVersionConflict={invalidateGroupData}
+        onVersionConflict={refreshGroupDetail}
       />
 
       {stateDialogConfig ? (
@@ -610,7 +658,7 @@ export function SupportGroupDetailView({
           onOpenChange={(next) => {
             if (!next) {
               setStateAction(null);
-              stateActionHandler.clearError();
+              stateActionHandler.reset();
             }
           }}
           title={stateDialogConfig.title}
@@ -618,7 +666,8 @@ export function SupportGroupDetailView({
           confirmLabel={stateDialogConfig.confirmLabel}
           requireReason={false}
           tone={stateDialogConfig.tone}
-          loading={stateActionHandler.busy}
+          loading={stateActionHandler.phase === "submitting"}
+          refreshing={stateActionHandler.phase === "refreshing"}
           error={stateActionHandler.error}
           onConfirm={(reason) => void handleConfirmStateAction(reason)}
         />
@@ -630,7 +679,7 @@ export function SupportGroupDetailView({
           onOpenChange={(next) => {
             if (!next) {
               setMemberAction(null);
-              setMemberError(null);
+              resetMemberActionState();
             }
           }}
           title={memberDialogConfig.title}
@@ -638,7 +687,8 @@ export function SupportGroupDetailView({
           confirmLabel={memberDialogConfig.confirmLabel}
           requireReason
           tone={memberDialogConfig.tone}
-          loading={memberBusy}
+          loading={memberPhase === "submitting"}
+          refreshing={memberPhase === "refreshing"}
           error={memberError}
           onConfirm={(reason) => void handleConfirmMemberAction(reason)}
         />
