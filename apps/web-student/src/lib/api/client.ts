@@ -7,7 +7,6 @@ import {
   readPrincipalHeader,
 } from "@thi360/api-client";
 import { xsrfMiddleware } from "@thi360/web-kit/client";
-import { extractErrorInfo } from "@thi360/web-kit/realtime";
 
 export class ApiStatusError extends Error {
   readonly status: number;
@@ -39,7 +38,10 @@ export function toApiStatusError(status: number, error: ApiError | undefined): A
 
 export function getErrorStatus(error: unknown): number | null {
   if (error instanceof ApiStatusError) return error.status;
-  return extractErrorInfo(error).status;
+  if (typeof error === "object" && error !== null && "status" in error && typeof error.status === "number") {
+    return error.status;
+  }
+  return null;
 }
 
 export const studentPrincipalGuard: PrincipalGuard = createPrincipalGuard();
