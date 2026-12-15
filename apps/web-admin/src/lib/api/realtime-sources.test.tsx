@@ -8,9 +8,17 @@ import {
   type RealtimeHub,
   type SseFrame,
 } from "@thi360/web-kit/realtime";
+import { StrictMode, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
-import { gatedSourceFetch, setGatedQueryData, useGatedQuery, useGatedStore } from "./gated-query";
+import {
+  createGatedClientStore,
+  gatedSourceFetch,
+  GatedStoreProvider,
+  setGatedQueryData,
+  useGatedQuery,
+  useGatedStore,
+} from "./gated-query";
 import { keepPreviousWhileSameScope } from "./keep-previous";
 import { getPrincipalGuard } from "./principal-guard";
 import { ApiStatusError } from "./query-client";
@@ -683,5 +691,69 @@ describe("REALTIME_SOURCES gating", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("R3-3 (red-first): <StrictMode> cùng epoch không xóa dữ liệu đã chấp nhận hoặc cache ấm", async () => {
+    const guard = getPrincipalGuard();
+    guard.reset();
+    guard.bind("APP:strict-same-epoch");
+
+    const syncSource = REALTIME_SOURCES.deskIncident.source("inc-r3-3-sync");
+    const syncKey = ["r3-3-strict-sync"] as const;
+    const warmSource = REALTIME_SOURCES.deskIncident.source("inc-r3-3-warm");
+    const warmKey = ["r3-3-strict-warm"] as const;
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createGatedClientStore(client);
+    setGatedQueryData(store, warmSource, warmKey, { label: "PREWARMED" });
+    const warmFetcher = vi.fn(async () => ({ label: "REFETCHED" }));
+
+    function StrictChild() {
+      const gated = useGatedStore();
+      useEffect(() => {
+        setGatedQueryData(gated, syncSource, syncKey, { label: "CHILD-EFFECT" });
+      }, [gated]);
+      const syncQuery = useGatedQuery({
+        source: syncSource,
+        spec: REALTIME_SOURCES.deskIncident,
+        queryKey: syncKey,
+        enabled: false,
+        queryFn: async () => ({ label: "NEVER" }),
+      });
+      const warmQuery = useGatedQuery({
+        source: warmSource,
+        spec: REALTIME_SOURCES.deskIncident,
+        queryKey: warmKey,
+        staleTime: 60_000,
+        queryFn: warmFetcher,
+      });
+      return (
+        <div>
+          <span data-testid="strict-sync">{syncQuery.data?.label ?? "WIPED"}</span>
+          <span data-testid="strict-warm">{warmQuery.data?.label ?? "WIPED"}</span>
+        </div>
+      );
+    }
+
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <GatedStoreProvider store={store}>
+            <StrictChild />
+          </GatedStoreProvider>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(screen.getByTestId("strict-sync")).toHaveTextContent("CHILD-EFFECT");
+    expect(client.getQueryData(syncKey)).toEqual({ label: "CHILD-EFFECT" });
+    expect(screen.getByTestId("strict-warm")).toHaveTextContent("PREWARMED");
+    expect(client.getQueryData(warmKey)).toEqual({ label: "PREWARMED" });
+    expect(warmFetcher).not.toHaveBeenCalled();
+    guard.reset();
   });
 });

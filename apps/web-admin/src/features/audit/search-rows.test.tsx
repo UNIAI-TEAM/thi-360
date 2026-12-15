@@ -487,7 +487,15 @@ it("R2-2 (red-first): Audit Search Page 1 (200) -> Page 2 (200) -> Page 2 (403) 
   const { client, rerender } = renderWithProviders(<Search search="outcome=SUCCESS" />);
   expect(await screen.findByText("audit-page-1-secret")).toBeVisible();
 
-  rerender(<Search search="outcome=SUCCESS&page=1" />);
+  // Đi qua đúng href thật của nút "Trang tiếp" (có kèm sort=occurredAt,desc&size=20).
+  const nextLink = screen.getByRole("link", { name: "Trang tiếp" });
+  const nextHref = nextLink.getAttribute("href");
+  expect(nextHref).toBeTruthy();
+  const nextSearch = new URL(nextHref!, "http://localhost").search.slice(1);
+  expect(nextSearch).toContain("page=1");
+  expect(nextSearch).toContain("size=20");
+
+  rerender(<Search search={nextSearch} />);
   expect(await screen.findByText("audit-page-2-user")).toBeVisible();
 
   page1Mode = "403";

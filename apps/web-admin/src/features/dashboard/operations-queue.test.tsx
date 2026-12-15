@@ -1,13 +1,27 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { RealtimeProvider } from "@thi360/web-kit/realtime";
 import { afterEach, expect, it, vi } from "vitest";
+import { getPrincipalGuard } from "@/lib/api/client";
 import { ApiStatusError } from "@/lib/api/query-client";
 import { createControllableRealtimeHub } from "@/lib/api/realtime-test-helpers";
+import { SessionProvider } from "@/features/session/session-provider";
+import { AppShell } from "@/features/shell/app-shell";
+import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import * as orderApi from "@/features/orders/api";
+import { orderKeys } from "@/features/orders/keys";
+import { useAdminOrderAttentionQuery, useAdminOrdersListQuery } from "@/features/orders/queries";
+import type { OrdersListQueryParams } from "@/features/orders/types";
 import * as gradingApi from "@/features/grading/api";
+import { GRADING_QUERY_KEYS } from "@/features/grading/api";
+import { useGradingCounts, useGradingItems } from "@/features/grading/queries";
+import { DashboardView } from "./dashboard-view";
 import { OperationsQueue, useOperationsQueue } from "./operations-queue";
 import { PendingCases } from "./pending-cases";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+}));
 
 const clear = { paidUnfulfilled: 0, lateSuccessPending: 0, paymentUnknownOver24h: 0, duplicateUnrefunded: 0,
   needsReview: 0, refundUnknown: 0, totalAttentionOrders: 0 };
@@ -15,7 +29,10 @@ function Queue({ grading = false }: { grading?: boolean }) {
   const queue = useOperationsQueue(true, grading);
   return <OperationsQueue queue={queue} orders grading={grading} />;
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  getPrincipalGuard().reset();
+});
 
 it("shows just actionable orders, with the elapsed time since the actual oldest qualifying payment, not order creation", async () => {
   vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue({ ...clear, paymentUnknownOver24h: 2, totalAttentionOrders: 2,
@@ -388,4 +405,191 @@ it("R2-2 (red-first): PendingCases Page 1 (200) -> Page 2 (200) -> Page 2 (403) 
       .every((q) => q.state.data === undefined),
   ).toBe(true);
   expect(listOrdersSpy).toHaveBeenCalled();
+});
+
+it("R3-1 (red-first): mở thẳng / trong <AppShell> thật (Sidebar + DashboardView) vẫn hiện dòng chờ chấm tự luận và làm mới cả hai khóa khi invalidate theo tiền tố", async () => {
+  const hub = createControllableRealtimeHub("healthy");
+  getPrincipalGuard().reset();
+
+  const countsSpy = vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+    waiting: 5,
+    inProgress: 0,
+    done: 0,
+    total: 5,
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockResolvedValue({
+    items: [
+      {
+        itemId: "item-shell-1",
+        attemptId: "00000000-0000-4000-8000-000000000051",
+        examName: "Đề tự luận Shell",
+        submittedAt: new Date(Date.now() - 15 * 60_000).toISOString(),
+      },
+    ],
+    page: 0,
+    size: 5,
+    totalItems: 5,
+    totalPages: 1,
+  });
+
+  const { client } = renderWithProviders(
+    <RealtimeProvider hub={hub}>
+      <SessionProvider
+        loadSession={async () => ({
+          ...TEST_ADMIN_SESSION,
+          permissions: ["GRADING.VIEW"],
+        })}
+      >
+        <AppShell>
+          <DashboardView />
+        </AppShell>
+      </SessionProvider>
+    </RealtimeProvider>,
+  );
+
+  const main = screen.getByRole("main");
+  const nav = screen.getByRole("navigation", { name: "Menu chính" });
+  expect(await within(main).findByRole("link", { name: /Câu tự luận chờ chấm.*5/ })).toBeVisible();
+  expect(within(main).queryByText("Không có việc đang chờ xử lý.")).toBeNull();
+  expect(await within(nav).findByText("5")).toBeVisible();
+
+  // invalidateQueries theo tiền tố chung phải làm mới cả Sidebar (useQuery thường) lẫn Dashboard (useGatedQuery).
+  countsSpy.mockResolvedValue({ waiting: 8, inProgress: 0, done: 0, total: 8 });
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
+  });
+  expect(await within(main).findByRole("link", { name: /Câu tự luận chờ chấm.*8/ })).toBeVisible();
+  expect(await within(nav).findByText("8")).toBeVisible();
+
+  // Tín hiệu ops.queues tiếp tục cập nhật OperationsQueue trên Dashboard.
+  countsSpy.mockResolvedValue({ waiting: 9, inProgress: 0, done: 0, total: 9 });
+  act(() => {
+    hub.emit("ops.queues");
+  });
+  expect(await within(main).findByRole("link", { name: /Câu tự luận chờ chấm.*9/ })).toBeVisible();
+});
+
+it("R3-1 (red-first): ghé / rồi gặp 403 hoặc đổi epoch sau đó sang /orders và /grading (useQuery thường) vẫn giữ nguyên dữ liệu 200 OK", async () => {
+  const guard = getPrincipalGuard();
+  guard.reset();
+  guard.bind("APP:staff-r3-1-A");
+
+  const orderListParams: OrdersListQueryParams = {
+    attention: "PAID_UNFULFILLED",
+    page: 0,
+    size: 5,
+    q: "",
+    examId: "",
+    fromDate: "",
+    toDate: "",
+    paymentStatus: "ALL",
+    refundStatus: "ALL",
+    paymentMethod: "ALL",
+    sort: "paidAt,asc",
+  };
+  const gradeListParams = { state: "WAITING" as const, page: 0, size: 5 };
+
+  let failDashboard = false;
+  vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockImplementation(async () => {
+    if (failDashboard) throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    return { ...clear, paidUnfulfilled: 3, totalAttentionOrders: 3 };
+  });
+  vi.spyOn(orderApi, "listAdminOrders").mockImplementation(async () => {
+    if (failDashboard) throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    return {
+      items: [
+        {
+          orderId: "ord-r3-1",
+          code: "ORD-R3-1-OK",
+          productName: "Gói luyện HSA",
+          paidAt: "2026-12-15T01:00:00Z",
+          createdAt: "2026-12-15T00:50:00Z",
+        },
+      ],
+      page: 0,
+      size: 5,
+      totalItems: 1,
+      totalPages: 1,
+    } as never;
+  });
+  vi.spyOn(gradingApi, "getGradingItemCounts").mockImplementation(async () => {
+    if (failDashboard) throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    return { waiting: 4, inProgress: 0, done: 0, total: 4 };
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockImplementation(async () => {
+    if (failDashboard) throw new ApiStatusError(403, "forbidden", "FORBIDDEN");
+    return {
+      items: [
+        {
+          itemId: "grade-r3-1",
+          attemptId: "00000000-0000-4000-8000-000000000091",
+          examName: "Bài chấm R3-1",
+          submittedAt: "2026-12-15T01:00:00Z",
+        },
+      ],
+      page: 0,
+      size: 5,
+      totalItems: 1,
+      totalPages: 1,
+    };
+  });
+
+  function PlainOrdersAndGradingPages() {
+    const attention = useAdminOrderAttentionQuery(true);
+    const ordersList = useAdminOrdersListQuery(orderListParams);
+    const gradingCounts = useGradingCounts({});
+    const gradingList = useGradingItems(gradeListParams);
+    return (
+      <div>
+        <span data-testid="plain-orders-attention">{attention.data?.paidUnfulfilled ?? "MISSING"}</span>
+        <span data-testid="plain-orders-list">{ordersList.data?.items[0]?.code ?? "MISSING"}</span>
+        <span data-testid="plain-grading-counts">{gradingCounts.data?.waiting ?? "MISSING"}</span>
+        <span data-testid="plain-grading-list">{gradingList.data?.items[0]?.examName ?? "MISSING"}</span>
+      </div>
+    );
+  }
+
+  const { client, rerender } = renderWithProviders(
+    <>
+      <Queue grading />
+      <PendingCases orders grading />
+    </>,
+  );
+
+  expect(await screen.findByRole("link", { name: /Đơn chờ cấp quyền.*3/ })).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Câu tự luận chờ chấm.*4/ })).toBeVisible();
+  expect(await screen.findByText("ORD-R3-1-OK")).toBeVisible();
+
+  // Kịch bản A: 403 trên Dashboard rồi phục hồi quyền và chuyển sang /orders, /grading dùng useQuery thường.
+  failDashboard = true;
+  await act(async () => {
+    await client.refetchQueries({ queryKey: orderKeys.all });
+    await client.refetchQueries({ queryKey: GRADING_QUERY_KEYS.all });
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: /Đơn chờ cấp quyền/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("link", { name: /Câu tự luận chờ chấm/ })).toBeNull());
+
+  failDashboard = false;
+  rerender(<PlainOrdersAndGradingPages />);
+  await waitFor(() => expect(screen.getByTestId("plain-orders-attention")).toHaveTextContent("3"));
+  expect(screen.getByTestId("plain-orders-list")).toHaveTextContent("ORD-R3-1-OK");
+  expect(screen.getByTestId("plain-grading-counts")).toHaveTextContent("4");
+  expect(screen.getByTestId("plain-grading-list")).toHaveTextContent("Bài chấm R3-1");
+  expect(client.getQueryData(orderKeys.attention())).toBeDefined();
+  expect(client.getQueryData(orderKeys.list(orderListParams))).toBeDefined();
+  expect(client.getQueryData(GRADING_QUERY_KEYS.counts({}))).toBeDefined();
+  expect(client.getQueryData(GRADING_QUERY_KEYS.list(gradeListParams))).toBeDefined();
+
+  // Kịch bản B: Đổi epoch (bind phiên mới) sau khi đã ghé Dashboard -> /orders & /grading thường trả 200 vẫn không bị xóa trắng.
+  act(() => {
+    guard.bind("APP:staff-r3-1-B");
+  });
+  await act(async () => {
+    await client.refetchQueries({ queryKey: orderKeys.all });
+    await client.refetchQueries({ queryKey: GRADING_QUERY_KEYS.all });
+  });
+  expect(screen.getByTestId("plain-orders-attention")).toHaveTextContent("3");
+  expect(screen.getByTestId("plain-orders-list")).toHaveTextContent("ORD-R3-1-OK");
+  expect(screen.getByTestId("plain-grading-counts")).toHaveTextContent("4");
+  expect(screen.getByTestId("plain-grading-list")).toHaveTextContent("Bài chấm R3-1");
 });

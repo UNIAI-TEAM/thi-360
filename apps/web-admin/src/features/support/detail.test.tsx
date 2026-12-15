@@ -465,3 +465,42 @@ it("R2-3 (red-first): /history 404 rồi recheck phiếu 503 phải xóa dữ li
   expect(screen.queryByText(/Lịch sử cần xóa khỏi cache/)).toBeNull();
   expect(client.getQueryData(detailKey)).toBeUndefined();
 });
+
+it("R3-4 (red-first): phiếu chỉ đọc (/ticket 200, /messages 200, /history 403, recheck /ticket 200) vẫn giữ dữ liệu chỉ đọc hợp lệ trong QueryCache", async () => {
+  const ticketRow = {
+    version: 4,
+    queueId: "team-readonly",
+    ownerId: "student-1",
+    ownerName: "Minh An",
+    ticket: {
+      ticketId: TICKET_ID,
+      code: "HT261215READONLY",
+      state: "IN_PROGRESS" as const,
+      category: "OTHER" as const,
+      receivedAt: "2026-12-15T02:00:00Z",
+    },
+  };
+
+  vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue(ticketRow);
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [{ kind: "INITIAL", messageId: "m-ro-1", text: "Nội dung chỉ đọc" }],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  vi.spyOn(api, "getSupportTicketHistory").mockRejectedValue(new api.DeskHttpError(403));
+
+  const { client, gatedStore } = renderWithProviders(<Detail id={TICKET_ID} />);
+  expect(await screen.findByRole("heading", { name: /HT261215READONLY/ })).toBeVisible();
+  expect(screen.getByText("Nội dung chỉ đọc")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull();
+
+  const detailKey = ["desk-ticket", user.realm, user.id, true, TICKET_ID] as const;
+  const state = client.getQueryState(detailKey);
+  expect(client.getQueryData(detailKey)).toMatchObject({
+    record: ticketRow,
+    history: [],
+    editable: false,
+  });
+  expect(state?.dataUpdatedAt).toBeGreaterThan(0);
+  expect(gatedStore.isQueryKeyAccepted(detailKey)).toBe(true);
+});

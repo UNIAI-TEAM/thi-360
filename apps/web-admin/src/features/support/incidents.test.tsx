@@ -701,9 +701,16 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
   const { client, rerender } = renderWithProviders(<Incidents />);
   expect(await screen.findByText("Sự cố bí mật trang 1")).toBeVisible();
 
-  nav.search = "status=OPEN&cursor=c2";
+  const nextLink = screen.getByRole("link", { name: "Trang sau" });
+  const nextHref = nextLink.getAttribute("href");
+  expect(nextHref).toBeTruthy();
+  nav.search = new URL(nextHref!, "http://localhost").search.slice(1);
   rerender(<Incidents />);
   expect(await screen.findByText("Sự cố trang 2")).toBeVisible();
+
+  const firstPageLink = screen.getByRole("link", { name: "Trang đầu" });
+  const firstPageHref = firstPageLink.getAttribute("href");
+  expect(firstPageHref).toBeTruthy();
 
   page2Mode = "403";
   await act(async () => {
@@ -713,7 +720,7 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
   expect(await screen.findByText("Không có quyền xem danh sách sự cố")).toBeVisible();
 
   page1Mode = "503";
-  nav.search = "status=OPEN";
+  nav.search = new URL(firstPageHref!, "http://localhost").search.slice(1);
   rerender(<Incidents />);
   await waitFor(() => expect(listSpy).toHaveBeenCalledWith(expect.anything(), { status: "OPEN", size: 30 }));
   await act(async () => {

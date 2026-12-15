@@ -722,7 +722,10 @@ it("R2-2 (red-first): Page 1 (200) -> Page 2 (200) -> Page 2 (403) -> quay lại
   const { client, rerender } = renderWithProviders(<Queue />);
   expect(await screen.findByText("HT261215PAGE1-SECRET")).toBeVisible();
 
-  nav.search = "state=NEW&cursor=c2";
+  const nextLink = screen.getByRole("link", { name: "Trang sau" });
+  const nextHref = nextLink.getAttribute("href");
+  expect(nextHref).toBeTruthy();
+  nav.search = new URL(nextHref!, "http://localhost").search.slice(1);
   rerender(<Queue />);
   expect(await screen.findByText("HT261215PAGE2")).toBeVisible();
 
