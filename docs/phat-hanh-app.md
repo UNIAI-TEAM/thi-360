@@ -21,6 +21,7 @@ Tài liệu này mô tả danh sách kiểm khi phát hành app học viên Andr
    - Xác nhận cả Pass 1 (tệp mẫu nguyên bản của mốc) và Pass 2 (tệp mẫu phản hồi mới trên HEAD mà bản mốc có thể nhận) đều giải mã thành công không lỗi.
 4. **Rà soát khai báo dữ liệu trên hai cửa hàng:** đối chiếu lại khai báo quyền riêng tư trên Google Play và App Store nếu có thay đổi phạm vi dữ liệu thu thập (phiên bản ứng dụng đã được nêu trong `docs/legal/thi360-chinh-sach-bao-mat-thong-tin.md`).
 5. **Đảm bảo thứ tự triển khai:** triển khai máy chủ trước khi mở phát hành app mới; không thay đổi cấu hình demo/production khi chưa được duyệt.
+6. **Đối chiếu môi trường APNs trên bản ký iOS (Q-8):** trước khi phát hành bất kỳ bản ký nào (development hay distribution, kể cả ký lại với cấu hình khác tên build), chạy `codesign -d --entitlements - <app>` và `/usr/libexec/PlistBuddy -c 'Print :Thi360APSEnvironment' <app>/Info.plist` trên cùng gói `.app`; nếu hai giá trị (`development`/`production`) lệch nhau hoặc thiếu thì không phát hành bản đó.
 
 ### Ngay sau khi phát hành
 
