@@ -11749,8 +11749,11 @@
     "fallbackTitle": "{category} · {code}",
     "unknownAccount": "Tài khoản không xác định",
     "assignedFallback": "Đã giao",
-    "defaultIntakeQueue": "Nhóm tiếp nhận mặc định",
-    "queueCodeLabel": "Nhóm hỗ trợ {code}",
+    "emptyNoScopeTitle": "Bạn chưa thuộc nhóm hỗ trợ nào",
+    "emptyNoScopeDescription": "Tài khoản của bạn đã có quyền xem phiếu hỗ trợ nhưng chưa được phân vào nhóm hỗ trợ nào. Hãy liên hệ quản trị viên để được thêm vào nhóm phù hợp.",
+    "transferGroupInactive": "Nhóm này vừa bị tạm ngưng nên không thể chuyển phiếu tới. Danh sách nhóm đã được cập nhật.",
+    "transferQueueEmpty": "Hiện không còn nhóm hỗ trợ đang hoạt động nào khác để chuyển phiếu.",
+    "incidentGroupInactive": "Nhóm này vừa bị tạm ngưng nên không thể tạo sự cố mới. Danh sách nhóm đã được cập nhật.",
     "filteredByStudent": "Đang lọc theo học viên đã chọn",
     "clearStudentFilter": "Bỏ lọc học viên",
     "linkedTickets": "Phiếu liên kết",
@@ -12477,6 +12480,11 @@
       "SCORE_CORRECTION_REJECTED": "Từ chối đính chính điểm",
       "STUDENT_NOTIFICATION_READ": "Đánh dấu đã đọc thông báo",
       "STUDENT_NOTIFICATION_READ_ALL": "Đánh dấu đã đọc tất cả thông báo",
+      "SUPPORT_GROUP_CREATE": "Thêm nhóm hỗ trợ",
+      "SUPPORT_GROUP_RENAME": "Đổi tên nhóm hỗ trợ",
+      "SUPPORT_GROUP_REOPEN": "Mở lại nhóm hỗ trợ",
+      "SUPPORT_GROUP_SET_INTAKE": "Đổi nhóm tiếp nhận",
+      "SUPPORT_GROUP_SUSPEND": "Tạm ngưng nhóm hỗ trợ",
       "TICKET_ASSIGNED": "Giao người xử lý phiếu hỗ trợ",
       "TICKET_CHANNEL_RECORDED": "Ghi nhận kênh tiếp nhận phiếu hỗ trợ",
       "TICKET_CLOCK_ATTESTED": "Xác nhận mốc thời hạn hoàn tiền",
@@ -12525,6 +12533,7 @@
       "SCORING_TEMPLATE": "Mẫu quy tắc chấm",
       "STOREFRONT": "Danh mục bài thi đang bán",
       "STUDENT_NOTIFICATION": "Thông báo học viên",
+      "SUPPORT_GROUP": "Nhóm hỗ trợ",
       "SYSTEM_SETTING": "Cấu hình hệ thống",
       "TICKET": "Phiếu hỗ trợ"
     },
@@ -12770,7 +12779,7 @@
     "title": "Phạm vi vận hành",
     "description": "Chọn nhóm hỗ trợ và nhóm báo cáo mà người này được xem. Người này làm được gì vẫn do vai trò và quyền ở phía trên quyết định.",
     "supportGroupsTitle": "Nhóm hỗ trợ",
-    "supportGroupsCount": "{count} nhóm",
+    "supportGroupsCount": "{count, number} nhóm",
     "addGroupButton": "Thêm nhóm",
     "addGroupDisabledTooltip": "Chỉ có thể thêm nhóm cho tài khoản đang hoạt động.",
     "addGroupSearchPlaceholder": "Tên nhóm",
@@ -12807,7 +12816,7 @@
     "banners": {
       "inactive": "Tài khoản này đang ngừng hoạt động. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
       "deleted": "Tài khoản này đã bị xóa. Bạn chỉ có thể gỡ người này khỏi nhóm hỗ trợ hoặc tắt nhóm báo cáo.",
-      "readOnly": "Bạn đang ở chế độ chỉ xem. Để thay đổi, bạn cần quyền Gán vai trò, kèm quyền Xem phiếu hỗ trợ hoặc Xem báo cáo, và nhóm đó phải thuộc phạm vi của bạn."
+      "readOnly": "Bạn đang ở chế độ chỉ xem. Để thay đổi phạm vi cho người khác, bạn cần quyền Gán vai trò kèm quyền Xem phiếu hỗ trợ hoặc Xem báo cáo, cùng quyền quản lý hoặc phạm vi nhóm tương ứng."
     },
     "notes": {
       "missingSupportView": "Cần thêm quyền Xem phiếu hỗ trợ thì mới xem được phiếu của các nhóm này.",
@@ -12853,7 +12862,11 @@
       "grantQueue": "Thêm vào nhóm hỗ trợ",
       "revokeQueue": "Gỡ khỏi nhóm hỗ trợ",
       "grantMetric": "Bật nhóm báo cáo",
-      "revokeMetric": "Tắt nhóm báo cáo"
+      "revokeMetric": "Tắt nhóm báo cáo",
+      "scopeGroup": "Nhóm phạm vi",
+      "supportTeam": "Nhóm hỗ trợ",
+      "previousNames": "Tên cũ",
+      "newNames": "Tên mới"
     }
   }
 }

@@ -449,4 +449,65 @@ describe("OpsScopeSection grants, revocations, and states (AC-1, AC-3, AC-8)", (
     ).toBeInTheDocument();
     expect(screen.getByText("General intake")).toBeInTheDocument();
   });
+
+  it("follows server flags for SUPPORT.MANAGE/REPORT.MANAGE manager without own groups and avoids stale read-only copy (X9 / SPEC-O 0.7)", async () => {
+    const managerScope = baseScope({
+      supportGroups: [
+        {
+          id: PAY_ID,
+          nameVi: "Hỗ trợ thanh toán",
+          nameEn: "Payment support",
+          active: true,
+          intake: false,
+          canRevoke: true,
+        },
+      ],
+      metricGroups: ["COMMERCE"],
+      manageableMetricGroups: ["COMMERCE", "EXAM_LEARNING", "AI", "SUPPORT"],
+      canGrantSupportGroup: true,
+      canRevokeSupportGroup: true,
+      canGrantMetricGroup: true,
+      canRevokeMetricGroup: true,
+    });
+    const deps = makeDeps(managerScope, [
+      { id: INTAKE_ID, nameVi: "Tiếp nhận chung", nameEn: "General intake", intake: true },
+    ]);
+
+    const { unmount } = renderWithProviders(
+      <OpsScopeSection
+        userId={USER_ID}
+        fullName="Nguyễn Minh Khoa"
+        username="khoa.nm"
+        effectivePermissionCodes={["SUPPORT.VIEW", "REPORT.VIEW"]}
+        deps={deps}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: "Thêm nhóm" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Gỡ khỏi nhóm Hỗ trợ thanh toán" })).toBeEnabled();
+    expect(screen.getAllByRole("switch")).toHaveLength(4);
+    expect(screen.queryByText(/chế độ chỉ xem/i)).not.toBeInTheDocument();
+    unmount();
+
+    const readOnlyScope = baseScope({
+      supportGroups: [],
+      metricGroups: [],
+      manageableMetricGroups: [],
+      canGrantSupportGroup: false,
+      canRevokeSupportGroup: false,
+      canGrantMetricGroup: false,
+      canRevokeMetricGroup: false,
+    });
+    renderWithProviders(
+      <OpsScopeSection
+        userId={USER_ID}
+        effectivePermissionCodes={["SUPPORT.VIEW"]}
+        deps={makeDeps(readOnlyScope, [])}
+      />,
+    );
+
+    const banner = await screen.findByRole("status");
+    expect(banner).toHaveTextContent(/quyền quản lý hoặc phạm vi nhóm tương ứng/);
+    expect(banner).not.toHaveTextContent(/phải thuộc phạm vi của bạn/);
+  });
 });

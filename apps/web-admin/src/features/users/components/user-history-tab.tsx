@@ -16,6 +16,7 @@ import {
 import { History } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
+import { parseOpsScopeAuditEvent } from "@/features/audit/ops-scope";
 import { groupLabel } from "@/features/support/group-label";
 import { type AuditEvent, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
@@ -38,47 +39,6 @@ function serializeHistoryTabState(state: HistoryTabState, baseSearch = ""): stri
   if (state.page > 1) params.set("historyPage", String(state.page));
   else params.delete("historyPage");
   return params.toString();
-}
-
-type OpsScopeActionKey = "grantQueue" | "revokeQueue" | "grantMetric" | "revokeMetric";
-
-function readStringField(
-  bag: Record<string, unknown> | undefined,
-  key: string,
-): string | undefined {
-  const value = bag?.[key];
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
-}
-
-function parseOpsScopeEvent(event: AuditEvent): {
-  actionKey: OpsScopeActionKey;
-  groupNameVi?: string;
-  groupNameEn?: string;
-  metricGroup?: string;
-} | null {
-  if (event.action !== "OPS_SCOPE_GRANT" && event.action !== "OPS_SCOPE_REVOKE") {
-    return null;
-  }
-  const after = event.after as Record<string, unknown> | undefined;
-  const before = event.before as Record<string, unknown> | undefined;
-  const kind = readStringField(after, "kind") ?? readStringField(before, "kind");
-  if (kind !== "QUEUE" && kind !== "METRIC") {
-    return null;
-  }
-  const actionKey: OpsScopeActionKey =
-    event.action === "OPS_SCOPE_GRANT"
-      ? kind === "QUEUE"
-        ? "grantQueue"
-        : "grantMetric"
-      : kind === "QUEUE"
-        ? "revokeQueue"
-        : "revokeMetric";
-  return {
-    actionKey,
-    groupNameVi: readStringField(after, "groupNameVi") ?? readStringField(before, "groupNameVi"),
-    groupNameEn: readStringField(after, "groupNameEn") ?? readStringField(before, "groupNameEn"),
-    metricGroup: readStringField(after, "metricGroup") ?? readStringField(before, "metricGroup"),
-  };
 }
 
 export interface UserHistoryTabProps {
@@ -119,17 +79,12 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
 
   const actionDisplay = useCallback(
     (event: AuditEvent): { label: string; detail: string | null } => {
-      const opsScope = parseOpsScopeEvent(event);
+      const opsScope = parseOpsScopeAuditEvent(event);
       if (opsScope) {
         const label = auditOpsT(opsScope.actionKey);
-        const fallbackMetric =
-          opsScope.metricGroup &&
-          (opsScope.metricGroup === "COMMERCE" ||
-            opsScope.metricGroup === "EXAM_LEARNING" ||
-            opsScope.metricGroup === "AI" ||
-            opsScope.metricGroup === "SUPPORT")
-            ? opsScopeT(`metrics.${opsScope.metricGroup}.name`)
-            : "";
+        const fallbackMetric = opsScope.metricGroup
+          ? opsScopeT(`metrics.${opsScope.metricGroup}.name`)
+          : "";
         const detail =
           groupLabel(
             { groupNameVi: opsScope.groupNameVi, groupNameEn: opsScope.groupNameEn },

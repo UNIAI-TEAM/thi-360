@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  DeskHttpError,
   createSupportIncident,
   listSupportIncidentQueues,
   listSupportIncidents,
@@ -234,7 +235,12 @@ function CreateIncidentDialog({
     () => queues.find((q) => q.defaultIntake)?.queueId ?? queues[0]?.queueId ?? "",
     [queues],
   );
-  const effectiveQueueId = selectedQueueId || defaultQueueId;
+  const effectiveQueueId = useMemo(() => {
+    if (selectedQueueId && queues.some((q) => q.queueId === selectedQueueId)) {
+      return selectedQueueId;
+    }
+    return defaultQueueId;
+  }, [selectedQueueId, queues, defaultQueueId]);
 
   const queueOptions = useMemo<SelectOption[]>(
     () =>
@@ -290,8 +296,18 @@ function CreateIncidentDialog({
       resetForm();
       onOpenChange(false);
       onCreated();
-    } catch {
-      setErrorText(t("incidentActionError"));
+    } catch (error) {
+      if (
+        error instanceof DeskHttpError &&
+        error.status === 409 &&
+        error.code === "SUPPORT_GROUP_INACTIVE"
+      ) {
+        setErrorText(t("incidentGroupInactive"));
+        setSelectedQueueId("");
+        void queuesQuery.refetch();
+      } else {
+        setErrorText(t("incidentActionError"));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -332,11 +348,15 @@ function CreateIncidentDialog({
                 {(fieldProps) => (
                   <Select
                     {...fieldProps}
+                    searchable
                     disabled={submitting}
                     value={effectiveQueueId || undefined}
                     options={queueOptions}
                     placeholder={t("selectQueuePlaceholder")}
-                    onValueChange={setSelectedQueueId}
+                    onValueChange={(nextQueueId) => {
+                      setSelectedQueueId(nextQueueId);
+                      setErrorText(null);
+                    }}
                   />
                 )}
               </FormField>

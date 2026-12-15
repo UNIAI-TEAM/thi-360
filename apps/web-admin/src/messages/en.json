@@ -11749,8 +11749,11 @@
     "fallbackTitle": "{category} · {code}",
     "unknownAccount": "Unknown account",
     "assignedFallback": "Assigned",
-    "defaultIntakeQueue": "Default intake team",
-    "queueCodeLabel": "Support team {code}",
+    "emptyNoScopeTitle": "You are not assigned to any support team yet",
+    "emptyNoScopeDescription": "Your account has permission to view support tickets, but you have not been assigned to any support team yet. Please contact an administrator to be added to a team.",
+    "transferGroupInactive": "This team was just suspended and cannot receive transferred tickets. The team list has been updated.",
+    "transferQueueEmpty": "There are no other active support teams available to transfer this ticket to.",
+    "incidentGroupInactive": "This team was just suspended and cannot accept new incidents. The team list has been updated.",
     "filteredByStudent": "Filtered by selected student",
     "clearStudentFilter": "Clear student filter",
     "linkedTickets": "Linked tickets",
@@ -12477,6 +12480,11 @@
       "SCORE_CORRECTION_REJECTED": "Score correction rejected",
       "STUDENT_NOTIFICATION_READ": "Notification marked as read",
       "STUDENT_NOTIFICATION_READ_ALL": "All notifications marked as read",
+      "SUPPORT_GROUP_CREATE": "Create support team",
+      "SUPPORT_GROUP_RENAME": "Rename support team",
+      "SUPPORT_GROUP_REOPEN": "Reopen support team",
+      "SUPPORT_GROUP_SET_INTAKE": "Change intake team",
+      "SUPPORT_GROUP_SUSPEND": "Suspend support team",
       "TICKET_ASSIGNED": "Support ticket assigned",
       "TICKET_CHANNEL_RECORDED": "Recorded support ticket channel",
       "TICKET_CLOCK_ATTESTED": "Refund deadline milestone attested",
@@ -12525,6 +12533,7 @@
       "SCORING_TEMPLATE": "Scoring template",
       "STOREFRONT": "Storefront",
       "STUDENT_NOTIFICATION": "Student notification",
+      "SUPPORT_GROUP": "Support team",
       "SYSTEM_SETTING": "System setting",
       "TICKET": "Support ticket"
     },
@@ -12807,7 +12816,7 @@
     "banners": {
       "inactive": "This account is inactive. You can only remove support teams or turn off report groups.",
       "deleted": "This account has been deleted. You can only remove support teams or turn off report groups.",
-      "readOnly": "You are in read-only mode. To make changes, you need the Assign roles permission together with View support tickets or View reports, and the team or report group must be within your scope."
+      "readOnly": "You are in read-only mode. To change another user's scope, you need Assign roles together with View support tickets or View reports, plus the matching management permission or access to that team or report group."
     },
     "notes": {
       "missingSupportView": "Add the View support tickets permission so this user can view tickets in these teams.",
@@ -12853,7 +12862,11 @@
       "grantQueue": "Added to support team",
       "revokeQueue": "Removed from support team",
       "grantMetric": "Report group turned on",
-      "revokeMetric": "Report group turned off"
+      "revokeMetric": "Report group turned off",
+      "scopeGroup": "Scope group",
+      "supportTeam": "Support team",
+      "previousNames": "Previous name",
+      "newNames": "New name"
     }
   }
 }

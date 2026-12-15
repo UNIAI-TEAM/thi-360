@@ -127,17 +127,6 @@ export function formatIncidentWindowText(
   return null;
 }
 
-export function formatQueueLabel(
-  queueCode: string | undefined | null,
-  defaultIntake: boolean | undefined,
-  t: Desk["t"],
-): string {
-  if (defaultIntake) return t("defaultIntakeQueue");
-  const trimmed = queueCode?.trim();
-  if (trimmed) return t("queueCodeLabel", { code: trimmed });
-  return t("unknown");
-}
-
 export function initialsFromName(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
