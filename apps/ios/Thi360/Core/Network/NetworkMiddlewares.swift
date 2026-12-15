@@ -137,24 +137,56 @@ struct AuthBearerMiddleware: ClientMiddleware {
             bufferedBodyData.map { HTTPBody($0) }
         }
 
-        let initialTokens = try tokenStore.read()
+        let snapshot: SessionAuthSnapshot?
+        if let existingSnapshot = PrincipalRequestContext.snapshot {
+            snapshot = existingSnapshot
+        } else {
+            snapshot = try refresher.captureAuthSnapshot(using: tokenStore)
+        }
+
+        let initialTokens: SessionTokens?
+        if let snapshot {
+            initialTokens = snapshot.tokens
+        } else {
+            initialTokens = try tokenStore.read()
+        }
         if let requiredAccount, initialTokens?.accountId != requiredAccount {
             throw CancellationError()
         }
+        let sentBearerToken: String? = if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
+            accessToken
+        } else {
+            nil
+        }
         var authedRequest = request
-        if let accessToken = initialTokens?.accessToken, !accessToken.isEmpty {
-            authedRequest.headerFields[.authorization] = "Bearer \(accessToken)"
+        if let sentBearerToken {
+            authedRequest.headerFields[.authorization] = "Bearer \(sentBearerToken)"
         }
 
         let (response, responseBody) = try await next(authedRequest, makeBody(), baseURL)
         guard response.status.code == 401,
               operationID != Operations.deleteMyAccount.id,
-              let failedAccessToken = initialTokens?.accessToken
+              let failedAccessToken = sentBearerToken
         else {
             return (response, responseBody)
         }
 
-        let refreshedTokens = try await refresher.refreshIfNeeded(failedAccessToken: failedAccessToken)
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            throw CancellationError()
+        }
+
+        let refreshedTokens: SessionTokens
+        do {
+            refreshedTokens = try await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                try await refresher.refreshIfNeeded(failedAccessToken: failedAccessToken)
+            }
+        } catch PrincipalError.staleSessionEpoch {
+            throw CancellationError()
+        }
+
+        if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+            throw CancellationError()
+        }
         if let requiredAccount, refreshedTokens.accountId != requiredAccount {
             throw CancellationError()
         }
@@ -163,7 +195,12 @@ struct AuthBearerMiddleware: ClientMiddleware {
         retryRequest.headerFields[.authorization] = "Bearer \(refreshedTokens.accessToken)"
         let (retryResponse, retryBody) = try await next(retryRequest, makeBody(), baseURL)
         if retryResponse.status.code == 401 {
-            await refresher.handleUnrecoverableUnauthorized(accessToken: refreshedTokens.accessToken)
+            if let snapshot, !refresher.isAuthSnapshotCurrent(snapshot) {
+                throw CancellationError()
+            }
+            await PrincipalRequestContext.$snapshot.withValue(snapshot) {
+                await refresher.handleUnrecoverableUnauthorized(accessToken: refreshedTokens.accessToken)
+            }
         }
         return (retryResponse, retryBody)
     }
