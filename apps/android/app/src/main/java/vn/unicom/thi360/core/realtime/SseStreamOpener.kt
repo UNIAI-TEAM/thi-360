@@ -1,0 +1,118 @@
+package vn.unicom.thi360.core.realtime
+
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import vn.unicom.thi360.core.network.ApiErrorParser
+
+sealed interface StreamOpen {
+    data class Open(
+        val principal: String,
+        val frames: Flow<SseFrame>,
+        val close: () -> Unit,
+    ) : StreamOpen
+
+    data class Rejected(
+        val statusCode: Int,
+        val errorCode: String?,
+    ) : StreamOpen
+
+    data object Mismatch : StreamOpen
+}
+
+fun interface SseStreamOpener {
+    suspend fun open(): StreamOpen
+}
+
+class OkHttpSseStreamOpener(
+    private val callFactory: () -> Call,
+    private val principalStore: PrincipalStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : SseStreamOpener {
+
+    override suspend fun open(): StreamOpen {
+        val openEpoch = principalStore.epoch()
+        val call = callFactory()
+        val response = try {
+            awaitCall(call)
+        } catch (_: PrincipalMismatchException) {
+            return StreamOpen.Mismatch
+        }
+
+        if (principalStore.epoch() != openEpoch) {
+            response.close()
+            return StreamOpen.Mismatch
+        }
+
+        val receivedPrincipal = response.header(PRINCIPAL_HEADER_NAME)?.trim()?.takeIf { it.isNotEmpty() }
+        val expectedPrincipal = principalStore.current()
+        if (receivedPrincipal != null && expectedPrincipal != null && receivedPrincipal != expectedPrincipal) {
+            response.close()
+            principalStore.reportMismatch()
+            return StreamOpen.Mismatch
+        }
+
+        if (response.code != HTTP_OK) {
+            val errorCode = runCatching {
+                response.body?.string()?.let { ApiErrorParser.parse(it)?.code }
+            }.getOrNull()
+            response.close()
+            return StreamOpen.Rejected(statusCode = response.code, errorCode = errorCode)
+        }
+
+        if (receivedPrincipal == null) {
+            response.close()
+            return if (expectedPrincipal != null) {
+                StreamOpen.Mismatch
+            } else {
+                StreamOpen.Rejected(statusCode = response.code, errorCode = null)
+            }
+        }
+
+        val body = response.body
+        if (body == null) {
+            response.close()
+            return StreamOpen.Rejected(statusCode = response.code, errorCode = null)
+        }
+
+        val closeStream: () -> Unit = {
+            call.cancel()
+            runCatching { body.close() }
+        }
+        return StreamOpen.Open(
+            principal = receivedPrincipal,
+            frames = SseReader(source = body.source(), ioDispatcher = ioDispatcher),
+            close = closeStream,
+        )
+    }
+
+    private suspend fun awaitCall(call: Call): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) {
+                    cont.resumeWithException(e)
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) {
+                    cont.resume(response)
+                } else {
+                    response.close()
+                }
+            }
+        })
+    }
+
+    companion object {
+        private const val HTTP_OK = 200
+    }
+}

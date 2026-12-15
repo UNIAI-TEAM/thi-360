@@ -1,0 +1,57 @@
+package vn.unicom.thi360.core.network
+
+import java.io.IOException
+import okhttp3.Interceptor
+import okhttp3.Response
+import vn.unicom.thi360.core.realtime.PRINCIPAL_HEADER_NAME
+import vn.unicom.thi360.core.realtime.PrincipalMismatchException
+import vn.unicom.thi360.core.realtime.PrincipalStore
+
+class PrincipalInterceptor(
+    private val principalStore: PrincipalStore,
+) : Interceptor {
+
+    @Throws(IOException::class)
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val encodedPath = request.url.encodedPath
+        if (PublicAuthPaths.isPublic(encodedPath) || isPublicCacheableRead(request.method, encodedPath)) {
+            return chain.proceed(request)
+        }
+
+        val sentEpoch = principalStore.epoch()
+        val response = chain.proceed(request)
+
+        if (principalStore.epoch() != sentEpoch) {
+            response.close()
+            throw PrincipalMismatchException(staleEpoch = true)
+        }
+
+        val received = response.header(PRINCIPAL_HEADER_NAME)?.trim()?.takeIf { it.isNotEmpty() }
+        val expected = principalStore.current()
+        if (received != null && expected != null && received != expected) {
+            response.close()
+            principalStore.reportMismatch()
+            throw PrincipalMismatchException(staleEpoch = false)
+        }
+
+        return response
+    }
+
+    companion object {
+        internal fun isPublicCacheableRead(method: String, encodedPath: String): Boolean {
+            if (!method.equals("GET", ignoreCase = true) && !method.equals("HEAD", ignoreCase = true)) {
+                return false
+            }
+            val segments = encodedPath.trimEnd('/').split('/').filter { it.isNotEmpty() }
+            if (segments.size == 3 && segments[0] == "api" && segments[1] == "v1" && segments[2] == "appearance") {
+                return true
+            }
+            return segments.size >= 4 &&
+                segments[0] == "api" &&
+                segments[1] == "v1" &&
+                segments[2] == "public" &&
+                segments[3] == "storefront"
+        }
+    }
+}

@@ -16,8 +16,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.realtime.PrincipalStore
 import vn.unicom.thi360.core.storage.TokenStore
 import vn.unicom.thi360.core.storage.Tokens
+
+data class ResolvedIdentity(
+    val accountId: String?,
+    val principal: String?,
+)
 
 sealed interface LoginOutcome {
     data object Authenticated : LoginOutcome
@@ -47,12 +53,25 @@ class SessionManager(
     private val sessionCleanup: SessionCleanup? = null,
     private val accountIdResolver: (suspend () -> String?)? = null,
     beforeLogout: (suspend () -> Unit)? = null,
+    val principalStore: PrincipalStore = PrincipalStore(),
+    private val identityResolver: (suspend () -> ResolvedIdentity?)? = null,
+    onSessionLost: (() -> Unit)? = null,
 ) : TokenRefresher {
 
     private val beforeLogoutHook = AtomicReference<((suspend () -> Unit)?)>(beforeLogout)
+    private val onSessionLostHook = AtomicReference<((() -> Unit)?)>(onSessionLost)
 
     fun setBeforeLogoutHook(hook: (suspend () -> Unit)?) {
         beforeLogoutHook.set(hook)
+    }
+
+    fun setOnSessionLostHook(hook: (() -> Unit)?) {
+        onSessionLostHook.set(hook)
+    }
+
+    fun onPrincipalMismatch() {
+        onSessionCleared()
+        _sessionGeneration.value += 1L
     }
 
     private data class InFlightRefresh(
@@ -101,12 +120,13 @@ class SessionManager(
                 val stored = result.data.copy(username = resolvedUsername)
                 refreshMutex.withLock {
                     inFlightRefresh = null
+                    principalStore.reset()
                     onSessionCleared()
                     tokenStore.write(stored)
                     _currentAccountId.value = stored.accountId
                 }
                 withContext(NonCancellable) {
-                    ensureAccountIdResolved()
+                    ensureIdentityResolved()
                 }
                 refreshMutex.withLock {
                     val latest = tokenStore.read() ?: stored
@@ -122,12 +142,14 @@ class SessionManager(
                 ) {
                     refreshMutex.withLock {
                         inFlightRefresh = null
+                        principalStore.reset()
                         onSessionCleared()
                         _currentAccountId.value = null
                         _state.value = SessionState.SignedOut(
                             SignOutReason.StudentOnly(username = trimmedIdentifier),
                         )
                     }
+                    onSessionLostHook.get()?.invoke()
                     LoginOutcome.StudentOnly(trimmedIdentifier)
                 } else {
                     LoginOutcome.Error(AuthErrorMessage.fromApiErrorCode(result.error?.code))
@@ -147,6 +169,7 @@ class SessionManager(
                 val previousRefreshToken = refreshMutex.withLock {
                     val oldToken = tokenStore.read()?.refreshToken
                     inFlightRefresh = null
+                    principalStore.reset()
                     onSessionCleared()
                     tokenStore.write(stored)
                     _currentAccountId.value = stored.accountId
@@ -158,7 +181,7 @@ class SessionManager(
                     }
                 }
                 withContext(NonCancellable) {
-                    ensureAccountIdResolved()
+                    ensureIdentityResolved()
                 }
                 refreshMutex.withLock {
                     val latest = tokenStore.read() ?: stored
@@ -175,6 +198,7 @@ class SessionManager(
                     val previousRefreshToken = refreshMutex.withLock {
                         val oldToken = tokenStore.read()?.refreshToken
                         inFlightRefresh = null
+                        principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
                         onSessionCleared()
@@ -184,6 +208,7 @@ class SessionManager(
                         )
                         oldToken
                     }
+                    onSessionLostHook.get()?.invoke()
                     if (previousRefreshToken != null) {
                         backgroundScope.launch {
                             runCatching { authGateway.logout(previousRefreshToken) }
@@ -201,9 +226,11 @@ class SessionManager(
 
     suspend fun unlockAndRefresh(): RefreshOutcome {
         val outcome = refreshSession(failedAccessToken = null)
-        if (outcome is RefreshOutcome.Refreshed && outcome.tokens.accountId.isNullOrBlank()) {
+        if (outcome is RefreshOutcome.Refreshed &&
+            (outcome.tokens.accountId.isNullOrBlank() || principalStore.current().isNullOrBlank())
+        ) {
             withContext(NonCancellable) {
-                ensureAccountIdResolved()
+                ensureIdentityResolved()
             }
         }
         refreshMutex.withLock {
@@ -338,12 +365,17 @@ class SessionManager(
                             return RefreshOutcome.SignedOut
                         }
                         val username = stillStored.username ?: fallbackUsername.orEmpty()
+                        principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
                         onSessionCleared()
                         _sessionGeneration.value += 1L
                         _state.value = SessionState.SignedOut(SignOutReason.StudentOnly(username))
                         RefreshOutcome.StudentOnly
+                    }.also { outcome ->
+                        if (outcome == RefreshOutcome.StudentOnly) {
+                            onSessionLostHook.get()?.invoke()
+                        }
                     }
                 }
 
@@ -353,12 +385,17 @@ class SessionManager(
                         if (stillStored == null || stillStored.refreshToken != refreshToken) {
                             return RefreshOutcome.SignedOut
                         }
+                        principalStore.reset()
                         tokenStore.clear()
                         _currentAccountId.value = null
                         onSessionCleared()
                         _sessionGeneration.value += 1L
                         _state.value = SessionState.SignedOut(SignOutReason.Expired)
                         RefreshOutcome.Expired
+                    }.also { outcome ->
+                        if (outcome == RefreshOutcome.Expired) {
+                            onSessionLostHook.get()?.invoke()
+                        }
                     }
                 }
 
@@ -399,7 +436,14 @@ class SessionManager(
         val existing = refreshMutex.withLock { tokenStore.read() } ?: return null
         if (!existing.accountId.isNullOrBlank()) {
             _currentAccountId.value = existing.accountId
+            if (principalStore.current().isNullOrBlank() && identityResolver != null) {
+                ensurePrincipalResolved()
+            }
             return existing.accountId
+        }
+        if (identityResolver != null) {
+            ensureIdentityResolved()
+            return refreshMutex.withLock { tokenStore.read()?.accountId }
         }
         val resolver = accountIdResolver ?: return null
         val resolved = try {
@@ -422,19 +466,83 @@ class SessionManager(
         }
     }
 
+    suspend fun ensurePrincipalResolved(): String? {
+        principalStore.current()?.takeIf { it.isNotBlank() }?.let { return it }
+        ensureIdentityResolved()
+        return principalStore.current()
+    }
+
+    private suspend fun ensureIdentityResolved() {
+        val existing = refreshMutex.withLock { tokenStore.read() } ?: return
+        val hasAccountId = !existing.accountId.isNullOrBlank()
+        val hasPrincipal = !principalStore.current().isNullOrBlank()
+        if (hasAccountId && hasPrincipal) {
+            _currentAccountId.value = existing.accountId
+            return
+        }
+        val resolver = identityResolver
+        if (resolver == null) {
+            if (!hasAccountId) {
+                ensureAccountIdResolved()
+            }
+            return
+        }
+        val resolved = try {
+            resolver()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        } ?: return
+
+        val resolvedAccountId = resolved.accountId?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedPrincipal = resolved.principal?.trim()?.takeIf { it.isNotEmpty() }
+        var mismatch = false
+
+        refreshMutex.withLock {
+            val current = tokenStore.read() ?: return@withLock
+            if (current.refreshToken != existing.refreshToken) {
+                return@withLock
+            }
+            if (!current.accountId.isNullOrBlank() &&
+                resolvedAccountId != null &&
+                current.accountId != resolvedAccountId
+            ) {
+                mismatch = true
+                return@withLock
+            }
+            if (current.accountId.isNullOrBlank() && resolvedAccountId != null) {
+                tokenStore.write(current.copy(accountId = resolvedAccountId))
+                _currentAccountId.value = resolvedAccountId
+            } else if (!current.accountId.isNullOrBlank()) {
+                _currentAccountId.value = current.accountId
+            }
+            if (resolvedPrincipal != null) {
+                principalStore.bindRestoredIfUnset(resolvedPrincipal)
+            }
+        }
+        if (mismatch) {
+            principalStore.reportMismatch()
+        }
+    }
+
     suspend fun validateSessionOnLaunch(): RefreshOutcome {
         if (tokenStore.read() == null) return RefreshOutcome.SignedOut
         val outcome = refreshSession(failedAccessToken = null)
-        if (outcome is RefreshOutcome.Refreshed && outcome.tokens.accountId.isNullOrBlank()) {
-            ensureAccountIdResolved()
+        if (outcome is RefreshOutcome.Refreshed &&
+            (outcome.tokens.accountId.isNullOrBlank() || principalStore.current().isNullOrBlank())
+        ) {
+            ensureIdentityResolved()
         }
         return outcome
     }
 
     suspend fun retryConnection(): RefreshOutcome {
         val outcome = refreshSession(failedAccessToken = null)
-        if (outcome is RefreshOutcome.Refreshed && outcome.tokens.accountId.isNullOrBlank()) {
-            ensureAccountIdResolved()
+        if (outcome is RefreshOutcome.Refreshed &&
+            (outcome.tokens.accountId.isNullOrBlank() || principalStore.current().isNullOrBlank())
+        ) {
+            ensureIdentityResolved()
         }
         return outcome
     }
@@ -448,13 +556,14 @@ class SessionManager(
     suspend fun adoptSession(tokens: Tokens) {
         refreshMutex.withLock {
             inFlightRefresh = null
+            principalStore.reset()
             onSessionCleared()
             tokenStore.write(tokens)
             _currentAccountId.value = tokens.accountId
         }
-        if (tokens.accountId.isNullOrBlank()) {
+        if (tokens.accountId.isNullOrBlank() || principalStore.current().isNullOrBlank()) {
             withContext(NonCancellable) {
-                ensureAccountIdResolved()
+                ensureIdentityResolved()
             }
         }
         refreshMutex.withLock {
@@ -476,12 +585,14 @@ class SessionManager(
     suspend fun clearSession(reason: SignOutReason = SignOutReason.None) {
         refreshMutex.withLock {
             inFlightRefresh = null
+            principalStore.reset()
             tokenStore.clear()
             _currentAccountId.value = null
             onSessionCleared()
             _sessionGeneration.value += 1L
             _state.value = SessionState.SignedOut(reason)
         }
+        onSessionLostHook.get()?.invoke()
     }
 
     suspend fun logout(reason: SignOutReason = SignOutReason.UserInitiated) {
@@ -512,6 +623,7 @@ class SessionManager(
             val refreshToken = refreshMutex.withLock {
                 inFlightRefresh = null
                 val existing = tokenStore.read()?.refreshToken ?: snapshot?.refreshToken
+                principalStore.reset()
                 tokenStore.clear()
                 _currentAccountId.value = null
                 onSessionCleared()
@@ -519,6 +631,7 @@ class SessionManager(
                 _state.value = SessionState.SignedOut(reason)
                 existing
             }
+            onSessionLostHook.get()?.invoke()
             if (reason != SignOutReason.AccountDeleted && refreshToken != null) {
                 withContext(NonCancellable) {
                     runCatching { authGateway.logout(refreshToken) }

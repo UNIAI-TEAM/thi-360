@@ -1,5 +1,6 @@
 package vn.unicom.thi360.core.network
 
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.Request
@@ -8,10 +9,13 @@ import okhttp3.Route
 import vn.unicom.thi360.core.session.RefreshOutcome
 import vn.unicom.thi360.core.session.TokenRefresher
 
+class TransientAuthRefreshException(message: String) : IOException(message)
+
 class TokenAuthenticator(
     private val tokenRefresher: TokenRefresher,
 ) : Authenticator {
 
+    @Throws(IOException::class)
     override fun authenticate(route: Route?, response: Response): Request? {
         if (PublicAuthPaths.isPublic(response.request.url.encodedPath)) {
             return null
@@ -36,7 +40,14 @@ class TokenAuthenticator(
                 )
                 .build()
 
-            else -> null
+            RefreshOutcome.Offline -> throw TransientAuthRefreshException("Session refresh offline")
+            RefreshOutcome.TransientFailure ->
+                throw TransientAuthRefreshException("Session refresh temporarily unavailable")
+
+            RefreshOutcome.Expired,
+            RefreshOutcome.StudentOnly,
+            RefreshOutcome.SignedOut,
+            -> null
         }
     }
 
