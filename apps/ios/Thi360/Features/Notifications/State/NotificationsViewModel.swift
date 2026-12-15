@@ -17,6 +17,7 @@ final class NotificationsViewModel {
     @ObservationIgnored private var items: [StudentNotificationItem] = []
     @ObservationIgnored private var inFlightReadIds: Set<String> = []
     @ObservationIgnored private var confirmedReadIds: Set<String> = []
+    @ObservationIgnored private var listSyncEpoch: UInt64 = 0
 
     init(
         repository: NotificationsRepository,
@@ -41,6 +42,7 @@ final class NotificationsViewModel {
             hasMorePages = page.hasMorePages
             items = page.items
             confirmedReadIds.removeAll()
+            listSyncEpoch &+= 1
             loadState = items.isEmpty ? .empty : .loaded(value: items, stale: false)
         } catch {
             let classified = LoadFailureKind.classify(MobileApiError.classify(error))
@@ -61,6 +63,7 @@ final class NotificationsViewModel {
             let existingIds = Set(items.map(\.id))
             let appended = next.items.filter { !existingIds.contains($0.id) }
             items.append(contentsOf: appended)
+            listSyncEpoch &+= 1
             loadState = items.isEmpty ? .empty : .loaded(value: items, stale: false)
         } catch {
             actionErrorKey = "notifications.error.loadMore"
@@ -111,15 +114,28 @@ final class NotificationsViewModel {
         actionErrorKey = nil
         defer { isMarkingAllRead = false }
 
+        let bellToken = bellModel?.beginMarkAllRead()
+        let listEpochAtStart = listSyncEpoch
+        let itemIdsAtStart = Set(items.map(\.id))
+
         do {
             try await repository.markAllRead()
+            let bellStillCurrent = bellToken.map { bellModel?.isMarkAllReadCurrent($0) ?? false } ?? true
+            let listStillCurrent = (listSyncEpoch == listEpochAtStart)
+            guard bellStillCurrent && listStillCurrent else {
+                return
+            }
             let now = clock.now
-            confirmedReadIds.formUnion(items.map(\.id))
-            items = items.map { $0.markedRead(at: now) }
+            confirmedReadIds.formUnion(itemIdsAtStart)
+            items = items.map { existing in
+                itemIdsAtStart.contains(existing.id) ? existing.markedRead(at: now) : existing
+            }
             if !items.isEmpty {
                 loadState = .loaded(value: items, stale: false)
             }
-            bellModel?.clearUnread()
+            if let bellToken {
+                bellModel?.completeMarkAllRead(token: bellToken)
+            }
         } catch {
             actionErrorKey = "notifications.error.markAllRead"
         }

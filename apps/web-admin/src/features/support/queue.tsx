@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { searchSupportQueue } from "@thi360/api-client";
 import {
   Badge,
@@ -36,14 +35,18 @@ import {
   FILTER_SELECT,
   FILTER_TOGGLES,
 } from "@/features/users/components/list-filters";
+import { useGatedQuery } from "@/lib/api/gated-query";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { getErrorStatus } from "@/lib/api/query-client";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
 import { useListUrlState } from "@/lib/list-url-state";
 import { categories, cleanFilter, listHref, queueQuery, states } from "./filters";
 import {
   categoryLabel,
   channelLabel,
   classifyResponseDeadline,
-  denied,
+  DeskCursorErrorCard,
+  DeskListDeniedCard,
   formatRelativeTime,
   formatSenderSummary,
   formatShortVietnamDateTime,
@@ -658,17 +661,51 @@ export function Queue() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const currentCursor = params.get("cursor");
+  const filtersWithoutCursor = useMemo(() => {
+    const nextParams = new URLSearchParams(filters);
+    nextParams.delete("cursor");
+    return cleanFilter(nextParams).toString();
+  }, [filters]);
+  const [cursorRecoveryTarget, setCursorRecoveryTarget] = useState<string | null>(null);
+  const attemptedCursorRef = useRef<string | null>(null);
+
   const queryKey = useMemo(
     () => ["desk-queue", user?.realm, user?.id, filters] as const,
     [user?.realm, user?.id, filters],
   );
-  const query = useQuery({
+  const source = useMemo(
+    () => REALTIME_SOURCES.deskQueue.source(filtersWithoutCursor),
+    [filtersWithoutCursor],
+  );
+  const query = useGatedQuery({
     ...scopeOptions,
+    source,
+    spec: REALTIME_SOURCES.deskQueue,
     queryKey,
     enabled: !!user,
-    placeholderData: keepPreviousWhileSameScope(queryKey),
+    placeholderData:
+      cursorRecoveryTarget === filters ? undefined : keepPreviousWhileSameScope(queryKey),
     queryFn: () => searchSupportQueue(client(), queueQuery(params)),
   });
+
+  const shouldRecoverCursor =
+    Boolean(currentCursor) && query.isError && getErrorStatus(query.error) === 400;
+  if (shouldRecoverCursor && cursorRecoveryTarget !== filtersWithoutCursor) {
+    setCursorRecoveryTarget(filtersWithoutCursor);
+  } else if (!currentCursor && query.isSuccess && cursorRecoveryTarget === filters) {
+    setCursorRecoveryTarget(null);
+  }
+
+  useEffect(() => {
+    if (shouldRecoverCursor && attemptedCursorRef.current !== filters) {
+      attemptedCursorRef.current = filters;
+      filtersRef.current = filtersWithoutCursor;
+      replaceFilters(filtersWithoutCursor);
+    } else if (!currentCursor && query.isSuccess) {
+      attemptedCursorRef.current = null;
+    }
+  }, [currentCursor, filters, filtersWithoutCursor, query.isSuccess, replaceFilters, shouldRecoverCursor]);
 
   const patchFilters = useCallback(
     (patch: Record<string, string | null>) => {
@@ -679,6 +716,8 @@ export function Queue() {
         else next.delete(key);
       }
       const cleaned = cleanFilter(next).toString();
+      setCursorRecoveryTarget(null);
+      attemptedCursorRef.current = null;
       filtersRef.current = cleaned;
       replaceFilters(cleaned);
     },
@@ -687,11 +726,17 @@ export function Queue() {
 
   if (!user) return <Notice desk={desk} />;
 
-  const items = query.data?.items;
-  const stateCounts = query.data?.stateCounts;
-  const isLostAccess = query.isError && denied(query.error);
-  const isInitialLoading = query.isPending && !query.data;
-  const isRefreshing = query.isPlaceholderData;
+  const isDenied = query.denied !== null;
+  const isCursorFailed =
+    !isDenied && cursorRecoveryTarget === filters && !currentCursor && query.isError;
+  const isCursorDropping = Boolean(
+    currentCursor && query.isError && getErrorStatus(query.error) === 400,
+  );
+  const items = isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.items;
+  const stateCounts =
+    isCursorFailed || isDenied || isCursorDropping ? undefined : query.data?.stateCounts;
+  const isInitialLoading = query.isPending && !items;
+  const isRefreshing = query.isPlaceholderData && !isCursorFailed && !isDenied && !isCursorDropping;
   const next = new URLSearchParams(filters);
   if (query.data?.nextCursor) next.set("cursor", query.data.nextCursor);
   const state = states.find((v) => v === params.get("state")) ?? null;
@@ -716,7 +761,23 @@ export function Queue() {
         />
         <QueueFilters params={params} desk={desk} onPatch={patchFilters} />
       </Card>
-      {isLostAccess || (!items && query.isError) ? (
+      {isCursorFailed ? (
+        <DeskCursorErrorCard
+          onReloadFirst={() => void query.refetch()}
+          onClearFilters={() => {
+            setCursorRecoveryTarget(null);
+            attemptedCursorRef.current = null;
+            filtersRef.current = "";
+            replaceFilters("");
+          }}
+        />
+      ) : isDenied ? (
+        <DeskListDeniedCard
+          title={t("inlineQueueDeniedTitle")}
+          description={t("inlineQueueDeniedDesc")}
+          reload={() => void query.refetch()}
+        />
+      ) : !items && query.isError ? (
         <Notice desk={desk} error={query.error} reload={() => void query.refetch()} />
       ) : (
         <>

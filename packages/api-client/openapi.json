@@ -1974,6 +1974,22 @@
         "required" : [ "code", "fieldErrors", "message", "traceId" ],
         "type" : "object"
       },
+      "AppVersionPolicy" : {
+        "description" : "Chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng",
+        "properties" : {
+          "minimumBuild" : {
+            "description" : "Số build tối thiểu; null khi chưa cấu hình yêu cầu cập nhật",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "recommendedBuild" : {
+            "description" : "Số build khuyên dùng; null khi chưa cấu hình nhắc cập nhật",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "AppealCaseView" : {
         "description" : "Yêu cầu phúc khảo ẩn danh của học viên",
         "properties" : {
@@ -85188,6 +85204,146 @@
         "tags" : [ "System" ]
       }
     },
+    "/api/v1/public/app-versions/{platform}" : {
+      "get" : {
+        "description" : "Công khai, có giới hạn tần suất theo IP. Trả hai giá trị null khi chưa cấu hình.",
+        "operationId" : "getAppVersionPolicy",
+        "parameters" : [ {
+          "description" : "Nền tảng ứng dụng (ANDROID hoặc IOS)",
+          "in" : "path",
+          "name" : "platform",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "ANDROID", "IOS" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppVersionPolicy"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Nền tảng không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Vượt giới hạn tần suất theo IP"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Lấy chính sách phiên bản tối thiểu và khuyên dùng cho một nền tảng (công khai)",
+        "tags" : [ "App Version" ]
+      }
+    },
     "/api/v1/public/payments/vnpay/ipn" : {
       "get" : {
         "operationId" : "handleVnpayIpn",
@@ -86271,6 +86427,9 @@
   }, {
     "description" : "Quản lý vai trò và tập quyền của vai trò",
     "name" : "Admin Roles"
+  }, {
+    "description" : "Chính sách phiên bản ứng dụng di động",
+    "name" : "App Version"
   }, {
     "description" : "Cài đặt vận hành chấm tự luận",
     "name" : "Admin Grading"

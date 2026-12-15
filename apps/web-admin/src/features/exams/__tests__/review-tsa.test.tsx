@@ -1,6 +1,7 @@
 import { UiStringsProvider } from "@thi360/ui";
 import { APP_TIME_ZONE, INTL_FORMATS, normalizeUiLocale, resolveIntlLocale } from "@thi360/web-kit/preferences";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GatedStoreProvider } from "@/lib/api/gated-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IntlErrorCode, NextIntlClientProvider } from "next-intl";
@@ -411,7 +412,9 @@ function renderWithIntlErrorSpy(
         onError={onError}
       >
         <UiStringsProvider locale={uiLocale}>
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+          <QueryClientProvider client={client}>
+            <GatedStoreProvider>{children}</GatedStoreProvider>
+          </QueryClientProvider>
         </UiStringsProvider>
       </NextIntlClientProvider>
     );

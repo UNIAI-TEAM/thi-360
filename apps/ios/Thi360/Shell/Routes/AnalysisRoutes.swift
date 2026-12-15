@@ -107,7 +107,8 @@ private struct AnalysisRouteHostView: View {
                             viewModel = AnalysisViewModel(
                                 api: AnalysisAPI(apiClient: sessionStore.apiClient),
                                 initialTarget: target,
-                                connectivityMonitor: connectivityMonitor
+                                connectivityMonitor: connectivityMonitor,
+                                realtimeHub: sessionStore.realtimeHub
                             )
                         }
                 }

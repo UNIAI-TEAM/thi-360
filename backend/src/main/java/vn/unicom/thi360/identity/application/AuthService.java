@@ -379,7 +379,7 @@ public class AuthService {
             loginThrottle.reset(normalizedIdentifier);
         }
         persistAppLoginSuccess(account, now, requestedLocale, LoginChannel.MOBILE, sid);
-        return toMobileLoginResult(tokens, account.isMustChangePassword());
+        return toMobileLoginResult(account.getId(), tokens, account.isMustChangePassword());
     }
 
     private LoginResult loginAppRealm(
@@ -781,7 +781,7 @@ public class AuthService {
             throw new UnauthenticatedException("SESSION_REVOKED", null);
         }
 
-        return toMobileLoginResult(tokens, account.isMustChangePassword());
+        return toMobileLoginResult(userId, tokens, account.isMustChangePassword());
     }
 
     public void logoutMobile(String refreshToken) {
@@ -1159,11 +1159,12 @@ public class AuthService {
         }
     }
 
-    private MobileLoginResult toMobileLoginResult(TokenResult tokens, boolean mustChangePassword) {
+    private MobileLoginResult toMobileLoginResult(UUID userId, TokenResult tokens, boolean mustChangePassword) {
         int accessExpiresIn = clampSeconds(tokens.expiresInSeconds());
         // Keycloak returns refresh_expires_in=0 for offline tokens; publish the realm's offline idle timeout.
         int refreshExpiresIn = clampSeconds(keycloakProperties.mobileOfflineIdleTimeout().toSeconds());
         return new MobileLoginResult(
+                userId,
                 tokens.accessToken(),
                 tokens.refreshToken(),
                 accessExpiresIn,
@@ -1182,6 +1183,7 @@ public class AuthService {
     }
 
     public record MobileLoginResult(
+            UUID userId,
             String accessToken,
             String refreshToken,
             int accessExpiresIn,

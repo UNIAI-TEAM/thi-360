@@ -1,16 +1,24 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { listAuditEvents, type components } from "@thi360/api-client";
 import { Card } from "@thi360/ui";
 import { createBrowserApiClient } from "@/lib/api/client";
-import { auditOptions, Notice } from "./shared";
+import { useGatedQuery } from "@/lib/api/gated-query";
+import { REALTIME_SOURCES } from "@/lib/api/realtime-sources";
+import { auditFeedOptions, Notice } from "./shared";
 
 type Event = components["schemas"]["AuditEventSummary"];
 
 export function EventFields({ row, scope }: { row: Event; scope: string }) {
   const t = useTranslations("journal");
-  const q = useQuery({
+  const source = useMemo(
+    () => REALTIME_SOURCES.auditEventFields.source(row.id ?? ""),
+    [row.id],
+  );
+  const q = useGatedQuery({
+    source,
+    spec: REALTIME_SOURCES.auditEventFields,
     queryKey: ["journal", scope, "published-fields", row.id],
     enabled: !!(row.id && row.occurredAt && row.targetType && row.targetId),
     queryFn: async ({ signal }) => {
@@ -36,10 +44,10 @@ export function EventFields({ row, scope }: { row: Event; scope: string }) {
       }
       return null;
     },
-    ...auditOptions,
+    ...auditFeedOptions,
   });
-  if (q.isError)
-    return <Notice error={q.error} retry={() => void q.refetch()} />;
+  if (q.denied || (q.isError && !q.data))
+    return <Notice error={q.denied ?? q.error} retry={() => void q.refetch()} />;
   const matched = q.data;
   if (!matched) return null;
 

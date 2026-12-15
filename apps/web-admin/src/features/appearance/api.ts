@@ -1,6 +1,6 @@
 import { readCookieValue } from "@thi360/web-kit/client";
 import { resolveTheme, THEME_COOKIE_NAME } from "@thi360/web-kit/preferences";
-import { createApiClient, type components } from "@thi360/api-client";
+import type { components } from "@thi360/api-client";
 import {
   parseAppearanceConfig,
   THEME_STYLE_ELEMENT_ID,
@@ -9,6 +9,7 @@ import {
   type AppearancePalette,
   type ThemeMode,
 } from "@thi360/ui";
+import { createBrowserApiClient, createPublicApiClient } from "@/lib/api/client";
 import { ApiStatusError } from "@/lib/api/query-client";
 
 export interface AppearanceResponse {
@@ -31,24 +32,10 @@ export type AppearanceResetter = (payload: ResetAppearanceRequest) => Promise<Ap
 export const APPEARANCE_QUERY_KEY = ["appearance"] as const;
 
 export class AppearanceApiError extends ApiStatusError {
-  readonly code?: string;
-
   constructor(status: number, message = "", code?: string) {
-    super(status, message);
+    super(status, message, code);
     this.name = "AppearanceApiError";
-    this.code = code;
   }
-}
-
-function readXsrfToken(): string | null {
-  if (typeof document === "undefined") return null;
-  for (const part of document.cookie.split(";")) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith("thi360_xsrf=")) {
-      return decodeURIComponent(trimmed.slice("thi360_xsrf=".length));
-    }
-  }
-  return null;
 }
 
 function toAppearanceApiError(status: number, error: unknown): AppearanceApiError {
@@ -61,16 +48,9 @@ function toAppearanceApiError(status: number, error: unknown): AppearanceApiErro
   return new AppearanceApiError(status);
 }
 
-function createAppearanceClient(withXsrf = false) {
-  const xsrf = withXsrf ? readXsrfToken() : null;
-  return createApiClient(undefined, {
-    credentials: "include",
-    ...(xsrf ? { headers: { "x-xsrf-token": xsrf } } : {}),
-  });
-}
-
 export async function loadAppearance(): Promise<AppearanceResponse | null> {
-  const client = createAppearanceClient();
+  // Public cacheable GET must not enforce Thi360-Principal comparison (AC-18, QC-3).
+  const client = createPublicApiClient({ credentials: "include" });
   const { data, error, response } = await client.GET("/api/v1/appearance", {
     cache: "no-store",
   });
@@ -82,7 +62,7 @@ export async function loadAppearance(): Promise<AppearanceResponse | null> {
 export async function saveAppearance(
   payload: UpdateAppearanceRequest,
 ): Promise<AppearanceResponse> {
-  const client = createAppearanceClient(true);
+  const client = createBrowserApiClient({ credentials: "include" });
   const { data, error, response } = await client.PUT("/api/v1/admin/appearance", {
     body: payload,
   });
@@ -93,7 +73,7 @@ export async function saveAppearance(
 export async function resetAppearance(
   payload: ResetAppearanceRequest,
 ): Promise<AppearanceResponse> {
-  const client = createAppearanceClient(true);
+  const client = createBrowserApiClient({ credentials: "include" });
   const { data, error, response } = await client.POST("/api/v1/admin/appearance/reset", {
     body: payload,
   });

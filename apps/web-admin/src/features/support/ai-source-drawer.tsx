@@ -23,7 +23,8 @@ import { renderMath, RichTextView } from "@thi360/ui/rich-text";
 import { FileQuestion, TriangleAlert } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { EventTime } from "@/features/audit/event-time";
-import { deskErrorStatus, type Desk } from "./shared";
+import { getErrorStatus } from "@/lib/api/query-client";
+import type { Desk } from "./shared";
 
 const KNOWN_OUTCOMES: ReadonlySet<string> = new Set<QuestionOutcome>([
   "CORRECT",
@@ -382,7 +383,7 @@ export function AiSourceDrawer({
     queryFn: () => api.getSupportDeskAiSource(client(), ticketId),
   });
 
-  const errorStatus = deskErrorStatus(query.error);
+  const errorStatus = getErrorStatus(query.error);
   const data = query.data;
   const hasContent = hasDisplayableValue(data?.content);
   const isEmpty = !!data && !data.question && !hasContent;
