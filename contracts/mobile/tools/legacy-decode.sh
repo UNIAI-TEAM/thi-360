@@ -107,11 +107,10 @@ run_remote_session() {
   ACTIVE_REMOTE_TAR=""
 
   if [[ "$has_pass2" == "1" ]]; then
+    local local_tar="$stage_dir/pass2.tar"
+    tar -C "$stage_dir/pass2" -cf - contracts/mobile > "$local_tar"
     ACTIVE_REMOTE_TAR="$remote_tar"
-    (
-      tar -C "$stage_dir/pass2" -cf - contracts/mobile \
-        | ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")"
-    ) &
+    ssh "${SSH_OPTS[@]}" "$ssh_host" "mkdir -p $(sh_quote "$remote_home/tmp") && cat > $(sh_quote "$remote_tar")" < "$local_tar" &
     ACTIVE_CHILD_PID=$!
     wait "$ACTIVE_CHILD_PID"
     ACTIVE_CHILD_PID=""

@@ -1215,6 +1215,17 @@ exit 0
   );
 
   writeExecutable(
+    path.join(remoteBinDir, "sleep"),
+    `#!/usr/bin/env bash
+if [[ "\${STUB_SSH_MODE:-}" == "run-remote-under-lock" && -n "\${STUB_MARKER:-}" ]]; then
+  : > "$STUB_MARKER"
+fi
+CLEAN_PATH="\${PATH#"\$FAKE_REMOTE_BIN:"}"
+PATH="$CLEAN_PATH" exec sleep "$@"
+`,
+  );
+
+  writeExecutable(
     path.join(clientBinDir, "ssh"),
     `#!/usr/bin/env bash
 set -euo pipefail
@@ -1231,24 +1242,35 @@ shift || true
 CMD="$*"
 export HOME="$FAKE_REMOTE_HOME"
 export PATH="$FAKE_REMOTE_BIN:$PATH"
+if [[ "\${STUB_SSH_MODE:-normal}" == "sleep-upload" && "$CMD" == *"cat > "* ]]; then
+  printf '%s\n' "$$" > "$STUB_PID_FILE"
+  bash -c "$CMD"
+  : > "$STUB_MARKER"
+  CLEAN_PATH="\${PATH#"\$FAKE_REMOTE_BIN:"}"
+  PATH="$CLEAN_PATH" exec sleep 30
+fi
 if [[ "$CMD" == "bash -s --"* ]]; then
   printf '%s\n' "$$" > "$STUB_PID_FILE"
-  : > "$STUB_MARKER"
   case "\${STUB_SSH_MODE:-normal}" in
     fail-connect)
+      : > "$STUB_MARKER"
       exit 255
       ;;
     sleep-remote)
-      exec sleep 30
+      : > "$STUB_MARKER"
+      CLEAN_PATH="\${PATH#"\$FAKE_REMOTE_BIN:"}"
+      PATH="$CLEAN_PATH" exec sleep 30
       ;;
     run-remote-under-lock)
       exec bash -c "$CMD"
       ;;
     remote-error)
+      : > "$STUB_MARKER"
       export FAKE_REMOTE_FAIL=1
       exec bash -c "$CMD"
       ;;
     *)
+      : > "$STUB_MARKER"
       exec bash -c "$CMD"
       ;;
   esac
@@ -1328,7 +1350,6 @@ while [[ ! -f "$STUB_MARKER" ]]; do
     exit 99
   fi
 done
-sleep 0.25
 kill -TERM "$TARGET_PID" 2>/dev/null || true
 set +e
 wait "$TARGET_PID"
@@ -1356,7 +1377,8 @@ bash ${invokeCmd} >"${toPosixPath(outFile)}" 2>"${toPosixPath(errFile)}"
     }
     const stdout = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
     const stderr = existsSync(errFile) ? readFileSync(errFile, "utf8") : "";
-    return { status, stdout, stderr, lockDir };
+    const stubPid = existsSync(stubPidFile) ? readFileSync(stubPidFile, "utf8").trim() : "";
+    return { status, stdout, stderr, lockDir, stubPid };
   }
 
   return {
@@ -1418,6 +1440,32 @@ for (const platform of ["android", "ios"]) {
       `Tệp tar tải lên bị rò hoặc xóa nhầm sentinel tar khi ngắt lúc chờ khóa (${platform})`,
     );
     assert.equal(existsSync(res.lockDir), true, `Không được xóa khóa ${res.lockDir} của lượt chạy khác`);
+  });
+
+  test(`R3-1 (${platform} + sleep-upload + SIGTERM): ngắt giữa lúc tải tar pass2 không để rò tar hay ssh mồ côi`, (t) => {
+    const fx = createRemoteDecodeFixture(t);
+    const res = fx.runScenario({ platform, mode: "sleep-upload", sendSigTerm: true });
+    assert.equal(res.status, 143, `Kỳ vọng exit 143 khi bị SIGTERM lúc tải tar (${platform}):\n${res.stdout}\n${res.stderr}`);
+    assert.deepEqual(
+      fx.listLegacyRefs(),
+      [fx.sentinelRef],
+      `Ref tạm bị rò hoặc xóa nhầm sentinel ref khi ngắt lúc tải tar (${platform})`,
+    );
+    assert.deepEqual(
+      fx.listTmpTars(),
+      fx.sentinelTars,
+      `Tệp tar pass2 bị rò hoặc xóa nhầm sentinel tar khi ngắt lúc tải tar (${platform})`,
+    );
+    if (res.stubPid) {
+      let alive = false;
+      try {
+        execFileSync(resolveBashBin(), ["-c", `kill -0 ${Number(res.stubPid)} 2>/dev/null`], { stdio: "ignore" });
+        alive = true;
+      } catch {
+        alive = false;
+      }
+      assert.equal(alive, false, `Tiến trình ssh tải tar (pid=${res.stubPid}) không được sống mồ côi sau SIGTERM`);
+    }
   });
 
   test(`R2-1 (đối chứng ${platform}): chạy bình thường và lỗi trong REMOTE đều dọn sạch ref + tar lượt này, giữ nguyên sentinel`, (t) => {
