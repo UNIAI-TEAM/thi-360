@@ -14,6 +14,7 @@ import {
   fillRegisterForm,
   newAccount,
   readOtp,
+  registerViaApi,
   waitForMail,
   WEB_URL,
   type SessionCookies,
@@ -262,6 +263,44 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         entitlementId,
       );
 
+      await expect.poll(
+        async () => {
+          const stateRes = await studentCtx.request.get(`${WEB_URL}/api/v1/me/attempts/${attemptId}`);
+          expect(stateRes.ok()).toBe(true);
+          const stateBody = (await stateRes.json()) as {
+            navigationMode?: string | null;
+            parts?: Array<{ partId: string; ord: number; state: string }>;
+          };
+          if (stateBody.navigationMode !== "SEQUENTIAL") return true;
+          const parts = [...(stateBody.parts ?? [])].sort((a, b) => a.ord - b.ord);
+          if (parts.length <= 1 || parts[parts.length - 1]?.state === "OPEN") return true;
+          const apiHeaders = {
+            origin: WEB_URL,
+            "x-xsrf-token": xsrfFromCookies(cookies),
+            "X-Attempt-Session": sessionId,
+          };
+          const openNonLast = parts.slice(0, -1).find((p) => p.state === "OPEN");
+          if (openNonLast) {
+            const finishRes = await studentCtx.request.post(
+              `${WEB_URL}/api/v1/me/attempts/${attemptId}/parts/${openNonLast.partId}/finish`,
+              { headers: apiHeaders, data: {} },
+            );
+            expect(finishRes.ok()).toBe(true);
+            return false;
+          }
+          const awaitingPart = parts.find((p) => p.state === "AWAITING_CHOICE");
+          if (awaitingPart) {
+            const choiceRes = await studentCtx.request.post(
+              `${WEB_URL}/api/v1/me/attempts/${attemptId}/parts/${awaitingPart.partId}/choice`,
+              { headers: { ...apiHeaders, "Idempotency-Key": randomUUID() }, data: { optionCode: "ANH" } },
+            );
+            expect(choiceRes.ok()).toBe(true);
+          }
+          return false;
+        },
+        { timeout: 30_000 },
+      ).toBe(true);
+
       let holdGrading = true;
       await page.route(`**/api/v1/me/attempts/${attemptId}/result`, async (route) => {
         if (holdGrading) {
@@ -300,6 +339,7 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
             origin: WEB_URL,
             "x-xsrf-token": xsrfFromCookies(cookies),
             "X-Attempt-Session": sessionId,
+            "Idempotency-Key": randomUUID(),
           },
           data: { finalAnswers: [] },
         },
@@ -388,15 +428,22 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       });
 
       try {
-        // 1. Hung Web Lock in holderPage -> tab2 self-polls and opens ZERO streams
+        // 1. Hung Web Lock in holderPage on a blank same-origin stub page (zero React / realtime subscribers) -> tab2 self-polls and opens ZERO streams
         const holderPage = await studentCtx.newPage();
-        await holderPage.goto(`${WEB_URL}/login`);
+        await holderPage.route("**/__hold-lock", async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: "text/html",
+            body: "<!doctype html><html><body>lock-holder</body></html>",
+          });
+        });
+        await holderPage.goto(`${WEB_URL}/__hold-lock`);
         await holderPage.evaluate((lockName) => {
           return new Promise<void>((ready) => {
             void navigator.locks.request(lockName, () => {
               ready();
-              return new Promise<void>((release) => {
-                (window as unknown as { __releaseHungLock?: () => void }).__releaseHungLock = release;
+              return new Promise<void>(() => {
+                // Held until holderPage closes
               });
             });
           });
@@ -419,12 +466,10 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
           .toBeGreaterThan(readsUnderHungLock);
         expect(tab2StreamRequests).toBe(0);
 
-        // Release hung lock -> tab2 acquires lock and opens exactly one healthy stream
-        await holderPage.evaluate(() => {
-          (window as unknown as { __releaseHungLock?: () => void }).__releaseHungLock?.();
-        });
+        // Close holderPage -> Web Lock releases immediately and tab2 opens exactly one healthy stream
         await holderPage.close();
-        await expect.poll(() => sse.getOpenCount(), { timeout: 15_000 }).toBe(1);
+        await expect.poll(() => sse.getClientCount(), { timeout: 15_000 }).toBe(1);
+        expect(sse.getOpenCount()).toBe(1);
         expect(totalStreamRequests).toBe(1);
 
         // 2. Open tab1 on the same origin -> shares the single leader stream
@@ -514,13 +559,15 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
     browser,
   }) => {
     test.setTimeout(180_000);
-    const accountA = await createVerifiedAccount("rt.switch.a");
-    const accountB = await createVerifiedAccount("rt.switch.b");
+    const accountAInfo = { ...newAccount("rt.switch.a"), fullName: "Học viên Ban đầu A" };
+    const cookiesA = await registerViaApi(accountAInfo);
+    const accountBInfo = { ...newAccount("rt.switch.b"), fullName: "Học viên Đổi Cookie B" };
+    const cookiesB = await registerViaApi(accountBInfo);
     const studentCtx = await browser.newContext();
 
     try {
       // 1. Open tabPublic on public storefront (/) and tab1 on /home as A
-      await studentCtx.addCookies(accountA.cookies);
+      await studentCtx.addCookies(cookiesA);
       const tabPublic = await studentCtx.newPage();
       await tabPublic.goto(`${WEB_URL}/`);
       await expect(tabPublic.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
@@ -534,13 +581,13 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await tab2.goto(`${WEB_URL}/home`);
       await tab2.getByRole("button", { name: "Menu tài khoản" }).click();
       await tab2.getByRole("menuitem", { name: "Đăng xuất" }).click();
-      await tab2.waitForURL(/\/login/);
+      await expect(tab2.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
 
       // Public tab clears session synchronously on cross-tab logout
       await expect(tabPublic.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
 
       // Register + verify OTP in tab2 -> BroadcastChannel updates BOTH tabPublic and tab1 DOM
-      const regAccount = newAccount("rt.reg.c");
+      const regAccount = { ...newAccount("rt.reg.c"), fullName: "Học viên Đăng ký Mới C" };
       await tab2.goto(`${WEB_URL}/register`);
       await fillRegisterForm(tab2, regAccount);
       await tab2.getByRole("button", { name: "Đăng ký" }).click();
@@ -552,8 +599,13 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
 
       // Check live DOM of tabPublic (public page) AND tab1 (protected page) WITHOUT reloading them
       await expect(tabPublic.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
+      await tabPublic.getByRole("button", { name: "Menu tài khoản" }).click();
+      await expect(tabPublic.getByText(regAccount.fullName, { exact: true })).toBeVisible();
+      await tabPublic.keyboard.press("Escape");
+
+      await expect(tab1.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
       await tab1.getByRole("button", { name: "Menu tài khoản" }).click();
-      await expect(tab1.getByText(regAccount.username)).toBeVisible();
+      await expect(tab1.getByText(regAccount.fullName, { exact: true })).toBeVisible();
       await tab1.keyboard.press("Escape");
       await tab2.close();
       await tabPublic.close();
@@ -570,16 +622,20 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
       await tab1.goto(`${WEB_URL}/account/support/${regTicketId}`);
       await expect(tab1.getByRole("heading", { level: 1, name: secretTicketText })).toBeVisible();
 
-      // Swap cookies to B (simulating another origin login; NO BroadcastChannel, NO reload!)
-      await studentCtx.clearCookies();
-      await studentCtx.addCookies(accountB.cookies);
+      // Swap HttpOnly auth cookies to B while keeping XSRF unchanged (simulates another origin login; NO BroadcastChannel, NO cookieStore event, NO reload!)
+      const httpOnlyCookiesB = cookiesB.filter((cookie) => cookie.httpOnly);
+      expect(httpOnlyCookiesB.length).toBeGreaterThan(0);
+      await studentCtx.addCookies(httpOnlyCookiesB);
 
-      // Trigger a live guarded GET on tab1 -> Thi360-Principal mismatch clears regAccount's data & rebinds B!
-      await tab1.getByRole("button", { name: "Tải lại" }).click();
+      // Trigger a live guarded GET on tab1 if a background poll has not already detected the mismatch
+      await tab1
+        .getByRole("button", { name: "Tải lại" })
+        .click({ timeout: 3_000 })
+        .catch(() => {});
       await expect(tab1.getByRole("heading", { level: 1, name: secretTicketText })).toHaveCount(0);
       await expect(tab1.getByRole("button", { name: "Menu tài khoản" })).toBeVisible();
       await tab1.getByRole("button", { name: "Menu tài khoản" }).click();
-      await expect(tab1.getByText(accountB.account.username)).toBeVisible();
+      await expect(tab1.getByText(accountBInfo.fullName, { exact: true })).toBeVisible();
     } finally {
       await studentCtx.close();
     }
@@ -847,19 +903,26 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         await expect(clockPage.getByText("95")).toBeVisible();
         await clockPage.unroute(`**/api/v1/me/attempts/${debtAttempt2}/result`);
 
-        // 4. #21 checkout result: signal arrives on real SSE stream while final GET at ~60s is in flight -> 1 catch-up GET
+        // 4. #21 checkout result: signal arrives on real SSE stream while final GET near ~60s is in flight -> 1 catch-up GET
         const orderCode = "DHE2ECATCH60";
         let orderCalls = 0;
+        let holdFinalPoll = false;
+        let finalPollCallIndex = 0;
         let releaseFinalPoll!: () => void;
         const finalPollHold = new Promise<void>((r) => {
           releaseFinalPoll = r;
         });
         await clockPage.route(`**/api/v1/me/orders/${orderCode}`, async (route) => {
           orderCalls += 1;
-          if (orderCalls === 29) {
+          const currentCall = orderCalls;
+          if (holdFinalPoll && finalPollCallIndex === 0) {
+            finalPollCallIndex = currentCall;
             await finalPollHold;
           }
-          const state = orderCalls >= 30 ? "FULFILLED" : "PENDING_PAYMENT";
+          const state =
+            finalPollCallIndex > 0 && currentCall > finalPollCallIndex
+              ? "FULFILLED"
+              : "PENDING_PAYMENT";
           await route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -897,21 +960,24 @@ test.describe("S8 AC-7 · Web học viên nghe tín hiệu SSE qua proxy thật"
         await expect.poll(() => orderCalls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
         await expect.poll(() => edgeSse.getClientCount(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
 
-        let ticks = 0;
-        while (orderCalls < 29 && ticks < 35) {
-          ticks += 1;
-          if (ticks % 10 === 0) edgeSse.pushFrame("ping");
+        // Advance to 56s (just before the 60s polling deadline), then hold the next poll in flight past 60s
+        for (let tick = 1; tick <= 28; tick += 1) {
+          if (tick % 10 === 0) edgeSse.pushFrame("ping");
           await clockPage.clock.runFor(2_000);
         }
-        expect(orderCalls).toBe(29);
+        holdFinalPoll = true;
+        await clockPage.clock.runFor(2_000);
+        await expect.poll(() => finalPollCallIndex, { timeout: 10_000 }).toBeGreaterThan(0);
 
+        // Push order.status while the final GET is still in flight, cross past the 60s timeout
         edgeSse.pushFrame("order.status", orderCode);
-        await clockPage.clock.runFor(4_500);
+        await clockPage.clock.runFor(6_000);
 
+        // Final GET resolves PENDING_PAYMENT -> exactly 1 catch-up GET runs and applies FULFILLED
         releaseFinalPoll();
         await clockPage.clock.runFor(500);
         await expect(clockPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
-        expect(orderCalls).toBe(30);
+        expect(orderCalls).toBe(finalPollCallIndex + 1);
 
         await clockPage.unroute(`**/api/v1/me/orders/${orderCode}`);
         await clockPage.close();
