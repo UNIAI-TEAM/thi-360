@@ -1374,6 +1374,87 @@ final class SessionPrincipalRestoreTests: XCTestCase {
         XCTAssertEqual(finalTokens?.accountId, accountAId, "Persisted accountId must be preserved across atomic rotation")
     }
 
+    func testConcurrentUnscopedRefreshDuringStudentOnlyEventDeliveryPreservesStudentOnlyReason() async throws {
+        let refresh403Data = try ContractFixtureLoader.loadAuthFixture("refresh-403-app-student-only.json")
+        let transport = ContractFakeTransport()
+        transport.registerJSON(method: .post, path: "/api/v1/auth/mobile/refresh", statusCode: 403, data: refresh403Data)
+
+        let initialTokens = SessionTokens(
+            accessToken: "accA-access",
+            refreshToken: "accA-refresh",
+            accessExpiresIn: 300,
+            refreshExpiresIn: 604_800,
+            mustChangePassword: false,
+            username: "student.promoted",
+            accountId: "019320a0-0000-7000-8000-000000000001"
+        )
+        let tokenStore = InMemoryTokenStore(initialTokens: initialTokens)
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { .vi }
+        )
+        let hub = RealtimeHub(openStream: MockSseHubDriver().makeOpener(), clock: FakeRealtimeClock())
+        let sessionStore = SessionStore(tokenStore: tokenStore, apiClient: apiClient, realtimeHub: hub)
+        let epochA = apiClient.principalStore.bind("principal-A")
+
+        let studentOnlyGate = TestAsyncGate()
+        let expiredDelivered = LockedBox<Bool>(false)
+        let sink = await apiClient.refresher.eventSink
+        sink.setHandler { [weak sessionStore] event, expectedEpoch in
+            switch event {
+            case .studentOnly:
+                await studentOnlyGate.enterAndWait()
+            case .expired:
+                expiredDelivered.set(true)
+            case .refreshed:
+                break
+            }
+            await sessionStore?.applyRefreshEvent(event, expectedEpoch: expectedEpoch)
+        }
+
+        let firstRefresh = Task {
+            _ = try? await apiClient.refresher.refreshIfNeeded(failedAccessToken: "accA-access")
+        }
+
+        await studentOnlyGate.waitUntilEntered()
+        let epochAfter403 = apiClient.principalStore.epoch()
+        XCTAssertEqual(epochAfter403, epochA + 1)
+
+        let concurrentRefresh = Task<MobileApiError?, Never> {
+            do {
+                _ = try await apiClient.refresher.refreshIfNeeded(failedAccessToken: nil)
+                return nil
+            } catch {
+                return MobileApiError.classify(error)
+            }
+        }
+
+        _ = await waitUntilCondition(timeoutSeconds: 0.2) { expiredDelivered.snapshot() }
+
+        await studentOnlyGate.release()
+        await firstRefresh.value
+        let concurrentError = await concurrentRefresh.value
+
+        XCTAssertFalse(
+            expiredDelivered.snapshot(),
+            "Concurrent unscoped refresh during .studentOnly delivery must coalesce instead of emitting .expired"
+        )
+        XCTAssertEqual(
+            sessionStore.state,
+            .signedOut(reason: .studentOnly(username: "student.promoted")),
+            "Concurrent unscoped refresh during .studentOnly delivery must preserve RoleNotice (.studentOnly) sign-out reason"
+        )
+        XCTAssertEqual(
+            apiClient.principalStore.epoch(),
+            epochAfter403,
+            "Concurrent unscoped refresh must not bump principal epoch a second time"
+        )
+        XCTAssertEqual(concurrentError?.statusCode, 403)
+        XCTAssertEqual(concurrentError?.apiCode, "APP_STUDENT_ONLY")
+    }
+
     private func gateRefreshEventDelivery(
         on sessionStore: SessionStore,
         gate: TestAsyncGate
