@@ -14,7 +14,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +46,12 @@ import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.attempt.application.AttemptStaleWorker;
 import vn.unicom.thi360.attempt.application.regrade.RegradeCaseService;
 import vn.unicom.thi360.attempt.domain.Attempt;
+import vn.unicom.thi360.attempt.domain.AttemptPart;
+import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.EndReason;
+import vn.unicom.thi360.attempt.domain.PartCloseReason;
+import vn.unicom.thi360.attempt.domain.PartState;
+import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
 import vn.unicom.thi360.audit.spi.AiTask;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
@@ -70,6 +77,9 @@ import vn.unicom.thi360.shared.security.SecurityProperties;
     "thi360.realtime.windows.[ops.queues]=500ms"
 })
 class AttemptSignalsIT extends AbstractRealtimeStreamIT {
+
+    private static final UUID SUBJECT_GROUP = UUID.fromString("00000000-0000-7000-8100-000000000002");
+    private static final UUID HSA_KIND = UUID.fromString("00000000-0000-7000-8200-000000000101");
 
     private static final Set<String> GRADING_PERMISSIONS = Set.of(
             StaffPermissionCodes.GRADING_VIEW,
@@ -114,6 +124,9 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
 
     @Autowired
     private AttemptRepository attemptRepository;
+
+    @Autowired
+    private AttemptPartRepository attemptPartRepository;
 
     @Autowired
     private RegradeCaseService regradeCaseService;
@@ -267,6 +280,79 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
                         Topic.ATTEMPT,
                         comp.attemptId().toString(),
                         new Audience.Owner(learner.userId(), Realm.APP, null)));
+    }
+
+    @Test
+    void startGenerateAndFinishFirstPartEmitAttemptPerCommittedTransaction() throws Exception {
+        LiveSession learner = provisionLearnerAndLogin("rt.start.learner");
+        UUID examId = insertTwoPartSequentialPublishedExam();
+        AttemptTestFixtures.bindJdbc(jdbcTemplate);
+        var grant = AttemptTestFixtures.grantExam(entitlementGrantService, learner.userId(), examId, 1, List.of(), 1);
+        drainWithBarrier();
+
+        JsonNode started = postLearnerWithIdempotency(
+                learner,
+                "/api/v1/me/attempts",
+                "start-" + Ids.newId(),
+                Map.of("entitlementId", grant.entitlementId()),
+                202);
+        UUID attemptId = UUID.fromString(started.required("attemptId").asText());
+        assertThat(started.required("state").asText()).isEqualTo("STARTING");
+        assertThat(started.required("resumed").asBoolean()).isFalse();
+
+        Attempt opened = awaitAttemptState(attemptId, AttemptState.IN_PROGRESS, Duration.ofSeconds(15));
+        assertThat(opened.getState()).isEqualTo(AttemptState.IN_PROGRESS);
+
+        Signal expected = new Signal(
+                Topic.ATTEMPT,
+                attemptId.toString(),
+                new Audience.Owner(learner.userId(), Realm.APP, null));
+
+        List<Signal> startAndGenSignals = new ArrayList<>(
+                awaitMatchingSignals(Topic.ATTEMPT, attemptId.toString(), 2, Duration.ofSeconds(5)));
+        for (Signal trailing : drainWithBarrier()) {
+            if (trailing.topic() == Topic.ATTEMPT && attemptId.toString().equals(trailing.key())) {
+                startAndGenSignals.add(trailing);
+            }
+        }
+        assertThat(startAndGenSignals)
+                .as("start (STARTING) and generation (IN_PROGRESS) must each emit 1 attempt signal to owner")
+                .containsExactly(expected, expected);
+
+        List<AttemptPart> initialParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        assertThat(initialParts).hasSize(2);
+        assertThat(initialParts.get(0).getState()).isEqualTo(PartState.OPEN);
+        assertThat(initialParts.get(1).getState()).isEqualTo(PartState.PENDING);
+
+        JsonNode claimed = postLearner(learner, "/api/v1/me/attempts/" + attemptId + "/session", null, Map.of());
+        UUID sessionId = UUID.fromString(claimed.required("sessionId").asText());
+        assertThat(drainWithBarrier())
+                .filteredOn(s -> s.topic() == Topic.ATTEMPT && attemptId.toString().equals(s.key()))
+                .isEmpty();
+
+        UUID firstPartId = initialParts.get(0).getId();
+        postLearner(
+                learner,
+                "/api/v1/me/attempts/" + attemptId + "/parts/" + firstPartId + "/finish",
+                sessionId,
+                Map.of("finalAnswers", List.of()));
+
+        List<Signal> finishPartSignals = drainWithBarrier().stream()
+                .filter(s -> s.topic() == Topic.ATTEMPT && attemptId.toString().equals(s.key()))
+                .toList();
+        assertThat(finishPartSignals)
+                .as("finishing part 1 of a 2-part attempt must emit 1 attempt signal to owner")
+                .containsExactly(expected);
+
+        Attempt afterPart1 = attemptRepository.findById(attemptId).orElseThrow();
+        assertThat(afterPart1.getState()).isEqualTo(AttemptState.IN_PROGRESS);
+        assertThat(afterPart1.getFinishedAt()).isNull();
+
+        List<AttemptPart> updatedParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        assertThat(updatedParts).hasSize(2);
+        assertThat(updatedParts.get(0).getState()).isEqualTo(PartState.CLOSED);
+        assertThat(updatedParts.get(0).getCloseReason()).isEqualTo(PartCloseReason.FINISHED);
+        assertThat(updatedParts.get(1).getState()).isEqualTo(PartState.OPEN);
     }
 
     @Test
@@ -623,12 +709,34 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
         return sendJson("PUT", path, actor, null, null, body);
     }
 
+    private JsonNode postLearner(LiveSession learner, String path, UUID editSessionId, Object body) throws Exception {
+        return sendJson("POST", path, learner, null, editSessionId, body, 200);
+    }
+
+    private JsonNode postLearnerWithIdempotency(
+            LiveSession learner, String path, String idempotencyKey, Object body, int expectedStatus)
+            throws Exception {
+        return sendJson("POST", path, learner, idempotencyKey, null, body, expectedStatus);
+    }
+
     private JsonNode putLearner(LiveSession learner, String path, UUID editSessionId, Object body) throws Exception {
-        return sendJson("PUT", path, learner, null, editSessionId, body);
+        return sendJson("PUT", path, learner, null, editSessionId, body, 200);
     }
 
     private JsonNode sendJson(
             String method, String path, LiveSession actor, String idempotencyKey, UUID attemptSessionId, Object body)
+            throws Exception {
+        return sendJson(method, path, actor, idempotencyKey, attemptSessionId, body, 200);
+    }
+
+    private JsonNode sendJson(
+            String method,
+            String path,
+            LiveSession actor,
+            String idempotencyKey,
+            UUID attemptSessionId,
+            Object body,
+            int expectedStatus)
             throws Exception {
         String payload = objectMapper.writeValueAsString(body);
         HttpRequest.Builder builder = HttpRequest.newBuilder()
@@ -644,8 +752,184 @@ class AttemptSignalsIT extends AbstractRealtimeStreamIT {
             builder.header("X-Attempt-Session", attemptSessionId.toString());
         }
         HttpResponse<String> resp = HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(resp.statusCode()).as("%s %s body=%s", method, path, resp.body()).isEqualTo(200);
+        assertThat(resp.statusCode()).as("%s %s body=%s", method, path, resp.body()).isEqualTo(expectedStatus);
         return objectMapper.readTree(resp.body());
+    }
+
+    private Attempt awaitAttemptState(UUID attemptId, AttemptState target, Duration timeout)
+            throws InterruptedException {
+        long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadlineNanos) {
+            Attempt current = attemptRepository.findById(attemptId).orElse(null);
+            if (current != null && current.getState() == target) {
+                return current;
+            }
+            if (current != null && current.getState() == AttemptState.ABORTED) {
+                throw new AssertionError(
+                        "Attempt " + attemptId + " aborted unexpectedly: " + current.getAbortReason());
+            }
+            Thread.sleep(25);
+        }
+        Attempt latest = attemptRepository.findById(attemptId).orElse(null);
+        throw new AssertionError(
+                "Timed out waiting for attempt "
+                        + attemptId
+                        + " to reach "
+                        + target
+                        + ", actual="
+                        + (latest == null ? "MISSING" : latest.getState()));
+    }
+
+    private List<Signal> awaitMatchingSignals(Topic topic, String key, int expectedCount, Duration timeout)
+            throws InterruptedException {
+        List<Signal> matched = new ArrayList<>();
+        long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        while (matched.size() < expectedCount) {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                break;
+            }
+            Duration step = Duration.ofNanos(Math.min(remainingNanos, Duration.ofMillis(250).toNanos()));
+            try {
+                Signal next = signalSink.awaitNext(step);
+                if (next.topic() == topic && Objects.equals(key, next.key())) {
+                    matched.add(next);
+                }
+            } catch (AssertionError ignored) {
+                // Keep polling until overall deadline.
+            }
+        }
+        return List.copyOf(matched);
+    }
+
+    private UUID insertTwoPartSequentialPublishedExam() throws Exception {
+        UUID subjectId = Ids.newId();
+        String subjectCode = "RTS5_" + subjectId.toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        jdbcTemplate.update(
+                """
+                INSERT INTO catalog.catalog_item(
+                    id, group_id, code, code_normalized, value, name_vi, name_en,
+                    display_order, status, is_system, depth, path
+                ) VALUES (
+                    ?, ?, ?, ?, (SELECT coalesce(max(value), 0) + 1 FROM catalog.catalog_item WHERE group_id = ?),
+                    'Realtime S5 Subject', 'Realtime S5 Subject', 0, 1, false, 1, ?
+                )
+                """,
+                subjectId,
+                SUBJECT_GROUP,
+                subjectCode,
+                subjectCode.toLowerCase(Locale.ROOT),
+                SUBJECT_GROUP,
+                "/" + subjectId + "/");
+
+        Timestamp now = Timestamp.from(Instant.now());
+        String qSnapshot = objectMapper.writeValueAsString(Map.of(
+                "content", "<p>Realtime S5 start fixture question</p>",
+                "points", 1,
+                "body", Map.of(
+                        "type", "SINGLE_CHOICE",
+                        "options", List.of(
+                                Map.of("id", "a", "content", "<p>A</p>", "correct", true),
+                                Map.of("id", "b", "content", "<p>B</p>", "correct", false),
+                                Map.of("id", "c", "content", "<p>C</p>", "correct", false),
+                                Map.of("id", "d", "content", "<p>D</p>", "correct", false)))));
+        for (int i = 0; i < 4; i++) {
+            UUID qId = Ids.newId();
+            String qCode = "QRTS5-" + qId.toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO questionbank.question (
+                        id, code, type, status, subject_item_id, points, current_version_no,
+                        content_text, search_text, has_solution, created_at, updated_at, revision
+                    ) VALUES (?, ?, 'SINGLE_CHOICE', 'READY', ?, 1.00, 1, 'Realtime S5 question', ?, false, ?, ?, 0)
+                    """,
+                    qId, qCode, subjectId, qCode.toLowerCase(Locale.ROOT), now, now);
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO questionbank.question_version (question_id, version_no, snapshot, saved_at, ready_at)
+                    VALUES (?, 1, ?::jsonb, ?, ?)
+                    """,
+                    qId, qSnapshot, now, now);
+        }
+
+        UUID examId = Ids.newId();
+        String examCode = "EXRTS5-" + examId.toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+        jdbcTemplate.update(
+                """
+                INSERT INTO exam.exam(
+                    id, code, code_normalized, name, kind_item_id, scope, timing,
+                    navigation_mode, duration_minutes, max_score, practice_scoring,
+                    status, serving_version, check_status, question_count, has_unpublished_changes
+                ) VALUES (
+                    ?, ?, ?, 'Realtime Two-Part Fixture', ?, 'FULL', 'SHARED',
+                    'SEQUENTIAL', 60, 2.00, 'RAW',
+                    'PUBLISHED', 1, 'VALID', 2, false
+                )
+                """,
+                examId, examCode, examCode.toLowerCase(Locale.ROOT), HSA_KIND);
+
+        String configJson = objectMapper.writeValueAsString(Map.of(
+                "code", examCode,
+                "name", "Realtime Two-Part Fixture",
+                "kindItemId", HSA_KIND.toString(),
+                "kindCode", "HSA",
+                "scope", "FULL",
+                "timing", "SHARED",
+                "navigationMode", "SEQUENTIAL",
+                "durationMinutes", 60,
+                "maxScore", 2,
+                "practiceScoring", "RAW"));
+        String partsJson = objectMapper.writeValueAsString(Map.of(
+                "parts", List.of(
+                        publishedPartSpec("p1", 1, "Phần 1", "s1", "b1", subjectCode),
+                        publishedPartSpec("p2", 2, "Phần 2", "s2", "b2", subjectCode))));
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO exam.exam_version(
+                    id, exam_id, version_no, config, parts, published_path_ids, serving_path_ids,
+                    check_run_id, state, status, published_at, published_by
+                ) VALUES (
+                    ?, ?, 1, ?::jsonb, ?::jsonb, ARRAY['default']::text[], ARRAY['default']::text[],
+                    ?, 'SERVING', 'PUBLISHED', ?, ?
+                )
+                """,
+                Ids.newId(), examId, configJson, partsJson, Ids.newId(), now, Ids.newId());
+        return examId;
+    }
+
+    private static Map<String, Object> publishedPartSpec(
+            String partId, int order, String name, String sectionId, String blockId, String subjectCode) {
+        Map<String, Object> participation = new LinkedHashMap<>();
+        participation.put("mode", "ALL");
+        participation.put("choose", null);
+
+        Map<String, Object> pathEntry = new LinkedHashMap<>();
+        pathEntry.put("pathId", "default");
+        pathEntry.put("questionCount", 1);
+        pathEntry.put("maxPoints", 1);
+        pathEntry.put("durationMinutes", null);
+
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("id", partId);
+        part.put("order", order);
+        part.put("name", name);
+        part.put("questionCount", 1);
+        part.put("questionCountOnPaper", 1);
+        part.put("questionCountRequired", 1);
+        part.put("maxPoints", 1);
+        part.put("participation", participation);
+        part.put("sections", List.of(Map.of(
+                "id", sectionId,
+                "subjectCode", subjectCode,
+                "questionCount", 1,
+                "blocks", List.of(Map.of(
+                        "id", blockId,
+                        "questionType", "SINGLE_CHOICE",
+                        "questionCount", 1)))));
+        part.put("options", List.of());
+        part.put("paths", List.of(pathEntry));
+        return part;
     }
 
     private UUID insertSingleChoiceQuestionTwoVersions() throws Exception {
