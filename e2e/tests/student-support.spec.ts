@@ -146,7 +146,7 @@ test("@open order submission recovers one receipt in two sessions; other learner
     await context.clearCookies();
     await context.addCookies(await secondOwner.cookies());
     await page.goBack();
-    await expect(page.getByText("Không tìm thấy yêu cầu hoặc tệp trong tài khoản này.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Không thể xem yêu cầu hỗ trợ này" })).toBeVisible();
     await expect(page.getByText(text, { exact: true })).toHaveCount(0);
     await expect(page.getByText(attached.name, { exact: true })).toHaveCount(0);
     for (const url of [ticket + id, ticket + crypto.randomUUID(), ticket + id + "/messages", original]) {
