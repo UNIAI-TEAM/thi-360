@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
 import { createExam } from "../api";
 import { ExamGeneralForm } from "../components/exam-general-form";
+import { ExamListView } from "../components/exam-list-view";
 import { ExamsBackend } from "./fake-exams-backend";
 import { EXAM_ID, EXAM_PATH, examDetailWire, examKindsWire, FakeServer, FIXED_PART } from "./fake-exams-server";
 import { renderExamsUi } from "./render-exams-ui";
@@ -16,7 +17,11 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
 });
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => routerMock }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => routerMock,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 let backend: ExamsBackend;
 
@@ -181,4 +186,354 @@ describe("red: D-56 ExamFactsCard Đường lựa chọn", () => {
     expect(within(panel).getByText("Part 2: Computer science or Applied informatics")).toBeInTheDocument();
     expect(within(panel).getByText("Part 3: Science or English")).toBeInTheDocument();
   });
+});
+
+describe("red: r1 khớp chữ giữa cột danh sách và trang chi tiết (R1-1, R1-2)", () => {
+  const LIST_PATH = "/api/v1/admin/exams";
+
+  function readChoiceLines(container: HTMLElement): string[] {
+    return Array.from(container.querySelectorAll("span"))
+      .filter((el) => el.children.length === 0)
+      .map((el) => (el.textContent ?? "").trim())
+      .filter(Boolean);
+  }
+
+  async function renderListAndDetail(params: {
+    locale: "vi" | "en";
+    detail: ReturnType<typeof examDetailWire>;
+    listChoiceParts: unknown[];
+    structureCombinations: Array<{
+      partId: string;
+      code: string;
+      examCode?: string;
+      subjectCodes?: string[];
+      missingSubjects?: string[];
+      nameVi?: string | null;
+      nameEn?: string | null;
+    }>;
+  }) {
+    const { locale, detail, listChoiceParts, structureCombinations } = params;
+    const renderOptions = locale === "en" ? { locale: "en", messages: en } : undefined;
+    const listRow = {
+      id: detail.id,
+      code: detail.code,
+      name: detail.name,
+      kind: detail.kind,
+      scope: detail.scope,
+      partCode: detail.partCode,
+      partCodes: detail.partCodes ?? [],
+      subjectCode: detail.subjectCode,
+      status: detail.status,
+      revision: detail.revision,
+      servingVersion: detail.servingVersion,
+      hasUnpublishedChanges: detail.hasUnpublishedChanges,
+      questionCount: detail.questionCount,
+      durationMinutes: detail.durationMinutes,
+      totalDurationMinutes: detail.durationMinutes ?? 195,
+      hasEnglishOption: detail.hasEnglishOption,
+      combinationCount: detail.combinationCount,
+      choiceParts: listChoiceParts,
+      timing: detail.timing,
+      maxScore: detail.maxScore,
+      referenceMax: detail.referenceMax,
+      practiceScoring: detail.practiceScoring,
+      hasEssay: detail.hasEssay,
+      check: detail.check,
+      attemptCount: detail.attemptCount,
+      updatedAt: detail.updatedAt,
+      updatedBy: detail.updatedBy,
+      deletable: true,
+    };
+
+    new FakeServer()
+      .on("GET", LIST_PATH, {
+        status: 200,
+        body: { items: [listRow], page: 0, size: 20, totalItems: 1, totalPages: 1 },
+      })
+      .install();
+    window.history.replaceState(null, "", "/exams");
+    const listView = renderExamsUi(<ExamListView />, renderOptions);
+    const table = await screen.findByRole("table", { name: locale === "en" ? "Exam list" : "Danh sách bài thi" });
+    const row = (await within(table).findByRole("link", { name: detail.name })).closest("tr")!;
+    const listLines = readChoiceLines(row.querySelector<HTMLElement>("[data-col=choice]")!);
+    listView.unmount();
+
+    const detailServer = new FakeServer()
+      .on("GET", EXAM_PATH, { status: 200, body: detail })
+      .on("GET", `${EXAM_PATH}/structure`, {
+        status: 200,
+        body: {
+          examId: detail.id,
+          revision: detail.revision,
+          parts: detail.parts,
+          combinations: structureCombinations.map((item) => ({
+            partId: item.partId,
+            code: item.code,
+            examCode: item.examCode ?? item.code,
+            subjectCodes: item.subjectCodes ?? ["PHYSICS", "CHEMISTRY"],
+            missingSubjects: item.missingSubjects ?? [],
+            nameVi: item.nameVi ?? null,
+            nameEn: item.nameEn ?? null,
+          })),
+        },
+      })
+      .on("GET", "/api/v1/admin/exam-kinds", { status: 200, body: examKindsWire(locale) })
+      .on("GET", "/api/v1/admin/exam-templates", { status: 200, body: [] })
+      .install();
+    window.history.replaceState(null, "", `/exams/${detail.id}`);
+    renderExamsUi(<ExamGeneralForm mode="edit" examId={detail.id} />, renderOptions);
+
+    const panel = (await screen.findByRole("heading", { name: locale === "en" ? "Status" : "Tình trạng" })).closest("div")!;
+    await waitFor(() => expect(detailServer.calls("GET", `${EXAM_PATH}/structure`)).toHaveLength(1));
+    const pathsTerm = within(panel).getByText(locale === "en" ? "Learner paths" : "Đường lựa chọn");
+    const pathsValue = pathsTerm.parentElement!.querySelector<HTMLElement>("dd")!;
+
+    return {
+      listLines,
+      readDetailLines: () => readChoiceLines(pathsValue),
+      structureCalls: () => detailServer.calls("GET", `${EXAM_PATH}/structure`).length,
+    };
+  }
+
+  it.each(["vi", "en"] as const)(
+    "R1-1 (%s): môn khác Tiếng Anh và tên tuỳ chỉnh trên mã chuẩn khớp nhau giữa danh sách và chi tiết",
+    async (locale) => {
+      const part2 = {
+        id: "part-2",
+        order: 2,
+        name: "Phần 2",
+        durationMinutes: 45,
+        questionCount: 30,
+        participation: { mode: "CHOICE", choose: 1 },
+        sections: [],
+        options: [
+          { id: "o1", kind: "SUBJECT", code: "MATH", name: "Toán học", sections: [], blocks: [] },
+          { id: "o2", kind: "SUBJECT", code: "ENGLISH", name: "Tiếng Anh", sections: [], blocks: [] },
+        ],
+      } as unknown as typeof FIXED_PART;
+      const part3 = {
+        id: "part-3",
+        order: 3,
+        name: "Phần 3",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "CHOICE", choose: 1 },
+        sections: [],
+        options: [
+          { id: "o3", kind: "SUBJECT_CHOICE", code: "SCIENCE", name: "Khoa học tự nhiên nâng cao", chooseSubjects: 3, countsByPick: [17, 17, 16], sections: [], blocks: [] },
+          { id: "o4", kind: "BRANCH", code: "CS", name: "Khoa học máy tính nâng cao", sections: [], blocks: [] },
+        ],
+      } as unknown as typeof FIXED_PART;
+      const detail = examDetailWire({
+        id: EXAM_ID,
+        code: "HSA-R1-1",
+        name: "Đề khớp môn & tên tuỳ chỉnh",
+        kind: "HSA",
+        scope: "FULL",
+        hasEnglishOption: true,
+        parts: [FIXED_PART, part2, part3],
+      });
+      const listChoiceParts = [
+        {
+          partId: "part-2",
+          partOrder: 2,
+          options: [
+            { kind: "SUBJECT", code: "MATH", nameVi: "Toán", nameEn: "Mathematics" },
+            { kind: "SUBJECT", code: "ENGLISH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+        {
+          partId: "part-3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học tự nhiên nâng cao", chooseSubjects: 3 },
+            { kind: "BRANCH", code: "CS", nameVi: "Khoa học máy tính nâng cao" },
+          ],
+        },
+      ];
+
+      const { listLines, readDetailLines } = await renderListAndDetail({
+        locale,
+        detail,
+        listChoiceParts,
+        structureCombinations: [],
+      });
+
+      const expected =
+        locale === "en"
+          ? ["Part 2: Mathematics or English", "Part 3: Khoa học tự nhiên nâng cao or Khoa học máy tính nâng cao"]
+          : ["Phần 2: Toán hoặc Tiếng Anh", "Phần 3: Khoa học tự nhiên nâng cao hoặc Khoa học máy tính nâng cao"];
+      expect(listLines).toEqual(expected);
+      expect(readDetailLines()).toEqual(listLines);
+    },
+  );
+
+  it.each(["vi", "en"] as const)(
+    "R1-2 (%s): số tổ hợp theo từng nhánh ở chi tiết khớp danh sách và không gọi thêm /structure",
+    async (locale) => {
+      const part2 = {
+        id: "part-sci",
+        order: 2,
+        name: "Phần 2",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "ALL", choose: null },
+        codeSource: { source: "GLOBAL_LIST", branch: "SCIENCE" },
+        sections: [],
+        options: [],
+      } as unknown as typeof FIXED_PART;
+      const part3 = {
+        id: "part-eng",
+        order: 3,
+        name: "Phần 3",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "ALL", choose: null },
+        codeSource: { source: "GLOBAL_LIST", branch: "ENGLISH" },
+        sections: [],
+        options: [],
+      } as unknown as typeof FIXED_PART;
+      const detail = examDetailWire({
+        id: EXAM_ID,
+        code: "QDA-R1-2",
+        name: "QDA tổ hợp theo nhánh",
+        kind: "QDA",
+        scope: "FULL",
+        combinationCount: 5,
+        parts: [FIXED_PART, part2, part3],
+      });
+      const listChoiceParts = [
+        {
+          partId: "part-sci",
+          partOrder: 2,
+          options: [{ kind: "COMBINATION", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", combinationCount: 4 }],
+        },
+        {
+          partId: "part-eng",
+          partOrder: 3,
+          options: [{ kind: "COMBINATION", code: "ENGLISH", nameVi: "Tiếng Anh", nameEn: "English", combinationCount: 1 }],
+        },
+      ];
+
+      const { listLines, readDetailLines, structureCalls } = await renderListAndDetail({
+        locale,
+        detail,
+        listChoiceParts,
+        structureCombinations: [
+          { partId: "part-sci", code: "QD01" },
+          { partId: "part-sci", code: "QD02" },
+          { partId: "part-sci", code: "QD03" },
+          { partId: "part-sci", code: "QD04" },
+          { partId: "part-eng", code: "QD05" },
+        ],
+      });
+
+      const expected =
+        locale === "en"
+          ? ["Part 2: Science (4 combinations)", "Part 3: English (1 combination)"]
+          : ["Phần 2: Khoa học (4 tổ hợp)", "Phần 3: Tiếng Anh (1 tổ hợp)"];
+      expect(listLines).toEqual(expected);
+      await waitFor(() => expect(readDetailLines()).toEqual(listLines));
+      expect(structureCalls()).toBe(1);
+    },
+  );
+
+  it.each(["vi", "en"] as const)(
+    "R1-2 (%s): một nhánh có 0 tổ hợp bị bỏ qua giống danh sách",
+    async (locale) => {
+      const part2 = {
+        id: "part-sci",
+        order: 2,
+        name: "Phần 2",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "ALL", choose: null },
+        codeSource: { source: "GLOBAL_LIST", branch: "SCIENCE" },
+        sections: [],
+        options: [],
+      } as unknown as typeof FIXED_PART;
+      const part3 = {
+        id: "part-eng",
+        order: 3,
+        name: "Phần 3",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "ALL", choose: null },
+        codeSource: { source: "GLOBAL_LIST", branch: "ENGLISH" },
+        sections: [],
+        options: [],
+      } as unknown as typeof FIXED_PART;
+      const detail = examDetailWire({
+        id: EXAM_ID,
+        code: "QDA-R1-2-ZERO",
+        name: "QDA một nhánh 0 tổ hợp",
+        kind: "QDA",
+        scope: "FULL",
+        combinationCount: 4,
+        parts: [FIXED_PART, part2, part3],
+      });
+      const listChoiceParts = [
+        {
+          partId: "part-sci",
+          partOrder: 2,
+          options: [{ kind: "COMBINATION", code: "SCIENCE", nameVi: "Khoa học", nameEn: "Science", combinationCount: 4 }],
+        },
+      ];
+
+      const { listLines, readDetailLines, structureCalls } = await renderListAndDetail({
+        locale,
+        detail,
+        listChoiceParts,
+        structureCombinations: [
+          { partId: "part-sci", code: "QD01" },
+          { partId: "part-sci", code: "QD02" },
+          { partId: "part-sci", code: "QD03" },
+          { partId: "part-sci", code: "QD04" },
+        ],
+      });
+
+      const expected = locale === "en" ? ["Elective: Science (4 combinations)"] : ["Tự chọn: Khoa học (4 tổ hợp)"];
+      expect(listLines).toEqual(expected);
+      await waitFor(() => expect(readDetailLines()).toEqual(listLines));
+      expect(structureCalls()).toBe(1);
+    },
+  );
+
+  it.each(["vi", "en"] as const)(
+    "R1-2 (%s): nhánh duy nhất có 0 tổ hợp (dù combinationCount cũ > 0) hiện không có phần tự chọn giống danh sách",
+    async (locale) => {
+      const part2 = {
+        id: "part-eng",
+        order: 2,
+        name: "Phần 2",
+        durationMinutes: 60,
+        questionCount: 50,
+        participation: { mode: "ALL", choose: null },
+        codeSource: { source: "GLOBAL_LIST", branch: "ENGLISH" },
+        sections: [],
+        options: [],
+      } as unknown as typeof FIXED_PART;
+      const detail = examDetailWire({
+        id: EXAM_ID,
+        code: "QDA-R1-2-EMPTY",
+        name: "QDA nhánh duy nhất 0 tổ hợp",
+        kind: "QDA",
+        scope: "FULL",
+        combinationCount: 4,
+        parts: [FIXED_PART, part2],
+      });
+
+      const { listLines, readDetailLines, structureCalls } = await renderListAndDetail({
+        locale,
+        detail,
+        listChoiceParts: [],
+        structureCombinations: [],
+      });
+
+      const expected = locale === "en" ? ["—", "No elective part"] : ["—", "Không có phần tự chọn"];
+      expect(listLines).toEqual(expected);
+      await waitFor(() => expect(readDetailLines()).toEqual(listLines));
+      expect(structureCalls()).toBe(1);
+    },
+  );
 });

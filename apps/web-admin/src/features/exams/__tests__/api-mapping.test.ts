@@ -166,21 +166,45 @@ describe("mapPart và toApiParts", () => {
 });
 
 describe("mapExamSummary & formatExamChoiceLines (UNI-3368)", () => {
-  const fmt = (locale: "vi" | "en"): ExamChoiceFormatters => ({
-    locale,
-    subjectName: (code) =>
-      ({
-        INFORMATICS: locale === "en" ? "Informatics" : "Tin học",
-        ANH: locale === "en" ? "English" : "Tiếng Anh",
-      })[code] ?? code,
-    partName: (code) => ({ MATH: locale === "en" ? "Math" : "Toán", LITERATURE: locale === "en" ? "Literature" : "Văn" })[code] ?? code,
-    elective: (options) => (locale === "en" ? `Elective: ${options}` : `Tự chọn: ${options}`),
-    partElective: (order, options) => (locale === "en" ? `Part ${order}: ${options}` : `Phần ${order}: ${options}`),
-    combinations: (count) => (locale === "en" ? `${count} ${count === 1 ? "combination" : "combinations"}` : `${count} tổ hợp`),
-    namedCombinations: (name, combinations) => `${name} (${combinations})`,
-    branches: (count) => (locale === "en" ? `${count} ${count === 1 ? "branch" : "branches"}` : `${count} nhánh`),
-    subjectChoiceFallback: (count) => (locale === "en" ? `Choose ${count} subjects` : `Chọn ${count} môn`),
-  });
+  const fmt = (locale: "vi" | "en"): ExamChoiceFormatters => {
+    const known: Record<string, string> =
+      locale === "en"
+        ? {
+            ANH: "English",
+            CS: "Computer science",
+            ENGLISH: "English",
+            ICT: "Applied informatics",
+            KH: "Science",
+            SCIENCE: "Science",
+            TA: "English",
+          }
+        : {
+            ANH: "Tiếng Anh",
+            CS: "Khoa học máy tính",
+            ENGLISH: "Tiếng Anh",
+            ICT: "Tin học ứng dụng",
+            KH: "Khoa học",
+            SCIENCE: "Khoa học",
+            TA: "Tiếng Anh",
+          };
+    return {
+      locale,
+      subjectName: (code) =>
+        ({
+          INFORMATICS: locale === "en" ? "Informatics" : "Tin học",
+          ANH: locale === "en" ? "English" : "Tiếng Anh",
+          TOAN: locale === "en" ? "Mathematics" : "Toán",
+        })[code] ?? code,
+      partName: (code) => ({ MATH: locale === "en" ? "Math" : "Toán", LITERATURE: locale === "en" ? "Literature" : "Văn" })[code] ?? code,
+      knownOptionName: (code) => known[code] ?? null,
+      elective: (options) => (locale === "en" ? `Elective: ${options}` : `Tự chọn: ${options}`),
+      partElective: (order, options) => (locale === "en" ? `Part ${order}: ${options}` : `Phần ${order}: ${options}`),
+      combinations: (count) => (locale === "en" ? `${count} ${count === 1 ? "combination" : "combinations"}` : `${count} tổ hợp`),
+      namedCombinations: (name, combinations) => `${name} (${combinations})`,
+      branches: (count) => (locale === "en" ? `${count} ${count === 1 ? "branch" : "branches"}` : `${count} nhánh`),
+      subjectChoiceFallback: (count) => (locale === "en" ? `Choose ${count} subjects` : `Chọn ${count} môn`),
+    };
+  };
 
   it("mapExamSummary lấy totalDurationMinutes cho PER_PART và giữ 0 khi thiếu thời lượng phần", () => {
     const base = {
@@ -309,6 +333,165 @@ describe("mapExamSummary & formatExamChoiceLines (UNI-3368)", () => {
         partOrder: 3,
         options: [{ kind: "COMBINATION", code: null, nameVi: null, nameEn: null, chooseSubjects: null, combinationCount: 4 }],
       },
+    ]);
+  });
+
+  it("red: r1 R1-1 môn khác Tiếng Anh ở chi tiết khớp hoàn toàn danh sách ở cả vi và en", () => {
+    const base = {
+      id: "e-subj",
+      code: "HSA-SUBJ",
+      name: "HSA môn tự chọn",
+      kind: "HSA",
+      scope: "FULL",
+      partCodes: [],
+      status: "DRAFT",
+      revision: 1,
+      hasUnpublishedChanges: false,
+      questionCount: 100,
+      hasEssay: false,
+      hasEnglishOption: true,
+      combinationCount: 0,
+      timing: "PER_PART",
+      practiceScoring: "RAW",
+      check: { status: "UNCHECKED", issueCount: 0 },
+      attemptCount: 0,
+      updatedAt: "2026-12-15T00:00:00Z",
+    };
+    const listItem = mapExamSummary({
+      ...base,
+      deletable: true,
+      totalDurationMinutes: 120,
+      choiceParts: [
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT", code: "TOAN", nameVi: "Toán", nameEn: "Mathematics" },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof mapExamSummary>[0]);
+    const detailItem = mapExamDetail({
+      ...base,
+      yearsConfirmed: true,
+      versions: [],
+      parts: [
+        {
+          id: "p3",
+          order: 3,
+          name: "Phần 3",
+          durationMinutes: 60,
+          questionCount: 50,
+          participation: { mode: "CHOICE", choose: 1 },
+          sections: [],
+          options: [
+            { id: "o1", kind: "SUBJECT", code: "TOAN", name: "Toán học", sections: [], blocks: [] },
+            { id: "o2", kind: "SUBJECT", code: "ANH", name: "Tiếng Anh", sections: [], blocks: [] },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof mapExamDetail>[0]);
+
+    for (const locale of ["vi", "en"] as const) {
+      const fromList = formatExamChoiceLines(listItem, fmt(locale));
+      const fromDetail = formatExamChoiceLines(detailItem, fmt(locale));
+      expect(fromDetail).toEqual(fromList);
+    }
+    expect(formatExamChoiceLines(detailItem, fmt("vi"))).toEqual(["Tự chọn: Toán hoặc Tiếng Anh"]);
+    expect(formatExamChoiceLines(detailItem, fmt("en"))).toEqual(["Elective: Mathematics or English"]);
+  });
+
+  it("red: r1 R1-1 tên tuỳ chỉnh trên mã chuẩn SCIENCE/CS/ICT giữ nguyên giữa danh sách và chi tiết", () => {
+    const base = {
+      id: "e-custom",
+      code: "HSA-CUSTOM",
+      name: "HSA tên tuỳ chỉnh",
+      kind: "HSA",
+      scope: "FULL",
+      partCodes: [],
+      status: "DRAFT",
+      revision: 1,
+      hasUnpublishedChanges: false,
+      questionCount: 100,
+      hasEssay: false,
+      hasEnglishOption: true,
+      combinationCount: 0,
+      timing: "PER_PART",
+      practiceScoring: "RAW",
+      check: { status: "UNCHECKED", issueCount: 0 },
+      attemptCount: 0,
+      updatedAt: "2026-12-15T00:00:00Z",
+    };
+    const listItem = mapExamSummary({
+      ...base,
+      deletable: true,
+      totalDurationMinutes: 120,
+      choiceParts: [
+        {
+          partId: "p2",
+          partOrder: 2,
+          options: [
+            { kind: "BRANCH", code: "CS", nameVi: "Khoa học máy tính nâng cao" },
+            { kind: "BRANCH", code: "ICT", nameVi: "Tin học ứng dụng chuyên sâu" },
+          ],
+        },
+        {
+          partId: "p3",
+          partOrder: 3,
+          options: [
+            { kind: "SUBJECT_CHOICE", code: "SCIENCE", nameVi: "Khoa học tự nhiên nâng cao", chooseSubjects: 3 },
+            { kind: "SUBJECT", code: "ANH", nameVi: "Tiếng Anh", nameEn: "English" },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof mapExamSummary>[0]);
+    const detailItem = mapExamDetail({
+      ...base,
+      yearsConfirmed: true,
+      versions: [],
+      parts: [
+        {
+          id: "p2",
+          order: 2,
+          name: "Phần 2",
+          durationMinutes: 60,
+          questionCount: 50,
+          participation: { mode: "CHOICE", choose: 1 },
+          sections: [],
+          options: [
+            { id: "o1", kind: "BRANCH", code: "CS", name: "Khoa học máy tính nâng cao", sections: [], blocks: [] },
+            { id: "o2", kind: "BRANCH", code: "ICT", name: "Tin học ứng dụng chuyên sâu", sections: [], blocks: [] },
+          ],
+        },
+        {
+          id: "p3",
+          order: 3,
+          name: "Phần 3",
+          durationMinutes: 60,
+          questionCount: 50,
+          participation: { mode: "CHOICE", choose: 1 },
+          sections: [],
+          options: [
+            { id: "o3", kind: "SUBJECT_CHOICE", code: "SCIENCE", name: "Khoa học tự nhiên nâng cao", chooseSubjects: 3, sections: [], blocks: [] },
+            { id: "o4", kind: "SUBJECT", code: "ANH", name: "Tiếng Anh", sections: [], blocks: [] },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof mapExamDetail>[0]);
+
+    for (const locale of ["vi", "en"] as const) {
+      const fromList = formatExamChoiceLines(listItem, fmt(locale));
+      const fromDetail = formatExamChoiceLines(detailItem, fmt(locale));
+      expect(fromDetail).toEqual(fromList);
+    }
+    expect(formatExamChoiceLines(detailItem, fmt("vi"))).toEqual([
+      "Phần 2: Khoa học máy tính nâng cao hoặc Tin học ứng dụng chuyên sâu",
+      "Phần 3: Khoa học tự nhiên nâng cao hoặc Tiếng Anh",
+    ]);
+    expect(formatExamChoiceLines(detailItem, fmt("en"))).toEqual([
+      "Part 2: Khoa học máy tính nâng cao or Tin học ứng dụng chuyên sâu",
+      "Part 3: Khoa học tự nhiên nâng cao or English",
     ]);
   });
 });
