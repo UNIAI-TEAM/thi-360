@@ -38593,6 +38593,13 @@
                 },
                 "style" : "simple"
               },
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
               "X-Accel-Buffering" : {
                 "description" : "no",
                 "schema" : {
@@ -76857,6 +76864,13 @@
                 },
                 "style" : "simple"
               },
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
               "X-Accel-Buffering" : {
                 "description" : "no",
                 "schema" : {
@@ -77420,10 +77434,26 @@
             },
             "type" : "array"
           }
+        }, {
+          "in" : "query",
+          "name" : "expectedPrincipal",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "204" : {
-            "description" : "Đã đánh dấu tất cả đã đọc"
+            "description" : "Đã đánh dấu tất cả đã đọc",
+            "headers" : {
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "400" : {
             "content" : {
@@ -77467,13 +77497,22 @@
           },
           "409" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
               }
             },
-            "description" : "Conflict"
+            "description" : "Chủ tài khoản dự kiến không khớp với phiên hiện tại",
+            "headers" : {
+              "Thi360-Principal" : {
+                "description" : "Định danh mờ của tài khoản hiện hành",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "412" : {
             "content" : {

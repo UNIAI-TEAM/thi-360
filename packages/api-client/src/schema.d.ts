@@ -27717,6 +27717,8 @@ export interface operations {
                 headers: {
                     /** @description private, no-store */
                     "Cache-Control"?: string;
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     /** @description no */
                     "X-Accel-Buffering"?: string;
                     [name: string]: unknown;
@@ -59724,6 +59726,8 @@ export interface operations {
                 headers: {
                     /** @description private, no-store */
                     "Cache-Control"?: string;
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     /** @description no */
                     "X-Accel-Buffering"?: string;
                     [name: string]: unknown;
@@ -60202,6 +60206,7 @@ export interface operations {
         parameters: {
             query?: {
                 supports?: string[];
+                expectedPrincipal?: string;
             };
             header?: never;
             path?: never;
@@ -60212,6 +60217,8 @@ export interface operations {
             /** @description Đã đánh dấu tất cả đã đọc */
             204: {
                 headers: {
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -60252,13 +60259,15 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description Chủ tài khoản dự kiến không khớp với phiên hiện tại */
             409: {
                 headers: {
+                    /** @description Định danh mờ của tài khoản hiện hành */
+                    "Thi360-Principal"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Precondition Failed */
