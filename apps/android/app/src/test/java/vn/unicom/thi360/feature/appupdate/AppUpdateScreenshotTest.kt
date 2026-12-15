@@ -1,10 +1,7 @@
 package vn.unicom.thi360.feature.appupdate
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -45,19 +42,13 @@ class AppUpdateScreenshotTest {
         name: String,
         locale: AppLocale,
         themeMode: ThemeMode,
-        fontScale: Float = 1.0f,
     ) {
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
-                    UpdateRequiredScreen(
-                        onUpdateClick = {},
-                        onResumeClick = {},
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
+                UpdateRequiredScreen(
+                    onUpdateClick = {},
+                    onResumeClick = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -68,19 +59,13 @@ class AppUpdateScreenshotTest {
         name: String,
         locale: AppLocale,
         themeMode: ThemeMode,
-        fontScale: Float = 1.0f,
     ) {
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
-                    UpdateRecommendedDialog(
-                        onUpdateClick = {},
-                        onLaterClick = {},
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
+                UpdateRecommendedDialog(
+                    onUpdateClick = {},
+                    onLaterClick = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -91,24 +76,18 @@ class AppUpdateScreenshotTest {
         name: String,
         locale: AppLocale,
         themeMode: ThemeMode,
-        fontScale: Float = 1.0f,
         listState: ResumeListState = ResumeListState.Loaded(sampleItems),
         showClosedNotice: Boolean = false,
     ) {
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
-                    ResumeAttemptListScreen(
-                        listState = listState,
-                        showClosedNotice = showClosedNotice,
-                        onBack = {},
-                        onRetry = {},
-                        onSelectAttempt = {},
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = locale, themeMode = themeMode)) {
+                ResumeAttemptListScreen(
+                    listState = listState,
+                    showClosedNotice = showClosedNotice,
+                    onBack = {},
+                    onRetry = {},
+                    onSelectAttempt = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -126,9 +105,9 @@ class AppUpdateScreenshotTest {
         captureRequired("app_update_required_390x844_dark_en", AppLocale.EN, ThemeMode.DARK)
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun app_update_required_360x640_fs200_light_vi() =
-        captureRequired("app_update_required_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT, fontScale = 2.0f)
+        captureRequired("app_update_required_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT)
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-xhdpi")
@@ -141,9 +120,9 @@ class AppUpdateScreenshotTest {
         captureRecommended("app_update_recommended_390x844_dark_en", AppLocale.EN, ThemeMode.DARK)
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun app_update_recommended_360x640_fs200_light_vi() =
-        captureRecommended("app_update_recommended_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT, fontScale = 2.0f)
+        captureRecommended("app_update_recommended_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT)
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-xhdpi")
@@ -156,18 +135,17 @@ class AppUpdateScreenshotTest {
         captureResumeList("app_update_resume_list_390x844_dark_en", AppLocale.EN, ThemeMode.DARK)
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun app_update_resume_list_360x640_fs200_light_vi() =
-        captureResumeList("app_update_resume_list_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT, fontScale = 2.0f)
+        captureResumeList("app_update_resume_list_360x640_fs200_light_vi", AppLocale.VI, ThemeMode.LIGHT)
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun app_update_resume_empty_closed_360x640_fs200_light_vi() =
         captureResumeList(
             name = "app_update_resume_empty_closed_360x640_fs200_light_vi",
             locale = AppLocale.VI,
             themeMode = ThemeMode.LIGHT,
-            fontScale = 2.0f,
             listState = ResumeListState.Empty,
             showClosedNotice = true,
         )

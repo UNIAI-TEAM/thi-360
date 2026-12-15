@@ -2,6 +2,11 @@ package vn.unicom.thi360.feature.appupdate
 
 import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.nio.file.Files
@@ -20,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -63,6 +69,9 @@ import vn.unicom.thi360.feature.notifications.NotificationSessionMemory
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w390dp-h844dp")
 class UpdateRealtimeInteractionTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private lateinit var app: Thi360Application
     private lateinit var server: MockWebServer
@@ -585,6 +594,108 @@ class UpdateRealtimeInteractionTest {
             runCatching { AppSessionContainer.onActivityDetached(overlappingOwner, notifyBackground = true) }
             if (!activity1Destroyed) runCatching { activity1.pause().stop().destroy() }
             if (!activity2Destroyed) runCatching { activity2?.pause()?.stop()?.destroy() }
+            sub.close()
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+        }
+    }
+
+    @Test
+    fun recommendedUpdateKeepsRealtimeHubHealthyAndLaterDoesNotReopenSse() {
+        val principal = "principal-recommended-sse"
+        val sseOpenAttempts = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/api/v1/auth/mobile/refresh" -> ContractFixtureLoader.jsonResponse(
+                    200,
+                    ContractFixtureLoader.readAuthFixture("refresh-200.json"),
+                )
+
+                "/api/v1/me/exams" -> ContractFixtureLoader.jsonResponse(200, """{"items":[]}""")
+
+                "/api/v1/me/events" -> {
+                    sseOpenAttempts.incrementAndGet()
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                        .setBody(ssePayload())
+                        .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+                }
+
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/").toString(),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-rec", "refresh-rec", 300, 604800, false, "student.rec", accountId = "acc-rec"),
+            ),
+            localeProvider = { AppLocale.VI },
+            logger = noOpLogger,
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+
+        val updateController = AppUpdateController(
+            currentBuild = 200L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = 100L, recommendedBuild = 300L))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+        )
+        runBlocking { updateController.checkForUpdates() }
+        assertEquals(UpdateState.Recommended(300L), updateController.visibleState.value)
+
+        app.setTestOverrides(
+            appearanceRepository = createAppearanceRepo(),
+            appUpdateController = updateController,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var destroyed = false
+        try {
+            waitUntil { stack.realtimeHub.health.value is Health.Healthy }
+            composeRule.waitUntil(5_000L) {
+                drainMainLooper()
+                composeRule.onAllNodes(hasTestTag(AppUpdateTestTags.RECOMMENDED_DIALOG))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_DIALOG).assertIsDisplayed()
+            assertTrue(
+                "Recommended update dialog must keep RealtimeHub Healthy, was ${stack.realtimeHub.health.value}",
+                stack.realtimeHub.health.value is Health.Healthy,
+            )
+            val opensBeforeLater = sseOpenAttempts.get()
+            assertTrue(opensBeforeLater >= 1)
+
+            composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_LATER_BUTTON).performClick()
+            composeRule.waitForIdle()
+            waitUntil { updateController.visibleState.value == UpdateState.None }
+            Thread.sleep(200L)
+            drainMainLooper()
+
+            assertTrue(
+                "Dismissing recommended update dialog must keep RealtimeHub Healthy, was ${stack.realtimeHub.health.value}",
+                stack.realtimeHub.health.value is Health.Healthy,
+            )
+            assertEquals(
+                "Dismissing recommended update dialog must not trigger redundant SSE reopen",
+                opensBeforeLater,
+                sseOpenAttempts.get(),
+            )
+
+            activityController.pause().stop().destroy()
+            destroyed = true
+        } finally {
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
             sub.close()
             stack.realtimeHub.close()
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()

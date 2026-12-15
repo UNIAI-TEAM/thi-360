@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -203,20 +200,16 @@ class UpdateRequiredScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun largeFont200PercentPreservesAllButtonsInRequiredScreenAndRecommendedDialog() {
         var updateClicked = 0
         var resumeClicked = 0
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
-                    UpdateRequiredScreen(
-                        onUpdateClick = { updateClicked += 1 },
-                        onResumeClick = { resumeClicked += 1 },
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                UpdateRequiredScreen(
+                    onUpdateClick = { updateClicked += 1 },
+                    onResumeClick = { resumeClicked += 1 },
+                )
             }
         }
         composeRule.waitForIdle()
@@ -234,20 +227,16 @@ class UpdateRequiredScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun recommendedDialogRendersEnglishCopyAndMin48dpButtonsAt200PercentFontScale() {
         var laterClicked = 0
         var updateClicked = 0
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = AppLocale.EN, themeMode = ThemeMode.DARK)) {
-                    UpdateRecommendedDialog(
-                        onUpdateClick = { updateClicked += 1 },
-                        onLaterClick = { laterClicked += 1 },
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.EN, themeMode = ThemeMode.DARK)) {
+                UpdateRecommendedDialog(
+                    onUpdateClick = { updateClicked += 1 },
+                    onLaterClick = { laterClicked += 1 },
+                )
             }
         }
         composeRule.waitForIdle()
@@ -273,14 +262,30 @@ class UpdateRequiredScreenTest {
             titleLayouts.first().hasVisualOverflow,
         )
 
-        composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_UPDATE_BUTTON)
+        val dialogBounds = composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val updateBounds = composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_UPDATE_BUTTON)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_LATER_BUTTON)
+            .getUnclippedBoundsInRoot()
+        val laterBounds = composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_LATER_BUTTON)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Update button ($updateBounds) must stay inside dialog bounds ($dialogBounds)",
+            updateBounds.left >= dialogBounds.left && updateBounds.right <= dialogBounds.right &&
+                updateBounds.top >= dialogBounds.top && updateBounds.bottom <= dialogBounds.bottom,
+        )
+        assertTrue(
+            "Later button ($laterBounds) must stay inside dialog bounds ($dialogBounds)",
+            laterBounds.left >= dialogBounds.left && laterBounds.right <= dialogBounds.right &&
+                laterBounds.top >= dialogBounds.top && laterBounds.bottom <= dialogBounds.bottom,
+        )
+
+        composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_UPDATE_BUTTON).performClick()
+        composeRule.onNodeWithTag(AppUpdateTestTags.RECOMMENDED_LATER_BUTTON).performClick()
         assertEquals(1, updateClicked)
         assertEquals(1, laterClicked)
     }
@@ -320,6 +325,7 @@ class UpdateRequiredScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2.0f)
     fun resumeListEmptyAndErrorRemainReachableAt200PercentFontScaleAndOmitDanglingSeparator() {
         var retried = 0
         var selectedId: String? = null
@@ -337,19 +343,14 @@ class UpdateRequiredScreenTest {
             ),
         )
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
-                    ResumeAttemptListScreen(
-                        listState = stateHolder.value,
-                        showClosedNotice = true,
-                        onBack = {},
-                        onRetry = { retried += 1 },
-                        onSelectAttempt = { selectedId = it },
-                    )
-                }
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                ResumeAttemptListScreen(
+                    listState = stateHolder.value,
+                    showClosedNotice = true,
+                    onBack = {},
+                    onRetry = { retried += 1 },
+                    onSelectAttempt = { selectedId = it },
+                )
             }
         }
         composeRule.waitForIdle()

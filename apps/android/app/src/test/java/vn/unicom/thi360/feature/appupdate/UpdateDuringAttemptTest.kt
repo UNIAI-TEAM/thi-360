@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.appupdate
 
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -25,6 +26,8 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,10 +45,24 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import vn.unicom.thi360.MainActivity
 import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.appearance.AppearanceCache
+import vn.unicom.thi360.core.appearance.AppearanceFetchResponse
+import vn.unicom.thi360.core.appearance.AppearanceRemoteSource
+import vn.unicom.thi360.core.appearance.AppearanceRepository
+import vn.unicom.thi360.core.appearance.CachedAppearance
+import vn.unicom.thi360.core.appearance.PaletteApplicationTest
+import vn.unicom.thi360.core.biometric.BiometricAvailability
+import vn.unicom.thi360.core.biometric.BiometricController
+import vn.unicom.thi360.core.biometric.BiometricUnavailableReason
+import vn.unicom.thi360.core.biometric.FakeBiometricAvailabilityChecker
+import vn.unicom.thi360.core.biometric.FakeBiometricVault
+import vn.unicom.thi360.core.biometric.InMemoryBiometricPromptMemoryStore
 import vn.unicom.thi360.core.appupdate.AppUpdateController
 import vn.unicom.thi360.core.appupdate.AppUpdatePolicy
 import vn.unicom.thi360.core.appupdate.AppUpdatePolicyGateway
@@ -844,11 +861,43 @@ class UpdateDuringAttemptTest {
         }
     }
 
+    private fun createOfflineAppearanceRepository(): AppearanceRepository = AppearanceRepository(
+        remoteSource = object : AppearanceRemoteSource {
+            override suspend fun fetch(ifNoneMatch: String?): AppearanceFetchResponse =
+                AppearanceFetchResponse.Ok(PaletteApplicationTest.NAVY_TEAL_JSON, "\"1\"")
+        },
+        cache = object : AppearanceCache {
+            private var stored: CachedAppearance? = null
+            override fun read(): CachedAppearance? = stored
+            override fun write(snapshot: CachedAppearance) {
+                stored = snapshot
+            }
+        },
+        clockMillis = SystemClock::elapsedRealtime,
+    )
+
+    private fun disabledBiometricController(): BiometricController = BiometricController(
+        availabilityChecker = FakeBiometricAvailabilityChecker(
+            BiometricAvailability.Unavailable(BiometricUnavailableReason.NOT_ENROLLED),
+        ),
+        vault = FakeBiometricVault(),
+        promptMemoryStore = InMemoryBiometricPromptMemoryStore(),
+    )
+
     @Test
     fun leavingAttemptToRequiredUpdateStopsActiveRealtimeHubAndKeepsOfflineDraft() {
         val (attempt, _) = buildSinglePartAudioAttempt()
         val itemId = requireNotNull(attempt.parts.orEmpty().first().items.orEmpty().first().itemId)
         attemptServer.setAttemptState(attempt)
+
+        val activeCard = MyExamsTestFixtures.makeCard(
+            code = "HSA-RT-01",
+            name = "Đề HSA kiểm tra SSE",
+            state = MyExamCard.State.IN_PROGRESS,
+            activeAttemptId = attempt.attemptId,
+            actions = listOf(MyExamCard.Actions.CONTINUE),
+        )
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(listOf(activeCard)))
 
         val principal = "principal-attempt-leave"
         server.respond("GET", "/api/v1/me/events") {
@@ -870,61 +919,51 @@ class UpdateDuringAttemptTest {
             """{"code":"APP_UPDATE_REQUIRED","message":"Update required","fieldErrors":[],"traceId":"t-rt"}""",
         )
 
+        val accountId = "acc-rt-main"
         val stack = Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"),
             environment = Environment.DEV,
             tokenStore = InMemoryTokenStore(
-                Tokens("access-1", "refresh-1", 300, 604800, false, "student.rt", accountId = "acc-rt"),
+                Tokens("access-1", "refresh-1", 300, 604800, false, "student.rt", accountId = accountId),
             ),
             localeProvider = { AppLocale.VI },
             resolveAccountIdOnAuth = false,
         )
         stack.principalStore.bind(principal)
-        AppSessionContainer.setTestStack(app, stack)
-        AppSessionContainer.onActivityAttached(composeRule.activity, stack.realtimeHub)
-        AppSessionContainer.onActivityStarted(composeRule.activity, stack.realtimeHub)
-
-        val store = AccountScopedStore(storeRoot, "acc-rt")
+        AccountScopedStore.wipeAccount(app.accountScopedStoreProvider.rootDir, accountId)
+        val store = app.accountScopedStoreProvider.storeFor(accountId)
         val connectivity = MutableConnectivityMonitor(true)
-        val overrides = PlayerRouteOverrides(
-            store = store,
-            accountId = "acc-rt",
-            connectivity = connectivity,
-        )
         val controller = AppUpdateController(
             currentBuild = 200L,
             isDebugBuild = false,
-            policyGateway = OpenApiAppUpdatePolicyGateway.fromSessionStack(stack),
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null))
+            },
             snoozeStore = inMemorySnoozeStore(),
             errorCodes = stack.apiErrorCodes.events,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         )
 
-        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
-        var navigator: AppNavigator? = null
-        try {
-            composeRule.setContent {
-                val navController = rememberNavController()
-                val appNav = AppNavigator(navController)
-                navigator = appNav
-                CompositionLocalProvider(LocalPlayerRouteOverrides provides overrides) {
-                    AppRoot(
-                        preferences = AppPreferences(locale = AppLocale.VI),
-                        onSelectLocale = {},
-                        onSelectThemeMode = {},
-                        navController = navController,
-                        navigator = appNav,
-                        sessionManager = stack.sessionManager,
-                        validateOnLaunch = false,
-                        appUpdateController = controller,
-                    )
-                }
-            }
-            composeRule.waitForIdle()
-            waitUntilWithMainLooper { stack.realtimeHub.health.value is Health.Healthy }
+        app.setTestOverrides(
+            appearanceRepository = createOfflineAppearanceRepository(),
+            biometricController = disabledBiometricController(),
+            connectivityMonitor = connectivity,
+            appUpdateController = controller,
+        )
+        AppSessionContainer.setTestStack(app, stack)
 
-            val nav = requireNotNull(navigator)
-            composeRule.runOnIdle { nav.openAttempt(attempt.attemptId.toString()) }
+        val sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var destroyed = false
+        try {
+            waitUntilWithMainLooper { stack.realtimeHub.health.value is Health.Healthy }
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(MyExamsTestTags.examCardContinue("HSA-RT-01")))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag(MyExamsTestTags.examCardContinue("HSA-RT-01")).performClick()
             waitUntilWithMainLooper {
                 composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
                     attemptServer.activeSessionId != null
@@ -950,7 +989,11 @@ class UpdateDuringAttemptTest {
             )
             composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
 
-            composeRule.runOnIdle { nav.closeAttempt() }
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_BACK).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.LEAVE_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.LEAVE_CONFIRM).performClick()
             waitUntilWithMainLooper {
                 controller.visibleState.value == UpdateState.Required &&
                     stack.realtimeHub.health.value == Health.Idle
@@ -961,11 +1004,179 @@ class UpdateDuringAttemptTest {
                 savedDraftBefore410,
                 DraftStore(store).readDraft(attempt.attemptId, itemId),
             )
+
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_RESUME_BUTTON).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                    controller.visibleState.value == UpdateState.None &&
+                    stack.realtimeHub.health.value is Health.Healthy
+            }
+            assertEquals(
+                "Attempt draft must remain intact after resuming into attempt and restarting SSE",
+                savedDraftBefore410,
+                DraftStore(store).readDraft(attempt.attemptId, itemId),
+            )
+
+            activityController.pause().stop().destroy()
+            destroyed = true
         } finally {
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
             sub.close()
-            AppSessionContainer.onActivityDetached(composeRule.activity, notifyBackground = true)
             stack.realtimeHub.close()
             stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+            AccountScopedStore.wipeAccount(app.accountScopedStoreProvider.rootDir, accountId)
+        }
+    }
+
+    @Test
+    fun sse410AppUpdateRequiredDuringAttemptKeepsAttemptAndDraftWithoutReconnectStormAndStopsWhenLeaving() {
+        val (attempt, _) = buildSinglePartAudioAttempt()
+        val itemId = requireNotNull(attempt.parts.orEmpty().first().items.orEmpty().first().itemId)
+        attemptServer.setAttemptState(attempt)
+
+        val activeCard = MyExamsTestFixtures.makeCard(
+            code = "HSA-SSE-410",
+            name = "Đề HSA kiểm tra SSE 410",
+            state = MyExamCard.State.IN_PROGRESS,
+            activeAttemptId = attempt.attemptId,
+            actions = listOf(MyExamCard.Actions.CONTINUE),
+        )
+        server.respondJson("GET", "/api/v1/me/exams", 200, MyExamsTestFixtures.encodeResponse(listOf(activeCard)))
+
+        val return410ForEvents = AtomicBoolean(false)
+        val sse410Calls = AtomicInteger(0)
+        val principal = "principal-attempt-410"
+        server.respond("GET", "/api/v1/me/events") {
+            if (!return410ForEvents.get()) {
+                val payload = buildString {
+                    append("event: ready\ndata: {}\n\n")
+                    repeat(40) { append("event: ping\ndata: {}\n\n") }
+                }
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "text/event-stream")
+                    .setHeader(PRINCIPAL_HEADER_NAME, principal)
+                    .setBody(payload)
+                    .throttleBody(24, 150, TimeUnit.MILLISECONDS)
+            } else {
+                sse410Calls.incrementAndGet()
+                MockResponse()
+                    .setResponseCode(410)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"code":"APP_UPDATE_REQUIRED","message":"Update required","fieldErrors":[],"traceId":"t-sse-410"}""")
+            }
+        }
+
+        val accountId = "acc-rt-410"
+        val stack = Thi360ApiFactory.createSessionStack(
+            baseUrl = server.url("/"),
+            environment = Environment.DEV,
+            tokenStore = InMemoryTokenStore(
+                Tokens("access-410", "refresh-410", 300, 604800, false, "student.rt410", accountId = accountId),
+            ),
+            localeProvider = { AppLocale.VI },
+            resolveAccountIdOnAuth = false,
+        )
+        stack.principalStore.bind(principal)
+        AccountScopedStore.wipeAccount(app.accountScopedStoreProvider.rootDir, accountId)
+        val store = app.accountScopedStoreProvider.storeFor(accountId)
+        val connectivity = MutableConnectivityMonitor(true)
+        val controller = AppUpdateController(
+            currentBuild = 200L,
+            isDebugBuild = false,
+            policyGateway = object : AppUpdatePolicyGateway {
+                override suspend fun fetchPolicy(): ApiResult<AppUpdatePolicy> =
+                    ApiResult.Success(AppUpdatePolicy(minimumBuild = null, recommendedBuild = null))
+            },
+            snoozeStore = inMemorySnoozeStore(),
+            errorCodes = stack.apiErrorCodes.events,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
+
+        app.setTestOverrides(
+            appearanceRepository = createOfflineAppearanceRepository(),
+            biometricController = disabledBiometricController(),
+            connectivityMonitor = connectivity,
+            appUpdateController = controller,
+        )
+        AppSessionContainer.setTestStack(app, stack)
+
+        val activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        var destroyed = false
+        var sub: AutoCloseable? = null
+        try {
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(MyExamsTestTags.examCardContinue("HSA-SSE-410")))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag(MyExamsTestTags.examCardContinue("HSA-SSE-410")).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.TOP_BAR)).fetchSemanticsNodes().isNotEmpty() &&
+                    attemptServer.activeSessionId != null
+            }
+
+            connectivity.setOnline(false)
+            composeRule.onAllNodesWithTag(QuestionTestTags.choiceOption("o1")).onFirst().performClick()
+            waitUntilWithMainLooper {
+                DraftStore(store).readDraft(attempt.attemptId, itemId) != null
+            }
+            val savedDraft = requireNotNull(DraftStore(store).readDraft(attempt.attemptId, itemId))
+
+            waitUntilWithMainLooper { stack.realtimeHub.health.value == Health.Idle }
+            return410ForEvents.set(true)
+            sub = stack.realtimeHub.subscribe(RealtimeTopic.LEARNER_BELL, null) {}
+            waitUntilWithMainLooper {
+                sse410Calls.get() >= 1 && controller.state.value == UpdateState.Required
+            }
+
+            assertEquals(UpdateState.None, controller.visibleState.value)
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR).assertIsDisplayed()
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertDoesNotExist()
+            assertEquals(savedDraft, DraftStore(store).readDraft(attempt.attemptId, itemId))
+
+            Thread.sleep(400L)
+            ShadowLooper.idleMainLooper()
+            assertEquals(
+                "SSE 410 during attempt must respect backoff and avoid reconnect storm in initial window",
+                1,
+                sse410Calls.get(),
+            )
+
+            composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_BACK).performClick()
+            waitUntilWithMainLooper {
+                composeRule.onAllNodes(hasTestTag(PlayerTestTags.LEAVE_CONFIRM)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.LEAVE_CONFIRM).performClick()
+            waitUntilWithMainLooper {
+                controller.visibleState.value == UpdateState.Required &&
+                    composeRule.onAllNodes(hasTestTag(AppUpdateTestTags.REQUIRED_SCREEN)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(AppUpdateTestTags.REQUIRED_SCREEN).assertIsDisplayed()
+            assertFalse(stack.realtimeHub.health.value is Health.Healthy)
+            assertFalse(stack.realtimeHub.health.value is Health.Connecting)
+
+            activityController.pause().stop()
+            ShadowLooper.idleMainLooper()
+            activityController.start().resume()
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(300L)
+            ShadowLooper.idleMainLooper()
+            assertEquals(
+                "After leaving attempt to UpdateRequiredScreen, SSE must stay stopped with no further calls",
+                1,
+                sse410Calls.get(),
+            )
+            assertEquals(savedDraft, DraftStore(store).readDraft(attempt.attemptId, itemId))
+
+            activityController.pause().stop().destroy()
+            destroyed = true
+        } finally {
+            sub?.close()
+            if (!destroyed) runCatching { activityController.pause().stop().destroy() }
+            stack.realtimeHub.close()
+            stack.authenticatedOkHttpClient.dispatcher.cancelAll()
+            AccountScopedStore.wipeAccount(app.accountScopedStoreProvider.rootDir, accountId)
         }
     }
 }
